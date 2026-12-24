@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { HOST_HELLO_CLIENT_NONCE_PARAMETER } from "@octant/contracts/remote-access";
 import { decodeConnectOpenRequest } from "@octant/contracts/octant-connect";
+import type { ConnectDevice } from "@octant/client-runtime/connect-device";
 import { createRelayedListenerFetch } from "@octant/client-runtime/remote-listener-tls-node";
 import { createRemoteConnection } from "@octant/client-runtime";
 import { buildRemoteKeyRotationProofPayload } from "@octant/domain";
@@ -14,7 +15,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubTestNetwork, startHubTestHost } from "../hub/hubHost.test-support";
 import { recordingFront } from "../hub/recordingFront.test-support";
 import { ConnectHostService } from "./connectHostService";
-import { pairingKey, signPhoneIn, startConnectService } from "./connectService.test-support";
+import {
+  pairingKey,
+  signPhoneIn,
+  startConnectService,
+  type ConnectServiceProcess,
+} from "./connectService.test-support";
 import { SIGNED_OUT, type ConnectHostState } from "./connectState";
 
 const ME = "me@example.com";
@@ -30,16 +36,36 @@ async function setUp() {
     emails: [ME],
     front: async (port) => (front = await recordingFront(port, cleanups)).port,
   });
+  if (front === undefined) throw new Error("No front.");
+  const studio = await pairedComputer(at, "Studio", "100.101.104.2");
+  return { ...studio, at, front };
+}
+
+const waitForContact = (
+  contact: "connecting" | "connected",
+  ...hosts: ReadonlyArray<ConnectHostService>
+) =>
+  vi.waitFor(() => {
+    for (const host of hosts) expect(host.status().signedIn?.contact).toBe(contact);
+  }, 10_000);
+
+async function pairedComputer(
+  at: ConnectServiceProcess,
+  name: string,
+  address: string,
+  signedInPhone?: ConnectDevice,
+) {
   const marker = randomBytes(24).toString("base64url");
   const changing: { heard?: () => void; fingerprint?: string } = {};
   const host = await startHubTestHost({
-    name: "Studio",
-    address: "100.101.104.2",
+    name,
+    address,
     network: new HubTestNetwork(),
     cleanups,
     useNodeServe: true,
     onDeviceKeyRotated: () => changing.heard?.(),
     productDispatch: async ({ request, principal }) => {
+      if (principal.kind !== "remote-device") return undefined;
       const { pathname } = new URL(request.url);
       if (pathname === "/api/projects/slow-key-change") {
         // The key is another before the answer that says so is written.
@@ -79,12 +105,13 @@ async function setUp() {
         publicKey: host.hostPublicKey,
         sign: (payload: string) => host.signHostPayload(payload),
       }) as never,
-    displayName: () => "Studio",
+    displayName: () => name,
     platform: "macos",
     devices: {
       list: () =>
         host.administration.listDevices().map((each) => ({
           deviceId: String(each.deviceId),
+          label: each.deviceLabel,
           fingerprint: changing.fingerprint ?? each.deviceKeyFingerprint,
           origin: each.origin,
           state: each.state,
@@ -109,7 +136,7 @@ async function setUp() {
       facts: () => {
         const { tlsPin } = host.listener;
         return {
-          name: "Studio",
+          name,
           origin: host.origin,
           routes: [],
           ...(tlsPin === null ? {} : { pin: tlsPin }),
@@ -133,8 +160,8 @@ async function setUp() {
     const answer = await connect.command(command);
     expect(answer.status, command.kind).toBe("ok");
   }
-  await vi.waitFor(() => expect(connect.status().signedIn?.contact).toBe("connected"), 10_000);
-  const phone = await signPhoneIn(at, ME);
+  await waitForContact("connected", connect);
+  const phone = signedInPhone ?? (await signPhoneIn(at, ME));
   const pin = host.listener.tlsPin;
   if (pin === null) throw new Error("The host has no pinned certificate.");
   const connectFetch = (
@@ -182,8 +209,7 @@ async function setUp() {
     cleanups.push(() => made.disconnect());
     return made;
   };
-  if (front === undefined) throw new Error("No front.");
-  return { host, connect, device, deviceId, connectFetch, connection, marker, front };
+  return { host, connect, device, deviceId, connectFetch, connection, marker, phone };
 }
 
 const hello = (origin: string, nonce = randomBytes(32).toString("base64url")) => {
@@ -208,6 +234,50 @@ describe("a real host through Octant Connect", () => {
     }
     // The control: what Connect is meant to read is found in what was kept.
     expect(front.decodedPayloads().includes(Buffer.from(host.hostId))).toBe(true);
+  }, 30_000);
+
+  it("honors a revocation while Connect is down and recovers the phone's other pairing", async () => {
+    const studio = await setUp();
+    const { at, phone } = studio;
+    const office = await pairedComputer(at, "Office", "100.101.104.3", phone);
+    const atStudio = studio.connection();
+    const atOffice = office.connection();
+    const projects = { method: "GET", path: "/api/projects" };
+    for (const [computer, client] of [
+      [studio, atStudio],
+      [office, atOffice],
+    ] as const) {
+      await client.connect();
+      const response = await client.authenticatedFetch(projects);
+      expect(await response.json()).toEqual({
+        marker: computer.marker,
+        deviceId: computer.deviceId,
+      });
+    }
+    await expect(
+      office.connectFetch({ key: studio.device })(hello(office.host.origin)),
+    ).rejects.toMatchObject({
+      stage: "relay",
+    });
+
+    await at.stop();
+    await waitForContact("connecting", studio.connect, office.connect);
+    for (const client of [atStudio, atOffice]) {
+      await expect(client.authenticatedFetch(projects)).rejects.toMatchObject({ stage: "relay" });
+    }
+    office.host.administration.revokeDevice({ deviceId: office.deviceId });
+    office.connect.devicesChanged();
+
+    await at.start();
+    await waitForContact("connected", studio.connect, office.connect);
+    await expect(atOffice.authenticatedFetch(projects)).rejects.toMatchObject({ stage: "relay" });
+    await expect(atOffice.reconnect()).rejects.toMatchObject({
+      category: "unavailable",
+      cause: { stage: "relay" },
+    });
+    await atStudio.reconnect();
+    const recovered = await atStudio.authenticatedFetch(projects);
+    expect(await recovered.json()).toEqual({ marker: studio.marker, deviceId: studio.deviceId });
   }, 30_000);
 
   it("refuses pairing and administration, and a host whose certificate is another", async () => {

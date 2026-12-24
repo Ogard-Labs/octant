@@ -141,11 +141,15 @@
     version). The host resolves the signed build itself and accepts no URL, file
     path or command arguments. A fleet request without a channel or version
     follows that computer's saved channel and skips pins before fetching.
-    The host rechecks that choice before installing the prepared archive.
+    On retry, prepare a new request on the paired computer without specifying
+    a channel or target version. Start it only if the running version, offered
+    version and reviewed channel still match. The host rechecks its policy
+    before installing the prepared archive.
     One update runs per host, idempotent by request id. Every requested update and terminal or waiting step is
     journaled as `host-update.requested@1` and `host-update.step@1` with actor,
     versions, ring, drain choice, step, and a closed failure reason (never URLs
-    or raw command output).
+    or raw command output). Rollback holds the same exclusive reservation
+    and follows the same request ID rules.
   - **Standalone headless execution, offline restore, and result file.** A
     standalone headless host downloads and verifies its own signed release
     through `HeadlessBuilds` (Ed25519 signature over the signed listing and
@@ -166,9 +170,21 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     The CLI tells the operator to preserve the data directory, avoid any
     rejected backup and recover offline with a verified backup for this host
     and the previous version before restarting.
+    Before touching the installation, the runner claims the private update
+    context by atomic rename. A host restarting without a matching result
+    can win that same rename instead. It records the interrupted launch once
+    and the late runner must stop. A claimed, missing or legacy context
+    leaves the reservation in place. Elapsed time cannot prove the runner exited.
     The runner writes an atomic result file (`host-update-result.json`) in the
-    host's state directory; whichever version starts next journals the terminal
-    `host-update.step@1` outcome and serves it on `status`. The host data map
+    host's state directory. The host records the request ID alongside failure
+    counts and quarantine in the existing scheduler state before committing
+    the terminal `host-update.step@1` outcome. It retains the result through
+    both writes so a restart can finish either operation exactly once.
+    A late result cannot clear another request's marker. Status reads and
+    retries by ID recover the recorded outcome from the journal. Receiving
+    that result again leaves history and failure counts unchanged. If only
+    the request was recorded and no marker remains, report the missing
+    result and refuse to launch the same ID again. The host data map
     discloses when the host contacts the signed release feed. Manual and pinned
     hosts make no automatic checks. Other modes require an explicit opt-in
     under the [host update policy](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy).

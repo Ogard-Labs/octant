@@ -1,10 +1,11 @@
-import { decodeThreadPendingRequest } from "@octant/contracts/pending-requests";
+import { decodeThreadPendingRequest, decodeWaitingAsk } from "@octant/contracts/pending-requests";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { decisionsFixture } from "../decisions/decisions.test-fixtures";
 import {
   codeApproval,
   codeQuestion,
+  workApproval,
   workChildApproval,
 } from "../palette/pendingRequests.test-fixtures";
 import { useWindowThreadAttention } from "./useWindowThreadAttention";
@@ -84,6 +85,108 @@ it("jumps to the paired approval counted by the badge without announcing it as l
   rerender({ ...input, currentPaired, paired: [paired, { ...paired, hostId: "home" }] });
   expect(result.current.nextWaiting).toMatchObject({ hostId: "home", threadId });
   expect(result.current.waitingCount).toBe(2);
+});
+
+it("cycles oldest first across computers within a reason using the oldest due request", () => {
+  const local = workApproval();
+  const approval = codeApproval();
+  const paired = { hostId: "office", computer: "Office", readOnly: false };
+  const at = (requestedAt: string) => decodeThreadPendingRequest({ ...approval, requestedAt });
+  const { decisions } = decisionsFixture({
+    requests: [
+      decodeThreadPendingRequest({ ...local, requestedAt: "2026-10-06T08:06:00.000Z" }),
+      local,
+    ],
+    suggestions: [],
+  });
+  const pending = decisions.shared?.read;
+  if (!pending) throw new Error("Expected pending requests");
+  const input: Parameters<typeof useWindowThreadAttention>[0] = {
+    hostBridge: undefined,
+    chatThreads: [],
+    workThreads: [
+      {
+        threadId: local.threadId,
+        title: "Work",
+        activity: "attention",
+        awaitingKind: "approval",
+        updatedAt: "2026-10-06T08:20:00.000Z",
+      },
+    ],
+    codeThreads: [],
+    pending,
+    loadedSources: ["work"],
+    paired: [
+      { ...paired, request: approval },
+      { ...paired, hostId: "home", request: at("2026-10-06T07:59:00.000Z") },
+      { ...paired, hostId: "read", readOnly: true, request: at("2026-10-06T07:58:00.000Z") },
+      {
+        ...paired,
+        request: decodeThreadPendingRequest({
+          ...codeQuestion(),
+          requestedAt: "2026-10-06T07:57:00.000Z",
+        }),
+      },
+    ],
+    currentThreadKey: undefined,
+    visible: undefined,
+  };
+  const { result, rerender } = renderHook(useWindowThreadAttention, { initialProps: input });
+  expect(result.current.nextWaiting).toMatchObject({ hostId: "home" });
+  const currentPaired = { hostId: "home", threadId: approval.threadId, covered: false };
+  rerender({ ...input, currentPaired });
+  expect(result.current.nextWaiting).toMatchObject({ threadId: local.threadId });
+  rerender({ ...input, currentThreadKey: "work:" + local.threadId });
+  expect(result.current.nextWaiting).toMatchObject({
+    hostId: "office",
+    reason: "approval-required",
+  });
+  rerender({ ...input, currentPaired: { ...currentPaired, hostId: "office" } });
+  expect(result.current.nextWaiting).toMatchObject({ hostId: "home" });
+  expect(result.current.waitingCount).toBe(3);
+  const toolAsk = (requestedAt: string) =>
+    decodeWaitingAsk({
+      kind: "tool-approval",
+      mode: "code",
+      askId: "33333333-3333-4333-8333-333333333333",
+      threadId: approval.threadId,
+      threadTitle: "Tool",
+      text: "Run the formatter?",
+      requestedAt,
+    });
+  rerender({ ...input, paired: [{ ...paired, request: toolAsk("2026-10-06T07:55:00.000Z") }] });
+  expect(result.current.nextWaiting).toMatchObject({
+    hostId: "office",
+    reason: "approval-required",
+  });
+  rerender({ ...input, paired: [{ ...paired, request: toolAsk(local.requestedAt) }] });
+  expect(result.current.nextWaiting?.threadId).toBe(local.threadId);
+});
+
+it("uses activity time for navigation-only rows and keeps unknown times last", () => {
+  const row = { title: "Failed", latestTurnFailed: true as const };
+  const input: Parameters<typeof useWindowThreadAttention>[0] = {
+    hostBridge: undefined,
+    chatThreads: [
+      { ...row, threadId: "unknown" },
+      { ...row, threadId: "newer", updatedAt: "2026-10-06T08:10:00.000Z" },
+      { ...row, threadId: "older", updatedAt: "2026-10-06T08:02:00.000Z" },
+      { title: "Reply", threadId: "finished", unread: true, updatedAt: "2026-10-06T08:00:00.000Z" },
+    ],
+    workThreads: [],
+    codeThreads: [],
+    pending: { status: "loading" },
+    loadedSources: ["chat"],
+    paired: [],
+    currentThreadKey: undefined,
+    visible: undefined,
+  };
+  const { result, rerender } = renderHook(useWindowThreadAttention, { initialProps: input });
+  expect(result.current.nextWaiting?.threadId).toBe("older");
+  rerender({ ...input, currentThreadKey: "chat:older" });
+  expect(result.current.nextWaiting?.threadId).toBe("newer");
+  rerender({ ...input, currentThreadKey: "chat:newer" });
+  expect(result.current.nextWaiting?.threadId).toBe("unknown");
 });
 
 it("wakes a deferred paired question for the badge and jump together", () => {

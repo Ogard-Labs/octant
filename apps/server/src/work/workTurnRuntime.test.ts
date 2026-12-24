@@ -1816,6 +1816,7 @@ describe("WorkTurnRuntime", () => {
 
   it("keeps the idle window open while a provider request awaits an answer", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const order: string[] = [];
     let settlementInput:
       | { readonly providerSessionId: string; readonly providerCallbackId: string }
       | undefined;
@@ -1866,7 +1867,12 @@ describe("WorkTurnRuntime", () => {
         acquire: () => Effect.succeed(connection),
       },
       signal: new AbortController().signal,
+      onSendAdmitted: () => {
+        order.push("admitted");
+        return true;
+      },
       onRequestSettled: (input, release) => {
+        order.push("approval");
         settlementInput = {
           providerSessionId: String(input.providerSessionId),
           providerCallbackId: input.providerCallbackId,
@@ -1908,6 +1914,7 @@ describe("WorkTurnRuntime", () => {
     });
 
     expect(outcome).toEqual({ kind: "completed", response: "Still waiting." });
+    expect(order).toEqual(["admitted", "approval"]);
     expect(settlementInput).toEqual({
       providerSessionId: String(ids.session),
       providerCallbackId: "call_1",
@@ -2885,6 +2892,10 @@ describe("WorkTurnRuntime", () => {
         signal: new AbortController().signal,
         admissionCurrent: () => current,
         takeProductFeedback: feedback,
+        onSendAdmitted: () => {
+          order.push("admitted");
+          return true;
+        },
         context: [{ kind: "user-message", text: "Existing context" }],
         attachments: [
           {
@@ -2906,7 +2917,7 @@ describe("WorkTurnRuntime", () => {
       if (stillCurrent) {
         // The turn's one attachment leaves the rest of the provider's room.
         expect(feedback).toHaveBeenCalledWith(MAX_PROVIDER_ATTACHMENTS - 1);
-        expect(order).toEqual(["feedback", "send"]);
+        expect(order).toEqual(["feedback", "admitted", "send"]);
         expect(send.mock.calls[0]?.[0]).toMatchObject({
           prompt: "Use my selected notes",
           context: [
@@ -2922,7 +2933,10 @@ describe("WorkTurnRuntime", () => {
           ],
         });
         expect(result.kind).toBe("completed");
-      } else expect(result.kind).toBe("failed");
+      } else {
+        expect(order).toEqual([]);
+        expect(result.kind).toBe("failed");
+      }
     },
   );
 

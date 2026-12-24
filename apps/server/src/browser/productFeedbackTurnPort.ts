@@ -53,6 +53,8 @@ export interface PreparedProductFeedbackTurn extends ProductFeedbackTurnDelivery
   readonly takeWithClaim?: (
     maxAttachments: number | undefined,
     onClaimed?: () => ProductFeedbackClaimDecision,
+    /** Publish the caller's projection only after the shared journal transaction commits. */
+    onCommitted?: () => void,
   ) => ProductFeedbackTakeResult;
 }
 
@@ -131,6 +133,7 @@ export function createProductFeedbackTurnPort(deps: ProductFeedbackTurnPortDeps)
       const takeWithClaim = (
         maxAttachments: number | undefined,
         onClaimed?: () => ProductFeedbackClaimDecision,
+        onCommitted?: () => void,
       ): ProductFeedbackTakeResult => {
         if (maxAttachments !== undefined && delivery.attachments.length > maxAttachments)
           return { status: "feedback-changed" };
@@ -162,6 +165,7 @@ export function createProductFeedbackTurnPort(deps: ProductFeedbackTurnPortDeps)
         }
         if (claimDecision?.status === "refused") return { status: "claim-refused" };
         if (carried.length !== selected.length) return { status: "feedback-changed" };
+        if (claimDecision?.status === "accepted") onCommitted?.();
         // Publication can synchronously retire the original task/window after
         // the shared transaction commits. Preserve the durable commit, but
         // refuse the turn so no fresh evidence is exposed afterward.

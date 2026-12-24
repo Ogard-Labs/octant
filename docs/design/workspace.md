@@ -731,7 +731,11 @@ command **Jump to the next thread that needs you** open the next thread waiting
 on the person. The renderer reads the attention signals the sidebar and Inbox
 already render and adds no host read. Each thread counts once, at its strongest
 reason, in this order: approval, question, failed turn, finished turn not yet
-looked at; within a reason, in the order the signals are listed. The jump goes to the entry
+looked at. Within each reason, the oldest outstanding request comes first
+across local and paired computers. Use the earliest due request for that reason,
+falling back to the navigation row's last activity when the request has no time.
+Undated threads come last. Ties preserve list order, local before paired.
+The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
 the command is absent from the palette. A failed turn is in the order after
@@ -742,8 +746,7 @@ replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out.
 A Code follow-up that only offers Auto-fix is also left out.
-Code requests from paired computers use the same order, after local threads
-of equal priority. Each computer's thread counts separately and opens on
+Each computer's Code thread counts separately and opens on
 that computer. The jump skips read-only and deferred requests and follows
 the current selection when the person switches threads on a paired computer.
 The list's **Needs you** and **Finished** status headings are the

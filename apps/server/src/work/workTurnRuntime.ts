@@ -204,7 +204,9 @@ export interface WorkTurnRuntimePort {
      * the thread's context ledger can record it.
      */
     readonly onAutomaticCompaction?: (sighting: AutomaticCompactionSighting) => void;
-    /** The prompt is about to go to the provider, so the turn may now be charged. */
+    /** Record final admission before the window closes. A failed write prevents the send. */
+    readonly onSendAdmitted?: () => boolean;
+    /** The provider accepted the prompt and its carried messages. */
     readonly onPromptSent?: () => void;
     readonly onDelta?: (response: string) => void;
     /** The endpoint is sending the request again. */
@@ -1249,29 +1251,35 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
               : [{ kind: "user-message" as const, text: feedback.context }]),
             ...readConnectorAppNotes(connectorAppNotes, String(input.command.threadId)),
           ];
+          const turn = {
+            sessionId: input.providerSessionId,
+            prompt: input.command.prompt,
+            // Keep the existing standing-context hold. New note context remains
+            // a user-message block and is carried only by this admitted turn.
+            context:
+              input.driver.conversationOwnership === "provider"
+                ? heldTurnContext.forTurn({
+                    sessionId: input.providerSessionId,
+                    resumed: input.resumeCursor !== undefined,
+                    context,
+                  }).context
+                : context,
+            attachments: [...(input.attachments ?? []), ...(feedback?.attachments ?? [])],
+            tools: [...(input.appManagedTools?.definitions ?? [])],
+            ...providerWebSearchAtSend(input.appManagedTools, input.providerSessionId),
+          };
+          if (input.onSendAdmitted?.() === false)
+            return Effect.fail({
+              category: "provider-failed" as const,
+              message: "Work turn admission could not be saved. The message was not sent.",
+            });
           meter.sent();
           // Report the prompt sent only once the provider accepted it: the
           // service confirms carried messages delivered (deleting their
           // bodies) on this signal, and a send refused before anything left,
           // such as an inactive session, must leave them for the next turn.
           return connection
-            .send({
-              sessionId: input.providerSessionId,
-              prompt: input.command.prompt,
-              // Keep the existing standing-context hold. New note context remains
-              // a user-message block and is carried only by this admitted turn.
-              context:
-                input.driver.conversationOwnership === "provider"
-                  ? heldTurnContext.forTurn({
-                      sessionId: input.providerSessionId,
-                      resumed: input.resumeCursor !== undefined,
-                      context,
-                    }).context
-                  : context,
-              attachments: [...(input.attachments ?? []), ...(feedback?.attachments ?? [])],
-              tools: [...(input.appManagedTools?.definitions ?? [])],
-              ...providerWebSearchAtSend(input.appManagedTools, input.providerSessionId),
-            })
+            .send(turn)
             .pipe(Effect.tap(() => Effect.sync(() => input.onPromptSent?.())));
         }),
       });

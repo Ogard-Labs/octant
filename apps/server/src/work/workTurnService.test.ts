@@ -1,4 +1,6 @@
 import { decodeProjectHookId } from "@octant/contracts";
+import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
+import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
   decodeSideTaskReportOwed,
@@ -7648,6 +7650,184 @@ describe("WorkTurnService", () => {
   });
 
   it.each([
+    "detach",
+    "revoke during startup",
+    "interrupt during startup",
+    "journal failure",
+    "invalid cursor",
+  ] as const)(
+    "keeps a local scripted Work start open through provider admission only: %s",
+    async (scenario) => {
+      const windows = new WindowAuthorityStore();
+      const capability = "A".repeat(43);
+      windows.register({ windowId: ids.window, capability, now: Date.parse(now) });
+      const current = () => windows.currentAuthority(ids.window, Date.parse(now)) !== undefined;
+      const feedback = productFeedbackPersistenceFixture({
+        windowId: ids.window,
+        threadId: ids.thread,
+        mode: "work",
+        current,
+        now,
+      });
+      const claim = vi.spyOn(feedback.service, "deliver");
+      const note = await feedback.create("Keep this note until dispatch");
+      const startup = deferred<void>();
+      const reply = deferred<void>();
+      const sent = vi.fn();
+      const provider = summaryDriver("Plan ready");
+      const cursor = decodeProviderResumeCursor({ driverKind: "pi", value: "ready-session" });
+      const fixture = serviceFixture({
+        threadAccess: "plan",
+        nativeConversation: true,
+        turnRuntime: new WorkTurnRuntime(),
+        prepareProductFeedbackForTurn: (input) =>
+          feedback.port.prepare({ ...input, current: () => input.current() && current() }),
+        resolveDriver: (_id, fallback) => ({
+          ...fallback,
+          acquire: (input) =>
+            Effect.gen(function* () {
+              yield* Effect.promise(() => startup.promise);
+              if (scenario === "interrupt during startup")
+                return yield* Effect.fail({
+                  category: "interrupted" as const,
+                  message: "Session startup interrupted.",
+                });
+              const connection = yield* provider.acquire(input);
+              return {
+                ...connection,
+                start: ({ sessionId }: Parameters<ProviderConnection["start"]>[0]) =>
+                  Effect.succeed({
+                    sessionId,
+                    resumeCursor: scenario === "invalid cursor" ? { ...cursor, value: "" } : cursor,
+                  }),
+                send: (turn: Parameters<ProviderConnection["send"]>[0]) => {
+                  sent(turn.prompt);
+                  return Effect.promise(() => reply.promise).pipe(
+                    Effect.andThen(connection.send(turn)),
+                  );
+                },
+              };
+            }),
+        }),
+      });
+      const route = createWorkTurnRouteHandler({
+        service: fixture.service,
+        windowAuthorityStore: windows,
+        now: () => Date.parse(now),
+      });
+      let startStatus: number | undefined;
+      const session: OpenedLocalControlSession = {
+        kind: "opened",
+        windowId: ids.window,
+        send: async ({ path, method, headers, body }) => {
+          if (path === "/api/projects/bootstrap")
+            return {
+              status: 200,
+              body: {
+                active: [toSummary(workProject())],
+                archived: [],
+                availability: [],
+                memory: [],
+              },
+            };
+          if (path === "/api/shell/bootstrap")
+            return { status: 200, body: { workspaceVersion: 1 } };
+          if (path === "/api/shell/commands") return { status: 200, body: {} };
+          if (path === "/api/work/threads/bootstrap")
+            return { status: 200, body: await fixture.threads.bootstrap() };
+          if (path === `/api/work/threads/${ids.thread}`)
+            return { status: 200, body: { thread: await fixture.threads.read() } };
+          const response = await route(
+            new Request(`http://127.0.0.1${path}`, {
+              method,
+              headers: {
+                ...headers,
+                "content-type": "application/json",
+                "x-octant-window-capability": capability,
+              },
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            }),
+          );
+          if (path === "/api/work/turns" && method === "POST") startStatus = response?.status;
+          return response === undefined
+            ? { status: 404, body: {} }
+            : { status: response.status, body: await response.json() };
+        },
+        close: async () => windows.revoke(ids.window),
+      };
+      try {
+        const started = await callAgentTool(
+          "send_message",
+          { threadId: ids.thread, prompt: "detached plan", wait: false },
+          {
+            openSession: async () => session,
+            signal: new AbortController().signal,
+            pollIntervalMs: 1,
+          },
+        );
+        expect(started).toMatchObject({ isError: false, value: { status: "running" } });
+        expect(current()).toBe(true);
+        expect(fixture.service.isTurnStarting(ids.thread)).toBe(false);
+        expect(fixture.projection.latestForThread(ids.thread)?.status).toBe("accepted");
+        expect(sent).not.toHaveBeenCalled();
+        if (scenario === "revoke during startup") windows.revoke(ids.window);
+        if (scenario === "journal failure")
+          fixture.persistence.journal.append.mockImplementationOnce(() => {
+            throw new Error("Could not record dispatch");
+          });
+        startup.resolve();
+        await started.keepOpenUntil;
+        expect(current()).toBe(false);
+        expect(startStatus).toBe(scenario === "detach" ? 200 : 503);
+        if (scenario !== "detach") {
+          expect(sent).not.toHaveBeenCalled();
+          if (scenario === "journal failure") {
+            expect(claim).toHaveBeenCalledOnce();
+            expect(feedback.service.pendingForTurn(ids.thread)).toMatchObject([
+              { lifecycle: "pending" },
+            ]);
+          } else expect(claim).not.toHaveBeenCalled();
+          expect(fixture.projection.pendingRestartSettlements(now)).toEqual([]);
+          expect(fixture.projection.latestForThread(ids.thread)).toMatchObject({
+            status: "failed",
+            ...(scenario === "interrupt during startup" || scenario === "invalid cursor"
+              ? {}
+              : { resumeCursor: cursor }),
+            failure:
+              scenario === "revoke during startup"
+                ? { cause: "admission-withdrawn" }
+                : scenario === "interrupt during startup"
+                  ? { category: "interrupted" }
+                  : scenario === "invalid cursor"
+                    ? { message: expect.stringContaining("session identity") }
+                    : { message: expect.stringContaining("not sent") },
+          });
+          return;
+        }
+        expect(claim).toHaveBeenCalledWith(
+          expect.objectContaining({ selected: [{ noteId: note.id, version: note.version }] }),
+        );
+        expect(feedback.service.pendingForTurn(ids.thread)).toEqual([]);
+        expect(sent).toHaveBeenCalledExactlyOnceWith("detached plan");
+        expect(fixture.projection.latestForThread(ids.thread)?.status).toBe("running");
+        reply.resolve();
+        await vi.waitFor(() =>
+          expect(fixture.projection.latestForThread(ids.thread)).toMatchObject({
+            status: "completed",
+            response: "Plan ready",
+          }),
+        );
+      } finally {
+        startup.resolve();
+        reply.resolve();
+        const turn = fixture.projection.latestForThread(ids.thread);
+        if (turn !== undefined) await fixture.waitForIdle(turn.requestId);
+        feedback.close();
+      }
+    },
+  );
+
+  it.each([
     "image",
     "text-only",
     "edited",
@@ -8939,6 +9119,80 @@ describe("continuing a Work turn a restart cut off", () => {
     host.projection
       .listForThread(ids.thread)
       .filter((turn) => turn.prompt === RESTART_CONTINUATION_PROMPT);
+
+  it("holds a detached turn through session setup and continues it only after send admission", async () => {
+    const connection = await hostStore();
+    const ready = deferred<void>();
+    const admit = deferred<void>();
+    const reply = deferred<void>();
+    const cursor = decodeProviderResumeCursor({ driverKind: "pi", value: "detached-session" });
+    const before = serviceFixture({
+      nativeConversation: true,
+      resolveStrict: () => true,
+      turnRuntime: {
+        run: async (input) => {
+          input.onSessionReady?.({ sessionId: input.providerSessionId, resumeCursor: cursor });
+          const report = decodeProviderRuntimeEvent({
+            kind: "child-agent-activity",
+            instanceId: ids.provider,
+            sessionId: input.providerSessionId,
+            sequence: 1,
+            correlationId: String(ids.request),
+            occurredAt: now,
+            childAgentId: "existing-child",
+            status: "running",
+            summary: "Reading",
+          });
+          if (report.kind === "child-agent-activity") input.onChildActivity?.(report);
+          ready.resolve();
+          await admit.promise;
+          input.onSendAdmitted?.();
+          await reply.promise;
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    const start = before.service.startFirstTurn(ids.window, startCommand(), {
+      waitForDispatch: true,
+    });
+    const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "completed",
+      response: "Continued",
+    });
+    const fixture = { nativeConversation: true, turnRuntime: { run } };
+    try {
+      await ready.promise;
+      const early = await hostStart([before], connection, { fixture });
+      expect(early.cutOff).toMatchObject([
+        { reachedRuntime: false, settlement: { failure: { cause: "restart-before-provider" } } },
+      ]);
+      expect(early.recovery.held).toMatchObject([{ reason: "cannot-resume" }]);
+      expect(run).not.toHaveBeenCalled();
+      expect(early.releaseQueue).not.toHaveBeenCalled();
+
+      admit.resolve();
+      await start;
+      const late = await hostStart([before], connection, { fixture });
+      expect(late.cutOff).toMatchObject([
+        { reachedRuntime: true, settlement: { failure: { cause: "restart" } } },
+      ]);
+      expect(late.host.projection.lookup(ids.request)).toMatchObject({
+        resumeCursor: cursor,
+        strictKept: expect.arrayContaining(["protected-files"]),
+        childObservations: { children: [{ childAgentId: "existing-child" }] },
+      });
+      expect(late.recovery.continued).toHaveLength(1);
+      expect(run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ resumeCursor: cursor }),
+      );
+    } finally {
+      admit.resolve();
+      reply.resolve();
+      await start;
+      await before.waitForIdle();
+      connection.close();
+    }
+  });
 
   it("continues a cut-off turn exactly once, and a later start continues nothing", async () => {
     const connection = await hostStore();

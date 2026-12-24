@@ -979,6 +979,15 @@ forgets its key at once and says that the service may still list it.
   and the lists the same server had are as they were.
 - Direct connections work with Connect stopped, and after signing out.
 - One account sees and reaches nothing of another's.
+- In the [loopback recovery test](../../apps/server/src/connect/connectReach.smoke.test.ts),
+  a synthetic phone already paired with Studio and Office reads from each over
+  pinned TLS. Its Studio key cannot open a relay to Office. Stopping Connect
+  interrupts both routes. Office revokes the phone while Connect is down.
+  Both computers reconnect automatically after the restart. The test calls
+  the phone's reconnect method directly. Neither the old session nor a new
+  attempt reaches Office. The phone reads from Studio again with its saved
+  pairing and the same device ID. Network changes and automatic retries on
+  a physical phone still need live verification.
 - Live: a phone on mobile data and a laptop on another network each reach two
   computers behind separate routers, with a stream, a file transfer and a
   terminal, across a change of network and a restart of Connect.

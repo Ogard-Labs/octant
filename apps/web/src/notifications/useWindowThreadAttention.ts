@@ -88,8 +88,12 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
       : cursor
     : input.visible && inboxThreadKey(input.visible);
   const nextWaiting = useMemo(
-    () => nextWaitingThread(waiting.signals, cursor, failed, waiting.pairedTargets),
-    [waiting, cursor, failed],
+    () =>
+      nextWaitingThread(waiting.signals, cursor, failed, waiting.pairedTargets, {
+        requestTimes: waiting.requestTimes,
+        activityTimes: index.activityTimes,
+      }),
+    [waiting, cursor, failed, index.activityTimes],
   );
   const attentionNotifications = useThreadAttentionNotifications({
     ...(input.hostBridge === undefined ? {} : { hostBridge: input.hostBridge }),
