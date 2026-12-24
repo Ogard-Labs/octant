@@ -8,9 +8,28 @@ import {
   mergeOutcomeCopy,
   stackMergeOutcomeCopy,
   mergeWhenReadyOutcomeCopy,
+  testSkipNotice,
 } from "./pullRequestMergePresentation";
 
 describe("pull-request merge wording on the phone", () => {
+  it("keeps the notice short, marks partial evidence and masks names and paths", () => {
+    const skip = {
+      title: "accepts token=private-value",
+      path: "person@example.org/spec.ts",
+      line: 2,
+    };
+    const notice = testSkipNotice({
+      layer: "!7",
+      truncated: true,
+      skips: [skip, skip, skip, { ...skip, title: "fourth test" }],
+    });
+    expect(notice).toContain("Possible new test skips in the partial diff");
+    expect(notice).toContain("!7 accepts");
+    expect(notice).not.toMatch(/private-value|person@example|fourth test/);
+    expect(notice).toContain("And 1 more");
+    expect(testSkipNotice(undefined, { skips: [], truncated: true })).toBeUndefined();
+  });
+
   it("names the head the person is confirming, and what Merge when ready leaves to GitHub", () => {
     const head = "9".repeat(40);
     expect(mergeConfirmationCopy("merge", 12, head)).toContain("(9999999)");

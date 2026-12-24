@@ -170,6 +170,16 @@ const reviewThread = "60000000-0000-4000-8000-000000000001";
 const resumeThread = "60000000-0000-4000-8000-000000000002";
 const unlistedThread = "60000000-0000-4000-8000-0000000000ff";
 
+function skipDiff(title: string) {
+  return [
+    "diff --git a/review.test.ts b/review.test.ts",
+    "--- a/review.test.ts",
+    "+++ b/review.test.ts",
+    "@@ -0,0 +1 @@",
+    `+it.skip('${title}', run);`,
+  ].join("\n");
+}
+
 let root: Root;
 
 async function settle(): Promise<void> {
@@ -489,25 +499,29 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     expect(seen("mobile-pr-action-notice")?.textContent).toContain("Approved the pull request.");
   });
 
-  it("merge sends the head the person reviewed, and a moved head is refused with the reason", async () => {
+  it("shows possible skips for the head being confirmed and sends only the merge command", async () => {
     const movedHead = "f".repeat(40);
-    const sentHeads: string[] = [];
+    const sent: unknown[] = [];
     const baseStudio = scenario.transports[0];
     if (baseStudio === undefined) throw new Error("studio transport missing");
     const wrappedStudio = {
       ...baseStudio,
       authenticatedFetch: async (request: Parameters<typeof baseStudio.authenticatedFetch>[0]) => {
-        if (request.path === "/api/code/project-pull-requests/detail/refresh") {
+        if (request.path.startsWith("/api/code/project-pull-requests/detail")) {
           const response = await baseStudio.authenticatedFetch(request);
           const json = (await response.json()) as {
             detail: Record<string, unknown>;
           };
-          json.detail.headSha = movedHead;
+          if (request.path.endsWith("/refresh")) {
+            json.detail.headSha = movedHead;
+            json.detail.diff = skipDiff("shows the review");
+          } else {
+            json.detail.diff = skipDiff("opens the list");
+          }
           return Response.json(json);
         }
         if (request.path === "/api/code/project-pull-requests/merge") {
-          const parsed = JSON.parse(String(request.body ?? "{}")) as { headSha?: string };
-          if (parsed.headSha !== undefined) sentHeads.push(parsed.headSha);
+          sent.push(JSON.parse(String(request.body)));
           return Response.json({ status: "refused", reason: "stale" });
         }
         return baseStudio.authenticatedFetch(request);
@@ -526,9 +540,27 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await mount();
 
     await press("mobile-pr-row-812");
+    expect(seen("mobile-pr-test-skips")?.textContent).toContain(
+      "opens the list (review.test.ts:1)",
+    );
+    await press("mobile-pr-merge-when-ready-open");
+    expect(seen("mobile-pr-merge-skips")?.textContent).toContain("shows the review");
+    expect(seen("mobile-pr-detail")?.textContent).not.toContain("opens the list");
+    await press("mobile-pr-merge-cancel");
     await press("mobile-pr-merge-open");
+    expect(seen("mobile-pr-merge-skips")?.textContent).toContain("shows the review");
     await press("mobile-pr-merge-confirm");
-    expect(sentHeads).toEqual([movedHead]);
+    expect(sent).toEqual([
+      {
+        projectId: expect.any(String),
+        repositoryOwner: "acme",
+        repositoryName: expect.any(String),
+        number: 812,
+        method: "squash",
+        headSha: movedHead,
+        confirmed: true,
+      },
+    ]);
     expect(seen("mobile-pr-merge-notice")?.textContent).toContain("changed since you reviewed it");
   });
 
@@ -833,6 +865,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
             json.detail.baseBranch = "feature/mobile-review-loop";
             json.detail.mergeability = "mergeable";
             json.detail.checks = [{ name: "CI", state: "success" }];
+            json.detail.diff = skipDiff("runs the worker");
           }
           return Response.json(json);
         }
@@ -858,8 +891,10 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-row-812");
     expect(seen("mobile-pr-stack")).toBeDefined();
     await press("mobile-pr-merge-stack-open");
+    expect(seen("mobile-pr-merge-skips")?.textContent).toContain("#815 runs the worker");
     await press("mobile-pr-merge-stack-confirm");
     expect(stackBodies).toHaveLength(1);
+    expect(JSON.stringify(stackBodies)).not.toContain("runs the worker");
     expect(stackBodies[0]?.confirmed).toBe(true);
     expect(stackBodies[0]?.baseBranch).toBe("main");
     const items = stackBodies[0]?.items as ReadonlyArray<Record<string, unknown>> | undefined;
@@ -1145,10 +1180,12 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
           const json = (await response.json()) as {
             detail: {
               headSha: string;
+              diff: string;
               commits: Array<{ oid: string; messageHeadline: string; author: string }>;
             };
           };
           json.detail.headSha = headSha;
+          json.detail.diff = skipDiff("persists comments");
           json.detail.commits = [
             {
               oid: headSha,
@@ -1176,6 +1213,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
 
       await press("mobile-pr-row-812");
       await press("mobile-pr-tab-conversation");
+      expect(seen("mobile-pr-test-skips")?.textContent).toContain("persists comments");
       const commentBox = seen("mobile-pr-comment-input") as HTMLTextAreaElement | undefined;
       if (commentBox === undefined) throw new Error("mobile-pr-comment-input missing");
       await act(async () => {
@@ -1195,6 +1233,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       await settle();
 
       expect(seen("mobile-pr-new-commits-banner")).toBeDefined();
+      expect(seen("mobile-pr-test-skips")).toBeUndefined();
       await press("mobile-pr-load-new-commits");
       expect(seen("mobile-pr-new-commits-banner")).toBeUndefined();
       // Unsent comment draft survived the reload intact.
@@ -1893,7 +1932,10 @@ it("drops a GitLab confirmation after a refresh and refuses a head the phone has
     const response = await send(request);
     if (request.path !== "/api/code/project-pull-requests/detail/refresh") return response;
     const view = (await response.json()) as { detail: Record<string, unknown> };
-    return Response.json({ ...view, detail: { ...view.detail, headSha: head } });
+    return Response.json({
+      ...view,
+      detail: { ...view.detail, headSha: head, diff: skipDiff("loads labels") },
+    });
   });
   try {
     await press("mobile-pr-tab-conversation");
@@ -1901,9 +1943,13 @@ it("drops a GitLab confirmation after a refresh and refuses a head the phone has
     await press("mobile-pr-action-comment");
     await press("mobile-pr-tab-overview");
     expect(seen("mobile-pr-merge-confirm")).toBeUndefined();
+    await press("mobile-pr-merge-when-ready-open");
+    expect(seen("mobile-pr-merge-skips")?.textContent).toContain("loads labels");
+    await press("mobile-pr-merge-cancel");
     head = "b".repeat(40);
     await press("mobile-pr-merge-open");
     expect(seen("mobile-pr-merge-confirm")).toBeUndefined();
+    expect(seen("mobile-pr-merge-skips")).toBeUndefined();
     expect(seen("mobile-pr-merge-notice")?.textContent).toContain("changed");
   } finally {
     fetch.mockRestore();

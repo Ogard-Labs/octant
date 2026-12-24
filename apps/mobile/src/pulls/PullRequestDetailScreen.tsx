@@ -17,6 +17,7 @@ import {
   actOnMobilePullRequest,
   listMobilePullRequests,
   loadMobilePullRequestDetail,
+  mobilePullRequestTestSkips,
   parseMobileUnifiedDiff,
   readMobilePullRequestActionContext,
   readMobilePullRequestSwitches,
@@ -57,6 +58,7 @@ import {
   gitlabMergeAvailable,
   mergeConfirmationCopy,
   stackMergeConfirmationCopy,
+  testSkipNotice,
 } from "../review/pullRequestMergePresentation";
 import { usePullRequestMerge } from "../review/usePullRequestMerge";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -897,6 +899,27 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     if (observed === undefined || observed.diff.length === 0) return [];
     return parseMobileUnifiedDiff(observed.diff);
   }, [observed]);
+  const currentReview =
+    !hostStale &&
+    savedAt === undefined &&
+    detailError === undefined &&
+    pendingNewHeadSha === undefined &&
+    (!row?.headSha || row.headSha === observed?.headSha)
+      ? detailView
+      : undefined;
+  const skipNotice = useMemo(
+    () => currentReview && testSkipNotice(mobilePullRequestTestSkips(currentReview)),
+    [currentReview],
+  );
+  const confirmation =
+    merge.step?.kind === "confirm" || merge.step?.kind === "confirm-stack" ? merge.step : undefined;
+  const mergeSkipNotice = confirmation?.skipNotice ? (
+    <ListNote
+      icon="warning-outline"
+      testID="mobile-pr-merge-skips"
+      text={confirmation.skipNotice}
+    />
+  ) : null;
   const descriptionSegments = useMemo(
     () =>
       observed !== undefined && observed.description.trim().length > 0
@@ -2078,6 +2101,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           </ListSection>
         ) : null}
 
+        {skipNotice && !(tab === "overview" && confirmation) ? (
+          <ListSection testID="mobile-pr-test-skips">
+            <ListNote icon="warning-outline" last text={skipNotice} />
+          </ListSection>
+        ) : null}
+
         <View style={styles.tabs}>
           <SegmentedControl
             onSelect={setTab}
@@ -2419,6 +2448,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                           switchTarget.forge,
                         )}
                       />
+                      {mergeSkipNotice}
                       <ListRow
                         accessory="none"
                         label={MOBILE_COPY.pullRequestMergeStackConfirm}
@@ -2787,6 +2817,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         merge.step.state.mergeOptions,
                       )}
                     />
+                    {mergeSkipNotice}
                     <ListRow
                       accessory="none"
                       label={

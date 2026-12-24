@@ -1,4 +1,8 @@
-import { ownerMergeUnlockCopy, type OwnerUnlockNotGiven } from "@octant/client-runtime";
+import {
+  ownerMergeUnlockCopy,
+  type MobileTestSkips,
+  type OwnerUnlockNotGiven,
+} from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestDetailObserved,
   CodeProjectPullRequestDetailView,
@@ -7,6 +11,37 @@ import type {
   CodeProjectPullRequestStackMergeOutcome,
   CodeProjectPullRequestSwitchOutcome,
 } from "@octant/contracts";
+import { displayLabelText } from "@octant/domain/display-masking-policy";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+
+function skipLabel(value: string): string {
+  return formatScreenshotSafeLabel(displayLabelText(value, { enabled: true }), 72);
+}
+
+/** Keep even a whole stack short. The notice is display copy only. */
+export function testSkipNotice(
+  ...groups: ReadonlyArray<(MobileTestSkips & { readonly layer?: string }) | undefined>
+): string | undefined {
+  const names: string[] = [];
+  let count = 0;
+  let partial = false;
+  for (const group of groups) {
+    if (!group?.skips.length) continue;
+    count += group.skips.length;
+    partial ||= group.truncated;
+    for (const { title, path, line } of group.skips) {
+      if (names.length === 3) break;
+      const layer = group.layer ? group.layer + " " : "";
+      names.push(`${layer}${skipLabel(title)} (${skipLabel(path)}:${line})`);
+    }
+  }
+  if (count === 0) return undefined;
+  const heading = partial
+    ? "Possible new test skips in the partial diff"
+    : "Possible new test skips";
+  const more = count > names.length ? `\nAnd ${count - names.length} more` : "";
+  return `${heading}\n${names.join("\n")}${more}`;
+}
 
 const METHOD_WORDS: Readonly<Record<CodeProjectPullRequestMergeMethod, string>> = {
   squash: "squash",
