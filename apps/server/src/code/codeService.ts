@@ -985,6 +985,13 @@ export interface CodeServiceExecutionContext {
    */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
   /**
+   * The review flow a coordinator's `start` named for the worker this command
+   * creates, by the name Settings held for it. Set only by the host's
+   * coordinator start and a confirmed coordinator proposal, and journaled on
+   * the worker with its lineage. No wire command carries it.
+   */
+  readonly coordinatorFlow?: string;
+  /**
    * Who asked, as the route resolved it from the authenticated principal: a
    * paired device's change is journaled as that device. Absent means the
    * person at this host.
@@ -3979,6 +3986,10 @@ export class CodeService {
                 executionContext.coordinatorChoice === undefined
                   ? {}
                   : { coordinatorChoice: executionContext.coordinatorChoice }),
+                ...(executionContext?.coordinatorThreadId === undefined ||
+                executionContext.coordinatorFlow === undefined
+                  ? {}
+                  : { coordinatorFlow: executionContext.coordinatorFlow }),
                 version: 1,
                 createdAt: timestamp,
                 updatedAt: timestamp,
@@ -4405,6 +4416,21 @@ export class CodeService {
         if (current.version !== command.expectedVersion) {
           throw this.#failure("stale", "Code settings changed; reload and retry.");
         }
+        // A Project's Review flows choice is a person's. The commands route
+        // refuses every caller that is not the host's person; a turn the host
+        // runs for a routine, and anything journaled as an agent or the host
+        // itself, is refused here too.
+        if (
+          command.reviewFlowsByProject !== undefined &&
+          (isRoutineHostScope(authenticatedWindowId) ||
+            actor?.kind === "agent" ||
+            actor?.kind === "system")
+        ) {
+          throw this.#failure(
+            "unauthorized",
+            "Only you, from a window or a device you paired, can change a Project's review flows choice.",
+          );
+        }
         const cloneEnvFilesProjectIds =
           command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
         const settings = decodeCodeSettings({
@@ -4477,6 +4503,13 @@ export class CodeService {
                 coordinatorWorkerListingByProject:
                   command.coordinatorWorkerListingByProject ??
                   current.coordinatorWorkerListingByProject,
+              }),
+          // An empty map is every Project on Use Settings, so it is not stored.
+          ...(Object.keys(command.reviewFlowsByProject ?? current.reviewFlowsByProject ?? {})
+            .length === 0
+            ? {}
+            : {
+                reviewFlowsByProject: command.reviewFlowsByProject ?? current.reviewFlowsByProject,
               }),
           ...((command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit) ===
           undefined
@@ -4559,6 +4592,7 @@ export class CodeService {
           command.thread.coordinator !== undefined ||
           command.thread.coordinatorThreadId !== undefined ||
           command.thread.coordinatorChoice !== undefined ||
+          command.thread.coordinatorFlow !== undefined ||
           command.thread.coordinatorBounds !== undefined ||
           command.thread.coordinatorDoneWhen !== undefined ||
           command.thread.coordinatorWorkerLevel !== undefined ||

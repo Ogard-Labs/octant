@@ -1,0 +1,49 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
+import { ProjectReviewFlowsChoice } from "./ProjectReviewFlowsChoice";
+
+const choice = () => screen.getByRole("combobox", { name: "Review flows for this Project" });
+
+describe("a Code Project's Review flows choice", () => {
+  it("uses Settings until the person turns it off, and saves Off", async () => {
+    const onChange = vi.fn(async () => true);
+    render(<ProjectReviewFlowsChoice off={false} onChange={onChange} />);
+    expect(screen.getByRole("group", { name: "Review flows" })).toHaveTextContent(
+      "Off sends this Project's threads no review flows.",
+    );
+    expect(choice()).toHaveTextContent("Use Settings");
+
+    await chooseSelectFieldOption(userEvent.setup(), choice(), "Off");
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("shows Off and saves Use Settings when the person goes back", async () => {
+    const onChange = vi.fn(async () => true);
+    render(<ProjectReviewFlowsChoice off onChange={onChange} />);
+    expect(choice()).toHaveTextContent("Off");
+
+    await chooseSelectFieldOption(userEvent.setup(), choice(), "Use Settings");
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("says so in the help line's place when the host refuses the choice", async () => {
+    render(<ProjectReviewFlowsChoice off={false} onChange={vi.fn(async () => false)} />);
+
+    await chooseSelectFieldOption(userEvent.setup(), choice(), "Off");
+
+    const row = screen.getByRole("group", { name: "Review flows" });
+    expect(await screen.findByText("This choice could not be saved.")).toBeVisible();
+    expect(row).not.toHaveTextContent("Off sends this Project's threads no review flows.");
+    expect(choice()).toBeEnabled();
+  });
+
+  it("is read-only where it cannot be saved", () => {
+    render(<ProjectReviewFlowsChoice disabled off={false} onChange={vi.fn()} />);
+    expect(choice()).toBeDisabled();
+    expect(choice()).toHaveTextContent("Use Settings");
+  });
+});

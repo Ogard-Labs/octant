@@ -1151,6 +1151,70 @@ describe("Code persistence contracts", () => {
     });
   });
 
+  it("carries a worker's review flow and a Project's Review flows choice, and replays journals written before either unchanged", () => {
+    const worker = {
+      ...thread,
+      coordinatorThreadId: "10000000-0000-4000-8000-0000000000c0",
+      coordinatorFlow: "Security",
+    };
+    expect(decodeCodeThread(worker)).toEqual(worker);
+    expect(decodeCodeThread(thread)).not.toHaveProperty("coordinatorFlow");
+    for (const coordinatorFlow of ["", " Security", "x".repeat(41), "two\nlines"]) {
+      expect(() => decodeCodeThread({ ...worker, coordinatorFlow })).toThrow();
+    }
+
+    const settings = {
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      version: 1,
+      updatedAt: now,
+    };
+    const reviewFlowsByProject = { [ids.project]: "off" };
+    expect(decodeCodeSettings({ ...settings, reviewFlowsByProject })).toMatchObject({
+      ...settings,
+      reviewFlowsByProject,
+    });
+    expect(decodeCodeSettings(settings)).not.toHaveProperty("reviewFlowsByProject");
+    expect(() =>
+      decodeCodeSettings({ ...settings, reviewFlowsByProject: { [ids.project]: "settings" } }),
+    ).toThrow();
+
+    const change = {
+      kind: "update-code-settings",
+      expectedVersion: 1,
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+    };
+    expect(decodeCodeCommand({ ...change, reviewFlowsByProject })).toMatchObject({
+      reviewFlowsByProject,
+    });
+    // Use Settings for every Project is the empty map.
+    expect(decodeCodeCommand({ ...change, reviewFlowsByProject: {} })).toMatchObject({
+      reviewFlowsByProject: {},
+    });
+    expect(decodeCodeCommand(change)).not.toHaveProperty("reviewFlowsByProject");
+
+    const decode = codeContracts.decodeCodePersistenceEventPayload;
+    for (const [eventName, kind] of [
+      ["code.thread-created@1", "thread-created"],
+      ["code.thread-updated@1", "thread-updated"],
+    ] as const) {
+      expect(decode(eventName, { kind, thread: worker })).toEqual({ kind, thread: worker });
+      expect(decode(eventName, { kind, thread })).toEqual({ kind, thread });
+    }
+    const saved = { kind: "settings-updated", settings };
+    expect(decode("code.settings-updated@1", saved)).toMatchObject(saved);
+    expect(decode("code.settings-updated@1", saved)).not.toHaveProperty(
+      "settings.reviewFlowsByProject",
+    );
+    expect(
+      decode("code.settings-updated@1", {
+        kind: "settings-updated",
+        settings: { ...settings, reviewFlowsByProject },
+      }),
+    ).toMatchObject({ settings: { reviewFlowsByProject } });
+  });
+
   it("replays pre-outcome thread journals by defaulting a missing delivery outcome", () => {
     // Compatibility rule: delivery outcome kinds were introduced after Code
     // threads already persisted delivery targets. Historical

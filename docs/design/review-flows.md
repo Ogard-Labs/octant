@@ -808,10 +808,10 @@ Each slice lands on its own:
 4. **Built.** Where roles apply: **Helpers of threads you start**, and a
    helper of such a thread on the thread's model. This slice changes built
    behavior too.
-5. `flow` on `start` with its two refusal reasons, recorded on the worker and
-   shown on its row in the Workers panel; the coordinator's and the worker's
-   blocks; the Project's **Review flows** choice; the inspector label and
-   Export my data.
+5. **Built.** `flow` on `start` with its two refusal reasons, recorded on the
+   worker and shown on its row in the Workers panel; the coordinator's and the
+   worker's blocks; the Project's **Review flows** choice; the inspector label
+   and Export my data.
 6. `modelRole` on `delegate` with its three refusal codes, `modelRoles` in
    `capabilities`, and a role's name.
 7. The Review flows section in Settings, its examples, its limits and the role

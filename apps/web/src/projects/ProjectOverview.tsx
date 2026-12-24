@@ -72,6 +72,10 @@ import {
   ProjectModelRolesSection,
   type ProjectModelRolesSectionProps,
 } from "./ProjectModelRolesSection";
+import {
+  ProjectReviewFlowsChoice,
+  type ProjectReviewFlowsChoiceProps,
+} from "./ProjectReviewFlowsChoice";
 import { ProjectPermissionModeSection } from "./ProjectPermissionModeSection";
 import { ProjectProviderPolicySection } from "./ProjectProviderPolicySection";
 import { ProjectNativeProvidersSection } from "./ProjectNativeProvidersSection";
@@ -231,6 +235,12 @@ export interface ProjectOverviewProps {
   readonly providerSnapshot?: ProviderRegistrySnapshot;
   /** Absent when the window cannot reach the host's model roles; the Models section is then not shown. */
   readonly modelRoles?: Omit<ProjectModelRolesSectionProps, "projectId" | "disabled">;
+  /**
+   * A Code Project's own Review flows choice, kept in Code settings and shown
+   * under Models. Absent until the window has read those settings; the choice
+   * is then not shown.
+   */
+  readonly reviewFlows?: ProjectReviewFlowsChoiceProps;
 }
 
 const MAX_ICON_BYTES = 262_144;
@@ -261,6 +271,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const [modeRows, setModeRows] = useState<HTMLElement | null>(null);
   const archived = props.project.lifecycle === "archived";
   const connectionStale = props.connectionStale === true;
+  // Review flows reach only a Code Project's coordinators and workers.
+  const reviewFlows = props.project.type === "code" ? props.reviewFlows : undefined;
   const allowRootRelink = props.allowRootRelink !== false;
   const { onAddExtraFolder, onRemoveExtraFolder } = props;
   const unavailable = props.project.type !== "chat" && props.availability?.status === "unavailable";
@@ -1088,17 +1100,30 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   onChange={(enabled) => props.onWorkStatusFileChange?.(props.project.id, enabled)}
                 />
               ) : null}
-              {props.project.type !== "chat" && props.modelRoles !== undefined ? (
+              {props.project.type !== "chat" &&
+              (props.modelRoles !== undefined || reviewFlows !== undefined) ? (
                 <ProjectOverviewInspector
                   key={`${String(props.project.id)}-models`}
                   label="Models"
-                  summary="Models this Project's coordinators and agents use"
+                  summary={
+                    reviewFlows === undefined
+                      ? "Models this Project's coordinators and agents use"
+                      : "Models and review flows this Project's coordinators and agents use"
+                  }
                 >
-                  <ProjectModelRolesSection
-                    {...props.modelRoles}
-                    disabled={archived || connectionStale}
-                    projectId={String(props.project.id)}
-                  />
+                  {props.modelRoles === undefined ? null : (
+                    <ProjectModelRolesSection
+                      {...props.modelRoles}
+                      disabled={archived || connectionStale}
+                      projectId={String(props.project.id)}
+                    />
+                  )}
+                  {reviewFlows === undefined ? null : (
+                    <ProjectReviewFlowsChoice
+                      {...reviewFlows}
+                      disabled={archived || connectionStale || reviewFlows.disabled === true}
+                    />
+                  )}
                 </ProjectOverviewInspector>
               ) : null}
               {props.spendCeilingClient === undefined ||

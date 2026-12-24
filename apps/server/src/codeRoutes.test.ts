@@ -1380,6 +1380,74 @@ describe("Code routes", () => {
     expect(execute).toHaveBeenCalledOnce();
   });
 
+  it("lets only a local window or a device its person paired change a Project's review flows choice, and refuses an agent's session and any other device", async () => {
+    const execute = vi.fn(async () => ({ kind: "settings-updated" }));
+    const route = routeFixture({ execute });
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
+    const send = (reviewFlowsByProject: object) =>
+      request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "update-code-settings",
+          expectedVersion: 1,
+          defaultExecutionPolicy: "approval-gated",
+          defaultPermissionPersistence: "current-session",
+          reviewFlowsByProject,
+        }),
+      });
+    const from = (
+      reviewFlowsByProject: object,
+      device: Pick<Parameters<typeof createRemoteDevicePrincipal>[0], "admittedBy"> & {
+        readonly origin?: string;
+      },
+    ) => {
+      const remote = send(reviewFlowsByProject);
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000941" as never,
+          ...device,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return remote;
+    };
+    // Turning it off and turning it back on are the same choice.
+    for (const choice of [{ [projectId]: "off" }, {}]) {
+      for (const device of [
+        {},
+        { admittedBy: "hub-roster" as const },
+        // An agent's tool and a routine's turn reach the host through a grant session.
+        { origin: AGENT_ACCESS_ORIGIN },
+        { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+      ]) {
+        const refused = await route(from(choice, device));
+        expect(refused?.status).toBe(403);
+        expect(await refused?.json()).toMatchObject({
+          category: "unauthorized",
+          message:
+            "Only you, from a window or a device you paired, can change a Project's review flows choice.",
+        });
+      }
+    }
+    expect(execute).not.toHaveBeenCalled();
+
+    expect((await route(send({ [projectId]: "off" })))?.status).toBe(200);
+    expect((await route(from({ [projectId]: "off" }, { admittedBy: "host-person" })))?.status).toBe(
+      200,
+    );
+    expect(JSON.stringify(execute.mock.lastCall)).toContain(
+      JSON.stringify({ kind: "remote-device", actorId: remoteDeviceId, deviceId: remoteDeviceId }),
+    );
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
   it("lets only a window on this computer change Also clone .env files", async () => {
     const execute = vi.fn(async () => ({ kind: "settings-updated" }));
     const route = routeFixture({ execute });

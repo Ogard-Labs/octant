@@ -11,6 +11,7 @@ import {
 import { CoordinatorWorkerChoice } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
+import { ReviewFlowName } from "./reviewFlows";
 import {
   ProviderExecutionPolicy,
   ProviderInstanceId,
@@ -117,6 +118,12 @@ const CodePlannerProposalFields = {
       reviewedProviderKind: Schema.optional(
         Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
       ),
+      /**
+       * The review flow the coordinator named, by the name Settings holds for
+       * it. An approved proposal starts the worker with it. The card does not
+       * show it.
+       */
+      flow: Schema.optional(ReviewFlowName),
     }),
   ),
   /** Host-authored admission; a draft cannot assert that creation did not start. */

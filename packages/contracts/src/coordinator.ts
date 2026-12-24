@@ -146,6 +146,11 @@ export const CoordinatorWorkerRoleName = Schema.Literals([
 export type CoordinatorWorkerRoleName = typeof CoordinatorWorkerRoleName.Type;
 
 export const MAX_COORDINATOR_START_WHY_LENGTH = 200;
+/**
+ * Longer than any flow's name, so a wrong name is answered with the flows
+ * (`flow-unknown`) and is not refused as a malformed input.
+ */
+export const MAX_COORDINATOR_START_FLOW_LENGTH = 200;
 
 /** A worker the same coordinator started, as the roster names it (`<thread>@<project>` or the thread id). */
 const WorkerReference = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(160));
@@ -203,6 +208,11 @@ export const CoordinatorStartInput = Schema.Struct({
   why: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_COORDINATOR_START_WHY_LENGTH)),
   ),
+  /**
+   * The name of a review flow, matched without regard to case. Its Build role
+   * stands in for the role `size` picks, and the worker is told its stages.
+   */
+  flow: Schema.optional(Schema.String.check(Schema.isMaxLength(MAX_COORDINATOR_START_FLOW_LENGTH))),
 });
 export type CoordinatorStartInput = typeof CoordinatorStartInput.Type;
 export const decodeCoordinatorStartInput = Schema.decodeUnknownSync(
@@ -220,6 +230,8 @@ export const CoordinatorStartRefuseReason = Schema.Literals([
   "unavailable",
   "model-not-eligible",
   "no-eligible-model",
+  "flow-unknown",
+  "flow-unavailable",
 ]);
 export type CoordinatorStartRefuseReason = typeof CoordinatorStartRefuseReason.Type;
 

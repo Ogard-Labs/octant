@@ -79,6 +79,11 @@ export interface WorkerChoiceRequest {
   readonly model?: string | undefined;
   readonly needsImages?: boolean | undefined;
   readonly why?: string | undefined;
+  /**
+   * The Build role of the review flow the start names. It stands in for the
+   * role `size` picks and is the person's setting, so it needs no `why`.
+   */
+  readonly flowBuildRole?: CoordinatorWorkerRole | undefined;
 }
 
 export interface WorkerCandidateVerdict {
@@ -194,12 +199,17 @@ export function workerModelHandles(
   }));
 }
 
-/** The role a request asks for before any list is read. */
+/**
+ * The role a request asks for before any list is read: the Build role of the
+ * flow it names, else the role `size` picks.
+ */
 export function requestedWorkerRole(request: {
   readonly task: CoordinatorWorkerTask;
   readonly size: CoordinatorWorkerSize;
   readonly risk?: "high" | undefined;
+  readonly flowBuildRole?: CoordinatorWorkerRole | undefined;
 }): CoordinatorWorkerRole {
+  if (request.flowBuildRole !== undefined) return request.flowBuildRole;
   if (request.task === "review") return request.risk === "high" ? "deep" : "slow";
   switch (request.size) {
     case "quick":

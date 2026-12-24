@@ -552,6 +552,7 @@ import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
+import { reviewFlowsBlockFor, type ReviewFlowsBlockSources } from "../reviewFlows/reviewFlowsBlock";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
@@ -590,12 +591,14 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "simulatorInputGrants"
     | "personMemoryAccess"
     | "octantInstructions"
+    | "reviewFlows"
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
     | "windowAuthorityStore"
   > &
   Pick<
     AgentRunsWiring,
+    | "agentRunAdmission"
     | "hostResourceBudget"
     | "agentsManagedToolsFor"
     | "coordinatorWorkersHolder"
@@ -897,7 +900,16 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     workRequestRuntime,
     personMemoryAccess,
     octantInstructions,
+    reviewFlows,
   } = deps;
+  // What a thread's review flows block is built from, each read as a turn
+  // launches. The model roles are read only for the roles' names.
+  const reviewFlowsSources: ReviewFlowsBlockSources = {
+    document: () => reviewFlows.document(),
+    modelRoles: () => deps.nativeHarnessRoutingStore.host().configuration,
+    helperAgents: () => deps.agentRunAdmission.settings.current().creationPosture !== "off",
+    byProject: () => persistence.readCodeSettings()?.settings.reviewFlowsByProject,
+  };
   /**
    * A thread's pull-request repository with its host, from one source; undefined
    * when that host does not resolve, so nothing reaches github.com for a
@@ -2236,6 +2248,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         shield: hostShield,
         octantInstructionBlocks: ({ thread, orchestrates }) =>
           octantInstructions.contextBlocks({ projectId: String(thread.projectId), orchestrates }),
+        reviewFlowsBlock: ({ thread, coordinates }) =>
+          reviewFlowsBlockFor(
+            reviewFlowsSources,
+            { projectId: String(thread.projectId), coordinatorFlow: thread.coordinatorFlow },
+            coordinates,
+          ),
         markTurnTyped: ({ threadId, projectId, turnId }) =>
           personMemoryAccess.markTurnTyped({ mode: "code", threadId, projectId, turnId }),
         personMemoryBlock: ({ thread, windowId, startsFreshSession }) =>
@@ -4068,6 +4086,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       readThreads: () => persistence.readCodeThreads(),
       readProject: (projectId) => persistence.readProject(projectId),
       readSettings: () => persistence.readCodeSettings()?.settings,
+      readReviewFlows: () => reviewFlows.document(),
       isDesignatedPlanner: (threadId) =>
         codePlannerService.isPlannerThread(decodeCodeThreadId(threadId)),
       isMarked: (threadId) =>

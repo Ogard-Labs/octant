@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { NATIVE_HARNESS_BUILT_IN_SLOTS, NativeHarnessSlotId } from "./nativeHarnessRouting";
+import { ProjectId } from "./projects";
 import {
   NonEmptyTrimmedString,
   NonNegativeInt,
@@ -137,12 +138,19 @@ function documentSchemas(fields: DocumentFields) {
 
 const oneLine = Schema.isPattern(/^[^\n\r]*$/);
 
+/**
+ * A name as the record stores it. A worker's thread record and a proposal
+ * carry a flow's name in this shape, copied from the record by the host.
+ */
+export const ReviewFlowName = Schema.Trimmed.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(MAX_REVIEW_FLOW_NAME_LENGTH),
+  oneLine,
+);
+export type ReviewFlowName = typeof ReviewFlowName.Type;
+
 const stored = documentSchemas({
-  name: Schema.Trimmed.check(
-    Schema.isNonEmpty(),
-    Schema.isMaxLength(MAX_REVIEW_FLOW_NAME_LENGTH),
-    oneLine,
-  ),
+  name: ReviewFlowName,
   when: Schema.String.check(Schema.isMaxLength(MAX_REVIEW_FLOW_WHEN_LENGTH), oneLine),
   note: Schema.String.check(Schema.isMaxLength(MAX_REVIEW_FLOW_NOTE_LENGTH), oneLine),
   buildModelRole: NativeHarnessSlotId.check(
@@ -170,6 +178,25 @@ export type ReviewFlowsDocument = typeof ReviewFlowsDocument.Type;
 
 /** What a host with nothing stored reads as, at version 0. */
 export const EMPTY_REVIEW_FLOWS_DOCUMENT: ReviewFlowsDocument = { flows: [], otherChecks: [] };
+
+/**
+ * A Code Project's own Review flows choice. Off is the only stored value: a
+ * Project not listed uses Settings. Off sends no block to any thread of the
+ * Project and refuses `flow` on a `start` there.
+ */
+export const ProjectReviewFlowsChoice = Schema.Literal("off");
+export type ProjectReviewFlowsChoice = typeof ProjectReviewFlowsChoice.Type;
+
+/** At most this many Projects may carry their own Review flows choice. */
+export const MAX_REVIEW_FLOWS_PROJECT_CHOICES = 256;
+
+/** Per-Project choices, keyed by Project id. */
+export const ReviewFlowsByProject = Schema.Record(ProjectId, ProjectReviewFlowsChoice).check(
+  Schema.makeFilter((entries) => Object.keys(entries).length <= MAX_REVIEW_FLOWS_PROJECT_CHOICES, {
+    message: "Too many Project choices.",
+  }),
+);
+export type ReviewFlowsByProject = typeof ReviewFlowsByProject.Type;
 
 export const REVIEW_FLOWS_AGGREGATE_TYPE = "review-flows";
 export const REVIEW_FLOWS_CHANGED = "review-flows.changed@1";

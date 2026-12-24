@@ -78,6 +78,27 @@ describe("the coordinator's Workers panel", () => {
     expect(onOpenWorker).toHaveBeenCalledWith("d1");
   });
 
+  it("shows the review flow a worker was started with on its row, after the model, and nothing on a row without one", () => {
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{
+          rows: [row("flow", "working", { flow: "Security" }), row("plain", "working")],
+          onOpenWorker: vi.fn(),
+        }}
+      />,
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Backlog" });
+    const withFlow = within(panel).getByRole("button", { name: /Worker flow/ });
+    expect(withFlow).toHaveTextContent("Sonnet 5.5Review flow: Security1h ago");
+    expect(within(withFlow).getByTitle("Review flow: Security")).toHaveTextContent("Security");
+    const plain = within(panel).getByRole("button", { name: /Worker plain/ });
+    expect(plain).not.toHaveTextContent("Review flow");
+    expect(plain).toHaveTextContent("Sonnet 5.51h ago");
+  });
+
   it("keeps Workers visible and offers conditions, limits, wake and model routing in the Coordinator menu", async () => {
     const user = userEvent.setup();
     const onEditCoordinatorBounds = vi.fn();

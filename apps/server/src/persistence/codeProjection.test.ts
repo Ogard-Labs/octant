@@ -1039,6 +1039,93 @@ describe("reconcileCodeRestart", () => {
       connection.close();
     }
   });
+
+  it("rebuilds a worker's review flow and a Project's Review flows choice from the journal, and replays older journals without them unchanged", () => {
+    const { connection, journal, projection } = openStore();
+    try {
+      // Older journal entries carry neither field.
+      appendFixture(journal);
+      const olderThread = readCodeThreads(connection)[0];
+      const olderSettings = readCodeSettings(connection)?.settings;
+      if (olderThread === undefined || olderSettings === undefined)
+        throw new Error("expected projected thread and settings");
+      expect(olderThread).not.toHaveProperty("coordinatorFlow");
+      expect(olderSettings).not.toHaveProperty("reviewFlowsByProject");
+
+      const workerId = "81000000-0000-4000-8000-000000000301";
+      const worker = {
+        ...olderThread,
+        id: workerId,
+        title: "Harden the token check",
+        coordinatorThreadId: ids.thread,
+        coordinatorChoice: { role: "deep", rank: "main" },
+        coordinatorFlow: "Security",
+        version: 1,
+      };
+      journal.append({
+        aggregate: { aggregateType: "code-thread", aggregateId: workerId },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: "81000000-0000-4000-8000-000000000302",
+            eventName: "code.thread-created@1",
+            eventVersion: 1,
+            correlationId: ids.correlation,
+            actor: { kind: "system", actorId: ids.actor },
+            occurredAt: now,
+            payload: { kind: "thread-created", thread: worker },
+          },
+        ],
+      });
+      const person = { kind: "local-user", actorId: ids.actor } as const;
+      const settings = {
+        ...olderSettings,
+        version: olderSettings.version + 1,
+        reviewFlowsByProject: { [ids.project]: "off" },
+      };
+      journal.append({
+        aggregate: { aggregateType: "code-settings", aggregateId: CODE_SETTINGS_AGGREGATE_ID },
+        expectedVersion: 1,
+        events: [
+          {
+            eventId: "81000000-0000-4000-8000-000000000303",
+            eventName: "code.settings-updated@1",
+            eventVersion: 1,
+            correlationId: ids.correlation,
+            actor: person,
+            occurredAt: now,
+            payload: { kind: "settings-updated", settings },
+          },
+        ],
+      });
+
+      const read = () => ({
+        worker: readCodeThread(connection, decodeCodeThreadId(workerId)),
+        older: readCodeThread(connection, decodeCodeThreadId(ids.thread)),
+        settings: readCodeSettings(connection)?.settings,
+      });
+      const live = read();
+      expect(live.worker).toMatchObject({
+        coordinatorThreadId: ids.thread,
+        coordinatorChoice: { role: "deep", rank: "main" },
+        coordinatorFlow: "Security",
+      });
+      expect(live.settings?.reviewFlowsByProject).toEqual({ [ids.project]: "off" });
+      expect(live.older).toEqual(olderThread);
+
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(read()).toEqual(live);
+      // The choice is journaled with the principal who made it.
+      expect(
+        journal.latestAggregateEvent({
+          aggregateType: "code-settings",
+          aggregateId: CODE_SETTINGS_AGGREGATE_ID,
+        })?.actor,
+      ).toEqual(person);
+    } finally {
+      connection.close();
+    }
+  });
 });
 
 describe("decoded Code thread rows kept between list reads", () => {

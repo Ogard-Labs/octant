@@ -85,6 +85,41 @@ describe("host export bundle", () => {
     expect(() => decodeHostExportBundle({ ...bundle, apiKey: "secret" })).toThrow();
   });
 
+  it("carries the review flows as one page and in the bundle, and reads an export without them", () => {
+    const reviewFlows = {
+      flows: [
+        {
+          name: "Normal",
+          when: "Most changes.",
+          default: true,
+          steps: [
+            [{ kind: "build", modelRole: "default" }],
+            [{ kind: "role-check", name: "Diff review", modelRole: "slow" }],
+          ],
+        },
+      ],
+      otherChecks: [],
+    };
+    expect(decodeHostExportPage({ kind: "review-flows", reviewFlows })).toEqual({
+      kind: "review-flows",
+      reviewFlows,
+    });
+    expect(() => decodeHostExportPage({ kind: "review-flows" })).toThrow();
+    const bundle = {
+      octant: { format: "octant.host-export/1", hostId: "local", generatedAt, threadCount: 0 },
+      threads: [],
+      projects: [],
+      projectMemory: [],
+      canvases: [],
+      settings: { chatEnabled: true, workEnabled: false, themeMode: "dark" },
+      usage: [],
+      retention: { windows: [], tombstones: [] },
+      omissions: [],
+    };
+    expect(decodeHostExportBundle({ ...bundle, reviewFlows }).reviewFlows).toEqual(reviewFlows);
+    expect(decodeHostExportBundle(bundle)).not.toHaveProperty("reviewFlows");
+  });
+
   it("still reads the SSH targets page an earlier export carries", () => {
     expect(
       decodeHostExportPage({

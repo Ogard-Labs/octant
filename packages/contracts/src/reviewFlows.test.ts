@@ -1,13 +1,17 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import {
   DEFAULT_REVIEW_FLOWS_BOUNDS,
   DEFAULT_REVIEW_FLOWS_USE_IN,
   EMPTY_REVIEW_FLOWS_DOCUMENT,
+  MAX_REVIEW_FLOWS_PROJECT_CHOICES,
   MAX_REVIEW_FLOW_NAME_LENGTH,
   MAX_REVIEW_FLOW_NOTE_LENGTH,
   MAX_REVIEW_FLOW_WHEN_LENGTH,
   REVIEW_FLOWS_AGGREGATE_TYPE,
   REVIEW_FLOWS_CHANGED,
+  ReviewFlowsByProject,
   decodeChangeReviewFlows,
   decodeReviewFlowsChanged,
   decodeReviewFlowsDocument,
@@ -151,6 +155,20 @@ describe("review flows contracts", () => {
     ]) {
       expect(() => decodeReviewFlowsDocument(withBounds(bounds))).toThrow();
     }
+  });
+
+  it("stores a Project's Review flows choice only as Off, for at most 256 Projects", () => {
+    const decode = Schema.decodeUnknownSync(ReviewFlowsByProject, STRICT_DECODE_OPTIONS);
+    const project = (index: number) =>
+      `40000000-0000-4000-8000-${index.toString().padStart(12, "0")}`;
+    expect(decode({ [project(1)]: "off" })).toEqual({ [project(1)]: "off" });
+    expect(decode({})).toEqual({});
+    expect(() => decode({ [project(1)]: "settings" })).toThrow();
+    expect(() => decode({ "not-a-project": "off" })).toThrow();
+    const choices = (count: number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, index) => [project(index), "off"]));
+    expect(Object.keys(decode(choices(MAX_REVIEW_FLOWS_PROJECT_CHOICES)))).toHaveLength(256);
+    expect(() => decode(choices(MAX_REVIEW_FLOWS_PROJECT_CHOICES + 1))).toThrow();
   });
 
   it("carries a save's text unchecked so the server can name the field, and requires the version it read", () => {

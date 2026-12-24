@@ -2246,15 +2246,18 @@ function inSystemPrompt(block: ProviderContextBlock): boolean {
 }
 
 /**
- * The instructions the person wrote for Octant. They join the system prompt
- * after Octant's own instructions, so the harness, whose endpoint models bring
- * no prompt of their own, reads them as standing rules rather than a message.
+ * The instructions the person wrote for Octant, then the review flows Octant
+ * writes from the person's settings. They join the system prompt after
+ * Octant's own instructions, in the order they came, so the harness, whose
+ * endpoint models bring no prompt of their own, reads them as standing rules
+ * rather than a message.
  */
 function personWrittenInstructions(block: ProviderContextBlock): boolean {
   return (
     block.kind === "person-instructions" ||
     block.kind === "project-instructions" ||
-    block.kind === "orchestration-instructions"
+    block.kind === "orchestration-instructions" ||
+    block.kind === "review-flows"
   );
 }
 

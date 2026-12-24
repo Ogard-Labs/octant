@@ -9,6 +9,7 @@ import {
   PERSON_MEMORY_TITLE_MAX_CHARACTERS,
 } from "@octant/contracts/person-memory";
 import { decodeProjectId } from "@octant/contracts/projects";
+import { decodeReviewFlowsDocument } from "@octant/contracts/review-flows";
 import { ThreadPurgeTombstone } from "@octant/contracts/thread-retention";
 import {
   decodeCodeOperationId,
@@ -159,6 +160,7 @@ function service(
     readonly exportThread?: HostExportServiceOptions["threads"]["exportThread"];
     readonly listIds?: HostExportServiceOptions["threads"]["listIds"];
     readonly projectInstructions?: HostExportServiceOptions["projectInstructions"];
+    readonly reviewFlows?: HostExportServiceOptions["reviewFlows"];
     readonly personMemoryEntries?: HostExportServiceOptions["personMemory"]["entries"];
     readonly memorySync?: HostExportServiceOptions["personMemory"]["sync"];
   } = {},
@@ -218,6 +220,7 @@ function service(
     ...(overrides.projectInstructions === undefined
       ? {}
       : { projectInstructions: overrides.projectInstructions }),
+    ...(overrides.reviewFlows === undefined ? {} : { reviewFlows: overrides.reviewFlows }),
     canvases: {
       list: ({ cursor, limit }) =>
         pageHostExportSlice(
@@ -378,6 +381,68 @@ describe("host export", () => {
     expect(assembled.bundle.projectInstructions).toEqual(written);
     expect(resident.length).toBeGreaterThan(1);
     expect(Math.max(...resident)).toBeLessThanOrEqual(HOST_EXPORT_MAX_PAGE_ITEMS);
+  });
+
+  it("carries the review flows as one page, with a secret in the person's own words redacted, and none on a host that sends none", async () => {
+    const fakeKey = `gh${"p"}_${"x".repeat(32)}`;
+    const written = decodeReviewFlowsDocument({
+      flows: [
+        {
+          name: "Security",
+          when: "For rights, money or data.",
+          default: true,
+          steps: [
+            [{ kind: "build", modelRole: "deep" }],
+            [
+              {
+                kind: "role-check",
+                name: "Diff review",
+                modelRole: "slow",
+                note: "Read the diff.",
+              },
+            ],
+            [{ kind: "lead-check", name: "Fact check" }],
+          ],
+        },
+      ],
+      otherChecks: [{ name: "Need check", when: "When the need is unclear.", modelRole: "task" }],
+      bounds: { fixesAfterFailedCheck: 2 },
+      useFlowsIn: "every-code-thread",
+    });
+    const pagesOf = async (fixture: ReturnType<typeof service>) => {
+      const collected = [];
+      for await (const page of fixture.service.exportPages({
+        principal: "local-window",
+        windowId,
+      })) {
+        collected.push(page);
+      }
+      return collected;
+    };
+
+    const pages = await pagesOf(service({ reviewFlows: () => written }));
+    expect(pages.filter((page) => page.kind === "review-flows")).toEqual([
+      { kind: "review-flows", reviewFlows: written },
+    ]);
+    const assembled = assembleHostExportBundle(pages);
+    expect(assembled.kind).toBe("exported");
+    if (assembled.kind !== "exported") return;
+    expect(assembled.bundle.reviewFlows).toEqual(written);
+
+    const withSecret = decodeReviewFlowsDocument({
+      ...written,
+      flows: [{ ...written.flows[0], when: `Use ${fakeKey}` }],
+    });
+    const redacted = assembleHostExportBundle(
+      await pagesOf(service({ reviewFlows: () => withSecret })),
+    );
+    expect(redacted.kind).toBe("exported");
+    expect(JSON.stringify(redacted)).not.toContain(fakeKey);
+
+    const none = await pagesOf(service());
+    expect(none.some((page) => page.kind === "review-flows")).toBe(false);
+    const without = assembleHostExportBundle(none);
+    expect(without.kind === "exported" && "reviewFlows" in without.bundle).toBe(false);
   });
 
   it("carries each thread's tool-call records in Export my data, as the thread export wrote them", async () => {

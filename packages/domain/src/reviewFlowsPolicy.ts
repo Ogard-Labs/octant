@@ -62,6 +62,30 @@ export function findReviewFlow(
 }
 
 /**
+ * A flow's Build role as a worker role: the role its Build stage names. A
+ * stored flow has exactly one Build stage, on Quick edit, Builder or Hard
+ * problems.
+ */
+export function reviewFlowBuildRole(flow: ReviewFlow): "quick" | "default" | "deep" | undefined {
+  for (const step of flow.steps) {
+    for (const stage of step) {
+      if (stage.kind !== "build") continue;
+      const role = String(stage.modelRole);
+      return role === "quick" || role === "default" || role === "deep" ? role : undefined;
+    }
+  }
+  return undefined;
+}
+
+/** Whether a Code Project's own Review flows choice is Off. A Project not listed uses Settings. */
+export function reviewFlowsOffForProject(
+  byProject: Readonly<Record<string, "off">> | undefined,
+  projectId: string,
+): boolean {
+  return byProject !== undefined && Object.hasOwn(byProject, projectId);
+}
+
+/**
  * The default flow: the one marked, or the first where none is. A document
  * therefore never names a default that is missing. The first flow made is the
  * default, and deleting the default hands it to the first that remains.
@@ -390,6 +414,65 @@ export type ReviewFlowsFraming =
   | { readonly kind: "worker"; readonly flow: string }
   /** A thread a person starts: it chooses the flow and runs it itself. */
   | { readonly kind: "ordinary-thread" };
+
+/** The facts that decide whether a thread reads flows, and as what. */
+export interface ReviewFlowsReader {
+  /** The thread's Project has Review flows set to Off. */
+  readonly projectOff: boolean;
+  /**
+   * The thread reads as a coordinator now: its own role, or its Project's
+   * designated planner. Decided again on every turn.
+   */
+  readonly coordinates: boolean;
+  /** The flow recorded on a worker at its start, by name. */
+  readonly workerFlow: string | undefined;
+}
+
+/**
+ * Who reads flows, and as what. This is the one place that decides it: the
+ * Project's Off takes the block from every thread of the Project, a
+ * coordinator reads every flow, and a worker reads the one it was started
+ * with. Every other thread reads none: a worker started without a flow, a
+ * helper, a provider's own subagent, a Chat or Work thread and an ordinary
+ * Code thread.
+ */
+export function reviewFlowsFramingFor(reader: ReviewFlowsReader): ReviewFlowsFraming | undefined {
+  if (reader.projectOff) return undefined;
+  if (reader.coordinates) return { kind: "coordinator" };
+  if (reader.workerFlow !== undefined) return { kind: "worker", flow: reader.workerFlow };
+  return undefined;
+}
+
+/** Why a `start` that names a flow cannot take one. */
+export type ReviewFlowStartUnavailable = "project-off" | "review" | "linked-worker";
+
+/** What the `flow-unavailable` answer says, by case. */
+export const REVIEW_FLOW_START_UNAVAILABLE_MESSAGES: Readonly<
+  Record<ReviewFlowStartUnavailable, string>
+> = {
+  "project-off": "Review flows are off for this Project. Start the worker without flow.",
+  review:
+    "A review is itself a check and builds nothing, so it takes no flow. Start it without flow.",
+  "linked-worker":
+    "A worker on a linked computer takes no flow, because flows are kept on this host. Start it without flow.",
+};
+
+/**
+ * Whether a `start` that names a flow may take one, checked before the name
+ * is looked up. This is the one place that decides it.
+ */
+export function reviewFlowStartUnavailable(input: {
+  readonly projectOff: boolean;
+  /** The start's `task`. A review is itself a check. */
+  readonly task: string | undefined;
+  /** The start names a linked computer. */
+  readonly linked: boolean;
+}): ReviewFlowStartUnavailable | undefined {
+  if (input.linked) return "linked-worker";
+  if (input.task === "review") return "review";
+  if (input.projectOff) return "project-off";
+  return undefined;
+}
 
 export interface ReviewFlowsBlockInput {
   readonly document: ReviewFlowsDocument;

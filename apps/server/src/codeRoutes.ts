@@ -1279,14 +1279,20 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   command.coordinatorStartingByProject !== undefined ||
                   command.coordinatorWorkerListing !== undefined ||
                   command.coordinatorWorkerListingByProject !== undefined ||
-                  command.coordinatorOpenWorkerLimit !== undefined)))
+                  command.coordinatorOpenWorkerLimit !== undefined ||
+                  // A Project's Review flows choice is the person's, as its
+                  // start setting is.
+                  command.reviewFlowsByProject !== undefined)))
           ) {
             const action =
               command.kind === "open-code-project-conversation"
                 ? "open the Project conversation"
                 : command.kind === "read-code-project-report-page"
                   ? "read Project reports"
-                  : "set coordinators and wake switches";
+                  : command.kind === "update-code-settings" &&
+                      command.reviewFlowsByProject !== undefined
+                    ? "change a Project's review flows choice"
+                    : "set coordinators and wake switches";
             return failureResponse(
               {
                 category: "unauthorized",

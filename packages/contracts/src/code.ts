@@ -36,6 +36,7 @@ import {
   CoordinatorWorkerChoice,
   CoordinatorWorkerLevel,
 } from "./coordinator";
+import { ReviewFlowName, ReviewFlowsByProject } from "./reviewFlows";
 import { AutoReviewer, ShieldModelChoice } from "./shield";
 import { ThreadWorkingDirectory, ProjectWorkingFolderId } from "./workingDirectory";
 import {
@@ -545,6 +546,14 @@ export const CodeThread = Schema.Struct({
    */
   coordinatorChoice: Schema.optional(CoordinatorWorkerChoice),
   /**
+   * The review flow this worker was started with, by the name Settings held
+   * for it then. Recorded by the host at creation and never changed, so the
+   * worker keeps it after Stop coordinating as it keeps its lineage. Absent on
+   * a worker started without one and on every other thread. No wire command
+   * can set it.
+   */
+  coordinatorFlow: Schema.optional(ReviewFlowName),
+  /**
    * The person's **Wake when a message arrives** switch: an idle thread with
    * it on starts one host turn to carry an admitted agent message. Absent is
    * off.
@@ -1040,6 +1049,11 @@ export const CodeSettings = Schema.Struct({
   coordinatorWorkerListing: Schema.optional(CoordinatorWorkerListing),
   /** Per-Project overrides of {@link coordinatorWorkerListing}; a Project not listed uses Settings. */
   coordinatorWorkerListingByProject: Schema.optional(CoordinatorWorkerListingByProject),
+  /**
+   * Each Code Project's own Review flows choice, keyed by Project id. Off is
+   * the only stored value; a Project not listed uses Settings.
+   */
+  reviewFlowsByProject: Schema.optional(ReviewFlowsByProject),
   /** How many open workers one coordinator may have; absent is the default. */
   coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
   /**
@@ -1496,6 +1510,8 @@ export const CodeCommand = Schema.Union([
     coordinatorWorkerListing: Schema.optional(CoordinatorWorkerListing),
     /** Absent keeps the stored overrides; a present map replaces them. */
     coordinatorWorkerListingByProject: Schema.optional(CoordinatorWorkerListingByProject),
+    /** Absent keeps the stored choices; a present map replaces them. */
+    reviewFlowsByProject: Schema.optional(ReviewFlowsByProject),
     /** Absent keeps the stored limit. */
     coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
     /** Absent keeps the stored choice. */

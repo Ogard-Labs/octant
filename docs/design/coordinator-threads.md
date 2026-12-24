@@ -204,8 +204,9 @@ checkout choices below apply to local workers.
   up, a raw provider or model id is refused (`policy`); the host chooses
   ([Choosing the worker's model](#choosing-the-workers-model)). With no roles
   set up, the call may name a provider and model as before, and `role` and
-  `model` are refused. The model supplies no Project, path, checkout, or
-  window.
+  `model` are refused. A call for work that changes files may also name
+  `flow`, a [review flow](#a-workers-review-flow) by its name. The model
+  supplies no Project, path, checkout, or window.
 - **What it creates.** An ordinary Code thread in the coordinator's own
   Project, through the ordinary Code creation command, on a new managed worktree
   from the Project's main directory at its committed revision. The worker's
@@ -248,8 +249,9 @@ checkout choices below apply to local workers.
   `code.thread-created@1`, whose thread record carries the coordinator, the
   provider, model, and level, and, when the roles chose the model, how
   (`coordinatorChoice`: the role, where the model sits in its list, the
-  host's reason, and the coordinator's `why`), never the prompt. The prompt
-  lives where any first message lives. No wire command carries the choice; a
+  host's reason, and the coordinator's `why`), and the review flow the start
+  named (`coordinatorFlow`), never the prompt. The prompt lives where any
+  first message lives. No wire command carries the choice or the flow; a
   later model change by anyone but the host's own restart on the next model
   records it as a person's pick.
 - **Refusals.** A refused call returns one closed reason: `unauthorized` (the
@@ -259,7 +261,9 @@ checkout choices below apply to local workers.
   climb to), `limit-reached` (the open-worker
   bound), `rate-limited` (the hourly bound), `provider-unavailable`,
   `model-not-eligible` (the named handle or explicit `why` override model cannot start now), `no-eligible-model`
-  (nothing in the role or the roles it may borrow can), or `unavailable` (the
+  (nothing in the role or the roles it may borrow can), `flow-unknown` or
+  `flow-unavailable` ([A worker's review flow](#a-workers-review-flow)), or
+  `unavailable` (the
   host could not create or journal the worker). When roles are configured, an
   explicit `providerInstanceId` (UUID or unique case-insensitive account
   `displayName`) plus `modelId` is accepted only with `why`, validated against
@@ -332,7 +336,9 @@ every `start`; the renderer and the agent decide nothing.
 1. **Role.** `role` when named; else one tier above the `retries` worker
    (Quick edit → Builder → Hard problems; Reviewer and Hard problems retry as
    Hard problems), never lower than `size` picks; else `size`: `quick` → Quick
-   edit, `normal` → Builder, `hard` → Hard problems. A `review` goes to
+   edit, `normal` → Builder, `hard` → Hard problems. Where the start names a
+   [review flow](#a-workers-review-flow), the flow's Build role stands in for
+   the role `size` picks, in both places. A `review` goes to
    Reviewer, or to Hard problems with `risk: high`. A retry never goes down: a
    `role`, or a `model` handle listed only in roles below the tier the retry
    starts in (Builder when that role is empty), is refused. An empty role uses
@@ -415,6 +421,53 @@ request clears both. A restart forgets them.
   card holds only host facts, provider-reported model names and names the
   person chose, so it never marks the coordinator.
 
+### A worker's review flow
+
+A `start` may name a [review flow](review-flows.md), the stages the person
+wants that kind of change to go through. The flows, their text and who reads
+them are in that design. This section holds what `start` does with a name.
+
+- **The name.** `flow` is a flow's name as Settings has it, matched without
+  regard to case or surrounding spaces. The host records the name as Settings
+  spells it, never the agent's spelling.
+- **It sets the Build role.** The flow's Build role (Quick edit, Builder or
+  Hard problems) stands in for the role `size` picks in
+  [the worker's model choice](#choosing-the-workers-model). It is the person's
+  setting, so it needs no `why`, and nothing else in the choice changes. A
+  `retries` start still begins one tier above the worker it retries, with the
+  Build role as its floor. An explicit `role` or `model` still overrides with
+  its `why`. A role with **Ask before using** still proposes. The host's
+  restart after a failed first request stays in the Build role.
+- **It is recorded.** The host journals the name on the worker
+  (`coordinatorFlow`) in the same `code.thread-created@1` as the model choice.
+  Only the host's own start and a confirmed proposal set it. A wire command
+  that carries it is refused, and a thread with no coordinator never carries
+  one. The worker keeps it after **Stop coordinating**, as it keeps its
+  lineage. A host with no model roles set up records it too, on the
+  coordinator's own model.
+- **A proposal carries it.** A proposed start keeps the name
+  (`workerOptions.flow`), and approving it starts the worker with it. **Use
+  Builder instead** changes the model and keeps the flow. The proposal's card
+  does not show it, because
+  [cards above the composer](../../DESIGN.md#cards-above-the-composer) are a
+  locked family: the coordinator says which flow it chose, and the Workers
+  panel shows it on the worker's row.
+- **`flow-unavailable`.** The start cannot take a flow, and the message says
+  which case: the worker is a [linked worker](#workers-on-linked-computers),
+  because flows are kept on this host; the start is a review (`task` is
+  `review`), which is itself a check and builds nothing; or the Project's
+  **Review flows** choice is **Off**
+  ([Review flows: A Project's choice](review-flows.md#a-projects-choice)).
+  They are checked in that order, before the name is looked up.
+- **`flow-unknown`.** The name matches no flow. The answer lists the flows'
+  names, which is an empty list on a host with none. An empty name answers
+  the same.
+- **Left out,** the worker gets no flow and no block, as before.
+
+One pure function decides whether a start may take a flow
+(`reviewFlowStartUnavailable`), and another decides which thread reads flows
+and as what (`reviewFlowsFramingFor`), so each rule has one place.
+
 ### Running workers
 
 A worker that stops mid-run because its model hit a usage limit (the
@@ -495,7 +548,7 @@ restrict that can do it for the whole host or for one Project.
   proposal with the title, the prompt as its intent, and the requested provider,
   model, and level, through the planner's proposal path, with its bound of ten
   waiting proposals per Project; the proposal keeps the provider and model the
-  call named or the roles chose (with the choice), and the level it resolved, and approving it cannot start the
+  call named or the roles chose (with the choice), the review flow the call named, and the level it resolved, and approving it cannot start the
   worker above that level (`creation-above-proposed-level`). The coordinator is
   told `proposed`. A person approves or declines it from a card above the
   coordinator's composer or from the Project overview, with the same **Review
@@ -983,7 +1036,14 @@ proposing under Start without asking, the choice journaled without the
 prompt, a usage-limited main model starting the fallback with its reason, a
 first request that failed before any work moving the worker, the marks
 expiring after 5 minutes, a reached reading with no reset capped at 5
-minutes, and the role card not marking. For a running worker: a usage limit
+minutes, and the role card not marking. For a review flow on a start: the
+Build role standing in for the role `size` picks with no `why`, a retry
+climbing above the worker it retries and never below the Build role, an
+explicit role still needing `why`, the name journaled on the worker as
+Settings spells it and carried by a proposal whose card is unchanged,
+`flow-unknown` listing the flows, `flow-unavailable` for a linked worker, a
+review and a Project with flows off, a wire command that carries a flow
+refused, and older journals without the field replaying unchanged. For a running worker: a usage limit
 or outage mid-run moving it to the next model with one host turn under the
 ordinary admission; the box off, a person's model, a person's thread, a
 coordinator and a thread at rest never moved; the end of the list pausing

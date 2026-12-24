@@ -28,6 +28,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import type { PlaybookRun } from "@octant/contracts/playbook";
+import type { ReviewFlow, ReviewFlowsDocument } from "@octant/contracts/review-flows";
 import {
   chooseWorkerModel,
   coordinatorDoneWhenKey,
@@ -66,6 +67,13 @@ import {
   type WorkerRoles,
 } from "@octant/domain";
 import { deriveDeliveryBranch } from "@octant/domain/code-worktree-naming";
+import {
+  findReviewFlow,
+  REVIEW_FLOW_START_UNAVAILABLE_MESSAGES,
+  reviewFlowBuildRole,
+  reviewFlowsOffForProject,
+  reviewFlowStartUnavailable,
+} from "@octant/domain/review-flows-policy";
 import type { EventEnvelope } from "@octant/contracts";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import {
@@ -141,8 +149,15 @@ export interface CoordinatorServicePorts {
       readonly coordinatorThreadId?: CodeThreadId;
       /** How the host chose the worker's model; journaled on its record. */
       readonly coordinatorChoice?: CoordinatorWorkerChoice;
+      /** The review flow the start named; journaled on the worker's record. */
+      readonly coordinatorFlow?: string;
     },
   ) => Promise<CodeCommandResult>;
+  /**
+   * The review flows as Settings has them now. Absent, the host has none and
+   * a `start` that names one is answered `flow-unknown`.
+   */
+  readonly readReviewFlows?: () => ReviewFlowsDocument;
   /**
    * Settings' model roles and this Project's own choice. Absent, or with no
    * Builder model, workers start on the coordinator's own model as before.
@@ -194,6 +209,8 @@ export interface CoordinatorServicePorts {
       readonly executionPolicy: string;
       readonly choice?: CoordinatorWorkerChoice;
       readonly modelName?: string;
+      /** The review flow the start named, by the name Settings holds for it. */
+      readonly flow?: string;
     },
     assignmentId?: string,
   ) =>
@@ -512,6 +529,13 @@ export class CoordinatorService {
     if (project?.type !== "code" || project.lifecycle !== "active") {
       return refusedAnswer("unavailable", "The coordinator's Code Project is not active.");
     }
+    const named = this.#flowNamed(call, {
+      projectId: String(caller.projectId),
+      settings,
+      linked: input.linked !== undefined,
+    });
+    if (named.status === "refused") return named.answer;
+    const flow = named.flow;
     if (input.linked !== undefined) {
       const linked = input.linked;
       const workersPort = this.#ports.linkedWorkers?.();
@@ -586,7 +610,13 @@ export class CoordinatorService {
     let request: WorkerChoiceRequest | undefined;
     let asksFirst = false;
     if (roles !== undefined && workerRolesConfigured(roles)) {
-      const chosen = this.#chooseFromRoles(caller, project, roles, call);
+      const chosen = this.#chooseFromRoles(
+        caller,
+        project,
+        roles,
+        call,
+        flow === undefined ? undefined : reviewFlowBuildRole(flow),
+      );
       if (chosen.status === "refused") return chosen.answer;
       resolved = chosen.resolved;
       request = chosen.request;
@@ -663,7 +693,7 @@ export class CoordinatorService {
     }
     this.#ports.counts.recordStart(input.callerThreadId, now);
     if (decision.status === "propose" || asksFirst) {
-      const named =
+      const modelNamed =
         resolved.choice !== undefined ||
         call.providerInstanceId !== undefined ||
         resolved.modelOptionValues !== undefined;
@@ -671,7 +701,7 @@ export class CoordinatorService {
         caller.id,
         { title: call.title, intent: call.prompt },
         {
-          ...(named
+          ...(modelNamed
             ? { providerInstanceId: resolved.providerInstanceId, modelId: resolved.modelId }
             : {}),
           ...(resolved.modelOptionValues === undefined
@@ -684,6 +714,7 @@ export class CoordinatorService {
           ...(request?.reviewedProviderKind === undefined
             ? {}
             : { reviewedProviderKind: request.reviewedProviderKind }),
+          ...(flow === undefined ? {} : { flow: flow.name }),
         },
         input.assignmentId,
       );
@@ -709,7 +740,60 @@ export class CoordinatorService {
       resolved,
       request,
       input.assignmentId,
+      flow?.name,
     );
+  }
+
+  /**
+   * The review flow a `start` names, or why it cannot take one. The cases
+   * that make a flow unavailable are decided by the pure
+   * `reviewFlowStartUnavailable`, before the name is looked up. Left out, the
+   * worker gets no flow.
+   */
+  #flowNamed(
+    call: CoordinatorStartInput,
+    facts: {
+      readonly projectId: string;
+      readonly settings: CodeSettings | undefined;
+      readonly linked: boolean;
+    },
+  ):
+    | { readonly status: "resolved"; readonly flow: ReviewFlow | undefined }
+    | { readonly status: "refused"; readonly answer: ToolAnswer } {
+    if (call.flow === undefined) return { status: "resolved", flow: undefined };
+    const unavailable = reviewFlowStartUnavailable({
+      projectOff: reviewFlowsOffForProject(facts.settings?.reviewFlowsByProject, facts.projectId),
+      task: call.task,
+      linked: facts.linked,
+    });
+    if (unavailable !== undefined) {
+      return {
+        status: "refused",
+        answer: refusedAnswer(
+          "flow-unavailable",
+          REVIEW_FLOW_START_UNAVAILABLE_MESSAGES[unavailable],
+        ),
+      };
+    }
+    const document = this.#ports.readReviewFlows?.();
+    const flow = document === undefined ? undefined : findReviewFlow(document, call.flow);
+    if (flow !== undefined) return { status: "resolved", flow };
+    const flows = document?.flows.map((entry) => entry.name) ?? [];
+    return {
+      status: "refused",
+      answer: {
+        result: {
+          status: "refused",
+          reason: "flow-unknown",
+          message:
+            flows.length === 0
+              ? "This host has no review flows. Start the worker without flow."
+              : `No review flow has that name. Name one of: ${flows.join(", ")}.`,
+          flows,
+        },
+        isError: true,
+      },
+    };
   }
 
   /**
@@ -758,6 +842,8 @@ export class CoordinatorService {
     project: Project,
     roles: WorkerRoles,
     call: CoordinatorStartInput,
+    /** The Build role of the flow the start names; it stands in for the role `size` picks. */
+    flowBuildRole: CoordinatorWorkerRole | undefined,
   ):
     | {
         readonly status: "chosen";
@@ -916,6 +1002,7 @@ export class CoordinatorService {
         task: call.task ?? "feature",
         size: call.size ?? "normal",
         risk: call.risk,
+        flowBuildRole,
       });
       const retryFloor =
         retried === undefined ? undefined : workerRoleAbove(retried.coordinatorChoice?.role);
@@ -981,6 +1068,7 @@ export class CoordinatorService {
         ...(call.risk === undefined ? {} : { risk: call.risk }),
         ...(call.role === undefined ? {} : { role: call.role }),
         ...(call.needsImages === undefined ? {} : { needsImages: call.needsImages }),
+        ...(flowBuildRole === undefined ? {} : { flowBuildRole }),
       };
       return {
         status: "chosen",
@@ -1027,6 +1115,7 @@ export class CoordinatorService {
       ...(call.model === undefined ? {} : { model: call.model }),
       ...(call.needsImages === undefined ? {} : { needsImages: call.needsImages }),
       ...(call.why === undefined ? {} : { why: call.why }),
+      ...(flowBuildRole === undefined ? {} : { flowBuildRole }),
     };
     const choice = chooseWorkerModel(roles, this.#choiceFacts(project, roles), request);
     if (choice.kind === "refused") {
@@ -1669,6 +1758,8 @@ export class CoordinatorService {
     resolved: ResolvedWorkerModel,
     request: WorkerChoiceRequest | undefined,
     assignmentId?: string,
+    /** The review flow the start named, by the name Settings holds for it. */
+    flow?: string,
   ): Promise<ToolAnswer> {
     const hop = this.#hopFrom(String(caller.id));
     let workerId: CodeThreadId;
@@ -1750,6 +1841,7 @@ export class CoordinatorService {
       const created = await this.#ports.executeCode(windowId, command, {
         coordinatorThreadId: caller.id,
         ...(resolved.choice === undefined ? {} : { coordinatorChoice: resolved.choice }),
+        ...(flow === undefined ? {} : { coordinatorFlow: flow }),
         ...(marked
           ? {
               inheritedMark: {
@@ -1804,6 +1896,7 @@ export class CoordinatorService {
               role: WORKER_ROLE_NAMES[resolved.choice.role],
               ...(resolved.choice.reason === undefined ? {} : { choice: resolved.choice.reason }),
             }),
+        ...(flow === undefined ? {} : { flow }),
         firstTurn: turn.status === "started" ? "started" : "not-started",
         ...(turn.status === "refused"
           ? { message: `The worker was created; its first message did not start: ${turn.message}` }

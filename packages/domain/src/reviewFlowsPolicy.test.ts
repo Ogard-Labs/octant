@@ -9,9 +9,14 @@ import {
   checkReviewFlowsSave,
   defaultReviewFlow,
   findReviewFlow,
+  REVIEW_FLOW_START_UNAVAILABLE_MESSAGES,
+  reviewFlowBuildRole,
   reviewFlowsBlockLength,
   reviewFlowsBlockText,
   reviewFlowsBounds,
+  reviewFlowsFramingFor,
+  reviewFlowsOffForProject,
+  reviewFlowStartUnavailable,
   reviewFlowsUseIn,
   type ReviewFlowsFraming,
 } from "./reviewFlowsPolicy";
@@ -769,5 +774,69 @@ describe("what a thread is told about review flows", () => {
     expect(reviewFlowsBlockLength(example, roleNames)).toBe(Math.max(...lengths));
     expect(reviewFlowsBlockLength(example, roleNames)).toBeGreaterThan(COORDINATOR_TEXT.length);
     expect(reviewFlowsBlockLength(empty, roleNames)).toBe(0);
+  });
+});
+
+describe("who reads review flows", () => {
+  const nobody = { projectOff: false, coordinates: false, workerFlow: undefined };
+
+  it("gives a coordinator every flow and a worker the one it was started with", () => {
+    expect(reviewFlowsFramingFor({ ...nobody, coordinates: true })).toEqual({
+      kind: "coordinator",
+    });
+    expect(reviewFlowsFramingFor({ ...nobody, workerFlow: "Security" })).toEqual({
+      kind: "worker",
+      flow: "Security",
+    });
+  });
+
+  it("gives none to a worker started without a flow and to every other thread", () => {
+    expect(reviewFlowsFramingFor(nobody)).toBeUndefined();
+  });
+
+  it("gives none to any thread of a Project whose choice is Off", () => {
+    expect(
+      reviewFlowsFramingFor({ projectOff: true, coordinates: true, workerFlow: undefined }),
+    ).toBeUndefined();
+    expect(
+      reviewFlowsFramingFor({ projectOff: true, coordinates: false, workerFlow: "Security" }),
+    ).toBeUndefined();
+  });
+
+  it("reads a Project as Off only where its own choice is stored", () => {
+    const byProject = { "project-a": "off" } as const;
+    expect(reviewFlowsOffForProject(byProject, "project-a")).toBe(true);
+    expect(reviewFlowsOffForProject(byProject, "project-b")).toBe(false);
+    expect(reviewFlowsOffForProject(undefined, "project-a")).toBe(false);
+    // A name every object carries is not a Project's choice.
+    expect(reviewFlowsOffForProject(byProject, "toString")).toBe(false);
+  });
+});
+
+describe("a flow named on a start", () => {
+  it("reads a flow's Build role from its Build stage", () => {
+    const document = stored({
+      flows: [
+        flow("Quick", [[build("quick")], [check("Diff review")]]),
+        flow("Careful", [[check("Design review")], [build("deep")]]),
+        flow("Plain"),
+      ],
+      otherChecks: [],
+    });
+    expect(document.flows.map(reviewFlowBuildRole)).toEqual(["quick", "deep", "default"]);
+  });
+
+  it("is unavailable for a linked worker, for a review and where the Project's choice is Off, each with its own words", () => {
+    const local = { projectOff: false, task: "feature", linked: false };
+    expect(reviewFlowStartUnavailable(local)).toBeUndefined();
+    expect(reviewFlowStartUnavailable({ ...local, task: undefined })).toBeUndefined();
+    expect(reviewFlowStartUnavailable({ ...local, projectOff: true })).toBe("project-off");
+    expect(reviewFlowStartUnavailable({ ...local, task: "review" })).toBe("review");
+    expect(reviewFlowStartUnavailable({ ...local, linked: true })).toBe("linked-worker");
+    expect(REVIEW_FLOW_START_UNAVAILABLE_MESSAGES["project-off"]).toContain("off for this Project");
+    expect(REVIEW_FLOW_START_UNAVAILABLE_MESSAGES.review).toContain("review is itself a check");
+    expect(REVIEW_FLOW_START_UNAVAILABLE_MESSAGES["linked-worker"]).toContain(
+      "flows are kept on this host",
+    );
   });
 });

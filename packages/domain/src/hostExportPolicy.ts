@@ -213,6 +213,7 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
   let header: HostExportBundle["octant"] | undefined;
   let settings: HostExportBundle["settings"] | undefined;
   let instructions: HostExportBundle["instructions"];
+  let reviewFlows: HostExportBundle["reviewFlows"];
   let personMemorySync: HostExportBundle["personMemorySync"];
   let omissions: HostExportBundle["omissions"] | undefined;
   let completed: number | undefined;
@@ -242,6 +243,7 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
     } else if (decoded.kind === "instructions") instructions = decoded.instructions;
     else if (decoded.kind === "project-instructions")
       projectInstructions.push(...decoded.projectInstructions);
+    else if (decoded.kind === "review-flows") reviewFlows = decoded.reviewFlows;
     else if (decoded.kind === "canvases") canvases.push(...decoded.canvases);
     else if (decoded.kind === "settings") settings = decoded.settings;
     else if (decoded.kind === "ssh-targets") continue;
@@ -274,6 +276,7 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
       ...(personMemorySync === undefined ? {} : { personMemorySync }),
       ...(instructions === undefined ? {} : { instructions }),
       projectInstructions,
+      ...(reviewFlows === undefined ? {} : { reviewFlows }),
       canvases,
       settings,
       usage,

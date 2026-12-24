@@ -3919,6 +3919,107 @@ describe("CodeService commands", () => {
     });
   });
 
+  it("keeps a Project's Review flows choice across later settings changes, replaces the whole map when one is sent, and stores none once every Project uses Settings", async () => {
+    const fixture = serviceFixture();
+    const project = "00000000-0000-4000-8000-0000000000b1";
+    const other = "00000000-0000-4000-8000-0000000000b2";
+    const defaults = {
+      kind: "update-code-settings",
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+    } as const;
+    const save = async (expectedVersion: number, change: object) => {
+      const saved = await fixture.service.execute(ids.window, {
+        ...defaults,
+        expectedVersion,
+        ...change,
+      });
+      if (saved.kind !== "settings-updated") throw new Error("settings were not updated");
+      fixture.persistence.readCodeSettings.mockReturnValue({ settings: saved.settings } as never);
+      return saved.settings;
+    };
+
+    expect(await save(0, {})).not.toHaveProperty("reviewFlowsByProject");
+    const off = await save(1, { reviewFlowsByProject: { [project]: "off", [other]: "off" } });
+    expect(off.reviewFlowsByProject).toEqual({ [project]: "off", [other]: "off" });
+    // A change that does not mention it keeps it.
+    expect((await save(2, { defaultExecutionPolicy: "plan" })).reviewFlowsByProject).toEqual({
+      [project]: "off",
+      [other]: "off",
+    });
+    // Use Settings for one Project sends the map without it.
+    expect(
+      (await save(3, { reviewFlowsByProject: { [other]: "off" } })).reviewFlowsByProject,
+    ).toEqual({ [other]: "off" });
+    expect(await save(4, { reviewFlowsByProject: {} })).not.toHaveProperty("reviewFlowsByProject");
+    await expect(
+      fixture.service.execute(ids.window, {
+        ...defaults,
+        expectedVersion: 5,
+        reviewFlowsByProject: { [project]: "on" },
+      }),
+    ).rejects.toBeDefined();
+  });
+
+  it("journals a Project's Review flows choice with the person or device that made it, and refuses a routine's turn, an agent and the host itself", async () => {
+    const project = "00000000-0000-4000-8000-0000000000b1";
+    const deviceId = "00000000-0000-4000-8000-0000000000d1";
+    const device = { kind: "remote-device", actorId: deviceId, deviceId } as never;
+    const otherSettings = {
+      kind: "update-code-settings",
+      expectedVersion: 0,
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+    };
+    const command = { ...otherSettings, reviewFlowsByProject: { [project]: "off" } };
+    const actorOf = async (context?: { readonly actor: never }) => {
+      const fixture = serviceFixture();
+      await fixture.service.execute(ids.window, command, undefined, context);
+      return fixture.persistence.journal.append.mock.calls
+        .flatMap(([request]) => request.events)
+        .find((event: { eventName: string }) => event.eventName === "code.settings-updated@1");
+    };
+    expect(await actorOf()).toMatchObject({
+      actor: { kind: "local-user" },
+      payload: { settings: { reviewFlowsByProject: { [project]: "off" } } },
+    });
+    expect((await actorOf({ actor: device }))?.actor).toEqual(device);
+
+    const refusal = {
+      failure: {
+        category: "unauthorized",
+        message:
+          "Only you, from a window or a device you paired, can change a Project's review flows choice.",
+      },
+    };
+    const agent = {
+      kind: "agent",
+      actorId: "88888888-8888-4888-8888-888888888888",
+      providerInstanceId: ids.provider,
+      threadId: ids.thread,
+    } as never;
+    const host = { kind: "system", actorId: "99999999-9999-4999-8999-999999999999" } as never;
+    for (const context of [{ actor: agent }, { actor: host }]) {
+      const fixture = serviceFixture();
+      await expect(
+        fixture.service.execute(ids.window, command, undefined, context),
+      ).rejects.toMatchObject(refusal);
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    }
+    const routine = serviceFixture();
+    await expect(routine.service.execute(ROUTINE_HOST_SCOPE_ID, command)).rejects.toMatchObject(
+      refusal,
+    );
+    expect(routine.persistence.journal.append).not.toHaveBeenCalled();
+    // The rest of the settings stay a routine's to change, as before.
+    const kept = serviceFixture();
+    const outcome = await kept.service.execute(ROUTINE_HOST_SCOPE_ID, otherSettings).then(
+      () => "accepted",
+      (error: { failure?: { message?: string } }) => error.failure?.message ?? "refused",
+    );
+    expect(outcome).not.toContain("review flows");
+  });
+
   it("keeps the Git requirement a window asks for when it still sends the old default-folder switch", async () => {
     const fixture = serviceFixture();
 
@@ -6140,6 +6241,7 @@ describe("CodeService commands", () => {
       { coordinatorBounds: { rounds: 50 } },
       { coordinatorWorkerLevel: "full-access" as const },
       { coordinatorChoice: { role: "deep" as const, rank: "main" as const } },
+      { coordinatorFlow: "Security" },
     ]) {
       await expect(
         fixture.service.execute(ids.window, {
@@ -7067,6 +7169,49 @@ describe("CodeService managed thread creation", () => {
       (call) => (call[0] as { events: { eventName: string }[] }).events[0]!.eventName,
     );
     expect(appended).toEqual(["code.checkout-observed@1", "code.thread-created@1"]);
+  });
+
+  it("journals the review flow a coordinator's start named on the worker with its lineage, and none on a thread with no coordinator", async () => {
+    const coordinatorThreadId = decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff");
+    const createdWith = async (context: Parameters<CodeService["execute"]>[3]) => {
+      const fixture = serviceFixture({
+        threads: [],
+        managedThreadCreation: mockCreationPort() as never,
+      });
+      const result = await fixture.service.execute(ids.window, managedCommand, undefined, context);
+      if (result?.kind !== "managed-thread-created")
+        throw new Error("expected managed-thread-created");
+      const journaled = fixture.persistence.journal.append.mock.calls
+        .flatMap(
+          ([request]) =>
+            (
+              request as {
+                events: { eventName: string; payload: { thread?: Record<string, unknown> } }[];
+              }
+            ).events,
+        )
+        .find((event) => event.eventName === "code.thread-created@1")?.payload.thread;
+      return { thread: result.thread, journaled };
+    };
+
+    const worker = await createdWith({
+      coordinatorThreadId,
+      coordinatorChoice: { role: "deep", rank: "main" },
+      coordinatorFlow: "Security",
+    });
+    expect(worker.thread).toMatchObject({ coordinatorThreadId, coordinatorFlow: "Security" });
+    expect(worker.journaled).toMatchObject({
+      coordinatorThreadId,
+      coordinatorChoice: { role: "deep", rank: "main" },
+      coordinatorFlow: "Security",
+    });
+
+    const withoutFlow = await createdWith({ coordinatorThreadId });
+    expect(withoutFlow.journaled).not.toHaveProperty("coordinatorFlow");
+    // A flow belongs to a worker: without a coordinator there is nothing to record it on.
+    const ordinary = await createdWith({ coordinatorFlow: "Security" });
+    expect(ordinary.journaled).not.toHaveProperty("coordinatorFlow");
+    expect(ordinary.thread).not.toHaveProperty("coordinatorFlow");
   });
 
   it("keeps the checkout a creation is still binding when another window opens Code meanwhile", async () => {

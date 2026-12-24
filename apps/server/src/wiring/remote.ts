@@ -360,6 +360,7 @@ export type RemoteDependencies = {
     | "browserCaptures"
     | "personMemory"
     | "octantInstructions"
+    | "reviewFlows"
     | "windowAuthorityStore"
   > &
   Pick<
@@ -575,6 +576,7 @@ export function wireRemote(deps: RemoteDependencies) {
     browserCaptureStore,
     personMemory,
     octantInstructions,
+    reviewFlows,
     hubPushHandoffSlot,
     webhookEventSourceSlot,
     webhookEndpointSlot,
@@ -3746,6 +3748,7 @@ export function wireRemote(deps: RemoteDependencies) {
           projectId: decodeProjectId(entry.projectId),
           instructions: entry.instructions,
         })),
+      reviewFlows: () => reviewFlows.document(),
       listCanvases: () =>
         [...persistence.canvasProjection.snapshot().values()].map((entry) => ({
           canvasId: entry.canvasId,
