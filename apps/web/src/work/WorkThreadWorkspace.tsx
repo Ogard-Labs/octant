@@ -1153,6 +1153,11 @@ async function consumeWorkTurnStream(input: {
     interrupted = true;
     input.recovering(true);
   };
+  const resume = () => {
+    if (!interrupted) return;
+    interrupted = false;
+    input.recovering(false);
+  };
   const recover = async () => {
     const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
     if (!input.active() || input.signal.aborted) return false;
@@ -1162,10 +1167,7 @@ async function consumeWorkTurnStream(input: {
     clearBeat();
     input.replace(snapshot);
     cursor = snapshot.liveCursor;
-    if (interrupted) {
-      interrupted = false;
-      input.recovering(false);
-    }
+    resume();
     return true;
   };
   try {
@@ -1175,6 +1177,7 @@ async function consumeWorkTurnStream(input: {
         // Resuming at the current cursor on an idle thread yields no frame.
         // Only the local Office editor needs a snapshot after a dropped stream.
         // Other consumers can keep resuming from their last live cursor.
+        if (interrupted && !input.officeOpen()) resume();
         if (interrupted && !(await recover())) return;
         let received = false;
         for await (const frame of input.client.subscribe(input.threadId, cursor, input.signal)) {
@@ -3698,7 +3701,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     projectId: thread?.projectId,
     checkoutId: undefined,
     reconnecting: recoveringTranscript === props.threadId,
-    canEditOffice: thread?.access !== "plan",
+    // A running turn keeps its admitted level even when the next turn's
+    // default changes. Plan records both shell and Git as denied.
+    canEditOffice: thread?.access !== "plan" && stoppableTurn?.capabilities.shell !== "denied",
     officeOpen,
     enabled:
       !readOnly &&

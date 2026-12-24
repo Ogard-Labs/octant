@@ -61,13 +61,14 @@ export default function DocumentModule(props: Props) {
       ? props.previewClient?.text
       : undefined;
   const officeOpen = composer?.officeOpen;
+  const localOffice = editor !== undefined && preview !== undefined && !preview.denied;
   useLayoutEffect(() => {
-    if (!officeOpen || !editor || preview?.denied) return;
+    if (!officeOpen || !localOffice) return;
     officeOpen.current = true;
     return () => {
       officeOpen.current = false;
     };
-  }, [officeOpen, editor, preview?.denied]);
+  }, [officeOpen, localOffice]);
   return (
     <OfficeEditorScope
       text={preview?.denied ? undefined : editor}

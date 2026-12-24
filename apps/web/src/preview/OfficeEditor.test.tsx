@@ -6,7 +6,8 @@ import type { PreviewChunk, PreviewManifest, PreviewTextReply } from "@octant/co
 import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import DocumentModule from "../dockModules/DocumentModule";
 import { useRef, type ReactNode } from "react";
-import { decodeWorkThread } from "@octant/contracts";
+import { decodeWorkThread, decodeWorkTurnState } from "@octant/contracts";
+import { workTurnCapabilityFacts } from "@octant/domain";
 import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
 import {
   DocumentComposerProvider,
@@ -459,7 +460,7 @@ it("keeps local proposals when refreshed account choices remount the viewer and 
   expect(documents.client.open).not.toHaveBeenCalled();
 });
 
-function reportThread(access: "plan" | "ask-first") {
+function reportThread(access: "plan" | "ask-first", version = access === "plan" ? 2 : 1) {
   return decodeWorkThread({
     id: "10000000-0000-4000-8000-000000000001",
     projectId: word.target.projectId,
@@ -469,7 +470,7 @@ function reportThread(access: "plan" | "ask-first") {
     modelId: "model-one",
     bindingRevisionId: "30000000-0000-4000-8000-000000000101",
     access,
-    version: access === "plan" ? 2 : 1,
+    version,
     createdAt: "2026-08-01T20:00:00.000Z",
     updatedAt: "2026-08-01T20:00:00.000Z",
   });
@@ -496,6 +497,116 @@ it("withdraws editing when the active Work thread enters Plan but keeps quoting 
   expect(text).toHaveBeenCalledTimes(1);
 });
 
+it("waits for a running Plan turn to end after the default changes to Ask first", async () => {
+  const thread = reportThread("plan");
+  const turn = decodeWorkTurnState({
+    requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    threadId: thread.id,
+    turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    projectId: thread.projectId,
+    authority: {
+      hostId: "local",
+      projectId: thread.projectId,
+      bindingRevisionId: thread.bindingRevisionId,
+      workingDirectory: "reports",
+      confinementPosture: "project-root-confined",
+      providerInstanceId: thread.providerInstanceId,
+      modelId: thread.modelId,
+    },
+    status: "running",
+    prompt: "Review the report",
+    transcript: [{ role: "user", text: "Review the report" }],
+    capabilities: workTurnCapabilityFacts("plan"),
+    version: 1,
+    acceptedAt: thread.createdAt,
+    updatedAt: thread.updatedAt,
+  });
+  const threadClient = { execute: vi.fn() } as never;
+  const running = {
+    transcript: vi.fn(async () => ({ threadId: thread.id, turns: [turn], liveCursor: 0 })),
+  };
+  const completed = {
+    transcript: vi.fn(async () => ({
+      threadId: thread.id,
+      turns: [{ ...turn, status: "completed" }],
+      liveCursor: 1,
+    })),
+  };
+  const pane = (initialThread: typeof thread, client: typeof running | typeof completed) => (
+    <WorkThreadWorkspace
+      changeRevision={0}
+      initialThread={initialThread}
+      threadClient={threadClient}
+      turnClient={client as never}
+      threadId={thread.id}
+      title="Report"
+    />
+  );
+  const { replacePane } = fixture(word, paragraphs, pane(thread, running));
+  await screen.findByText("Review the report");
+  const next = reportThread("ask-first", 3);
+  replacePane(pane(next, running));
+  expect(await screen.findByRole("button", { name: "Quote paragraph 1" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /Edit paragraph/ })).toBeNull();
+  replacePane(pane(next, completed));
+  expect(await screen.findByRole("button", { name: "Edit paragraph 1" })).toBeEnabled();
+});
+
+function idleStreamAfter(dropped: Promise<void>, reason: string) {
+  let attempts = 0;
+  return vi.fn(async function* (_threadId: string, _cursor: number, signal: AbortSignal) {
+    const attempt = ++attempts;
+    if (attempt === 1) {
+      await dropped;
+      if (reason === "snapshot-required") yield { kind: "snapshot-required" };
+      return;
+    }
+    // A current cursor receives no frames until the thread changes.
+    await new Promise<void>((resolve) =>
+      signal.addEventListener("abort", () => resolve(), { once: true }),
+    );
+  });
+}
+
+it.each(["before", "after"])(
+  "resumes streaming by cursor when leaving the local viewer %s a failed recovery",
+  async (when) => {
+    const thread = reportThread("ask-first");
+    const drop = Promise.withResolvers<void>();
+    const subscribe = idleStreamAfter(drop.promise, "ended");
+    const transcript = vi
+      .fn()
+      .mockResolvedValueOnce({ threadId: thread.id, turns: [], liveCursor: 42 })
+      .mockRejectedValue(new Error("Snapshot unavailable"));
+    const { user, grants } = fixture(
+      word,
+      paragraphs,
+      <WorkThreadWorkspace
+        changeRevision={0}
+        initialThread={thread}
+        threadClient={{ execute: vi.fn() } as never}
+        threadId={thread.id}
+        title="Report"
+        turnClient={{ transcript, subscribe } as never}
+      />,
+    );
+    grants(availableDocuments());
+    await screen.findByRole("button", { name: "Edit paragraph 1" });
+    const browse = () => user.click(button("Cloud documents"));
+    if (when === "before") await browse();
+    await act(async () => drop.resolve());
+    if (when === "after") {
+      await waitFor(() => expect(transcript).toHaveBeenCalledTimes(2), { timeout: 2000 });
+      await browse();
+    }
+    await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    expect(subscribe).toHaveBeenLastCalledWith(thread.id, 42, expect.any(AbortSignal));
+    expect(transcript).toHaveBeenCalledTimes(when === "before" ? 1 : 2);
+    await user.click(button("Local document"));
+    expect(await screen.findByRole("button", { name: "Edit paragraph 1" })).toBeEnabled();
+  },
+);
+
 it.each(["ended", "snapshot-required"])(
   "resumes saving after one snapshot when a %s stream reconnects and stays idle",
   async (reason) => {
@@ -514,23 +625,7 @@ it.each(["ended", "snapshot-required"])(
       .mockReturnValueOnce(initial.promise)
       .mockReturnValueOnce(snapshot.promise)
       .mockReturnValue(recovered.promise);
-    let attempts = 0;
-    const subscribe = vi.fn(async function* (
-      _threadId: string,
-      _cursor: number,
-      signal: AbortSignal,
-    ) {
-      const attempt = ++attempts;
-      if (attempt === 1) {
-        await drop.promise;
-        if (reason === "snapshot-required") yield { kind: "snapshot-required" };
-        return;
-      }
-      // A current cursor receives no frames until the thread changes.
-      await new Promise<void>((resolve) =>
-        signal.addEventListener("abort", () => resolve(), { once: true }),
-      );
-    });
+    const subscribe = idleStreamAfter(drop.promise, reason);
     const { user, text } = fixture(
       word,
       paragraphs,
