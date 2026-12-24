@@ -5305,6 +5305,12 @@ created by scripts. A host without Chromium can still publish a visual.
 Replaying the journal never executes a page, and editing a visual retires
 its snapshot. Earlier replies without a snapshot retain ordinary Canvas search.
 
+On phones the controls for an inline HTML reply sit outside its web view.
+The visual starts automatically. **Stop** cancels a pending load or closes
+the running visual. Changing the theme or scrolling away and back does not
+restart a stopped visual. **Run** requests a fresh preview. If a load fails,
+show the reason and **Run again**. Ignore late results from a previous run.
+
 ### Visual reply acceptance
 
 For each tool-enabled provider in Chat, Work and Code, ask for an interactive
