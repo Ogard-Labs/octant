@@ -24,6 +24,7 @@ vi.mock("./foregroundWaits", () => ({
 }));
 
 import { runCodeOperationFollow } from "./codeOperationFollow";
+import { SILENT_THREAD_READ_MS } from "./silence";
 
 describe("following a running Code turn", () => {
   it("hands reads back to the window once the turn ends", async () => {
@@ -77,6 +78,80 @@ describe("how soon a running Code turn is read again", () => {
     });
 
     expect(waits).toEqual([100, 1_500, 3_000, 6_000, 100]);
+  });
+});
+
+describe("a read of a running Code turn that hears nothing", () => {
+  it("is given up and asked again from the same place", async () => {
+    vi.useFakeTimers();
+    try {
+      followMobileCodeOperation
+        .mockReset()
+        .mockImplementationOnce(
+          (...args: ReadonlyArray<unknown>) =>
+            new Promise((_resolve, reject) => {
+              (args[4] as AbortSignal).addEventListener("abort", () =>
+                reject(new Error("aborted")),
+              );
+            }),
+        )
+        .mockResolvedValueOnce({ status: "unsupported" });
+      const following = runCodeOperationFollow({
+        transport: {} as MobileRemoteTransport,
+        threadId: "thread-1",
+        operationId: "operation-1",
+        signal: new AbortController().signal,
+        onText: () => undefined,
+        onNeedsRead: () => undefined,
+        onEnded: () => undefined,
+        onUnsupported: () => undefined,
+        onFollowing: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(SILENT_THREAD_READ_MS - 1);
+      expect(followMobileCodeOperation).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await following;
+      expect(followMobileCodeOperation).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a Code read that is long on its way", () => {
+  it("is not given up while more of it keeps arriving", async () => {
+    vi.useFakeTimers();
+    try {
+      let read: AbortSignal | undefined;
+      followMobileCodeOperation
+        .mockReset()
+        .mockImplementationOnce(async (...args: ReadonlyArray<unknown>) => {
+          read = args[4] as AbortSignal;
+          const heard = args[5] as () => void;
+          for (let piece = 0; piece < 4; piece += 1) {
+            await new Promise((resolve) => setTimeout(resolve, SILENT_THREAD_READ_MS - 1_000));
+            heard();
+          }
+          return { status: "unsupported" };
+        });
+      const following = runCodeOperationFollow({
+        transport: {} as MobileRemoteTransport,
+        threadId: "thread-1",
+        operationId: "operation-1",
+        signal: new AbortController().signal,
+        onText: () => undefined,
+        onNeedsRead: () => undefined,
+        onEnded: () => undefined,
+        onUnsupported: () => undefined,
+        onFollowing: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(4 * SILENT_THREAD_READ_MS);
+      await following;
+      expect(read?.aborted).toBe(false);
+      expect(followMobileCodeOperation).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

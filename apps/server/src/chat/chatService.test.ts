@@ -52,7 +52,7 @@ import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { createChatRouteHandler } from "../chatRoutes";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import type { ToolActionAuthority } from "@octant/contracts";
+import type { ChatCommandResult, ToolActionAuthority } from "@octant/contracts";
 import { continueChatTurns, cutOffToolCallHold } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { threadRestartContinuationId } from "../harness/threadRestartContinuation";
@@ -2939,8 +2939,9 @@ describe("ChatService", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const turnsWhenAccepted: Array<{ owned: boolean; sent: number }> = [];
+    const answers: Array<ChatCommandResult> = [];
 
-    await service.execute(
+    const answer = await service.execute(
       {
         kind: "send-chat-turn",
         threadId: created.thread.id,
@@ -2949,7 +2950,8 @@ describe("ChatService", () => {
       },
       {
         windowId: "84000000-0000-4000-8000-000000000099" as WindowId,
-        onTurnAccepted: () => {
+        onTurnAccepted: (accepted) => {
+          answers.push(accepted);
           turnsWhenAccepted.push({
             owned: service.turnUnderWay(created.thread.id),
             sent: fakeDriver.sentTurns.length,
@@ -2959,6 +2961,7 @@ describe("ChatService", () => {
     );
 
     expect(turnsWhenAccepted).toEqual([{ owned: true, sent: 0 }]);
+    expect(answers).toEqual([answer]);
     expect(fakeDriver.sentTurns).toHaveLength(1);
   });
 

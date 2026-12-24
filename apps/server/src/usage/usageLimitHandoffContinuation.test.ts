@@ -13,12 +13,14 @@ import {
   decodeCodeThread,
   decodeWorkThread,
   decodeWorkTurnState,
+  type ChatCommandResult,
   type CodeOperationCommand,
   type CodeOperationResult,
   type EventEnvelope,
   type ThreadUsageLimitContinuation,
   type UtcTimestamp,
 } from "@octant/contracts";
+import type { ChatServiceExecutionContext } from "../chat/chatService";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
@@ -398,8 +400,8 @@ describe("continuing a thread on the account it was handed to", () => {
   });
 
   it("retries a Chat thread's stopped attempt on the account it was handed to, not the limited one", async () => {
-    const execute = vi.fn(async (_input: unknown, context?: { onTurnAccepted?: () => void }) => {
-      context?.onTurnAccepted?.();
+    const execute = vi.fn(async (_input: unknown, context?: ChatServiceExecutionContext) => {
+      context?.onTurnAccepted?.({} as ChatCommandResult);
       // The reply keeps running after the thread already says it continued.
       await new Promise((resolve) => setTimeout(resolve, 20));
       return {};
