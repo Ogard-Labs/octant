@@ -139,8 +139,11 @@ public final class HostUpdatesTest extends Instrumentation {
     }
 
     private boolean visible(View view, boolean clearNew) {
-        if (view == null || !phone.hasWindowFocus() || !view.isLaidOut()) return false;
+        if (view == null || !phone.hasWindowFocus() || !view.isAttachedToWindow()) return false;
+        // React Native can leave isLaidOut() false on an already visible row.
+        // Require nonempty bounds and the entire rectangle on screen.
         Rect bounds = new Rect(0, 0, view.getWidth(), view.getHeight());
+        if (bounds.isEmpty()) return false;
         Rect shown = new Rect();
         if (!view.getLocalVisibleRect(shown) || !shown.contains(bounds)) {
             view.requestRectangleOnScreen(bounds, true);
