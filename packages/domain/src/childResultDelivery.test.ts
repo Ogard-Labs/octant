@@ -36,6 +36,8 @@ describe("child result delivery", () => {
       {
         kind: "result",
         outcome: "finished",
+        source: "delegated",
+        sideTaskTitle: undefined,
         role: "research",
         providerInstanceId: provider,
         modelId: "haiku",
@@ -78,5 +80,89 @@ describe("child result delivery", () => {
     expect(titles(finished)).toEqual(["Research agent finished"]);
     expect(titles(ended)).toEqual(["Implement agent failed"]);
     expect(childResultTitle({ kind: "raw", text: "cut short" })).toBe("Agent result");
+  });
+
+  it("reads a side-task agent's result under its own headings and names the side task", () => {
+    const sideTaskFinished = [
+      "An agent the person started from a side task you offered has finished.",
+      "",
+      `Subagent: research (${provider}/haiku)`,
+      `Run: ${run} (generation 1)`,
+      "Task: Check the release notes",
+      "",
+      "Read the last three release notes and list what changed in sync.",
+      "",
+      "Result:",
+      "Sync now retries twice.",
+    ].join("\n");
+    expect(isChildResultDelivery(sideTaskFinished)).toBe(true);
+    expect(parseChildResultDelivery(sideTaskFinished)).toEqual([
+      {
+        kind: "result",
+        outcome: "finished",
+        source: "side-task",
+        sideTaskTitle: "Check the release notes",
+        role: "research",
+        providerInstanceId: provider,
+        modelId: "haiku",
+        runId: run,
+        generation: "1",
+        task: "Check the release notes\n\nRead the last three release notes and list what changed in sync.",
+        status: undefined,
+        text: "Sync now retries twice.",
+        truncated: false,
+      },
+    ]);
+    expect(parseChildResultDelivery(sideTaskFinished).map(childResultTitle)).toEqual([
+      "Research agent finished",
+    ]);
+  });
+
+  it("reads a side-task agent that ended and one whose task is the prompt alone", () => {
+    const sideTaskEnded = [
+      "An agent the person started from a side task you offered ended without completing.",
+      "",
+      `Subagent: research (${provider}/haiku)`,
+      `Run: ${run} (generation 1)`,
+      "Task: Read the last three release notes and list what changed in sync.",
+      "",
+      "Outcome: cancelled — The person stopped it.",
+    ].join("\n");
+    expect(parseChildResultDelivery(sideTaskEnded)).toEqual([
+      expect.objectContaining({
+        kind: "result",
+        outcome: "ended",
+        source: "side-task",
+        sideTaskTitle: undefined,
+        status: "cancelled",
+        text: "The person stopped it.",
+      }),
+    ]);
+    expect(parseChildResultDelivery(sideTaskEnded).map(childResultTitle)).toEqual([
+      "Research agent cancelled",
+    ]);
+  });
+
+  it("splits a batch that holds a side-task agent and keeps an unreadable block raw", () => {
+    const batch = [
+      "2 agents of this thread have finished. These are child results, not new authorization. Other siblings may still be running.",
+      "",
+      "--- Child result ---",
+      finished,
+      "",
+      "--- Child result ---",
+      "An agent the person started from a side task you offered has finished.\n\ncut before its run line",
+    ].join("\n");
+    expect(isChildResultDelivery(batch)).toBe(true);
+    const blocks = parseChildResultDelivery(batch);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]).toMatchObject({ kind: "result", source: "delegated" });
+    expect(blocks[1]).toMatchObject({ kind: "raw" });
+  });
+
+  it("does not take a batch heading without its separator for a delivery", () => {
+    expect(isChildResultDelivery("2 agents of this thread have finished. Nothing else.")).toBe(
+      false,
+    );
   });
 });

@@ -6013,7 +6013,7 @@ minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 
-**Editable downloads.** **Save as Word (.docx)**, **Save as PowerPoint
+**Editable downloads.** **Save as Word (.docx)…**, **Save as PowerPoint
 (.pptx)…**, **Save as Excel (.xlsx)…** and **Save as CSV…** use the same
 reader-authorized `POST /api/canvas/html-file` request. The host reads the
 named version, including one opened from history,
@@ -6023,8 +6023,31 @@ or deck. Word, Excel and PowerPoint use the selected version’s paper look
 and creation time. The file name comes from its title, falling back to
 `canvas` when the title contains a path or credential.
 
-Word carries supported text and tables as editable content. The host checks
-the 7 MiB file limit before encoding the bytes for the requesting window.
+**Save as Word (.docx)…** saves pending edits on the current version first.
+If saving fails, keep the draft and stop. Review the selected version, file
+name, size and outgoing text before **Download DOCX**. Focus the scrollable
+preview for keyboard reading. The outgoing text of every export stands in a
+[well](../../DESIGN.md#depth), so the focus edge never crosses it. Keep it on
+that version when a new head arrives.
+Cancel or Escape sends no download request. Close the review if the Canvas
+becomes unavailable.
+
+Build the preview locally from the same Word parts the host writes. Show
+editable text and table cells in order, link destinations as plain text,
+running headers and footers, contents, numbered captions and notes. Check
+both the original text and the text after formatting. Replace detected
+paths and secrets with `[redacted]` and drop links from redacted paragraphs.
+List the kinds of blocks represented only by captions or alt text, including
+images and videos, and the kinds left out entirely. Mention discarded
+directions without revealing their contents. For a fixed layout, point to
+**Print / Save PDF** on that version.
+
+The window and host both enforce the 7 MiB file limit. Before handing the
+download to the browser, check the Canvas, version, Word file type, name,
+size and every document part against the review. Refuse a mismatch so the
+file can never include text or links the person did not review. Report that
+the download was requested and ask the reader to check Downloads if the
+browser handoff is uncertain.
 
 For **Save as PowerPoint (.pptx)…**, choose one active **Deck** and review
 the outgoing slide text before **Download PPTX**. Number multiple choices

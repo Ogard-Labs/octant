@@ -303,7 +303,6 @@ describe("ChatTranscript", () => {
         title: "Summarize the appendix",
         reason: "The appendix is long enough to deserve its own conversation.",
         prompt: "Summarize the appendix.",
-        target: "new-thread",
         turnId: ids.turn,
         offeredAt: now,
       },
@@ -324,6 +323,13 @@ describe("ChatTranscript", () => {
     const turn = screen.getByText("Here is the summary.").closest("li");
     expect(turn).not.toBeNull();
     expect(turn).toContainElement(card);
+    expect(within(card).getByText("Start an agent for this, or do it here?")).toBeVisible();
+    expect(
+      within(card).getByText(
+        "An agent researches and reports back here. It cannot change anything.",
+      ),
+    ).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Start agent" })).toBeEnabled();
   });
 
   it("renders immutable ordered content, attachment names, attempt states, citations, and handoffs", () => {

@@ -6,6 +6,9 @@
  * sides stay pure so the policy is testable without Electron.
  */
 
+import { displayLabelText } from "@octant/domain/display-masking-policy";
+import { desktopDisplayMask, type DesktopDisplayMask } from "./desktopDisplayMask";
+
 export const ATTENTION_NOTIFICATION_TITLE_LIMIT = 120;
 export const ATTENTION_NOTIFICATION_BODY_LIMIT = 240;
 export const ATTENTION_BADGE_LIMIT = 99;
@@ -68,13 +71,16 @@ function isAttentionReason(value: unknown): value is AttentionReason {
   );
 }
 
-function clamp(value: string, limit: number): string {
-  const collapsed = value.replace(/\s+/g, " ").trim();
+function clamp(value: string, limit: number, mask?: DesktopDisplayMask): string {
+  const collapsed = displayLabelText(value, mask).replace(/\s+/g, " ").trim();
   if (collapsed.length <= limit) return collapsed;
   return `${collapsed.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
 }
 
-export function decodeAttentionNotificationRequest(value: unknown): AttentionNotificationRequest {
+export function decodeAttentionNotificationRequest(
+  value: unknown,
+  mask = desktopDisplayMask,
+): AttentionNotificationRequest {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error("Octant rejected an invalid attention notification request.");
   }
@@ -82,15 +88,13 @@ export function decodeAttentionNotificationRequest(value: unknown): AttentionNot
   if (
     !isAttentionReason(candidate.reason) ||
     typeof candidate.threadTitle !== "string" ||
+    candidate.threadTitle.trim() === "" ||
     (candidate.silent !== undefined && candidate.silent !== true)
   ) {
     throw new Error("Octant rejected an invalid attention notification request.");
   }
-  const threadTitle = clamp(candidate.threadTitle, ATTENTION_NOTIFICATION_TITLE_LIMIT);
-  if (threadTitle === "") {
-    throw new Error("Octant rejected an invalid attention notification request.");
-  }
-  const detail = typeof candidate.detail === "string" ? clamp(candidate.detail, 400) : "";
+  const threadTitle = clamp(candidate.threadTitle, ATTENTION_NOTIFICATION_TITLE_LIMIT, mask);
+  const detail = typeof candidate.detail === "string" ? clamp(candidate.detail, 400, mask) : "";
   return {
     reason: candidate.reason,
     threadTitle,

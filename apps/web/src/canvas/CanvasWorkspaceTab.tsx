@@ -138,6 +138,7 @@ import {
   CanvasSpreadsheetDownloadDialog,
   type CanvasSpreadsheetDownload,
 } from "./CanvasSpreadsheetDownloadDialog";
+import { CanvasWordDownloadDialog, type CanvasWordDownload } from "./CanvasWordDownloadDialog";
 import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { CanvasPublicLinksSection } from "./CanvasPublicLinksSection";
@@ -277,6 +278,7 @@ const CANVAS_TOOL_DIALOGS = [
   "save-csv",
   "save-xlsx",
   "save-pptx",
+  "save-docx",
   "design-system",
   "page-setup",
   "save-template",
@@ -537,6 +539,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // the user no longer has selected.
   const loadToken = useRef(0);
   const historyToken = useRef(0);
+  // An explicit version pick retires a pending review immediately, even
+  // before the host answers and replaces the selected version on screen.
+  const versionPick = useRef(0);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -596,6 +601,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     const observer = new ResizeObserver(read);
     observer.observe(element);
     return () => observer.disconnect();
+  }, []);
+
+  const clearCanvas = useCallback((reason: string) => {
+    hasLoadedDefinitionRef.current = false;
+    definitionRef.current = undefined;
+    selectedVersionIdRef.current = undefined;
+    setDefinition(undefined);
+    setSelectedVersionId(undefined);
+    setRefreshSkills([]);
+    setMessage(reason);
   }, []);
 
   const loadCanvas = useCallback(
@@ -683,20 +698,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         setMessage("");
         return { kind: "ready", version: outcome.version };
       }
-      hasLoadedDefinitionRef.current = false;
-      definitionRef.current = undefined;
-      selectedVersionIdRef.current = undefined;
-      setDefinition(undefined);
-      setSelectedVersionId(undefined);
-      setRefreshSkills([]);
-      setMessage(
+      clearCanvas(
         outcome.kind === "unavailable"
           ? outcome.reason
           : "Canvas is not authorized in this workspace.",
       );
       return { kind: "unavailable" };
     },
-    [props.client, props.tab.canvasId],
+    [clearCanvas, props.client, props.tab.canvasId],
   );
 
   // Sharing is host-published state: what is shared, who owns it, and whether
@@ -752,8 +761,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (pinnedHistoricalVersionRef.current === nextTipVersionId) {
         pinnedHistoricalVersionRef.current = undefined;
       }
+    } else if (outcome.kind === "unauthorized") {
+      // For a pinned version this may be the only read on a live update.
+      // An older in-flight get must not restore the denied snapshot.
+      loadToken.current += 1;
+      setLoading(false);
+      pinnedHistoricalVersionRef.current = undefined;
+      tipVersionIdRef.current = "";
+      setTipVersionId("");
+      setHistory([]);
+      clearCanvas("Canvas is not authorized in this workspace.");
     }
-  }, [props.client, props.tab.canvasId]);
+  }, [clearCanvas, props.client, props.tab.canvasId]);
 
   useEffect(() => {
     if (commentsOpen) closeCommentsButton.current?.focus();
@@ -1614,6 +1633,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   const handleSelectVersion = useCallback(
     (versionId: string) => {
+      versionPick.current += 1;
       void loadCanvas(versionId);
     },
     [loadCanvas],
@@ -2058,6 +2078,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         | "save-csv"
         | CanvasSpreadsheetDownload
         | CanvasPowerPointDownload
+        | CanvasWordDownload
         | "save-pptx"
         | "save-xlsx",
     ) => {
@@ -2067,6 +2088,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       // Flush any unsaved or in-flight local draft before asking the host for
       // the exported file so the download reflects what is on screen.
       const selection = typeof action === "string" ? undefined : action;
+      const requestedPick = versionPick.current;
       if (selection === undefined && isHeadSelected) {
         const saved = await editSession.flush();
         if (!saved) {
@@ -2074,22 +2096,45 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           return;
         }
       }
-      if (action === "save-csv" || action === "save-xlsx" || action === "save-pptx") {
+      if (
+        action === "save-csv" ||
+        action === "save-xlsx" ||
+        action === "save-pptx" ||
+        action === "save-docx"
+      ) {
         setHtmlFileBusy(false);
+        if (action === "save-docx") {
+          // A save can outlive this tab or finish after a different version
+          // was selected. Only follow the version that the edit just saved.
+          if (
+            activeClientRef.current !== props.client ||
+            activeCanvasIdRef.current !== props.tab.canvasId
+          )
+            return;
+          const current = selectedVersionIdRef.current;
+          if (current === undefined) return;
+          if (
+            requestedPick !== versionPick.current ||
+            (current !== selectedVersionId && current !== lastCommitRef.current?.versionId)
+          ) {
+            setHtmlFileMessage("The Canvas changed. Choose the version to review again.");
+            return;
+          }
+        }
         setDialog(action);
         return;
       }
-      const form =
-        action === "save-tsx"
-          ? ("mockups-tsx" as const)
-          : action === "save-docx"
-            ? ("docx" as const)
-            : undefined;
+      const form = action === "save-tsx" ? ("mockups-tsx" as const) : undefined;
+      // The review stays in this window. Only its pinned version goes to the host.
+      const choice =
+        selection?.form === "docx"
+          ? { form: selection.form, versionId: selection.versionId }
+          : selection;
       const request = {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
-        ...(selection ?? {
+        ...(choice ?? {
           versionId: selectedVersionIdRef.current ?? selectedVersionId,
           ...(form === undefined ? {} : { form }),
         }),
@@ -2102,7 +2147,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ? await copyCanvasHtml(htmlFile, request)
           : action === "print-pdf"
             ? await printCanvasHtml(htmlFile, request)
-            : await saveCanvasHtmlFile(htmlFile, request),
+            : await saveCanvasHtmlFile(
+                htmlFile,
+                request,
+                selection?.form === "docx" ? selection.preview : undefined,
+              ),
       );
       setHtmlFileBusy(false);
     },
@@ -2111,6 +2160,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       holdsDesign,
       htmlFile,
       isHeadSelected,
+      props.client,
       props.tab.canvasId,
       selectedVersionId,
     ],
@@ -2324,7 +2374,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // a later successful load must not reopen it with a different default.
   useEffect(() => {
     if (
-      (dialog === "save-xlsx" || dialog === "save-csv" || dialog === "save-pptx") &&
+      (dialog === "save-xlsx" ||
+        dialog === "save-csv" ||
+        dialog === "save-pptx" ||
+        dialog === "save-docx") &&
       (selectedVersionId === undefined || htmlFile === undefined)
     )
       setDialog(undefined);
@@ -3324,7 +3377,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               : {}),
           })),
           {
-            label: "Save as Word (.docx)",
+            label: "Save as Word (.docx)…",
             value: "save-docx" as const,
             ...(htmlFileBusy || !versionSettled
               ? {
@@ -4603,6 +4656,21 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               />
             ) : null}
           </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "save-docx" && selectedVersionId !== undefined && htmlFile !== undefined ? (
+          <CanvasWordDownloadDialog
+            versionId={selectedVersionId}
+            sequence={expectedSequence}
+            definition={definition}
+            headVersionId={tipVersionId}
+            onClose={() => setDialog(undefined)}
+            onDownload={(choice) => {
+              setDialog(undefined);
+              void takeHtmlFile(choice);
+            }}
+          />
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>

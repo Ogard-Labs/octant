@@ -884,8 +884,11 @@ the provider reports it finished. Task-plan progress remains a
 separate disclosure. See
 [Thread view: Subagents in a thread](thread-view.md#subagents-in-a-thread).
 The Agents dock is a list and a page, and it shows and controls subagents
-without starting them: only the thread's agent starts one, through the Octant
-Harness `delegate` tool, and collects its result. The list has one title, then
+without starting them: only the thread's agent starts one, through
+`octant_agents` `delegate`, apart from the one agent a person starts from a
+side-task offer
+([Agent runs](agent-runs.md#a-side-task-the-person-starts)), and the thread's
+agent collects its result. The list has one title, then
 Working and Finished sections of one-button rows —
 status icon, task, and state, role, model, and age in words — with finished
 rows newest first and an unreviewed result marked "Needs review" unless the

@@ -7240,9 +7240,15 @@
   border-radius: var(--oct-radius-md);
 }
 
+/* The outgoing text, in the well a command sits in: the inset keeps the focus
+   edge, which the Word review opens with, off the first letters. */
 .canvas-export__payload {
   max-height: 12rem;
   margin: var(--oct-space-2) 0 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
   overflow: auto;
   white-space: pre-wrap;
   font-size: var(--oct-text-xs);

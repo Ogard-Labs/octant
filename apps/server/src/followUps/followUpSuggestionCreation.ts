@@ -34,7 +34,7 @@ export type FollowUpCreationOutcome =
     }
   | { readonly kind: "refused"; readonly message: string };
 
-/** The thread a follow-up or side task came from, and the model that offered it. */
+/** The thread a follow-up came from, and the model that offered it. */
 export type FollowUpOrigin = Pick<
   ThreadFollowUpSuggestions,
   "threadId" | "mode" | "projectId" | "suggestedBy"

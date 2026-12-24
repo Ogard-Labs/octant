@@ -47,6 +47,7 @@ import {
   decorateTrustedRendererHeaders,
 } from "./desktopWindowBootstrap";
 import { createRendererNavigationPolicy } from "./rendererNavigationPolicy";
+import { protectWindowTitle } from "./desktopDisplayMask";
 import { installCanvasFrameGuards, isolateEachCanvasFrameDocument } from "./canvasFrameGuard";
 import { openNightlyClientWindow } from "./nightlyClientWindow";
 import { createNightlyClientRecovery } from "./nightlyClientRecovery";
@@ -568,6 +569,7 @@ export async function runNightlyClient(
                 browserWindow: surfaces.presentation().browserWindow,
               }),
             );
+            protectWindowTitle(window);
             const id = window.webContents.id;
             surfaces.attach(window, bootstrap.windowId);
             installNativeEditingMenus(window);

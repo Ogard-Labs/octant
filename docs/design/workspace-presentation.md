@@ -194,6 +194,17 @@ Wrap long expressions within a bounded area. Keep lettered columns and
 numbered rows visible while scrolling. Frame the selected cell in the accent
 and keep keyboard focus visible.
 
+In a [local workbook](workspace.md#panes-and-content-navigation), keep frozen
+rows below the letters and frozen columns beside the row numbers. Their
+intersection stays in place when scrolling in either direction. Set the
+frozen edges on whole pixels, each starting where the one before it ends, so
+no scrolling text shows in a gap between two frozen columns. Keep one
+selectable copy of each cell and preserve the sheet, selection and scroll
+position across refresh where possible. Recheck the layout when the pane
+resizes. Leave room for a scrolling row and at least half the data width
+when scrolling horizontally. If one axis needs more space, let it scroll
+and say which one. Keep the other axis frozen when it fits.
+
 In slide previews, show simple tables between the surrounding text shapes.
 Give each table a name, mark the indicated row and column headers, wrap cell
 text and let a wide table scroll within the slide. Tab moves focus into a

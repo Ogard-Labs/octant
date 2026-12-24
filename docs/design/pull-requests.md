@@ -1850,8 +1850,9 @@ CI or reviewers should be woken, not left polling; maintainer request,
   alone), Code pull-request waits (the agent's own watch and the Auto-fix or
   babysitting this thread repairs, read through the separable pull-request
   port), pending or missed wake-ups, and working subagents (managed runs in
-  `queued`/`starting`/`running`, provider-started children observed since the
-  host started, and started side-task child threads whose turn is working). It
+  `queued`/`starting`/`running`, an agent started from a side task among them,
+  provider-started children observed since the host started, and threads a
+  side task started before side tasks ran as agents whose turn is working). It
   reads local state only: no forge call, no new journal event shapes, and
   unlike a pull request's own view it vouches for nothing. A pull-request wait
   reads paused while no window vouches for it, while GitHub access is revoked

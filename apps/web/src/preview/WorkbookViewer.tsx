@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts/previews";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { usePreviewGridCell } from "./usePreviewGridCell";
+import { revealWorkbookCell, useWorkbookPane } from "./useWorkbookPane";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { DocumentQuote } from "./DocumentQuote";
@@ -16,6 +17,11 @@ import { buildWorkbookViewModel } from "./previewChunkModel";
 
 const WORKBOOK_VIRTUALIZE_THRESHOLD = 50;
 const WORKBOOK_ROW_ESTIMATE_PX = 32;
+
+function frozenMarker(index: number, count: number) {
+  if (index >= count) return undefined;
+  return index === count - 1 ? "edge" : "";
+}
 
 function formatCell(cell: WorkbookCellValue): string {
   if (cell === null) return "";
@@ -95,23 +101,27 @@ export function WorkbookViewer(props: {
     sheet?.name,
   );
   const virtualize = rows.length > WORKBOOK_VIRTUALIZE_THRESHOLD;
+  const pane = useWorkbookPane(panelRef, sheet?.name, sheet?.frozenPane, rows.length, columnCount);
   const virtualizer = useVirtualizer({
     count: virtualize ? rows.length : 0,
     getScrollElement: () => panelRef.current,
-    estimateSize: () => WORKBOOK_ROW_ESTIMATE_PX,
+    estimateSize: () => pane.rowHeight || WORKBOOK_ROW_ESTIMATE_PX,
+    scrollMargin: pane.rowHeight,
+    scrollPaddingStart: pane.paddingTop,
     overscan: 10,
-    // Keep the single tab stop mounted when the reader scrolls away from it.
+    // Keep frozen rows and the single tab stop mounted exactly once.
     rangeExtractor: (range) => {
       const indices = defaultRangeExtractor(range);
+      const before = Math.min(pane.rows, indices[0] ?? 0);
+      for (let row = 0; row < before; row++) indices.push(row);
       if (
         activeCell.row < rows.length &&
         activeCell.row >= 0 &&
         !indices.includes(activeCell.row)
       ) {
         indices.push(activeCell.row);
-        indices.sort((a, b) => a - b);
       }
-      return indices;
+      return indices.sort((a, b) => a - b);
     },
   });
   const virtualItems = virtualize ? virtualizer.getVirtualItems() : [];
@@ -120,20 +130,22 @@ export function WorkbookViewer(props: {
   useLayoutEffect(() => {
     const target = pendingFocusRef.current;
     if (target === undefined) return;
-    const cell = panelRef.current?.querySelector<HTMLElement>(
+    const panel = panelRef.current;
+    const cell = panel?.querySelector<HTMLElement>(
       `[data-cell-coord="${String(target.row)}:${String(target.col)}"]`,
     );
-    if (cell === null || cell === undefined) return;
+    if (!panel || !cell) return;
     pendingFocusRef.current = undefined;
     cell.focus({ preventScroll: true });
-    cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeCell, safeActive, lastItem?.index, pendingFocusRef]);
+    if (pane.rowHeight) revealWorkbookCell(panel, cell, pane);
+    else cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeCell, safeActive, lastItem?.index, pendingFocusRef, pane]);
 
   const moveFocus = (nextRow: number, nextCol: number) => {
     const clampedRow = Math.max(0, Math.min(rows.length - 1, nextRow));
     const clampedCol = Math.max(0, Math.min(Math.max(0, columnCount - 1), nextCol));
     pendingFocusRef.current = { row: clampedRow, col: clampedCol };
-    if (virtualize && lastItem) {
+    if (virtualize && lastItem && clampedRow >= pane.rows) {
       virtualizer.scrollToIndex(clampedRow, { align: "auto" });
     }
     setActiveCell({ row: clampedRow, col: clampedCol });
@@ -211,41 +223,54 @@ export function WorkbookViewer(props: {
   ]
     .filter(Boolean)
     .join("\n");
-  const renderBodyRow = (r: number) => (
-    <tr
-      aria-rowindex={r + 2}
-      data-index={virtualize ? r : undefined}
-      key={r}
-      ref={virtualize ? virtualizer.measureElement : undefined}
-    >
-      <th className="rownum" scope="row">
-        {r + 1}
-      </th>
-      {columns.map((letter, c) => {
-        const coord = `${r}:${c}`;
-        const detail = sheet?.details.get(coord);
-        const value = rows[r]?.[c];
-        const selected = activeCell.row === r && activeCell.col === c;
-        return (
-          <td
-            role="gridcell"
-            aria-selected={selected}
-            aria-description={
-              detail?.result === "cached" ? "Cached result. It may be out of date." : undefined
-            }
-            className={typeof value === "number" ? "num" : undefined}
-            data-result={detail?.result}
-            data-cell-coord={coord}
-            key={letter}
-            onFocus={() => setActiveCell({ row: r, col: c })}
-            tabIndex={selected ? 0 : -1}
-          >
-            {detail?.result === "missing" ? "No cached result" : formatCell(value ?? "")}
-          </td>
-        );
-      })}
-    </tr>
-  );
+  const renderBodyRow = (r: number) => {
+    const top = r < pane.rows ? (r + 1) * pane.rowHeight : undefined;
+    const frozenRow = frozenMarker(r, pane.rows);
+    return (
+      <tr
+        aria-rowindex={r + 2}
+        data-index={virtualize ? r : undefined}
+        key={r}
+        ref={virtualize ? virtualizer.measureElement : undefined}
+      >
+        <th
+          className="rownum"
+          scope="row"
+          data-frozen-row={frozenRow}
+          style={top === undefined ? undefined : { top }}
+        >
+          {r + 1}
+        </th>
+        {columns.map((letter, c) => {
+          const coord = `${r}:${c}`;
+          const detail = sheet?.details.get(coord);
+          const value = rows[r]?.[c];
+          const selected = activeCell.row === r && activeCell.col === c;
+          const left = pane.left[c];
+          return (
+            <td
+              role="gridcell"
+              aria-selected={selected}
+              aria-description={
+                detail?.result === "cached" ? "Cached result. It may be out of date." : undefined
+              }
+              className={typeof value === "number" ? "num" : undefined}
+              data-result={detail?.result}
+              data-cell-coord={coord}
+              data-frozen-row={frozenRow}
+              data-frozen-column={frozenMarker(c, pane.left.length)}
+              style={top === undefined && left === undefined ? undefined : { top, left }}
+              key={letter}
+              onFocus={() => setActiveCell({ row: r, col: c })}
+              tabIndex={selected ? 0 : -1}
+            >
+              {detail?.result === "missing" ? "No cached result" : formatCell(value ?? "")}
+            </td>
+          );
+        })}
+      </tr>
+    );
+  };
 
   const spacer = (height: number) =>
     height > 0 ? (
@@ -269,6 +294,11 @@ export function WorkbookViewer(props: {
             {rows.length} {rows.length === 1 ? "row" : "rows"}
           </span>
         </div>
+        {pane.notice && (
+          <span className="oct-meta" role="status">
+            {pane.notice}
+          </span>
+        )}
         {sheet && columnCount > 0 ? (
           <DocumentQuote
             manifest={props.manifest}
@@ -310,6 +340,11 @@ export function WorkbookViewer(props: {
           key={sheet?.name}
           className="preview-viewer__body preview-viewer__body--flush mt-0"
           ref={panelRef}
+          style={
+            pane.rowHeight
+              ? { scrollPaddingLeft: pane.paddingLeft, scrollPaddingTop: pane.paddingTop }
+              : undefined
+          }
           tabIndex={columnCount === 0 ? 0 : -1}
           value={safeActive}
         >
@@ -329,8 +364,13 @@ export function WorkbookViewer(props: {
               <thead>
                 <tr aria-rowindex={1}>
                   <th className="rownum" aria-label="Row" scope="col" />
-                  {columns.map((letter) => (
-                    <th key={letter} scope="col">
+                  {columns.map((letter, c) => (
+                    <th
+                      key={letter}
+                      scope="col"
+                      data-frozen-column={frozenMarker(c, pane.left.length)}
+                      style={pane.left[c] === undefined ? undefined : { left: pane.left[c] }}
+                    >
                       {letter}
                     </th>
                   ))}
@@ -341,11 +381,11 @@ export function WorkbookViewer(props: {
                   <>
                     {virtualItems.map((item, i) => (
                       <Fragment key={item.index}>
-                        {spacer(item.start - (virtualItems[i - 1]?.end ?? 0))}
+                        {spacer(item.start - (virtualItems[i - 1]?.end ?? pane.rowHeight))}
                         {renderBodyRow(item.index)}
                       </Fragment>
                     ))}
-                    {spacer(virtualizer.getTotalSize() - lastItem.end)}
+                    {spacer(virtualizer.getTotalSize() + pane.rowHeight - lastItem.end)}
                   </>
                 ) : virtualize ? (
                   renderBodyRow(activeCell.row)

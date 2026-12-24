@@ -486,6 +486,7 @@ function openFixture(options?: {
       runId: import("@octant/contracts").AgentRunId,
     ) => import("@octant/contracts").AgentRun | undefined;
     readonly resultText: (runId: import("@octant/contracts").AgentRunId) => string | undefined;
+    readonly startedFromSideTask?: (run: import("@octant/contracts").AgentRun) => boolean;
   };
   readonly unfinishedWork?: ChatServiceOptions["unfinishedWork"];
   readonly sideTaskReports?: {
@@ -14688,6 +14689,39 @@ describe("agent result delivery", () => {
     if (replayed.kind !== "turn-created") throw new Error("Expected turn-created result.");
     expect(replayed.turn.id).toEqual(delivered.turn.id);
     expect(withRuns.service.read(thread.id).turns).toHaveLength(1);
+  });
+
+  it("words the result of an agent the person started from a side task as that, not as a delegation", async () => {
+    const runs = new Map<string, AgentRun>();
+    const withRuns = openFixture({
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the agent's reply",
+        startedFromSideTask: (run) => runs.has(String(run.id)),
+      },
+    });
+    const created = await withRuns.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+
+    const delivered = await withRuns.service.execute({
+      kind: "deliver-chat-agent-result",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      runId: run.id,
+    });
+    expect(delivered).toMatchObject({ kind: "turn-created" });
+    const sent = withRuns.fakeDriver.sentTurns[0];
+    expect(sent?.prompt).toContain(
+      "An agent the person started from a side task you offered has finished.",
+    );
+    expect(sent?.prompt).not.toContain("A subagent you delegated");
+    expect(sent?.prompt).toContain("the agent's reply");
   });
 
   it("delivers a child's result to a Chat parent that has already answered a turn", async () => {

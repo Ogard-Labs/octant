@@ -257,6 +257,36 @@ describe("PreviewChunk", () => {
     expect(() => decodePreviewChunk(withDetail({ column: 0 }))).toThrow();
   });
 
+  it("accepts only bounded, nonempty freeze counts or an unsupported pane on the first sheet window", () => {
+    const pane = (frozenPane: unknown, startRow = 1) => ({
+      ...chunk,
+      kind: "workbook",
+      descriptor: {
+        kind: "workbook",
+        worksheet: 2,
+        startRow,
+        endRow: startRow,
+        startColumn: 1,
+        endColumn: 1,
+      },
+      payload: { kind: "workbook", worksheetName: "Plan", rows: [[0]], frozenPane },
+    });
+    for (const value of [{ rows: 1, columns: 0 }, { rows: 0, columns: 2 }, "unsupported"]) {
+      expect(decodePreviewChunk(pane(value))).toEqual(pane(value));
+    }
+    for (const value of [
+      { rows: 0, columns: 0 },
+      { rows: -1, columns: 1 },
+      { rows: 1, columns: 0.5 },
+      { rows: 100_001, columns: 0 },
+      { rows: 1, columns: 1_001 },
+      { rows: 1, columns: 0, topLeftCell: "C5" },
+      "split",
+    ])
+      expect(() => decodePreviewChunk(pane(value))).toThrow();
+    expect(() => decodePreviewChunk(pane({ rows: 1, columns: 0 }, 2))).toThrow();
+  });
+
   it("rejects a chunk whose payload kind disagrees with the chunk kind", () => {
     expect(() =>
       decodePreviewChunk({

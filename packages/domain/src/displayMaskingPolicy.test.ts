@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  displayLabelText,
   displayMaskSpans,
   displayText,
   hostDisplayMaskSpans,
@@ -23,6 +24,17 @@ function displayed(text: string, options: DisplayMaskOptions = enabled): string 
 }
 
 describe("display mask boundaries", () => {
+  it("unions label matches across whitespace folds and preserves the original offsets", () => {
+    const text = "🚀  Ada\t  Smith, alert\r\nBo   Yang about a@example.test";
+    const identities = ["Ada", "Ada Smith", "Bo   Yang"];
+    expect(displayLabelText(text)).toBe(text);
+    expect(displayLabelText(text, { ...enabled, identities })).toBe(
+      "🚀  ••••, alert\r\n•••• about ••••",
+    );
+    expect(displayLabelText("Ada   Smith", { ...enabled, identities: ["Ada Smith"] })).toBe(mask);
+    expect(displayLabelText("x".repeat(132_000), enabled)).toBe(mask);
+  });
+
   it("returns nothing unless explicitly enabled and never masks an empty value", () => {
     const text = "Ada <ada@example.test> at 192.0.2.1";
     expect(displayMaskSpans(text)).toEqual([]);
