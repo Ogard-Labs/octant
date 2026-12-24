@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { visualShots } from "../apps/web/src/visualCheck/sceneList";
 import { selectVisualScope } from "./ci-scope";
@@ -97,4 +99,54 @@ describe("rendered checks", () => {
       expect(selectVisualScope(files)).toMatchObject({ paired: true, draw: true });
     }
   });
+});
+
+describe("required Visual check", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/visual-check.yml", import.meta.url),
+    "utf8",
+  );
+  const job = workflow.split("\n  result:\n")[1] ?? "";
+
+  it("waits for both suites and includes paired Canvas on a manual run of all checks", () => {
+    expect(job).toContain("needs: [scope, visual, paired]");
+    expect(job).toContain("PAIRED: ${{ needs.paired.result }}");
+    expect(job).toContain(
+      "CHECK_PAIRED: ${{ inputs.suite == 'all' && 'true' || needs.scope.outputs.paired }}",
+    );
+    expect(job).toContain(
+      "!cancelled() && github.event.pull_request.draft != true && inputs.suite != 'paired'",
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "accepts only the results planned by the selector",
+    () => {
+      // Exercise the actual reporting step, including a Canvas-only pull request.
+      const report = job.match(/        run: \|\n((?:          .*\n)+)/)?.[1] ?? "";
+      expect(report).not.toBe("");
+      for (const draw of ["true", "false"]) {
+        for (const paired of ["true", "false"]) {
+          const env = {
+            SCOPE: "success",
+            DRAW: draw,
+            VISUAL: draw === "true" ? "success" : "skipped",
+            CHECK_PAIRED: paired,
+            PAIRED: paired === "true" ? "success" : "skipped",
+          };
+          function status(overrides: Readonly<Record<string, string>>) {
+            return spawnSync("bash", ["-e", "-c", report], { env: { ...env, ...overrides } })
+              .status;
+          }
+          expect(status({})).toBe(0);
+          expect(status({ SCOPE: "failure" })).toBe(1);
+          expect(status({ VISUAL: "failure" })).toBe(1);
+          expect(status({ PAIRED: "failure" })).toBe(1);
+          expect(status({ PAIRED: "cancelled" })).toBe(1);
+          expect(status({ PAIRED: paired === "true" ? "skipped" : "success" })).toBe(1);
+          expect(status({ CHECK_PAIRED: "" })).toBe(1);
+        }
+      }
+    },
+  );
 });

@@ -184,11 +184,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   result:
-    # The required check. Skipped parts (a pull request that cannot change
-    # the screens, or a draft) pass, as the single job's skip did before.
+    # Both suites report through this required check. Only work explicitly
+    # omitted by the selector may be skipped.
     # A manual paired-only run skips comparison and has its own check name.
     name: ${{ inputs.suite == 'paired' && 'Screen comparison (not requested)' || 'Visual check' }}
-    needs: [scope, visual]
+    needs: [scope, visual, paired]
     # A draft runs nothing, as the single job did; ready_for_review starts it.
     # It runs after a failed or skipped part (the default `success()` would
     # skip it after a failure, and a skipped required check passes), but not
@@ -206,9 +206,19 @@ jobs:
           SCOPE: ${{ needs.scope.result }}
           DRAW: ${{ needs.scope.outputs.draw }}
           VISUAL: ${{ needs.visual.result }}
+          CHECK_PAIRED: ${{ inputs.suite == 'all' && 'true' || needs.scope.outputs.paired }}
+          PAIRED: ${{ needs.paired.result }}
         run: |
-          echo "scope: ${SCOPE}, draw: ${DRAW}, drawing: ${VISUAL}"
-          case "${SCOPE}:${DRAW}:${VISUAL}" in
-            success:true:success|success:false:skipped) ;;
-            *) echo "::error::The visual check did not complete its planned work."; exit 1 ;;
-          esac
+          if [ "$SCOPE" != success ]; then
+            echo "::error::The visual check could not determine which suites to run."
+            exit 1
+          fi
+          check_suite() {
+            echo "$1 selected: $2, result: $3"
+            case "$2:$3" in
+              true:success|false:skipped) ;;
+              *) echo "::error::$1 did not complete its planned work."; exit 1 ;;
+            esac
+          }
+          check_suite "Screen comparison" "$DRAW" "$VISUAL"
+          check_suite "Paired Canvas" "$CHECK_PAIRED" "$PAIRED"

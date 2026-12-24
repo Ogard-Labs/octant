@@ -321,6 +321,7 @@ import {
   readChatAttempt,
   readChatBootstrapThreads,
   readChatThreadIdsWithRunningAttempts,
+  readChatTurnAttachmentIds,
   readThreadWorkState,
   purgeThreadContent,
   writeChatContent,
@@ -3073,33 +3074,32 @@ export class ChatService {
     const attachmentById = new Map(
       attachments.map((attachment) => [String(attachment.id), attachment] as const),
     );
-    const referencedByThread = new Map<string, ReadonlySet<string>>();
-    for (const attachment of attachments) {
-      const key = String(attachment.threadId);
-      if (referencedByThread.has(key)) continue;
-      const referenced = new Set<string>();
-      for (const turn of this.#persistence.readChatThreadView(attachment.threadId)?.turns ?? []) {
-        for (const attachmentId of turn.attachmentIds) referenced.add(String(attachmentId));
+    // Only an unclaimed draft needs a transcript check. A turn or queue
+    // claim already accounts for the upload, even on a very long thread.
+    const referencedByThread = new Map<ChatThreadId, ReadonlySet<ChatAttachmentId>>();
+    const referenced = (attachment: ChatAttachment): boolean => {
+      const { threadId, id } = attachment;
+      if (attachment.turnId !== undefined || this.#attachmentStore.isQueued(threadId, id)) {
+        return true;
       }
-      referencedByThread.set(key, referenced);
-    }
+      let ids = referencedByThread.get(threadId);
+      if (ids === undefined) {
+        ids = readChatTurnAttachmentIds(this.#persistence.connection, threadId);
+        referencedByThread.set(threadId, ids);
+      }
+      return ids.has(id);
+    };
     const abandoned = attachments.filter(
-      (attachment) =>
-        attachment.status === "finalized" &&
-        attachment.turnId === undefined &&
-        !this.#attachmentStore.isQueued(attachment.threadId, attachment.id) &&
-        !referencedByThread.get(String(attachment.threadId))?.has(String(attachment.id)),
+      (attachment) => attachment.status === "finalized" && !referenced(attachment),
     );
     await this.#attachmentStore.recover({
       isFinalizedAttachmentReferenced: (threadId, attachmentId) => {
         const attachment = attachmentById.get(String(attachmentId));
         return (
           attachment !== undefined &&
-          String(attachment.threadId) === String(threadId) &&
+          attachment.threadId === threadId &&
           attachment.status === "finalized" &&
-          (attachment.turnId !== undefined ||
-            this.#attachmentStore.isQueued(threadId, attachmentId) ||
-            referencedByThread.get(String(threadId))?.has(String(attachmentId)) === true)
+          referenced(attachment)
         );
       },
     });

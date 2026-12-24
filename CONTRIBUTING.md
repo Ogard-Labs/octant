@@ -94,13 +94,17 @@ cat "$output/scale-benchmark.json"
 bun run --cwd apps/server build
 bun scripts/benchmark-server-start.ts 5 --idle
 bun scripts/benchmark-server-start.ts 5 --idle --data-folder "$output/data"
+bun scripts/benchmark-server-start.ts 5 --primed --idle --data-folder "$output/data"
 ```
 
 Readiness runs from process launch to storage reporting ready. On the last
 cached empty start or the last seeded start, `--idle` allows five seconds
 to settle, then measures host CPU as a percentage of one core and resident
-memory at both ends of 30 seconds without client traffic. No provider or
-personal store is needed. The [maintenance job](.github/workflows/maintenance.yml)
+memory at both ends of 30 seconds without client traffic. This early window
+includes startup maintenance. With `--primed` the host first opens the same
+disposable copy twice to recover interrupted turns and populate caches. The
+last measured start also reports `sustainedIdleHost` for the next two minutes
+without traffic. No provider or personal store is needed. The [maintenance job](.github/workflows/maintenance.yml)
 keeps these results as evidence. The web test for `usePairedComputerReads`
 separately counts sidebar and Inbox requests during a simulated minute with
 three computers, both visible and hidden.

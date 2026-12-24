@@ -35,6 +35,7 @@ import {
   ThreadFollowUp as ThreadFollowUpSchema,
   ThreadWorkItem as ThreadWorkItemSchema,
   type ChatAttempt,
+  type ChatAttachmentId,
   type ChatSettings,
   type ChatNavigationThread,
   type ChatThread,
@@ -1006,7 +1007,10 @@ export function readChatBootstrapThreads(
   return rows.map((row) => ({ ...listedChatThread(connection, row), version: row.head_version }));
 }
 
-export function readChatThreads(connection: SqliteConnection): ReadonlyArray<ChatThread> {
+export function readChatThreads(
+  connection: SqliteConnection,
+  options?: { readonly settledOnly: boolean },
+): ReadonlyArray<ChatThread> {
   const rows = connection
     .prepare(`
       SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
@@ -1014,7 +1018,7 @@ export function readChatThreads(connection: SqliteConnection): ReadonlyArray<Cha
       FROM chat_thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
         ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
-      WHERE t.lifecycle != 'deleted'
+      WHERE ${options?.settledOnly ? "t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL" : "t.lifecycle != 'deleted'"}
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
     .all() as ReadonlyArray<ListedChatThreadRow>;
@@ -1334,12 +1338,10 @@ function readChatLimitedFact(
     : { limited: limitedThreadFact(stop.limit), attemptId: String(attempt.id) };
 }
 
-export function readChatThreadView(
+function* readStoredChatTurns(
   connection: SqliteConnection,
   threadId: ChatThreadId,
-): ChatThreadView | undefined {
-  const thread = readRawThread(connection, threadId);
-  if (thread === undefined) return undefined;
+): Iterable<ChatTurn> {
   const turnRows = connection
     .prepare(`
       SELECT schema_version, turn_json
@@ -1351,10 +1353,36 @@ export function readChatThreadView(
     readonly schema_version: number;
     readonly turn_json: string;
   }>;
-  const turns = turnRows.map(({ schema_version, turn_json }) => {
+  for (const { schema_version, turn_json } of turnRows) {
     assertChatProjectionSchema(schema_version);
-    return withStreamedResponses(connection, decodeChatTurn(JSON.parse(turn_json)));
-  });
+    yield decodeChatTurn(JSON.parse(turn_json));
+  }
+}
+
+/**
+ * Recovery needs every recorded reference, even on an earlier or rewound
+ * turn. Keep the same schema checks without loading responses or bodies.
+ */
+export function readChatTurnAttachmentIds(
+  connection: SqliteConnection,
+  threadId: ChatThreadId,
+): ReadonlySet<ChatAttachmentId> {
+  const ids = new Set<ChatAttachmentId>();
+  for (const turn of readStoredChatTurns(connection, threadId)) {
+    for (const id of turn.attachmentIds) ids.add(id);
+  }
+  return ids;
+}
+
+export function readChatThreadView(
+  connection: SqliteConnection,
+  threadId: ChatThreadId,
+): ChatThreadView | undefined {
+  const thread = readRawThread(connection, threadId);
+  if (thread === undefined) return undefined;
+  const turns = Array.from(readStoredChatTurns(connection, threadId), (turn) =>
+    withStreamedResponses(connection, turn),
+  );
   const attachments = readChatAttachments(connection, threadId);
   const citations = readChatCitations(connection, threadId);
   const contents = readChatContentBodies(connection, threadId, turns, citations);

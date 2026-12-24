@@ -18,7 +18,8 @@ import { setTimeout as delay } from "node:timers/promises";
 // then times every later start of that same copy: the second and later starts
 // a person sees after the first start of a new build.
 // --idle observes the last measured host after startup. No health checks or
-// other traffic during the sample. Priming and earlier starts stay unchanged.
+// other traffic during the sample. With --primed, follow that early window
+// with two uninterrupted minutes to separate launch catch-up from idle work.
 const idle = process.argv.includes("--idle");
 const flagIndex = process.argv.indexOf("--data-folder");
 const seededFolder = flagIndex === -1 ? undefined : process.argv[flagIndex + 1];
@@ -138,7 +139,7 @@ function residentMiB(pid: number) {
   return rss / 1024;
 }
 
-async function observeIdle(pid: number) {
+async function observeIdle(pid: number, durationMs: number) {
   const ticks =
     process.platform === "linux"
       ? Number(execFileSync("getconf", ["CLK_TCK"], { encoding: "utf8" }))
@@ -159,12 +160,10 @@ async function observeIdle(pid: number) {
         .reduce((seconds, part) => seconds * 60 + Number(part), 0) * 1000
     );
   }
-  // Give post-start catch-up work time to finish before the quiet interval.
-  await delay(5_000, undefined, { signal: controller.signal });
   const startMiB = residentMiB(pid);
   const before = await cpuMs();
   const start = performance.now();
-  await delay(30_000, undefined, { signal: controller.signal });
+  await delay(durationMs, undefined, { signal: controller.signal });
   const usedMs = (await cpuMs()) - before;
   const elapsedMs = performance.now() - start;
   if (!Number.isFinite(usedMs) || usedMs < 0) throw new Error("Invalid host CPU sample");
@@ -222,10 +221,14 @@ async function start(dataDirectory: string, measureIdle = false): Promise<Sample
     const readyMs = performance.now() - started;
     const rssMiB = residentMiB(child.pid);
     if (measureIdle) {
-      const idleHost = await observeIdle(child.pid);
+      // Keep the early sample comparable with prior runs. The first background
+      // sweeps start ten seconds after binding, during this window.
+      await delay(5_000, undefined, { signal: controller.signal });
+      const idleHost = await observeIdle(child.pid, 30_000);
+      const sustainedIdleHost = primed ? await observeIdle(child.pid, 120_000) : undefined;
       if (child.exitCode !== null || child.signalCode !== null)
         throw new Error("Host exited during idle measurement");
-      console.log(JSON.stringify({ idleHost }));
+      console.log(JSON.stringify({ idleHost, sustainedIdleHost }));
     }
     return { readyMs, rssMiB };
   } finally {

@@ -516,7 +516,7 @@ export class ShellService implements ShellServiceApi {
    * make the next start read it as an existing store and turn the rule off.
    * Returns whether it wrote.
    */
-  recordUnsavedStoreSettleRules(storeHoldsThreads: boolean): boolean {
+  recordUnsavedStoreSettleRules(storeHoldsThreads: () => boolean): boolean {
     this.#assertReady();
     try {
       if (this.#persistence.readShellSettings() !== undefined) return false;
@@ -528,7 +528,7 @@ export class ShellService implements ShellServiceApi {
         expectedVersion: decodeAggregateVersion(0),
         events: [
           this.#pendingEvent("shell.settings-replaced", {
-            settings: storeHoldsThreads
+            settings: storeHoldsThreads()
               ? { ...defaultShellSettings(), threadSettleRules: {} }
               : defaultShellSettings(),
           }),
