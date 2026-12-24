@@ -7217,6 +7217,23 @@ describe("CodeOperationService live terminal output", () => {
     }
   });
 
+  it("delivers a full 32 KiB clipboard request as live output in a single publish", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, shell } = await fixture();
+      const stream = (await service.watchTerminal(ids.window, scope))[Symbol.asyncIterator]();
+      await stream.next();
+      const copy = "\u001b]52;c;" + Buffer.alloc(32 * 1024, "x").toString("base64") + "\u001b\\";
+      shell.print(copy);
+      await vi.advanceTimersByTimeAsync(20);
+      const next = await stream.next();
+      expect(next.value).toMatchObject({ text: copy, live: true, replace: false });
+      await stream.return?.(undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("splits a burst of CJK output into frames that stay within the byte bound and add up to what was printed", async () => {
     vi.useFakeTimers();
     try {

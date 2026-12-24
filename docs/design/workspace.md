@@ -5293,15 +5293,19 @@ only, with no telemetry and no copy kept by the shell.
   The host marks only new Code terminal output from its running observer
   with `live: true`. An append can also be part of a replay, so unmarked
   frames (including older hosts), replacements and the journal never copy.
+  An empty program-name update at the same offset preserves a partial
+  request. Reconnecting drops it even if there is no output to catch up on.
   A Project terminal accepts new reads after attach and skips the catch-up
   after a failed read. Even a new shell's opening may answer terminal
   questions without changing the clipboard.
-  The default selection and `c` accept canonical base64 for up to 64 KiB
-  of UTF-8 text. Empty, NUL-containing, malformed or larger requests do
-  nothing. While a write is pending, further requests are dropped so they
-  cannot run later under another focus. A denied or unavailable clipboard
-  stays silent. The renderer never reads it for a program or sends the
-  decoded text or a clipboard error to the shell, host or logs.
+  The default selection and `c` accept up to 32 KiB (32,768 bytes) of
+  decoded UTF-8 text. This leaves room for canonical base64 and the OSC
+  delimiters within a single 64 KiB live frame. Empty, NUL-containing,
+  malformed or larger requests do nothing. Octant drops further requests
+  while a write is pending so they cannot run later after focus moves.
+  A denied or unavailable clipboard stays silent. The renderer never reads
+  it for a program or sends the decoded text or a clipboard error to the
+  shell, host or logs.
 - **Links in terminal output.** A terminal finds `http` and `https`
   addresses and file paths in each line of output, a line that wrapped across
   rows read as one, with a `:line`, `:line:column`, `(line,column)` or

@@ -1,6 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 
-const MAX_COPY_BYTES = 64 * 1024;
+// Leave room for base64 and framing within a single 64 KiB live publish.
+const MAX_COPY_BYTES = 32 * 1024;
 const MAX_ENCODED = 4 * Math.ceil(MAX_COPY_BYTES / 3);
 
 function copyText(payload: string): string | undefined {
@@ -82,6 +83,9 @@ export function followTerminalClipboard(terminal: Terminal) {
       )
         return;
       for (const character of chunk) {
+        // A write started earlier in this chunk. Even a prefix left over
+        // here could finish in a later frame after that write settles.
+        if (writing) return;
         if (escaped) {
           escaped = false;
           if (character === "\\") {

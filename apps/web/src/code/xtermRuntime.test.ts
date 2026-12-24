@@ -1090,7 +1090,8 @@ describe("terminal clipboard writes", () => {
       "c;/w==",
       "c;YQA=",
       "c;Y\nQ==",
-      "c;" + btoa("x".repeat(65_537)),
+      // The same encoded length as 32 KiB, but one byte too many after decoding.
+      "c;" + btoa("x".repeat(32_769)),
     ])
       live("\u001b]52;" + payload + "\u0007");
     live("\u001b]52;c;YQ==\u001b[0m");
@@ -1098,10 +1099,27 @@ describe("terminal clipboard writes", () => {
     live("\u0007");
     expect(writeText).not.toHaveBeenCalled();
 
-    const atLimit = "x".repeat(65_536);
+    const atLimit = "x".repeat(32_768);
     live("\u009d52;c;" + btoa(atLimit) + "\u009c");
     expect(writeText).toHaveBeenCalledExactlyOnceWith(atLimit);
   });
+
+  it.each(["\u0007", "\u001b\\"])(
+    "drops a second prefix in the chunk that starts a write (%j)",
+    async (end) => {
+      const { input, live } = view();
+      input.focus();
+      const held = Promise.withResolvers<void>();
+      writeText.mockReturnValueOnce(held.promise);
+      live(copy.slice(0, -1) + end + "\u001b]52;c;bmV4dA==");
+      held.resolve();
+      await held.promise;
+      live("\u0007");
+      expect(writeText).toHaveBeenCalledExactlyOnceWith("copy");
+      live(copy);
+      expect(writeText).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("never queues or retries a refused write and keeps accepting new requests", async () => {
     const { input, live } = view();

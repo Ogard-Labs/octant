@@ -356,8 +356,12 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               openingOf.current = undefined;
               props.onOpeningDrawn?.();
             }
+            // A program-name update carries no bytes. The first frame of
+            // each connection, even an empty one, still separates live runs.
+            const metadataOnly =
+              received > 1 && continues && frame.text === "" && frame.state === "running";
             if (frame.replace) outputSink.current?.replace(frame.text, opens);
-            else {
+            else if (!metadataOnly) {
               // Attach, reconnect and the later pieces of a replacement can
               // all append history. Only the observing host can tell them apart.
               const live = continues && frame.live === true && frame.state === "running";
