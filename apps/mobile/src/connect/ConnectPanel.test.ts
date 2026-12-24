@@ -406,7 +406,7 @@ describe("the person's computers on this phone", () => {
     const { computers } = computersHere([{ ...studio, reachable: false }]);
     await show({ connect: phone(signedIn).connect, computers, hosts: [paired] });
     expect(seen(`mobile-connect-computer-${STUDIO}`)?.textContent).toContain(
-      "Online · Only over your network, Tailscale or a VPN",
+      "Online · Not reached through Connect",
     );
   });
 

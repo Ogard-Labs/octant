@@ -982,7 +982,10 @@ describe("accept once", () => {
       const { first, phone, second } = await phoneOnBoth();
       expect(await phone.signOut()).toBeUndefined();
       await vi.waitFor(() => expect(states(first)).toEqual([["revoked"]]), 10_000);
-      await vi.waitFor(() => expect(second.held.state.added).toEqual([]), 10_000);
+      await vi.waitFor(
+        () => expect(second.held.state.added).toMatchObject([{ paired: true, stayed: true }]),
+        10_000,
+      );
       expect(states(second)).toEqual([["active"]]);
       const account = await first.connect.account();
       expect(account).toMatchObject({ status: "ok", leftBehind: [] });
@@ -1656,6 +1659,99 @@ describe("accept once", () => {
       first.levels.set(newest(), "full");
       await run(first, { kind: "sign-out" });
       expect(first.held.state.added).toEqual([]);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "remembers which device a code paired while the computer was signed out, and what became of it",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const paired = pairingKey();
+      const deviceId = randomUUID();
+      first.devices.push({
+        deviceId,
+        label: "Phone",
+        fingerprint: paired.fingerprint,
+        origin: first.origin,
+        state: "active",
+      });
+      first.levels.set(deviceId, "read-only");
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const add = async (key: PairingKey) => {
+        await phone.follow();
+        const answer = await phone.add({
+          hostId: first.identity.hostId as never,
+          devicePublicKey: key.spki as never,
+        });
+        if (answer.status !== "added") return answer.kind;
+        return first.levels.get(first.devices.at(-1)?.deviceId ?? "");
+      };
+      const backIn = async () => {
+        await signIn(first, at);
+        await acceptComputer(second, first);
+        await connected(first);
+      };
+      expect(await add(paired)).toBe("read-only");
+      expect(first.devices).toHaveLength(1);
+
+      // Under a new key it still is that device, and gets no more than it had.
+      await run(first, { kind: "sign-out" });
+      expect(first.devices.map(({ state }) => state)).toEqual(["active"]);
+      await backIn();
+      expect(await add(pairingKey())).toBe("read-only");
+      expect(first.devices).toHaveLength(2);
+
+      // Taken off by the person while nothing here was signed in.
+      await run(first, { kind: "sign-out" });
+      first.setDevice(deviceId, "revoked");
+      await backIn();
+      expect(await add(pairingKey())).toBe("removed-there");
+      expect(await add(paired)).toBe("removed-there");
+      expect(first.devices).toHaveLength(2);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "keeps a pairing by code under another account, and lets go of it when its member is taken off",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const paired = pairingKey();
+      const deviceId = randomUUID();
+      first.devices.push({
+        deviceId,
+        label: "Phone",
+        fingerprint: paired.fingerprint,
+        origin: first.origin,
+        state: "active",
+      });
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const hostId = first.identity.hostId as never;
+      await phone.add({ hostId, devicePublicKey: paired.spki as never });
+      const state = () => first.devices[0]?.state;
+
+      // The listener is off as it signs out, so nothing is known of the device then.
+      first.held.remoteAccess = "off";
+      await run(first, { kind: "sign-out" });
+      await signIn(first, at, OTHER);
+      first.held.remoteAccess = "on";
+      await first.connect.look();
+      expect(first.connect.status().standing).toEqual({ kind: "in" });
+      expect(state()).toBe("active");
+
+      await run(first, { kind: "sign-out" });
+      await signIn(first, at);
+      await acceptComputer(second, first);
+      await connected(first);
+      expect(state()).toBe("active");
+      const account = await second.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      const entry = account.entries.find(({ role }) => role === "device");
+      await run(second, { kind: "sign-out-entry", entryId: entry?.entryId as never });
+      await vi.waitFor(() => expect(state()).toBe("revoked"), 10_000);
     },
     TEST_MS,
   );

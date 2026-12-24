@@ -222,6 +222,31 @@ describe("following a computer's changes", () => {
     expect(cursors).toEqual([0, 7]);
   });
 
+  it("asks again when a computer has not answered at all for ninety seconds", async () => {
+    const subscribe = vi.fn(async function* (
+      _cursor: number,
+      signal: AbortSignal,
+    ): AsyncGenerator<never> {
+      await new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+    });
+    const controller = new AbortController();
+    void followHostChanges({
+      client: { subscribe },
+      signal: controller.signal,
+      onOpen: () => undefined,
+      onDrop: () => undefined,
+      onRefused: () => undefined,
+      onChange: () => undefined,
+    });
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS - 1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    controller.abort();
+  });
+
   it("stops following a computer that refuses the feed", async () => {
     const subscribe = vi.fn(async function* (): AsyncGenerator<never> {
       throw new MachineChangeRefused();

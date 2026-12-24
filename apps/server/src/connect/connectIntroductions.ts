@@ -247,39 +247,44 @@ export class ConnectIntroductions {
    * Takes off what this computer added for whoever is no longer in. What the
    * person paired with a code stays when nobody took it off: the device
    * signed itself out, or this computer did and has no circle at all. What the
-   * person chose for one is noted, since its member may be in again later.
+   * person chose for one is noted, since its member may be in again later, and
+   * so is which device stayed, since the person may take that off meanwhile.
    */
   settle(circle: ConnectCircle | undefined): void {
     const { added, devices, keepAdded } = this.#options;
-    const gone = added().filter(({ member }) => circle?.members.has(member) !== true);
-    if (gone.length === 0) return;
-    const stays = ({ member, paired }: ConnectHostAdded) =>
-      paired === true && (circle === undefined || connectMemberLeft(circle, member));
+    const before = added();
+    const isIn = ({ member }: ConnectHostAdded) => circle?.members.has(member) === true;
+    // In again, it goes with its member like any other.
+    const here = before.filter(isIn).map(({ stayed: _stayed, ...each }): ConnectHostAdded => each);
+    const gone = before.filter((each) => !isIn(each));
+    const stays = ({ member, paired, stayed }: ConnectHostAdded) =>
+      paired === true &&
+      (stayed === true || circle === undefined || connectMemberLeft(circle, member));
     const states = new Map(devices.list().map(({ deviceId, state }) => [deviceId, state]));
+    const keep = (next: ReadonlyArray<ConnectHostAdded>) => {
+      if (JSON.stringify(next) !== JSON.stringify(before)) keepAdded(next);
+    };
     if (states.size === 0) {
-      // With the listener off no device is known and none gets in, so it waits.
-      // Who was taken off is known now, and goes then whatever is signed later.
-      const takenOff = gone.filter((each) => each.paired === true && !stays(each));
-      if (takenOff.length === 0) return;
-      keepAdded(
-        added().map((each) =>
-          takenOff.includes(each) ? { member: each.member, deviceId: each.deviceId } : each,
-        ),
-      );
-      return;
+      // With the listener off no device is known and none gets in, so what goes
+      // waits. Who was taken off is known now, whatever is signed later.
+      const waiting = gone.map((each): ConnectHostAdded => {
+        if (stays(each)) return { ...each, stayed: true };
+        const { deviceId, member, paired } = each;
+        return paired === true ? { member, deviceId } : each;
+      });
+      return keep([...here, ...waiting]);
     }
     const noted = gone.flatMap((each): ConnectHostAdded[] => {
       const { deviceId, letBack, member } = each;
       const state = states.get(deviceId);
       if (state === "revoked" && letBack !== true) return [{ member, deviceId }];
-      if (state === "active" && stays(each)) return [];
+      if (state !== undefined && stays(each)) return [{ ...each, stayed: true }];
       return devices.accessLevel(deviceId) === DEFAULT_DEVICE_ACCESS_LEVEL
         ? []
         : [{ member, deviceId, letBack: true }];
     });
     for (const each of gone) if (!stays(each)) this.#revoke(each.deviceId);
-    const next = [...added().filter((each) => !gone.includes(each)), ...noted.slice(-NOTED_MAX)];
-    if (JSON.stringify(next) !== JSON.stringify(added())) keepAdded(next);
+    keep([...here, ...noted.slice(-NOTED_MAX)]);
   }
 
   /** Who is in the circle with no sign-in on the account any more, and what this computer calls it. */

@@ -76,6 +76,11 @@ const ConnectHostAdded = Schema.Struct({
   deviceId: Schema.String,
   /** The person had paired it with a code already, so signing out here keeps it. */
   paired: Schema.optional(Schema.Literal(true)),
+  /**
+   * Its member is gone and nobody took it off, so what was paired with a code
+   * stays, whoever is in later, until that member is in again.
+   */
+  stayed: Schema.optional(Schema.Literal(true)),
   /** Gone, and noted for the access it had: it keeps nobody out. */
   letBack: Schema.optional(Schema.Literal(true)),
 });

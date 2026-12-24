@@ -357,7 +357,9 @@ device at another.
 - **Taken off on one computer stays off there.** Revoking such a device under
   Paired devices keeps that computer from adding it again until the person
   chooses **Let back in** in Settings › Octant Connect there, also after that
-  computer signed out and in again.
+  computer signed out and in again. The same holds for one paired with a code
+  that was revoked while the computer was signed out: its pairing stays through
+  a sign-out, and so does what the computer knows about whose it is.
 
 _Rationale, six digits after a hidden half:_ codes sent in the open could be
 matched by a service that tries keys until one fits. Hiding the first half until

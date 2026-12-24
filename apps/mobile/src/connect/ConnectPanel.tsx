@@ -308,7 +308,7 @@ const hereWords = ({ here, online, reachable, refusal }: ConnectComputerHere): s
     online ? "Online" : "Offline",
     ...(here === "on" ? [] : [NOT_HERE[here]]),
     ...(here === "on" && online && !reachable && refusal === undefined
-      ? ["Only over your network, Tailscale or a VPN"]
+      ? ["Not reached through Connect"]
       : []),
     // Said only where it is news: the row says already that it is offline.
     ...(refusal === undefined || refusal === "offline" ? [] : [connectAddRefusalWords(refusal)]),

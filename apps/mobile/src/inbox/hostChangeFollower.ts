@@ -108,7 +108,7 @@ function sleep(signal: AbortSignal, ms: number): Promise<void> {
 const FIRST_RETRY_MS = 1_000;
 const LONGEST_RETRY_MS = 30_000;
 /**
- * How long an open stream may say nothing before it is opened again. It only
+ * How long a stream may say nothing before it is opened again. It only
  * receives, so a computer that lost its power looks the same as a quiet one.
  */
 export const SILENT_STREAM_MS = 90_000;
@@ -175,6 +175,8 @@ export async function followHostChanges(input: {
       }, SILENT_STREAM_MS);
     };
     try {
+      // Also while it waits for the computer to answer at all.
+      heard();
       for await (const frame of input.client.subscribe(
         position.cursor,
         attempt.signal,
