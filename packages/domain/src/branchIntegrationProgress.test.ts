@@ -142,9 +142,10 @@ describe("ordered integration recovery from host observations", () => {
     ).toEqual({ kind: "remaining", step: 3, head: second.commit });
   });
 
-  it("checks a separately reviewed resolution against the exact parent and attempt", () => {
+  it("checks a separately reviewed resolution against the selection, parent and attempt", () => {
     const resolution = {
       kind: "resolution" as const,
+      revision,
       parent: first.commit,
       attempt: 2,
       tree: oid(99),
@@ -156,11 +157,11 @@ describe("ordered integration recovery from host observations", () => {
       check: { ...second.check, attempt: 2 },
     };
     const facts = progress([first, resolved], resolved.commit);
-    const assess = (review: typeof resolution) => {
+    const assess = (review: typeof resolution, evidence = facts) => {
       const trees = new Map(reviewed.trees);
       trees.set(second.threadId, review);
       trees.set(third.threadId, { kind: "simulated", previousTree: review.tree, tree: oid(100) });
-      return assessBranchIntegrationProgress({ ...reviewed, trees }, facts);
+      return assessBranchIntegrationProgress({ ...reviewed, trees }, evidence);
     };
     expect(assessBranchIntegrationProgress(reviewed, facts)).toMatchObject({
       kind: "refused",
@@ -169,6 +170,18 @@ describe("ordered integration recovery from host observations", () => {
     for (const changes of [{ parent: oid(78) }, { attempt: 1 }, { tree: oid(76) }]) {
       expect(assess({ ...resolution, ...changes })).toMatchObject({ kind: "refused", step: 2 });
     }
+    const stale = { ...resolution, revision: "b".repeat(64) };
+    expect(assess(stale)).toMatchObject({ kind: "refused" });
+    const prefix = progress([first]);
+    for (const repair of [
+      stale,
+      { ...resolution, parent: oid(78) },
+      { ...resolution, attempt: 0 },
+    ]) {
+      expect(assess(repair, prefix)).toMatchObject({ kind: "refused" });
+    }
+    expect(assess(resolution, progress([], oid(1)))).toMatchObject({ kind: "refused" });
+    expect(assess(resolution, prefix)).toEqual({ kind: "remaining", step: 2, head: first.commit });
     expect(assess(resolution)).toEqual({ kind: "remaining", step: 3, head: resolved.commit });
   });
 
@@ -177,6 +190,7 @@ describe("ordered integration recovery from host observations", () => {
     const resolved = { ...second, tree: oid(99) };
     trees.set(second.threadId, {
       kind: "resolution",
+      revision,
       parent: first.commit,
       attempt: resolved.attempt,
       tree: resolved.tree,
@@ -220,6 +234,13 @@ describe("ordered integration recovery from host observations", () => {
   });
 
   it("holds failed and interrupted checks and rejects stale, late or out-of-order results", () => {
+    const missing = [first, second, third];
+    delete missing[1];
+    expect(assessBranchIntegrationProgress(reviewed, progress(missing, third.commit))).toEqual({
+      kind: "refused",
+      reason: "evidence",
+      step: 2,
+    });
     expect(
       assessBranchIntegrationProgress(
         reviewed,

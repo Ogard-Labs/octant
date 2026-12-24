@@ -110,6 +110,32 @@ describe("GitObservationPort", () => {
     expect(gitOutput(root, "status", "--porcelain")).toBe("");
   });
 
+  it.each(["cancelled", "truncated"])(
+    "discards a %s order even when Git has printed a result tree",
+    async (interruption) => {
+      const root = createRepository();
+      const base = gitOutput(root, "rev-parse", "HEAD").trim();
+      const source = "a".repeat(40);
+      const tree = "b".repeat(40);
+      const controller = new AbortController();
+      const port = recordingPort(
+        () => {},
+        (args) => {
+          if (args.includes("merge-base")) return { exitCode: 0, stdout: base };
+          if (!args.includes("merge-tree")) return undefined;
+          if (interruption === "cancelled") {
+            controller.abort();
+            return { exitCode: 0, stdout: tree };
+          }
+          return { exitCode: 1, stdout: tree, truncatedStdout: tree };
+        },
+      );
+      const preview = () => port.previewBranchOrder(root, base, [base, source], controller.signal);
+      expect(await preview()).toBeUndefined();
+      if (controller.signal.aborted) expect(await preview()).toBeUndefined();
+    },
+  );
+
   it("distinguishes conflicting edits from compatible edits and base-only conflicts without touching the sources", async () => {
     const root = createRepository();
     const port = new GitObservationPort(confinedOptions());

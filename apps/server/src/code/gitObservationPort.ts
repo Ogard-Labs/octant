@@ -1322,6 +1322,7 @@ export class GitObservationPort {
     mode: "ordered" | "pair" = "ordered",
   ) {
     if (
+      signal.aborted ||
       (mode === "pair" && commits.length !== 2) ||
       commits.length < 2 ||
       commits.length > 6 ||
@@ -1398,14 +1399,7 @@ export class GitObservationPort {
         if (!tree || !OBJECT_ID_PATTERN.test(tree)) return undefined;
         if (merged.exitCode === 1) {
           if (!pair) return { kind: "conflict" as const, step };
-          if (
-            step !== 2 ||
-            signal.aborted ||
-            merged.truncatedStdout !== undefined ||
-            merged.utf8Valid === false ||
-            names.pop() !== ""
-          )
-            return undefined;
+          if (step !== 2 || names.pop() !== "") return undefined;
           return { kind: "conflict" as const, step, paths: names.filter(Boolean) };
         }
         if (merged.exitCode !== 0) return undefined;
@@ -1547,7 +1541,7 @@ export class GitObservationPort {
         // does not exist for the confined process unless the launch says so.
         ...(quarantine === undefined ? {} : { additionalWriteRoots: [quarantine] }),
       });
-      return await this.#dependencies.execFile(
+      const result = await this.#dependencies.execFile(
         launch.command,
         launch.args,
         {
@@ -1558,6 +1552,17 @@ export class GitObservationPort {
         },
         controller.signal,
       );
+      // Git can print a tree before the process stops. An interrupted or
+      // truncated preview is neither a clean step nor a confirmed conflict.
+      if (
+        localOnly &&
+        quarantine !== undefined &&
+        (controller.signal.aborted ||
+          result.truncatedStdout !== undefined ||
+          result.utf8Valid === false)
+      )
+        return { exitCode: -1, stdout: "" };
+      return result;
     } catch (error) {
       if (error instanceof ProcessConfinementError) return { exitCode: 1, stdout: "" };
       throw error;

@@ -432,6 +432,7 @@ type ReviewedTree =
     }
   | {
       readonly kind: "resolution";
+      readonly revision: CodeDigest;
       readonly tree: string;
       readonly parent: string;
       readonly attempt: number;
@@ -537,6 +538,13 @@ function validTreeChain({
     }
     if (!result || !validObject(result.tree, preview.base.commit.length)) return false;
     if (result.kind === "simulated" && result.previousTree !== previousTree) return false;
+    if (
+      result.kind === "resolution" &&
+      (result.revision !== preview.revision ||
+        !Number.isSafeInteger(result.attempt) ||
+        result.attempt < 1)
+    )
+      return false;
     previousTree = result.tree;
   }
   return true;
@@ -587,7 +595,7 @@ export function assessBranchIntegrationProgress(
     const step = index + 1;
     const invalid = { kind: "refused", reason: "evidence", step } as const;
     const source = sources[index];
-    if (!source || source.threadId !== observation.threadId) return invalid;
+    if (!source || source.threadId !== observation?.threadId) return invalid;
     if (source.state === "included") {
       if (observation.kind !== "included") return invalid;
       continue;
@@ -625,6 +633,18 @@ export function assessBranchIntegrationProgress(
   if (!progress.clean || checkout.head.oid !== head) {
     return { kind: "refused", reason: "destination" };
   }
-  if (steps.length < sources.length) return { kind: "remaining", step: steps.length + 1, head };
+  if (steps.length < sources.length) {
+    // After a restart only the first outstanding merge has a known parent.
+    // An included source leaves that parent unchanged.
+    let parent: string | undefined = head;
+    for (const source of sources.slice(steps.length)) {
+      if (source.state === "included") continue;
+      const expected = trees.get(source.threadId);
+      if (expected?.kind === "resolution" && expected.parent !== parent)
+        return { kind: "refused", reason: "selection" };
+      parent = undefined;
+    }
+    return { kind: "remaining", step: steps.length + 1, head };
+  }
   return { kind: head === base.commit ? "unchanged" : "verified", head };
 }

@@ -273,6 +273,17 @@ describe("Board branch preview", () => {
     }
   });
 
+  it("does not name a conflict outside the reviewed order", async () => {
+    const { access } = fixture();
+    const git = {
+      ...access.git,
+      previewBranchOrder: async () => ({ kind: "conflict" as const, step: 4 }),
+    };
+    const result = await previewBoardBranches(query, { ...access, git });
+    expect(result.kind).toBe("refused");
+    expect(result).not.toHaveProperty("step");
+  });
+
   it("rechecks the listed thread's eligibility and binding after simulating the order", async () => {
     for (const change of [
       { markedDoneAt: now },
@@ -597,6 +608,50 @@ describe("Board branch conflicts", () => {
       "pair",
     );
     expect(observeIntegrationSource).toHaveBeenCalledTimes(5);
+  });
+
+  it("skips pairs without a recheckable root or a known Git directory", async () => {
+    const { scope, observeIntegrationSource, previewBranchOrder, branchChangePaths } =
+      scanFixture();
+    expect(
+      await boardBranchConflicts(selection, {
+        ...scope,
+        resolve: async (thread) => {
+          const { rootPath, rootIdentity } = await scope.resolve(thread);
+          return { rootPath, rootIdentity };
+        },
+      }),
+    ).toEqual([]);
+    expect(observeIntegrationSource).not.toHaveBeenCalled();
+    const git = {
+      ...scope.git,
+      observeIntegrationSource: async (root: string, base: string, branch: string) => ({
+        ...(await observeIntegrationSource(root, base, branch)),
+        commonDirectory: "",
+      }),
+    };
+    expect(await boardBranchConflicts(selection, { ...scope, git })).toEqual([]);
+    expect(branchChangePaths).not.toHaveBeenCalled();
+    expect(previewBranchOrder).not.toHaveBeenCalled();
+  });
+
+  it("drops a warning when a listed source changes under the same thread ID", async () => {
+    for (const change of [
+      { markedDoneAt: now },
+      { checkoutId: id(99) },
+      { version: 2 },
+      { deliveryTarget: { ...threads[1]?.deliveryTarget, proposedBaseBranch: "release" } },
+    ]) {
+      const { scope, previewBranchOrder } = scanFixture();
+      const listed = async () =>
+        previewBranchOrder.mock.calls.length === 0
+          ? threads
+          : threads.map((thread, index) =>
+              index === 1 ? decodeCodeThread({ ...thread, ...change }) : thread,
+            );
+      expect(await boardBranchConflicts(selection, { ...scope, listed })).toEqual([]);
+      expect(previewBranchOrder).toHaveBeenCalledOnce();
+    }
   });
 
   it("skips duplicate physical roots and caps a fully overlapping pass at three pairs", async () => {
