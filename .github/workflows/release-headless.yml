@@ -85,7 +85,8 @@ jobs:
           ref: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
           persist-credentials: false
       # A Nightly rollback to a commit predating win32-x64 headless packaging
-      # has no win32-x64 entry in scripts/package-headless.ts. Skip it cleanly
+      # has no Windows platform/architecture pair in HEADLESS_ARTIFACT_TARGETS.
+      # Check the same declaration in both jobs. Skip older sources cleanly
       # with a warning (matching release-build.yml's linux-arm64 guard) so the
       # other targets and the multi-arch container image still publish.
       - name: Check whether the source supports this target
@@ -96,12 +97,16 @@ jobs:
           INPUT_SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
           set -euo pipefail
-          if [ -n "$INPUT_SOURCE_COMMIT" ] && [ "$TARGET" = "win32-x64" ] && ! grep -Fq '"win32-x64"' scripts/package-headless.ts; then
-            echo "::warning title=No win32-x64 headless package::This rollback source predates win32-x64 headless packaging, so no win32-x64 archive or feed update will be published."
-            echo "supported=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "supported=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$INPUT_SOURCE_COMMIT" ] && [ "$TARGET" = "win32-x64" ]; then
+            targets=$(sed -n '/^export const HEADLESS_ARTIFACT_TARGETS[ :]/,/^];/p' scripts/package-headless.ts)
+            test -n "$targets"
+            if ! grep -Eq '^[[:space:]]*[{] platform: "win32", arch: "x64" [}],?[[:space:]]*$' <<< "$targets"; then
+              echo "::warning title=No win32-x64 headless package::This rollback source predates win32-x64 headless packaging, so no win32-x64 archive or feed update will be published."
+              echo "supported=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
+          echo "supported=true" >> "$GITHUB_OUTPUT"
       - if: steps.support.outputs.supported == 'true'
         uses: oven-sh/setup-bun@v2
         with:
@@ -158,7 +163,9 @@ jobs:
           set -euo pipefail
           if [ -n "$SOURCE_COMMIT" ] && [ "$TARGET" = "win32-x64" ]; then
             pkg_src=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/${GITHUB_REPOSITORY}/contents/scripts/package-headless.ts?ref=${SOURCE_COMMIT}")
-            if ! printf '%s' "$pkg_src" | grep -Fq '"win32-x64"'; then
+            targets=$(sed -n '/^export const HEADLESS_ARTIFACT_TARGETS[ :]/,/^];/p' <<< "$pkg_src")
+            test -n "$targets"
+            if ! grep -Eq '^[[:space:]]*[{] platform: "win32", arch: "x64" [}],?[[:space:]]*$' <<< "$targets"; then
               echo "::warning title=No win32-x64 headless feed::Skipping win32-x64 headless signing and feed publication because this rollback source predates win32-x64 packaging."
               echo "supported=false" >> "$GITHUB_OUTPUT"
               exit 0

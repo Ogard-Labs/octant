@@ -448,7 +448,10 @@ Nightly (`preview`).
 - `release-build.yml` invokes `release-headless.yml` for every flavor (including
   Nightly and `source_commit` / `rollback_ref` overrides). Build jobs check out
   `source_commit || github.sha` with `persist-credentials: false`, while signing
-  runs from the workflow checkout.
+  runs from the workflow checkout. On a Nightly rollback, both jobs check the
+  selected source's headless target list for the Windows x64 entry. A source
+  that predates Windows support skips only that target and leaves its feed
+  unchanged.
 - Each release tag `v<version>` receives the headless tarball, a signed
   per-version listing `octant-<version>-<target>.octant-headless.json` (served
   at `/updates/versions/<version>/<target>.octant-headless.json` so `feed-<ring>`
