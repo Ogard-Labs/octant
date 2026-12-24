@@ -603,10 +603,10 @@ the link id, an end time at most five minutes ahead and an HMAC-SHA-256 over
 both, a version tag and the service's origin. It is checked before the page is
 read in. A create without one, with one for another link or
 service, or in the older form without an owner proof is refused
-`unauthorized` and stores nothing. The host asks Connect for the pass as it publishes, so only a
-computer signed in there can add a link. Updating, revoking and viewing need no
-pass, so a link can be withdrawn after signing out. Without the key the service
-works as described above.
+`unauthorized` and stores nothing. The host asks Connect for the pass as it
+publishes, so only a computer signed in and accepted there can add a link.
+Updating, revoking and viewing need no pass, so a link can be withdrawn after
+signing out. Without the key the service works as described above.
 
 ### Privacy and limits
 

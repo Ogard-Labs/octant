@@ -61,7 +61,8 @@ const SETTINGS_WORDS = {
   appearance: "theme light dark background picture surfaces glass",
   navigation: "tabs right rail sidebar width activity to-dos inbox pull requests threads",
   connect: "sign in away relay remote devices email code",
-  privacy: "security screenshots lock face id key storage",
+  privacy:
+    "security screenshots app lock after delay grace period timeout switching apps face id touch id fingerprint key storage",
 } as const;
 
 /**
@@ -382,7 +383,9 @@ export function HostsScreen(props: {
       icon: "cloud-outline",
       tone: colors.paletteTeal,
       detail:
-        connectStanding === "waiting" || connectStanding === "confirm"
+        connectStanding === "waiting" ||
+        connectStanding === "confirm" ||
+        connectStanding === "stopped"
           ? MOBILE_COPY.connectNotAccepted
           : undefined,
       onPress:

@@ -32,6 +32,16 @@ describe("starting the agent without a subcommand", () => {
 });
 
 describe("server lifecycle CLI positionals", () => {
+  it("takes one explicit list of thread settings groups and refuses repeated selectors", () => {
+    const select = ["connect", "thread-settings", "on", "--groups", "settle,archive"];
+    expect(parseArgs(select)).toEqual({
+      command: "connect",
+      positional: ["thread-settings", "on"],
+      flags: { groups: "settle,archive" },
+    });
+    expect(parseArgs([...select, "--groups", "limits"])).toBeUndefined();
+  });
+
   it("rejects an extra lifecycle positional before dispatch", () => {
     const args = parseArgs(["server", "disable", "typo"]);
 
@@ -59,6 +69,10 @@ describe("server lifecycle CLI output", () => {
     try {
       expect(await runCli(["--help"], desktopIdentity("stable"))).toBe(0);
       expect(writes.join("")).toContain("octant pair [--source");
+      expect(writes.join("")).toContain("octant connect thread-settings on [--groups <list>]");
+      expect(writes.join("")).toContain(
+        "default settle,archive, choose from settle,archive,limits,compaction",
+      );
       expect(writes.join("")).toContain("octant public on [--funnel");
       expect(writes.join("")).toContain("octant public visitor share");
       expect(writes.join("")).toContain("octant hub --help");

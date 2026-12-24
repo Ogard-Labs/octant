@@ -529,6 +529,13 @@ export interface OctantHostBridge
     Partial<AgentAccessAdministrationBridge>,
     Partial<ProviderDeviceSignInBridge>,
     Partial<OwnerUnlockBridge> {
+  /** Isolated, in-memory browser for one verified local SSH attachment. */
+  readonly openSshHostSessionBrowser?: (request: {
+    readonly port: number;
+    readonly launchToken: string;
+    readonly attachmentId: string;
+  }) => Promise<boolean>;
+  readonly closeSshHostSessionBrowser?: (attachmentId: string) => Promise<void>;
   /**
    * Shows a server another paired computer granted this device, served by
    * the desktop's loopback forwarder, in Octant's browser or the default one.

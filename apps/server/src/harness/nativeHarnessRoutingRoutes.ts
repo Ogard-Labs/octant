@@ -10,7 +10,9 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import type { ImageDescriptionAvailability } from "./imageDescription";
-import { authenticateRouteWindowId } from "../principalRouteContext";
+import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
+import { eventActorForPrincipal } from "../principalEventActor";
+import { authenticateRoutePrincipal, type PrincipalRouteContext } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { NativeHarnessRoutingStore } from "./nativeHarnessRoutingStore";
@@ -62,9 +64,9 @@ function failure(message: string, status: number, origin: string | null): Respon
 }
 
 /**
- * Slot routing settings: the host default and per-Project overrides. Reads
- * and writes are window-authenticated and loopback-only, and a stale version
- * is answered with 409 so two editors cannot silently overwrite each other.
+ * A Full device acting as the host's person can edit the host default.
+ * Project overrides and Sees images stay with a window on that host.
+ * A stale version returns 409 so two editors cannot overwrite each other.
  */
 export function createNativeHarnessRoutingRouteHandler(
   dependencies: NativeHarnessRoutingRouteDependencies,
@@ -88,9 +90,9 @@ export function createNativeHarnessRoutingRouteHandler(
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-    let windowId: WindowId;
+    let context: PrincipalRouteContext;
     try {
-      windowId = authenticateRouteWindowId({
+      context = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
@@ -102,6 +104,15 @@ export function createNativeHarnessRoutingRouteHandler(
       return failure("Native harness routing request is invalid.", 400, origin);
     }
 
+    const { principal, scopeId } = context;
+    if (
+      principal.kind === "remote-device" &&
+      (url.pathname !== HOST_PATH ||
+        !principalActsAsHostPerson(principal) ||
+        isAgentGrantSession(principal))
+    ) {
+      return failure("This device cannot manage these model roles.", 403, origin);
+    }
     if (url.pathname === SEES_IMAGES_PATH) {
       if (request.method !== "GET") return failure("Method not allowed.", 405, origin);
       if (dependencies.seesImages === undefined) {
@@ -116,7 +127,7 @@ export function createNativeHarnessRoutingRouteHandler(
       }
       if (
         projectId !== undefined &&
-        dependencies.windowSeesProject?.(windowId, projectId) !== true
+        dependencies.windowSeesProject?.(scopeId, projectId) !== true
       ) {
         return failure("This window cannot see that Project.", 403, origin);
       }
@@ -148,7 +159,10 @@ export function createNativeHarnessRoutingRouteHandler(
         } catch {
           return failure("Native harness routing update is invalid.", 400, origin);
         }
-        const result = dependencies.store.updateHost(command);
+        const result = dependencies.store.updateHost(
+          command,
+          principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined,
+        );
         return json(result, statusFor(result), origin);
       }
       return failure("Method not allowed.", 405, origin);

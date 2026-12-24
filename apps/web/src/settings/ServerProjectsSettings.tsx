@@ -1,3 +1,4 @@
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import {
   ServerProjectPreviewTunnel,
   type ServerProjectRelayedPreviewOpener,
@@ -30,6 +31,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { getInjectedHostBridge } from "../shell/hostBridge";
 import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -81,6 +83,7 @@ export const SERVER_PROJECTS_INTRO =
  * anything, and its refusal is shown beside the form as it arrived.
  */
 export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
+  const display = useSettingsDisplay();
   const { client, servers: serversClient } = props;
   const { refresh: refreshServerProjectsContext } = useServerCodeProjects();
   const fieldId = useId();
@@ -212,6 +215,10 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
     }
   }
 
+  const serverName = useHostNames(
+    servers.map((server) => server.serverId),
+    "Server",
+  );
   if (client === undefined) return null;
   if (view === undefined) {
     return (
@@ -251,7 +258,9 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
         <div className="setgroup">
           <div className="shield-servers__block">
             <div aria-live="polite">
-              {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
+              {notice === undefined ? null : (
+                <OctantAlert tone="warning">{display.text(notice)}</OctantAlert>
+              )}
             </div>
             {view.projects.length === 0 ? (
               <SettingsEmptyRow>No folders on a server are bound.</SettingsEmptyRow>
@@ -259,17 +268,18 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               <ul aria-label="Server Projects" className="shield-servers__list">
                 {view.projects.map((project) => (
                   <li className="shield-servers__server" key={String(project.id)}>
-                    <span className="shield-servers__name">{project.name}</span>
+                    <span className="shield-servers__name">{display.text(project.name)}</span>
                     <span className="shield-servers__login">
                       {THREAD_TYPE_LABELS[project.mode ?? "code"]} ·{" "}
-                      {aliasOf(String(project.serverId))}:{project.folder}
+                      {serverName(project.serverId, aliasOf(String(project.serverId)))}:
+                      {display.text(project.folder)}
                     </span>
                     {project.cloudMachine?.state === "suspended" ? (
                       <div className="basis-full min-w-0">
                         <OctantAlert tone="warning">{CLOUD_MACHINE_SUSPENDED_NOTICE}</OctantAlert>
                         {cloudClient === undefined ? null : (
                           <OctantButton
-                            aria-label={`Resume the machine for ${project.name}`}
+                            aria-label={`Resume the machine for ${display.text(project.name)}`}
                             disabled={busy}
                             onClick={() => {
                               const machine = project.cloudMachine;
@@ -284,7 +294,9 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                           </OctantButton>
                         )}
                         {resumeProblem?.projectId === String(project.id) ? (
-                          <OctantAlert tone="danger">{resumeProblem.message}</OctantAlert>
+                          <OctantAlert tone="danger">
+                            {display.text(resumeProblem.message)}
+                          </OctantAlert>
                         ) : null}
                       </div>
                     ) : null}
@@ -306,7 +318,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                         </OctantButton>
                       )}
                       <OctantButton
-                        aria-label={`Remove ${project.name}`}
+                        aria-label={`Remove ${display.text(project.name)}`}
                         disabled={busy}
                         onClick={() =>
                           void send({ kind: "remove-server-project", projectId: project.id })
@@ -329,7 +341,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                             </p>
                           </div>
                           <OctantSwitch
-                            label={`Show developer tools for ${project.name}`}
+                            label={`Show developer tools for ${display.text(project.name)}`}
                             describedBy={`${fieldId}-${project.id}-actions`}
                             checked={project.developerTools?.enabled === true}
                             disabled={busy}
@@ -371,7 +383,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                                 variant="ghost"
                                 onClick={() => props.onOpenServerProject?.(project)}
                               >
-                                Open {project.name}
+                                Open {display.text(project.name)}
                               </OctantButton>
                             )}
                           </>
@@ -386,7 +398,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                                 setActionTarget({ projectId: project.id, actionId: action.id })
                               }
                             >
-                              Run {action.name}
+                              Run {display.text(action.name)}
                             </OctantButton>
                           ))
                         )}
@@ -417,7 +429,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                           }
                         />
                         {actionProblem === undefined ? null : (
-                          <OctantAlert tone="danger">{actionProblem}</OctantAlert>
+                          <OctantAlert tone="danger">{display.text(actionProblem)}</OctantAlert>
                         )}
                         {actionsChanged ? (
                           <>
@@ -482,10 +494,9 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   <OctantInput
                     autoComplete="off"
                     id={`${fieldId}-name`}
-                    onChange={(event) => setName(event.currentTarget.value)}
                     placeholder="Website"
                     type="text"
-                    value={name}
+                    {...display.field(name, setName)}
                   />
                 </div>
                 <div className="host-settings__field">
@@ -509,7 +520,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                     onValueChange={(next) => setServerId(next)}
                     options={servers.map((server) => ({
                       id: String(server.serverId),
-                      label: `${server.user}@${server.alias}`,
+                      label: serverName(server.serverId, `${server.user}@${server.alias}`),
                     }))}
                     value={String(chosenServer.serverId)}
                   />
@@ -520,17 +531,16 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                     autoCapitalize="off"
                     autoComplete="off"
                     id={`${fieldId}-folder`}
-                    onChange={(event) => setFolder(event.currentTarget.value)}
                     placeholder="/srv/website"
                     spellCheck={false}
                     type="text"
-                    value={folder}
+                    {...display.field(folder, setFolder)}
                   />
                 </div>
                 <div aria-live="polite">
                   {problem === undefined ? null : (
                     <OctantAlert className="shield-servers__problem" tone="danger">
-                      {problem}
+                      {display.text(problem)}
                     </OctantAlert>
                   )}
                 </div>
@@ -607,6 +617,7 @@ export function ServerAccessSettings(props: {
     <>
       <ShieldServersSettings
         client={watched}
+        sshBrowser={getInjectedHostBridge()}
         focusedSetting={props.focusedSetting}
         onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}
         projectNames={props.projectNames}

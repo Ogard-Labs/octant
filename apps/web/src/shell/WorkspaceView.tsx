@@ -1,5 +1,5 @@
 import "../styles/project-conversation.css";
-import { isLocalDocumentPath, localDocumentBinding } from "./writtenDocuments";
+import { localDocumentBinding } from "./writtenDocuments";
 import {
   rememberProjectDestination,
   type CodeProjectDestination,
@@ -108,6 +108,7 @@ import type {
   CanvasContextSelectionId,
 } from "@octant/contracts/canvasContext";
 import { OctantButton } from "../ui/base/OctantButton";
+import { DocumentPaneActive } from "../preview/documentComposer";
 import { ComposerContextMeterGate } from "../context/composerContextMeterScope";
 import { SplitWorkspace, type PaneFacts, type SplitWorkspaceProps } from "./SplitWorkspace";
 import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectController";
@@ -911,6 +912,7 @@ export interface WorkspaceViewProps {
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
     stay?: import("../composer/draftStartStay").DraftStartStay,
+    draftGeneration?: number,
   ) => boolean | void | Promise<boolean | void>;
   readonly githubPluginEnabled?: boolean;
   readonly linearClient?: import("@octant/client-runtime/integration-client").IntegrationClient;
@@ -1292,17 +1294,24 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                           : undefined
                                       }
                                     >
-                                      {onWelcomeGround(
-                                        surface,
-                                        props.welcomeGround === true,
-                                        renderTab(
+                                      <DocumentPaneActive
+                                        value={
+                                          paneIsActive(props, paneId) &&
+                                          offersThreadComposer(surface)
+                                        }
+                                      >
+                                        {onWelcomeGround(
                                           surface,
-                                          props,
-                                          paneId,
-                                          canvasContext,
-                                          newTaskDrafts,
-                                        ),
-                                      )}
+                                          props.welcomeGround === true,
+                                          renderTab(
+                                            surface,
+                                            props,
+                                            paneId,
+                                            canvasContext,
+                                            newTaskDrafts,
+                                          ),
+                                        )}
+                                      </DocumentPaneActive>
                                     </TerminalTabCloseContext>
                                   </OutsideContentProvider>
                                 </TaskAccessContext>
@@ -2809,7 +2818,8 @@ function renderNonCodeTab(
             ? {}
             : {
                 onCreateCodeThread: (input, projectId) => {
-                  const submittedGeneration = drafts?.generation(draftScope);
+                  const submittedGeneration =
+                    input.draftGeneration ?? drafts?.generation(draftScope);
                   const created = props.onDraftCreateCodeThread?.(input, projectId);
                   return input.stay === undefined
                     ? dropOnceCreated(created, submittedGeneration)
@@ -2840,6 +2850,7 @@ function renderNonCodeTab(
             terminalSession,
             workingFolder,
             stay,
+            draftGeneration,
           ) => {
             // Returning quietly here made a wired-up composer look dead: the user
             // pressed Create thread and nothing happened anywhere. A missing
@@ -2847,8 +2858,8 @@ function renderNonCodeTab(
             if (props.onDraftCreateThread === undefined) {
               throw new Error("Draft thread creation is not wired to this workspace.");
             }
-            const submittedGeneration = drafts?.generation(draftScope);
-            const created = props.onDraftCreateThread(
+            const submittedGeneration = draftGeneration ?? drafts?.generation(draftScope);
+            const start = [
               tab.mode,
               prompt,
               folderSelection,
@@ -2865,8 +2876,14 @@ function renderNonCodeTab(
               paneId,
               terminalSession,
               workingFolder,
-              ...(stay === undefined ? ([] as const) : ([stay] as const)),
-            );
+            ] as const;
+            const created =
+              draftGeneration !== undefined
+                ? props.onDraftCreateThread(...start, stay, draftGeneration)
+                : props.onDraftCreateThread(
+                    ...start,
+                    ...(stay === undefined ? ([] as const) : ([stay] as const)),
+                  );
             return stay === undefined ? dropOnceCreated(created, submittedGeneration) : created;
           }}
           {...(props.onCreateProject === undefined
@@ -3312,16 +3329,21 @@ function renderNonCodeTab(
     );
   }
   if (tab.kind === "preview") {
-    const key =
-      tab.targetKind === "file" && isLocalDocumentPath(tab.displayName)
-        ? JSON.stringify([
-            tab.id,
+    // A file can be a PDF regardless of its name. Drop its contents before reauthorization.
+    const bindingKey =
+      tab.targetKind === "file"
+        ? JSON.stringify(
             localDocumentBinding(props.projects.find((project) => project.id === tab.projectId)),
-          ])
-        : tab.id;
+          )
+        : undefined;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading preview" />}>
-        <PreviewWorkspaceTab key={key} tab={tab} client={props.previewClient} />
+        <PreviewWorkspaceTab
+          key={tab.id}
+          bindingKey={bindingKey}
+          tab={tab}
+          client={props.previewClient}
+        />
       </Suspense>
     );
   }

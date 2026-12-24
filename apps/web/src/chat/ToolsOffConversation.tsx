@@ -107,6 +107,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
       gap={20}
       followOutput={detached === undefined}
       itemKey={chatTurnKey}
+      awaitingRefresh={transcriptWindow?.awaitingRefresh === true}
       items={shown.turns}
       itemTag="li"
       key={transcriptWindow?.shownRun}

@@ -791,12 +791,12 @@ describe("validatePreviewSelection document bounds", () => {
     ).toEqual({ ok: true });
   });
 
-  it("rejects a document block index beyond the manifest block count", () => {
+  it("rejects a zero-based document block index equal to the block count", () => {
     const selection = decodePreviewSelection({
       kind: "document",
       targetId: ids.target,
       sourceVersion: version,
-      blockIndex: 99,
+      blockIndex: 5,
     });
     expect(
       validatePreviewSelection(selection, manifest({ kind: "document", bounds: { blocks: 5 } })),

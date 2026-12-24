@@ -5,7 +5,7 @@ import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import { CodeProviderFileReview } from "./CodeProviderFileReview";
 import type { CodeReviewLineSelection } from "./CodeLocalReview";
-import type { CodeReviewFileRequest } from "./codeReviewNavigation";
+import type { CodeReviewPathRequest } from "./codeReviewNavigation";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
   CodeApprovalId,
@@ -96,7 +96,7 @@ export type CodeDiffProjection =
 export interface CodeDiffPaneProps {
   /** `text` is the original selected line for a line note's quoted excerpt. */
   readonly onSelectReviewLine?: (selection: CodeReviewLineSelection, text: string) => void;
-  readonly requestedCodeReviewFile?: CodeReviewFileRequest;
+  readonly requestedCodeReviewFile?: CodeReviewPathRequest;
   readonly client: Pick<
     CodeClient,
     | "operationContent"
@@ -319,7 +319,7 @@ function AvailableDiff(
     if (content.kind === "ready" && savedReview?.kind === "review" && reviewStack.current !== null)
       reviewStack.current.scrollTop = savedReview.scrollTop;
   }, [viewKey, content.kind]);
-  const navigatedRequest = useRef<CodeReviewFileRequest | undefined>(undefined);
+  const navigatedRequest = useRef<CodeReviewPathRequest | undefined>(undefined);
   // The stacked unified list is how a change is read; side by side is how one
   // file is studied, so it keeps the file list and the editor.
   const [layout, setLayout] = useState<CodeDiffLayout>(

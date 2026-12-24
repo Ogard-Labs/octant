@@ -870,13 +870,32 @@ The host resolves the base and the ordered sources from local Git, then
 [checks their pins](../../packages/domain/src/parallelRunPolicy.ts) before
 and after [simulating the order](code-worktrees.md#previewing-branches).
 It checks the caller, Project binding, repository, checkout and source
-threads throughout. A refusal names the affected step when known.
-**Recheck** compares the caller's reviewed revision, including the order,
-criteria and full commit IDs. Edits or moved commits require a fresh review.
+threads throughout. Choose distinct threads, branches and worktrees, with
+the base branch separate. Clean, matching worktrees let the host simulate
+the order. It returns a preview only after Git accounts for every source
+and the host confirms each thread is still eligible and unchanged. A
+refusal names the affected step when known.
+
+**Recheck** compares the order, criteria, full commit IDs and resolved
+worktree identities before simulation. It then compares each source's
+inclusion, dependencies and simulated result tree with the reviewed order.
+A change to either part requires a fresh review.
 
 This preview grants no authority, runs no checks from the criteria and
-creates no run or journal entry. A plan-run selection, **Integrate** and
-the execution and recovery steps below remain proposed.
+creates no run or journal entry. A [recovery simulation](../../packages/domain/src/branchIntegrationProgress.test.ts)
+pairs a fresh Board recheck with in-memory observations. It validates the
+entire selection and dependency order before reconstructing the completed
+steps. The host keeps the expected tree for each clean source with the
+recheck. A merge observation cannot supply its own expected tree. Recovery
+checks the destination receipt, branch, head and parents, and accepts checks
+only for the matching attempt, commit and selection. Included sources keep
+the same head. A conflict, uncertain outcome, failed or interrupted check,
+pause or cancellation stops progress. A replacement must match a separately
+reviewed resolution for that source, parent and attempt and pass its checks.
+Each simulation starts from the preceding result tree, skipping included
+sources. If a resolution changes that tree, repeat the affected simulations
+before accepting progress. A plan-run selection, **Integrate**, durable
+recovery and execution remain proposed.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.

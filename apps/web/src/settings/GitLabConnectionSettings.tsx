@@ -5,6 +5,7 @@ import type {
   GitlabConnectionSnapshot,
   GitlabHostConnection,
 } from "@octant/contracts/gitlab-connection";
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./primitives";
 
@@ -12,7 +13,7 @@ import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./
  * Settings › GitLab for one host: the person's `glab` and one row per GitLab
  * host a Project's remote names. The login belongs to `glab`, so there is no
  * sign-in or log-out here, only the command to run and a way to ask again. The
- * sentences are the server's, shown as written; no token or glab output ever
+ * server supplies the sentences and commands. No token or glab output ever
  * reaches this component.
  */
 
@@ -25,6 +26,8 @@ type SnapshotState =
   | { readonly kind: "loading" }
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly snapshot: GitlabConnectionSnapshot };
+
+const STATUS_UNAVAILABLE = "GitLab status is unavailable.";
 
 const STATE_LABELS: Readonly<Record<GitlabHostConnection["state"], string>> = {
   connected: "Connected",
@@ -49,13 +52,18 @@ function hostKey(host: GitlabHostConnection, index: number): string {
   return `${host.state}:${host.host ?? ""}:${index}`;
 }
 
-function SignInCommand(props: { readonly command: string }) {
+function SignInCommand(props: { readonly command: string; readonly hostName: string }) {
+  const display = useSettingsDisplay();
   const [copied, setCopied] = useState(false);
   return (
     <span className="gitlab-settings__command">
-      <code className="oct-meta--mono">{props.command}</code>
+      <code className="oct-meta--mono">{display.text(props.command, "host")}</code>
       <OctantButton
-        aria-label={`Copy ${props.command}`}
+        aria-label={
+          display.enabled
+            ? `Copy GitLab sign-in command for ${props.hostName}`
+            : `Copy ${props.command}`
+        }
         onClick={() => {
           void navigator.clipboard?.writeText(props.command).then(
             () => setCopied(true),
@@ -72,14 +80,16 @@ function SignInCommand(props: { readonly command: string }) {
   );
 }
 
-function HostRow(props: { readonly host: GitlabHostConnection }) {
+function HostRow(props: { readonly host: GitlabHostConnection; readonly hostName: string }) {
+  const display = useSettingsDisplay();
   const { host } = props;
   return (
     <li className="gitlab-settings__host" data-state={host.state}>
-      <span className="oct-row-label oct-meta--mono">{host.host ?? "Unknown address"}</span>
+      <span className="oct-row-label oct-meta--mono">{props.hostName}</span>
       <span className="gitlab-settings__state">{STATE_LABELS[host.state]}</span>
       <span className="gitlab-settings__line">
-        {host.line}
+        {/* The sentence can include a login or a second, unlisted API address. */}
+        {display.text(host.line, host.state === "connected" ? "account" : "host")}
         {host.state === "connected" && !host.encrypted ? (
           <>
             {" "}
@@ -89,12 +99,12 @@ function HostRow(props: { readonly host: GitlabHostConnection }) {
       </span>
       {host.state === "connected" ? (
         <span className="gitlab-settings__note">
-          GitLab {host.gitlabVersion} ·{" "}
+          GitLab {display.text(host.gitlabVersion)} ·{" "}
           {host.tokenKind === "oauth2" ? "OAuth login" : "Access token"}
         </span>
       ) : null}
       {host.state === "signed-out" && host.signInCommand !== undefined ? (
-        <SignInCommand command={host.signInCommand} />
+        <SignInCommand command={host.signInCommand} hostName={props.hostName} />
       ) : null}
     </li>
   );
@@ -104,9 +114,15 @@ export function GitLabConnectionSettings({
   client,
   focusedSetting,
 }: GitLabConnectionSettingsProps) {
+  const display = useSettingsDisplay();
   const [snapshotState, setSnapshotState] = useState<SnapshotState>({ kind: "loading" });
   const [checking, setChecking] = useState(false);
   const generationRef = useRef(0);
+  const hosts = snapshotState.kind === "ready" ? snapshotState.snapshot.hosts : [];
+  const hostName = useHostNames(
+    hosts.flatMap(({ host }) => (host === undefined ? [] : [host])),
+    "Server",
+  );
 
   const load = useCallback(async (read: () => Promise<GitlabConnectionSnapshot>) => {
     const generation = ++generationRef.current;
@@ -117,7 +133,7 @@ export function GitLabConnectionSettings({
       if (generation !== generationRef.current) return;
       setSnapshotState({
         kind: "error",
-        message: error instanceof Error ? error.message : "GitLab status is unavailable.",
+        message: error instanceof Error ? error.message : STATUS_UNAVAILABLE,
       });
     }
   }, []);
@@ -147,7 +163,9 @@ export function GitLabConnectionSettings({
   if (snapshotState.kind === "error") {
     return (
       <section aria-label="GitLab" className="gitlab-settings" id="settings-gitlab">
-        <SettingsState kind="error">{snapshotState.message}</SettingsState>
+        <SettingsState kind="error">
+          {display.enabled ? STATUS_UNAVAILABLE : snapshotState.message}
+        </SettingsState>
         <OctantButton
           onClick={() => {
             setSnapshotState({ kind: "loading" });
@@ -175,11 +193,11 @@ export function GitLabConnectionSettings({
               label: "glab",
               value: (
                 <span className="oct-meta--mono">
-                  {glabLine(snapshot.glab, snapshot.minimumGlabVersion)}
+                  {display.text(glabLine(snapshot.glab, snapshot.minimumGlabVersion))}
                 </span>
               ),
             },
-            { label: "Oldest GitLab", value: snapshot.gitlabVersionFloor },
+            { label: "Oldest GitLab", value: display.text(snapshot.gitlabVersionFloor) },
           ]}
         />
       </SettingsSection>
@@ -188,12 +206,18 @@ export function GitLabConnectionSettings({
         description="One row for each GitLab address a Project's remote names."
         title="GitLab addresses"
       >
-        {snapshot.hosts.length === 0 ? (
+        {hosts.length === 0 ? (
           <SettingsState kind="empty">No Project's remote names a GitLab address.</SettingsState>
         ) : (
           <ul className="setgroup gitlab-settings__hosts">
-            {snapshot.hosts.map((host, index) => (
-              <HostRow host={host} key={hostKey(host, index)} />
+            {hosts.map((host, index) => (
+              <HostRow
+                host={host}
+                hostName={
+                  host.host === undefined ? "Unknown address" : hostName(host.host, host.host)
+                }
+                key={hostKey(host, index)}
+              />
             ))}
           </ul>
         )}

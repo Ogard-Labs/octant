@@ -1,8 +1,9 @@
 import type { CanvasBlockId, CanvasNodeId } from "@octant/contracts/canvas";
-import type {
-  CanvasHtmlFileRequest,
-  CanvasHtmlFileResult,
-  CanvasHtmlFileSlide,
+import {
+  CANVAS_PPTX_MIME_TYPE,
+  type CanvasHtmlFileRequest,
+  type CanvasHtmlFileResult,
+  type CanvasHtmlFileSlide,
 } from "@octant/contracts/canvas-export";
 
 /**
@@ -24,6 +25,16 @@ export async function saveCanvasHtmlFile(
   request: CanvasHtmlFileRequest,
 ): Promise<string> {
   const result = await render(load, request);
+  if (
+    request.form === "pptx" &&
+    result.kind !== "refused" &&
+    (result.kind !== "ready-binary" ||
+      result.canvasId !== request.canvasId ||
+      result.versionId !== request.versionId ||
+      result.mimeType !== CANVAS_PPTX_MIME_TYPE)
+  ) {
+    return "This computer did not return a PowerPoint file for the selected version.";
+  }
   if (result.kind === "ready-tsx") {
     // A TSX module is source text, saved as text rather than as a page.
     return download(result.tsx, result.fileName, "text/plain;charset=utf-8")
@@ -31,10 +42,16 @@ export async function saveCanvasHtmlFile(
       : "This window cannot save files.";
   }
   if (result.kind === "ready-binary") {
-    const bytes = decodeBase64Bytes(result.base64);
-    return download(bytes, result.fileName, result.mimeType)
-      ? `Saved ${result.fileName}.`
-      : "This window cannot save files.";
+    try {
+      const bytes = decodeBase64Bytes(result.base64);
+      if (!download(bytes, result.fileName, result.mimeType))
+        return "This window cannot save files.";
+      return request.form === "pptx"
+        ? `Download requested for ${result.fileName}.`
+        : `Saved ${result.fileName}.`;
+    } catch {
+      return "Could not confirm the download. Check Downloads before trying again.";
+    }
   }
   if (result.kind !== "ready") return result.message;
   if (!download(result.html, result.fileName, "text/html;charset=utf-8")) {
@@ -287,7 +304,14 @@ async function render(
   try {
     return await load(request);
   } catch {
-    return { kind: "refused", code: "unavailable", message: "The HTML file could not be made." };
+    return {
+      kind: "refused",
+      code: "unavailable",
+      message:
+        request.form === "pptx"
+          ? "The PowerPoint file could not be made."
+          : "The HTML file could not be made.",
+    };
   }
 }
 
@@ -332,9 +356,12 @@ function download(
     anchor.download = fileName;
     anchor.rel = "noreferrer";
     document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    return true;
+    try {
+      anchor.click();
+      return true;
+    } finally {
+      anchor.remove();
+    }
   } finally {
     URL.revokeObjectURL(url);
   }

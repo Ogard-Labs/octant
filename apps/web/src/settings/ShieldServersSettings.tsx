@@ -1,3 +1,4 @@
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
 import type { AggregateId } from "@octant/contracts/events";
 import type {
@@ -26,6 +27,8 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { MEMBER_INSTALL_ACTION, MemberInstallSheet } from "./MemberInstallSheet";
+import type { SshSessionBrowser } from "./SshHostSessionBrowser";
+import { SshHostSessionSheet } from "./SshHostSessionSheet";
 import {
   MEMBER_REMOVAL_ACTION,
   MEMBER_UPDATE_ACTION,
@@ -44,6 +47,8 @@ import {
 } from "./primitives";
 
 export interface ShieldServersSettingsProps {
+  /** Only the local desktop can open an isolated SSH browser. */
+  readonly sshBrowser?: SshSessionBrowser | undefined;
   /** Absent off this computer: the registry is host authority. */
   readonly client:
     | (Pick<ShieldServersClient, "read" | "command"> &
@@ -119,6 +124,7 @@ function fieldsOf(server: ShieldServer): ShieldServerFields {
 
 interface ServerFormProps {
   readonly editing: ShieldServer | undefined;
+  readonly editingName: string | undefined;
   readonly prefill?: DiscoveredSshHost | undefined;
   /** Names the form when two lists can be on screen: the Project's name. */
   readonly forProject?: string | undefined;
@@ -129,6 +135,7 @@ interface ServerFormProps {
 }
 
 function ServerForm(props: ServerFormProps) {
+  const display = useSettingsDisplay();
   const { editing, prefill } = props;
   const fieldId = useId();
   const [alias, setAlias] = useState(editing?.alias ?? prefill?.alias ?? "");
@@ -159,8 +166,8 @@ function ServerForm(props: ServerFormProps) {
             ? "Add a server"
             : `Add a server to ${props.forProject}`
           : props.forProject === undefined
-            ? `Change ${editing.alias}`
-            : `Change ${editing.alias} for ${props.forProject}`
+            ? `Change ${props.editingName}`
+            : `Change ${props.editingName} for ${props.forProject}`
       }
       className="shield-servers__form"
       noValidate
@@ -172,11 +179,10 @@ function ServerForm(props: ServerFormProps) {
           autoCapitalize="off"
           autoComplete="off"
           id={`${fieldId}-alias`}
-          onChange={(event) => setAlias(event.currentTarget.value)}
           placeholder="web-1"
           spellCheck={false}
           type="text"
-          value={alias}
+          {...display.field(alias, setAlias, "host")}
         />
       </div>
       <div className="host-settings__field">
@@ -185,11 +191,10 @@ function ServerForm(props: ServerFormProps) {
           autoCapitalize="off"
           autoComplete="off"
           id={`${fieldId}-user`}
-          onChange={(event) => setUser(event.currentTarget.value)}
           placeholder="deploy"
           spellCheck={false}
           type="text"
-          value={user}
+          {...display.field(user, setUser, "account")}
         />
       </div>
       <div className="host-settings__field">
@@ -224,11 +229,10 @@ function ServerForm(props: ServerFormProps) {
           <OctantTextarea
             autoCapitalize="off"
             id={`${fieldId}-deploys`}
-            onChange={(event) => setDeploys(event.currentTarget.value)}
             placeholder="cd /srv/app && ./deploy.sh"
             rows={3}
             spellCheck={false}
-            value={deploys}
+            {...display.field(deploys, setDeploys, "secret")}
           />
         </div>
       ) : null}
@@ -238,17 +242,16 @@ function ServerForm(props: ServerFormProps) {
           autoCapitalize="off"
           autoComplete="off"
           id={`${fieldId}-runbook`}
-          onChange={(event) => setRunbook(event.currentTarget.value)}
           placeholder="/Users/you/notes/web-1.md"
           spellCheck={false}
           type="text"
-          value={runbook}
+          {...display.field(runbook, setRunbook, "host")}
         />
       </div>
       <div aria-live="polite">
         {props.problem === undefined ? null : (
           <OctantAlert className="shield-servers__problem" tone="danger">
-            {props.problem}
+            {display.text(props.problem)}
           </OctantAlert>
         )}
       </div>
@@ -287,6 +290,7 @@ interface ServerEditorProps {
   readonly onShowKey: (server: ShieldServer) => Promise<KeyShown>;
   /** Opens Make this an Octant computer for a server; the account list offers it. */
   readonly onMakeComputer?: ((server: ShieldServer) => void) | undefined;
+  readonly onConnectSsh?: ((server: ShieldServer) => void) | undefined;
   /** The Octant version of a server this computer made an Octant computer, by server id. */
   readonly memberVersions?: ReadonlyMap<string, string> | undefined;
   /** Opens Update or Remove Octant for such a server. */
@@ -309,6 +313,12 @@ function ServerEditor(props: ServerEditorProps) {
   const [formKey, setFormKey] = useState(0);
   const editing = servers.find((server) => String(server.serverId) === editingId);
   const discoveredHosts = props.discoveredHosts ?? [];
+  const display = useSettingsDisplay();
+  const serverName = useHostNames(
+    [...servers.map((server) => server.serverId), ...discoveredHosts.map((entry) => entry.alias)],
+    "Server",
+  );
+  const nameOf = (server: ShieldServer) => serverName(server.serverId, server.alias);
   const suffix = forProject === undefined ? "" : ` for ${forProject}`;
   const [shownKeys, setShownKeys] = useState<ReadonlyMap<string, KeyShown>>(new Map());
   const [copiedId, setCopiedId] = useState<string | undefined>(undefined);
@@ -334,10 +344,12 @@ function ServerEditor(props: ServerEditorProps) {
                   detail={
                     <>
                       <span>
-                        {server.user}@{server.alias}
+                        {display.text(server.user, "account")}@{nameOf(server)}
                       </span>
                       {server.runbookPath === undefined ? null : (
-                        <span className="shield-servers__runbook">{server.runbookPath}</span>
+                        <span className="shield-servers__runbook">
+                          {display.text(server.runbookPath, "host")}
+                        </span>
                       )}
                       {server.signIn === "octant-key" ? (
                         <span className="shield-servers__deploys">Key Octant keeps</span>
@@ -349,7 +361,7 @@ function ServerEditor(props: ServerEditorProps) {
                       )}
                     </>
                   }
-                  label={server.alias}
+                  label={nameOf(server)}
                   meta={
                     // What the server may be asked to do reads on the closed row.
                     server.deployCommands.length === 0
@@ -361,11 +373,22 @@ function ServerEditor(props: ServerEditorProps) {
                         }`
                   }
                 >
+                  {props.onConnectSsh === undefined ? null : (
+                    <OctantButton
+                      disabled={props.busy}
+                      onClick={() => props.onConnectSsh?.(server)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Connect over SSH
+                    </OctantButton>
+                  )}
                   {memberVersion(server) === undefined ? null : (
                     <>
                       {props.onUpdateComputer === undefined ? null : (
                         <OctantButton
-                          aria-label={`${MEMBER_UPDATE_ACTION} Octant on ${server.alias}`}
+                          aria-label={`${MEMBER_UPDATE_ACTION} Octant on ${nameOf(server)}`}
                           disabled={props.busy}
                           onClick={() => props.onUpdateComputer?.(server)}
                           size="sm"
@@ -377,7 +400,7 @@ function ServerEditor(props: ServerEditorProps) {
                       )}
                       {props.onRemoveOctant === undefined ? null : (
                         <OctantButton
-                          aria-label={`${MEMBER_REMOVAL_ACTION} from ${server.alias}`}
+                          aria-label={`${MEMBER_REMOVAL_ACTION} from ${nameOf(server)}`}
                           disabled={props.busy}
                           onClick={() => props.onRemoveOctant?.(server)}
                           size="sm"
@@ -392,7 +415,7 @@ function ServerEditor(props: ServerEditorProps) {
                   {props.onMakeComputer === undefined ||
                   memberVersion(server) !== undefined ? null : (
                     <OctantButton
-                      aria-label={`${MEMBER_INSTALL_ACTION}: ${server.alias}`}
+                      aria-label={`${MEMBER_INSTALL_ACTION}: ${nameOf(server)}`}
                       disabled={props.busy}
                       onClick={() => props.onMakeComputer?.(server)}
                       size="sm"
@@ -404,7 +427,7 @@ function ServerEditor(props: ServerEditorProps) {
                   )}
                   {server.signIn === "octant-key" ? (
                     <OctantButton
-                      aria-label={`Show the key for ${server.alias}${suffix}`}
+                      aria-label={`Show the key for ${nameOf(server)}${suffix}`}
                       disabled={props.busy}
                       onClick={() => {
                         const id = String(server.serverId);
@@ -420,7 +443,7 @@ function ServerEditor(props: ServerEditorProps) {
                     </OctantButton>
                   ) : null}
                   <OctantButton
-                    aria-label={`Change ${server.alias}${suffix}`}
+                    aria-label={`Change ${nameOf(server)}${suffix}`}
                     disabled={props.busy}
                     onClick={() => {
                       props.onClearProblem();
@@ -433,7 +456,7 @@ function ServerEditor(props: ServerEditorProps) {
                     Change
                   </OctantButton>
                   <OctantButton
-                    aria-label={`Remove ${server.alias}${suffix}`}
+                    aria-label={`Remove ${nameOf(server)}${suffix}`}
                     disabled={props.busy}
                     onClick={() => {
                       void props.onRemove(server).then((removed) => {
@@ -450,6 +473,7 @@ function ServerEditor(props: ServerEditorProps) {
                   </OctantButton>
                 </SettingsCompactRow>
                 <ServerKey
+                  name={nameOf(server)}
                   copied={copiedId === String(server.serverId)}
                   onCopied={() => setCopiedId(String(server.serverId))}
                   server={server}
@@ -472,9 +496,12 @@ function ServerEditor(props: ServerEditorProps) {
             </p>
             <ul aria-label="Servers from your SSH config" className="shield-servers__list">
               {discoveredHosts.map((entry) => {
+                const name = serverName(entry.alias, entry.alias);
                 const summary = [
-                  entry.user === undefined ? undefined : `user ${entry.user}`,
-                  entry.hostName,
+                  entry.user === undefined
+                    ? undefined
+                    : `user ${display.text(entry.user, "account")}`,
+                  entry.hostName === undefined ? undefined : display.text(entry.hostName, "host"),
                 ]
                   .filter((part): part is string => part !== undefined)
                   .join(" · ");
@@ -482,12 +509,16 @@ function ServerEditor(props: ServerEditorProps) {
                   <li className="shield-servers__server" key={entry.alias}>
                     <SettingsCompactRow
                       detail={<span>{summary === "" ? "Alias from ~/.ssh/config" : summary}</span>}
-                      label={entry.alias}
-                      meta={entry.user === undefined ? "Needs login user" : entry.user}
+                      label={name}
+                      meta={
+                        entry.user === undefined
+                          ? "Needs login user"
+                          : display.text(entry.user, "account")
+                      }
                     >
                       {entry.user === undefined ? null : (
                         <OctantButton
-                          aria-label={`Add ${entry.alias} as Read-only`}
+                          aria-label={`Add ${name} as Read-only`}
                           disabled={props.busy}
                           onClick={() => {
                             props.onClearProblem();
@@ -508,7 +539,7 @@ function ServerEditor(props: ServerEditorProps) {
                         </OctantButton>
                       )}
                       <OctantButton
-                        aria-label={`Customize ${entry.alias}`}
+                        aria-label={`Customize ${name}`}
                         disabled={props.busy}
                         onClick={() => {
                           props.onClearProblem();
@@ -543,12 +574,13 @@ function ServerEditor(props: ServerEditorProps) {
         <p className="shield-servers__note">
           {editing === undefined
             ? "Use a host alias from your SSH config."
-            : `Changing ${editing.alias}.`}
+            : `Changing ${nameOf(editing)}.`}
         </p>
         <div data-setting-id={forProject === undefined ? "shield-servers-add" : undefined}>
           <ServerForm
             busy={props.busy}
             editing={editing}
+            editingName={editing === undefined ? undefined : nameOf(editing)}
             forProject={forProject}
             key={
               editing === undefined
@@ -584,28 +616,31 @@ function ServerEditor(props: ServerEditorProps) {
  * to that server's `authorized_keys`. The private key never reaches this page.
  */
 function ServerKey(props: {
+  readonly name: string;
   readonly server: ShieldServer;
   readonly shown: KeyShown | undefined;
   readonly copied: boolean;
   readonly onCopied: () => void;
 }) {
+  const display = useSettingsDisplay();
   const { server, shown } = props;
   if (shown === undefined) return null;
   if (shown.kind === "problem") {
     return (
       <OctantAlert className="shield-servers__key" tone="danger">
-        {shown.message}
+        {display.text(shown.message)}
       </OctantAlert>
     );
   }
   return (
     <div className="shield-servers__key">
       <p className="shield-servers__note">
-        Add this line to <code>~/.ssh/authorized_keys</code> for {server.user} on {server.alias}.
+        Add this line to <code>~/.ssh/authorized_keys</code> for{" "}
+        {display.text(server.user, "account")} on {props.name}.
       </p>
-      <code className="shield-servers__public-key">{shown.publicKey}</code>
+      <code className="shield-servers__public-key">{display.text(shown.publicKey, "secret")}</code>
       <OctantButton
-        aria-label={`Copy the key for ${server.alias}`}
+        aria-label={`Copy the key for ${props.name}`}
         onClick={() => {
           void navigator.clipboard?.writeText(shown.publicKey).then(props.onCopied, () => {});
         }}
@@ -646,9 +681,13 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
-  /** The server whose Make this an Octant computer, Update or Remove Octant sheet is open. */
+  /** The registered server whose connection, installation or upkeep sheet is open. */
   const [sheet, setSheet] = useState<
-    { readonly kind: "install" | "update" | "remove"; readonly server: ShieldServer } | undefined
+    | {
+        readonly kind: "ssh" | "adopt" | "install" | "update" | "remove";
+        readonly server: ShieldServer;
+      }
+    | undefined
   >(undefined);
   const memberInstall = client?.memberInstall;
   /** The servers this computer made Octant computers, read again whenever a sheet closes. */
@@ -883,6 +922,11 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
               send({ kind: "remove-server", serverId: server.serverId }, "account")
             }
             memberVersions={memberVersions}
+            onConnectSsh={
+              memberInstall === undefined
+                ? undefined
+                : (server) => setSheet({ kind: "ssh", server })
+            }
             onMakeComputer={
               memberInstall === undefined
                 ? undefined
@@ -1043,8 +1087,21 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
             )}
           </SettingsFold>
         </div>
-        {sheet === undefined || memberInstall === undefined ? null : sheet.kind === "install" ? (
+        {sheet === undefined || memberInstall === undefined ? null : sheet.kind === "ssh" ? (
+          <SshHostSessionSheet
+            sshBrowser={props.sshBrowser}
+            memberInstall={memberInstall}
+            onAdopt={
+              memberVersions.has(String(sheet.server.serverId))
+                ? undefined
+                : () => setSheet({ kind: "adopt", server: sheet.server })
+            }
+            onClose={() => setSheet(undefined)}
+            server={sheet.server}
+          />
+        ) : sheet.kind === "install" || sheet.kind === "adopt" ? (
           <MemberInstallSheet
+            adopt={sheet.kind === "adopt"}
             client={{ memberInstall }}
             onClose={() => setSheet(undefined)}
             onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}

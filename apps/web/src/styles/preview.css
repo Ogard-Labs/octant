@@ -132,7 +132,81 @@
   font-size: var(--oct-text-xs);
 }
 
-/* PDF viewer: the page is a sheet of paper raised off the pane ground. */
+.preview-viewer__chrome .pdf-zoom {
+  display: flex;
+  align-items: center;
+}
+
+.preview-viewer__chrome .pdf-zoom > button:nth-child(2) {
+  min-width: 7ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-pdf__progress {
+  position: relative;
+  flex: none;
+  height: 0;
+  top: var(--oct-space-4);
+  padding-inline: var(--oct-space-4);
+  color: var(--oct-muted);
+}
+
+.preview-pdf__sheet {
+  position: relative;
+  overflow: clip;
+  margin-inline: auto;
+}
+
+.preview-pdf__sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* PDF.js supplies positions, angles and font metrics in page coordinates.
+   Paint only the selection over the canvas. No annotation or form layer. */
+.preview-pdf__text {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  transform-origin: top left;
+  line-height: 1;
+  text-align: left;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  user-select: text;
+}
+
+.preview-pdf__text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.preview-pdf__text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.preview-pdf__text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.preview-pdf__text :is(span, br) {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  cursor: text;
+  transform-origin: top left;
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size, 1)));
+}
+
+.preview-pdf__text ::selection {
+  background: color-mix(in srgb, var(--oct-accent) 35%, transparent);
+  color: transparent;
+}
+
+/* Text fallback. */
 .preview-pdf__page {
   margin: 0 auto var(--oct-space-6);
   max-width: 720px;
@@ -272,6 +346,12 @@
   margin: 0 auto;
   color: var(--oct-fg);
   overflow-wrap: anywhere;
+}
+
+.preview-document [data-paragraph][data-selected="true"] {
+  background: var(--oct-fill-2);
+  outline: 1px solid var(--oct-accent);
+  outline-offset: 1px;
 }
 
 .preview-document > * {

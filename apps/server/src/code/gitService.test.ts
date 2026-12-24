@@ -1,6 +1,11 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { GitObservation } from "./gitObservationPort";
-import type { GitMutationResult } from "./gitMutationPort";
+import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
+import { GitObservationPort, type GitObservation } from "./gitObservationPort";
+import { GitMutationPort, type GitMutationResult } from "./gitMutationPort";
 import { GitService } from "./gitService";
 
 describe("GitService", () => {
@@ -434,6 +439,62 @@ describe("GitService", () => {
     await expect(
       new GitService({ observe: vi.fn(async () => observation) }, mutation).changesSince(base),
     ).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("compares three turns from the second message, omitting earlier and reverted edits", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-review-interval-")));
+    const sandbox = createFakeSandboxConfinement();
+    try {
+      const gitExecutable = (process.env.PATH ?? "")
+        .split(delimiter)
+        .map((entry) => resolve(entry, "git"))
+        .find((candidate) => existsSync(candidate));
+      if (!gitExecutable) throw new Error("Configured Git is unavailable.");
+      const git = (...args: string[]) =>
+        execFileSync(gitExecutable, ["-C", root, ...args], { encoding: "utf8", timeout: 5_000 });
+      git("init", "-b", "main");
+      const options = {
+        confinement: sandbox.confinement,
+        temporaryDirectory: sandbox.temporaryDirectory,
+        gitExecutable,
+      };
+      const service = new GitService(
+        new GitObservationPort(options),
+        new GitMutationPort(undefined, options),
+      );
+      const scope = { checkoutId: "1e4d8b52-0c37-4a91-9f26-8b3d5c7e0a14", checkoutRoot: root };
+      const start = async () => {
+        const point = await service.checkpoint(scope);
+        if (point.status !== "captured") throw new Error("No starting checkpoint.");
+        return point.snapshot.worktree;
+      };
+      const write = (path: string, text: string) => writeFileSync(join(root, path), text + "\n");
+      write("reverted.txt", "original");
+      git("add", "reverted.txt");
+      await start();
+      write("earlier.txt", "before the selected message");
+      const from = await start();
+      write("selected.txt", "during the selected turn");
+      write("reverted.txt", "temporary");
+      await start();
+      write("later.txt", "during a later turn");
+      write("reverted.txt", "original");
+      const refs = () => git("for-each-ref", "--format=%(refname)", "refs/octant/checkpoints");
+      const retained = refs();
+      const index = git("ls-files", "--stage");
+      const result = await service.changesSince({ ...scope, from, includeDiff: true });
+      if (result.status !== "ready" || !result.capture) throw new Error("No comparison.");
+      expect(result.capture.from).toBe(from);
+      expect(result.changes.map(({ path }) => path)).toEqual(["later.txt", "selected.txt"]);
+      expect(result.capture.diff.text).toContain("+during the selected turn");
+      expect(result.capture.diff.text).toContain("+during a later turn");
+      expect(result.capture.diff.text).not.toMatch(/earlier\.txt|reverted\.txt/);
+      expect(refs()).toBe(retained);
+      expect(git("ls-files", "--stage")).toBe(index);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(sandbox.root, { recursive: true, force: true });
+    }
   });
 
   it.each(["ready", "failed diff", "aborted", "revoked"] as const)(

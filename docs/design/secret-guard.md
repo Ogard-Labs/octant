@@ -335,7 +335,8 @@ cards; general Azure CLI credentials remain unavailable by design.
 Broadcast is off by default. No window enables it or offers a switch.
 [Account hiding](settings.md#groups-and-pages) continues to work independently.
 The [domain policy](../../packages/domain/src/displayMaskingPolicy.ts) and
-the opt-in transcript and diff renderers use local, deterministic detection.
+the opt-in transcript, diff, file preview and Settings renderers use local,
+deterministic detection.
 Detection requires no network, model, telemetry, credential lookup or
 persistent state. It may miss sensitive details.
 
@@ -422,6 +423,65 @@ both layouts, review anchors and unchanged evidence bytes. This scope covers
 diff previews only. Editable files, provider checkpoints and separate note
 drafts require their own integration.
 
+### File previews and Settings
+
+The [file and Settings scopes](../../apps/web/src/privacy/displayMask.ts)
+opt in independently. Both use only the local policy and identities already
+available in the renderer. Neither scope changes the existing account
+preference, reveals, clipboard actions, host commands or saved data.
+
+- Project filenames in lists, tabs, titles, fallback states and accessible
+  names while keeping the original file references for navigation and
+  actions. Withhold unfinished text and Markdown previews. Scan the joined
+  source before rendering or highlighting and preserve line breaks in
+  read-only source. Use a separate read-only editor model for masked host
+  files. Suppress Markdown link targets and project HTML source before the
+  existing sandbox. Markup can split sensitive text. With file masking on,
+  omit the PDF source request and discard any existing drawing and selectable
+  layer. Scan extracted PDF text per page, which can miss matches across pages. Structured Office
+  and table viewers project filenames only. Editable source, image pixels
+  and embedded browser content are outside these scopes.
+- Project profile fields, connected account details, server logins and
+  paths, computer names and addresses, cloud rates and MCP variable and
+  header values on supported Settings rows. Give computers distinct labels
+  by ID within a mounted view so a reordered list and its confirmation
+  still identify the same computer. Actions use the original IDs.
+  Display projected drafts as read-only and retain the underlying draft
+  so blurring a field cannot save its placeholder.
+- In [cloud document settings](../../apps/web/src/settings/CloudDocumentSettings.tsx),
+  mask accounts and library IDs in connection rows and dialogs. Project the
+  client, tenant and library drafts as read-only. Keep the public setup
+  guides and consent choices visible. Sign-in and disconnect actions use
+  the original values and selected connection.
+- In the [provider computer picker](../../apps/web/src/settings/ProviderComputerPicker.tsx),
+  use the local platform label and number paired computers. Use the same
+  number in the selected heading, connection and access notices, and provider
+  sign-in prompts. A paired browser managing a single host shows “Paired
+  computer”. Changing the display never changes which host receives an action.
+- In [MCP sign-in](../../apps/web/src/extensions/McpServerSignInControl.tsx),
+  mask issuer addresses, account identifiers, requested scopes, codes and
+  client or redirect drafts. Keep private sign-in links out of the DOM.
+  Explicit open and copy actions use the original values. Hide host failure
+  details and discovered server commands. Number private servers within each
+  view, including accessible labels. In Installed, use the same number in
+  the connection row, package, component and uninstall confirmation, even
+  if the two lists arrive in different orders. Public catalog instructions
+  and published setup addresses remain visible.
+- In [GitLab connection settings](../../apps/web/src/settings/GitLabConnectionSettings.tsx),
+  give each address a stable server number, including in the Copy button's
+  accessible name. Mask the entire sign-in command and status sentence,
+  which can name a login or another API host. Show a generic error on failure.
+  Keep the connection state and encryption warning visible, and copy the
+  original command for the selected address. These rules also cover rows
+  that stay mounted while Manage is closed.
+
+The [scope tests](../../apps/web/src/privacy/displayMask.test.tsx) check
+source bytes, split matches and profile drafts. The
+[server tests](../../apps/web/src/settings/ServerProjectsSettings.test.tsx)
+check machine identity through refresh and confirmation. This is partial
+coverage. Other pages, dialogs and surfaces still need review before any
+window offers Broadcast.
+
 ### Proposed host matching for known values
 
 Keep the broker, OAuth, active thread and secret MCP values in their owning
@@ -453,15 +513,14 @@ credential access or matching against live host state is enabled here.
 
 ### Proposed integration on other surfaces
 
-Apply the same display boundary at each drawing surface. Scan a complete
-file before clipping, highlighting or virtualizing
-lines. Preserve model offsets, file bytes and edit operations. For a terminal,
+Extend this display boundary to the remaining drawing surfaces. Scan a
+complete file before clipping, highlighting or virtualizing lines. Preserve model offsets, file bytes and edit operations. For a terminal,
 match logical text after control sequences and cursor updates, map matches
 back to cells across wraps and scrollback, and cover WebGL and fallback
 painting. Keep PTY bytes unchanged. A DOM overlay cannot cover those cells.
 
-Use field classification for Settings, account, machine, server and billing
-values. Derive secondary views such as search hits, turn previews, window
+Extend field classification to remaining Settings, account, machine, server
+and billing values. Derive secondary views such as search hits, turn previews, window
 titles, menu bar labels and notifications from safe display values in the
 process that draws them. Coordinate all windows before showing an enabled
 indicator, including on restart. Explain that detection may miss details.

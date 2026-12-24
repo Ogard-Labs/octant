@@ -1487,6 +1487,36 @@ comment. A local window or a device the host's own person paired at Full
 can read it. The host refuses restricted, hub-introduced and agent-grant
 sessions before decoding the query.
 
+**Until checks finish.** A local window or the host person's Full pairing
+can snooze an active Code thread for one linked, open GitHub pull request
+or GitLab merge request. A fresh list can offer pending checks, including
+a pending job beside a failure. A fresh read at the chosen head must
+confirm the link, request identity and pending checks before the host
+[saves the snooze](thread-data.md#data-lifecycle). The choice grants no
+new forge access and changes no watch, baseline or wake budget. It cannot
+start a turn, rerun a job or merge.
+
+The existing non-overlapping observation pass runs about once a minute.
+It rotates through at most eight check snoozes per pass. Waits for the
+same forge, host, repository and number in the batch share one observation,
+including a watch or workflow read already planned for that request.
+Admission and each group's check observation have a 15-second deadline.
+A shared read must finish within the snooze's remaining time. A timeout
+leaves the snooze pending and frees the next pass to retry. Recheck the
+owner session, Code access, Project and binding, current link, generation
+and request identity before reading and again before waking. Replay makes
+no forge calls. A new Code navigation or bootstrap from an authorized
+window or pairing resumes observation for its visible waits.
+
+Wake once on confirmed pass or failure at the chosen head, after pending
+checks finish. A different head, a closed or merged request, or a confirmed
+lost link ends the snooze with that explanation. A rejection, sign-out,
+unavailable check, stale pipeline or incomplete result leaves the wait
+unresolved. A GitHub rollup at the 100-row page limit cannot prove completion.
+A GitLab placeholder for an unread pipeline cannot prove a pending job.
+Manual Wake, replacement, early attention, Settle, Done, archive, a Project
+move or rebind and purge all take precedence over a late result.
+
 **Merge when ready and Auto-fix.** A Code thread's pull request or merge request review
 carries two switches (`POST /api/code/project-pull-requests/merge-when-ready` and
 `/auto-fix`; `POST /api/code/project-pull-requests/switches` reads them). The

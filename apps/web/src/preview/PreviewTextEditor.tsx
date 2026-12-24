@@ -1,9 +1,10 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/preview.css";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewTarget, PreviewTextReply } from "@octant/contracts/previews";
-import { createEditorDraftStore } from "../editor/editorDraftStore";
+import { createEditorDraftStore, type EditorDraftStore } from "../editor/editorDraftStore";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { RenderedTextFilePreview } from "./RenderedFilePreview";
@@ -21,6 +22,7 @@ type Source = Extract<PreviewTextReply, { kind: "ready" | "saved" }>;
 export function PreviewTextEditor(props: {
   readonly target: PreviewTarget;
   readonly client: PreviewClient;
+  readonly draftStore?: EditorDraftStore;
   readonly children: ReactNode;
 }) {
   const [view, setView] = useState<"preview" | "source" | "split">("preview");
@@ -41,8 +43,8 @@ export function PreviewTextEditor(props: {
     };
   }, []);
   const store = useMemo(
-    () => createEditorDraftStore(String(props.target.hostId)),
-    [props.target.hostId],
+    () => props.draftStore ?? createEditorDraftStore(String(props.target.hostId)),
+    [props.draftStore, props.target.hostId],
   );
   useEffect(() => {
     let shownError: string | undefined;
@@ -58,6 +60,7 @@ export function PreviewTextEditor(props: {
     });
   }, [store]);
   const key = `${props.target.projectId}:${source?.fileKey ?? props.target.opaqueRef}`;
+  const display = useFileDisplay();
   const previewKind =
     previewableTextFileKind(props.target.displayName) ??
     (/\.mdx$/i.test(props.target.displayName) ? "markdown" : undefined);
@@ -96,7 +99,8 @@ export function PreviewTextEditor(props: {
       if (recovered !== undefined && baseline !== undefined && baseline !== answer.revision)
         setConflict(answer);
       setView("source");
-      if (recovered !== undefined) setNotice("Recovered unsaved edits from this device.");
+      if (recovered !== undefined)
+        setNotice(store.error?.() ?? "Recovered unsaved edits from this device.");
     } catch {
       if (mounted.current) setNotice("The file could not be opened for editing. Try again.");
     } finally {
@@ -154,7 +158,10 @@ export function PreviewTextEditor(props: {
     }
   };
   return (
-    <section className="code-editor-pane" aria-label={`File ${props.target.displayName}`}>
+    <section
+      className="code-editor-pane"
+      aria-label={`File ${display.text(props.target.displayName)}`}
+    >
       <div className="editor-tools">
         <OctantToggleGroup<"preview" | "source" | "split">
           aria-label="File view"
@@ -243,7 +250,7 @@ export function PreviewTextEditor(props: {
           <div hidden={view === "preview"} className="code-editor-pane">
             <Suspense fallback={<p>Loading editor…</p>}>
               <Editor
-                ariaLabel={`Editor for ${props.target.displayName}`}
+                ariaLabel={`Editor for ${display.text(props.target.displayName)}`}
                 language={language}
                 modelUri={`octant-text:/${props.target.hostId}/${props.target.projectId}/${source.fileKey}`}
                 value={draft}

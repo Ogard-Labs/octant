@@ -1,3 +1,4 @@
+import { useSettingsDisplay } from "../privacy/displayMask";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import { decodeCodeTerminalId, type CodeTerminalId, type ProjectId } from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
@@ -30,6 +31,7 @@ export function ServerWorkProjectTerminal(props: {
   readonly folder: string;
 }) {
   const owned = useRef<OwnedSession | undefined>(undefined);
+  const display = useSettingsDisplay();
   const [terminalId, setTerminalId] = useState<CodeTerminalId>();
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -107,7 +109,7 @@ export function ServerWorkProjectTerminal(props: {
     <div className="basis-full min-w-0">
       <p>
         <span className="break-all">
-          {props.login}:{props.folder}
+          {display.text(props.login, "host")}:{display.text(props.folder)}
         </span>{" "}
         · Your SSH shell has Full access on this server.
       </p>

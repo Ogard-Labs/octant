@@ -15,6 +15,7 @@ import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { SettingRow } from "../../settings/primitives";
 import { emptyTransientCredential, transientCredential } from "../ProviderSettingsCredentials";
+import { separateAcpBrowserSignIn } from "../providerSettingsPresentation";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
 
 /** The postures Settings lets a person choose for an ACP agent, in profile order. */
@@ -159,8 +160,10 @@ export function AcpAgentCreateAuthenticationFields(props: {
         </label>
       ) : (
         <p className="provider-settings__field-guidance">
-          {isIsolatedAcpAuthentication(props.authentication) ? (
-            "After adding the account, open its settings and run the sign-in command in a terminal."
+          {props.authentication === "isolated-google" ? (
+            "Choose Sign in after adding this account to keep its Google login separate."
+          ) : isIsolatedAcpAuthentication(props.authentication) ? (
+            "After adding the account, choose Sign in if available or use its sign-in command."
           ) : (
             <>
               Uses {profile.name}&apos;s own sign-in. {profile.signInGuidance}
@@ -170,6 +173,18 @@ export function AcpAgentCreateAuthenticationFields(props: {
       )}
     </>
   );
+}
+
+/** Both setup and Configure offer the same fallback for the saved account. */
+export function separateAcpSignInCommand(instance: AcpAgentProviderInstance, home: string): string {
+  const { binaryPath, authentication } = instance.configuration;
+  return authentication === "isolated-google"
+    ? formatAntigravitySignInCommand(binaryPath, home)
+    : formatIsolatedAcpSignInCommand(
+        binaryPath,
+        home,
+        acpAgentProfile(instance.driverKind).signInArgs,
+      );
 }
 
 /** A Settings card's configuration form for any ACP agent instance. */
@@ -304,8 +319,8 @@ export function AcpAgentConfigurationForm(props: {
           <SettingRow
             label="Sign-in command"
             description={
-              authentication === "isolated-google"
-                ? "Run this command in a terminal on the computer running Octant, then sign in to Google."
+              separateAcpBrowserSignIn(props.instance)
+                ? `If Sign in is unavailable, run this command on the computer running ${profile.name}.`
                 : "Run this command in a terminal on the computer running Octant to sign into this separate account."
             }
             htmlFor={`provider-${props.instance.id}-sign-in-control`}
@@ -319,23 +334,14 @@ export function AcpAgentConfigurationForm(props: {
               onFocus={(event) => event.currentTarget.select()}
               readOnly
               spellCheck={false}
-              value={
-                authentication === "isolated-google"
-                  ? formatAntigravitySignInCommand(
-                      props.instance.configuration.binaryPath,
-                      props.instance.isolatedAccountHome,
-                    )
-                  : formatIsolatedAcpSignInCommand(
-                      props.instance.configuration.binaryPath,
-                      props.instance.isolatedAccountHome,
-                      profile.signInArgs,
-                    )
-              }
+              value={separateAcpSignInCommand(props.instance, props.instance.isolatedAccountHome)}
             />
           </SettingRow>
         ) : (
           <p className="provider-settings__field-guidance">
-            Save the account to get its sign-in command.
+            {authentication === "isolated-google" || separateAcpBrowserSignIn(props.instance)
+              ? "Save the account, then choose Sign in."
+              : "Save the account to get its sign-in command."}
           </p>
         )
       ) : null}

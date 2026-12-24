@@ -1146,8 +1146,11 @@ person) and **snoozed** (`snooze.until`, an overlay
 that hides the row until the wake time and wakes it early when the agent needs
 the person or a turn that was running at snooze time ends). The sidebar files
 both in collapsed shelves below the Project groups and derives snooze
-visibility from the clock; no host timer wakes a snooze. The Work and Code
-boards leave out completed threads until they are reopened. A person sending a
+visibility from the clock. A timed snooze needs no host timer. For
+[Until checks finish](pull-requests.md#git-and-pull-requests), the host
+ends an indefinite Code snooze by setting its wake time to the time of the
+confirmed outcome. The Work and Code boards leave out completed threads
+until they are reopened. A person sending a
 thread a turn reopens or wakes it on the server. A running thread may be
 snoozed; one waiting on the person may not, and the wake time must be ahead.
 Settling drops the pin and any snooze.
@@ -1321,8 +1324,9 @@ supply the day period on a 12-hour clock.
 
 **Indefinitely** has no timed wake. It keeps all the early wakes above,
 **Wake** and Undo. The last four-digit UTC instant,
-`9999-12-31T23:59:59.999Z`, is reserved for this user choice so existing
-journals and paired clients can keep their required timestamp. Show
+`9999-12-31T23:59:59.999Z`, keeps the required timestamp readable for
+existing journals and paired clients. Check waits use the same time with
+a separate record identifying the request. For an ordinary snooze, show
 **Indefinitely** in place of a countdown. Usage-limit resets keep their
 own rules.
 
@@ -1343,6 +1347,23 @@ target and focuses **Custom…**, even when opened directly. Keep both fields
 until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
+
+**Until checks finish.** On a supporting computer, opening the snooze
+choices for one Code thread reads its linked requests. The row menu,
+compact chooser, Review and the palette’s **Snooze…** action use the same
+choices. Show one action per open request with fresh evidence of pending
+checks and a known head. Identify the forge, number, repository and any
+self-managed site. With unavailable or stale results the time choices
+still work. A selection of threads offers time choices only.
+
+While a request is pending, the Snoozed shelf says **Checks**. The row
+names the request and explains a return after checks pass or fail, a new
+commit replaces the chosen head, the request closes or its link is lost.
+Opening the returned thread clears the explanation. **Wake** ends the
+wait. Undoing Wake asks the computer to revalidate that same request and
+commit. If it cannot do so, leave the thread awake. A change in another
+window takes precedence over Undo. A check snooze does not start an agent,
+retry checks, merge a request or change a watch.
 
 **Selecting threads on the phone.** In Threads, Inbox, a counted list or
 Activity, **Select** offers only what every checked row allows. The choices
@@ -1787,7 +1808,9 @@ malformed or unavailable storage falls back to the current visible surface. Clos
 observation, while only Cancel job cancels generation on the host. Editor cursor/scroll state is restored only for the same thread, checkout, file
 identity and digest. Review retains its selected file and scroll for the exact
 captured diff; an absent selected file stays explicit rather than retargeting.
-Transcript offsets require the same first loaded row and viewport width. These
+Transcript positions keep a row key and offset at the same viewport width,
+including the previous end of a streaming reply. Older positions with only a
+page offset require the same first loaded row. These
 presentation references share the endpoint/window/context boundary, retain at
 most 64 entries and 128 KiB, and write no document text, native process identity,
 approval or authority. They never take focus or perform a host operation during
@@ -1821,6 +1844,38 @@ and uses the existing bounded viewers, fidelity notices and permitted native
 handoffs. The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
+For a local PDF, use the [optional first-chunk source](host-reads-and-commands.md#local-pdf-pages)
+only after the page list is complete. Verify the file length, digest and
+page count. Before drawing, match the page's object number and generation
+to the host's page in quote order. If the two readers disagree, keep the
+extracted text on screen so **Quote page** matches it. Use the attachment
+reader's lazy PDF.js worker with no scripts, forms, interactive links or
+external reads.
+Draw the current page only. Limit the selectable text layer to 256 KiB
+and 10,000 runs per page. Keep the authorized text view when the source
+is absent, the file is masked, a limit is reached or drawing fails.
+Cancel work and release the canvas and text layer when the view changes.
+During a redraw keep the page size and show progress. Restore a selection
+on the same page only if the text at both offsets still matches and the
+person has not changed focus or selection in the meantime.
+An access refusal clears both views.
+
+In Document beside an editable local Work or Code thread, **Quote** copies
+one nonempty paragraph, cell, slide body or page of extracted PDF text to
+that thread's current draft. Include the target ID, content digest and
+location in the existing fenced quote. Keep formula and stored result
+status together. Leave out speaker notes and the opaque file reference.
+Label excerpts longer than 4,000 code units and cut them at a complete
+character. The quote is draft text the person can review or remove. It
+does not send anything, grant access or follow later document changes.
+
+Before copying, recheck the same target through the host and validate the
+selection against the original and returned versions, bounds and selection
+capabilities. Clear stale or refused content. Discard a pending copy if
+the pane, thread, Project, checkout, selection or preview changes, the
+composer locks or the view closes. Preserve text typed during the check.
+A full preview tab has no destination of its own.
+
 For Word, keep one block per body paragraph in reading order, including
 empty paragraphs and each paragraph in a table cell. Recognize heading styles
 and outline levels, built-in list styles and explicit list numbering. Resolve
@@ -1834,7 +1889,7 @@ In a workbook the first row is data. The reader can choose a sheet and select
 one cell by clicking or using the arrow keys. Home and End move across the row,
 Ctrl or Command with Home or End moves to the first or last cell in the grid,
 and Page Up or Page Down moves ten rows. Shift+Tab from the grid reaches the
-scrollable cell contents. Tab returns to the cell. Selection stays in this view. The
+scrollable cell contents. Tab returns to the cell. Only **Quote** copies a cell to the draft. The
 formula bar shows the stored expression when available. A shared formula may
 supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
@@ -1892,7 +1947,7 @@ chunk sequence. Closing the view, switching scope or losing access clears
 the preview and its reading position. No preview text or position is saved.
 
 The replacement appears in one update so an incomplete page list or grid
-cannot reset the reader's place. Keep scroll, PDF page, slide, worksheet by
+cannot reset the reader's place. Keep scroll, PDF page and zoom, slide, worksheet by
 name and active cell where possible. Clamp positions that fall outside the
 new bounds. If the sheet disappeared, start at the first sheet's first cell.
 Keep a native text selection only when the same text remains at its endpoints.
@@ -2307,18 +2362,29 @@ existing positions and patches only the corresponding XML in memory.
   complex fields are unsupported.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
-  plain inline or shared strings, numbers within Excel's precision and range,
-  and booleans of the same type. A shared string must contain a single plain
-  text node. The host checks references on every sheet before it reuses or
-  adds a string. Other cells keep their original references and text. Text
-  starting with `=` stays text. The host refuses edits to rich or phonetic
-  strings, formulas, cached results or grid structure, and edits on a sheet
-  with table definitions.
-  The host clears cached formula values across the workbook and requests
-  full recalculation on open. A cleared value is unknown. No formula runs
-  here. Manual calculation with formulas, array formulas and other unsupported
-  dependencies block the edit. Charts and pivot data are preserved without
-  refreshing their own caches.
+  inline or shared strings, numbers within Excel's precision and range,
+  and booleans of the same type. The CSV view includes all visible text runs
+  and excludes phonetic annotations. Preview and revision normalize literal
+  XML line endings before decoding character references. A change to
+  formatted text must fit one unambiguous stretch of runs with byte-identical
+  or absent `rPr` properties. The host checks supported font attributes
+  and their values, keeps each run and marks new edge spaces for
+  preservation. Text starting with `=` stays text.
+  The host checks references on every sheet before it reuses or adds a
+  shared string. It splits off an edited copy when another cell needs the
+  original. Later splits can reuse unreferenced, supported entries without
+  renumbering other cells. Reuse of formatted text requires identical markup,
+  so matching words cannot transfer a different style. Other cells keep their
+  references, text and formatting. The host refuses changes across styles, ambiguous
+  insertions, edits to phonetic strings, unsupported run properties, formulas,
+  cached results or grid structure, and edits on a sheet with table definitions.
+  The host clears cached formula values and nonnumeric result types on every
+  sheet and requests full recalculation on open. A cleared result is missing,
+  even when the old formula value was an error. Literal errors and cell styles
+  survive. No formula runs here. Manual calculation with formulas, array
+  formulas and unsupported dependencies block the edit. This includes formula
+  cells with metadata references whose cached data the host cannot invalidate.
+  Charts and pivot data are preserved without refreshing their own caches.
 - **PowerPoint** follows presentation order. Each changed paragraph in a
   title, centered title or body placeholder must have one unambiguous stretch
   of text that can account for the edit. Adjacent plain runs count as one
@@ -2371,7 +2437,12 @@ before appending the journal frame. The same checks apply to a new file
 produced by a legacy Work conversion or export from an Office source, even
 when the output is plain text. Matching bytes alone cannot prove an existing
 destination belongs to a previous attempt. A same-path export leaves the
-original bytes in place.
+original bytes in place. Before recording a version, identity transform,
+same-file export or deletion, the host rechecks that the same path still
+names the single-link file it read, with its original change time. An open
+descriptor alone can keep pointing at a file another writer replaced.
+An external handoff keeps the previous source version, so a successful
+same-file export pins that version to the verified file even after replay.
 
 Cancellation or a failed append can undo only that installation while its
 identity, content and authority still match. If the journal reports a commit
@@ -2940,6 +3011,17 @@ the layout without changing a card's status. The card keeps its original
 Project and thread id. Its kind distinguishes matching ids for unread
 marks, pending questions, approval commands and opening a row. A failed
 read of one source leaves the other visible with a warning.
+
+While the Board is visible, idle Code branches in the active, open Project
+get a [local conflict check](code-worktrees.md#previewing-branches). A
+warning groups the results below the controls. It names both threads and
+shows the conflicting paths Git could confirm. **Preview branches** in a
+warning opens the same dialog with that pair and its common local base
+selected. Their order is the one checked, with no recommendation. Enter
+acceptance criteria to check the current branches. The Board forgets
+warnings on refresh, a change of selection or access, or when hidden.
+A warning expires after one minute. Refresh to check again. Silence
+provides no assurance that all branches fit together.
 
 **Preview branches** appears when the visible Code cards offer at least
 two different local branches in one Project. Choose a Project, enter its
@@ -3962,6 +4044,10 @@ start-up: the card and comment schemas the window decodes at start-up live in
 modules of their own, and the host export's schemas and assembly load with the
 first export. `bun run renderer:check` fails when the contract is in
 the first load (maintainer decision, 2026-12-20).
+The same check keeps the full automation contract off the first load. Browser
+grants and thread receipts read the routine id, name limit and scheduled
+triggers from `automationSchedule.ts`. The command, run and event schemas load
+with the clients and views that use them.
 Settings loads the full registry of controls and search terms when it opens.
 Continue on phone and Continue elsewhere load their dialogs and read paired
 devices only when chosen.
@@ -4217,6 +4303,35 @@ OS user can read for the moment that process runs, and the token is valid until
 the browser exchanges it. The renderer holds the matching
 line before its first request: a launch address that is plain HTTP to a
 non-loopback host is refused with an explanation and never used.
+
+**Open Octant over SSH** (maintainer decision, 2026-12-23). Each launch
+requires the person to choose the reviewed remote account's Octant
+permissions again from the local window holding that live
+[SSH attachment](hub-and-spokes.md#ssh-only-devbox-sessions). The controller
+must still own the forward on the target's exact `127.0.0.1` port. Its own
+listener and configured renderer origin are reserved. The controller checks
+the window capability, attachment, registration, host-key binding and
+forward again before returning a result. A changed or busy port leaves
+ordinary SSH use available.
+
+The fixed SSH operation uses the target's existing Linux `/usr/bin/python3`
+in isolated mode. It checks the login, installation owner, private host and
+owner receipts, instance, control endpoint, process start and loopback health.
+For a temporary runtime it also checks the session ID and supervisor PID.
+Linux `/proc` must show that the recorded process owns both the listener and
+the accepted connection. Only then can the operation send the target's
+owner-only bridge secret on that same connection to
+`/api/desktop/launch-sessions`. It follows no redirects, checks the owner
+and health again, and returns only a fresh, single-use token. Missing proof
+or an unsupported target refuses the launch. No pairing or adoption follows.
+
+The desktop opens the exact loopback address with the token in the fragment
+in a fresh, in-memory browser partition. A previous visitor to the same
+port could have left a service worker or stored state in an ordinary browser
+profile. The handoff never falls back to such a profile or adds credentials
+to the copied address. The usual launch exchange, fragment removal and
+origin checks apply. Detaching closes this attachment's browsers.
+
 Requests that send the window capability set
 `redirect: "error"` so a later hop cannot carry the header to an address the
 parser never judged.
@@ -4418,12 +4533,22 @@ user's home, and stored by its real path when chosen; see
 [host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and artifact files
 mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
 `~/Documents`, which macOS guards with a privacy prompt. Work always offers its
-default Project. Code has one choice, the `requireGitRepository` setting ("Code
-needs a Git repository", off by default; maintainer decision, 2026-12-07). Off, a Code thread may start in a
+default Project. Code has one choice, the `requireGitRepository` setting ("Require
+a Git repository", off by default; maintainer decision, 2026-12-07). Off, a Code thread may start in a
 folder that is not a repository on a `plain-folder` checkout whose head is
 `none`, and that includes the Code default Project; every Git-backed feature
 reports itself unavailable there rather than inventing a revision. On, both are
 refused.
+
+The setting was on by default until 2026-12-08, and Code settings are journaled
+whole, so any save before then, first run's included, stored it as on without
+anyone choosing it. The host turns such a stored value off once, at start. It
+treats the value as inherited only when the journal never recorded the setting
+off and first recorded it on before that date.
+The correction is an ordinary `code.settings-updated@1` event from the system
+actor. A person who turns the setting on afterwards keeps it, as does one who had
+turned it off and on again. A first save made after that date by a build that
+still had the old default looks like a choice, so it stays on.
 
 The default-folder wire value preserves the host's native absolute spelling:
 POSIX paths or Windows drive-absolute paths. Drive-relative paths, UNC/device
@@ -4442,7 +4567,7 @@ was in effect stored it. Default Projects already bound under the old folder
 stay ordinary Projects with their threads, and a changed folder creates a new
 default Project beside them. Settings, journal events, and update commands that
 still carry `allowDefaultFolderThreads` decode, and the switch is dropped: the
-Git requirement each install stored is the one choice it keeps. The host only
+Git requirement each install chose is the one choice it keeps. The host only
 ever stored that switch on with Git not required, so on-and-on never existed;
 an install that had Git off and the switch off now also offers the Code
 default Project, which is the one combination the single choice cannot keep.
@@ -4521,7 +4646,7 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   A policy refusal or ambiguous response never triggers that retry.
   Existing scratch folders stay out of Project pickers.
   The host checks the requested mode before making a folder. Work switched off
-  refuses Work. Code refuses when **Code needs a Git repository** is on. A
+  refuses Work. Code refuses when **Require a Git repository** is on. A
   scratch root inside a Git repository triggers a warning in Work or a refusal
   with Work's Strict default on. Code always refuses that location because Git
   would resolve a checkout outside the private folder. Until promotion, the

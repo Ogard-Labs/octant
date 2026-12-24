@@ -41,6 +41,7 @@
     "./code-branch-preview": "./src/codeBranchPreview.ts",
     "./cloud-documents": "./src/cloudDocuments.ts",
     "./code-operations": "./src/codeOperations.ts",
+    "./code-changes-since-message": "./src/codeChangesSinceMessage.ts",
     "./code-operation-events": "./src/codeOperationEvents.ts",
     "./code-debug": "./src/codeDebug.ts",
     "./code-language": "./src/codeLanguage.ts",

@@ -5,6 +5,7 @@ import {
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { McpClientSetupInput, McpServerSignInView } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { GoogleClientGuidance } from "../settings/GoogleClientGuidance";
 import { SettingsSetupLink } from "../settings/SettingsSetupLink";
 import { getInjectedHostBridge } from "../shell/hostBridge";
@@ -17,6 +18,15 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 
 type SetupView = Extract<McpServerSignInView, { kind: "client-setup" }>;
+type SetupMessage = string | Extract<McpServerSignInView, { kind: "refused" }>;
+
+// Only the host's refusal can name an account or an endpoint. Keep local
+// validation and save confirmations readable.
+function setupMessage(problem: SetupMessage, masked: boolean) {
+  if (typeof problem === "string") return problem;
+  return masked ? "Client setup was refused." : problem.message;
+}
+
 interface Props {
   readonly client: Pick<ExtensionClient, "mcpServerSignIn">;
   readonly extensionId: string;
@@ -29,8 +39,9 @@ interface Props {
 
 /** Application identity is saved separately from a person's account consent. */
 export function McpClientSetupControl(props: Props) {
+  const display = useSettingsDisplay();
   const [setup, setSetup] = useState<SetupView>();
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<SetupMessage>();
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -50,10 +61,7 @@ export function McpClientSetupControl(props: Props) {
       });
       if (!alive.current) return;
       if (next.kind === "client-setup") setSetup(next);
-      else
-        setProblem(
-          next.kind === "refused" ? next.message : "This server does not offer client setup.",
-        );
+      else setProblem(next.kind === "refused" ? next : "This server does not offer client setup.");
     } catch {
       if (alive.current) setProblem("Client setup could not be read. Try again.");
     } finally {
@@ -80,7 +88,7 @@ export function McpClientSetupControl(props: Props) {
       </OctantButton>
       {problem === undefined ? null : (
         <span className="mcp-sign-in__state" role="status">
-          {problem}
+          {setupMessage(problem, display.enabled)}
         </span>
       )}
       <OctantDialogPresence>
@@ -103,6 +111,7 @@ export function McpClientSetupControl(props: Props) {
 function McpClientSetupDialog(
   props: Props & { readonly setup: SetupView; readonly onClose: () => void },
 ) {
+  const display = useSettingsDisplay();
   const google = googleWorkspaceServiceForResource(props.setup.resource);
   const ids = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -127,9 +136,9 @@ function McpClientSetupDialog(
             : (props.setup.authenticationMethods[0] ?? "none"))),
   );
   const [reference, setReference] = useState("");
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<SetupMessage>();
   const [busy, setBusy] = useState(false);
-  const [copyMessage, setCopyMessage] = useState("");
+  const [copyResult, setCopyResult] = useState<"copied" | "unavailable">();
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -202,9 +211,7 @@ function McpClientSetupDialog(
       if (!alive.current) return;
       if (view.kind !== "client-configured")
         setProblem(
-          view.kind === "refused"
-            ? view.message
-            : "The server is no longer available for client setup.",
+          view.kind === "refused" ? view : "The server is no longer available for client setup.",
         );
       else {
         props.onSaved();
@@ -222,10 +229,9 @@ function McpClientSetupDialog(
   const copyCallback = async () => {
     try {
       await navigator.clipboard.writeText(props.setup.callback);
-      if (alive.current) setCopyMessage("Callback copied.");
+      if (alive.current) setCopyResult("copied");
     } catch {
-      if (alive.current)
-        setCopyMessage("Copy is unavailable. Select and copy the callback address above.");
+      if (alive.current) setCopyResult("unavailable");
     }
   };
   return (
@@ -295,11 +301,19 @@ function McpClientSetupDialog(
         ) : null}
         <div className="endpoint-flow__field">
           <label htmlFor={`${ids}-server`}>Server</label>
-          <OctantInput id={`${ids}-server`} readOnly value={props.setup.resource} />
+          <OctantInput
+            id={`${ids}-server`}
+            readOnly
+            value={display.text(props.setup.resource, "host")}
+          />
         </div>
         <div className="endpoint-flow__field">
           <label htmlFor={`${ids}-issuer`}>Authorization server</label>
-          <OctantInput id={`${ids}-issuer`} readOnly value={props.setup.issuer} />
+          <OctantInput
+            id={`${ids}-issuer`}
+            readOnly
+            value={display.text(props.setup.issuer, "host")}
+          />
         </div>
         <div className="endpoint-flow__field">
           <label htmlFor={`${ids}-callback`}>Callback address</label>
@@ -307,7 +321,7 @@ function McpClientSetupDialog(
             aria-describedby={`${ids}-callback-hint`}
             id={`${ids}-callback`}
             readOnly
-            value={props.setup.callback}
+            value={display.text(props.setup.callback, "host")}
           />
           <span className="endpoint-flow__hint" id={`${ids}-callback-hint`}>
             {google === undefined
@@ -322,7 +336,15 @@ function McpClientSetupDialog(
           >
             Copy callback
           </OctantButton>
-          <span role="status">{copyMessage}</span>
+          <span role="status">
+            {copyResult === "copied"
+              ? "Callback copied."
+              : copyResult === "unavailable"
+                ? display.enabled
+                  ? "Copy is unavailable."
+                  : "Copy is unavailable. Select and copy the callback address above."
+                : null}
+          </span>
         </div>
         {google !== undefined ? null : (
           <OctantToggleGroup
@@ -363,10 +385,9 @@ function McpClientSetupDialog(
             aria-invalid={problem !== undefined && clientId.trim().length === 0}
             autoComplete="off"
             id={`${ids}-client`}
-            onChange={(event) => setClientId(event.currentTarget.value)}
             ref={clientIdInput}
             spellCheck={false}
-            value={clientId}
+            {...display.field(clientId, setClientId, "account")}
           />
           <span className="endpoint-flow__hint" id={`${ids}-client-hint`}>
             {kind === "metadata-document"
@@ -411,18 +432,21 @@ function McpClientSetupDialog(
         {authentication === "none" ? null : (
           <div className="endpoint-flow__field">
             <label htmlFor={`${ids}-destination`}>Client secret destination</label>
-            <OctantInput id={`${ids}-destination`} readOnly value={props.setup.tokenEndpoint} />
+            <OctantInput
+              id={`${ids}-destination`}
+              readOnly
+              value={display.text(props.setup.tokenEndpoint, "host")}
+            />
             <label htmlFor={`${ids}-secret`}>Client secret item reference</label>
             <OctantInput
               aria-describedby={`${ids}-secret-hint`}
               autoComplete="off"
               disabled={!canLinkSecret}
               id={`${ids}-secret`}
-              onChange={(event) => setReference(event.currentTarget.value)}
-              placeholder="op://Private/My app/client secret"
+              placeholder={display.enabled ? undefined : "op://Private/My app/client secret"}
               ref={secretInput}
               spellCheck={false}
-              value={reference}
+              {...display.field(reference, setReference, "secret")}
             />
             <span className="endpoint-flow__hint" id={`${ids}-secret-hint`}>
               {hasSavedSecret
@@ -434,7 +458,9 @@ function McpClientSetupDialog(
             </span>
           </div>
         )}
-        {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
+        {problem === undefined ? null : (
+          <OctantAlert tone="warning">{setupMessage(problem, display.enabled)}</OctantAlert>
+        )}
         <div className="endpoint-flow__actions">
           <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
             Cancel

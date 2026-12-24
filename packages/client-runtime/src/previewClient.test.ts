@@ -183,6 +183,7 @@ describe("PreviewClient", () => {
     if (call === undefined) throw new Error("expected a preview chunk request");
     const body = JSON.parse((call[1] as RequestInit).body as string);
     expect(body.maxChunks).toBe(4);
+    expect(body).not.toHaveProperty("includePdfSource");
   });
 
   it("posts a cancel request and decodes the reply", async () => {
@@ -315,9 +316,11 @@ describe("PreviewClient transport", () => {
       }),
       0,
       controller.signal,
+      true,
     );
     const init = fetch.mock.calls[0]?.[1] as RequestInit;
     expect((init.signal as AbortSignal).aborted).toBe(true);
+    expect(JSON.parse(String(init.body))).toMatchObject({ includePdfSource: true });
   });
 });
 

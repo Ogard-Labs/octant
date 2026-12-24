@@ -1,8 +1,13 @@
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   decodeCodeLanguageDocumentRequest,
   decodeCodeLanguageReadRequest,
 } from "@octant/contracts/code-language";
 import { describe, expect, it, vi } from "vitest";
+import {
+  decodeCodeChangesSinceMessageQuery,
+  MAX_CHANGES_SINCE_MESSAGE_BYTES,
+} from "@octant/contracts/code-changes-since-message";
 import {
   decodeCodeProviderFileReviewDecisionRequest,
   decodeCodeProviderFileReviewRequest,
@@ -13,6 +18,7 @@ import {
   CodeClientFailure,
   CodeClientSnapshotRequiredError,
   createCodeClient,
+  pendingCodeCheckTargets,
   MAX_CODE_NDJSON_LINE_BYTES,
   PullRequestControlsUnavailableError,
 } from "./codeClient";
@@ -73,6 +79,39 @@ function frame(sequence: number) {
 }
 
 describe("code client", () => {
+  it("sends only the selected Code message and bounds the returned comparison", async () => {
+    const query = decodeCodeChangesSinceMessageQuery({
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+      turnOperationId: ids.operation,
+    });
+    const answer = {
+      status: "ready",
+      baseline: "a".repeat(40),
+      tree: "b".repeat(40),
+      capturedAt: now,
+      changedFiles: { files: [], total: 0, truncated: false },
+      diff: { text: "", truncated: false },
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(answer))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...answer,
+          diff: { text: "a".repeat(MAX_CHANGES_SINCE_MESSAGE_BYTES + 1), truncated: true },
+        }),
+      );
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    const { signal } = new AbortController();
+    await expect(client.readChangesSinceMessage?.(query, signal)).resolves.toEqual(answer);
+    expect(fetch).toHaveBeenCalledWith(
+      baseUrl + "/api/code/git/changes-since-message",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(query), signal }),
+    );
+    await expect(client.readChangesSinceMessage?.(query)).rejects.toThrow();
+  });
+
   it("reports managed worktree progress and accepts the same command's result from an older host", async () => {
     const receiptId = "80000000-0000-4000-8000-000000000002";
     const resolvedHead = "a".repeat(40);
@@ -569,6 +608,41 @@ describe("code client", () => {
       client.previewBranches?.({ ...query, authorization: true } as never),
     ).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("posts bounded conflict candidates without client paths and rejects unsafe answers", async () => {
+    const query = {
+      projectId: ids.project,
+      sources: [
+        { threadId: ids.thread, checkoutId: ids.checkout, branch: "feature/one" },
+        {
+          threadId: "10000000-0000-4000-8000-000000000002",
+          checkoutId: "40000000-0000-4000-8000-000000000002",
+          branch: "feature/two",
+        },
+      ],
+    };
+    const pair = {
+      baseBranch: "main",
+      threads: query.sources.map((row) => row.threadId),
+      paths: ["src/shared.ts"],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([pair]))
+      .mockResolvedValueOnce(Response.json([{ ...pair, paths: ["../private"] }]));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    const signal = new AbortController().signal;
+    await expect(client.branchConflicts?.(query as never, signal)).resolves.toEqual([pair]);
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/board/branch-conflicts`,
+      expect.objectContaining({ method: "POST", body: JSON.stringify(query), signal }),
+    );
+    await expect(
+      client.branchConflicts?.({ ...query, paths: ["secret"] } as never),
+    ).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(client.branchConflicts?.(query as never)).rejects.toThrow();
   });
 
   it("queries the Code Thread Board and decodes the resolved view", async () => {
@@ -2041,4 +2115,72 @@ it("reads local branches with work to push from /api/code/branches-to-push", asy
       headers: expect.objectContaining({ "x-octant-window-capability": capability }),
     }),
   );
+});
+
+describe("pending Code check targets", () => {
+  const projectId = decodeProjectId(ids.project);
+  const current = { id: decodeCodeThreadId(ids.thread), projectId };
+  const headSha = "b".repeat(40);
+  const project = {
+    projectId,
+    projectName: "Project",
+    repositoryOwner: "org",
+    repositoryName: "repo",
+  };
+  const row = {
+    ...project,
+    number: 1,
+    headSha,
+    checks: "pending",
+    title: "Build",
+    state: "open",
+    draft: false,
+    mergeability: "unknown",
+    author: "owner",
+    baseBranch: "main",
+    headBranch: "branch",
+    updatedAt: now,
+    review: "none",
+    linkedThreads: [{ threadId: current.id, title: "Review" }],
+  } as const;
+  const view = {
+    version: 1,
+    query: { version: 1, threadId: current.id },
+    projects: [{ ...project, kind: "connected" }],
+    repositoriesTruncated: false,
+    pullRequestsTruncated: false,
+    freshness: { status: "fresh", lastSuccessfulRefreshAt: decodeUtcTimestamp(now) },
+    generatedAt: decodeUtcTimestamp(now),
+    rows: [
+      row,
+      { ...row, number: 2, checks: "failing", checkRuns: [{ name: "build", state: "pending" }] },
+      { ...row, number: 3, checks: "passing" },
+      { ...row, number: 4, state: "closed" },
+      { ...row, number: 5, linkedThreads: [] },
+      { ...row, number: 6, headSha: "" },
+      row,
+    ],
+  } as const;
+
+  it("includes a failed request still running checks and excludes stale, closed or unbound rows", () => {
+    expect(pendingCodeCheckTargets(view, current).map((target) => target.number)).toEqual([1, 2]);
+    expect(
+      pendingCodeCheckTargets(
+        { ...view, projectFreshness: [{ projectId, freshness: { status: "stale" } }] },
+        current,
+      ),
+    ).toEqual([]);
+  });
+
+  it("matches the full namespace, host and Project on GitLab", () => {
+    const gitlab = { forge: "gitlab", repositoryOwner: "org/sub" } as const;
+    const projects = [
+      { ...project, ...gitlab, kind: "connected", host: "git.example.org" },
+    ] as const;
+    expect(
+      pendingCodeCheckTargets({ ...view, projects, rows: [{ ...row, ...gitlab }, row] }, current),
+    ).toEqual([
+      { ...gitlab, host: "git.example.org", projectId, repositoryName: "repo", number: 1, headSha },
+    ]);
+  });
 });

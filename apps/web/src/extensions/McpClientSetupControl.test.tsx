@@ -3,6 +3,7 @@ import type { McpServerSignInView } from "@octant/contracts/extension-rpc";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 
@@ -52,28 +53,82 @@ function setup(
       disabled={options.disabled ?? false}
     />
   );
-  render(
-    options.linked ? (
-      <SecretStoresClientContext.Provider
-        value={
-          {
-            read: async () => ({
-              kind: "secret-stores-view",
-              stores: [{ kind: "onepassword", linked: true, label: "1Password" }],
-            }),
-          } as never
-        }
-      >
-        {control}
-      </SecretStoresClientContext.Provider>
-    ) : (
-      control
-    ),
+  const content = options.linked ? (
+    <SecretStoresClientContext.Provider
+      value={
+        {
+          read: async () => ({
+            kind: "secret-stores-view",
+            stores: [{ kind: "onepassword", linked: true, label: "1Password" }],
+          }),
+        } as never
+      }
+    >
+      {control}
+    </SecretStoresClientContext.Provider>
+  ) : (
+    control
   );
-  return { mcpServerSignIn };
+  const pane = (enabled: boolean) => (
+    <SettingsDisplayMaskContext value={{ enabled }}>{content}</SettingsDisplayMaskContext>
+  );
+  const mounted = render(pane(false));
+  return { mcpServerSignIn, mask: (enabled: boolean) => mounted.rerender(pane(enabled)) };
 }
 
 describe("MCP application identity setup", () => {
+  it("projects setup fields and refusals while copying and saving the originals", async () => {
+    const user = userEvent.setup();
+    const { mcpServerSignIn, mask } = setup({ linked: true });
+    const clientId = "client-537";
+    const reference = "op://Vault/Team7/client secret";
+    const failure = "Client setup for Team7 was refused.";
+    const refusal = { kind: "refused", reason: "unavailable", message: failure } as const;
+    const prepare = await screen.findByRole("button", { name: "Client setup" });
+    mcpServerSignIn.mockResolvedValueOnce(refusal);
+    await user.click(prepare);
+    expect(await screen.findByText(failure)).toBeVisible();
+    mask(true);
+    expect(document.body.innerHTML).not.toContain("Team7");
+    mask(false);
+    await user.click(prepare);
+    await user.type(await screen.findByLabelText("Client ID"), clientId);
+    await user.click(screen.getByRole("button", { name: "Client secret (POST)" }));
+    const secret = screen.getByLabelText("Client secret item reference");
+    await waitFor(() => expect(secret).toBeEnabled());
+    await user.type(secret, reference);
+    mask(true);
+    const privateDetails = /Team7|client-537|mcp\.example|auth\.example|127\.0\.0\.1|43125/;
+    expect(document.body.innerHTML).not.toMatch(privateDetails);
+    for (const input of screen.getAllByRole("textbox")) {
+      expect(input).toHaveValue("••••");
+      expect(input).toHaveAttribute("readonly");
+    }
+    await user.click(screen.getByRole("button", { name: "Copy callback" }));
+    expect(await navigator.clipboard.readText()).toBe(prepared.callback);
+    mcpServerSignIn.mockResolvedValueOnce(refusal);
+    await user.click(screen.getByRole("button", { name: "Save client setup" }));
+    expect(await screen.findByRole("alert")).not.toHaveTextContent(failure);
+    expect(document.body.innerHTML).not.toMatch(privateDetails);
+    expect(mcpServerSignIn).toHaveBeenLastCalledWith({
+      kind: "save-client",
+      ...target,
+      setup: {
+        binding,
+        kind: "registered",
+        clientId,
+        authentication: "client_secret_post",
+        secret: { store: "onepassword", reference },
+      },
+    });
+    mask(false);
+    expect(screen.getByRole("alert")).toHaveTextContent(failure);
+    expect(screen.getByLabelText("Client ID")).toHaveValue(clientId);
+    expect(secret).toHaveValue(reference);
+    expect(secret).not.toHaveAttribute("readonly");
+    expect(mcpServerSignIn).toHaveBeenCalledTimes(4);
+  });
+
   it("uses an agentic Desktop public client for Google and describes optional write access before saving", async () => {
     const user = userEvent.setup();
     const google = {
@@ -118,7 +173,7 @@ describe("MCP application identity setup", () => {
   });
   it("explains creator-only Personal setup and keeps an existing Desktop client separate from file consent", async () => {
     const user = userEvent.setup();
-    const { mcpServerSignIn } = setup({
+    const { mcpServerSignIn, mask } = setup({
       view: {
         ...prepared,
         resource: "https://drivemcp.googleapis.com/mcp/v1",
@@ -140,6 +195,17 @@ describe("MCP application identity setup", () => {
     expect(screen.getByText(/Internal or External.*organization/)).toBeVisible();
     expect(screen.getByText(/drive.readonly.*drive.file/)).toBeVisible();
     expect(screen.getByText(/Choose files.*Cloud documents/)).toBeVisible();
+    mask(true);
+    expect(document.body.innerHTML).not.toMatch(/123-existing|127\.0\.0\.1|43125/);
+    expect(screen.getByLabelText("Desktop client ID")).toHaveAttribute("readonly");
+    expect(screen.getByRole("link", { name: "Google Desktop client setup" })).toHaveAttribute(
+      "href",
+      "https://developers.google.com/workspace/guides/configure-mcp-servers",
+    );
+    mask(false);
+    expect(screen.getByLabelText("Desktop client ID")).toHaveValue(
+      "123-existing.apps.googleusercontent.com",
+    );
     await user.keyboard("{Escape}");
     expect(mcpServerSignIn.mock.calls.map(([request]) => request.kind)).toEqual([
       "status",
@@ -166,6 +232,10 @@ describe("MCP application identity setup", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Read-only access requests " + scope + ".readonly");
     expect(dialog).toHaveTextContent("Editing requests " + scope + ".");
+    expect(screen.getByRole("link", { name: "Google Desktop client setup" })).toHaveAttribute(
+      "href",
+      "https://developers.google.com/workspace/" + service + "/api/guides/configure-mcp-server",
+    );
     expect(screen.queryByLabelText("Client secret item reference")).toBeNull();
     expect(mcpServerSignIn.mock.calls.map(([request]) => request.kind)).toEqual([
       "status",

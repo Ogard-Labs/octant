@@ -4,6 +4,7 @@ import type {
   CloudDocumentConnection,
 } from "@octant/contracts/cloud-documents";
 import { useEffect, useEffectEvent, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -78,6 +79,7 @@ export function CloudDocumentSettings(props: Props) {
 }
 
 function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs = 2000 }: Props) {
+  const display = useSettingsDisplay();
   const [connections, setConnections] = useState<readonly CloudDocumentConnection[]>();
   const [readFailed, setReadFailed] = useState(false);
   const [revision, refresh] = useState(0);
@@ -240,7 +242,12 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
                 label={label + (service === "drive" ? " · Your client" : " · Microsoft")}
                 description={
                   <>
-                    <MaskedIdentity className="wrap-anywhere" kind="account" value={account} /> ·{" "}
+                    <MaskedIdentity
+                      className="wrap-anywhere"
+                      kind="account"
+                      value={display.text(account, "account")}
+                    />{" "}
+                    ·{" "}
                     {picker
                       ? "Read and write selected files"
                       : permission === "read-write"
@@ -255,7 +262,7 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
                         <MaskedIdentity
                           className="wrap-anywhere"
                           kind="account"
-                          value={libraryId}
+                          value={display.text(libraryId, "account")}
                         />
                       </>
                     )}
@@ -345,7 +352,7 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
             <MaskedIdentity
               className="wrap-anywhere"
               kind="account"
-              value={dialog.connection.account}
+              value={display.text(dialog.connection.account, "account")}
             />
             . To revoke provider access, remove the app in your{" "}
             {dialog.connection.route === "personal" ? "Google" : "Microsoft"} account settings. This

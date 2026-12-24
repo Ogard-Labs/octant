@@ -3,6 +3,7 @@ import type {
   CloudDocumentConnection,
 } from "@octant/contracts/cloud-documents";
 import { useId, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import {
@@ -44,6 +45,7 @@ export function CloudDocumentConnectDialog(props: {
   readonly onClose: () => void;
 }) {
   const { service, current } = props.setup;
+  const display = useSettingsDisplay();
   const google = service === "drive";
   const mail = service === "outlook";
   const id = useId();
@@ -100,7 +102,12 @@ export function CloudDocumentConnectDialog(props: {
         ) : (
           <>
             Reconnect or switch account in your browser to replace this connection for{" "}
-            <MaskedIdentity className="wrap-anywhere" kind="account" value={current.account} />.
+            <MaskedIdentity
+              className="wrap-anywhere"
+              kind="account"
+              value={display.text(current.account, "account")}
+            />
+            .
           </>
         )
       }
@@ -200,8 +207,7 @@ export function CloudDocumentConnectDialog(props: {
           autoComplete="off"
           id={id}
           spellCheck={false}
-          value={clientId}
-          onChange={(event) => setClientId(event.currentTarget.value)}
+          {...display.field(clientId, setClientId, "account")}
           maxLength={256}
           aria-invalid={clientId.length > 0 && invalidClient}
         />
@@ -227,8 +233,7 @@ export function CloudDocumentConnectDialog(props: {
               id={id + "-tenant"}
               spellCheck={false}
               maxLength={36}
-              value={tenant}
-              onChange={(event) => setTenant(event.currentTarget.value)}
+              {...display.field(tenant, setTenant, "account")}
               aria-invalid={tenant.length > 0 && invalidTenant}
             />
             {tenant.length > 0 && invalidTenant && (
@@ -247,8 +252,7 @@ export function CloudDocumentConnectDialog(props: {
                 id={id + "-library"}
                 spellCheck={false}
                 maxLength={256}
-                value={library}
-                onChange={(event) => setLibrary(event.currentTarget.value)}
+                {...display.field(library, setLibrary, "account")}
                 aria-invalid={invalidLibrary}
               />
               {invalidLibrary ? (

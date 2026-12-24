@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { validatePreviewSelection } from "@octant/domain/preview-policy";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { PreviewClientFailure } from "@octant/client-runtime/preview-client";
+import { useFileDisplay } from "../privacy/displayMask";
 import type {
   PreviewChunk,
   PreviewHandoffKind,
   PreviewKind,
   PreviewManifest,
   PreviewOutcome,
+  PreviewSelection,
   PreviewSourceVersion,
   PreviewTarget,
 } from "@octant/contracts/previews";
@@ -51,6 +54,7 @@ export interface UsePreviewControllerOptions {
 export interface PreviewController {
   readonly model: PreviewControllerModel;
   readonly retry: () => void;
+  readonly checkSelection: (selection: PreviewSelection) => Promise<boolean>;
   readonly cancel: () => void;
   readonly handoff: (kind: PreviewHandoffKind) => Promise<void>;
   readonly cancelHandoff: () => void;
@@ -70,8 +74,11 @@ const INITIAL_MODEL: PreviewControllerModel = {
 const HANDOFF_FAILURE_MESSAGE = "Octant could not complete the preview handoff.";
 
 export function usePreviewController(options: UsePreviewControllerOptions): PreviewController {
+  // The host identifies PDFs from the file bytes, including files without a .pdf suffix.
+  const allowPdf = !useFileDisplay().enabled && options.target?.kind === "file";
   const [view, setView] = useState<{
     readonly client: PreviewClient;
+    readonly allowPdf: boolean;
     readonly scope: string | undefined;
     readonly model: PreviewControllerModel;
   }>();
@@ -80,6 +87,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
   const inScope =
     options.enabled &&
     view !== undefined &&
+    allowPdf === view.allowPdf &&
     options.client === view.client &&
     options.scope === view.scope &&
     options.target !== undefined &&
@@ -96,7 +104,48 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
   const modelRef = useRef(model);
   useLayoutEffect(() => {
     modelRef.current = model;
+    return () => {
+      modelRef.current = INITIAL_MODEL;
+    };
   }, [model]);
+
+  // The visible chunks belong to one complete, authorized read. Recheck its
+  // exact source on use without replacing the view or resetting its position.
+  async function checkSelection(selection: PreviewSelection): Promise<boolean> {
+    const { client, target, scope } = options;
+    if (
+      !client ||
+      target?.kind !== "file" ||
+      modelRef.current !== model ||
+      (model.status !== "ready" && model.status !== "limited-fidelity") ||
+      !model.manifest?.capabilities.canSelect ||
+      !validatePreviewSelection(selection, model.manifest).ok
+    )
+      return false;
+    let next: PreviewControllerModel;
+    try {
+      const reply = await client.refresh(target, model.manifest.sourceVersion);
+      if (modelRef.current !== model) return false;
+      if (reply.kind === "ready" || reply.kind === "limited-fidelity") {
+        const { manifest } = reply;
+        if (
+          matchesManifest(target, manifest) &&
+          manifest.capabilities.canSelect &&
+          manifest.sourceVersion.byteSize === model.manifest.sourceVersion.byteSize &&
+          validatePreviewSelection(selection, manifest).ok
+        )
+          return true;
+        next = { ...INITIAL_MODEL, target, status: "stale", canRetry: true };
+      } else {
+        next = modelFromOutcome(reply, target);
+      }
+    } catch (error) {
+      if (modelRef.current !== model) return false;
+      next = failureModel(error, target);
+    }
+    setView({ client, scope, allowPdf, model: next });
+    return false;
+  }
 
   const retry = useCallback(() => setRetryToken((v) => v + 1), []);
 
@@ -108,6 +157,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
     if (options.client !== undefined && options.target !== undefined) {
       setView({
         client: options.client,
+        allowPdf,
         scope: options.scope,
         model: { ...INITIAL_MODEL, target: options.target, status: "interrupted", canRetry: true },
       });
@@ -115,7 +165,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         /* cancellation is best-effort; surface interrupted state regardless */
       });
     }
-  }, [options.client, options.scope, options.target]);
+  }, [options.client, options.scope, options.target, allowPdf]);
 
   const cancelHandoff = useCallback(() => {
     handoffGeneration.current += 1;
@@ -141,7 +191,12 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
       const { client, target, scope } = options;
       const clearSource = (status: "unauthorized" | "unavailable") => {
         cancelRef.current?.abort();
-        setView({ client, scope, model: { ...INITIAL_MODEL, target, status, canRetry: true } });
+        setView({
+          client,
+          scope,
+          allowPdf,
+          model: { ...INITIAL_MODEL, target, status, canRetry: true },
+        });
         setHandoffMessage(HANDOFF_FAILURE_MESSAGE);
       };
       const previous = handoffAbortRef.current;
@@ -190,7 +245,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         if (handoffGeneration.current === operation) setHandoffPending(false);
       }
     },
-    [options.client, options.scope, options.target],
+    [options.client, options.scope, options.target, allowPdf],
   );
 
   useEffect(() => {
@@ -218,7 +273,8 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         previous.status === "limited-fidelity" ||
         previous.status === "refreshing");
     const publish = (next: PreviewControllerModel) => {
-      if (!controller.signal.aborted) setView({ client, scope: options.scope, model: next });
+      if (!controller.signal.aborted)
+        setView({ client, scope: options.scope, allowPdf, model: next });
     };
     publish(
       refreshing
@@ -233,9 +289,11 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         : { ...INITIAL_MODEL, status: "opening", target },
     );
 
-    void runPreview(client, target, controller.signal, refreshing, publish).finally(() => {
-      if (cancelRef.current === controller) cancelRef.current = undefined;
-    });
+    void runPreview(client, target, controller.signal, refreshing, allowPdf, publish).finally(
+      () => {
+        if (cancelRef.current === controller) cancelRef.current = undefined;
+      },
+    );
 
     return () => {
       handoffGeneration.current += 1;
@@ -248,10 +306,11 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
         /* cancellation is best-effort; the next target owns the active state */
       });
     };
-  }, [options.client, options.enabled, options.scope, options.target, retryToken]);
+  }, [options.client, options.enabled, options.scope, options.target, retryToken, allowPdf]);
 
   return {
     model,
+    checkSelection,
     retry,
     cancel,
     handoff,
@@ -282,11 +341,20 @@ function sameSource(a: PreviewTarget, b: PreviewTarget): boolean {
   );
 }
 
+function matchesManifest(target: PreviewTarget, manifest: PreviewManifest): boolean {
+  return (
+    sameSource(target, manifest.target) &&
+    (manifest.target.boundCodeThreadId === undefined ||
+      manifest.target.boundCodeThreadId === target.boundCodeThreadId)
+  );
+}
+
 async function runPreview(
   client: PreviewClient,
   target: PreviewTarget,
   signal: AbortSignal,
   refreshing: boolean,
+  allowPdf: boolean,
   publish: (model: PreviewControllerModel) => void,
 ): Promise<void> {
   const stale = () => publish({ ...INITIAL_MODEL, target, status: "stale", canRetry: true });
@@ -303,11 +371,7 @@ async function runPreview(
     const { sourceVersion } = manifest;
     // The host builds the manifest from its file record, which can omit the
     // Code thread. Check any returned binding and keep the original on every read.
-    if (
-      !sameSource(target, manifest.target) ||
-      (manifest.target.boundCodeThreadId !== undefined &&
-        manifest.target.boundCodeThreadId !== target.boundCodeThreadId)
-    ) {
+    if (!matchesManifest(target, manifest)) {
       return stale();
     }
 
@@ -317,7 +381,15 @@ async function runPreview(
     const chunks: PreviewChunk[] = [];
     for (;;) {
       if (!refreshing) publish({ ...opened, status: "streaming", chunks: chunks.slice() });
-      const reply = await client.readChunks(target, sourceVersion, chunks.length, signal);
+      const requestSource =
+        allowPdf &&
+        manifest.kind === "pdf" &&
+        manifest.capabilities.canSelect &&
+        manifest.capabilities.canZoom &&
+        chunks.length === 0;
+      const reply = requestSource
+        ? await client.readChunks(target, sourceVersion, 0, signal, true)
+        : await client.readChunks(target, sourceVersion, chunks.length, signal);
       if (signal.aborted) return;
       if (reply.kind !== "chunks") {
         publish(modelFromOutcome(reply, target));
@@ -327,6 +399,11 @@ async function runPreview(
         if (
           chunk.targetId !== target.targetId ||
           chunk.kind !== manifest.kind ||
+          (manifest.kind === "pdf" &&
+            (chunk.descriptor.kind !== "pdf" ||
+              chunk.payload.kind !== "pdf" ||
+              chunk.descriptor.page !== chunks.length + 1 ||
+              chunk.descriptor.page > 10_000)) ||
           chunk.sourceVersion.contentSha256 !== sourceVersion.contentSha256 ||
           chunk.sourceVersion.byteSize !== sourceVersion.byteSize ||
           chunk.sequence !== chunks.length ||

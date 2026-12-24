@@ -310,6 +310,7 @@ function sameSnooze(
 }
 
 export function useChatController(options: ChatControllerOptions) {
+  const localWindow = options.windowCapability !== undefined;
   const navigationRefreshMs = options.navigationRefreshMs ?? 1_000;
   const reconnectDelayMs = options.reconnectDelayMs ?? 250;
   const client = useMemo(
@@ -1332,7 +1333,10 @@ export function useChatController(options: ChatControllerOptions) {
   const execute = useCallback(
     async (
       command: ChatRouteCommand,
-      options?: { readonly silent?: boolean },
+      options?: {
+        readonly silent?: boolean;
+        readonly onFailure?: (category: ChatClientFailure["category"]) => void;
+      },
     ): Promise<ChatCommandResult | undefined> => {
       const silent = options?.silent === true;
       const commandThreadId = "threadId" in command ? String(command.threadId) : undefined;
@@ -1358,6 +1362,15 @@ export function useChatController(options: ChatControllerOptions) {
         ) {
           forgetRecentChatThread(client, String(command.threadId));
           composerDraftRef.current.purge(String(command.threadId));
+          // Only a confirmed local deletion owns the local window's recovery.
+          // A paired controller or an incomplete navigation read proves nothing.
+          if (result.kind === "deleted" && localWindow && result.threadId === command.threadId) {
+            void import("../composer/composerStashStore")
+              .then(({ removePurgedComposerDrafts }) =>
+                removePurgedComposerDrafts("local", [{ mode: "chat", threadId: result.threadId }]),
+              )
+              .catch(() => undefined);
+          }
         }
         if (result.kind === "follow-up-updated") {
           recordFollowUp(result.followUp.threadId, result.followUp.state === "open");
@@ -1440,6 +1453,7 @@ export function useChatController(options: ChatControllerOptions) {
       } catch (error) {
         if (!mounted.current) return undefined;
         lastExecuteError.current = failureMessage(error, CHAT_UNAVAILABLE);
+        if (error instanceof ChatClientFailure) options?.onFailure?.(error.category);
         if (silent) return undefined;
         if (
           commandThreadId !== undefined &&
@@ -1477,6 +1491,7 @@ export function useChatController(options: ChatControllerOptions) {
       applyAuthoritativeView,
       assertOrdinaryChat,
       client,
+      localWindow,
       loadBootstrap,
       recordFollowUp,
       refreshWebSearchReady,
@@ -2137,11 +2152,17 @@ export function useChatController(options: ChatControllerOptions) {
     [restCommand],
   );
 
-  const visibleTranscriptWindow =
-    visibleActiveView !== undefined &&
-    transcriptWindow?.threadKey === String(visibleActiveView.thread.id)
-      ? transcriptWindow
-      : undefined;
+  const shownWindow =
+    visibleActiveView === activeView ? transcriptWindow : cachedActiveThread?.windowState;
+  const opening = releaseLoadedPages.current || visibleActiveView !== activeView;
+  const visibleTranscriptWindow = useMemo(() => {
+    if (
+      visibleActiveView === undefined ||
+      shownWindow?.threadKey !== String(visibleActiveView.thread.id)
+    )
+      return undefined;
+    return opening ? { ...shownWindow, awaitingRefresh: true as const } : shownWindow;
+  }, [opening, shownWindow, visibleActiveView]);
 
   // A dropped response may follow a committed turn. Only a person can send
   // again, and the same draft then names the original submission on the host.

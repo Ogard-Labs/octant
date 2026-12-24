@@ -1,4 +1,6 @@
-import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
+import { canvasDeckExportText, type CanvasEditableDeck } from "./canvasEditableDeck";
+import { editableSlideShapes } from "./canvasEditableSlideXml";
+import type { CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 
 /**
@@ -52,10 +54,7 @@ function escapeXml(value: string): string {
  * Word export replaces it.
  */
 function xmlText(value: string, fallback: string): string {
-  // oxlint-disable-next-line no-control-regex
-  const clean = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "").trim();
-  if (clean.length === 0) return escapeXml(fallback);
-  return escapeXml(isCanvasShareSafeText(clean) ? clean : fallback);
+  return escapeXml(canvasDeckExportText(value, fallback));
 }
 
 function relationships(entries: ReadonlyArray<readonly [string, string, string]>): string {
@@ -88,12 +87,24 @@ const TITLE_FRAME =
   '<a:xfrm><a:off x="838200" y="365125"/><a:ext cx="10515600" cy="1325563"/></a:xfrm>' +
   '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
 
-function slideMasterXml(): string {
+function bodyPlaceholder(master: boolean): string {
+  const frame = master
+    ? '<a:xfrm><a:off x="609600" y="1752600"/><a:ext cx="10972800" cy="4089400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+    : "";
+  return (
+    '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/>' +
+    '<p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>' +
+    `<p:spPr>${frame}</p:spPr>` +
+    '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>'
+  );
+}
+
+function slideMasterXml(editable: boolean): string {
   return (
     XML_HEAD +
     `<p:sldMaster ${PRESENTATION_NS}>` +
     `<p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>` +
-    `<p:spTree>${GROUP_HEAD}${titlePlaceholder(TITLE_FRAME)}</p:spTree></p:cSld>` +
+    `<p:spTree>${GROUP_HEAD}${titlePlaceholder(TITLE_FRAME)}${editable ? bodyPlaceholder(true) : ""}</p:spTree></p:cSld>` +
     '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" ' +
     'accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>' +
     '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>' +
@@ -105,11 +116,11 @@ function slideMasterXml(): string {
   );
 }
 
-function slideLayoutXml(): string {
+function slideLayoutXml(editable: boolean): string {
   return (
     XML_HEAD +
-    `<p:sldLayout ${PRESENTATION_NS} type="titleOnly" preserve="1">` +
-    `<p:cSld name="Slide picture"><p:spTree>${GROUP_HEAD}${titlePlaceholder("")}</p:spTree></p:cSld>` +
+    `<p:sldLayout ${PRESENTATION_NS} type="${editable ? "tx" : "titleOnly"}" preserve="1">` +
+    `<p:cSld name="${editable ? "Editable slide" : "Slide picture"}"><p:spTree>${GROUP_HEAD}${titlePlaceholder("")}${editable ? bodyPlaceholder(false) : ""}</p:spTree></p:cSld>` +
     "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>"
   );
 }
@@ -202,6 +213,47 @@ export function buildCanvasDeckPptx(input: {
   readonly slides: ReadonlyArray<CanvasDeckPptxSlide>;
   readonly modifiedAt: Date;
 }): Uint8Array {
+  return presentationFile({
+    title: input.title,
+    modifiedAt: input.modifiedAt,
+    editable: false,
+    slides: input.slides.map((slide, index) => ({
+      xml: slideXml(slide, index + 1),
+      picture: slide.picture,
+    })),
+  });
+}
+
+/** Only a deck that passed the same checks as the preview can enter this writer. */
+export function buildCanvasEditablePptx(
+  deck: Extract<CanvasEditableDeck, { kind: "ready" }>,
+  modifiedAt: Date,
+  look: CanvasPaperLook,
+): Uint8Array {
+  return presentationFile({
+    title: deck.title,
+    modifiedAt,
+    editable: true,
+    slides: deck.slides.map((slide) => ({
+      xml:
+        XML_HEAD +
+        `<p:sld ${PRESENTATION_NS}><p:cSld><p:spTree>${GROUP_HEAD}` +
+        editableSlideShapes(slide, look, xmlText) +
+        "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+    })),
+  });
+}
+
+function presentationFile(input: {
+  readonly title: string;
+  readonly modifiedAt: Date;
+  readonly editable: boolean;
+  readonly slides: ReadonlyArray<{ readonly xml: string; readonly picture?: Uint8Array }>;
+}): Uint8Array {
+  const { editable } = input;
+  const description = editable
+    ? "Editable PowerPoint slides. Speaker notes and animations are omitted."
+    : CANVAS_DECK_PPTX_DESCRIPTION;
   const count = input.slides.length;
   const slideNumbers = input.slides.map((_, index) => index + 1);
   const contentTypes =
@@ -209,7 +261,7 @@ export function buildCanvasDeckPptx(input: {
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
     '<Default Extension="xml" ContentType="application/xml"/>' +
-    '<Default Extension="png" ContentType="image/png"/>' +
+    (editable ? "" : '<Default Extension="png" ContentType="image/png"/>') +
     '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>' +
     '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>' +
     '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>' +
@@ -266,7 +318,7 @@ export function buildCanvasDeckPptx(input: {
     'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" ' +
     'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
     `<dc:title>${xmlText(input.title, "Deck")}</dc:title>` +
-    `<dc:description>${escapeXml(CANVAS_DECK_PPTX_DESCRIPTION)}</dc:description>` +
+    `<dc:description>${escapeXml(description)}</dc:description>` +
     `<dcterms:created xsi:type="dcterms:W3CDTF">${stamp}</dcterms:created>` +
     `<dcterms:modified xsi:type="dcterms:W3CDTF">${stamp}</dcterms:modified>` +
     "</cp:coreProperties>";
@@ -285,7 +337,7 @@ export function buildCanvasDeckPptx(input: {
       { path: "ppt/presProps.xml", contents: `${XML_HEAD}<p:presentationPr ${PRESENTATION_NS}/>` },
       { path: "ppt/viewProps.xml", contents: `${XML_HEAD}<p:viewPr ${PRESENTATION_NS}/>` },
       { path: "ppt/theme/theme1.xml", contents: themeXml() },
-      { path: "ppt/slideMasters/slideMaster1.xml", contents: slideMasterXml() },
+      { path: "ppt/slideMasters/slideMaster1.xml", contents: slideMasterXml(editable) },
       {
         path: "ppt/slideMasters/_rels/slideMaster1.xml.rels",
         contents: relationships([
@@ -293,7 +345,7 @@ export function buildCanvasDeckPptx(input: {
           ["rId2", `${REL}/theme`, "../theme/theme1.xml"],
         ]),
       },
-      { path: "ppt/slideLayouts/slideLayout1.xml", contents: slideLayoutXml() },
+      { path: "ppt/slideLayouts/slideLayout1.xml", contents: slideLayoutXml(editable) },
       {
         path: "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
         contents: relationships([
@@ -302,12 +354,21 @@ export function buildCanvasDeckPptx(input: {
       },
       ...input.slides.flatMap((slide, index) => {
         const number = String(index + 1);
+        const layout = ["rId1", `${REL}/slideLayout`, "../slideLayouts/slideLayout1.xml"] as const;
+        const path = `ppt/slides/slide${number}.xml`;
+        const rels = `ppt/slides/_rels/slide${number}.xml.rels`;
+        if (slide.picture === undefined) {
+          return [
+            { path, contents: slide.xml },
+            { path: rels, contents: relationships([layout]) },
+          ];
+        }
         return [
-          { path: `ppt/slides/slide${number}.xml`, contents: slideXml(slide, index + 1) },
+          { path, contents: slide.xml },
           {
-            path: `ppt/slides/_rels/slide${number}.xml.rels`,
+            path: rels,
             contents: relationships([
-              ["rId1", `${REL}/slideLayout`, "../slideLayouts/slideLayout1.xml"],
+              layout,
               ["rId2", `${REL}/image`, `../media/slide${number}.png`],
             ]),
           },

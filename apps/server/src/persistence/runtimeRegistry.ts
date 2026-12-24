@@ -184,6 +184,7 @@ import {
   PersistedCodeThreadFollowUpUpdated,
   CodeSettingsUpdated,
   CodeThreadCreated,
+  CodeCheckWaitRecorded,
   CodeProjectConversationBound,
   CodeThreadRepositoriesSelected,
   CodeThreadUpdated,
@@ -933,6 +934,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("code.settings-updated@1", 1, CodeSettingsUpdated)
     .register("code.project-conversation-bound@1", 1, CodeProjectConversationBound)
     .register("code.thread-repositories-selected@1", 1, CodeThreadRepositoriesSelected)
+    .register("code.check-wait-recorded@1", 1, CodeCheckWaitRecorded)
     .register("code.thread-created@1", 1, CodeThreadCreated, {
       persistedSchema: PersistedCodeThreadCreated,
     })

@@ -1,4 +1,13 @@
 import {
+  authorizeCheckReads,
+  checkRequest,
+  checkGitlabRequest,
+  CodeCheckWaits,
+  withinDeadline,
+  type CheckWaitHost,
+  type CheckRead,
+} from "./codeCheckWaits";
+import {
   decodeUtcTimestamp,
   decodeWindowId,
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
@@ -182,6 +191,7 @@ export interface PullRequestSwitchAuthority {
   authorizePullRequest(
     windowId: WindowId,
     target: CodeProjectPullRequestForgeTarget,
+    freshSignal?: AbortSignal,
   ): Promise<
     | {
         readonly status: "authorized";
@@ -412,6 +422,7 @@ export class CodeProjectPullRequestSwitchService
   readonly #hostWindowId: WindowId;
   readonly #localWindows: (() => ReadonlyArray<WindowId>) | undefined;
   readonly #onWaitResumed: (() => void) | undefined;
+  readonly checkWaits: CodeCheckWaits | undefined;
   readonly #demands = new Map<string, PullRequestObservationDemand>();
   #demandRead: { readonly keys: Set<string>; readonly abort: AbortController } | undefined;
   #ticking = false;
@@ -446,6 +457,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   constructor(options: {
+    readonly checkWaitHost?: CheckWaitHost;
     readonly localWindows?: () => ReadonlyArray<WindowId>;
     readonly authority: PullRequestSwitchAuthority;
     readonly forge: PullRequestSwitchForge;
@@ -487,6 +499,14 @@ export class CodeProjectPullRequestSwitchService
     this.#pullRequestLinks = options.pullRequestLinks;
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#uuid = options.uuid;
+    if (options.checkWaitHost)
+      this.checkWaits = new CodeCheckWaits(
+        options.checkWaitHost,
+        this.#authority,
+        this.#forge,
+        this.#gitlab,
+        this.#uuid,
+      );
     this.#replay(options.journal);
   }
 
@@ -504,7 +524,7 @@ export class CodeProjectPullRequestSwitchService
   /** Whether any switch or wait needs the shared observation pass. */
   get watching(): boolean {
     if (this.#gitlab?.pendingMerges?.().length) return true;
-    if (this.#demands.size > 0) return true;
+    if (this.#demands.size > 0 || this.checkWaits?.pending) return true;
     for (const fold of this.#folds.values()) {
       if (
         fold.mergeWhenReady.status === "on" ||
@@ -552,18 +572,18 @@ export class CodeProjectPullRequestSwitchService
     };
   }
 
-  #authorize(
+  async #authorize(
     windowId: WindowId,
     target: CodeProjectPullRequestForgeTarget,
   ): ReturnType<PullRequestSwitchAuthority["authorizePullRequest"]> {
     if (target.forge !== "gitlab") return this.#authority.authorizePullRequest(windowId, target);
-    return (
-      this.#authority.authorizeGitlabSwitch?.(
-        windowId,
-        target,
-        AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS),
-      ) ?? Promise.resolve({ status: "not-authorized" })
+    const deadline = AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS);
+    const authority = await withinDeadline(deadline, () =>
+      this.#authority.authorizeGitlabSwitch?.(windowId, target, deadline),
     );
+    // Timing out proves nothing about authority. Preserve the switches for a retry.
+    if (deadline.aborted) return { status: "disconnected" };
+    return authority ?? { status: "not-authorized" };
   }
 
   #linkedTargets(windowId: WindowId, threadId: CodeThreadId) {
@@ -1583,11 +1603,12 @@ export class CodeProjectPullRequestSwitchService
     reads: ForgePullRequestSwitchReads,
   ): Promise<ForgePullRequestSwitchObservation> {
     if (target.forge === "gitlab") {
-      if (!host || !this.#gitlab?.observeSwitch) return { status: "unavailable" };
+      if (!host) return { status: "unavailable" };
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS)]);
-      return this.#gitlab
-        .observeSwitch(gitlabRequest(target, host), deadline, reads)
-        .catch(() => ({ status: "unavailable" as const }));
+      const observed = await withinDeadline(deadline, () =>
+        this.#gitlab?.observeSwitch?.(gitlabRequest(target, host), deadline, reads),
+      ).catch(() => undefined);
+      return !deadline.aborted && observed ? observed : { status: "unavailable" };
     }
     const request = await this.#forgeRequest(target);
     return request === undefined
@@ -1597,6 +1618,16 @@ export class CodeProjectPullRequestSwitchService
 
   #demandIsCurrent(demand: PullRequestObservationDemand): boolean {
     return this.#demands.get(demand.key) === demand && demand.current?.() !== false;
+  }
+
+  // An adapter can ignore cancellation. Release the pass without delivering
+  // its late response to a switch, a workflow or the person's check snooze.
+  #observeForPass(
+    request: ForgePullRequestSwitchRequest,
+    signal: AbortSignal,
+    reads: ForgePullRequestSwitchReads,
+  ) {
+    return withinDeadline(signal, () => this.#forge.observe(request, signal, reads));
   }
 
   async #authorizedDemands(
@@ -1680,7 +1711,7 @@ export class CodeProjectPullRequestSwitchService
         string,
         Array<{
           readonly current: () => boolean;
-          readonly read: () => Promise<ForgePullRequestSwitchObservation>;
+          readonly read: (checkSignal?: AbortSignal) => Promise<ForgePullRequestSwitchObservation>;
           readonly deliver: (observation: ForgePullRequestSwitchObservation) => Promise<void>;
         }>
       >();
@@ -1696,6 +1727,24 @@ export class CodeProjectPullRequestSwitchService
           }>;
         }
       >();
+      const githubChecks = new Map<string, CheckRead[]>();
+      const gitlabChecks = new Map<string, CheckRead[]>();
+      for (const check of this.checkWaits?.reads() ?? []) {
+        const target = check.target;
+        const request = checkRequest(target);
+        const lab = target.forge === "gitlab";
+        const key = lab
+          ? JSON.stringify([
+              target.host,
+              asciiLowerCase(checkGitlabRequest(target).path),
+              target.number,
+            ])
+          : observationKey(request);
+        const checks = lab ? gitlabChecks : githubChecks;
+        const group = checks.get(key) ?? [];
+        group.push(check);
+        checks.set(key, group);
+      }
       for (const fold of Array.from(this.#folds.values())) {
         if (signal.aborted) return;
         const resolved = this.#resolveIdentity(fold.target);
@@ -1814,8 +1863,9 @@ export class CodeProjectPullRequestSwitchService
                   this.#babysitScopes.get(resolved.key)?.deviceCurrent?.() !== false)
               );
             },
-            read: () =>
-              this.#observe(queryTarget, host, signal, {
+            read: (checkSignal) =>
+              this.#observe(queryTarget, host, checkSignal ?? signal, {
+                ...(checkSignal && { checkSnooze: true }),
                 failures,
                 activity: mayAct.watch,
                 ...(babysit && { babysit }),
@@ -1843,6 +1893,8 @@ export class CodeProjectPullRequestSwitchService
 
       for (const [key, { request, plans }] of switches) {
         if (signal.aborted) return;
+        const checking = await authorizeCheckReads(githubChecks.get(key), signal);
+        githubChecks.delete(key);
         const group = demands.get(key);
         const authorized = group === undefined ? [] : await this.#authorizedDemands(group);
         demands.delete(key);
@@ -1861,7 +1913,9 @@ export class CodeProjectPullRequestSwitchService
           return index < 0 ? rules.push(babysit) - 1 : index;
         });
         const babysit = plain ? undefined : rules.shift();
-        const observation = await this.#forge.observe(request, signal, {
+        const readSignal = checking?.signal ?? signal;
+        const observation = await this.#observeForPass(request, readSignal, {
+          ...(checking && { checkSnooze: true }),
           failures: plans.some((plan) => plan.failures),
           activity: watch || authorized.length > 0,
           ...(authorized.length === 0
@@ -1870,6 +1924,8 @@ export class CodeProjectPullRequestSwitchService
           ...(babysit === undefined ? {} : { babysit }),
           ...(rules.length === 0 ? {} : { additionalBabysit: rules }),
         });
+        if (!observation || readSignal.aborted) continue;
+        if (checking) deliveries.push(checking.deliver(observation));
         deliveries.push(this.#deliverDemandObservation(authorized, observation, signal));
         for (const [i, plan] of plans.entries()) {
           const extraIndex = (indices[i] ?? -1) - (plain ? 0 : 1);
@@ -1881,17 +1937,20 @@ export class CodeProjectPullRequestSwitchService
         }
       }
       // A switch with no authority to read or act leaves independent waits in this map.
-      for (const group of demands.values()) {
+      for (const [key, group] of demands) {
         if (signal.aborted) return;
+        const checking = await authorizeCheckReads(githubChecks.get(key), signal);
         const authorized = await this.#authorizedDemands(group);
         const first = authorized[0];
         if (signal.aborted || first === undefined) continue;
+        githubChecks.delete(key);
         const abort = new AbortController();
         this.#demandRead = { keys: new Set(authorized.map(({ key }) => key)), abort };
-        const readSignal = AbortSignal.any([signal, abort.signal]);
-        let observation: ForgePullRequestSwitchObservation;
+        const readSignal = AbortSignal.any([checking?.signal ?? signal, abort.signal]);
+        let observation: ForgePullRequestSwitchObservation | undefined;
         try {
-          observation = await this.#forge.observe(first.target, readSignal, {
+          observation = await this.#observeForPass(first.target, readSignal, {
+            ...(checking && { checkSnooze: true }),
             failures: false,
             activity: true,
             waitEvidence: true,
@@ -1899,14 +1958,21 @@ export class CodeProjectPullRequestSwitchService
         } finally {
           this.#demandRead = undefined;
         }
-        deliveries.push(this.#deliverDemandObservation(authorized, observation, readSignal));
+        if (!observation || readSignal.aborted) continue;
+        if (checking) deliveries.push(checking.deliver(observation));
+        deliveries.push(this.#deliverDemandObservation(authorized, observation, signal));
       }
       // Each Project can have its own Babysit rules. Start its reads together
       // so they share the in-flight GitLab response, then deliver in order.
-      for (const group of gitlab.values()) {
+      for (const [key, group] of gitlab) {
         if (signal.aborted) return;
+        const checking = await authorizeCheckReads(gitlabChecks.get(key), signal);
         const active = group.filter((plan) => plan.current());
-        const observations = await Promise.all(active.map((plan) => plan.read()));
+        const observations = await Promise.all(active.map((plan) => plan.read(checking?.signal)));
+        if (observations[0]) {
+          gitlabChecks.delete(key);
+          if (checking) deliveries.push(checking.deliver(observations[0]));
+        }
         for (const [index, observation] of observations.entries())
           await active[index]?.deliver(observation);
       }
@@ -1920,6 +1986,16 @@ export class CodeProjectPullRequestSwitchService
         await this.#gitlab
           ?.pollMergeWhenReady?.(entry, this.#hostWindowId, deadline, shared.get(key))
           .catch(() => undefined);
+      }
+      // Nothing else asked for these requests. A failed read leaves only that group pending.
+      for (const group of [...githubChecks.values(), ...gitlabChecks.values()]) {
+        if (signal.aborted) return;
+        const checking = await authorizeCheckReads(group, signal);
+        if (!checking) continue;
+        const observed = await this.checkWaits
+          ?.observe(checking.target, checking.signal)
+          .catch(() => undefined);
+        if (observed) deliveries.push(checking.deliver(observed));
       }
     } finally {
       // Start each delivery as soon as the forge answers. A slow authorization

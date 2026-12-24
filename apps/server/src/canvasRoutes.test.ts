@@ -1,3 +1,4 @@
+import { createCanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import { decodeCanvasDocumentImportResult } from "@octant/contracts/canvas-document-import";
 import {
@@ -7,17 +8,22 @@ import {
 import {
   decodeCanvasSpreadsheetBlock,
   decodeCanvasVersion,
-  type CanvasSpreadsheetBlock,
+  type CanvasBlock,
 } from "@octant/contracts/canvas";
+import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,6 +39,7 @@ import {
   CanvasVersionAppended,
   decodeCanvasActionResult,
   decodeCanvasBlock,
+  decodeCanvasBlockId,
   decodeCanvasHistoryOutcome,
   decodeCanvasCreateResult,
   decodeCanvasHtmlImportResult,
@@ -133,6 +140,8 @@ import {
   type CanvasRouteDependencies,
 } from "./canvasRoutes";
 import { createThreadReadAuthority, type ThreadReadAuthority } from "./threadReadAuthority";
+import { createFolderBrowseRouteHandler } from "./folderBrowseRoutes";
+import { FolderBrowseService } from "./folderBrowseService";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
@@ -158,11 +167,6 @@ const later = "2026-08-01T21:01:00.000Z";
 const shareOwnerId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const remoteDeviceId = "16161616-1616-4161-8161-161616161616";
 
-/** The folder the stubbed browser listed, and the id it listed it under. */
-const exportFolderCandidateId = "88888888-8888-4888-8888-888888888888";
-
-const readFolderCandidate = Schema.decodeUnknownSync(Schema.Struct({ candidateId: Schema.String }));
-
 function createRevisionRoute(
   projection = new CanvasProjection(),
   options: {
@@ -184,6 +188,7 @@ function createRevisionRoute(
     /** Handed each page the link destination was asked to publish. */
     readonly publishedPages?: string[];
     readonly refreshCanvasExportTargets?: () => Promise<void>;
+    readonly exportHome?: string;
     /** The secret the desktop's main process proves itself with; absent, no desktop is attached. */
     readonly desktopBridgeSecret?: string;
     /** Handed the route's network switch and every connection its proxy made. */
@@ -365,15 +370,27 @@ function createRevisionRoute(
     },
     { authorize: () => true },
   );
-  const exportFolderDirectory = mkdtempSync(join(realpathSync(tmpdir()), "octant-export-route-"));
-  directories.push(exportFolderDirectory);
+  const home = options.exportHome ?? directory;
+  const browser = new FolderBrowseService({
+    homeDir: home,
+    bindingReceiptStore: {
+      issue: () => {
+        throw new Error("Export cannot bind a Project.");
+      },
+    },
+    projectRootPort: {
+      validate: async () => {
+        throw new Error("Export cannot bind a Project.");
+      },
+    },
+  });
   const canvasExportFolderService = new CanvasExportFolderService({
     journal,
     uuid: () => `cdcdcdcd-cdcd-4dcd-8dcd-${(counter += 1).toString(16).padStart(12, "0")}`,
     actor,
     clock: () => later as never,
     files: createCanvasExportFilePort(),
-    home: tmpdir(),
+    home,
     standingOutsideApproval: false,
   });
   // The destinations as the host binds them: the chosen folder and
@@ -392,6 +409,7 @@ function createRevisionRoute(
             canvasId: version.canvasId,
             versionId: version.versionId,
             sequence: version.sequence,
+            createdAt: version.createdAt,
             title: version.definition.title,
             blocks: version.definition.blocks,
             definition: version.definition,
@@ -538,13 +556,8 @@ function createRevisionRoute(
       ? {}
       : { refreshCanvasExportTargets: options.refreshCanvasExportTargets }),
     canvasExportFolderService,
-    resolveFolderCandidate: async (_windowId, input) => {
-      const { candidateId } = readFolderCandidate(input);
-      if (candidateId !== exportFolderCandidateId) {
-        throw new Error("That folder is no longer available to choose.");
-      }
-      return exportFolderDirectory;
-    },
+    resolveFolderCandidate: (id, input) =>
+      browser.resolveCandidate(id, input, { requireOriginalPath: true }),
     canvasCommentService,
     canvasChoiceAnswerService,
     windowAuthorityStore: store,
@@ -579,7 +592,12 @@ function createRevisionRoute(
       : { threadReadAuthority: options.threadReadAuthority }),
     now: () => 1,
   });
-  return route;
+  const folders = createFolderBrowseRouteHandler({
+    service: browser,
+    windowAuthorityStore: store,
+    now: () => 1,
+  });
+  return async (request: Request) => (await route(request)) ?? folders(request);
 }
 
 function reviseBody(expectedSequence = 1) {
@@ -5720,7 +5738,7 @@ describe("keeping what a person chose", () => {
 });
 
 describe("editable Canvas downloads", () => {
-  function setup(extraBooks: ReadonlyArray<CanvasSpreadsheetBlock> = []) {
+  function setup(extraBlocks: ReadonlyArray<CanvasBlock> = []) {
     const projection = new CanvasProjection();
     const refreshCanvasExportTargets = vi.fn(async () => {});
     let active = projectId;
@@ -5779,7 +5797,7 @@ describe("editable Canvas downloads", () => {
             sheets: [{ ...budget.sheets[0], rows: [{ id: "old", cells: ["Discarded", 999] }] }],
           },
           budget,
-          ...extraBooks,
+          ...extraBlocks,
         ],
         directions: [
           {
@@ -5810,7 +5828,7 @@ describe("editable Canvas downloads", () => {
     const download = async (
       form: string,
       versionId = selected.versionId,
-      choice: { readonly csv?: unknown; readonly xlsx?: unknown } = {},
+      choice: { readonly csv?: unknown; readonly xlsx?: unknown; readonly pptx?: unknown } = {},
     ) => {
       const response = await route(
         new Request("http://127.0.0.1/api/canvas/html-file", {
@@ -6018,6 +6036,121 @@ describe("editable Canvas downloads", () => {
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
   });
 
+  it("reopens only the selected historical deck and keeps edits to the download independent", async () => {
+    const schemaVersion = CANVAS_SCHEMA_VERSION;
+    const blocks = [
+      { kind: "rich-text", blockId: "intro", text: "Sales & support" },
+      { kind: "metric", blockId: "ratio", label: "Volume", value: 0.45, format: "percent" },
+      { kind: "rich-text", blockId: "other", text: "Other deck" },
+      { kind: "metric", blockId: "other-ratio", label: "Old ratio", value: 0 },
+      {
+        kind: "deck",
+        blockId: "other-deck",
+        title: "Quarter",
+        slides: [
+          { slideId: "a", blockId: "other" },
+          { slideId: "b", blockId: "other-ratio" },
+        ],
+      },
+      {
+        kind: "deck",
+        blockId: "deck",
+        title: "Quarter",
+        slides: [
+          { slideId: "c", blockId: "intro", title: "First", notes: "Private notes" },
+          { slideId: "d", blockId: "ratio", title: "Second", takeaway: "/private/plan.txt" },
+        ],
+      },
+    ].map((block) => decodeCanvasBlock({ schemaVersion, ...block }));
+    const {
+      download,
+      selected,
+      head,
+      projection,
+      journal,
+      refreshCanvasExportTargets,
+      switchProject,
+    } = setup(blocks);
+    const before = journal.headSequence();
+    const choice = { pptx: { blockId: "deck" } };
+    const file = await download("pptx", selected.versionId, choice);
+    if (file.kind !== "ready-binary") throw new Error("Expected an editable deck.");
+    expect(file).toMatchObject({
+      canvasId,
+      versionId: selected.versionId,
+      fileName: "Costs Q3.pptx",
+      mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+    const folder = mkdtempSync(join(realpathSync(tmpdir()), "octant-deck-"));
+    directories.push(folder);
+    const path = join(folder, file.fileName);
+    writeFileSync(path, Buffer.from(file.base64, "base64"), { flag: "wx" });
+    const bytes = readFileSync(path);
+    for (const omitted of [
+      "Other deck",
+      "Old ratio",
+      "Private notes",
+      "Café",
+      "/private/",
+      threadId,
+      canvasId,
+    ]) {
+      expect(bytes.includes(omitted)).toBe(false);
+    }
+    const reopened = readCanvasPowerPointImport(bytes, undefined);
+    expect(reopened).toMatchObject({
+      ok: true,
+      found: { images: 0 },
+      parts: [
+        { kind: "heading", text: "Slide 1: First" },
+        { kind: "text", markdown: expect.stringContaining("Sales & support") },
+        { kind: "heading", text: "Slide 2: Second" },
+        { kind: "text", markdown: expect.stringContaining("45%") },
+      ],
+    });
+    expect(bytes.includes("[redacted]")).toBe(true);
+    const replacement = await download("pptx", selected.versionId, {
+      pptx: { blockId: "other-deck" },
+    });
+    if (replacement.kind !== "ready-binary") throw new Error("Expected a second deck.");
+    writeFileSync(path, Buffer.from(replacement.base64, "base64"));
+    expect(readFileSync(path).includes("Other deck")).toBe(true);
+    expect(await download("pptx", selected.versionId, choice)).toEqual(file);
+    expect(projection.getById(canvasId)?.currentVersion).toEqual(head);
+    const unavailable = { kind: "refused", code: "unavailable" };
+    expect(
+      await download("pptx", selected.versionId, { pptx: { blockId: "budget" } }),
+    ).toMatchObject(unavailable);
+    const mixedDeck = selected.definition.blocks.map((block) =>
+      block.blockId === "ratio"
+        ? decodeCanvasBlock({
+            schemaVersion,
+            kind: "progress",
+            blockId: "ratio",
+            label: "Volume",
+            value: 0.45,
+          })
+        : block,
+    );
+    vi.spyOn(projection, "getVersion").mockReturnValueOnce({
+      ...selected,
+      definition: { ...selected.definition, blocks: mixedDeck },
+    });
+    expect(await download("pptx", selected.versionId, choice)).toMatchObject({
+      ...unavailable,
+      message: expect.stringMatching(/Slide 2.*PDF/),
+    });
+    vi.spyOn(projection, "getVersion").mockReturnValueOnce(head);
+    expect(await download("pptx", selected.versionId, choice)).toMatchObject(unavailable);
+    switchProject();
+    expect(await download("pptx", selected.versionId, choice)).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
+    expect(journal.headSequence()).toBe(before);
+    expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+  });
+
   it("refuses an invalid Excel choice without switching workbooks or versions", async () => {
     const { budget, download, head, selected, switchProject, projection } = setup();
     const unavailable = { kind: "refused", code: "unavailable" };
@@ -6136,7 +6269,7 @@ describe("editable Canvas downloads", () => {
 });
 
 describe("canvas export folder routes", () => {
-  function chooseRequest(expectedVersion: number, candidateId = exportFolderCandidateId) {
+  function chooseRequest(expectedVersion: number, candidateId: string) {
     return new Request("http://127.0.0.1/api/canvas/export-folder", {
       method: "POST",
       headers: {
@@ -6174,23 +6307,22 @@ describe("canvas export folder routes", () => {
     expect(view.settings.version).toBe(0);
   });
 
-  it("remembers the folder a person chose for a Canvas's Project", async () => {
-    const route = createRevisionRoute();
-
-    const chosen = JSON.parse(await (await route(chooseRequest(0)))!.text());
-    expect(chosen.kind).toBe("canvas-export-folder-settings");
-    expect(chosen.settings.overrides).toHaveLength(1);
-    expect(chosen.settings.overrides[0].projectId).toBe(String(projectId));
-
-    const view = JSON.parse(await (await route(readRequest()))!.text());
-    expect(view.folder).toBe(chosen.settings.overrides[0].folder);
-    expect(view.folder).toContain("octant-export-route-");
-  });
-
-  it("saves only the requested version, without contacting accounts or following external edits", async () => {
+  async function pickFolder(label: string, loseReply = false) {
+    const home = mkdtempSync(join(realpathSync(tmpdir()), "octant-export-route-"));
+    directories.push(home);
+    const parent = join(home, "Custom mount", label);
+    const folder = join(parent, "Reports");
+    const other = join(parent, "Personal");
+    mkdirSync(folder, { recursive: true });
+    mkdirSync(other);
     const projection = new CanvasProjection();
     const refreshCanvasExportTargets = vi.fn(async () => {});
-    const route = createRevisionRoute(projection, { refreshCanvasExportTargets });
+    const publishedPages: string[] = [];
+    const route = createRevisionRoute(projection, {
+      exportHome: home,
+      refreshCanvasExportTargets,
+      publishedPages,
+    });
     const first = projection.getById(canvasId)?.currentVersion;
     if (first === undefined) throw new Error("Expected a seeded Canvas.");
     projection.applyVersionAppended({
@@ -6202,103 +6334,475 @@ describe("canvas export folder routes", () => {
         definition: { ...first.definition, title: "Later title" },
       },
     });
-    await route(chooseRequest(0));
-    const headers = { "x-octant-window-capability": windowCapability };
-    const read = (versionId: string) =>
-      route(
-        new Request(
-          `http://127.0.0.1/api/canvas/export-targets?canvasId=${canvasId}&folderVersionId=${versionId}`,
-          { headers },
-        ),
-      );
-    expect((await read("bad"))?.status).toBe(400);
-    expect((await read("99999999-9999-4999-8999-999999999999"))?.status).toBe(404);
-    const offered = await read(first.versionId);
-    expect(offered?.status).toBe(200);
-    expect(await offered?.json()).toMatchObject({
+    const client = createCanvasClient({
+      baseUrl: "http://127.0.0.1",
+      windowCapability,
+      fetch: Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init);
+          const response = await route(request);
+          if (!response) throw new Error("Unexpected route");
+          if (loseReply && request.url.endsWith("/export-decide")) {
+            loseReply = false;
+            throw new Error("Disconnected after dispatch");
+          }
+          return response;
+        },
+        { preconnect: () => undefined },
+      ),
+    });
+    const {
+      exportFolder,
+      browseFolders,
+      chooseExportFolder,
+      exportOffers,
+      prepareExport,
+      decideExport,
+      exportHistory,
+    } = client;
+    if (
+      !exportFolder ||
+      !browseFolders ||
+      !chooseExportFolder ||
+      !exportOffers ||
+      !prepareExport ||
+      !decideExport ||
+      !exportHistory
+    )
+      throw new Error("Expected the Canvas folder client.");
+    const view = await exportFolder(canvasId);
+    const { mode, hostId, scope } = view;
+    const mount = (await browseFolders({ hostId, mode })).candidates[0];
+    if (mount?.displayName !== "Custom mount") throw new Error("Missing mount.");
+    const root = (await browseFolders({ hostId, mode, parentCandidateId: mount.candidateId }))
+      .candidates[0];
+    if (root?.displayName !== label) throw new Error("Missing sync folder.");
+    const candidates = (await browseFolders({ hostId, mode, parentCandidateId: root.candidateId }))
+      .candidates;
+    const choose = (name: string, expectedVersion = view.settings.version) => {
+      const candidate = candidates.find((item) => item.displayName === name);
+      if (!candidate?.isSelectable) throw new Error("Missing destination.");
+      return chooseExportFolder({
+        schemaVersion: 1,
+        kind: "choose-canvas-export-folder",
+        canvasId,
+        mode,
+        scope,
+        candidateId: candidate.candidateId,
+        expectedVersion,
+      });
+    };
+    expect(await choose("Reports")).toMatchObject({
+      kind: "canvas-export-folder-settings",
+      settings: { overrides: [{ projectId, folder }] },
+    });
+    const selected = await exportFolder(canvasId);
+    expect(selected.folder).toBe(folder);
+    const offers = () => exportOffers(canvasId, first.versionId);
+    const offered = await offers();
+    expect(offered).toMatchObject({
       versionId: first.versionId,
       sequence: 1,
       targets: [{ targetId: "folder-on-this-mac", status: "ready" }],
     });
-    const post = async (name: string, body: unknown) =>
-      (
-        await route(
-          new Request(`http://127.0.0.1/api/canvas/${name}`, {
-            method: "POST",
-            headers: { ...headers, "content-type": "application/json" },
-            body: JSON.stringify(body),
-          }),
-        )
-      )?.json();
-    const prepared = await post("export-prepare", {
-      schemaVersion: 1,
-      kind: "canvas-export-prepare",
-      canvasId,
+    const target = offered.targets[0];
+    if (!target) throw new Error("Missing folder offer.");
+    const prepare = () =>
+      prepareExport({
+        schemaVersion: 1,
+        kind: "canvas-export-prepare",
+        canvasId,
+        versionId: offered.versionId,
+        expectedSequence: offered.sequence,
+        targetId: target.targetId,
+        format: "markdown",
+      });
+    const prepared = await prepare();
+    if (prepared.kind !== "approval") throw new Error("Expected an approval.");
+    const { card } = prepared;
+    expect(card).toMatchObject({
       versionId: first.versionId,
-      expectedSequence: 1,
-      targetId: "folder-on-this-mac",
-      format: "markdown",
+      title: first.definition.title,
+      sequence: 1,
+      destinationPath: join(folder, "Quarterly summary.md"),
+      replacesExisting: false,
     });
-    expect(prepared).toMatchObject({
-      kind: "approval",
-      card: { title: first.definition.title, sequence: 1 },
-    });
-    expect(prepared.card.payload).not.toContain("Later title");
-    const decision = {
-      schemaVersion: 1,
-      kind: "canvas-export-decision",
-      canvasId,
-      approvalId: prepared.card.approvalId,
-      decision: "approved",
+    expect(card.payload).not.toContain("Later title");
+    expect(readdirSync(folder)).toEqual([]);
+    const decide = () =>
+      decideExport({
+        schemaVersion: 1,
+        kind: "canvas-export-decision",
+        canvasId,
+        approvalId: card.approvalId,
+        decision: "approved",
+      });
+    const history = () => exportHistory(canvasId, "folder");
+    return {
+      folder,
+      other,
+      first,
+      card,
+      projection,
+      htmlFile: client.htmlFile,
+      exportOffers,
+      prepareExport,
+      decideExport,
+      refreshCanvasExportTargets,
+      publishedPages,
+      choose,
+      selected,
+      offers,
+      prepare,
+      decide,
+      history,
     };
-    const saved = await post("export-decide", decision);
-    expect(saved).toMatchObject({
-      kind: "exported",
-      record: {
-        versionId: first.versionId,
-        outcome: { receipt: { path: prepared.card.destinationPath } },
+  }
+
+  it("saves one historical editable deck without a browser and recovers a lost reply by path", async () => {
+    const {
+      folder,
+      first,
+      projection,
+      htmlFile,
+      exportOffers,
+      prepareExport,
+      decideExport,
+      history,
+      refreshCanvasExportTargets,
+      publishedPages,
+    } = await pickFolder("Studio", true);
+    const selected = decodeCanvasVersion({
+      ...first,
+      sequence: 3,
+      versionId: "44444444-4444-4444-8444-444444444444",
+      createdAt: later,
+      definition: {
+        ...first.definition,
+        title: "Quarter",
+        designSystem: canvasLookDesignSystem("editorial", "dark"),
+        blocks: [
+          { kind: "rich-text", blockId: "intro", text: "Sales & support" },
+          { kind: "metric", blockId: "ratio", label: "Growth", value: 0.45, format: "percent" },
+          {
+            kind: "table",
+            blockId: "results",
+            columns: [
+              { id: "region", label: "Region", type: "text" },
+              { id: "rate", label: "Rate", type: "number", format: "percent" },
+            ],
+            rows: [
+              ["East", 0.12],
+              ["/private/notes.txt", 0.09],
+            ],
+          },
+          { kind: "rich-text", blockId: "other", text: "Unrelated text" },
+          {
+            kind: "deck",
+            blockId: "old",
+            title: "Discarded",
+            slides: [
+              { slideId: "one", blockId: "intro" },
+              { slideId: "two", blockId: "ratio" },
+            ],
+          },
+          {
+            kind: "deck",
+            blockId: "other-deck",
+            title: "Review",
+            slides: [
+              { slideId: "a", blockId: "other" },
+              { slideId: "b", blockId: "ratio" },
+            ],
+          },
+          {
+            kind: "deck",
+            blockId: "selected",
+            title: "Review",
+            slides: [
+              { slideId: "c", blockId: "intro", title: "Highlights", notes: "Private notes" },
+              { slideId: "d", blockId: "ratio", takeaway: "sk-proj-0123456789abcdef" },
+              { slideId: "e", blockId: "results", title: "Regional" },
+            ],
+          },
+        ].map((block) => ({ schemaVersion: CANVAS_SCHEMA_VERSION, ...block })),
+        directions: [
+          {
+            directionId: "old",
+            name: "Old plan",
+            status: "discarded",
+            origin: { versionId: first.versionId, sequence: 1, blockId: "block-1" },
+            blockIds: ["old"],
+            createdAt: now,
+          },
+        ],
       },
     });
-    expect(await post("export-decide", decision)).toMatchObject({ kind: "refused" });
-    const history = (query: string) =>
-      route(
-        new Request(`http://127.0.0.1/api/canvas/export-history?canvasId=${canvasId}&${query}`, {
-          headers,
-        }),
-      );
-    expect((await history("scope=unknown"))?.status).toBe(400);
-    expect((await history("scope=folder&scope=all"))?.status).toBe(400);
-    expect(await (await history("scope=folder"))?.json()).toMatchObject({
+    projection.applyVersionAppended({ canvasId, version: selected });
+    const head = decodeCanvasVersion({
+      ...first,
+      sequence: 4,
+      versionId: "55555555-5555-4555-8555-555555555555",
+    });
+    projection.applyVersionAppended({ canvasId, version: head });
+    const offer = (await exportOffers(canvasId, selected.versionId)).targets[0];
+    if (!offer) throw new Error("Missing folder offer.");
+    expect(offer.formats).not.toContain("pptx");
+    expect(offer.editableDecks).toEqual([
+      { blockId: "other-deck", title: "Review" },
+      { blockId: "selected", title: "Review" },
+    ]);
+    const prepare = (blockId: string) =>
+      prepareExport({
+        schemaVersion: 1,
+        kind: "canvas-export-prepare",
+        canvasId,
+        versionId: selected.versionId,
+        expectedSequence: selected.sequence,
+        targetId: offer.targetId,
+        format: "pptx",
+        editableDeck: { blockId: decodeCanvasBlockId(blockId) },
+      });
+    for (const id of ["old", "intro", "missing"]) {
+      expect(await prepare(id)).toMatchObject({ kind: "refused", code: "unavailable" });
+    }
+    const existing = join(folder, "Quarter.pptx");
+    writeFileSync(existing, "Existing copy");
+    const prepared = await prepare("selected");
+    if (prepared.kind !== "approval") throw new Error("Expected an editable deck approval.");
+    const { card } = prepared;
+    const path = join(folder, "Quarter (2).pptx");
+    expect(card).toMatchObject({
+      sequence: 3,
+      versionId: selected.versionId,
+      destinationPath: path,
+      replacesExisting: false,
+      format: "pptx",
+      files: [{ name: "Quarter (2).pptx", byteLength: card.byteLength }],
+      editableDeck: { blockId: "selected", title: "Review", slideCount: 3 },
+    });
+    for (const included of ["Sales & support", "45%", "East · 12%", "[redacted] · 9%"]) {
+      expect(card.editableDeck?.preview).toContain(included);
+    }
+    expect(readdirSync(folder)).toEqual(["Quarter.pptx"]);
+    const approve = () =>
+      decideExport({
+        schemaVersion: 1,
+        kind: "canvas-export-decision",
+        canvasId,
+        approvalId: card.approvalId,
+        decision: "approved",
+      });
+    await expect(approve()).rejects.toThrow("Disconnected after dispatch");
+    expect((await history()).entries).toMatchObject([
+      {
+        versionId: selected.versionId,
+        sequence: 3,
+        approvalId: card.approvalId,
+        format: "pptx",
+        outcome: { kind: "saved", path },
+      },
+    ]);
+    expect(await approve()).toMatchObject({ kind: "refused", code: "approval-required" });
+    expect(readdirSync(folder)).toHaveLength(2);
+    expect(readFileSync(existing, "utf8")).toBe("Existing copy");
+    const bytes = readFileSync(path);
+    expect(bytes.length).toBe(card.byteLength);
+    const download = await htmlFile?.({
+      schemaVersion: 1,
+      kind: "canvas-html-file",
       canvasId,
-      currentSequence: 2,
-      scope: "folder",
-      entries: [
-        {
-          sequence: 1,
-          versionId: first.versionId,
-          approvalId: decision.approvalId,
-          outcome: { kind: "saved", path: prepared.card.destinationPath },
-        },
+      versionId: selected.versionId,
+      form: "pptx",
+      pptx: { blockId: decodeCanvasBlockId("selected") },
+    });
+    if (download?.kind !== "ready-binary") throw new Error("Expected a direct download.");
+    expect(bytes.equals(Buffer.from(download.base64, "base64"))).toBe(true);
+    expect(card.payloadDigest).toBe(
+      `sha256:${createHash("sha256").update("Quarter (2).pptx\0").update(bytes).update("\0").digest("hex")}`,
+    );
+    expect(bytes.includes("<a:tbl>")).toBe(true);
+    expect(bytes.includes('<p:ph type="body"')).toBe(true);
+    expect(bytes.includes(later.replace(".000Z", "Z"))).toBe(true);
+    for (const omitted of [
+      "Unrelated text",
+      "Discarded",
+      "Private notes",
+      "/private/",
+      "0123456789abcdef",
+      "ppt/media/",
+      "<p:pic>",
+      threadId,
+      canvasId,
+    ]) {
+      expect(bytes.includes(omitted)).toBe(false);
+      expect(card.editableDeck?.preview).not.toContain(omitted);
+    }
+    const reopened = readCanvasPowerPointImport(bytes, undefined);
+    expect(reopened).toMatchObject({ ok: true, found: { images: 0 } });
+    if (!reopened.ok) throw new Error("Expected to open the saved presentation.");
+    expect(reopened.parts.filter((part) => part.kind === "heading")).toHaveLength(3);
+    expect(reopened.parts.find((part) => part.kind === "table")).toMatchObject({
+      rows: [
+        ["East", "12%"],
+        ["[redacted]", "9%"],
       ],
     });
+    writeFileSync(path, "External edit");
+    expect(projection.getById(canvasId)?.currentVersion).toEqual(head);
+    expect(projection.getVersion(canvasId, selected.versionId)).toEqual(selected);
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
-    expect(readFileSync(prepared.card.destinationPath, "utf8")).toBe(prepared.card.payload);
-    writeFileSync(prepared.card.destinationPath, "External changes");
-    expect(projection.getById(canvasId)?.versions).toHaveLength(2);
-    expect(projection.getById(canvasId)?.currentVersion.definition.title).toBe("Later title");
-    expect(projection.getById(canvasId)?.versions[0]).toEqual(first);
+    expect(publishedPages).toEqual([]);
   });
 
-  it("refuses a choice made against a version the person has not seen", async () => {
-    const route = createRevisionRoute();
-    await route(chooseRequest(0));
+  it.each([
+    "Google Drive",
+    "OneDrive",
+    "kDrive",
+    "Jottacloud Sync",
+    "Dropbox",
+    "Nextcloud",
+    "iCloud Drive",
+  ])(
+    "saves the reviewed version under a custom %s path and returns one matching receipt",
+    async (label) => {
+      const {
+        folder,
+        other,
+        first,
+        card,
+        projection,
+        refreshCanvasExportTargets,
+        publishedPages,
+        decide,
+        history,
+      } = await pickFolder(label);
+      const path = join(folder, "Quarterly summary.md");
+      expect(await decide()).toMatchObject({
+        kind: "exported",
+        record: {
+          approvalId: card.approvalId,
+          versionId: first.versionId,
+          outcome: { kind: "receipt", receipt: { kind: "path", path } },
+        },
+      });
+      expect(await history()).toMatchObject({
+        canvasId,
+        currentSequence: 2,
+        scope: "folder",
+        entries: [
+          {
+            sequence: 1,
+            versionId: first.versionId,
+            format: "markdown",
+            approvalId: card.approvalId,
+            outcome: { kind: "saved", path },
+          },
+        ],
+      });
+      expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+      expect(publishedPages).toEqual([]);
+      expect(readdirSync(folder)).toEqual(["Quarterly summary.md"]);
+      expect(readdirSync(other)).toEqual([]);
+      expect(readFileSync(path, "utf8")).toBe(card.payload);
+      writeFileSync(path, "External changes");
+      expect(projection.getById(canvasId)?.versions).toHaveLength(2);
+      expect(projection.getById(canvasId)?.currentVersion.definition.title).toBe("Later title");
+      expect(projection.getById(canvasId)?.versions[0]).toEqual(first);
+    },
+  );
 
-    const stale = JSON.parse(await (await route(chooseRequest(0)))!.text());
+  it("recovers a lost reply from history without saving another copy", async () => {
+    const { folder, card, decide, history } = await pickFolder("Team files", true);
+    await expect(decide()).rejects.toThrow();
+    const recovered = await history();
+    expect(recovered.entries).toMatchObject([
+      {
+        approvalId: card.approvalId,
+        versionId: card.versionId,
+        outcome: { kind: "saved", path: card.destinationPath },
+      },
+    ]);
+    expect(await decide()).toMatchObject({ kind: "refused", code: "approval-required" });
+    expect(await history()).toEqual(recovered);
+    expect(readdirSync(folder)).toEqual(["Quarterly summary.md"]);
+  });
 
-    expect(stale).toMatchObject({
+  it.each(["missing", "relinked", "read-only", "replaced"])(
+    "refuses a %s root after review without changing destinations or recording a save",
+    async (state) => {
+      const {
+        folder,
+        other,
+        decide,
+        offers,
+        prepare,
+        history,
+        publishedPages,
+        refreshCanvasExportTargets,
+      } = await pickFolder("Team files");
+      const moved = folder + "-offline";
+      if (state === "read-only") chmodSync(folder, 0o500);
+      else {
+        renameSync(folder, moved);
+        if (state === "relinked") symlinkSync(other, folder, "dir");
+        if (state === "replaced") mkdirSync(folder);
+      }
+      expect(await decide()).toMatchObject({ kind: "refused", code: "not-offered" });
+      expect(await offers()).toMatchObject({
+        targets: [{ targetId: "folder-on-this-mac", status: "refused" }],
+      });
+      expect(await prepare()).toMatchObject({ kind: "refused" });
+      expect((await history()).entries).toEqual([]);
+      expect(publishedPages).toEqual([]);
+      expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+      if (state === "missing") expect(existsSync(folder)).toBe(false);
+      else expect(readdirSync(folder)).toEqual([]);
+      if (state !== "read-only") expect(readdirSync(moved)).toEqual([]);
+      expect(readdirSync(other)).toEqual([]);
+    },
+  );
+
+  it("requires a fresh review when another window changes the folder", async () => {
+    const { choose, selected, folder, other, decide, history } = await pickFolder("Team files");
+    expect(await choose("Personal")).toMatchObject({
       kind: "canvas-export-folder-refused",
       reason: "stale-version",
     });
+    expect(await choose("Personal", selected.settings.version)).toMatchObject({
+      kind: "canvas-export-folder-settings",
+    });
+    expect(await decide()).toMatchObject({
+      kind: "exported",
+      record: { outcome: { kind: "refused" } },
+    });
+    expect((await history()).entries).toMatchObject([{ outcome: { kind: "refused" } }]);
+    expect(readdirSync(folder)).toEqual([]);
+    expect(readdirSync(other)).toEqual([]);
+  });
+
+  it("refuses malformed version and history queries", async () => {
+    const route = createRevisionRoute();
+    const read = (query: string) =>
+      route(
+        new Request(`http://127.0.0.1/api/canvas/${query}`, {
+          headers: { "x-octant-window-capability": windowCapability },
+        }),
+      );
+    expect((await read(`export-targets?canvasId=${canvasId}&folderVersionId=bad`))?.status).toBe(
+      400,
+    );
+    expect(
+      (
+        await read(
+          `export-targets?canvasId=${canvasId}&folderVersionId=99999999-9999-4999-8999-999999999999`,
+        )
+      )?.status,
+    ).toBe(404);
+    expect((await read(`export-history?canvasId=${canvasId}&scope=unknown`))?.status).toBe(400);
+    expect((await read(`export-history?canvasId=${canvasId}&scope=folder&scope=all`))?.status).toBe(
+      400,
+    );
   });
 
   it("refuses a choice that names a folder the host never listed", async () => {
@@ -6328,7 +6832,7 @@ describe("canvas export folder routes", () => {
           kind: "choose-canvas-export-folder",
           canvasId: String(canvasId),
           mode: "work",
-          candidateId: exportFolderCandidateId,
+          candidateId: "88888888-8888-4888-8888-888888888888",
           scope: "project",
           expectedVersion: 0,
         }),

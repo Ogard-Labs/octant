@@ -2,13 +2,16 @@
 
 A small service you run on your own server. Each of your computers and phones
 signs in to it once and is accepted once, on a computer you already use. Then it
-has all your computers, at home and away, and they can share one profile. It runs beside the [Canvas share service](../share/README.md), so one
+has all your computers, at home and away. Computers can share a profile and
+[thread settings](../../docs/design/octant-connect.md#thread-settings) independently.
+It runs beside the [Canvas share service](../share/README.md), so one
 setup gives you both. Ogard Labs runs no such service and Octant works without
 one. The rules are in [Octant Connect](../../docs/design/octant-connect.md).
 
 Signing in alone never opens a computer, and the service can let nobody in: your
-computers decide that between them. Pairing a device with a code, without an
-account, works as before.
+computers decide that between them. Until one of them has accepted a sign-in,
+the service shows it none of your computers' names. Pairing a device with a
+code, without an account, works as before.
 
 ## What you need
 
@@ -39,8 +42,11 @@ curl --fail https://octant.example.com/healthz
 
 Then enter `octant.example.com` under **Settings › Octant Connect** in Octant,
 or run `octant connect sign-in octant.example.com` on a computer without a
-window. Do it on a computer first: that one accepts the others, each with one
-click when it shows the same six digits. Git and Docker builds both ignore the `.env` file.
+window. Do it on a computer first: that one accepts the others. Each new one
+shows six digits, and you type them once on a computer that is in already. No
+computer that asks for them ever shows them, so digits that reach you in a mail
+or a message belong to somebody else. Git and Docker builds both ignore the
+`.env` file.
 
 `SMTP_SECURITY` is `starttls` (port 587) unless you set it to `tls` (port 465).
 Mail is never sent without encryption.
@@ -86,6 +92,19 @@ verified is enough to sign that address in, so use only one you trust.
 
 Set `SERVER_CODES=1` instead, and print a code on the server each time.
 
+### Passkeys
+
+There is nothing to set up here. Once a computer is in, add a passkey in Octant,
+under **Settings › Octant Connect**. You can then sign in with a fingerprint, a
+face or a screen lock in place of a code, and open `https://octant.example.com`
+in a browser to see your computers and sign one out. A new device still has to
+be accepted.
+
+A passkey needs a name to belong to, and it stays with that name. An address
+that is a number has none. To try one on your own computer, use
+`http://localhost:4110` and not `http://127.0.0.1:4110`: set
+`OCTANT_CONNECT_ADDRESS` to it, as under [Without Docker](#without-docker).
+
 ## Who may sign in
 
 Only addresses on the list. Changes apply at once.
@@ -95,14 +114,42 @@ alias connect='docker compose -f apps/connect/compose.yaml exec connect octant-c
 connect people
 connect add someone@example.com
 connect code you@example.com          # a one-use code, without mail
-connect remove someone@example.com    # and sign their apps and computers out
+connect remove someone@example.com    # sign their apps and computers out, and forget their passkeys
 connect sign-out-everyone
 connect delete-account someone@example.com
 ```
 
+A code from `connect code` also shows Octant that it is really you. Octant asks
+for it, or for a passkey, before it starts your list of computers over while one
+of them is still signed in, and before it puts an earlier list back. A mailed
+code is not enough for that, since someone else may read your mail. Give the
+code to nobody.
+
 Someone you add can publish pages under your domain, and Connect carries their
 connections. They see nothing of yours. You are the one answering for their
 data here: see [What the service keeps](../../docs/design/octant-connect.md#what-the-service-keeps).
+
+## Thread settings
+
+Turn on **Sync thread settings** in **Settings › Octant Connect** on each
+accepted computer that should take part. Choose the groups on each computer.
+Settle and archive start selected. Stalled-turn limits and compaction defaults
+are optional. Compaction can make paid model calls.
+
+The operator can read the shared settings. Each computer signs the groups it
+changes and receives only the groups it asks for. Changing one group keeps
+the others, including their signatures. Turning sync off keeps local choices.
+Sync pauses if a selected group was last signed by a computer that has since
+been removed. Check the list of accepted computers before sharing again.
+
+**Delete settings copy…** removes all groups for the account. Connect keeps
+the revision of the last deletion, even after someone shares a new copy.
+This lets a computer that was offline notice the deletion when it reconnects.
+
+Update the service and the participating computers together. An earlier
+development build stored all settings in one signed copy. Sync pauses if it
+finds that format. Check your local choices before deleting the old copy
+and starting sync again from the computer whose choices you want to share.
 
 ## Backups
 
@@ -111,10 +158,15 @@ connect backup /data/backup.sqlite
 docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
 ```
 
-A backup holds email addresses, computer names and profiles. `connect restore
-<file>` puts it back without any app's key, so everyone signs in again and a
-device you signed out since stays out. After putting back a copy of the whole
-disk, run `connect sign-out-everyone` yourself.
+A backup holds email addresses, computer names, profiles and shared thread
+settings. `connect restore <file>` puts it back without any app's key or
+anyone's passkey, so everyone signs in again and a device you signed out since
+stays out. Sign in on one of your own computers first: until one is signed in,
+someone who reads your mail could start your list over. Then add your passkeys
+again. A new server cannot know that someone signed out everywhere since the
+backup. Ask them to choose **Start over…** on one of their computers, in
+Settings › Octant Connect. After putting back a copy of the whole disk, run
+`connect sign-out-everyone` yourself.
 
 ## Without Docker
 
@@ -129,8 +181,10 @@ bun apps/connect/src/main.ts
 ```
 
 Put a proxy that holds a certificate in front of it. To try it on one computer,
-leave the address out and set `OCTANT_CONNECT_SERVER_CODES=1`: it then answers
-on `http://127.0.0.1:4110`.
+set `OCTANT_CONNECT_ADDRESS=http://localhost:4110` and
+`OCTANT_CONNECT_SERVER_CODES=1`, and enter `http://localhost:4110` in Octant.
+Leave the address out and it is `http://127.0.0.1:4110`, where passkeys do not
+work.
 
 | Variable                                | Default                 | Meaning                                                                                     |
 | --------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |

@@ -1,10 +1,11 @@
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { snoozeRaisedHand } from "@octant/domain/thread-completion-policy";
 import { selectedThreadRepositories } from "../code/threadRepositorySelections";
 import {
   documentToolsForTurn,
   type ResolveDocumentAgentBinding,
 } from "../documents/cloudDocumentAgentTools";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
-import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { createThreadRepositoryTools } from "../code/threadRepositoryTools";
 import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
 import { projectConversationId } from "../code/projectConversationBinding";
@@ -171,6 +172,7 @@ import {
 } from "../code/codeProfileSkillResolver";
 import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../code/codeOperationEventStore";
 import { CodeThreadMetadataService } from "../code/codeThreadMetadataService";
+import { boardBranchConflicts, type BoardConflictAccess } from "../code/boardBranchConflicts";
 import { previewBoardBranches } from "../code/boardBranchPreview";
 import {
   boardMembers,
@@ -376,6 +378,9 @@ export function withCodeOperationRuntime(
       runtime.conversationWindow(windowId, threadId, request),
     turnSteps: (windowId, threadId, operationId, request) =>
       runtime.turnSteps(windowId, threadId, operationId, request),
+    ...(runtime.readChangesSinceMessage === undefined
+      ? {}
+      : { readChangesSinceMessage: runtime.readChangesSinceMessage.bind(runtime) }),
     readContent: (windowId, contentId) => service.readContent(windowId, contentId),
     readOperationContent: (windowId, threadId, operationId, contentId, admissionCurrent) =>
       runtime.readEvidence(
@@ -505,6 +510,9 @@ export function withCodeBoard(
       ? {}
       : { conversationWindow: service.conversationWindow.bind(service) }),
     ...(service.turnSteps === undefined ? {} : { turnSteps: service.turnSteps.bind(service) }),
+    ...(service.readChangesSinceMessage === undefined
+      ? {}
+      : { readChangesSinceMessage: service.readChangesSinceMessage.bind(service) }),
     ...(service.readOperationContent === undefined
       ? {}
       : { readOperationContent: service.readOperationContent.bind(service) }),
@@ -4945,6 +4953,33 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     // Merge when ready and Auto-fix reuse `pullRequestSwitchForge` created above.
     const pullRequestSwitchService = new CodeProjectPullRequestSwitchService({
+      ...(hostCodeService && {
+        checkWaitHost: {
+          journal: persistence.journal,
+          read: (id) => persistence.readCodeThread(id),
+          canRead: (windowId, thread) => {
+            const project = persistence.readProject(thread.projectId);
+            return (
+              !isRoutineHostScope(windowId) &&
+              !deps.isRestrictedDeviceScope(windowId) &&
+              enabledModes(
+                persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+              ).includes("code") &&
+              project?.type === "code" &&
+              project.lifecycle === "active" &&
+              project.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
+              !threadMoveHeld(persistence.journal, thread.id) &&
+              (deps.isPairedDeviceScope(windowId)
+                ? codeProjectAccess.hasActiveCodeProject(thread.projectId)
+                : canAccessCodeProject(windowId, thread.projectId))
+            );
+          },
+          raisedHand: (thread) =>
+            !!thread.snooze &&
+            snoozeRaisedHand(thread.snooze, hostCodeService.threadActivity(thread.id)),
+          finish: (wait, outcome) => hostCodeService.finishCheckWait(wait, outcome),
+        },
+      }),
       localWindows: () => deps.windowAuthorityStore.listWindowIds(),
       onWaitResumed: () => machineChangeFeed.publish(["thread-follow-ups"]),
       limits: () => {
@@ -5231,53 +5266,88 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
+    const branchAccess = (
+      windowId: WindowId,
+      projectId: ProjectId,
+      signal: AbortSignal,
+      admitted: () => boolean,
+      automatic = false,
+    ): BoardConflictAccess => ({
+      windowId,
+      signal,
+      git: gitObservationPort,
+      current: () =>
+        admitted() &&
+        !isRoutineHostScope(windowId) &&
+        !deps.isRestrictedDeviceScope(windowId) &&
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          "code",
+        ),
+      canAccessProject: () => canAccessCodeProject(windowId, projectId),
+      listed: async () => {
+        if (automatic) return hostCodeService?.idleBoardBranches(windowId, projectId, signal) ?? [];
+        const navigation = await baseRouteCodeService.navigation(windowId);
+        const busy = new Set(
+          navigation.runtime
+            .filter((row) => row.executing || row.awaitingInput)
+            .map((row) => row.threadId),
+        );
+        return boardMembers(navigation).filter(
+          (thread) =>
+            !busy.has(thread.id) && !navigation.projectConversationIds?.includes(thread.id),
+        );
+      },
+      currentThread: (thread) => {
+        const project = persistence.readProject(thread.projectId);
+        const live = persistence.readCodeThread(thread.id);
+        return (
+          project?.type === "code" &&
+          project.lifecycle === "active" &&
+          project.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
+          approvedWorkingFolderRoot(project, thread.workingFolderId) ===
+            project.binding.canonicalRoot &&
+          live?.version === thread.version &&
+          live.checkoutId === thread.checkoutId &&
+          live.bindingRevisionId === thread.bindingRevisionId &&
+          live.repositoryId === thread.repositoryId &&
+          live.projectId === thread.projectId
+        );
+      },
+      checkout: (thread) => persistence.readCodeCheckout(thread.checkoutId),
+      resolve: async (thread, checkout) =>
+        (automatic ? roots.resolveForBoard : roots.resolve)(
+          windowId,
+          thread,
+          checkout,
+          checkoutProbePath,
+          signal,
+        ),
+    });
+    // An automatic pass never queues behind another window or delays a manual preview.
+    let checkingConflicts = false;
     const routeCodeService: CodeRouteService = {
       ...boardRouteCodeService,
+      checkWaitSession: (windowId, device) =>
+        pullRequestSwitchService.checkWaits?.session(windowId, () =>
+          device
+            ? String(windowId) === device.deviceId &&
+              deps.isPairedDeviceSessionCurrent(device, device.sessionNow)
+            : deps.windowAuthorityStore.listWindowIds().includes(windowId),
+        ),
       previewBranches: (windowId, query, signal, admitted) =>
-        previewBoardBranches(query, {
-          windowId,
-          signal,
-          git: gitObservationPort,
-          current: () =>
-            admitted() &&
-            !isRoutineHostScope(windowId) &&
-            !deps.isRestrictedDeviceScope(windowId) &&
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("code"),
-          canAccessProject: () => canAccessCodeProject(windowId, query.projectId),
-          listed: async () => {
-            const navigation = await baseRouteCodeService.navigation(windowId);
-            const busy = new Set(
-              navigation.runtime
-                .filter((row) => row.executing || row.awaitingInput)
-                .map((row) => row.threadId),
-            );
-            return boardMembers(navigation).filter(
-              (thread) =>
-                !busy.has(thread.id) && !navigation.projectConversationIds?.includes(thread.id),
-            );
-          },
-          currentThread: (thread) => {
-            const project = persistence.readProject(thread.projectId);
-            const live = persistence.readCodeThread(thread.id);
-            return (
-              project?.type === "code" &&
-              project.lifecycle === "active" &&
-              project.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
-              approvedWorkingFolderRoot(project, thread.workingFolderId) ===
-                project.binding.canonicalRoot &&
-              live?.version === thread.version &&
-              live.checkoutId === thread.checkoutId &&
-              live.bindingRevisionId === thread.bindingRevisionId &&
-              live.repositoryId === thread.repositoryId &&
-              live.projectId === thread.projectId
-            );
-          },
-          checkout: (thread) => persistence.readCodeCheckout(thread.checkoutId),
-          resolve: async (thread, checkout) =>
-            roots.resolve(windowId, thread, checkout, checkoutProbePath, signal),
-        }),
+        previewBoardBranches(query, branchAccess(windowId, query.projectId, signal, admitted)),
+      branchConflicts: async (windowId, query, signal, admitted) => {
+        if (checkingConflicts) return [];
+        checkingConflicts = true;
+        try {
+          return await boardBranchConflicts(
+            query,
+            branchAccess(windowId, query.projectId, signal, admitted, true),
+          );
+        } finally {
+          checkingConflicts = false;
+        }
+      },
       queryThreadListBoard: async (windowId, navigation) => {
         const entries =
           hostCodeService === undefined

@@ -43,6 +43,42 @@ const ready = {
   },
 } as const satisfies ForgeObservation;
 describe("GitLab head activity", () => {
+  it("uses the completed head pipeline for a check snooze and holds incomplete evidence", () => {
+    const reads = { activity: false, failures: false, checkSnooze: true } as const;
+    expect(gitlabSwitchObservation(ready, reads)).toMatchObject({ checkSnooze: "passed" });
+    expect(
+      gitlabSwitchObservation(
+        {
+          ...ready,
+          changeRequest: { ...ready.changeRequest, checks: "pending" },
+          checks: [{ ...ready.checks[0], state: "pending" }],
+          activity: { ...ready.activity, checksComplete: false },
+        },
+        reads,
+      ),
+    ).not.toHaveProperty("checkSnooze");
+    expect(
+      gitlabSwitchObservation(
+        { ...ready, changeRequest: { ...ready.changeRequest, checks: "failing" } },
+        reads,
+      ),
+    ).toMatchObject({ checkSnooze: "failed" });
+    expect(
+      gitlabSwitchObservation(
+        { ...ready, activity: { ...ready.activity, checksComplete: false } },
+        reads,
+      ),
+    ).not.toHaveProperty("checkSnooze");
+    expect(gitlabSwitchObservation({ ...ready, checks: [] }, reads)).not.toHaveProperty(
+      "checkSnooze",
+    );
+    expect(
+      gitlabSwitchObservation(
+        { ...ready, checks: [{ ...ready.checks[0], state: "pending" }] },
+        reads,
+      ),
+    ).toMatchObject({ checkSnooze: "pending" });
+  });
   it("requires positive review, selected checks, labels and a complete mergeable observation for Babysit", () => {
     expect(gitlabSwitchObservation(ready, reads)).toMatchObject({ babysitReady: true });
     const { labels: _labels, ...withoutLabels } = ready.changeRequest;

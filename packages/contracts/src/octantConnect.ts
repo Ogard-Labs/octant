@@ -3,17 +3,32 @@ import { CanvasPublicShareId, CanvasPublicShareServiceUrl } from "./canvasPublic
 import { UtcTimestamp } from "./events";
 import { StableHostId } from "./remoteAccess";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import {
+  CompletedThreadArchiveAfterDays,
+  ThreadSettleRules,
+  BackgroundSessionIdleLimitMinutes,
+  ProviderToolCallPauseLimitMinutes,
+  StalledTurnLimitMinutes,
+} from "./threadSettings";
+import {
+  AutoCompactIdleMinutes,
+  AutoCompactLimitPercent,
+  AutoCompactWindowPercent,
+  ClaudeQuietCompaction,
+} from "./compactionSettings";
 import { UserDisplayName, UserEmailAddress, UserProfile } from "./userProfile";
 
 // Octant Connect is a service a person runs on their own server. Their apps
-// sign in once, see their computers by name, reach one when away and carry one
-// profile. These are the shapes between an app or a computer and that service,
+// sign in once, see their computers by name, reach one when away and optionally
+// sync a profile and thread settings. These shapes pass between the app and service,
 // and between a window and its own host about it. Rules live in
 // docs/design/octant-connect.md.
 
 export const CONNECT_WIRE_VERSION = 1 as const;
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+/** SHA-256 of the key a member of the circle signs with. */
+export const ConnectMemberKey = digest;
 const base64Url = (minimum: number, maximum: number) =>
   Schema.String.check(
     Schema.isMinLength(minimum),
@@ -111,6 +126,7 @@ export const ConnectRefusalKind = Schema.Literals([
   "provider-not-linked",
   "too-many",
   "profile-changed",
+  "thread-settings-changed",
   /** Another computer added to the circle first. */
   "circle-changed",
   "not-found",
@@ -192,7 +208,10 @@ export const ConnectProviderStarted = Schema.Struct({
   status: Schema.Literal("started"),
   requestId: ConnectSignInRequestId,
   expiresAt: UtcTimestamp,
-  /** Opened in the system browser. It ends on a page of this service that shows a code. */
+  /**
+   * Opened in the system browser. It ends on a page of this service that shows a
+   * code, or that hands one back to the app.
+   */
   openUrl: Schema.String.check(Schema.isMaxLength(600)),
 });
 export type ConnectProviderStarted = typeof ConnectProviderStarted.Type;
@@ -201,7 +220,52 @@ export const decodeConnectProviderStarted = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** What the person typed. Digits from a mail or the provider page, or the longer code a server prints. */
+/**
+ * Where the browser hands its answer: a port on this computer's own loopback
+ * address, or the phone app's link. The service sends it nowhere else.
+ */
+export const ConnectWayBack = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("loopback"),
+    port: Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 65_535 })),
+  }),
+  Schema.Struct({ kind: Schema.Literal("app") }),
+]);
+export type ConnectWayBack = typeof ConnectWayBack.Type;
+/** Where a computer listens for it, on 127.0.0.1. */
+export const CONNECT_RETURN_PATH = "/octant-connect/return";
+/** What the phone app opens on. */
+export const CONNECT_RETURN_LINK = "octant://connect/return";
+
+const ConnectBrowserWay = Schema.Literals(["passkey", "provider"]);
+
+/** Signs an app in through the browser, with nothing to type. Answered as a provider sign-in is. */
+export const ConnectBrowserSignInRequest = Schema.Struct({
+  registration: ConnectRegistration,
+  with: ConnectBrowserWay,
+  back: ConnectWayBack,
+});
+export type ConnectBrowserSignInRequest = typeof ConnectBrowserSignInRequest.Type;
+export const decodeConnectBrowserSignInRequest = Schema.decodeUnknownSync(
+  ConnectBrowserSignInRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Adds a way to sign in to the account that is signed in already. */
+export const ConnectBrowserAddRequest = Schema.Struct({
+  add: ConnectBrowserWay,
+  back: ConnectWayBack,
+});
+export type ConnectBrowserAddRequest = typeof ConnectBrowserAddRequest.Type;
+export const decodeConnectBrowserAddRequest = Schema.decodeUnknownSync(
+  ConnectBrowserAddRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * What the person typed: digits from a mail or the provider page, or the longer
+ * code a server prints. The code a browser hands back is sent in the same place.
+ */
 export const ConnectTypedCode = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40));
 
 export const ConnectCompleteRequest = Schema.Struct({
@@ -275,6 +339,45 @@ export const ConnectAccount = Schema.Struct({
 export type ConnectAccount = typeof ConnectAccount.Type;
 export const decodeConnectAccount = Schema.decodeUnknownSync(ConnectAccount, STRICT_DECODE_OPTIONS);
 
+export const CONNECT_PASSKEYS_MAX = 10;
+export const ConnectPasskey = Schema.Struct({
+  passkeyId: GuidString,
+  /** The computer it was added on, as that one was called then, and the key it signs the list with. */
+  addedOn: ConnectName,
+  addedBy: ConnectMemberKey,
+  addedAt: UtcTimestamp,
+  lastUsedAt: Schema.optional(UtcTimestamp),
+});
+export type ConnectPasskey = typeof ConnectPasskey.Type;
+const Passkeys = Schema.Array(ConnectPasskey).check(Schema.isMaxLength(CONNECT_PASSKEYS_MAX));
+export const ConnectPasskeys = Schema.Struct({
+  status: Schema.Literal("ok"),
+  passkeys: Passkeys,
+});
+export type ConnectPasskeys = typeof ConnectPasskeys.Type;
+export const decodeConnectPasskeys = Schema.decodeUnknownSync(
+  ConnectPasskeys,
+  STRICT_DECODE_OPTIONS,
+);
+export const ConnectPasskeyRemoveRequest = Schema.Struct({ passkeyId: GuidString });
+export const decodeConnectPasskeyRemoveRequest = Schema.decodeUnknownSync(
+  ConnectPasskeyRemoveRequest,
+  STRICT_DECODE_OPTIONS,
+);
+/**
+ * Anyone may ask whether signing in with a passkey can work here: never on a
+ * numeric address, or before one was added.
+ */
+export const ConnectPasskeysOffered = Schema.Struct({
+  status: Schema.Literal("ok"),
+  signIn: Schema.Boolean,
+});
+export type ConnectPasskeysOffered = typeof ConnectPasskeysOffered.Type;
+export const decodeConnectPasskeysOffered = Schema.decodeUnknownSync(
+  ConnectPasskeysOffered,
+  STRICT_DECODE_OPTIONS,
+);
+
 /** What a computer says about itself: its name here, and whether it is listed at all. */
 export const ConnectOwnEntryUpdate = Schema.Struct({
   name: ConnectName,
@@ -329,6 +432,99 @@ export const decodeConnectProfileWrite = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+export const CONNECT_THREAD_GROUPS = ["settle", "archive", "limits", "compaction"] as const;
+export const ConnectThreadGroup = Schema.Literals(CONNECT_THREAD_GROUPS);
+export type ConnectThreadGroup = typeof ConnectThreadGroup.Type;
+export const DEFAULT_CONNECT_THREAD_GROUPS = [
+  "settle",
+  "archive",
+] as const satisfies readonly ConnectThreadGroup[];
+export const ConnectThreadGroups = Schema.Array(ConnectThreadGroup).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(CONNECT_THREAD_GROUPS.length),
+  Schema.makeFilter((groups) => new Set(groups).size === groups.length),
+);
+export const decodeConnectThreadGroups = Schema.decodeUnknownSync(
+  ConnectThreadGroups,
+  STRICT_DECODE_OPTIONS,
+);
+
+const settleFields = {
+  putAwayThreadsWhenDone: Schema.Boolean,
+  threadSettleRules: ThreadSettleRules,
+};
+const archiveFields = {
+  completedThreadArchiveAfterDays: Schema.NullOr(CompletedThreadArchiveAfterDays),
+};
+const limitFields = {
+  stalledTurnLimitMinutes: Schema.NullOr(StalledTurnLimitMinutes),
+  fullAccessStalledTurnLimitMinutes: Schema.NullOr(StalledTurnLimitMinutes),
+  providerToolCallPauseLimitMinutes: Schema.NullOr(ProviderToolCallPauseLimitMinutes),
+  backgroundSessionIdleLimitMinutes: Schema.NullOr(BackgroundSessionIdleLimitMinutes),
+};
+const compactionFields = {
+  autoCompactOctantWindowPercent: Schema.NullOr(AutoCompactWindowPercent),
+  autoCompactRuntimeWindowPercent: Schema.NullOr(AutoCompactWindowPercent),
+  autoCompactIdleMinutes: Schema.NullOr(AutoCompactIdleMinutes),
+  autoCompactLimitPercent: Schema.NullOr(AutoCompactLimitPercent),
+  claudeQuietCompaction: ClaudeQuietCompaction,
+  backgroundCompaction: Schema.Boolean,
+  claudeScheduleCompaction: Schema.Boolean,
+};
+
+/** The full local reading. Only individually selected parts go over the wire. */
+export const ConnectThreadSettings = Schema.Struct({
+  ...settleFields,
+  ...archiveFields,
+  ...limitFields,
+  ...compactionFields,
+});
+export type ConnectThreadSettings = typeof ConnectThreadSettings.Type;
+
+export const ConnectThreadSettingsPart = Schema.Union([
+  Schema.Struct({ group: Schema.Literal("settle"), ...settleFields }),
+  Schema.Struct({ group: Schema.Literal("archive"), ...archiveFields }),
+  Schema.Struct({ group: Schema.Literal("limits"), ...limitFields }),
+  Schema.Struct({ group: Schema.Literal("compaction"), ...compactionFields }),
+]);
+export type ConnectThreadSettingsPart = typeof ConnectThreadSettingsPart.Type;
+const conflicts = Schema.Array(ConnectThreadSettingsPart).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(CONNECT_THREAD_GROUPS.length),
+  Schema.makeFilter((parts) => new Set(parts.map((part) => part.group)).size === parts.length),
+);
+
+export const SignedConnectThreadSettings = Schema.Struct({
+  revision: PositiveInt,
+  settings: ConnectThreadSettingsPart,
+  by: digest,
+  signature: ConnectSignature,
+});
+export type SignedConnectThreadSettings = typeof SignedConnectThreadSettings.Type;
+const signedParts = Schema.Array(SignedConnectThreadSettings).check(
+  Schema.isMaxLength(CONNECT_THREAD_GROUPS.length),
+  Schema.makeFilter(
+    (parts) => new Set(parts.map((part) => part.settings.group)).size === parts.length,
+  ),
+);
+export const ConnectThreadSettingsCopy = Schema.Struct({
+  status: Schema.Literal("ok"),
+  revision: NonNegativeInt,
+  /** Preserved across new writes so offline computers can notice an intervening deletion. */
+  deletedAtRevision: Schema.optional(PositiveInt),
+  /** Absent after deletion. Empty when none of the requested groups has a copy yet. */
+  signed: Schema.optional(signedParts),
+});
+export type ConnectThreadSettingsCopy = typeof ConnectThreadSettingsCopy.Type;
+export const decodeConnectThreadSettingsCopy = Schema.decodeUnknownSync(
+  ConnectThreadSettingsCopy,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectThreadSettingsWrite = Schema.decodeUnknownSync(
+  Schema.Struct({ baseRevision: NonNegativeInt, signed: signedParts.check(Schema.isMinLength(1)) }),
+  STRICT_DECODE_OPTIONS,
+);
+
 /** A computer asks for a pass to create the one link it names on Connect's share service. */
 export const ConnectSharePassRequest = Schema.Struct({ shareId: CanvasPublicShareId });
 export const decodeConnectSharePassRequest = Schema.decodeUnknownSync(
@@ -352,14 +548,21 @@ export const CONNECT_ROUTES = {
   about: "/v1/about",
   signInEmail: "/v1/sign-in/email",
   signInProvider: "/v1/sign-in/provider",
+  signInBrowser: "/v1/sign-in/browser",
   signInComplete: "/v1/sign-in/complete",
   account: "/v1/account",
   ownEntry: "/v1/account/this",
   signOut: "/v1/account/sign-out",
+  addBrowser: "/v1/account/browser",
+  addBrowserComplete: "/v1/account/browser/complete",
+  /** Only refused now: older apps still ask it. */
   providerLink: "/v1/account/provider",
-  providerLinkComplete: "/v1/account/provider/complete",
   providerUnlink: "/v1/account/provider/remove",
+  passkeys: "/v1/passkeys",
+  passkeyRemove: "/v1/passkeys/remove",
+  passkeysOffered: "/v1/passkeys/offered",
   profile: "/v1/profile",
+  threadSettings: "/v1/thread-settings",
   sharePass: "/v1/share-pass",
   /** A listed computer's waiting WebSocket. */
   contact: "/v1/computer/contact",
@@ -378,6 +581,8 @@ export const CONNECT_ENTRY_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 export const CONNECT_CODE_LIFETIME_MS = 10 * 60 * 1000;
 export const CONNECT_CODE_TRIES = 5;
 export const CONNECT_CODE_DIGITS = 8;
+/** How many codes a new device shows in the time one request lasts. */
+export const CONNECT_CODES_SHOWN = 3;
 
 /**
  * The first message on every WebSocket to Connect. A browser's WebSocket sets
@@ -531,8 +736,11 @@ export const ConnectHostSignIn = Schema.Struct({
       delivery: ConnectCodeDelivery,
     }),
     Schema.Struct({ kind: Schema.Literal("provider"), name: ConnectName, openUrl: Schema.String }),
+    Schema.Struct({ kind: Schema.Literal("passkey"), openUrl: Schema.String }),
   ]),
-  /** Links the provider to the account already signed in, instead of signing in. */
+  /** The browser hands its answer back by itself, so there is no code to type. */
+  returns: Schema.optional(Schema.Literal(true)),
+  /** Adds a way to sign in to the account already signed in, instead of signing in. */
   linking: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectHostSignIn = typeof ConnectHostSignIn.Type;
@@ -570,6 +778,10 @@ export const ConnectDeviceRecord = Schema.Struct({
           again: Schema.optional(Schema.Literal(true)),
         }),
       ),
+      /** When it last showed a code, newest last. */
+      shown: Schema.optional(
+        Schema.Array(PositiveInt).check(Schema.isMaxLength(CONNECT_CODES_SHOWN)),
+      ),
     }),
   ),
 });
@@ -593,24 +805,59 @@ export const ConnectHostRefusalKind = Schema.Union([
     "no-key-storage",
     /** Nothing is signed in, or no code is waited for. */
     "no-sign-in",
+    "thread-settings-unverified",
+    "thread-settings-unsupported",
     /** The circle has no room for one more. */
     "list-full",
+    /** No open request has that code. */
+    "wrong-code",
+    /** The person shows who they are first, with a passkey or a code from the server. */
+    "needs-proof",
+    /** They did, as someone else than this computer is signed in as, so nothing changed here. */
+    "another-account",
+    /** This computer was signed out of that list, or everyone was, so it cannot be put back. */
+    "list-ended",
+    /** Signed out of Connect, but the person's other computers may still accept it. */
+    "still-accepted",
+    /** The service does not know this yet. */
+    "service-older",
   ]),
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
-
-/** SHA-256 of the key a member of the circle signs with. */
-export const ConnectMemberKey = digest;
 
 export const ConnectJoinCode = Schema.String.check(Schema.isPattern(/^\d{3} \d{3}$/));
 
 export const ConnectHostStanding = Schema.Union([
   /** Not signed in, or Connect has not been asked yet. */
   Schema.Struct({ kind: Schema.Literal("unknown") }),
-  /** Waits for a computer already in; the code shows once one has answered. */
-  Schema.Struct({ kind: Schema.Literal("waiting"), code: Schema.optional(ConnectJoinCode) }),
-  /** A computer accepted it. The person says whether that one showed the same code. */
+  /**
+   * Waits for a computer already in; the code shows once one has answered.
+   * `nobody` when no computer is on the list, so a fresh sign-in begins one.
+   * `ownList` while it still holds a list of its own that can be put back.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("waiting"),
+    code: Schema.optional(ConnectJoinCode),
+    nobody: Schema.optional(Schema.Literal(true)),
+    ownList: Schema.optional(Schema.Literal(true)),
+  }),
+  /** It showed as many codes as it may for now, so a service that keeps changing them gets no further. */
+  Schema.Struct({ kind: Schema.Literal("stopped") }),
+  /** A computer accepted it. The person says whether they typed this code there. */
   Schema.Struct({ kind: Schema.Literal("confirm"), code: ConnectJoinCode }),
+  /**
+   * Another list stands where this computer's own did. It keeps its own until
+   * its person says the other is theirs. `kept` once they said it is not. `at`
+   * is when the other began, and absent when that was no later than its own:
+   * then an earlier list was put back. `ownEnded` once the service said that
+   * this computer's own cannot be put back any more.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("replaced"),
+    at: Schema.optional(UtcTimestamp),
+    kept: Schema.Boolean,
+    ownEnded: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ kind: Schema.Literal("in") }),
   /** The service is older than this app and keeps no such list. */
   Schema.Struct({ kind: Schema.Literal("service-older") }),
@@ -620,11 +867,12 @@ export type ConnectHostStanding = typeof ConnectHostStanding.Type;
 export const ConnectHostAsking = Schema.Struct({
   joinId: ConnectJoinId,
   entryId: ConnectEntryId,
+  /** What it is, such as Mac. The name it gave itself could hold a code, so it waits until then. */
   name: ConnectName,
   platform: ConnectPlatform,
   /** A computer that is accepted lets the person's other computers in, and is let in by them. */
   computer: Schema.Boolean,
-  code: ConnectJoinCode,
+  askedAt: UtcTimestamp,
 });
 export type ConnectHostAsking = typeof ConnectHostAsking.Type;
 
@@ -649,12 +897,42 @@ export const ConnectHostStatus = Schema.Struct({
   ),
   /** Whether this computer is one of the person's own yet. */
   standing: ConnectHostStanding,
-  /** Who asks to be accepted, with the code their own screen shows. */
+  /**
+   * The person signed in again to have this done, and it was not. Until the
+   * next command, or until this computer is in.
+   */
+  notDone: Schema.optional(ConnectHostRefusalKind),
+  /** Who asks to be accepted. The code is on their own screen alone; the person types it here. */
   asking: Schema.Array(ConnectHostAsking).check(Schema.isMaxLength(20)),
   /** Signing in turns it on; the person can turn it off here. */
   reachable: Schema.Boolean,
   /** A device comes through Connect to the same listener as at home, so it must be on. */
   remoteAccess: Schema.Literals(["on", "paused", "off"]),
+  /** Absent on a host from before thread settings could follow the person. */
+  threadSettings: Schema.optional(
+    Schema.Union([
+      Schema.Struct({ kind: Schema.Literal("off") }),
+      Schema.Struct({
+        kind: Schema.Literal("in-step"),
+        groups: ConnectThreadGroups,
+        at: Schema.optional(UtcTimestamp),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("paused"),
+        groups: ConnectThreadGroups,
+        at: Schema.optional(UtcTimestamp),
+        problem: ConnectHostRefusalKind,
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("choose"),
+        groups: ConnectThreadGroups,
+        at: Schema.optional(UtcTimestamp),
+        mine: conflicts,
+        theirs: conflicts,
+        revision: NonNegativeInt,
+      }),
+    ]),
+  ),
   profile: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("off") }),
     Schema.Struct({ kind: Schema.Literal("in-step"), at: Schema.optional(UtcTimestamp) }),
@@ -668,6 +946,10 @@ export const decodeConnectHostStatus = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+/** What the host goes on with once the person signed in again to show who they are. */
+export const ConnectAfterSignIn = Schema.Literals(["start-over", "put-list-back"]);
+export type ConnectAfterSignIn = typeof ConnectAfterSignIn.Type;
+
 export const ConnectHostCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ask-email-code"),
@@ -675,6 +957,12 @@ export const ConnectHostCommand = Schema.Union([
     email: UserEmailAddress,
     /** Asked from a command line: the computer is signed in alone, and reads no list. */
     windowless: Schema.optional(Schema.Literal(true)),
+    then: Schema.optional(ConnectAfterSignIn),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ask-passkey"),
+    address: ConnectAddress,
+    then: Schema.optional(ConnectAfterSignIn),
   }),
   Schema.Struct({
     kind: Schema.Literal("ask-provider"),
@@ -682,15 +970,19 @@ export const ConnectHostCommand = Schema.Union([
     windowless: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ kind: Schema.Literal("link-provider") }),
+  Schema.Struct({ kind: Schema.Literal("add-passkey") }),
+  Schema.Struct({ kind: Schema.Literal("remove-passkey"), passkeyId: GuidString }),
   Schema.Struct({ kind: Schema.Literal("enter-code"), code: ConnectTypedCode }),
   Schema.Struct({ kind: Schema.Literal("stop-sign-in") }),
   Schema.Struct({ kind: Schema.Literal("sign-out") }),
   Schema.Struct({ kind: Schema.Literal("rename"), name: ConnectName }),
   Schema.Struct({ kind: Schema.Literal("reach"), reachable: Schema.Boolean }),
-  /** `code` is the one the person saw, so nothing else can be accepted in its place. */
-  Schema.Struct({ kind: Schema.Literal("accept"), joinId: ConnectJoinId, code: ConnectJoinCode }),
+  /** Typed off the new device's screen; it names the request by itself. */
+  Schema.Struct({ kind: Schema.Literal("accept"), code: ConnectJoinCode }),
   Schema.Struct({ kind: Schema.Literal("decline"), joinId: ConnectJoinId }),
-  /** On the computer that was accepted: whether the other one showed the same code. */
+  /** Shows codes again after it stopped. */
+  Schema.Struct({ kind: Schema.Literal("ask-again") }),
+  /** On the computer that was accepted: whether the person typed its code on the other one. */
   Schema.Struct({
     kind: Schema.Literal("confirm"),
     code: ConnectJoinCode,
@@ -698,8 +990,23 @@ export const ConnectHostCommand = Schema.Union([
   }),
   /** None of the computers already in is left to accept this one. */
   Schema.Struct({ kind: Schema.Literal("start-over") }),
+  /** Whether the person started the other list themselves. */
+  Schema.Struct({ kind: Schema.Literal("answer-replaced"), mine: Schema.Boolean }),
+  Schema.Struct({ kind: Schema.Literal("put-list-back") }),
   /** Lets a device back in that the person removed on this computer. */
   Schema.Struct({ kind: Schema.Literal("let-back-in"), entryId: ConnectEntryId }),
+  Schema.Struct({
+    kind: Schema.Literal("sync-thread-settings"),
+    enabled: Schema.Boolean,
+    groups: Schema.optional(ConnectThreadGroups),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("choose-thread-settings"),
+    mine: conflicts,
+    keep: Schema.Literals(["this-computer", "connect"]),
+    revision: NonNegativeInt,
+  }),
+  Schema.Struct({ kind: Schema.Literal("delete-thread-settings-copy") }),
   Schema.Struct({ kind: Schema.Literal("sync-profile"), enabled: Schema.Boolean }),
   Schema.Struct({
     kind: Schema.Literal("choose-profile"),
@@ -725,7 +1032,12 @@ export const decodeConnectHostCommand = Schema.decodeUnknownSync(
  * signed in: this computer forgot its key, and its entry stays on the list.
  */
 export const ConnectHostAnswer = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("ok"), connect: ConnectHostStatus }),
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    connect: ConnectHostStatus,
+    /** Whom `accept` let in. */
+    accepted: Schema.optional(Schema.Struct({ name: ConnectName, computer: Schema.Boolean })),
+  }),
   Schema.Struct({
     status: Schema.Literal("refused"),
     kind: ConnectHostRefusalKind,
@@ -744,7 +1056,12 @@ export const decodeConnectHostLookRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const ConnectHostLookAnswer = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("ok"), about: ConnectAbout }),
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    about: ConnectAbout,
+    /** Signing in with a passkey can work there. */
+    passkeys: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ status: Schema.Literal("refused"), kind: ConnectHostRefusalKind }),
 ]);
 export type ConnectHostLookAnswer = typeof ConnectHostLookAnswer.Type;
@@ -768,11 +1085,30 @@ export type ConnectLeftBehind = typeof ConnectLeftBehind.Type;
 
 export const ConnectHostAccount = Schema.Struct({
   ...ConnectAccount.fields,
-  /** The entries that are in the circle, by this computer's own copy of it. */
-  accepted: Schema.Array(ConnectEntryId).check(Schema.isMaxLength(200)),
+  /**
+   * The entries on the list, by this computer's own copy: when, and on which
+   * entry, by the word of the one that signed. The first computer names itself.
+   */
+  accepted: Schema.Array(
+    Schema.Struct({
+      entryId: ConnectEntryId,
+      at: UtcTimestamp,
+      by: Schema.optional(ConnectEntryId),
+    }),
+  ).check(Schema.isMaxLength(200)),
   /** Of those, the ones the person removed on this computer. */
   removedHere: Schema.Array(ConnectEntryId).check(Schema.isMaxLength(200)),
   leftBehind: Schema.Array(ConnectLeftBehind).check(Schema.isMaxLength(200)),
+  /** Absent where there can be none: an older service, or an address that is a number. */
+  passkeys: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        ...ConnectPasskey.fields,
+        /** The computer it was added on is not on the list, by this computer's own copy. */
+        notOnList: Schema.optional(Schema.Literal(true)),
+      }),
+    ).check(Schema.isMaxLength(CONNECT_PASSKEYS_MAX)),
+  ),
 });
 export type ConnectHostAccount = typeof ConnectHostAccount.Type;
 

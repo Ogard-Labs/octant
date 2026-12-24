@@ -25,27 +25,23 @@ h1 {
 #notice:empty {
   display: none;
 }
-form {
-  display: grid;
-  gap: 0.5rem;
-}
-input,
-button {
+button,
+.button {
   box-sizing: border-box;
   min-height: 2.75rem;
   padding: 0 0.875rem;
   border: 1px solid GrayText;
   border-radius: 0.5rem;
-  background: Field;
-  color: FieldText;
-  font: inherit;
-}
-button {
   background: ButtonFace;
   color: ButtonText;
+  font: inherit;
   cursor: pointer;
 }
-form + button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 section > button {
   margin-top: 0.75rem;
 }

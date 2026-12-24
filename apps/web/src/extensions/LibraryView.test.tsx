@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeProviderInstanceId } from "@octant/contracts";
 import type { ConnectorAccessRequest, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { LibraryView, monogramFor } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
 
@@ -60,8 +61,8 @@ beforeEach(() => {
   addUserMcpServer.mockResolvedValue({ kind: "extension-state-updated" });
 });
 
-function renderLibrary(overrides: Partial<React.ComponentProps<typeof LibraryView>> = {}) {
-  const props = {
+function libraryProps(overrides: Partial<React.ComponentProps<typeof LibraryView>>) {
+  return {
     items: buildLibrary({ snapshot }),
     marketplaceFetchesEnabled: true,
     disabled: false,
@@ -70,11 +71,152 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof LibraryVie
     onPluginDesired: vi.fn(),
     ...overrides,
   };
+}
+
+function renderLibrary(overrides: Partial<React.ComponentProps<typeof LibraryView>> = {}) {
+  const props = libraryProps(overrides);
   render(<LibraryView {...props} />);
   return props;
 }
 
+function renderWithMask(
+  overrides: Partial<React.ComponentProps<typeof LibraryView>>,
+  enabled: boolean,
+) {
+  const props = libraryProps(overrides);
+  const view = (masked: boolean) => (
+    <SettingsDisplayMaskContext value={{ enabled: masked }}>
+      <LibraryView {...props} />
+    </SettingsDisplayMaskContext>
+  );
+  const { rerender } = render(view(enabled));
+  return { ...props, setMask: (masked: boolean) => rerender(view(masked)) };
+}
+
 describe("the library view", () => {
+  it("searches the displayed server number separately from the private query", async () => {
+    const user = userEvent.setup();
+    const { setMask } = renderWithMask(
+      { items: buildLibrary({ snapshot, connectors: [] }) },
+      false,
+    );
+    const search = screen.getByLabelText("Search the library");
+    await user.type(search, "Build Helper");
+    setMask(true);
+    expect(search).toHaveValue("");
+    expect(document.body.innerHTML).not.toContain("Build Helper");
+    await user.type(search, "Server 1");
+    expect(screen.getByRole("button", { name: "Server 1" })).toBeVisible();
+    setMask(false);
+    expect(search).toHaveValue("Build Helper");
+    expect(screen.getByRole("button", { name: "Build Helper" })).toBeVisible();
+  });
+
+  it("keeps private MCP names and discovery commands out of rows, action labels and dialogs", async () => {
+    const user = userEvent.setup();
+    const items = buildLibrary({
+      snapshot,
+      connectors: [],
+      discovered: {
+        servers: [
+          {
+            id: "probe",
+            origin: "codex",
+            scope: "user",
+            name: "Cedar",
+            transport: "stdio",
+            summary: "start-tool --profile Juniper",
+            needsValues: [],
+            unsupportedPlaceholders: [],
+            secretNames: [],
+            alsoFound: [],
+          },
+        ],
+        plugins: [],
+        notes: [],
+      },
+    });
+    const { onOpen, setMask } = renderWithMask({ items }, true);
+    expect(screen.getByRole("button", { name: "Server 1" })).toBeVisible();
+    await user.click(screen.getByRole("heading", { name: "Found on this computer" }));
+    await user.click(screen.getByRole("button", { name: "Review Server 2" }));
+    expect(screen.getByRole("dialog", { name: "Server 2" })).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/Build Helper|Cedar|Juniper/);
+    setMask(false);
+    expect(screen.getByRole("dialog", { name: "Cedar" })).toHaveTextContent(
+      "start-tool --profile Juniper",
+    );
+    setMask(true);
+    await user.click(screen.getByRole("button", { name: "Open in Installed" }));
+    expect(onOpen).toHaveBeenCalledWith("installed", expect.objectContaining({ name: "Cedar" }));
+  });
+
+  it("masks a retained key and connection errors without changing the submitted secret", async () => {
+    const user = userEvent.setup();
+    const item = buildLibrary({ snapshot: undefined }).find(
+      (entry) => entry.connectorAuth?.kind === "key",
+    );
+    if (item?.connectorAuth?.kind !== "key") throw new Error("Expected a key connector");
+    const { setMask } = renderWithMask(
+      { items: [item], initialDetailId: item.id, connectClient, localHost: true },
+      false,
+    );
+    const input = screen.getByLabelText("Key");
+    await user.type(input, "opaque-draft");
+    setMask(true);
+    expect(input).toHaveAttribute("readonly");
+    expect(input).toHaveValue("••••");
+    addUserMcpServer.mockRejectedValueOnce(new Error("Host Birch refused"));
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("••••");
+    expect(document.body.innerHTML).not.toMatch(/opaque-draft|Birch/);
+    expect(addUserMcpServer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: item.name,
+        server: expect.objectContaining({
+          url: item.address,
+          headers: [expect.objectContaining({ value: expect.stringMatching(/opaque-draft$/) })],
+        }),
+      }),
+    );
+    setMask(false);
+    expect(input).toHaveValue("opaque-draft");
+    expect(screen.getByRole("alert")).toHaveTextContent("Host Birch refused");
+  });
+
+  it("keeps a reconnect refusal private and targets the original server", async () => {
+    const user = userEvent.setup();
+    const extensionId = "44000000-0000-4000-8000-000000000002";
+    const componentId = "mcp-github";
+    const item = installedConnector("github", extensionId, componentId);
+    const reconnectMcpServer = vi.fn(
+      async () =>
+        ({
+          kind: "refused",
+          reason: "not-found",
+          message: "Missing on Hazel",
+        }) as const,
+    );
+    const { setMask } = renderWithMask(
+      {
+        items: [{ ...item, connection: { state: "failed" } }],
+        initialDetailId: item.id,
+        connectClient: {
+          addUserMcpServer,
+          mcpServerSignIn: vi.fn(async () => ({ kind: "not-applicable" as const })),
+          reconnectMcpServer,
+        },
+        localHost: true,
+      },
+      true,
+    );
+    await user.click(screen.getByRole("button", { name: "Reconnect" }));
+    expect(reconnectMcpServer).toHaveBeenCalledWith({ extensionId, componentId });
+    expect(await screen.findByRole("alert")).toHaveTextContent("••••");
+    setMask(false);
+    expect(screen.getByRole("alert")).toHaveTextContent("Missing on Hazel");
+  });
+
   it("saves agent access and a separate provider sharing choice from the service detail", async () => {
     const user = userEvent.setup();
     const available = buildLibrary({ snapshot: undefined }).find(

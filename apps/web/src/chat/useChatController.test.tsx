@@ -1,3 +1,4 @@
+import * as stashStorage from "../composer/composerStashStore";
 import { appendComposerQuote } from "../composer/composerQuote";
 import { observeResultQuoteSend, sentResultQuotes } from "../composer/resultQuoteDraft";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
@@ -2989,7 +2990,8 @@ describe("useChatController", () => {
     remounted.unmount();
   });
 
-  it("removes a Chat draft when the thread is deleted", async () => {
+  it("removes a Chat draft and first-send recovery when the thread is deleted", async () => {
+    const purge = vi.spyOn(stashStorage, "removePurgedComposerDrafts").mockResolvedValue(undefined);
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
@@ -3022,6 +3024,8 @@ describe("useChatController", () => {
     });
     expect(result.current.pendingDraft).toBe("");
     expect(store.read("chat", String(threadId))).toBeUndefined();
+    await waitFor(() => expect(purge).toHaveBeenCalledWith("local", [{ mode: "chat", threadId }]));
+    purge.mockRestore();
   });
 
   it("purges a Chat draft when bootstrap no longer lists the thread", async () => {
@@ -3953,6 +3957,28 @@ describe("useChatController thread windows", () => {
     });
     expect(host.threadWindow).toHaveBeenCalledWith(threadId, { limit: 30 });
     expect(host.thread).not.toHaveBeenCalled();
+  });
+
+  it("marks the cached Chat page only until the first new read lands", async () => {
+    const host = windowHost(100);
+    const first = renderWindowed(host);
+    await waitFor(() => expect(indexes(first.result.current.activeView)).toHaveLength(30));
+    first.unmount();
+    const next = deferred<Awaited<ReturnType<typeof host.threadWindow>>>();
+    host.threadWindow.mockReturnValueOnce(next.promise);
+    const { result } = renderHook(() =>
+      useChatController({
+        client: first.client,
+        serverUrl: "http://127.0.0.1",
+        windowCapability: capability,
+        activeThreadId: threadId,
+        navigationRefreshMs: 0,
+      }),
+    );
+    expect(indexes(result.current.activeView)).toHaveLength(30);
+    expect(result.current.transcriptWindow?.awaitingRefresh).toBe(true);
+    await act(async () => next.resolve(await host.threadWindow(threadId, { limit: 30 })));
+    expect(result.current.transcriptWindow?.awaitingRefresh).toBeUndefined();
   });
 
   it("adds the previous page above the loaded turns until none are left", async () => {

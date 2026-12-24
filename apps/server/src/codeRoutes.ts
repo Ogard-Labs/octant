@@ -1,14 +1,25 @@
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
-import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
+import type { CheckWaitSession } from "./code/codeCheckWaits";
+import type { OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
+  decodeCodeBranchConflictQuery,
+  decodeCodeBranchConflicts,
+  type CodeBranchConflictQuery,
+  type CodeBranchConflicts,
   decodeCodeBranchPreviewQuery,
   decodeCodeBranchPreview,
   type CodeBranchPreviewQuery,
   type CodeBranchPreview,
 } from "@octant/contracts/code-branch-preview";
+import {
+  decodeCodeChangesSinceMessageQuery,
+  decodeCodeChangesSinceMessageResult,
+  type CodeChangesSinceMessageQuery,
+} from "@octant/contracts/code-changes-since-message";
+import type { CodeOperationRuntime } from "./code/codeOperationRuntime";
 import {
   decodeCodeLineAttributionQuery,
   decodeCodeLineAttributionResult,
@@ -382,7 +393,18 @@ export type PullRequestPairedSession = ProjectTerminalDeviceBinding & {
   readonly sessionNow?: () => number;
 };
 
+type BoardBranchRead<Query, Answer> = (
+  windowId: WindowId,
+  query: Query,
+  signal: AbortSignal,
+  current: () => boolean,
+) => Promise<Answer>;
+
 export interface CodeRouteService {
+  readonly checkWaitSession?: (
+    windowId: WindowId,
+    device?: PullRequestPairedSession,
+  ) => CheckWaitSession | undefined;
   /** Starts a thread in a Code Project on what New thread gives there; see `CodeService`. */
   readonly startProjectThread?: CodeService["startProjectThread"];
   readonly settings: CodeService["settings"];
@@ -472,12 +494,8 @@ export interface CodeRouteService {
     operationId: CodeOperationId,
     request: CodeConversationTurnStepsRequest,
   ) => Promise<CodeTurnStepsAnswer> | CodeTurnStepsAnswer;
-  readonly previewBranches?: (
-    windowId: WindowId,
-    query: CodeBranchPreviewQuery,
-    signal: AbortSignal,
-    current: () => boolean,
-  ) => Promise<CodeBranchPreview>;
+  readonly branchConflicts?: BoardBranchRead<CodeBranchConflictQuery, CodeBranchConflicts>;
+  readonly previewBranches?: BoardBranchRead<CodeBranchPreviewQuery, CodeBranchPreview>;
   readonly queryBoard?: (
     authenticatedWindowId: WindowId,
     query: CodeBoardQuery,
@@ -670,6 +688,7 @@ export interface CodeRouteService {
    */
   readonly readFile?: CodeService["readFile"];
   readonly readLineAttribution?: CodeService["readLineAttribution"];
+  readonly readChangesSinceMessage?: CodeOperationRuntime["readChangesSinceMessage"];
   /**
    * Bounded search of the thread's checkout by path or by content. Optional
    * for the same reason as `listFiles`.
@@ -1064,10 +1083,15 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       return hubActRefusal(scope, projectId, action);
     };
 
-    const withCodeReadState = <T extends { readonly activity: ReadonlyArray<CodeThreadActivity> }>(
-      answer: T,
-    ): T => ({
-      ...answer,
+    const checkWaitSession = () =>
+      callerAuthority === "local-window" &&
+      !agentGrantSession &&
+      liveAdmissionCurrent() &&
+      admissionCurrent()
+        ? dependencies.service.checkWaitSession?.(authenticatedWindowId, pullRequestSession)
+        : undefined;
+    const withCodeReadState = <T extends CodeNavigation>(answer: T): T => ({
+      ...(checkWaitSession()?.decorate(answer) ?? answer),
       activity: withReadStateForRequest(
         request,
         answer.activity,
@@ -1181,6 +1205,17 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const owner = callerAuthority === "local-window" && !agentGrantSession;
           const repositoryRequest = command !== undefined && isThreadRepositoryCommand(command);
+          const checkWait = command?.kind === "snooze-code-thread-until-checks";
+          if (checkWait && !owner) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Only a person can snooze until checks finish.",
+              },
+              403,
+              origin,
+            );
+          }
           if (repositoryRequest && !owner) {
             return failureResponse(
               {
@@ -1505,13 +1540,15 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               await dependencies.service.execute(
                 authenticatedWindowId,
                 command,
-                repositoryRequest && principalAbortSignal !== undefined
+                (repositoryRequest || checkWait) && principalAbortSignal !== undefined
                   ? AbortSignal.any([request.signal, principalAbortSignal])
                   : request.signal,
                 {
                   actor: callerActor,
+                  ...(checkWait && { checkWaits: checkWaitSession() }),
                   ...(owner &&
                   (repositoryRequest ||
+                    checkWait ||
                     command.kind === "create-code-thread" ||
                     command.kind === "prepare-code-project-checkout")
                     ? { ownerAdmissionCurrent: () => liveAdmissionCurrent() && admissionCurrent() }
@@ -2259,6 +2296,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "branch-conflicts":
         case "branch-preview": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -2269,30 +2307,47 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               403,
             );
           }
-          const preview = dependencies.service.previewBranches;
-          if (!preview) {
-            return failureResponse(
-              { category: "unavailable", message: "Branch preview is unavailable." },
-              503,
-              origin,
-            );
-          }
           const body = await readBoundedBytes(request, jsonLimit);
-          let query: CodeBranchPreviewQuery;
-          try {
-            query = decodeCodeBranchPreviewQuery(parseJson(body));
-          } catch {
-            throw new CodeRouteRejected("Branch selection is invalid.", 400);
-          }
           const signal = AbortSignal.any([
             request.signal,
-            AbortSignal.timeout(60_000),
+            AbortSignal.timeout(route.kind === "branch-conflicts" ? 15_000 : 60_000),
             ...(principalAbortSignal ? [principalAbortSignal] : []),
           ]);
-          if (!current()) throw new CodeRouteRejected("Branch preview access changed.", 403);
-          const result = await preview(authenticatedWindowId, query, signal, current);
-          if (!current()) throw new CodeRouteRejected("Branch preview access changed.", 403);
-          return jsonResponse(decodeCodeBranchPreview(result), 200, origin);
+          async function checkBranches<Query, Answer>(
+            check: BoardBranchRead<Query, Answer> | undefined,
+            decodeQuery: (body: unknown) => Query,
+            decodeAnswer: (result: unknown) => Answer,
+          ) {
+            if (!check) {
+              return failureResponse(
+                { category: "unavailable", message: "Branch preview is unavailable." },
+                503,
+                origin,
+              );
+            }
+            let query: Query;
+            try {
+              query = decodeQuery(parseJson(body));
+            } catch {
+              throw new CodeRouteRejected("Branch selection is invalid.", 400);
+            }
+            if (!current()) throw new CodeRouteRejected("Branch preview access changed.", 403);
+            const result = await check(authenticatedWindowId, query, signal, current);
+            if (!current() || signal.aborted)
+              throw new CodeRouteRejected("Branch preview access changed.", 403);
+            return jsonResponse(decodeAnswer(result), 200, origin);
+          }
+          return await (route.kind === "branch-conflicts"
+            ? checkBranches(
+                dependencies.service.branchConflicts,
+                decodeCodeBranchConflictQuery,
+                decodeCodeBranchConflicts,
+              )
+            : checkBranches(
+                dependencies.service.previewBranches,
+                decodeCodeBranchPreviewQuery,
+                decodeCodeBranchPreview,
+              ));
         }
         case "board": {
           requireMethodAndEmptyQuery(request, url, "POST");
@@ -3202,6 +3257,39 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           return jsonResponse(decodeCodeLineAttributionResult(result), 200, origin);
         }
+        case "changes-since-message": {
+          requireMethodAndEmptyQuery(request, url, "POST");
+          requireJsonContentType(request);
+          const current = () => liveAdmissionCurrent() && admissionCurrent();
+          if (callerAuthority !== "local-window" || agentGrantSession || !current())
+            throw new CodeRouteRejected(
+              "Compare changes in a local window or on your paired device with Full access.",
+              403,
+            );
+          const body = await readBoundedBytes(request, jsonLimit);
+          let query: CodeChangesSinceMessageQuery;
+          try {
+            query = decodeCodeChangesSinceMessageQuery(parseJson(body));
+          } catch {
+            throw new CodeRouteRejected("The selected message is invalid.", 400);
+          }
+          const signal = AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(60_000),
+            ...(principalAbortSignal ? [principalAbortSignal] : []),
+          ]);
+          if (!current()) throw new CodeRouteRejected("Checkout access changed.", 403);
+          const result = (await dependencies.service.readChangesSinceMessage?.(
+            authenticatedWindowId,
+            query,
+            { signal, admissionCurrent: current },
+          )) ?? {
+            status: "unavailable",
+            explanation: "This host cannot compare changes since a message.",
+          };
+          if (!current()) throw new CodeRouteRejected("Checkout access changed.", 403);
+          return jsonResponse(decodeCodeChangesSinceMessageResult(result), 200, origin);
+        }
         case "git-history": {
           if (
             request.method !== "GET" ||
@@ -3597,6 +3685,7 @@ type MatchedRoute =
         | "file-open"
         | "file-cited"
         | "git-history"
+        | "changes-since-message"
         | "line-attribution"
         | "file-listing"
         | "file-search"
@@ -3607,6 +3696,7 @@ type MatchedRoute =
         | "evidence-batch"
         | "attachment"
         | "attachment-picture"
+        | "branch-conflicts"
         | "branch-preview"
         | "board"
         | "planner-commands"
@@ -3797,6 +3887,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/terminals/inspect") return { kind: "terminal-inspection" };
   if (pathname === "/api/code/terminals/live") return { kind: "terminal-live" };
   if (pathname === "/api/code/project-terminals") return { kind: "project-terminals" };
+  if (pathname === "/api/code/board/branch-conflicts") return { kind: "branch-conflicts" };
   if (pathname === "/api/code/board/branch-preview") return { kind: "branch-preview" };
   if (pathname === "/api/code/board") return { kind: "board" };
   if (pathname === "/api/code/planner/commands") return { kind: "planner-commands" };
@@ -3860,6 +3951,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/files/cited") return { kind: "file-cited" };
   if (pathname === "/api/code/files/line-attribution") return { kind: "line-attribution" };
   if (pathname === "/api/code/git/history") return { kind: "git-history" };
+  if (pathname === "/api/code/git/changes-since-message") return { kind: "changes-since-message" };
   if (pathname === "/api/code/files/listing") return { kind: "file-listing" };
   if (pathname === "/api/code/files/search") return { kind: "file-search" };
   if (pathname === "/api/code/files/watch") return { kind: "file-watch" };

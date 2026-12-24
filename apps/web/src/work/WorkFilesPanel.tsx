@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/files-viewer.css";
 import type { PreviewTarget } from "@octant/contracts/previews";
 import { useFileChoice } from "../shell/useFileChoice";
@@ -307,6 +308,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
   // its own row.
   const hasGroups = authored.length > 0 || rest.length > 0;
   const shownHost = hostFiles.find((tab) => tab.answer.path === activeHost);
+  const display = useFileDisplay();
   const barLead = useDockBarLead();
   // Refresh is an action: a bar or the single row hosts it beside the tool's
   // name, and the headings and the lone toolbar keep their own only where
@@ -340,7 +342,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
   const noticeAlert =
     citeNotice === undefined ? null : (
       <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
-        {citeNotice}
+        {props.serverLocation === undefined ? display.text(citeNotice) : display.host(citeNotice)}
       </OctantAlert>
     );
 
@@ -349,8 +351,8 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
       {hostFiles.length === 0 ? noticeAlert : null}
       {props.serverLocation === undefined ? null : (
         <p className="work-files-panel__status">
-          Files on {props.serverLocation}. Names and sizes only; opening files is unavailable here.
-          Use Refresh to check for changes.
+          Files on {display.host(props.serverLocation)}. Names and sizes only; opening files is
+          unavailable here. Use Refresh to check for changes.
         </p>
       )}
       {hasGroups || hosted !== undefined ? null : (
@@ -365,7 +367,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
 
       {status === "error" ? (
         <OctantAlert className="work-files-panel__error" tone="danger">
-          {message ?? "Work files are unavailable."}
+          {display.text(message ?? "Work files are unavailable.")}
         </OctantAlert>
       ) : null}
 
@@ -418,9 +420,16 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
           <ul className="work-files-panel__list">
             {rest.map((entry) =>
               entry.kind === "directory" ? (
-                <li className="work-files-panel__row" key={entry.path} title={String(entry.path)}>
-                  <FileName className="oct-row-label" name={pathBasename(entry.path)} />
-                  <span className="oct-row-detail">{folderDetail(entry.path)}</span>
+                <li
+                  className="work-files-panel__row"
+                  key={entry.path}
+                  title={display.text(entry.path)}
+                >
+                  <FileName
+                    className="oct-row-label"
+                    name={pathBasename(display.text(entry.path))}
+                  />
+                  <span className="oct-row-detail">{folderDetail(display.text(entry.path))}</span>
                 </li>
               ) : (
                 <FileRow
@@ -454,13 +463,13 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
         roving={selectedTab === FOLDER_TAB_ID}
         selected={selectedTab === FOLDER_TAB_ID}
       />
-      {hostFiles.map((tab) => {
+      {hostFiles.map((tab, index) => {
         const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
         return (
           <PanelTab
-            id={id}
+            id={display.enabled ? `host-${index}` : id}
             key={id}
-            label={pathBasename(tab.answer.path)}
+            label={pathBasename(display.text(tab.answer.path))}
             onClose={() => {
               cancelChoice();
               closeHost(tab.answer.path);
@@ -471,7 +480,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
             }}
             roving={id === selectedTab}
             selected={id === selectedTab}
-            title={tab.answer.path}
+            title={display.text(tab.answer.path)}
           />
         );
       })}
@@ -538,8 +547,8 @@ function folderDetail(path: string): string {
 }
 
 /** A file's own name with any format line's parent folder kept separate. */
-function fileDetail(entry: FileEntry, detail: string): string {
-  const parent = pathParent(entry.path);
+function fileDetail(path: string, detail: string): string {
+  const parent = pathParent(path);
   return parent === "" ? detail : `${parent} · ${detail}`;
 }
 
@@ -555,12 +564,13 @@ function FileRow(props: {
   readonly detail: string;
   readonly onOpen?: (entry: FileEntry) => void;
 }) {
+  const path = useFileDisplay().text(props.entry.path);
   const openable = props.onOpen !== undefined && props.entry.preview !== undefined;
   if (!openable) {
     return (
-      <li className="work-files-panel__row" title={String(props.entry.path)}>
-        <FileName className="oct-row-label" name={pathBasename(props.entry.path)} />
-        <span className="oct-row-detail">{fileDetail(props.entry, props.detail)}</span>
+      <li className="work-files-panel__row" title={path}>
+        <FileName className="oct-row-label" name={pathBasename(path)} />
+        <span className="oct-row-detail">{fileDetail(path, props.detail)}</span>
       </li>
     );
   }
@@ -569,12 +579,12 @@ function FileRow(props: {
       <OctantButton
         className="work-files-panel__row work-files-panel__row--openable"
         onClick={() => props.onOpen?.(props.entry)}
-        title={`Open ${props.entry.path}`}
+        title={`Open ${path}`}
         type="button"
         variant="bare"
       >
-        <FileName className="oct-row-label" name={pathBasename(props.entry.path)} />
-        <span className="oct-row-detail">{fileDetail(props.entry, props.detail)}</span>
+        <FileName className="oct-row-label" name={pathBasename(path)} />
+        <span className="oct-row-detail">{fileDetail(path, props.detail)}</span>
       </OctantButton>
     </li>
   );

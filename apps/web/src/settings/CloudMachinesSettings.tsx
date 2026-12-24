@@ -1,3 +1,4 @@
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
 import type {
   CloudMachine,
@@ -76,6 +77,7 @@ export function CloudMachinesSettings(props: {
   /** A machine's server Project may have been bound or changed. */
   readonly onChanged?: () => void;
 }) {
+  const display = useSettingsDisplay();
   const { client, onChanged } = props;
   const fieldId = useId();
   const [view, setView] = useState<CloudMachinesView | undefined>(undefined);
@@ -152,6 +154,7 @@ export function CloudMachinesSettings(props: {
     }
   }
 
+  const machineName = useHostNames(view?.machines.map((machine) => machine.id) ?? [], "Machine");
   if (view === undefined) return null;
   const targets = props.provisioningEnabled ? view.targets : [];
   if (targets.length === 0 && !view.machines.some(isLive)) return null;
@@ -253,13 +256,14 @@ export function CloudMachinesSettings(props: {
       ) : (
         <ul aria-label="Cloud machines" className="shield-servers__list">
           {view.machines.map((machine) => {
+            const name = machineName(machine.id, machine.name);
             const machineId = machine.id;
             const created = machine.lifecycle === "created";
             return (
               <li className="shield-servers__server" key={String(machineId)}>
-                <span className="shield-servers__name">{machine.name}</span>
+                <span className="shield-servers__name">{name}</span>
                 <span className="shield-servers__login">
-                  {stateLabel(machine)} · {targetName(machine.targetId)}
+                  {stateLabel(machine)} · {display.text(targetName(machine.targetId), "account")}
                   {machine.stateObservedAt === undefined
                     ? ""
                     : ` · last seen ${seen(machine.stateObservedAt)}`}
@@ -267,7 +271,7 @@ export function CloudMachinesSettings(props: {
                 <span className="shield-servers__row-actions">
                   {created ? (
                     <OctantButton
-                      aria-label={`Refresh ${machine.name}`}
+                      aria-label={`Refresh ${name}`}
                       disabled={busy}
                       onClick={() => void send({ kind: "refresh-cloud-machine", machineId })}
                       size="sm"
@@ -279,7 +283,7 @@ export function CloudMachinesSettings(props: {
                   ) : null}
                   {created && machine.state === "running" ? (
                     <OctantButton
-                      aria-label={`Suspend ${machine.name}`}
+                      aria-label={`Suspend ${name}`}
                       disabled={busy}
                       onClick={() => void send({ kind: "suspend-cloud-machine", machineId })}
                       size="sm"
@@ -291,7 +295,7 @@ export function CloudMachinesSettings(props: {
                   ) : null}
                   {created && machine.state === "suspended" ? (
                     <OctantButton
-                      aria-label={`Resume ${machine.name}`}
+                      aria-label={`Resume ${name}`}
                       disabled={busy}
                       onClick={() => void send({ kind: "resume-cloud-machine", machineId })}
                       size="sm"
@@ -303,7 +307,7 @@ export function CloudMachinesSettings(props: {
                   ) : null}
                   {created && machine.projectId === undefined ? (
                     <OctantButton
-                      aria-label={`Bind a Project on ${machine.name}`}
+                      aria-label={`Bind a Project on ${name}`}
                       disabled={busy}
                       onClick={() => void send({ kind: "bind-cloud-machine-project", machineId })}
                       size="sm"
@@ -315,7 +319,7 @@ export function CloudMachinesSettings(props: {
                   ) : null}
                   {created ? (
                     <OctantButton
-                      aria-label={`Destroy ${machine.name}`}
+                      aria-label={`Destroy ${name}`}
                       disabled={busy}
                       onClick={() =>
                         void send({ kind: "request-cloud-machine-destroy", machineId })
@@ -331,21 +335,24 @@ export function CloudMachinesSettings(props: {
                 <div className="basis-full min-w-0">
                   {machine.costPerHour === undefined ? null : (
                     <p className="shield-servers__login">
-                      {machine.costPerHour.amount} {machine.costPerHour.currency} per hour, as
-                      reported by {machine.costPerHour.source} at{" "}
-                      {seen(machine.costPerHour.observedAt)}
+                      {display.text(
+                        `${machine.costPerHour.amount} ${machine.costPerHour.currency}`,
+                        "billing",
+                      )}{" "}
+                      per hour, as reported by {display.text(machine.costPerHour.source, "billing")}{" "}
+                      at {seen(machine.costPerHour.observedAt)}
                     </p>
                   )}
                   {created && machine.endpoint !== undefined ? (
                     <p className="shield-servers__login">
-                      {machine.endpoint.user}@{machine.endpoint.host} ·{" "}
+                      {display.text(`${machine.endpoint.user}@${machine.endpoint.host}`, "host")} ·{" "}
                       {machine.endpoint.hostKeys === undefined
                         ? "host key not reported; your known hosts decide"
                         : "host key pinned as the provider reported it"}
                     </p>
                   ) : null}
                   {machine.detail === undefined ? null : (
-                    <p className="shield-servers__login">{machine.detail}</p>
+                    <p className="shield-servers__login">{display.text(machine.detail, "host")}</p>
                   )}
                 </div>
               </li>
@@ -356,7 +363,7 @@ export function CloudMachinesSettings(props: {
       <div aria-live="polite">
         {problem === undefined ? null : (
           <OctantAlert className="shield-servers__problem" tone="danger">
-            {problem}
+            {display.text(problem)}
           </OctantAlert>
         )}
       </div>
@@ -390,7 +397,7 @@ export function CloudMachinesSettings(props: {
               });
             }}
             pending={busy}
-            title={`Destroy ${confirming.name}?`}
+            title={`Destroy ${machineName(confirming.machineId, confirming.name)}?`}
           >
             Your provider deletes this machine and everything on it, and it stops costing your
             account money. This cannot be undone. Its server Project and server registration stay
@@ -411,7 +418,7 @@ export function CloudMachinesSettings(props: {
           problem={
             createProblem === undefined ? undefined : (
               <OctantAlert className="shield-servers__problem" tone="danger">
-                {createProblem}
+                {display.text(createProblem)}
               </OctantAlert>
             )
           }
@@ -429,7 +436,7 @@ export function CloudMachinesSettings(props: {
               onValueChange={(next) => setTargetId(next)}
               options={targets.map((target) => ({
                 id: target.targetId,
-                label: target.displayName,
+                label: display.text(target.displayName, "account"),
               }))}
               value={chosenTarget.targetId}
             />
@@ -441,10 +448,9 @@ export function CloudMachinesSettings(props: {
             <OctantInput
               autoComplete="off"
               id={`${fieldId}-name`}
-              onChange={(event) => setName(event.currentTarget.value)}
               placeholder="For example, Build box"
               type="text"
-              value={name}
+              {...display.field(name, setName, "host")}
             />
           </OctantField>
           <OctantField>
@@ -466,11 +472,10 @@ export function CloudMachinesSettings(props: {
               autoCapitalize="off"
               autoComplete="off"
               id={`${fieldId}-folder`}
-              onChange={(event) => setFolder(event.currentTarget.value)}
               placeholder="/home/octant/work"
               spellCheck={false}
               type="text"
-              value={folder}
+              {...display.field(folder, setFolder)}
             />
           </OctantField>
           <OctantField>
@@ -478,10 +483,9 @@ export function CloudMachinesSettings(props: {
             <OctantInput
               autoComplete="off"
               id={`${fieldId}-image`}
-              onChange={(event) => setImage(event.currentTarget.value)}
               spellCheck={false}
               type="text"
-              value={image}
+              {...display.field(image, setImage)}
             />
           </OctantField>
           <OctantField>
@@ -489,10 +493,9 @@ export function CloudMachinesSettings(props: {
             <OctantInput
               autoComplete="off"
               id={`${fieldId}-size`}
-              onChange={(event) => setSize(event.currentTarget.value)}
               spellCheck={false}
               type="text"
-              value={size}
+              {...display.field(size, setSize)}
             />
           </OctantField>
           <OctantField>
@@ -500,10 +503,9 @@ export function CloudMachinesSettings(props: {
             <OctantInput
               autoComplete="off"
               id={`${fieldId}-region`}
-              onChange={(event) => setRegion(event.currentTarget.value)}
               spellCheck={false}
               type="text"
-              value={region}
+              {...display.field(region, setRegion)}
             />
           </OctantField>
           <OctantField>
@@ -513,11 +515,10 @@ export function CloudMachinesSettings(props: {
             <OctantInput
               autoComplete="off"
               id={`${fieldId}-api-key`}
-              onChange={(event) => setApiKey(event.currentTarget.value)}
               placeholder="Paste a new API key, or leave blank to reuse a saved reference below"
               spellCheck={false}
               type="password"
-              value={apiKey}
+              {...display.field(apiKey, setApiKey, "secret")}
             />
           </OctantField>
           <OctantField>
@@ -527,11 +528,10 @@ export function CloudMachinesSettings(props: {
             <OctantInput
               autoComplete="off"
               id={`${fieldId}-credential`}
-              onChange={(event) => setCredentialReference(event.currentTarget.value)}
               placeholder="Filled automatically after you save an API key"
               spellCheck={false}
               type="text"
-              value={credentialReference}
+              {...display.field(credentialReference, setCredentialReference, "secret")}
             />
           </OctantField>
           <OctantField>
@@ -540,10 +540,9 @@ export function CloudMachinesSettings(props: {
             </OctantFieldLabel>
             <OctantTextarea
               id={`${fieldId}-setup`}
-              onChange={(event) => setSetupScript(event.currentTarget.value)}
               rows={3}
               spellCheck={false}
-              value={setupScript}
+              {...display.field(setupScript, setSetupScript, "secret")}
             />
           </OctantField>
         </SettingsFormDialog>

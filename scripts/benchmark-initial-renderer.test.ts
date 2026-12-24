@@ -36,6 +36,15 @@ describe("modules kept off the first load", () => {
     expect(KEPT_OFF_FIRST_LOAD).toContain("packages/contracts/src/canvas.ts");
   });
 
+  it("allows routine schedules at startup and flags the full automation contract", () => {
+    expect(
+      keptOffModulesInFirstLoad([
+        "/checkout/packages/contracts/src/automationSchedule.ts",
+        "/checkout/packages/contracts/src/automation.ts",
+      ]),
+    ).toEqual(["packages/contracts/src/automation.ts"]);
+  });
+
   it("names the Canvas contract when the first load renders it", () => {
     expect(
       keptOffModulesInFirstLoad([

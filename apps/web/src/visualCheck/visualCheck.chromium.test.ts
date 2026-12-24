@@ -6,6 +6,8 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
 import { findLayoutFaults } from "./layoutFaults.test-support";
+import { verifyThreadReturn } from "./threadReturn.test-support";
+import { verifyPdfReading } from "./pdfReading.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
 import { updateMode, visualShard, visualShots, WIDE } from "./sceneList";
 
@@ -274,6 +276,10 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
         if (bounds === null) throw new Error("The Project picker is hidden in a narrow draft.");
         expect(bounds.x).toBeGreaterThanOrEqual(0);
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+        if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 1) === 1)
+          await verifyThreadReturn(warmPage, artifacts);
+        if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 2) === 2)
+          await verifyPdfReading(warmPage, artifacts);
       } finally {
         await warm.close();
       }

@@ -1,3 +1,5 @@
+import { decodeAggregateVersion } from "@octant/contracts";
+import { decodeCodeRepositoryId } from "@octant/contracts/code";
 import type {
   CodeBoardCard,
   CodeBoardQuery,
@@ -7,6 +9,8 @@ import type {
   WorkBoardView,
 } from "@octant/contracts";
 import type {
+  CodeBranchConflictQuery,
+  CodeBranchConflicts,
   CodeBranchPreview,
   CodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
@@ -23,6 +27,7 @@ import {
   codeDecisionRequest,
 } from "../threadBoard/boardPendingRequests.test-fixtures";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
+import type { ConflictScope } from "./BoardBranchConflicts";
 import { CodeThreadBoard } from "./CodeThreadBoard";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -170,27 +175,338 @@ describe("CodeThreadBoard", () => {
     } as CodeBoardCard;
   }
 
+  it.each([false, true])(
+    "groups idle conflicts and opens the pair by keyboard (narrow %s)",
+    async (isNarrow) => {
+      const user = userEvent.setup();
+      const first = branchCard("one", 1);
+      const second = branchCard("two", 2);
+      const third = branchCard("three", 3);
+      const rows = [
+        first,
+        second,
+        third,
+        { ...branchCard("outside", 4), projectId: projectB },
+        { ...branchCard("busy", 5), executing: true },
+        { ...branchCard("done", 6), status: "done" as const },
+      ];
+      const previewBranches = vi.fn();
+      const read = vi.fn(
+        async (_query: CodeBranchConflictQuery): Promise<CodeBranchConflicts> => [
+          {
+            baseBranch: "release",
+            threads: [second.threadId, third.threadId],
+            paths: ["src/shared.ts" as never],
+          },
+          {
+            baseBranch: "release",
+            threads: [third.threadId, second.threadId],
+            paths: ["src/shared.ts" as never],
+          },
+          {
+            baseBranch: "release",
+            threads: [first.threadId, branchCard("outside", 4).threadId],
+            paths: ["private" as never],
+          },
+        ],
+      );
+      render(
+        <CodeThreadBoard
+          projects={projects}
+          isNarrow={isNarrow}
+          loadBoard={async () => view(rows)}
+          previewBranches={previewBranches}
+          conflicts={{ projectId: projectA, revision: "idle", read }}
+        />,
+      );
+      const group = within(await screen.findByRole("status", { name: "Branch conflicts" }));
+      expect(read.mock.calls[0]?.[0].sources.map((row) => row.branch)).toEqual([
+        "one",
+        "two",
+        "three",
+      ]);
+      expect(group.getByText("src/shared.ts")).toBeVisible();
+      expect(group.queryByText(/private/)).toBeNull();
+      const open = group.getByRole("button", {
+        name: /Preview branches.*Work on two.*Work on three/,
+      });
+      open.focus();
+      await user.keyboard("{Enter}");
+      const dialog = within(await screen.findByRole("dialog", { name: "Preview branches" }));
+      expect(dialog.getByLabelText("Base branch")).toHaveValue("release");
+      expect(dialog.getByLabelText(/Select two/)).toBeChecked();
+      expect(dialog.getByLabelText(/Select three/)).toBeChecked();
+      expect(dialog.getByLabelText(/Select one/)).not.toBeChecked();
+      expect(dialog.getByRole("button", { name: "Check branches" })).toBeDisabled();
+      expect(previewBranches).not.toHaveBeenCalled();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(open).toHaveFocus());
+      expect(read).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  function activity(
+    rows: readonly CodeBoardCard[],
+    change: {
+      readonly busy?: boolean;
+      readonly oid?: string;
+      readonly navigationOid?: string;
+      readonly branch?: string;
+      readonly checkoutId?: CodeBoardCard["checkoutId"];
+    } = {},
+  ) {
+    return {
+      navigation: rows.map((row, index) => ({
+        threadId: row.threadId,
+        projectId: row.projectId,
+        executing: index === 1 && change.busy === true,
+        checkoutChip: {
+          checkoutKind: "existing-worktree" as const,
+          label: index === 0 ? "one" : (change.branch ?? "two"),
+          headOid: index === 1 && change.navigationOid ? change.navigationOid : "0".repeat(40),
+        },
+      })),
+      threads: rows.map((row, index) => ({
+        id: row.threadId,
+        projectId: row.projectId,
+        checkoutId: index === 1 && change.checkoutId ? change.checkoutId : row.checkoutId,
+        version: decodeAggregateVersion(1),
+        lifecycle: "active" as const,
+      })),
+      checkouts: rows.map((row, index) => {
+        if (row.worktree.kind !== "available" || row.worktree.head.kind !== "branch")
+          throw new Error("Missing test branch");
+        return {
+          id: row.checkoutId,
+          kind: row.checkoutKind,
+          availability: "available" as const,
+          head: {
+            ...row.worktree.head,
+            oid: index === 1 && change.oid ? change.oid : row.worktree.head.oid,
+          },
+        };
+      }),
+    };
+  }
+
+  it("starts on idle without reloading the Board and drops late replies after losing the Project", async () => {
+    const first = branchCard("one", 1);
+    const second = branchCard("two", 2);
+    const rows = [first, second];
+    const warning: CodeBranchConflicts = [
+      { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
+    ];
+    const loadBoard = vi.fn(async () => view(rows));
+    loadBoard.mockResolvedValueOnce(view([first, { ...second, executing: true }]));
+    const previewBranches = vi.fn();
+    const read = vi.fn(async (_query: CodeBranchConflictQuery, _signal: AbortSignal) => warning);
+    const board = (current?: ReturnType<typeof activity>) => (
+      <CodeThreadBoard
+        projects={projects}
+        loadBoard={loadBoard}
+        previewBranches={previewBranches}
+        {...(current ? { conflicts: { projectId: projectA, revision: "one", read, current } } : {})}
+      />
+    );
+    const { rerender } = render(board(activity(rows, { busy: true })));
+    await screen.findByText(first.title);
+    expect(read).not.toHaveBeenCalled();
+    rerender(board(activity(rows)));
+    await screen.findByRole("status", { name: "Branch conflicts" });
+    expect(loadBoard).toHaveBeenCalledTimes(1);
+    rerender(board(activity(rows, { busy: true })));
+    expect(screen.queryByRole("status", { name: "Branch conflicts" })).toBeNull();
+    expect(read.mock.calls[0]?.[1].aborted).toBe(true);
+    rerender(board(activity(rows)));
+    await screen.findByRole("status", { name: "Branch conflicts" });
+    expect(loadBoard).toHaveBeenCalledTimes(1);
+    let finish: ((answer: CodeBranchConflicts) => void) | undefined;
+    read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh board" }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("status", { name: "Branch conflicts" })).toBeNull();
+    rerender(board());
+    expect(read.mock.calls[2]?.[1].aborted).toBe(true);
+    finish?.(warning);
+    expect(loadBoard).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("status", { name: "Branch conflicts" })).toBeNull();
+  });
+
+  it.each(["shared", "linked"])(
+    "retires a warning when a thread outside the Board starts using a %s checkout",
+    async (kind) => {
+      const first = branchCard("one", 1);
+      const second = branchCard("two", 2);
+      const rows = [first, second];
+      const sibling = branchCard("coordinator", 3);
+      const loadBoard = vi.fn(async () => view(rows));
+      const previewBranches = vi.fn();
+      const read = vi.fn(
+        async (
+          _query: CodeBranchConflictQuery,
+          _signal: AbortSignal,
+        ): Promise<CodeBranchConflicts> => [
+          { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
+        ],
+      );
+      const current = activity(rows);
+      const board = (busy: boolean) => {
+        const snapshot: ConflictScope["current"] = {
+          ...current,
+          // The coordinator isn't a card and has no checkout chip of its own.
+          navigation: [
+            ...current.navigation,
+            { projectId: projectA, threadId: sibling.threadId, runningTerminalCount: busy ? 1 : 0 },
+          ],
+          threads: [
+            ...current.threads,
+            {
+              id: sibling.threadId,
+              projectId: projectA,
+              checkoutId: kind === "shared" ? second.checkoutId : sibling.checkoutId,
+              lifecycle: "active",
+              version: decodeAggregateVersion(1),
+              ...(kind === "linked"
+                ? {
+                    linkedCheckouts: [
+                      {
+                        checkoutId: second.checkoutId,
+                        repositoryId: decodeCodeRepositoryId(`repo_${"d".repeat(64)}`),
+                        label: "secondary",
+                      },
+                    ],
+                  }
+                : {}),
+            },
+          ],
+        };
+        return (
+          <CodeThreadBoard
+            projects={projects}
+            loadBoard={loadBoard}
+            previewBranches={previewBranches}
+            conflicts={{ projectId: projectA, revision: "one", read, current: snapshot }}
+          />
+        );
+      };
+      const { rerender } = render(board(false));
+      const warning = { name: "Branch conflicts" };
+      await screen.findByRole("status", warning);
+      rerender(board(true));
+      expect(screen.queryByRole("status", warning)).toBeNull();
+      expect(read.mock.calls[0]?.[1].aborted).toBe(true);
+      rerender(board(false));
+      await screen.findByRole("status", warning);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(loadBoard).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("forgets warning evidence when only the head, branch or checkout changes", async () => {
+    const first = branchCard("one", 1);
+    const second = branchCard("two", 2);
+    const rows = [first, second];
+    const loadBoard = vi.fn(async () => view(rows));
+    const previewBranches = vi.fn();
+    const read = vi.fn(
+      async (
+        _query: CodeBranchConflictQuery,
+        _signal: AbortSignal,
+      ): Promise<CodeBranchConflicts> => [
+        { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
+      ],
+    );
+    const board = (current: ReturnType<typeof activity>) => (
+      <CodeThreadBoard
+        projects={projects}
+        loadBoard={loadBoard}
+        previewBranches={previewBranches}
+        conflicts={{ projectId: projectA, revision: "one", read, current }}
+      />
+    );
+    const { rerender } = render(board(activity(rows)));
+    const warning = { name: "Branch conflicts" };
+    await screen.findByRole("status", warning);
+    // Another window persisted a new commit. Navigation sees it before bootstrap.
+    const navigationOid = "b".repeat(40);
+    rerender(board(activity(rows, { navigationOid })));
+    expect(screen.queryByRole("status", warning)).toBeNull();
+    expect(read.mock.calls[0]?.[1].aborted).toBe(true);
+    await screen.findByRole("status", warning);
+    rerender(board(activity(rows, { navigationOid, oid: "c".repeat(40) })));
+    expect(screen.queryByRole("status", warning)).toBeNull();
+    expect(read.mock.calls[1]?.[1].aborted).toBe(true);
+    await screen.findByRole("status", warning);
+    rerender(board(activity(rows, { branch: "elsewhere" })));
+    expect(screen.queryByRole("status", warning)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview branches" })).toBeNull();
+    rerender(board(activity(rows)));
+    await screen.findByRole("status", warning);
+    rerender(board(activity(rows, { checkoutId: branchCard("other", 3).checkoutId })));
+    expect(screen.queryByRole("status", warning)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview branches" })).toBeNull();
+    expect(loadBoard).toHaveBeenCalledTimes(1);
+  });
+
+  const cleanPreview = async (query: CodeBranchPreviewQuery): Promise<CodeBranchPreview> => ({
+    kind: "preview",
+    revision: "d".repeat(64),
+    projectId: projectA,
+    bindingRevisionId: "binding" as never,
+    repositoryId: "repo" as never,
+    base: { branch: "main", commit: "a".repeat(40) },
+    acceptanceCriteria: query.acceptanceCriteria,
+    sources: query.sources.map((source, index) => ({
+      ...source,
+      commit: (index + 1).toString().repeat(40),
+      state: "clean",
+      dependsOn: index === 2 ? [1] : [],
+    })),
+  });
+
+  it("retires an earlier warning when a current manual preview succeeds", async () => {
+    const first = branchCard("one", 1);
+    const second = branchCard("two", 2);
+    const loadBoard = vi.fn(async () => view([first, second]));
+    const read = vi.fn(
+      async (): Promise<CodeBranchConflicts> => [
+        { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
+      ],
+    );
+    const user = userEvent.setup();
+    render(
+      <CodeThreadBoard
+        projects={projects}
+        loadBoard={loadBoard}
+        previewBranches={cleanPreview}
+        conflicts={{ projectId: projectA, revision: "one", read }}
+      />,
+    );
+    const warning = await screen.findByRole("status", { name: "Branch conflicts" });
+    await user.click(within(warning).getByRole("button"));
+    const dialog = within(await screen.findByRole("dialog", { name: "Preview branches" }));
+    await user.type(dialog.getByLabelText("Acceptance criteria"), "Checks pass");
+    await user.click(dialog.getByRole("button", { name: "Check branches" }));
+    await dialog.findByText(/No conflicts in this order/);
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Preview branches" })).toHaveFocus(),
+    );
+    expect(screen.queryByRole("status", { name: "Branch conflicts" })).toBeNull();
+    expect(loadBoard).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("orders visible sources by keyboard, shows fresh pins, rechecks the same review and opens its source", async () => {
     const user = userEvent.setup();
     const rows = ["parser", "formatter", "examples"].map(branchCard);
     const onOpenThread = vi.fn();
-    const previewBranches = vi.fn(
-      async (query: CodeBranchPreviewQuery): Promise<CodeBranchPreview> => ({
-        kind: "preview",
-        revision: "d".repeat(64),
-        projectId: projectA,
-        bindingRevisionId: "binding" as never,
-        repositoryId: "repo" as never,
-        base: { branch: "main", commit: "a".repeat(40) },
-        acceptanceCriteria: query.acceptanceCriteria,
-        sources: query.sources.map((source, index) => ({
-          ...source,
-          commit: (index + 1).toString().repeat(40),
-          state: "clean",
-          dependsOn: index === 2 ? [1] : [],
-        })),
-      }),
-    );
+    const previewBranches = vi.fn(cleanPreview);
     render(
       <CodeThreadBoard
         projects={projects}

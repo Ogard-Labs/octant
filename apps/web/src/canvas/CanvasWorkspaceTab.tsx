@@ -127,6 +127,10 @@ import type {
 } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
 import {
+  CanvasPowerPointDownloadDialog,
+  type CanvasPowerPointDownload,
+} from "./CanvasPowerPointDownloadDialog";
+import {
   CanvasSpreadsheetDownloadDialog,
   type CanvasSpreadsheetDownload,
 } from "./CanvasSpreadsheetDownloadDialog";
@@ -267,6 +271,7 @@ const CANVAS_TOOL_DIALOGS = [
   "save-copy",
   "save-csv",
   "save-xlsx",
+  "save-pptx",
   "design-system",
   "page-setup",
   "save-template",
@@ -435,6 +440,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [expectedSequence, setExpectedSequence] = useState(1);
   const [refreshSkills, setRefreshSkills] = useState<ReadonlyArray<CanvasRefreshSkillOption>>([]);
   const [shares, setShares] = useState<CanvasShareOverview | undefined>(undefined);
+  const exportOffersToken = useRef(0);
+  const [exportRefresh, setExportRefresh] = useState<"idle" | "loading" | "failed">("idle");
   const [exportOffers, setExportOffers] = useState<CanvasExportOfferList | undefined>(undefined);
   // Where this Canvas exports to. The host owns the folder; the panel shows it
   // and sends back a candidate the host listed.
@@ -704,10 +711,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const loadExportOffers = useCallback(async () => {
     const exportOffersLoader = props.client?.exportOffers;
     if (exportOffersLoader === undefined) return;
+    const current = (exportOffersToken.current += 1);
+    setExportRefresh("loading");
     try {
-      setExportOffers(await exportOffersLoader(props.tab.canvasId));
+      const offers = await exportOffersLoader(props.tab.canvasId);
+      if (exportOffersToken.current !== current) return;
+      setExportOffers(offers);
+      setExportRefresh("idle");
     } catch {
-      setExportOffers(undefined);
+      if (exportOffersToken.current !== current) return;
+      // Keep the mounted selection and any receipt, never stale ready targets.
+      setExportOffers((previous) => previous && { ...previous, targets: [] });
+      setExportRefresh("failed");
     }
   }, [props.client, props.tab.canvasId]);
 
@@ -796,6 +811,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       alive = false;
       loadToken.current += 1;
       historyToken.current += 1;
+      exportOffersToken.current += 1;
     };
   }, [
     props.client,
@@ -2036,6 +2052,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         | "save-docx"
         | "save-csv"
         | CanvasSpreadsheetDownload
+        | CanvasPowerPointDownload
+        | "save-pptx"
         | "save-xlsx",
     ) => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
@@ -2051,7 +2069,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           return;
         }
       }
-      if (action === "save-csv" || action === "save-xlsx") {
+      if (action === "save-csv" || action === "save-xlsx" || action === "save-pptx") {
         setHtmlFileBusy(false);
         setDialog(action);
         return;
@@ -2297,11 +2315,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // both loaded, which version Share would send is not settled.
   const versionSettled = !loading && tipVersionId !== "";
   const sharingHead = versionSettled && String(selectedVersionId) === tipVersionId;
-  // The picker owns the pinned workbook choice. Once its source disappears,
+  // The picker owns the pinned download choice. Once its source disappears,
   // a later successful load must not reopen it with a different default.
   useEffect(() => {
     if (
-      (dialog === "save-xlsx" || dialog === "save-csv") &&
+      (dialog === "save-xlsx" || dialog === "save-csv" || dialog === "save-pptx") &&
       (selectedVersionId === undefined || htmlFile === undefined)
     )
       setDialog(undefined);
@@ -3163,9 +3181,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               ]),
         ];
   const foldsTools = toolsFold && props.renderArtifactHeader !== undefined;
-  const workbooks = canvasShareActiveBlocks(definition).filter(
-    (block) => block.kind === "spreadsheet",
-  );
+  const activeBlocks = canvasShareActiveBlocks(definition);
+  const workbooks = activeBlocks.filter((block) => block.kind === "spreadsheet");
+  const decks = activeBlocks.filter((block) => block.kind === "deck");
   const overflowItems = [
     ...(foldsTools && commentsAvailable
       ? [
@@ -3267,6 +3285,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ]
       : []),
     ...(exportOffers !== undefined &&
+    exportRefresh !== "failed" &&
     selectedVersionId !== undefined &&
     String(selectedVersionId) === String(exportOffers.versionId)
       ? [
@@ -3313,6 +3332,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             label: "Print / Save PDF",
             value: "print-pdf" as const,
           },
+          ...(decks.length === 0
+            ? []
+            : [
+                {
+                  label: "Save as PowerPoint (.pptx)…",
+                  value: "save-pptx" as const,
+                  ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
+                },
+              ]),
           ...(workbooks.length === 0
             ? []
             : [
@@ -3926,6 +3954,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               value === "copy-html" ||
               value === "save-tsx" ||
               value === "save-docx" ||
+              value === "save-pptx" ||
               value === "save-csv" ||
               value === "save-xlsx"
             ) {
@@ -4575,6 +4604,24 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>
+        {dialog === "save-pptx" && selectedVersionId !== undefined && htmlFile !== undefined ? (
+          <CanvasPowerPointDownloadDialog
+            source={{
+              versionId: selectedVersionId,
+              sequence: expectedSequence,
+              blocks: activeBlocks,
+              decks,
+            }}
+            headVersionId={tipVersionId}
+            onClose={() => setDialog(undefined)}
+            onDownload={(choice) => {
+              setDialog(undefined);
+              void takeHtmlFile(choice);
+            }}
+          />
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
         {(dialog === "save-csv" || dialog === "save-xlsx") &&
         selectedVersionId !== undefined &&
         htmlFile !== undefined ? (
@@ -4625,11 +4672,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               props.client?.prepareExport !== undefined &&
               props.client.decideExport !== undefined ? (
               <CanvasExportPanel
-                key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
+                key={`${String(exportOffers.canvasId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
                 folder={exportFolder}
                 {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
                 offers={exportOffers}
+                refreshing={exportRefresh === "loading"}
+                {...(exportRefresh === "failed"
+                  ? { onRetryOffers: () => void loadExportOffers() }
+                  : {})}
                 onClose={() => setDialog(undefined)}
                 loadHistory={props.client.exportHistory}
                 onDecide={props.client.decideExport}
@@ -4639,7 +4690,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 onExportFolderChosen={() => void loadExportOffers()}
                 onPrepare={prepareExportInTheme}
               />
-            ) : null}
+            ) : (
+              <div className="canvas-export">
+                <h2 id="canvas-export-title" className="canvas-export__title">
+                  Export
+                </h2>
+                <p id="canvas-export-description" className="canvas-export__note" role="status">
+                  {exportRefresh === "loading"
+                    ? "Checking destinations…"
+                    : "Export is unavailable."}
+                </p>
+              </div>
+            )}
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

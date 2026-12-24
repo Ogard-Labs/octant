@@ -446,6 +446,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
     <OctantDialogPresence>
       {adding ? (
         <AddProviderWizard
+          authentication={props}
           busy={busy}
           credentialManagementAvailable={props.credentialManagementAvailable}
           discoverySnapshot={props.discoverySnapshot}

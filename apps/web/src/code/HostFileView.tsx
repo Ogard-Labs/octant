@@ -1,6 +1,7 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeCitedFileResult } from "@octant/contracts";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   RenderedFileModeToggle,
   RenderedImagePreview,
@@ -37,6 +38,9 @@ export function HostFileView(props: {
   readonly revealAt?: { readonly line: number; readonly column?: number };
 }) {
   const { file, client, readContent } = props;
+  const display = useFileDisplay();
+  const path = display.text(file.path);
+  const previewId = useId();
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const previewKind = file.status === "host-file" ? previewableTextFileKind(file.path) : undefined;
   const [viewMode, setViewMode] = useState<FileViewMode>(() =>
@@ -98,7 +102,7 @@ export function HostFileView(props: {
   const crumbs = (
     <nav aria-label="File location" className="code-editor-pane__crumbs">
       <span className="code-editor-pane__path">
-        {file.path
+        {path
           .split("/")
           .filter((part) => part !== "")
           .map((part, index) => (
@@ -109,7 +113,7 @@ export function HostFileView(props: {
           ))}
       </span>
       <span className="code-editor-pane__crumb-note">
-        {props.locationNote ?? "Outside this checkout · read only"}
+        {display.text(props.locationNote ?? "Outside this checkout · read only")}
       </span>
       {previewKind === undefined ? null : (
         <RenderedFileModeToggle mode={viewMode} onChange={setViewMode} />
@@ -119,7 +123,7 @@ export function HostFileView(props: {
 
   if (file.status === "host-read-only") {
     return (
-      <section aria-label={`Read-only file ${file.path}`} className="code-editor-pane">
+      <section aria-label={`Read-only file ${path}`} className="code-editor-pane">
         {crumbs}
         <div className="code-editor-pane__readonly">
           <p>
@@ -134,7 +138,7 @@ export function HostFileView(props: {
   }
   if (file.status === "host-image") {
     return (
-      <section aria-label={`Image ${file.path}`} className="code-editor-pane">
+      <section aria-label={`Image ${path}`} className="code-editor-pane">
         {crumbs}
         {load.kind === "loading" ? <p role="status">Loading image…</p> : null}
         {load.kind === "unavailable" ? (
@@ -154,7 +158,7 @@ export function HostFileView(props: {
     );
   }
   return (
-    <section aria-label={`File ${file.path}`} className="code-editor-pane">
+    <section aria-label={`File ${path}`} className="code-editor-pane">
       {crumbs}
       {load.kind === "loading" ? <p role="status">Loading file…</p> : null}
       {load.kind === "unavailable" ? (
@@ -168,16 +172,21 @@ export function HostFileView(props: {
         ) : (
           <MonacoEditorAdapter
             // "Editor for" is what the pane's stylesheet sizes the editor by.
-            ariaLabel={`Editor for ${file.path}, read only`}
+            ariaLabel={`Editor for ${path}, read only`}
             language={editorLanguageFor(file.path)}
             // The editor takes only Octant's own schemes; `octant-text` is the
             // one for text no checkout owns, as a preview's source is.
-            modelUri={`octant-text:/host-file${encodeURI(file.path)}`}
+            key={display.enabled ? "masked" : "original"}
+            modelUri={
+              display.enabled
+                ? `octant-text:/masked/${previewId}`
+                : `octant-text:/host-file${encodeURI(file.path)}`
+            }
             onChange={ignoreEdit}
             readOnly
             {...(reveal === undefined ? {} : { reveal })}
             toolbar={false}
-            value={load.text}
+            value={display.lines(load.text)}
           />
         )
       ) : null}

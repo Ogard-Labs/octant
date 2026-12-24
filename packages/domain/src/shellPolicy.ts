@@ -826,6 +826,11 @@ export function replaceShellSettings(
     ...(replacement.threadSettleRules === undefined && current.threadSettleRules !== undefined
       ? { threadSettleRules: current.threadSettleRules }
       : {}),
+    // An older window must not turn history reads back on. An explicit empty list does.
+    ...(replacement.disabledUsageHistoryDrivers === undefined &&
+    current.disabledUsageHistoryDrivers !== undefined
+      ? { disabledUsageHistoryDrivers: current.disabledUsageHistoryDrivers }
+      : {}),
     homeCards: {
       ...replacement.homeCards,
       ...(replacement.homeCards.activity !== undefined || current.homeCards.activity === undefined

@@ -1,30 +1,52 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ConnectAccount, ConnectRole } from "@octant/contracts/octant-connect";
-import { decodeStableHostId } from "@octant/contracts/remote-access";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
+import type {
+  ConnectAccount,
+  ConnectRole,
+  ConnectThreadSettingsPart,
+  ConnectWayBack,
+} from "@octant/contracts/octant-connect";
+import type { ConnectCircleMember, ConnectJoin } from "@octant/contracts/octant-connect-circle";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
+  connectCircleEntryText,
   connectCircleLastText,
-  connectComputerClaimText,
+  nextConnectCircleEntry,
 } from "@octant/domain/octant-connect-circle";
+import {
+  connectThreadSettingsOf,
+  connectThreadSettingsText,
+  readConnectReturnLink,
+} from "@octant/domain/octant-connect-policy";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { runAdmin } from "./adminCli.ts";
 import { type ConnectConfig, readConnectConfig } from "./config.ts";
+import { sha256Hex } from "./keys.ts";
 import { AddressLimits, networkKey } from "./limits.ts";
 import type { Mail } from "./mail.ts";
 import { type ConnectService, ConnectStartRefused, startConnectService } from "./server.ts";
 import { ConnectStore } from "./store.ts";
 import {
+  computerClaim,
+  computerMember,
   FakeProvider,
   proofFor,
   registration,
+  signedList,
   signText,
   symmetricToken,
   testKey,
   type TestKey,
 } from "./connect.test-support.ts";
+
+// Each test starts the service on a disk of its own, and a busy CI runner can
+// hold one start back for longer than the 5 seconds a test gets.
+setDefaultTimeout(30_000);
 
 const START = Date.parse("2026-12-22T08:00:00.000Z");
 const MINUTE = 60_000;
@@ -164,15 +186,31 @@ async function listComputer(key: TestKey, name = "Studio") {
 }
 
 /** The computer shows that the identity it is listed under is its own. */
-async function proveComputer(key: TestKey) {
-  const member = {
-    role: "computer",
-    publicKey: HOST_KEY.spki,
-    hostId: decodeStableHostId(HOST_ID),
-  } as const;
-  const text = connectComputerClaimText({ connectKeyFingerprint: key.fingerprint, member });
-  const claim = { member, signature: signText(HOST_KEY, text) };
-  return await ask("PUT", "/v1/circle/computer", claim, key);
+const proveComputer = (key: TestKey, identity = HOST_KEY, hostId = HOST_ID) =>
+  ask("PUT", "/v1/circle/computer", computerClaim(key, identity, hostId), key);
+
+/** The first computer starts the list, with everyone it accepts on it. */
+async function startList(key: TestKey, accepted: ReadonlyArray<ConnectCircleMember> = []) {
+  expect((await proveComputer(key)).body.status).toBe("ok");
+  const entries = signedList(
+    HOST_KEY,
+    [
+      { kind: "start", member: computerMember(HOST_KEY, HOST_ID) },
+      ...accepted.map((member) => ({ kind: "accept", member }) as const),
+    ],
+    now,
+  );
+  const write = { after: 0, entries, startOver: true };
+  expect((await ask("POST", "/v1/circle", write, key)).body.status).toBe("ok");
+}
+
+/** Signs in with a code printed on the server, which shows who the person is. */
+async function signInOnServer(role: ConnectRole): Promise<TestKey> {
+  const key = testKey();
+  const started = await startEmail(key, ME, role);
+  const printed = admin("code", ME).message.split("\n")[0] ?? "";
+  expect((await complete(key, started.body.requestId, printed)).body.status).toBe("signed-in");
+  return key;
 }
 
 interface TestSocket {
@@ -568,6 +606,25 @@ describe("the account", () => {
     ).toBe("not-allowed");
   });
 
+  test("tells every name as it stands, since a computer leaves one out by its own list", async () => {
+    start();
+    const studio = await signIn("desktop");
+    const phone = await signIn();
+    await startList(studio, [{ role: "device", publicKey: phone.spki }]);
+    const names = async (key: TestKey) => {
+      const { entries } = (await ask("GET", "/v1/account", undefined, key)).body as ConnectAccount;
+      return entries.map(({ name }) => String(name));
+    };
+    const waiting = await signInOnServer("device");
+    const rename = async (key: TestKey, name: string) =>
+      await ask("PUT", "/v1/account/this", { name, computer: null }, key);
+    await rename(phone, "Phone 582 779");
+    await rename(waiting, "iPhone, code 582 779");
+    await listComputer(studio);
+    const all = ["Studio", "Phone 582 779", "iPhone, code 582 779"];
+    expect([await names(studio), await names(waiting)]).toEqual([all, all]);
+  });
+
   test("keeps two people apart", async () => {
     start();
     admin("add", "other@example.com");
@@ -608,7 +665,11 @@ describe("the account", () => {
     expect(statSync(file).mode & 0o077).toBe(0);
     admin("delete-account", ME);
     admin("add", "later@example.com");
-    expect(admin("restore", file)).toMatchObject({ code: 0 });
+    const restored = admin("restore", file);
+    expect(restored.code).toBe(0);
+    expect(restored.message).toEndWith(
+      "If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Octant Connect.",
+    );
     expect(admin("people").message).toBe(ME);
     expect((await ask("GET", "/v1/account", undefined, key)).body.kind).toBe("not-signed-in");
     const again = await signIn();
@@ -617,18 +678,181 @@ describe("the account", () => {
   });
 });
 
-describe("adding a computer on an accepted device", () => {
-  const introduction = {
-    hostId: HOST_ID,
-    circleId: "c".repeat(64),
-    by: "d".repeat(64),
-    devicePublicKey: testKey().spki,
-    platform: "ios",
-    name: "Phone",
-    sealTo: testKey().spki,
-    at: START,
-    signature: "s".repeat(86),
+/** What a phone would sign; the service passes it on unread. */
+const introduction = {
+  hostId: HOST_ID,
+  circleId: "c".repeat(64),
+  by: "d".repeat(64),
+  devicePublicKey: testKey().spki,
+  platform: "ios",
+  name: "Phone",
+  sealTo: testKey().spki,
+  at: START,
+  signature: "s".repeat(86),
+};
+
+describe("what a sign-in may do", () => {
+  /** One of each. None of them changes anything, whoever asks. */
+  const ACTS: Readonly<Record<string, readonly [string, string, unknown?]>> = {
+    "read the list": ["GET", "/v1/circle"],
+    "read the account": ["GET", "/v1/account"],
+    "sign another out": [
+      "POST",
+      "/v1/account/sign-out",
+      { kind: "one", entryId: "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a99" },
+    ],
+    "see the ways to sign in": ["GET", "/v1/passkeys"],
+    "add a way to sign in": [
+      "POST",
+      "/v1/account/browser",
+      { add: "passkey", back: { kind: "app" } },
+    ],
+    "remove a passkey": [
+      "POST",
+      "/v1/passkeys/remove",
+      { passkeyId: "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a99" },
+    ],
+    "unlink a provider": [
+      "POST",
+      "/v1/account/provider/remove",
+      { linkId: "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a99" },
+    ],
+    "read the profile": ["GET", "/v1/profile"],
+    "get a share pass": ["POST", "/v1/share-pass", { shareId: "s".repeat(22) }],
+    "ask a computer to add it": [
+      "POST",
+      "/v1/introduction",
+      { identityFingerprint: IDENTITY, introduction },
+    ],
   };
+  /** The acts that are not refused for who asks; this address offers no passkeys and no share service. */
+  async function may(key: TestKey): Promise<ReadonlyArray<string>> {
+    const allowed: string[] = [];
+    for (const [name, [method, path, value]] of Object.entries(ACTS)) {
+      const { kind } = (await ask(method, path, value, key)).body;
+      if (kind !== "not-allowed" && kind !== "not-accepted") allowed.push(name);
+    }
+    return allowed;
+  }
+
+  test("is settled by its role until a computer is on the list, and by the list after that", async () => {
+    start();
+    const phone = await signIn();
+    const studio = await signIn("desktop");
+    const box = await signIn("computer");
+    const DEVICE = [
+      "read the list",
+      "read the account",
+      "sign another out",
+      "read the profile",
+      "ask a computer to add it",
+    ];
+    const DESKTOP = [
+      "read the list",
+      "read the account",
+      "sign another out",
+      "read the profile",
+      "get a share pass",
+      "ask a computer to add it",
+    ];
+    const BOX = ["read the list", "read the profile", "get a share pass"];
+    expect([await may(phone), await may(studio), await may(box)]).toEqual([DEVICE, DESKTOP, BOX]);
+
+    const boxKey = testKey();
+    const boxHost = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12";
+    expect((await proveComputer(box, boxKey, boxHost)).body.status).toBe("ok");
+    const accepted = [
+      { role: "device", publicKey: phone.spki } as const,
+      computerMember(boxKey, boxHost),
+    ];
+    await startList(studio, accepted);
+    expect([await may(phone), await may(studio), await may(box)]).toEqual([
+      DEVICE,
+      Object.keys(ACTS),
+      BOX,
+    ]);
+
+    now += 61 * MINUTE;
+    const waiting = [await signIn(), await signIn("desktop"), await signIn("computer")];
+    for (const key of waiting) expect(await may(key)).toEqual(["read the list"]);
+
+    const PROVEN = ["read the list", "read the account", "sign another out"];
+    const proven = [
+      await signInOnServer("device"),
+      await signInOnServer("desktop"),
+      await signInOnServer("computer"),
+    ];
+    const could = [PROVEN, PROVEN, ["read the list"]];
+    for (const [index, key] of proven.entries()) expect(await may(key)).toEqual(could[index] ?? []);
+    now += 30 * MINUTE;
+    for (const key of proven) expect(await may(key)).toEqual(["read the list"]);
+  });
+
+  test("leaves one that waits its own name, its request, its contact and the way out", async () => {
+    start();
+    await startList(await signIn("desktop"));
+    const mini = await signIn("desktop");
+    const phone = await signIn();
+    const miniKey = testKey();
+    const miniHost = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12";
+    expect((await proveComputer(mini, miniKey, miniHost)).body.members).toEqual([
+      { entryId: expect.any(String), key: miniKey.fingerprint },
+    ]);
+    const named = {
+      name: "Mini",
+      computer: { hostId: miniHost, identityFingerprint: miniKey.fingerprint },
+    };
+    expect((await ask("PUT", "/v1/account/this", named, mini)).body.status).toBe("done");
+    expect(await contact(mini).next()).toEqual({ kind: "ready" });
+    // The computer behind it checks the pairing key itself; here nobody is there to.
+    expect(await reachFor(phone).closed).toBe(4404);
+    for (const [key, member] of [
+      [mini, computerMember(miniKey, miniHost)],
+      [phone, { role: "device", publicKey: phone.spki }],
+    ] as const) {
+      const step = { kind: "ask", member, commitment: "e".repeat(64) };
+      const { joins } = (await ask("POST", "/v1/circle/join", step, key)).body;
+      expect(joins.map((join: ConnectJoin) => join.member)).toEqual([member]);
+    }
+    const { members } = (await ask("GET", "/v1/circle", undefined, phone)).body;
+    const itself = { kind: "one", entryId: members[0].entryId };
+    expect((await ask("POST", "/v1/account/sign-out", itself, phone)).body.status).toBe("done");
+    expect((await ask("GET", "/v1/circle", undefined, phone)).body.kind).toBe("not-signed-in");
+  });
+
+  test("a phone that is in ends no sign-in of a listed computer, and not everyone's", async () => {
+    start();
+    const phone = await signIn();
+    const studio = await signIn("desktop");
+    const other = await signIn();
+    const stranger = await signIn("desktop");
+    // It says it is the same computer, and was never shown to be.
+    await listComputer(stranger);
+    // A stolen phone may hold the passkey too, so having shown who they are gives an accepted one no more.
+    const shown = await signInOnServer("device");
+    await startList(studio, [
+      { role: "device", publicKey: phone.spki },
+      { role: "device", publicKey: shown.spki },
+    ]);
+    const { entries } = (await ask("GET", "/v1/account", undefined, phone)).body as ConnectAccount;
+    const out = async (by: TestKey, at: number | "all") => {
+      const asked = at === "all" ? { kind: "all" } : { kind: "one", entryId: entries[at]?.entryId };
+      const { body } = await ask("POST", "/v1/account/sign-out", asked, by);
+      return body.kind ?? body.status;
+    };
+    for (const key of [phone, shown]) {
+      expect([await out(key, 1), await out(key, "all")]).toEqual(["not-allowed", "not-allowed"]);
+    }
+    expect([await out(phone, 2), await out(phone, 3)]).toEqual(["done", "done"]);
+    expect((await ask("GET", "/v1/circle", undefined, other)).body.kind).toBe("not-signed-in");
+    // One that nothing accepted may once it showed who the person is: Connect's own page is such a one.
+    const proven = await signInOnServer("device");
+    expect([await out(proven, 1), await out(proven, "all")]).toEqual(["done", "done"]);
+    expect((await ask("GET", "/v1/circle", undefined, phone)).body.kind).toBe("not-signed-in");
+  });
+});
+
+describe("adding a computer on an accepted device", () => {
   const request = { identityFingerprint: IDENTITY, introduction };
   const introduce = (key: TestKey) => ask("POST", "/v1/introduction", request, key);
   const offline = { status: "refused", kind: "offline" };
@@ -716,6 +940,220 @@ describe("a computer whose sign-in ended", () => {
   });
 });
 
+describe("selective thread settings sync", () => {
+  const path = "/v1/thread-settings";
+  const settle = { group: "settle", putAwayThreadsWhenDone: true, threadSettleRules: {} } as const;
+  const archive = { group: "archive", completedThreadArchiveAfterDays: 14 } as const;
+
+  async function computers() {
+    start();
+    const first = await signIn("desktop");
+    const second = await signIn("computer");
+    const other = testKey();
+    const otherId = "a2f77ea0-0616-4fd8-a919-e8766c2063c0";
+    expect((await proveComputer(first)).status).toBe(200);
+    expect((await proveComputer(second, other, otherId)).status).toBe(200);
+    const at = decodeUtcTimestamp(new Date(now).toISOString());
+    const begin = nextConnectCircleEntry({
+      circle: undefined,
+      at,
+      by: IDENTITY,
+      change: { kind: "start", member: computerMember(HOST_KEY, HOST_ID) },
+    });
+    const circleId = sha256Hex(connectCircleEntryText(begin));
+    const accept = nextConnectCircleEntry({
+      circle: { digests: [circleId] },
+      at,
+      by: IDENTITY,
+      change: { kind: "accept", member: computerMember(other, otherId) },
+    });
+    const entries = [begin, accept].map((entry) => ({
+      ...entry,
+      signature: signText(HOST_KEY, connectCircleEntryText(entry)),
+    }));
+    const write = { after: 0, startOver: true, entries };
+    expect((await ask("POST", "/v1/circle", write, first)).status).toBe(200);
+
+    const client = (key: TestKey, identity: TestKey) => ({
+      sign: (revision: number, settings: ConnectThreadSettingsPart) => ({
+        settings,
+        revision,
+        by: identity.fingerprint,
+        signature: signText(identity, connectThreadSettingsText(circleId, revision, settings)),
+      }),
+      read: async (query = "") => (await ask("GET", path + query, undefined, key)).body,
+      put: async (baseRevision: number, signed: readonly unknown[]) =>
+        (await ask("PUT", path, { baseRevision, signed }, key)).body,
+      remove: async (revision: number) =>
+        (await ask("DELETE", `${path}?revision=${revision}`, undefined, key)).body,
+    });
+    const removeHeadless = async () => {
+      const removal = nextConnectCircleEntry({
+        circle: { digests: [circleId, sha256Hex(connectCircleEntryText(accept))] },
+        at,
+        by: IDENTITY,
+        change: { kind: "remove", member: other.fingerprint },
+      });
+      const entry = { ...removal, signature: signText(HOST_KEY, connectCircleEntryText(removal)) };
+      const update = { after: 2, entries: [entry] };
+      expect((await ask("POST", "/v1/circle", update, first)).status).toBe(200);
+    };
+    return { desktop: client(first, HOST_KEY), headless: client(second, other), removeHeadless };
+  }
+
+  test("reads only requested groups and preserves another computer's signed revisions", async () => {
+    const { desktop, headless } = await computers();
+    expect(await desktop.read("?groups=archive")).toEqual({ status: "ok", revision: 0 });
+    const initial = [desktop.sign(1, settle), desktop.sign(1, archive)];
+    expect(await desktop.put(0, initial)).toEqual({ status: "ok", revision: 1, signed: initial });
+    const metadata = { status: "ok", revision: 1, signed: [] };
+    expect(await headless.read()).toEqual(metadata);
+    expect(await headless.read("?groups=limits,compaction")).toEqual(metadata);
+    expect(await headless.read("?groups=archive")).toEqual({ ...metadata, signed: [initial[1]] });
+    const edited = headless.sign(2, { ...archive, completedThreadArchiveAfterDays: null });
+    expect(await headless.put(1, [edited])).toEqual({
+      status: "ok",
+      revision: 2,
+      signed: [edited],
+    });
+    const both = { status: "ok", revision: 2, signed: [initial[0], edited] };
+    expect(await desktop.read("?groups=settle,archive")).toEqual(both);
+    expect(await desktop.read("?groups=settle%2Carchive")).toEqual(both);
+    expect(await desktop.read("?groups=settle")).toEqual({ ...both, signed: [initial[0]] });
+  });
+
+  test("rejects invalid selections, unknown fields and mixed signatures as a whole", async () => {
+    const { desktop, headless } = await computers();
+    for (const query of [
+      "?groups=",
+      "?groups=archive,archive",
+      "?groups=theme",
+      "?groups=archive&groups=limits",
+    ]) {
+      expect((await desktop.read(query)).kind).toBe("invalid");
+    }
+    const rules = desktop.sign(1, settle);
+    const timing = desktop.sign(1, archive);
+    for (const parts of [
+      [],
+      [rules, rules],
+      [desktop.sign(2, archive)],
+      [{ ...timing, settings: { ...archive, backgroundCompaction: true } }],
+    ]) {
+      expect((await desktop.put(0, parts)).kind).toBe("invalid");
+    }
+    for (const wrong of [
+      headless.sign(1, archive),
+      { ...timing, settings: { ...archive, completedThreadArchiveAfterDays: 90 } },
+    ]) {
+      expect((await desktop.put(0, [rules, wrong])).kind).toBe("bad-proof");
+    }
+    expect(await desktop.read()).toEqual({ status: "ok", revision: 0 });
+  });
+
+  test("applies one revision check across all groups and keeps it after deletion", async () => {
+    const { desktop, headless } = await computers();
+    expect((await desktop.put(0, [desktop.sign(1, settle)])).revision).toBe(1);
+    expect((await headless.put(0, [headless.sign(1, archive)])).kind).toBe(
+      "thread-settings-changed",
+    );
+    expect((await headless.put(1, [headless.sign(2, archive)])).revision).toBe(2);
+    expect((await desktop.remove(1)).kind).toBe("thread-settings-changed");
+    const deleted = { status: "ok", revision: 3 };
+    expect(await desktop.remove(2)).toEqual(deleted);
+    expect((await headless.put(2, [headless.sign(3, archive)])).kind).toBe(
+      "thread-settings-changed",
+    );
+    expect(await headless.read("?groups=settle,archive")).toEqual(deleted);
+    expect(await headless.remove(3)).toEqual(deleted);
+  });
+
+  test("retains the last deletion across recreation, edits and filtered reads", async () => {
+    const { desktop, headless } = await computers();
+    expect((await desktop.put(0, [desktop.sign(1, archive)])).revision).toBe(1);
+    expect(await desktop.remove(1)).toEqual({ status: "ok", revision: 2 });
+    const rules = desktop.sign(3, settle);
+    expect(await desktop.put(2, [rules])).toEqual({
+      status: "ok",
+      revision: 3,
+      deletedAtRevision: 2,
+      signed: [rules],
+    });
+    const timing = headless.sign(4, archive);
+    const copy = { status: "ok", revision: 4, deletedAtRevision: 2 };
+    expect(await headless.put(3, [timing])).toEqual({ ...copy, signed: [timing] });
+    expect(await desktop.read("?groups=settle")).toEqual({ ...copy, signed: [rules] });
+    expect(await desktop.read("?groups=limits")).toEqual({ ...copy, signed: [] });
+    expect(await desktop.read()).toEqual({ status: "ok", revision: 4, signed: [] });
+    expect(await desktop.remove(4)).toEqual({ status: "ok", revision: 5 });
+    expect(await desktop.read("?groups=settle")).toEqual({ status: "ok", revision: 5 });
+    expect((await desktop.put(5, [desktop.sign(6, settle)])).deletedAtRevision).toBe(5);
+  });
+
+  test("refuses groups signed by a removed computer and still permits an explicit deletion", async () => {
+    const { desktop, headless, removeHeadless } = await computers();
+    const rules = desktop.sign(1, settle);
+    expect((await desktop.put(0, [rules])).revision).toBe(1);
+    expect((await headless.put(1, [headless.sign(2, archive)])).revision).toBe(2);
+    await removeHeadless();
+    expect((await headless.read()).kind).toBe("not-allowed");
+    expect((await desktop.read("?groups=archive")).kind).toBe("invalid");
+    expect((await desktop.read("?groups=settle,archive")).kind).toBe("invalid");
+    expect(await desktop.read("?groups=settle")).toEqual({
+      status: "ok",
+      revision: 2,
+      signed: [rules],
+    });
+    expect(await desktop.read()).toEqual({ status: "ok", revision: 2, signed: [] });
+    expect(await desktop.remove(2)).toEqual({ status: "ok", revision: 3 });
+  });
+
+  test("leaves legacy or inconsistent copies intact until an explicit deletion", async () => {
+    const { desktop } = await computers();
+    const legacy = {
+      settings: connectThreadSettingsOf(defaultShellSettings()),
+      by: IDENTITY,
+      signature: signText(HOST_KEY, "old-format"),
+    };
+    const stored = { status: "ok", revision: 8, deletedAtRevision: 4 };
+    const current = desktop.sign(8, archive);
+    for (const invalid of [
+      legacy,
+      { ...stored, revision: 7, signed: [desktop.sign(7, settle)] },
+      { ...stored, signed: [desktop.sign(7, settle)] },
+      { ...stored, signed: [current, desktop.sign(4, settle)] },
+      { ...stored, signed: [current, desktop.sign(9, settle)] },
+    ]) {
+      const database = new Database(join(folder(), "connect.sqlite"));
+      try {
+        database
+          .query("INSERT OR REPLACE INTO thread_settings SELECT account_id, 8, ? FROM accounts")
+          .run(JSON.stringify(invalid));
+      } finally {
+        database.close();
+      }
+      expect(await desktop.read()).toEqual({ status: "ok", revision: 8, signed: [] });
+      expect((await desktop.read("?groups=settle")).kind).toBe("invalid");
+      expect((await desktop.put(8, [desktop.sign(9, settle)])).kind).toBe("invalid");
+      expect((await desktop.remove(7)).kind).toBe("thread-settings-changed");
+    }
+    expect(await desktop.remove(8)).toEqual({ status: "ok", revision: 9 });
+    expect((await desktop.put(9, [desktop.sign(10, settle)])).revision).toBe(10);
+  });
+});
+
+test("thread settings refuse devices and computers without an accepted identity", async () => {
+  start();
+  for (const role of ["device", "computer", "desktop"] as const) {
+    const key = await signIn(role);
+    for (const method of ["GET", "PUT", "DELETE"]) {
+      expect((await ask(method, "/v1/thread-settings", undefined, key)).body.kind).toBe(
+        "not-allowed",
+      );
+    }
+  }
+});
+
 describe("the profile", () => {
   const profile: UserProfile = { displayName: "Ada", accent: "teal", avatar: { kind: "initials" } };
 
@@ -774,7 +1212,7 @@ describe("a sign-in provider", () => {
     openUrl: string,
     change: (claims: Record<string, unknown>) => Record<string, unknown> = (each) => each,
     options: { readonly cookie?: string; readonly state?: string } = {},
-  ): Promise<{ readonly status: number; readonly text: string }> {
+  ): Promise<{ readonly status: number; readonly text: string; readonly policy: string }> {
     const left = await fetch(openUrl, { redirect: "manual" });
     const to = new URL(left.headers.get("location") ?? "");
     expect(to.searchParams.get("scope")).toBe("openid email profile");
@@ -787,13 +1225,27 @@ describe("a sign-in provider", () => {
     back.searchParams.set("code", "provider-code");
     const cookie = options.cookie ?? left.headers.get("set-cookie")?.split(";")[0] ?? "";
     const page = await fetch(back, { headers: { cookie } });
-    return { status: page.status, text: await page.text() };
+    const policy = page.headers.get("content-security-policy") ?? "";
+    return { status: page.status, text: await page.text(), policy };
   }
 
   const shown = (page: { readonly text: string }) =>
     /class="code">(\d{4} \d{4})</.exec(page.text)?.[1] ?? "";
-  const begin = async (key: TestKey) =>
-    (await ask("POST", "/v1/sign-in/provider", { registration: registration(key) })).body;
+  const begin = async (key: TestKey, role: ConnectRole = "computer") =>
+    (await ask("POST", "/v1/sign-in/provider", { registration: registration(key, role) })).body;
+  /** The same for an app whose browser hands the answer back. */
+  const beginBack = async (key: TestKey, back: ConnectWayBack) => {
+    const wanted = { registration: registration(key), with: "provider", back };
+    return (await ask("POST", "/v1/sign-in/browser", wanted)).body;
+  };
+  /** What the page's form or link carries. */
+  const carried = ({ text }: { readonly text: string }) => {
+    const [, link] = /<a id="back" class="button" href="([^"]+)"/.exec(text) ?? [];
+    if (link !== undefined) return readConnectReturnLink(link.replace("&amp;", "&"));
+    const field = (name: string) =>
+      new RegExp(`name="${name}" value="([A-Za-z0-9_-]+)"`).exec(text)?.[1] ?? "";
+    return { requestId: field("request"), code: field("code") };
+  };
 
   test("signs in with the code its page shows, in the app that asked", async () => {
     startWithProvider();
@@ -811,6 +1263,58 @@ describe("a sign-in provider", () => {
     const again = await begin(moved);
     const page = await visit(again.openUrl, (each) => ({ ...each, email: "renamed@example.com" }));
     expect((await complete(moved, again.requestId, shown(page))).body.email).toBe(ME);
+  });
+
+  test("shows a code to type to the command line alone", async () => {
+    startWithProvider();
+    for (const role of ["device", "desktop"] as const) {
+      expect((await begin(testKey(), role)).kind).toBe("not-offered");
+    }
+    const key = await signIn("desktop");
+    await startList(key);
+    expect((await ask("POST", "/v1/account/provider", {}, key)).body.kind).toBe("not-offered");
+  });
+
+  test.each([
+    ["a port on the computer", { kind: "loopback", port: 54_321 }],
+    ["the phone app's link", { kind: "app" }],
+  ] as const)("hands its answer back by %s, with nothing to type", async (_way, back) => {
+    startWithProvider();
+    const key = testKey();
+    const started = await beginBack(key, back);
+    const page = await visit(started.openUrl);
+    expect(shown(page)).toBe("");
+    expect(page.text).toContain("You are signed in");
+    // The link can be copied, and the hidden fields of a form cannot.
+    expect(page.text.includes("send its link to nobody")).toBe(back.kind === "app");
+    expect(page.text).toContain('src="/back.js"');
+    const action = 'action="http://127.0.0.1:54321/octant-connect/return"';
+    expect(page.text.includes(action)).toBe(back.kind === "loopback");
+    expect(page.policy).toContain(
+      `form-action ${back.kind === "loopback" ? "http://127.0.0.1:54321" : "'none'"};`,
+    );
+    const { code = "", requestId = "" } = carried(page) ?? {};
+    expect(requestId).toBe(started.requestId);
+    expect(code).toHaveLength(32);
+    expect((await complete(testKey(), requestId, code)).body.kind).toBe("bad-proof");
+    expect((await complete(key, requestId, code)).body).toMatchObject({
+      status: "signed-in",
+      email: ME,
+      suggestedName: "Ada Lovelace",
+    });
+    expect((await complete(key, requestId, code)).body.kind).toBe("code-refused");
+    // A minute later the browser's part is over for good.
+    const late = await beginBack(key, back);
+    const lately = carried(await visit(late.openUrl))?.code ?? "";
+    now += MINUTE;
+    expect((await complete(key, late.requestId, lately)).body.kind).toBe("code-refused");
+  });
+
+  test("is not left for with a request made for a mail", async () => {
+    startWithProvider();
+    const mailed = await startEmail(testKey());
+    const page = `${service?.address ?? ""}/sign-in/provider?request=${String(mailed.body.requestId)}`;
+    expect((await fetch(page, { redirect: "manual" })).status).toBe(410);
   });
 
   test("refuses an answer with anything wrong in it", async () => {
@@ -857,21 +1361,24 @@ describe("a sign-in provider", () => {
 
   test("never joins an existing account by its email address alone", async () => {
     startWithProvider();
-    const key = await signIn();
+    const key = await signIn("desktop");
+    const phone = await signIn();
+    await startList(key, [{ role: "device", publicKey: phone.spki }]);
     const page = await visit((await begin(testKey())).openUrl);
     expect(page.status).toBe(403);
     expect(page.text).toContain("already has an account");
 
-    const linking = (await ask("POST", "/v1/account/provider", {}, key)).body;
-    const code = shown(await visit(linking.openUrl));
-    const finish = { requestId: linking.requestId, code };
-    const other = await signIn();
-    expect((await ask("POST", "/v1/account/provider/complete", finish, other)).body.kind).toBe(
-      "code-refused",
-    );
-    expect((await ask("POST", "/v1/account/provider/complete", finish, key)).body.status).toBe(
-      "done",
-    );
+    const add = { add: "provider", back: { kind: "loopback", port: 54_321 } };
+    // A phone changes no way to sign in, though it is in.
+    expect((await ask("POST", "/v1/account/browser", add, phone)).body.kind).toBe("not-allowed");
+    const linking = (await ask("POST", "/v1/account/browser", add, key)).body;
+    const back = await visit(linking.openUrl);
+    expect(back.text).toContain("<p>Go back to Octant to finish.</p>");
+    const finish = carried(back) ?? { requestId: "", code: "" };
+    expect((await complete(key, finish.requestId, finish.code)).body.kind).toBe("code-refused");
+    const done = await ask("POST", "/v1/account/browser/complete", finish, key);
+    expect(done.body.status).toBe("done");
+    expect(mails.at(-1)?.text).toContain("A sign-in provider was linked to your account");
 
     const linked = testKey();
     const started = await begin(linked);
@@ -883,8 +1390,47 @@ describe("a sign-in provider", () => {
     expect((await ask("POST", "/v1/account/provider/remove", unlink, key)).body.status).toBe(
       "done",
     );
+    expect(mails.at(-1)?.text).toContain("A sign-in provider was unlinked from your account");
     expect((await ask("GET", "/v1/account", undefined, linked)).body.kind).toBe("not-signed-in");
     expect((await ask("GET", "/v1/account", undefined, key)).status).toBe(200);
+  });
+
+  test("goes as the person puts their own list back, and ends what came in through it", async () => {
+    startWithProvider();
+    await startList(await signIn("desktop"));
+    const intruder = await signInOnServer("desktop");
+    const mine = (await ask("GET", "/v1/circle", undefined, intruder)).body.entries;
+    const [theirKey, theirHost] = [testKey(), "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a12"];
+    await proveComputer(intruder, theirKey, theirHost);
+    now += MINUTE;
+    const member = computerMember(theirKey, theirHost);
+    const theirs = signedList(theirKey, [{ kind: "start", member }], now);
+    const put = async (key: TestKey, entries: unknown) =>
+      (await ask("POST", "/v1/circle", { after: 0, entries, startOver: true }, key)).body.status;
+    expect(await put(intruder, theirs)).toBe("ok");
+
+    const add = { add: "provider", back: { kind: "loopback", port: 54_321 } };
+    const { openUrl } = (await ask("POST", "/v1/account/browser", add, intruder)).body;
+    const finish = carried(await visit(openUrl));
+    expect((await ask("POST", "/v1/account/browser/complete", finish, intruder)).body.status).toBe(
+      "done",
+    );
+    const linked = testKey();
+    const started = await begin(linked);
+    await complete(linked, started.requestId, shown(await visit(started.openUrl)));
+    await proveComputer(linked, testKey(), "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a13");
+    const waiting = contact(linked);
+    expect(await waiting.next()).toEqual({ kind: "ready" });
+
+    const studio = await signInOnServer("desktop");
+    await proveComputer(studio);
+    // The service looks at what is open after a command on the server too, so that one goes first.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(await put(studio, mine)).toBe("ok");
+    expect(await waiting.closed).toBe(4401);
+    expect(mails.at(-1)?.text).toContain("A sign-in provider was unlinked from your account");
+    const account: ConnectAccount = (await ask("GET", "/v1/account", undefined, studio)).body;
+    expect(account.providerLinks).toEqual([]);
   });
 
   test("is not tied to an account made while the person was away at it", async () => {
@@ -1021,6 +1567,11 @@ describe("a pass for the share service", () => {
     expect((await ask("POST", "/v1/share-pass", { shareId }, device)).body.kind).toBe(
       "not-allowed",
     );
+    // Nor to a computer that waits to be accepted.
+    await startList(await signIn("desktop"));
+    expect((await ask("POST", "/v1/share-pass", { shareId }, computer)).body.kind).toBe(
+      "not-allowed",
+    );
   });
 });
 
@@ -1029,7 +1580,9 @@ describe("what a browser gets", () => {
     start();
     const page = await fetch(`${service?.address ?? ""}/`);
     expect(page.status).toBe(200);
-    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const policy = page.headers.get("content-security-policy");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("form-action 'none'");
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect((await ask("GET", "/nothing")).status).toBe(404);
   });

@@ -120,6 +120,8 @@ export function followConnectOnPhone(options: {
       case "unknown":
       case "no-computer":
         return NOBODY_THERE_MS;
+      // It goes on by itself once half an hour has passed.
+      case "stopped":
       case "confirm":
       case "service-older":
         return IN_MS;

@@ -89,7 +89,7 @@ export interface ProviderFolderScanServiceOptions {
   /** Archived scratch bindings stay private even when their threads are put away. */
   readonly readCodeProjects: () => ReadonlyArray<Project>;
   readonly isHostStrict: () => boolean;
-  /** Whether Code currently requires a Git repository; defaults to true. */
+  /** Whether Code currently requires a Git repository; defaults to false. */
   readonly requireGitRepository?: () => boolean;
   readonly bindingReceiptStore: Pick<BindingReceiptStorePort, "issue">;
   readonly projectRootPort: Pick<ProjectRootPort, "validate">;

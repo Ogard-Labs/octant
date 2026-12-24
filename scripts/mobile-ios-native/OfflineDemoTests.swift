@@ -361,6 +361,55 @@ final class OfflineDemoTests: XCTestCase {
         app.terminate()
     }
 
+    @MainActor
+    func testInterruptedLinuxHostUpdates() {
+        let phone = app
+        phone.launchArguments += ["-OctantHostUpdates", "linux"]
+        phone.launch()
+        defer { phone.terminate() }
+        enterDemo()
+        tap(placeTab("Settings"))
+        let host = "11111111-1111-4111-8111-111111111111"
+        tap(element("mobile-host-\(host)"))
+        tap(element("mobile-computer-updates"))
+
+        let check = element("mobile-host-updates-check-\(host)")
+        let apply = element("mobile-host-updates-apply-\(host)")
+        for (target, result, running) in [
+            ("2.0.0", "Rolled back to 1.0.0. Data restored.", "1.0.0"),
+            ("2.0.1", "Updated to 2.0.1.", "2.0.1"),
+        ] {
+            tap(check)
+            XCTAssertTrue(apply.waitForExistence(timeout: 15))
+            XCTAssertEqual(apply.label, "Update to \(target) on Linux Studio")
+            tap(apply)
+            XCTAssertTrue(element("mobile-host-updates-retry-\(host)").waitForExistence(timeout: 15))
+            XCTAssertTrue(phone.descendants(matching: .any).matching(
+                NSPredicate(format: "label BEGINSWITH %@", "Waiting for the computer to confirm this update")
+            ).firstMatch.exists)
+            XCTAssertFalse(apply.exists)
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(phone.wait(for: .runningBackground, timeout: 5) || phone.state == .runningBackgroundSuspended)
+            phone.activate()
+            let prompt = "Reconnect to check the update to \(target). No new update will start."
+            XCTAssertTrue(phone.staticTexts[prompt].waitForExistence(timeout: 15))
+            XCTAssertFalse(apply.exists)
+            tap(element("mobile-host-reconnect-\(host)"))
+            // The two intermediate progress messages are checked with a
+            // controlled clock. A slow Simulator may skip either one.
+            XCTAssertTrue(phone.staticTexts[result].waitForExistence(timeout: 30))
+            XCTAssertTrue(phone.staticTexts.matching(
+                NSPredicate(format: "label BEGINSWITH %@", "Octant \(running) ·")
+            ).firstMatch.exists)
+            XCTAssertTrue(check.isEnabled)
+            XCTAssertFalse(apply.exists)
+            let evidence = XCTAttachment(screenshot: app.screenshot())
+            evidence.name = "Linux Studio \(result)"
+            evidence.lifetime = .keepAlways
+            add(evidence)
+        }
+    }
+
     /// Drives the app through steps a person writes, for looking at a screen by
     /// hand on another Mac. The acceptance run gives none, and skips it.
     @MainActor

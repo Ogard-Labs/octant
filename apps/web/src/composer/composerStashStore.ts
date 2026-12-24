@@ -20,6 +20,7 @@ export interface SavedComposerDraft {
 }
 
 export interface ComposerDraftRecovery {
+  readonly firstSend?: import("./firstSend").FirstSendReceipt;
   readonly location: ComposerStashLocation;
   readonly revision: string;
   /** Older recovery records had no date and sort below dated drafts. */
@@ -327,7 +328,7 @@ export function createComposerStashStore(factory: IDBFactory) {
         for (const { location } of records) {
           if (wasPurged(location)) recovered.delete(composerStashRecoveryKey(location));
         }
-      }),
+      }).then(savedDraftsChanged),
   };
 }
 
@@ -383,4 +384,39 @@ export async function discardComposerNewTaskRecovery(
       windowId,
     );
   }
+}
+
+/** First sends use the same transaction, file storage and purge pass as a restored
+ * draft. Their private key keeps an unresolved send out of closed-window restores. */
+export interface DraftTransaction {
+  readonly read: (key: string) => Promise<ComposerDraftRecovery | undefined>;
+  readonly pending: () => Promise<ReadonlyArray<ComposerDraftRecovery>>;
+  readonly put: (key: string, record: ComposerDraftRecovery) => void;
+  readonly remove: (key: string) => void;
+  readonly save: (entry: SavedComposerDraft) => void;
+}
+
+export function withFirstSendDrafts<T>(use: (records: DraftTransaction) => Promise<T>): Promise<T> {
+  return inDraftStorage(globalThis.indexedDB, "readwrite", async (saved, recovered) =>
+    use({
+      read: (key) => readRecovery(recovered, key),
+      pending: () =>
+        result(recovered.getAll(IDBKeyRange.bound("first-send:", "first-send;"))) as Promise<
+          ComposerDraftRecovery[]
+        >,
+      put: (key, record) => {
+        recovered.put(record, key);
+      },
+      remove: (key) => {
+        recovered.delete(key);
+      },
+      save: (entry) => {
+        saved.add(entry);
+      },
+    }),
+  );
+}
+
+export function notifyDraftChange(): void {
+  savedDraftsChanged(undefined);
 }

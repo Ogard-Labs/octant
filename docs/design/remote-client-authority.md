@@ -194,7 +194,8 @@
     Full host-person session only (`actsAsHostPerson === true && !readOnly`):
     Computer settings › **Sync** (replica store, replica membership, and
     artifact mirror), **Providers** (agent runtimes plus model endpoints with
-    organization PKCE and device-code sign-in), **Permissions**, and
+    organization PKCE and device-code sign-in), **Threads**, **Compaction**,
+    **Octant Harness**, **Permissions**, and
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
     public link review, export approval, comments and design-system switch; a
     thread's outside-content mark and Review/Clear dialog across Chat, Work and
@@ -473,7 +474,8 @@
     coordinator's proposed workers, Code thread Terminal with the Browser grant
     switch, Browser downloads view and direct "Let agents download files"
     toggle in the thread Browser panel, Computer settings › Extensions,
-    Providers (key entry and Claude artifacts switch included), Permissions
+    Providers (key entry and Claude artifacts switch included), Threads,
+    Compaction, Octant Harness, Permissions
     (including Browser uploads and downloads and Recurring downloads), Agent
     access, and Paired devices; the phone offers Project memory confirmation
     cards, one-use credential cards, saved-command run approvals, and a
@@ -488,6 +490,21 @@
     accepts no caller-selected access level. It grants no actions to an agent
     or a device introduced by a hub. See [linked computers](hub-and-spokes.md)
     for the checks at the destination.
+  - **Paired setup.** A Full device acting as the host's person can start,
+    cancel or finish supported CLI sign-ins, change accounts and sign out.
+    The CLI and its credentials stay on the destination. Codex uses device
+    authentication remotely. The host also advertises [supported separate
+    ACP accounts](runtime-acp.md#separate-acp-account-sign-in). Grok Build,
+    Kimi Code and Kilo use device codes. Claude Code, Devin and both Google
+    sign-in choices for Antigravity can accept a provider code. Changing a
+    separate login affects only that profile. The host refuses standalone
+    logout for it to protect the shared personal login. It can
+    adopt a runtime from its own latest scan for the matching driver. A paired client
+    cannot author a picker receipt or select an arbitrary executable.
+    The client-only desktop offers Providers, Threads, Compaction, Octant
+    Harness, Sync and Updates. Computer-specific settings use only the selected
+    host's session and recheck access while visible. The host enforces access
+    on every request. Connect profile and thread settings opt-in remain local.
   - **What stays on the host (settled 2026-12-11).** The private listener
     intentionally keeps these controls host-local — they are not open remote
     gaps: the listener's own administration and the rest of the desktop bridge,
@@ -497,8 +514,8 @@
     sessions); Browser profile management pages and Keychain cookie import;
     worktree setup; linking a secret store, pointing a key at it
     (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving
-    or removing command credential bindings; pointing a runtime at an
-    executable or choosing a local skill/plugin folder through native pickers;
+    or removing command credential bindings; choosing a new executable or a local
+    skill/plugin folder through native pickers;
     a server Project's host-loopback port forward and listener discovery
     (`/api/server-project-listeners`); and whole-host export (unbounded bulk
     host data). Granting a site login permission in the Browser
@@ -519,9 +536,9 @@
     the host completes after a restart, attributed to the device that began it
     from the journal's own start record. The Browser routes hand the same
     actor to the profile, extension, flow and capture services, so each
-    journals a person-paired device's change as the device's. A device-code or cloud sign-in
-    begins only on the host, at its terminal or a local desktop window, so it
-    is the local person's. A device
+    journals a person-paired device's change as the device's. A sign-in begun by a paired device
+    retains that device as actor through completion. A sign-in begun at the
+    host's terminal or in a local window is the local person's. A device
     is named by its own id in every record, a restricted device's included;
     a second test refuses a module that writes a device's actor under any
     other id. A Code operation's own events name whoever started it, a local
@@ -1166,12 +1183,17 @@
       `/api/providers/device-sign-in/begin`, `/api/providers/device-sign-in/poll`,
       `/api/providers/credentials/{status,set,remove}`,
       `/api/providers/credentials/keys/{list,add,rename,replace,remove,set-active,move}`,
-      `/api/providers/discovery/{scan,connect}` (60-second timeout), and
+      `/api/providers/discovery/{scan,connect,use-scanned-binary}` (60-second timeout), and
       `/api/provider-cloud`, so Settings in a desktop window can scan, add, check,
       sign in, and store write-only API keys for providers on a paired computer
       (the receiving host admits only a Full host-person paired device and keeps
       `/api/providers/credentials/remove-provider`, `/api/providers/discovery/locate-binary`,
-      and `/api/providers/discovery/binary-receipts` refused); `POST /api/extensions/tool-approvals`, so a
+      and `/api/providers/discovery/binary-receipts` refused);
+      `GET` and `POST /api/shell/settings`, `GET` and `PUT` on
+      `/api/native-harness/routing` and `/api/agent-run-settings`,
+      `GET /api/person-memory` and `POST /api/person-memory/commands` for
+      Full host-person settings and automatic model choices;
+      `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,
       `/user-servers`, `/sign-in` and `/mcp-sign-in/relay`, so Settings can read a
@@ -1370,9 +1392,11 @@
   listener as ciphertext, after the computer itself checked the device's key. A
   device the person [accepted](octant-connect.md#accept-once) on one of their
   computers is added by the others without a code. The host records it as
-  approved by the person, with the reason `connect-accepted`. The person's own computer may also act as their
-  relay (maintainer decision, 2026-11-26; partly built and run only on
-  loopback; desktop and phone apps use the device relay, with no WebSocket
+  approved by the person, with the reason `connect-accepted`, and raises the
+  same new-device alert and phone push as for one paired with a code, unless the
+  device was accepted before that computer was. The person's own computer may
+  also act as their relay (maintainer decision, 2026-11-26; partly built and run
+  only on loopback; desktop and phone apps use the device relay, with no WebSocket
   routes inside a relay or relay through a standby yet): its
   [public entrance](hub-and-spokes.md#public-entrance) is a separate
   listener, bound to loopback or to the hub's Tailscale address for one named
@@ -1561,10 +1585,13 @@ deployment each need a separate decision.
   and custom HTTPS endpoints fall outside it.
 - The [route policy](../../apps/server/src/remoteRoutePolicy.ts) checks
   destination, Host, Origin and fetch metadata. Its cross-origin exception
-  covers only three hub requests. In a synthetic check, route inspection
-  admitted same-origin reads of hello and device metadata and preflights
-  for pairing, challenge and device metadata. A different site got 403 for
-  all five, before authentication.
+  covers only three hub requests. In synthetic checks, a different site
+  got 403 before authentication for hello, device metadata and preflights
+  for pairing, challenge, device metadata, Browser streaming and file saves.
+  Synthetic same-origin preflights also rejected the proposed session
+  header. Ordinary same-origin requests carrying it passed route inspection
+  and still needed the session cookie for authentication.
+  See the [offline checks](#offline-checks).
 - [RemoteConnection](../../packages/client-runtime/src/remoteConnection.ts)
   signs requests and uses a session cookie. [HTTP authentication](../../apps/server/src/remote/remoteHttpAuthentication.ts)
   reads a `Secure`, `HttpOnly`, `SameSite=Strict` cookie and requires same-origin
@@ -1587,16 +1614,23 @@ deployment each need a separate decision.
    its nonce, expiry and selected origin. Show the name and key fingerprint
    for comparison on the computer. Identify the requesting browser, access
    level and publisher and offer to remember the pairing. A signed hello
-   alone cannot identify the intended computer.
+   alone cannot identify the intended computer. Today's
+   [hello](../../packages/contracts/src/remoteAccess.ts) names only the
+   listener origin. Before sending the ticket, test a signed answer naming
+   both origins and the supported hosted protocol. Stop if it is missing.
 2. Require a separate host opt-in for the exact app origin. Retain the
    host-served client's existing checks. Limit hosted CORS preflight and
    actual requests by route, method and header. Refuse wildcard, missing or
    null origins on this path. Use a single-use ticket and ask the host to
-   approve each browser profile once. Bind the app origin, endpoint, verified host
-   id and key, device key and current grant generation through negotiation
-   and session use. Verify that binding on both sides. Today the client reads
-   the negotiation without verifying its host signature, and a change of
-   access level is separate from a change of credential generation.
+   approve each browser profile once. Both sides must check the app origin,
+   endpoint, verified host id and key, device key and current grant generation
+   through negotiation and session use. The claim consumes the hello nonce.
+   After approval get a fresh hello for challenge and negotiation, as on
+   return. Verify the host's signed negotiation against the selected pair
+   and challenge before signing the session request. Today the client
+   decodes that answer without checking its signature. The capability digest
+   covers authentication only. The host can change the device's access level
+   without rotating its key.
 3. Reuse single-use challenges and short-lived sessions. Keep the hosted
    session in memory. Test a dedicated header for its identifier and require
    a signed device proof on each workspace request, including reads, streams
@@ -1616,43 +1650,104 @@ deployment each need a separate decision.
    disconnected writes or retry a possibly delivered action on another route.
 5. On switch or sign-out, cancel pending requests and streams, clear the old
    views and reject late replies even after switching back. Isolate drafts,
-   caches and actions by pairing and session. The [session bridge](../../packages/client-runtime/src/remoteSessionBridge.ts)
-   looks up a saved key by origin. On sign-out, end the session and suppress
-   automatic return across reloads until the person resumes deliberately. **Forget**
-   removes the local descriptor and key. Host revocation ends every session
-   and stream for that device. Stop on pairing expiry, revocation, lost key
-   or changed identity. Explain why and require explicit reauthorization.
+   caches and actions by pairing and session.
 
-**Optional Connect.** The self-hosted Connect design lists identities without
-listener addresses, and a computer adds only a device the person
-[accepted](octant-connect.md#accept-once). Offer
-**Sign in with Octant Connect** only after approval of a browser contract for
-sign-in, discovery and first contact. Show named computers and availability.
-Match a saved selection by host id and fingerprint. For a new computer the
-contract must explain how to reach a verified endpoint for direct pairing.
-Manual address entry remains available independently. Sign-in grants no workspace rights.
-Apply the same approval, return and revocation rules on either path.
-Keep direct access independent through Connect outage or logout. Never
-silently switch a browser's route or send workspace traffic through the directory.
+### What a browser remembers
+
+The [registry shared with Settings](../../apps/web/src/host/browserHostRegistryStorage.ts)
+can miss a local storage write. The [session bridge](../../packages/client-runtime/src/remoteSessionBridge.ts)
+can still resume by origin from a different store. Removing a row from
+Settings therefore cannot implement **Forget**. Test one authoritative
+IndexedDB record per remembered pairing in the hosted profile.
+
+- Persist only the descriptor, registration metadata including permission
+  to resume, and non-exportable key. Commit them together and read them back
+  before promising automatic return. Match the endpoint, host id and
+  fingerprint. Use a separate memory store from the start for a temporary
+  pairing. Approving it must never replace a saved key for the same origin.
+- [Sign out](../../packages/client-runtime/src/remoteDeviceSelfService.ts)
+  ends the current session and keeps the registration today. For hosted use,
+  also suspend automatic return durably until explicit resume. **Forget**
+  deletes the record and key. Invalidate the pairing's open views in every
+  tab on either action. On wake, check the stored state and host grant before
+  displaying work. If storage fails or the host is offline, say which step
+  remains unconfirmed. Neither action revokes the device on the host.
+- Host revocation ends every session and stream for that device. Stop on
+  pairing expiry, revocation, lost key or changed identity. Explain the
+  failure and require reauthorization.
+  An ambiguous refusal cannot prove revocation or justify erasing a key.
+  Test revocation with two tabs, one asleep, and another profile still active.
+- **Parity decision.** [Saved drafts](thread-data.md#drafts-and-accepted-messages)
+  can include [attachment bytes in IndexedDB](../../apps/web/src/composer/composerStashStore.ts).
+  Keep workspace content and session material out of persistent browser
+  caches. Exercise the shared composer with memory-only drafts and report
+  the loss of recovery after reload as an unmet workflow. Persisting that content
+  needs a separate privacy and scope decision.
+
+### Choosing a computer through self-hosted Connect
+
+**Sign in with Octant Connect** needs a browser contract even when the person
+already runs Connect. Its [account page](../../apps/connect/src/page/page.js)
+keeps a device key at the service's own origin. The hosted app cannot read
+that [origin's IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API).
+The [account response](../../packages/contracts/src/octantConnect.ts) lists
+host ids, fingerprints and availability without addresses. The
+[device role](../../packages/domain/src/octantConnectPolicy.ts) can also sign
+other devices out once it is accepted, which a directory picker does not need. A
+sign-in that [waits to be accepted](octant-connect.md#what-a-sign-in-that-waits-may-do)
+is shown no names, so a browser would have to be accepted before it can choose.
+
+The [native introduction](../../apps/server/src/connect/connectIntroductions.ts)
+checks [acceptance](octant-connect.md#accept-once) and admits a device before
+returning its sealed address and pin. It refuses a pasted certificate with
+`own-certificate`. Without a saved listener configuration,
+[Connect](../../apps/server/src/connect/connectListener.ts) starts with a
+self-made certificate, for which Octant offers no browser pairing link. The
+[relay](octant-connect.md#reaching-a-computer-when-away) also requires pin
+verification unavailable to the paired browser.
+
+**Decision for first contact.** Test a directory-only selection at the
+person's chosen Connect service. Show name and availability as hints. Match
+a saved pairing by host id and fingerprint, then verify its endpoint directly.
+For a new computer, ask the person to paste its browser pairing link locally.
+Check the signed hello against both the selection and the computer the person
+can verify. Send the ticket only to that computer. If selecting a new
+computer must supply its endpoint automatically, require a separately
+approved host-authenticated address exchange that registers nobody and keeps
+addresses private from Connect. Manual entry alone cannot prove that flow.
+
+Sign-in grants no workspace rights. Keep browser keys separate from native
+membership so directory logout or outage leaves direct access intact. Apply
+the same per-host approval, return and revocation rules on both paths. Never
+silently switch routes or carry workspace traffic through the directory.
+Keep direct entry available without Connect. Offer Connect only after
+approval of the sign-in, discovery and first-contact contract.
 
 ### Publisher trust and privacy review
 
 Explain once before approval that the publisher supplies code able to read
 the workspace and exercise the browser's grant even with a non-exportable
-key. Require reviewed immutable versioned builds, signed release provenance
-checked before publication, controlled rollback, restrictive content policy
-and no third-party scripts or analytics. Prove how the static page can reach
-a chosen address without telling the publisher that address or relaxing
-existing clients' policies. A compromised publisher remains a risk. Give
-each host a local switch to refuse hosted access and terminate its live
-sessions while leaving the host-served client usable.
+key. Its code can use keys for **every computer remembered at that origin
+in this profile**, even if automatic return is off. Require reviewed immutable
+versioned builds, signed release provenance checked before publication,
+controlled rollback, restrictive content policy and no third-party scripts
+or analytics. A compromised publisher can replace the entry page itself.
+A build identifier supplied by that page cannot prove which code is running.
+Test that disabling hosted access on a computer blocks new claims and saved
+pairings, cancels pending hosted approvals and ends live hosted sessions
+without affecting the host-served client.
 
-- **Browser and computer.** The [registry shared with Settings](../../apps/web/src/host/browserHostRegistryStorage.ts)
-  uses local storage and can silently miss a write. Device keys use IndexedDB
-  where available. Persist only remembered host descriptors, registration
-  metadata and non-exportable keys. Confirm persistence before promising
-  automatic return. Temporary pairings live only in memory. Keep workspace
-  content and session material out of persistent browser caches.
+**Static design to test.** Serve identical assets for every choice. Keep the
+hosted document's `connect-src` at `'self'`. Test one dedicated worker per
+selection, loaded from a fixed same-origin asset with its own
+[response policy](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers#content_security_policy).
+Only that worker would need HTTPS access to arbitrary names and ports.
+Fix its destination once, accept only known operations, refuse redirects,
+omit cookies on direct requests and terminate it on switch. Trace requests
+to prove no destination goes to the publisher and no workspace data crosses
+selections. This puts the destination check in published code. That tradeoff
+needs explicit trust review. Keep existing clients' policies intact.
+
 - **Publisher and CDN.** Asset requests reveal IP, time and client metadata.
   Keep addresses of selected computers, tickets and workspace data out of
   site URLs, referrers and logs. The proposed limits are no persistent access
@@ -1665,6 +1760,36 @@ sessions while leaving the host-served client usable.
   retention, export, deletion, notices, incident response and how customers
   obtain, execute and retrieve a DPA where required.
 
+### Offline checks
+
+Reproduce the certificate split without starting a listener. The first suite
+checks admission with and without a pin. The second checks which pairing
+link Settings offers in each case.
+
+```sh
+bun run --cwd apps/server test src/connect/connectCircleKeeper.test.ts
+bun run --cwd apps/web test src/host/RemoteAccessSettingsSection.test.tsx
+```
+
+For preflights, use the [route fixture](../../apps/server/src/remoteRoutePolicy.test.ts)
+with `OPTIONS`, matching Host, and the requested method and headers below.
+Route inspection admitted all three with the listener's Origin and
+`Sec-Fetch-Site: same-origin`. Changing just the requested headers to also
+include a candidate `x-octant-hosted-session` gave 403. Independently,
+changing only the caller to `https://app.example` and `cross-site` gave 403.
+These are policy inputs, never headers for browser code to set.
+
+| Requested operation                       | Requested headers                                                                                    |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `GET /api/remote/auth/device`             | `x-octant-device-proof`                                                                              |
+| `POST /api/browser/remote-control/stream` | Device proof, content type, `x-octant-csrf` and `x-octant-command-id`                                |
+| `PUT /api/code/files/content`             | Device proof, CSRF, command id and all six `x-octant-code-*` headers declared on the file save route |
+
+On Connect, pass `OPTIONS /v1/account` requesting GET and `octant-connect-proof`
+to [handleApi](../../apps/connect/src/api.ts) with a stub network limiter
+returning zero. The API returns `undefined`. It has no route for that
+preflight.
+
 ### Synthetic browser and route matrix
 
 First add failing tests for pairing, isolation and permission changes beside
@@ -1674,17 +1799,28 @@ First add failing tests for pairing, isolation and permission changes beside
 Run every row separately in current desktop Chrome, Edge, Firefox and Safari,
 Android Chrome and iOS Safari. Record browser and OS versions, both builds,
 route, trust and permission setup, observed result and redacted evidence per
-combination. These are test conditions. No browser combination is proven by
-the local build or in-process checks.
+combination. All six clients remain unverified on every hosted route. Keep
+separate results for direct and Connect selection of the same endpoint.
 
 | Route                         | Additional checks and recovery                                                                                                         |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | IP and port                   | Match the certificate to the IP. Check port and local-network permission. On denial, show where to allow access.                       |
 | LAN hostname                  | Check local name resolution, certificate name and OS permission. Rejoin the network or correct the name.                               |
 | Tailscale name or IP          | Verify route and matching certificate. Restore the VPN, then test resume after backgrounding.                                          |
-| Cloudflare Tunnel with Access | Test interactive sign-in, preflight, blocked cross-site cookies, expiry and renewal during streams. Prompt to renew Access separately. |
+| Cloudflare Tunnel with Access | Requires an ingress decision. Test interactive sign-in, preflight, blocked cross-site cookies, expiry and renewal during streams.      |
 | Custom HTTPS                  | Check proxy trust, header handling, buffering, transfers and redirects. Ask for the final approved endpoint.                           |
-| Optional Connect              | Repeat the selected route. Exercise offline, denied and revoked computers, expired sign-in and directory outage. Offer direct entry.   |
+| Optional Connect              | Requires a service contract. Exercise offline, denied and revoked computers, expired sign-in and directory outage. Offer direct entry. |
+
+Test [local-network permission](https://developer.chrome.com/blog/local-network-access)
+from the actual worker on a fresh profile. Check response headers visible to
+the app, including `Retry-After` on throttling and the length and digest used
+by [Code](../../packages/client-runtime/src/codeClient.ts). Verify the first
+stream frame arrives before completion and that revocation stops delivery.
+An [Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/)
+requires its own cookie on the actual request, while the preflight carries
+none. The direct cookie-free design cannot use that session. Review this
+proxy path separately. Prompt for Access renewal without replaying a write.
+If browser policy prevents it, report the combination as unmet.
 
 Public proxies require separately approved, authenticated ingress bound to
 the external origin and browser identity. A forwarded header or a local
@@ -1701,8 +1837,12 @@ Check the live catalog, rendered controls and host decisions for threads, stream
 Projects, files, diffs, terminal, Browser, Canvas, uploads, downloads,
 approvals, providers, Settings and supported administration. Include running
 Canvas frames and [owner merge unlock](../../apps/web/src/host/browserHubGuest.ts),
-which depend on the page origin. Keep native-only actions such as opening
-the host's external editor local.
+which depend on the page origin. A frame cannot send the signed headers.
+The [authenticated Canvas document](../../apps/server/src/canvasRoutes.ts)
+checks the requesting principal but still takes a URL ticket. Prove ticket
+redemption outside the URL and equivalent sandboxing before counting a
+running design. Keep native-only actions such as opening the host's external
+editor local.
 
 Pair two isolated profiles with two computers. Capture preflights and request
 destinations. Confirm direct access works without Connect and only the chosen

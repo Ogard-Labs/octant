@@ -43,6 +43,7 @@ import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeCompo
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
+import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
@@ -465,7 +466,7 @@ function readRecentWorkThread(
     bucket.delete(threadId);
     bucket.set(threadId, entry);
   }
-  return entry;
+  return entry === undefined || entry.cached ? entry : { ...entry, cached: true };
 }
 
 function rememberRecentWorkThread(
@@ -515,6 +516,7 @@ interface WorkNewestTurns {
  */
 interface WorkLoadedTurns {
   readonly threadKey: string | undefined;
+  readonly cached?: true;
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly hasEarlier: boolean;
   readonly offerEarlier: boolean;
@@ -607,6 +609,7 @@ function withNewestWorkTurns(
   const hasEarlier = refreshed.kind === "spliced" ? current.hasEarlier : newest.hasEarlier;
   const rewound = rewoundAfterRead(current.rewoundAfter, newest);
   if (
+    !current.cached &&
     turns === current.turns &&
     hasEarlier === current.hasEarlier &&
     rewound.rewoundAfter === current.rewoundAfter
@@ -3821,6 +3824,24 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
   const anotherComputer = onAnotherComputer(props.hostId);
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
+  useDocumentComposer({
+    mode: "work",
+    threadId: String(props.threadId),
+    typedScope,
+    input: textareaRef,
+    projectId: thread?.projectId,
+    checkoutId: undefined,
+    enabled:
+      !readOnly &&
+      !completionLocked &&
+      !connectionLost &&
+      !anotherComputer &&
+      !serverWorkProject &&
+      thread?.id === props.threadId &&
+      thread.lifecycle === "active" &&
+      thread.completedAt === undefined,
+    setDraft: composerDraft.setDraft,
+  });
 
   return (
     <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>
@@ -3879,6 +3900,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               compactionSubject={threadCompactionSubject("work-thread", String(props.threadId))}
               itemAt={workRowHappenedAt}
               itemKey={workRowKey}
+              isMessage={(row) => row.kind === "message"}
+              awaitingRefresh={loaded.cached === true}
               items={transcriptRows}
               outlineMarks={opensWorkTurn}
               outlinePreview={workTurnPreview}

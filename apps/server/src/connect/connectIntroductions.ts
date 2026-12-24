@@ -6,6 +6,7 @@
 
 import type {
   ConnectEntryId,
+  ConnectHostAccount,
   ConnectLeftBehind,
   ConnectName,
   ConnectPlatform,
@@ -22,7 +23,8 @@ import {
   type ConnectIntroductionRefusal,
 } from "@octant/contracts/octant-connect-circle";
 import {
-  connectAcceptedAt,
+  connectAcceptance,
+  connectCameAfter,
   connectCircleComputers,
   connectIntroductionIsTimely,
   connectIntroductionText,
@@ -58,6 +60,8 @@ export interface ConnectDevicesPort {
   readonly list: () => ReadonlyArray<ConnectPairedDevice>;
   /** Adds one the person accepted. Throws when its key or name cannot be used. */
   readonly admit: (device: { readonly publicKeyPem: string; readonly label: string }) => string;
+  /** Tells the person's connected apps and phones that a new device is in, as pairing with a code does. */
+  readonly announce: (deviceId: string) => void;
   readonly revoke: (deviceId: string) => void;
 }
 
@@ -100,13 +104,14 @@ export class ConnectIntroductions {
     const own = identity();
     if (introduction.hostId !== own.hostId) return refuse("invalid");
     if (!connectIntroductionIsTimely(introduction.at, now())) return refuse("clock-differs");
-    let member = this.#member(await this.#options.keeper.held(), introduction);
-    if (member === undefined) {
+    let circle = await this.#options.keeper.held();
+    if (!isIn(circle, introduction)) {
       // Accepted on another computer a moment ago.
       await this.#options.keeper.sync();
-      member = this.#member(await this.#options.keeper.held(), introduction);
+      circle = await this.#options.keeper.held();
     }
-    if (member === undefined) return refuse("not-accepted");
+    const member = isIn(circle, introduction) ? circle.members.get(introduction.by) : undefined;
+    if (circle === undefined || member === undefined) return refuse("not-accepted");
     const payload = connectIntroductionText(introduction);
     const { by, devicePublicKey, sealTo, signature } = introduction;
     if (!verifySignature({ payload, signature, publicKey: member.publicKey })) {
@@ -120,7 +125,12 @@ export class ConnectIntroductions {
     let answer: { readonly sealedBy: string; readonly sealed: string };
     const requestDigest = await connectCircleCrypto.digest({ text: payload });
     try {
-      deviceId = this.#admit(introduction, publicKeyFingerprint(devicePublicKey), at.origin);
+      deviceId = this.#admit(introduction, {
+        key: publicKeyFingerprint(devicePublicKey),
+        origin: at.origin,
+        // Whoever was in before this computer is no news to its person.
+        isNew: connectCameAfter(circle, member.publicKey, own.publicKey),
+      });
       const computer: ConnectAddedComputer = {
         hostId: own.hostId,
         name: at.name,
@@ -143,12 +153,15 @@ export class ConnectIntroductions {
     };
   }
 
-  #member(circle: ConnectCircle | undefined, { by, circleId }: ConnectIntroduction) {
-    return circle?.id === circleId ? circle.members.get(by) : undefined;
-  }
-
   /** One device for each member: the one it holds already, or a new one in its place. */
-  #admit({ by, devicePublicKey, name }: ConnectIntroduction, key: string, origin: string): string {
+  #admit(
+    { by, devicePublicKey, name }: ConnectIntroduction,
+    {
+      isNew,
+      key,
+      origin,
+    }: { readonly key: string; readonly origin: string; readonly isNew: boolean },
+  ): string {
     const { added, devices, keepAdded } = this.#options;
     const before = added().filter((each) => each.member === by);
     const known = devices
@@ -167,6 +180,7 @@ export class ConnectIntroductions {
     const replaced = before.filter(({ paired }) => paired !== true);
     keepAdded([...added().filter((each) => !replaced.includes(each)), { member: by, deviceId }]);
     for (const old of replaced) this.#revoke(old.deviceId);
+    if (isNew && before.length === 0) devices.announce(deviceId);
     return deviceId;
   }
 
@@ -219,7 +233,7 @@ export class ConnectIntroductions {
     const own = identity().identityFingerprint;
     const labels = new Map(devices.list().map(({ deviceId, label }) => [deviceId, label]));
     return [...circle.members].flatMap(([key, member]) => {
-      const acceptedAt = connectAcceptedAt(circle, member);
+      const acceptedAt = connectAcceptance(circle, member.publicKey)?.at;
       if (key === own || signedIn.has(key) || acceptedAt === undefined) return [];
       const name = added()
         .filter((each) => each.member === key)
@@ -308,15 +322,38 @@ export class ConnectIntroductions {
   }
 }
 
-/** The entries whose key is in the circle, and of those the ones taken off here. */
+/** Whether who asks is on the very list it names. */
+function isIn(
+  circle: ConnectCircle | undefined,
+  { by, circleId }: ConnectIntroduction,
+): circle is ConnectCircle {
+  return circle?.id === circleId && circle.members.has(by);
+}
+
+/**
+ * The entries whose key is in the circle: when each was let in and on which
+ * entry's computer, and which of them were taken off here.
+ */
 export function connectAcceptedEntries(input: {
   readonly circle: ConnectCircle | undefined;
   readonly keys: ReadonlyMap<ConnectEntryId, string>;
   readonly removedHere: (member: string) => boolean;
-}): { readonly accepted: ConnectEntryId[]; readonly removedHere: ConnectEntryId[] } {
-  const accepted = [...input.keys].filter(([, key]) => input.circle?.members.has(key) === true);
+}): Pick<ConnectHostAccount, "accepted" | "removedHere"> {
+  const { circle, keys, removedHere } = input;
+  const entryOf = new Map([...keys].map(([entryId, key]) => [key, entryId]));
+  const accepted = [...keys].flatMap(([entryId, key]) => {
+    const member = circle?.members.get(key);
+    if (circle === undefined || member === undefined) return [];
+    const acceptance = connectAcceptance(circle, member.publicKey);
+    if (acceptance === undefined) return [];
+    // The first computer signed itself in; one whose accepter has no sign-in left names nobody.
+    const by = entryOf.get(acceptance.by);
+    return [{ entryId, at: acceptance.at, ...(by === undefined ? {} : { by }) }];
+  });
   return {
-    accepted: accepted.map(([entryId]) => entryId),
-    removedHere: accepted.flatMap(([entryId, key]) => (input.removedHere(key) ? [entryId] : [])),
+    accepted,
+    removedHere: accepted.flatMap(({ entryId }) =>
+      removedHere(keys.get(entryId) ?? "") ? [entryId] : [],
+    ),
   };
 }

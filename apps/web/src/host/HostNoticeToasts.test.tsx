@@ -1,25 +1,16 @@
 import type { AccessActivityPort } from "@octant/client-runtime/access-activity-client";
-import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   connectHub,
   connectStack,
   connectStatus,
+  phoneAsks,
   signedInAs,
 } from "../connect/connectHub.test-support";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { HostNoticeToasts } from "./HostNoticeToasts";
 import { HostFederationStackContext } from "./useHostFederationLifecycle";
-
-const phoneAsks = {
-  joinId: "77777777-7777-4777-8777-777777777777",
-  entryId: "33333333-3333-4333-8333-333333333333",
-  name: "Ada's phone",
-  platform: "ios",
-  computer: false,
-  code: "123 456",
-} as unknown as ConnectHostStatus["asking"][number];
 
 function show(bridge: Partial<OctantHostBridge>) {
   const read = vi.fn(async () => new Response(null, { status: 404 }));
@@ -30,6 +21,7 @@ function show(bridge: Partial<OctantHostBridge>) {
         bridge={bridge as OctantHostBridge}
         changeRevision={0}
         host={{ status: async () => await Promise.reject(new Error("offline")) }}
+        onOpenConnect={() => undefined}
         onOpenHost={() => undefined}
         onOpenThread={() => undefined}
         onReview={() => undefined}
@@ -43,12 +35,17 @@ function show(bridge: Partial<OctantHostBridge>) {
 
 describe("the window's host notices", () => {
   const asking = () =>
-    connectHub({ status: connectStatus({ signedIn: signedInAs(), asking: [phoneAsks] }) });
+    connectHub({
+      status: connectStatus({
+        signedIn: signedInAs(),
+        asking: [phoneAsks(new Date().toISOString())],
+      }),
+    });
 
   it("ask in this computer's own window whether a new phone is the person's", async () => {
     const { hub } = asking();
     show(hub);
-    expect(await screen.findByText("Accept Ada's phone?")).toBeVisible();
+    expect(await screen.findByText("Accept a new iPhone or iPad?")).toBeVisible();
   });
 
   it("ask nothing in a window that only shows another computer", async () => {
@@ -56,6 +53,6 @@ describe("the window's host notices", () => {
     const read = show({ ...hub, managedInOctant: true });
     await waitFor(() => expect(read).toHaveBeenCalled());
     expect(operations).toEqual([]);
-    expect(screen.queryByText("Accept Ada's phone?")).toBeNull();
+    expect(screen.queryByText("Accept a new iPhone or iPad?")).toBeNull();
   });
 });

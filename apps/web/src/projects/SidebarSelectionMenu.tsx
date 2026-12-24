@@ -1,3 +1,4 @@
+import { snoozeRow } from "./threadRowRest";
 import { ThreadSnoozeSubmenu } from "./ThreadSnoozeSubmenu";
 import { runAsOneThreadRestBatch } from "../app/threadRestRowActions";
 import {
@@ -183,9 +184,7 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
           {offers.snooze ? (
             <ThreadSnoozeSubmenu
               title={`${String(entries.length)} selected threads`}
-              onSnooze={(until) =>
-                eachRest((e) => e.actions.onSnoozeThread?.(commandId(e), until))()
-              }
+              onSnooze={(until) => eachRest((e) => snoozeRow(e.thread, e.actions, until))()}
             />
           ) : null}
         </OctantContextMenuGroup>

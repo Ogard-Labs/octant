@@ -45,6 +45,7 @@ export function codeThreadActivity(thread: {
 export function threadRest(
   thread: {
     readonly completedAt?: string | undefined;
+    readonly checkWait?: ChatThreadNavigationItem["checkWait"];
     readonly snooze?:
       | { readonly until: string; readonly at: string; readonly duringTurn?: boolean | undefined }
       | undefined;
@@ -67,7 +68,9 @@ export function threadRest(
       ? {
           wakeLabel:
             thread.snooze.until === INDEFINITE_SNOOZE_UNTIL
-              ? "Indefinitely"
+              ? thread.checkWait?.outcome === "waiting"
+                ? "Checks"
+                : "Indefinitely"
               : snoozeWakeLabel(thread.snooze.until, signals.now),
         }
       : {}),

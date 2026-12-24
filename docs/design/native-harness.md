@@ -664,8 +664,12 @@ the model at another size.
   worker reads `continueOnFallback` (it carries on with the role's next model
   when its own stops). A Project override is per role: a slot it lists replaces Settings'
   for that role and an unlisted role uses Settings, still only with models
-  Settings lists for that role (`not-a-subset`). Only a person's window changes
-  either layer (maintainer decision, 2026-11-15). A slot's candidates may name a
+  Settings lists for that role (`not-a-subset`). A local window or a device
+  acting as the host's person at Full access can read and change host roles
+  through `GET` and `PUT /api/native-harness/routing`. The receiving host
+  checks the version and records the device on a remote change. Project
+  overrides and the Sees images check stay on that host's own windows.
+  A slot's candidates may name a
   model of any enabled provider, since coordinator workers run as ordinary Code
   threads; the harness resolver skips a candidate its own runtime cannot run
   (not a harness endpoint) with the rejection reason `not-harness-runnable`,

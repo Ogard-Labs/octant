@@ -293,6 +293,23 @@ IPC also requires that trusted renderer URL, and the packaged renderer ships a
 strict Content Security Policy; external pages are opened through explicit
 server- or host-authorized flows instead of replacing the app window.
 
+For [SSH-only sessions](hub-and-spokes.md#ssh-only-devbox-sessions), **Open Octant**
+opens a separate sandboxed browser for the reviewed remote OS user. Only the
+local desktop's owning app window can request it. Each launch gets a fresh
+in-memory session with no preload, saved browser profile, native bridge,
+downloads, permission grants or external browser fallback. This prevents a
+previous listener's cookies or service worker from intercepting the handoff.
+The desktop builds the exact forwarded loopback origin and confines navigation,
+requests and sockets to that endpoint.
+
+To keep failed loads from logging a credential, the browser first loads the
+bare root. After a successful response it supplies the one-use token in the
+fragment before the web app scripts run. The app removes the fragment before
+exchange. The window stays hidden until the exchange succeeds with the
+fragment gone. Disconnecting closes every browser for that attachment in
+that app window. Closing, reloading or losing the owning renderer also ends
+its pending launches and clears their private sessions.
+
 **Server (`apps/server`).** A Bun HTTP server bound to the stable canonical
 loopback endpoint `127.0.0.1:13773`. It registers route modules per feature (`chatRoutes`,
 `workThreadRoutes`, `codeRoutes`, `projectRoutes`, `extensionRoutes`,
@@ -1140,7 +1157,9 @@ SSH upkeep, rollback, repair, policy writes, and uninstall:
   `bwrap`/`lsof`/`git`, provider visibility in shell vs service `PATH`, and
   Secret Service availability (`ready`, `locked`, `absent`, `unavailable`). The
   CLI never invokes `sudo` itself and never opens a network listener or pairing
-  from `--yes` alone.
+  from `--yes` alone. For `octant up --json`, stdout carries one setup result
+  even when the installed CLI under `current` enables and starts the service.
+  Human service reports and pairing codes stay out of the JSON stream.
 - Service start and restart use a 30-second polling window for cold startup.
   Success requires an authenticated owner and diagnostics from the same
   instance showing a current store with integrity OK. An explicit unauthorized

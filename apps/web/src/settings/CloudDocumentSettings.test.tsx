@@ -3,6 +3,7 @@ import type { CloudDocumentConnection } from "@octant/contracts/cloud-documents"
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { CloudDocumentSettings } from "./CloudDocumentSettings";
 
 const clientId = "123456-example.apps.googleusercontent.com";
@@ -37,18 +38,52 @@ function setup(connections: readonly CloudDocumentConnection[] = []) {
     disconnect: vi.fn<CloudDocumentSetupClient["disconnect"]>(async () => true),
   };
   const openBrowserExternal = vi.fn(async (_url: string) => {});
-  const mounted = render(
+  const content = (
     <CloudDocumentSettings
       client={client}
       openBrowserExternal={openBrowserExternal}
       pollIntervalMs={10}
-    />,
+    />
   );
+  const pane = (enabled: boolean, children = content) => (
+    <SettingsDisplayMaskContext value={{ enabled }}>{children}</SettingsDisplayMaskContext>
+  );
+  const mounted = render(pane(false));
+  const mask = (enabled: boolean) => mounted.rerender(pane(enabled));
+  const rerender = (next: typeof content) => mounted.rerender(pane(false, next));
   const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
-  return { ...mounted, user, client, click, openBrowserExternal };
+  return { ...mounted, user, client, click, openBrowserExternal, mask, rerender };
 }
 
 describe("Cloud document access in Settings", () => {
+  it("masks connected accounts and drafts while keeping the original library for consent", async () => {
+    const libraryId = "b!selected-drive";
+    const { click, client, user, mask } = setup([{ ...microsoft, tenant, libraryId }]);
+    await click("Manage OneDrive");
+    const field = await screen.findByLabelText("Application (client) ID");
+    await user.type(field, application);
+    mask(true);
+    for (const value of [microsoft.account, tenant, libraryId, application]) {
+      expect(document.body.innerHTML).not.toContain(value);
+    }
+    expect(field).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Directory (tenant) ID")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText(/SharePoint library/)).toHaveAttribute("readonly");
+    expect(client.start).not.toHaveBeenCalled();
+    mask(false);
+    expect(field).toHaveValue(application);
+    mask(true);
+    await click("Continue to Microsoft");
+    expect(client.start).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        clientId: application,
+        tenant,
+        libraryId,
+        replaces: microsoft.connectionId,
+      }),
+    );
+  });
+
   it("offers the Picker first, discloses custody and requests only selected files after explicit consent", async () => {
     const { user, click, client, openBrowserExternal } = setup();
     await screen.findByRole("button", { name: "Choose files" });
@@ -270,7 +305,7 @@ describe("Cloud document access in Settings", () => {
   });
 
   it("explains provider revocation and disconnects only the chosen local grant", async () => {
-    const { client, click } = setup([
+    const { client, click, mask } = setup([
       microsoft,
       { ...microsoft, service: "outlook", connectionId: "other", account: "B user" },
     ]);
@@ -278,6 +313,8 @@ describe("Cloud document access in Settings", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/revoke.*Microsoft/);
     expect(dialog).toHaveTextContent("A user");
+    mask(true);
+    expect(document.body.innerHTML).not.toMatch(/A user|B user/);
     expect(client.disconnect).not.toHaveBeenCalled();
     await click("Disconnect");
     expect(client.disconnect).toHaveBeenCalledExactlyOnceWith("connection-A");

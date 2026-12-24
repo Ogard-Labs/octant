@@ -2,26 +2,35 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import {
+  decodeLocalUsageHistoryResponse,
+  decodeProviderInstance,
+  type UsageHistoryDriver,
+} from "@octant/contracts";
 import type { ProviderLocalUsageHistorySource } from "@octant/provider-sdk";
 import { createLocalUsageHistoryRouteHandler } from "./localUsageHistoryRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { createCodexLocalUsageHistorySource } from "./providers/codexUsageHistory";
+import { configuredUsageHistorySources } from "./providers/providerUsageHistorySources";
 import { createLocalUsageHistoryLastReadStore } from "./persistence/localUsageHistoryLastReadStore";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 const windowId = "10000000-0000-4000-8000-000000000001" as never;
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-function source(): ProviderLocalUsageHistorySource {
+function source(
+  sourceKind = "codex",
+  sourceInstallationId = "install-1",
+): ProviderLocalUsageHistorySource {
   return {
-    sourceKind: "codex",
+    sourceKind,
     read: () =>
       Effect.succeed({
         records: [],
         coverage: {
-          sourceKind: "codex",
-          sourceInstallationId: "install-1",
+          sourceKind,
+          sourceInstallationId,
           status: "ready",
           scannedFileCount: 0,
           acceptedRecordCount: 0,
@@ -241,6 +250,78 @@ describe("local provider usage history route", () => {
     expect(inverted?.status).toBe(400);
     expect(invalidTimezone?.status).toBe(400);
     expect(sourceCalls).toBe(0);
+  });
+
+  it("excludes opted-out runtimes before opening their readers and isolates cached account sets", async () => {
+    const account = (driverKind: "codex" | "pi", n: number, version = 1) =>
+      decodeProviderInstance({
+        id: `10000000-0000-4000-8000-00000000000${n}`,
+        displayName: `${driverKind} ${n}`,
+        driverKind,
+        configuration: {
+          kind: driverKind === "pi" ? "pi-rpc" : "codex-cli",
+          binaryPath: `/bin/${driverKind}`,
+        },
+        enabled: true,
+        environmentPolicy: "inherit-host",
+        version,
+        createdAt: "2026-09-01T00:00:00.000Z",
+        updatedAt: "2026-09-01T00:00:00.000Z",
+      });
+    const first = account("codex", 1);
+    const second = account("codex", 2);
+    const pi = account("pi", 3);
+    let instances = [first, second, pi];
+    let disabled: ReadonlyArray<UsageHistoryDriver> | undefined;
+    const opened: string[] = [];
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: Date.now() });
+    const cache = new Map<string, string>();
+    const handler = createLocalUsageHistoryRouteHandler({
+      windowAuthorityStore: store,
+      sources: () =>
+        configuredUsageHistorySources(instances, disabled, (instance) => {
+          opened.push(instance.driverKind);
+          return source(instance.driverKind, instance.id);
+        }),
+      lastReadStore: {
+        read: (key) => cache.get(key),
+        write: (key, response) => void cache.set(key, response),
+      },
+    });
+    const read = async () => {
+      opened.length = 0;
+      const response = await handler(
+        new Request("http://127.0.0.1/api/usage/local-history", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+          body: JSON.stringify({
+            from: "2026-09-01T00:00:00.000Z",
+            to: "2026-09-09T23:59:59.999Z",
+            timeZone: "UTC",
+            preferLastRead: true,
+          }),
+        }),
+      );
+      expect(response?.status).toBe(200);
+      return decodeLocalUsageHistoryResponse(await response?.json());
+    };
+    expect((await read()).coverage).toHaveLength(3);
+    disabled = ["codex"];
+    expect((await read()).coverage).toMatchObject([{ sourceKind: "pi" }]);
+    expect(opened).toEqual(["pi"]);
+    disabled = ["codex", "pi"];
+    expect((await read()).coverage).toEqual([]);
+    expect(opened).toEqual([]);
+    disabled = [];
+    instances = [pi, second, first];
+    expect(await read()).toMatchObject({ fromLastRead: true });
+    instances = [pi, first];
+    expect((await read()).coverage).toHaveLength(2);
+    instances = [pi, second];
+    expect(await read()).not.toMatchObject({ fromLastRead: true });
+    instances = [pi, account("codex", 2, 2)];
+    expect(await read()).not.toMatchObject({ fromLastRead: true });
   });
 
   it("opens a repeated view at the host's last completed reading", async () => {

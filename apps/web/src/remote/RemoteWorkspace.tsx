@@ -1505,6 +1505,7 @@ function RemoteCodeConversation(
               {deviceApprovals.prompt}
               <RemoteCodeReview
                 controller={controller}
+                onFullReview={() => setReviewRequest(undefined)}
                 key={activeThread.id}
                 {...(listingClient === undefined ? {} : { listingClient })}
                 {...(reviewRequest === undefined ? {} : { requestedFile: reviewRequest })}

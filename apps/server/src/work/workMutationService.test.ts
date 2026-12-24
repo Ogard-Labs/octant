@@ -21,6 +21,7 @@ import {
 import { EventActor } from "@octant/contracts/events";
 import { decodeProjectId, decodeProjectWorkingFolderId } from "@octant/contracts";
 import { decodeContentSha256, decodePreviewHostId } from "@octant/contracts/previews";
+import { parseWorkbook } from "../preview/previewWorkbookChunker";
 import { WorkResolutionService, type WorkRootBinding } from "./workResolutionService";
 import { WorkArtifactProjection } from "./workArtifactProjection";
 import {
@@ -295,6 +296,123 @@ describe("WorkMutationService", () => {
       fs.putFile(path, bytes);
       expect((await service.mutate(revise, fullContext)).outcome.kind).toBe("stale");
       expect(fs.readBytes(path)).toEqual(bytes);
+    });
+
+    it.each(["version", "transform", "export", "delete"] as const)(
+      "refuses to journal an Office %s after a byte-identical source swap during the last read",
+      async (operation) => {
+        const fs = workFilesystemFixture();
+        const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+        let armed = false;
+        let reads = 0;
+        const { service, projection } = createService(
+          {
+            ...fs,
+            openFile: async (name) => {
+              const file = await fs.openFile(name);
+              if (!armed || name !== path || ++reads !== (operation === "delete" ? 1 : 2))
+                return file;
+              return {
+                ...file,
+                close: async () => {
+                  await file.close();
+                  fs.putFile(path, await fs.readFile(path));
+                },
+              };
+            },
+          },
+          { append },
+        );
+        const { requestId, projectId, artifactId, expectedArtifactVersion } =
+          await original(service);
+        const common = { requestId, projectId, artifactId, expectedArtifactVersion };
+        const requests = {
+          version: { ...common, kind: "version-artifact" },
+          transform: { ...common, kind: "transform-artifact", targetFormat: "docx" },
+          export: { ...common, kind: "export-artifact", exportFormat: "docx" },
+          delete: { ...common, kind: "delete-artifact" },
+        } satisfies Record<typeof operation, WorkMutationRequest>;
+        const before = await fs.stat(path);
+        const bytes = await fs.readFile(path);
+        append.mockClear();
+        armed = true;
+        expect((await service.mutate(requests[operation], fullContext)).outcome.kind).toBe("stale");
+        expect((await fs.stat(path)).inode).not.toBe(before.inode);
+        expect(await fs.readFile(path)).toEqual(bytes);
+        expect(append).not.toHaveBeenCalled();
+        expect(projection.lookup(artifactId)?.sequence).toBe(1);
+      },
+    );
+
+    it("pins the replayed source after external handoff and refuses a byte-identical replacement", async () => {
+      const fs = workFilesystemFixture();
+      const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+      const first = createService(fs, { append });
+      const revise = await original(first.service);
+      const creation = append.mock.calls[0]?.[0].frame;
+      if (!creation) throw new Error("Missing creation frame");
+      const { service, projection } = createService(fs, { append });
+      projection.apply(structuredClone(creation));
+      const exported = await service.mutate(
+        {
+          kind: "export-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId: revise.artifactId,
+          expectedArtifactVersion: 1,
+          exportFormat: "docx",
+        },
+        fullContext,
+      );
+      expect(exported.outcome).toMatchObject({
+        kind: "exported",
+        handoff: { handoffKind: "external-handoff" },
+      });
+      const bytes = await fs.readFile(path);
+      fs.putFile(path, bytes);
+      const reply = await service.mutate({ ...revise, expectedArtifactVersion: 2 }, fullContext);
+      expect(reply.outcome.kind).toBe("stale");
+      expect(await fs.readFile(path)).toEqual(bytes);
+      expect(projection.lookup(revise.artifactId)?.sequence).toBe(2);
+      expect(append).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses a version when the original file was moved behind a link", async () => {
+      const fs = workFilesystemFixture();
+      const { service, projection } = createService(fs);
+      const { artifactId } = await original(service);
+      const destination = "/work/moved.docx";
+      await fs.rename(path, destination);
+      fs.putSymlink(path, destination);
+      const reply = await service.mutate(
+        {
+          kind: "version-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId,
+          expectedArtifactVersion: 1,
+        },
+        fullContext,
+      );
+      expect(reply.outcome.kind).toBe("stale");
+      expect(projection.lookup(artifactId)?.sequence).toBe(1);
+      expect(getWorkFormatAdapter("docx")?.decode(await fs.readFile(destination))).toBe("Original");
+    });
+
+    it("keeps a version-only save bound to an unchanged file through deletion", async () => {
+      const fs = workFilesystemFixture();
+      const { service, projection } = createService(fs);
+      const { artifactId } = await original(service);
+      const request = { requestId: ids.request, projectId: ids.project, artifactId };
+      const before = await fs.stat(path);
+      const version = { ...request, kind: "version-artifact", expectedArtifactVersion: 1 } as const;
+      expect((await service.mutate(version, fullContext)).outcome.kind).toBe("revised");
+      expect(await fs.stat(path)).toEqual(before);
+      expect((await service.mutate(version, fullContext)).outcome.kind).toBe("stale");
+      const deletion = { ...request, kind: "delete-artifact", expectedArtifactVersion: 2 } as const;
+      expect((await service.mutate(deletion, fullContext)).outcome.kind).toBe("deleted");
+      expect(fs.readBytes(path)).toBeUndefined();
+      expect(projection.lookup(artifactId)?.deleted).toBe(true);
     });
 
     it("keeps a replayed reference bound to its host and folder addition", async () => {
@@ -843,6 +961,273 @@ describe("WorkMutationService", () => {
       expect(await file.revise('"Q1, sales",22,FALSE,45000,', 2)).toBe("revised");
     });
 
+    it("invalidates typed cross-sheet formula caches without erasing stored errors or styles", async () => {
+      const parts = workbookParts();
+      const totals = "xl/worksheets/totals.xml";
+      const formula = "1/(Sheet1!B1-19)";
+      substitute(
+        parts,
+        totals,
+        '<c r="A1"><f>Sheet1!B1+23</f><v>42</v></c>',
+        `<c r="A1" t="e" s="0"><f>${formula}</f><v>#DIV/0!</v></c>` +
+          '<c r="B1" t="e"><v>#N/A</v></c>' +
+          '<c r="C1" t="b"><f>Sheet1!B1=19</f><v>1</v></c>' +
+          '<c r="D1" t="str"><f>Sheet1!A1</f><v>Label</v></c>',
+      );
+      const readTotals = (bytes: Uint8Array) =>
+        parseWorkbook(bytes, { maxRows: 10, maxColumns: 10, maxWorksheets: 2 }, "document")
+          ?.worksheets[1];
+      const file = await open("xlsx", parts);
+      expect(readTotals(file.original)?.details.get(1)).toEqual([
+        { row: 1, column: 1, formula, result: "error" },
+        { row: 1, column: 2, result: "error" },
+        { row: 1, column: 3, formula: "Sheet1!B1=19", result: "cached" },
+        { row: 1, column: 4, formula: "Sheet1!A1", result: "cached" },
+      ]);
+      expect(await file.revise("Draft,21,TRUE,45000,38")).toBe("revised");
+      const saved = await file.bytes();
+      const reopened = readTotals(saved);
+      expect(reopened?.rows[0]).toEqual(["", "#N/A", "", ""]);
+      expect(reopened?.details.get(1)).toEqual([
+        { row: 1, column: 1, formula, result: "missing" },
+        { row: 1, column: 2, result: "error" },
+        { row: 1, column: 3, formula: "Sheet1!B1=19", result: "missing" },
+        { row: 1, column: 4, formula: "Sheet1!A1", result: "missing" },
+      ]);
+      substitute(parts, totals, ' t="e" s="0"', ' s="0"');
+      substitute(parts, totals, "<v>#DIV/0!</v>", "");
+      substitute(parts, totals, ' t="b"', "");
+      substitute(parts, totals, "<v>1</v>", "");
+      substitute(parts, totals, ' t="str"', "");
+      substitute(parts, totals, "<v>Label</v>", "");
+      const first = "xl/worksheets/sheet1.xml";
+      substitute(parts, first, ">Label<", ">Draft<");
+      substitute(parts, first, ">19<", ">21<");
+      substitute(parts, first, "<v>38</v>", "");
+      substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each(["&#160;Label", " Label"])(
+      "replaces plain inline Excel text with an existing leading space (%s)",
+      async (label) => {
+        const parts = workbookParts();
+        const path = "xl/worksheets/sheet1.xml";
+        substitute(parts, path, "<t>Label</t>", `<t>${label}</t>`);
+        const file = await open("xlsx", parts);
+        expect(await file.revise(" New,19,TRUE,45000,38")).toBe("unsupported");
+        expect(file.append).not.toHaveBeenCalled();
+        expect(await file.revise("New,19,TRUE,45000,38")).toBe("revised");
+        const saved = await file.bytes();
+        expect(getWorkFormatAdapter("xlsx")?.decode(saved)).toBe("New,19,TRUE,45000,");
+        expect(new TextDecoder().decode(readWorkZip(saved).get(path))).toContain(
+          "<is><t>New</t></is>",
+        );
+      },
+    );
+
+    it.each(['<t extra="1"> Label</t>', '<t> Label</t><phoneticPr fontId="0"/>'])(
+      "refuses plain inline Excel text with unsupported markup (%s)",
+      async (label) => {
+        const parts = workbookParts();
+        substitute(parts, "xl/worksheets/sheet1.xml", "<t>Label</t>", label);
+        const file = await open("xlsx", parts);
+        expect(await file.revise("New,19,TRUE,45000,38")).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+      },
+    );
+
+    const bold = (value: string) => `<r><rPr><b/></rPr><t>${value}</t></r>`;
+    const italic = (value: string) => `<r><rPr><i/></rPr><t>${value}</t></r>`;
+
+    it.each(["inline", "shared"])(
+      "matches %s Excel styles using XML line breaks and refuses ambiguous deletions",
+      async (kind) => {
+        const shared = kind === "shared";
+        const parts = shared ? sharedWorkbookParts() : workbookParts();
+        const path = shared ? "xl/sharedStrings.xml" : "xl/worksheets/sheet1.xml";
+        const runs = bold(shared ? "A\rB" : "A\r\nB") + italic("A\nB");
+        substitute(parts, path, shared ? "<t>Sales</t>" : "<t>Label</t>", runs);
+        const file = await open("xlsx", parts);
+        const peer = shared ? ',"A\nBA\nB"' : "";
+        const preview = parseWorkbook(file.original, {
+          maxRows: 10,
+          maxColumns: 10,
+          maxWorksheets: 2,
+        });
+        expect(preview?.worksheets[0]?.rows[0]?.[0]).toBe("A\nBA\nB");
+        expect(await file.revise('"A\nB",19,TRUE,45000,38' + peer)).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(file.append).not.toHaveBeenCalled();
+        expect(file.sequence()).toBe(1);
+
+        expect(await file.revise('"A\nCA\nB",19,TRUE,45000,38' + peer)).toBe("revised");
+        const saved = await file.bytes();
+        expect(getWorkFormatAdapter("xlsx")?.decode(saved)).toBe(
+          '"A\nCA\nB",19,TRUE,45000,' + peer,
+        );
+        const xml = new TextDecoder().decode(readWorkZip(saved).get(path));
+        expect(xml).toContain(bold("A\nC") + italic("A\nB"));
+        if (shared) expect(xml).toContain(runs);
+      },
+    );
+
+    it("keeps all inline runs when changing another cell, then edits only the matching runs", async () => {
+      const parts = workbookParts();
+      const first = "xl/worksheets/sheet1.xml";
+      const prefix = '<r><t xml:space="preserve">Q&#49; </t></r>';
+      const label = prefix + bold("Sa") + bold("les");
+      substitute(parts, first, "<t>Label</t>", label);
+      const file = await open("xlsx", parts);
+      expect(await file.revise("Q1 Sales,22,TRUE,45000,38")).toBe("revised");
+      substitute(parts, first, ">19<", ">22<");
+      substitute(parts, first, "<v>38</v>", "");
+      substitute(parts, "xl/worksheets/totals.xml", "<v>42</v>", "");
+      substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+
+      const next = '"Q1 Tax, A & B ",22,TRUE,45000,';
+      expect(await file.revise(next, 2)).toBe("revised");
+      substitute(
+        parts,
+        first,
+        label,
+        prefix + '<r><rPr><b/></rPr><t xml:space="preserve">Tax, A &amp; B </t></r>' + bold(""),
+      );
+      const saved = await file.bytes();
+      expect(getWorkFormatAdapter("xlsx")?.decode(saved)).toBe(next);
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it("splits a formatted shared string without changing peers on either sheet or borrowing another style", async () => {
+      const parts = sharedWorkbookParts();
+      const first = "xl/worksheets/sheet1.xml";
+      const strings = "xl/sharedStrings.xml";
+      substitute(parts, strings, "<t>Sales</t>", italic("Sa") + italic("les"));
+      const file = await open("xlsx", parts);
+      expect(await file.revise("Year,19,TRUE,45000,38,Sales")).toBe("revised");
+      substitute(parts, first, "<v>1</v>", "<v>2</v>");
+      substitute(parts, first, "<v>38</v>", "");
+      substitute(parts, "xl/worksheets/totals.xml", "<v>5</v>", "");
+      substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+      substitute(parts, strings, 'uniqueCount="2"', 'uniqueCount="3"');
+      substitute(parts, strings, "</sst>", `<si>${italic("Year")}${italic("")}</si></sst>`);
+      const saved = await file.bytes();
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+
+      const reopened = await open("xlsx", readWorkZip(saved));
+      const next = "=1+2,19,TRUE,45000,,Sales";
+      expect(await reopened.revise(next)).toBe("revised");
+      substitute(parts, strings, italic("Year"), italic("=1+2"));
+      const updated = await reopened.bytes();
+      expect(getWorkFormatAdapter("xlsx")?.decode(updated)).toBe(next);
+      expect(readWorkZip(updated)).toEqual(readWorkZip(packageBytes(parts)));
+      const sheets = parseWorkbook(updated, {
+        maxRows: 10,
+        maxColumns: 10,
+        maxWorksheets: 2,
+      })?.worksheets;
+      expect(sheets?.[0]?.rows[0]).toEqual(["=1+2", 19, true, 45000, "", "Sales"]);
+      expect(sheets?.[1]?.rows[1]).toEqual(["Year", "Sales"]);
+    });
+
+    it("reuses a formatted shared string slot across repeated joins and splits", async () => {
+      const parts = sharedWorkbookParts();
+      const strings = "xl/sharedStrings.xml";
+      substitute(parts, strings, "<t>Sales</t>", bold("Sales"));
+      const file = await open("xlsx", parts);
+      expect(await file.revise("First,19,TRUE,45000,38,Sales")).toBe("revised");
+      const expected = readWorkZip(await file.bytes());
+      expect(await file.revise("Sales,19,TRUE,45000,,Sales", 2)).toBe("revised");
+      expect(await file.revise("Second,19,TRUE,45000,,Sales", 3)).toBe("revised");
+      expect(await file.revise("Sales,19,TRUE,45000,,Sales", 4)).toBe("revised");
+      expect(await file.revise("Third,19,TRUE,45000,,Sales", 5)).toBe("revised");
+      substitute(expected, strings, bold("First"), bold("Third"));
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(expected)));
+    });
+
+    it("leaves unsupported shared strings and another edit's destination intact", async () => {
+      const parts = sharedWorkbookParts();
+      const strings = "xl/sharedStrings.xml";
+      const unsupported = '<si><t>Other</t><phoneticPr fontId="0"/></si>';
+      substitute(parts, "xl/worksheets/totals.xml", "<v>0</v>", "<v>1</v>");
+      substitute(parts, strings, "<t>Sales</t>", bold("Sales"));
+      substitute(parts, strings, 'uniqueCount="2"', 'uniqueCount="3"');
+      substitute(parts, strings, "</sst>", `${unsupported}</sst>`);
+      const file = await open("xlsx", parts);
+      expect(await file.revise("New,19,TRUE,45000,38,Year")).toBe("revised");
+      substitute(parts, strings, 'uniqueCount="3"', 'uniqueCount="4"');
+      substitute(parts, strings, "</sst>", `<si>${bold("New")}</si></sst>`);
+      expect(readWorkZip(await file.bytes()).get(strings)).toEqual(
+        readWorkZip(packageBytes(parts)).get(strings),
+      );
+    });
+
+    it("reuses shared text only when the full edited runs match, including during a swap", async () => {
+      const parts = sharedWorkbookParts();
+      const strings = "xl/sharedStrings.xml";
+      const first = "xl/worksheets/sheet1.xml";
+      substitute(parts, strings, "<t>Sales</t>", bold("Sales"));
+      const file = await open("xlsx", parts);
+      expect(await file.revise("Year,19,TRUE,45000,38,Year")).toBe("revised");
+      const saved = readWorkZip(await file.bytes());
+      expect(saved.get(strings)).toEqual(readWorkZip(file.original).get(strings));
+      expect(new TextDecoder().decode(saved.get(first)).match(/<v>0<\/v>/g)).toHaveLength(2);
+      expect(await file.revise("First,19,TRUE,45000,,Second", 2)).toBe("revised");
+      const split = readWorkZip(await file.bytes());
+      expect(await file.revise("Second,19,TRUE,45000,,First", 3)).toBe("revised");
+      const swapped = readWorkZip(await file.bytes());
+      expect(swapped.get(strings)).toEqual(split.get(strings));
+      expect(swapped.get("xl/worksheets/totals.xml")).toEqual(
+        saved.get("xl/worksheets/totals.xml"),
+      );
+    });
+
+    it("keeps supported Excel font properties intact when replacing a label", async () => {
+      const parts = workbookParts();
+      const path = "xl/worksheets/sheet1.xml";
+      const properties =
+        '<rPr><rFont val="Aptos"/><b val="1"/><sz val="11.5"/><color theme="1" tint="-0.25"/><u val="single"/><scheme val="minor"/></rPr>';
+      substitute(parts, path, "<t>Label</t>", `<r>${properties}<t>Label</t></r>`);
+      const file = await open("xlsx", parts);
+      expect(await file.revise("Year,19,TRUE,45000,38")).toBe("revised");
+      expect(new TextDecoder().decode(readWorkZip(await file.bytes()).get(path))).toContain(
+        `<r>${properties}<t>Year</t></r>`,
+      );
+    });
+
+    it.each([
+      ["a replacement across styles", bold("Sa") + italic("les"), "Year"],
+      ["an insertion between styles", bold("Sa") + italic("les"), "Sa-les"],
+      ["a repeated label across styles", bold("Sales") + italic("Sales"), "Sales"],
+      ["phonetic annotations", bold("Sales") + '<rPh sb="0" eb="1"><t>S</t></rPh>', "Year"],
+      ["unsupported formatting", "<r><rPr><extLst/></rPr><t>Sales</t></r>", "Year"],
+      ["an unknown font attribute", '<r><rPr><b unknown="1"/></rPr><t>Sales</t></r>', "Year"],
+      ["an invalid bold setting", '<r><rPr><b val="yes_or_no"/></rPr><t>Sales</t></r>', "Year"],
+      ["an invalid color", '<r><rPr><color rgb="red"/></rPr><t>Sales</t></r>', "Year"],
+      ["a missing font size", "<r><rPr><sz/></rPr><t>Sales</t></r>", "Year"],
+      ["an encoded character", bold("_x000D_"), "Year"],
+      ["an escape in the replacement", bold("Sales"), "_x000D_"],
+    ])(
+      "refuses formatted Excel edits with %s before saving any cells",
+      async (_reason, runs, value) => {
+        for (const shared of [false, true]) {
+          const parts = shared ? sharedWorkbookParts() : workbookParts();
+          const path = shared ? "xl/sharedStrings.xml" : "xl/worksheets/sheet1.xml";
+          substitute(parts, path, shared ? "<t>Sales</t>" : "<t>Label</t>", runs);
+          const file = await open("xlsx", parts);
+          const original = getWorkFormatAdapter("xlsx")?.decode(file.original);
+          if (!original) throw new Error("Unreadable workbook fixture");
+          const next = original.replace(/^[^,]+,19,/, `${value},22,`);
+          expect(await file.revise(next)).toBe("unsupported");
+          expect(await file.bytes()).toEqual(file.original);
+          expect(file.append).not.toHaveBeenCalled();
+          expect(file.sequence()).toBe(1);
+        }
+      },
+    );
+
     it("edits one shared string without changing its peers on either sheet, then reopens and edits again", async () => {
       const parts = sharedWorkbookParts();
       const file = await open("xlsx", parts);
@@ -939,7 +1324,7 @@ describe("WorkMutationService", () => {
     });
 
     it.each([
-      ["xl/sharedStrings.xml", "<t>Sales</t>", "<r><rPr><b/></rPr><t>Sales</t></r>"],
+      ["xl/sharedStrings.xml", "<t>Sales</t>", "<r><rPr><b/></rPr><t>Sales</t><t/></r>"],
       ["xl/sharedStrings.xml", "<t>Sales</t>", '<t>Sales</t><phoneticPr fontId="0"/>'],
       ["xl/sharedStrings.xml", "<t>Sales</t>", "<t>Sale</t><t>s</t>"],
       ["xl/sharedStrings.xml", 'uniqueCount="2"', 'uniqueCount="3"'],
@@ -1241,6 +1626,9 @@ describe("WorkMutationService", () => {
       ["xl/worksheets/sheet1.xml", "<sheetData>", "<sheetProtection/><sheetData>"],
       ["xl/worksheets/sheet1.xml", 'r="C1"', 'r="B1"'],
       ["xl/worksheets/totals.xml", "<f>", '<f t="array" ref="A1:B1">'],
+      ["xl/worksheets/totals.xml", 'r="A1"', 'r="A1" vm="1"'],
+      ["xl/worksheets/totals.xml", 'r="A1"', 'r="A1" cm="1"'],
+      ["xl/worksheets/totals.xml", 'r="A1"', 'r="A1" t="inlineStr"'],
       ["xl/worksheets/totals.xml", "<v>0</v>", "<v>1</v>"],
       ["xl/workbook.xml", 'sheetId="2"', 'sheetId="1"'],
       ["xl/workbook.xml", 'calcId="42"', 'calcId="42" calcMode="manual"'],

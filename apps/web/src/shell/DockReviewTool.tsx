@@ -11,7 +11,12 @@ import {
   type CodeLineNoteAnchor,
   type CodeLineNotesSendResult,
 } from "../code/CodeLineNotes";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import { CodeMessageReview } from "../code/CodeMessageReview";
+import type {
+  CodeReviewFileRequest,
+  CodeReviewPathRequest,
+  CodeMessageReviewRequest,
+} from "../code/codeReviewNavigation";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
@@ -43,6 +48,7 @@ type CodeGitApprovalRequest = (
 
 export interface DockReviewToolProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
+  readonly onFullReview?: () => void;
   /** The thread's Code client; without one the tool only says it is loading. */
   readonly client?: CodeClient;
   /** The thread as its own controller last read it. */
@@ -79,7 +85,37 @@ export interface DockReviewToolProps {
  * the next thread's identity, and the first render after that identity
  * changes is empty-handed until the host answers again.
  */
-export function DockReviewTool(props: DockReviewToolProps) {
+export function DockReviewTool({
+  requestedCodeReviewFile: request,
+  ...props
+}: DockReviewToolProps) {
+  const [dismissed, setDismissed] = useState<CodeMessageReviewRequest>();
+  if (request !== undefined && "sinceOperationId" in request) {
+    if (dismissed === request) return <CheckoutReview {...props} />;
+    if (props.client === undefined || props.view?.thread.id !== props.threadId)
+      return <OctantEmpty state="loading" title="Loading review" />;
+    return (
+      <CodeMessageReview
+        request={request}
+        client={props.client}
+        view={props.view}
+        onFullReview={props.onFullReview ?? (() => setDismissed(request))}
+      />
+    );
+  }
+  return (
+    <CheckoutReview
+      {...props}
+      {...(request === undefined ? {} : { requestedCodeReviewFile: request })}
+    />
+  );
+}
+
+function CheckoutReview(
+  props: Omit<DockReviewToolProps, "requestedCodeReviewFile"> & {
+    readonly requestedCodeReviewFile?: CodeReviewPathRequest;
+  },
+) {
   const view =
     props.view !== undefined && String(props.view.thread.id) === String(props.threadId)
       ? props.view
@@ -204,7 +240,7 @@ function lineNoteProps(
 }
 
 function BoundReview(props: {
-  readonly requestedCodeReviewFile?: CodeReviewFileRequest;
+  readonly requestedCodeReviewFile?: CodeReviewPathRequest;
   readonly checkoutId: CodeCheckoutId;
   readonly client: CodeClient;
   readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];

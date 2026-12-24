@@ -72,6 +72,7 @@ export type FirstRunProviderSetup = Omit<
     ProviderSettingsViewProps,
     | "onBeginProviderAuthentication"
     | "onCompleteProviderAuthentication"
+    | "onCancelProviderAuthentication"
     | "onOpenExternalUrl"
     | "onUpdateProviderCli"
     | "updatingIds"
@@ -446,16 +447,17 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                     {signIn ? (
                       <div className="first-run__connection first-run__sign-in">
                         <AccountSignIn
+                          key={account.version}
                           disabled={busy || waiting !== undefined}
                           onWaitingChange={(active) => setWaiting(active ? id : undefined)}
-                          displayName={provider.displayName}
-                          instanceId={id}
-                          onBegin={(instanceId) => {
+                          instance={account}
+                          onBegin={(instance) => {
                             holdRows();
                             setFeedbackFor(id);
-                            return setup.onBeginProviderAuthentication(instanceId);
+                            return setup.onBeginProviderAuthentication(instance);
                           }}
                           onComplete={setup.onCompleteProviderAuthentication}
+                          onCancel={setup.onCancelProviderAuthentication}
                           onSignedIn={() => void setup.onProbe(id, { quiet: true })}
                           {...(setup.onOpenExternalUrl === undefined
                             ? {}

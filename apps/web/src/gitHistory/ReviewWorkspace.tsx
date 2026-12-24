@@ -38,9 +38,14 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
     );
   }
   const checkoutId = props.checkoutId ?? props.view?.checkout.id;
+  const target = props.requestedCodeReviewFile;
+  const comparison =
+    target !== undefined && "sinceOperationId" in target
+      ? `since:${target.sinceOperationId}`
+      : `${target?.receiptOperationId ?? ""}:${target?.path ?? ""}`;
   return (
     <BoundReview
-      key={`${props.threadId}:${checkoutId ?? ""}:${props.serverUrl ?? ""}:${props.requestedCodeReviewFile?.receiptOperationId ?? ""}:${props.requestedCodeReviewFile?.path ?? ""}`}
+      key={`${props.threadId}:${checkoutId ?? ""}:${props.serverUrl ?? ""}:${comparison}`}
       {...props}
       {...(checkoutId === undefined ? {} : { checkoutId })}
     />
@@ -48,7 +53,12 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps) {
 }
 
 function BoundReview(props: DockReviewToolProps) {
-  const [view, setView] = useState("changes");
+  // A fresh request for the same message also brings its changes to the front.
+  const [selection, setSelection] = useState({
+    request: props.requestedCodeReviewFile,
+    view: "changes",
+  });
+  const view = selection.request === props.requestedCodeReviewFile ? selection.view : "changes";
   const [openedHistory, setOpenedHistory] = useState(false);
   const [openedLocal, setOpenedLocal] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -64,7 +74,7 @@ function BoundReview(props: DockReviewToolProps) {
     [props.serverUrl, props.windowCapability],
   );
   const select = (selected: string) => {
-    setView(selected);
+    setSelection({ request: props.requestedCodeReviewFile, view: selected });
     if (selected === "history") setOpenedHistory(true);
     if (selected === "local") setOpenedLocal(true);
   };
