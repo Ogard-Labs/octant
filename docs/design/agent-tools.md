@@ -116,13 +116,15 @@ its asks appear on the parent's thread.
   child of a routine's run or another host-started turn, from a child whose
   window is gone, and from a child in Plan. Chat children run read-only, so
   they get only reads.
-- **Nothing a child starts outlives it.** Terminals, debug sessions, language
-  servers it started, Simulators and emulators it booted, recordings and
+- **Cleanup follows ownership.** Terminals, debug sessions, language
+  servers it started, Simulators and emulators it still owns, recordings and
   Computer grants stop when its run ends or is cancelled, and at once when it
-  no longer holds its grant. Devices a child booted are listed on disk and shut
-  down when the host next starts; a device stays listed until a shutdown is
-  confirmed, so one that refused or timed out is tried again at the next
-  start. A Simulator the host's device list shows off is no longer listed, so
+  no longer holds its grant. A child [shares its parent's device claim](device-workbench.md#agent-device-ownership).
+  Devices it booted are listed on disk for shutdown when the host next
+  starts. Another run using the device or a person interacting with it ends
+  the child's cleanup responsibility and removes the entry. Otherwise a
+  refused or timed-out shutdown stays listed for the next start. A Simulator
+  the host's device list shows off is no longer listed, so
   a restart never shuts down one the person booted after a helper's build
   failed; an emulator reported not booted stays listed while an offline
   emulator may be that one (its console names that AVD or cannot say). Terminals, debug sessions and language servers are already reaped

@@ -34,6 +34,7 @@ import {
   redactedAndroidInputDiagnostic,
   type AndroidExecutionScope,
 } from "@octant/domain";
+import { DeviceOwnership } from "../deviceOwnership";
 import {
   describeDeviceScreen,
   FEEDBACK_READ_MS,
@@ -185,6 +186,7 @@ const CRASH_BUFFER_BUDGET = { lines: 200, bytes: 16 * 1024 } as const;
 const MAX_LOG_ARTIFACT_BYTES = 256 * 1024;
 
 export class AndroidToolchainService {
+  readonly ownership = new DeviceOwnership();
   readonly #options: AndroidToolchainServiceOptions;
   readonly #access: (path: string) => Promise<void>;
   #sequence = 0;
@@ -344,6 +346,23 @@ export class AndroidToolchainService {
       }
     }
     this.#emulators = [...reconciled.values()];
+    // An offline or unnamed serial could still be the claimed AVD. Only a
+    // complete inventory can prove that the device has stopped.
+    if (
+      succeeded(listed) &&
+      succeeded(devices) &&
+      parseAdbListedSerials(text(devices.stdout)).every((serial) =>
+        this.#emulators.some((device) => device.serial === serial),
+      )
+    ) {
+      this.ownership.reconcile(
+        new Set(
+          this.#emulators
+            .filter((device) => device.state !== "shutdown" && device.state !== "unavailable")
+            .map((device) => device.emulatorId),
+        ),
+      );
+    }
     this.#options.observeEmulators?.(this.#emulators);
     this.#sequence += 1;
     return this.#discoverySnapshot();
@@ -545,6 +564,7 @@ export class AndroidToolchainService {
   }
 
   async close(): Promise<void> {
+    this.ownership.close();
     // Before the lifetime ends and commands stop running: finish each recorder
     // and delete its file so nothing of the screen stays on the device.
     const recordings = [...this.#recordings.values()];
@@ -1917,6 +1937,18 @@ export class AndroidToolchainService {
     request: AndroidEmulatorRequest,
     context: AndroidExecutionContext,
   ): AndroidEmulatorEvidence {
+    if (value.emulatorId !== undefined) {
+      if (value.kind === "shutdown" && value.outcome === "succeeded")
+        this.ownership.stopped(value.emulatorId);
+      if (
+        (value.requestedBy?.kind === "local-user" || value.requestedBy?.kind === "remote-device") &&
+        (value.outcome === "succeeded" || value.outcome === "interrupted") &&
+        (isAndroidEmulatorInputKind(value.kind) ||
+          value.kind === "open-url" ||
+          value.kind === "rotate")
+      )
+        this.ownership.personUsed(value.emulatorId);
+    }
     this.#recent.push({
       evidence: value,
       context,

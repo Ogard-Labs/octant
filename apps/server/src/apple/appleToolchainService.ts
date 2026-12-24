@@ -42,6 +42,7 @@ import {
   redactedAppleOpenInputDiagnostic,
   type AppleExecutionScope,
 } from "@octant/domain";
+import { DeviceOwnership } from "../deviceOwnership";
 import {
   describeDeviceScreen,
   FEEDBACK_READ_MS,
@@ -316,6 +317,7 @@ function withSimulatorState(
 }
 
 export class AppleToolchainService {
+  readonly ownership = new DeviceOwnership();
   readonly #options: AppleToolchainServiceOptions;
   readonly #discovery = new Map<string, DiscoveryCacheEntry>();
   readonly #active = new Map<string, ActiveAction>();
@@ -551,7 +553,7 @@ export class AppleToolchainService {
     );
     this.#lastToolchain = toolchain;
     this.#lastSimulators = simulators;
-    this.#options.observeSimulators?.(simulators);
+    this.#observeSimulators(simulators);
     this.#sequence += 1;
     return { kind: "discovered", ...entry };
   }
@@ -904,6 +906,7 @@ export class AppleToolchainService {
   }
 
   async close(): Promise<void> {
+    this.ownership.close();
     const activeActions = [...this.#active.values()];
     for (const active of activeActions) active.controller.abort();
     const recordings = [...this.#recordings.values()];
@@ -980,6 +983,17 @@ export class AppleToolchainService {
     return observed?.state;
   }
 
+  #observeSimulators(simulators: ReadonlyArray<AppleSimulatorRecord>): void {
+    this.#options.observeSimulators?.(simulators);
+    this.ownership.reconcile(
+      new Set(
+        simulators
+          .filter((device) => device.state !== "shutdown" && device.state !== "unavailable")
+          .map((device) => device.simulatorId),
+      ),
+    );
+  }
+
   async #observeDestination(
     simulatorId: AppleSimulatorRecord["simulatorId"],
     context: AppleExecutionContext,
@@ -987,7 +1001,7 @@ export class AppleToolchainService {
   ) {
     const simulators = await this.#listAvailableSimulators(context, signal);
     if (simulators === undefined) return undefined;
-    this.#options.observeSimulators?.(simulators);
+    this.#observeSimulators(simulators);
     const state = simulators.find((device) => device.simulatorId === simulatorId)?.state;
     // Only a settled state is written back. A passing one (booting, shutting
     // down) cached here made the shutdown policy refuse the Simulator, and the
@@ -1018,6 +1032,7 @@ export class AppleToolchainService {
   async #addListedSimulators(context: AppleExecutionContext, signal: AbortSignal): Promise<void> {
     const fresh = await this.#listAvailableSimulators(context, signal);
     if (fresh === undefined) return;
+    this.#observeSimulators(fresh);
     let added = false;
     const addMissing = (records: ReadonlyArray<AppleSimulatorRecord>) => {
       const missing = fresh.filter(
@@ -2247,6 +2262,18 @@ export class AppleToolchainService {
   }
 
   #record(value: AppleBuildEvidence, context: AppleExecutionContext): AppleBuildEvidence {
+    if (value.simulatorId !== undefined) {
+      if (value.kind === "shutdown" && value.outcome === "succeeded")
+        this.ownership.stopped(value.simulatorId);
+      if (
+        (value.requestedBy?.kind === "local-user" || value.requestedBy?.kind === "remote-device") &&
+        (value.outcome === "succeeded" || value.outcome === "interrupted") &&
+        (isAppleSimulatorInputKind(value.kind) ||
+          value.kind === "open-url" ||
+          value.kind === "rotate")
+      )
+        this.ownership.personUsed(value.simulatorId);
+    }
     this.#recent.push({
       evidence: value,
       authority: context.authority,

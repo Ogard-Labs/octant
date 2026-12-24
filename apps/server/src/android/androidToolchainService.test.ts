@@ -1,3 +1,4 @@
+import type { DeviceOwnership } from "../deviceOwnership";
 import { DeviceInputFeedback } from "../deviceScreen";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -11,6 +12,7 @@ import type {
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 type ServiceConstructor = new (options: Record<string, unknown>) => {
+  readonly ownership: DeviceOwnership;
   discover(request: AndroidDiscoveryRequest, context: ExecutionContext): Promise<any>;
   execute(
     request: AndroidEmulatorRequest,
@@ -182,7 +184,9 @@ describe("AndroidToolchainService", () => {
         newId: () => ids.action,
       });
       try {
+        const reconcile = vi.spyOn(service.ownership, "reconcile");
         await service.discover(discoveryRequest, context);
+        expect(reconcile).not.toHaveBeenCalled();
         return await service.mayStillRun("Pixel_8_API_34" as never, context);
       } finally {
         await service.close();
@@ -1377,9 +1381,11 @@ describe("AndroidToolchainService", () => {
     });
     await service.discover(discoveryRequest, context);
     const request = action("tap", { requestedBy: actor, point: { x: 1, y: 2 } });
+    const used = vi.spyOn(service.ownership, "personUsed");
     const first = await service.execute(request, context);
     execute.mockClear();
     const second = await service.execute(request, context);
+    expect(used).toHaveBeenCalledExactlyOnceWith(request.emulatorId);
     expect(first.outcome).toBe("succeeded");
     expect(second.outcome).toBe("succeeded");
     expect(isReplayedAndroidEvidence(second)).toBe(true);

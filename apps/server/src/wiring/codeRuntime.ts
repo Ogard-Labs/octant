@@ -3002,6 +3002,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         // exactly the resolver the workbench route uses, so a tool call and a
         // click are the same request to the same policy.
         appleToolchain: {
+          ownership: appleToolchainService.ownership,
           resolveAuthority: (_windowId, thread) => ({
             hostId: LOCAL_TOOL_HOST_ID,
             mode: "code" as const,
@@ -3022,7 +3023,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             if (context === undefined) return undefined;
             return await appleToolchainService.discover(request, context);
           },
-          execute: async (windowId, request, feedback, destination) => {
+          execute: async (windowId, request, feedback, destination, current) => {
             const startedAt = new Date().toISOString();
             const context = await resolveAppleContext(
               windowId,
@@ -3033,7 +3034,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               },
               { kind: "apple-action-request", request },
             );
-            if (context === undefined) return undefined;
+            if (context === undefined || !current()) return undefined;
             const evidence = await appleToolchainService.execute(
               request,
               destination === "running-only"
@@ -3077,14 +3078,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             });
             return context === undefined ? undefined : appleToolchainService.snapshot(context);
           },
-          requestPaneOpen: async (windowId, scope, simulatorId) => {
+          requestPaneOpen: async (windowId, scope, simulatorId, current) => {
             const context = await resolveAppleContext(windowId, scope, {
               kind: "apple-snapshot-request",
               authority: scope.authority,
               threadId: scope.threadId,
               checkoutId: scope.checkoutId,
             });
-            if (context === undefined) return undefined;
+            if (context === undefined || !current()) return undefined;
             return appleToolchainService.requestPaneOpen(context, simulatorId);
           },
           inputGrantIsOpen: (windowId, threadId, simulatorId) =>
@@ -3095,6 +3096,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             }),
         },
         androidToolchain: {
+          ownership: androidToolchainService.ownership,
           resolveAuthority: (_windowId, thread) => ({
             hostId: LOCAL_TOOL_HOST_ID,
             mode: "code" as const,
@@ -3115,7 +3117,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             if (context === undefined) return undefined;
             return await androidToolchainService.discover(request, context);
           },
-          execute: async (windowId, request, feedback) => {
+          execute: async (windowId, request, feedback, current) => {
             const context = await resolveAndroidContext(
               windowId,
               {
@@ -3125,7 +3127,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               },
               { kind: "android-action-request", request },
             );
-            if (context === undefined) return undefined;
+            if (context === undefined || !current()) return undefined;
             const evidence = await androidToolchainService.execute(request, context, feedback);
             if (!isReplayedAndroidEvidence(evidence)) {
               androidInputGrants.settle(
@@ -3170,14 +3172,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             });
             return context === undefined ? undefined : androidToolchainService.snapshot(context);
           },
-          requestPaneOpen: async (windowId, scope, emulatorId) => {
+          requestPaneOpen: async (windowId, scope, emulatorId, current) => {
             const context = await resolveAndroidContext(windowId, scope, {
               kind: "android-snapshot-request",
               authority: scope.authority,
               threadId: scope.threadId,
               checkoutId: scope.checkoutId,
             });
-            if (context === undefined) return undefined;
+            if (context === undefined || !current()) return undefined;
             return androidToolchainService.requestPaneOpen(context, emulatorId);
           },
           inputGrantIsOpen: (windowId, threadId, emulatorId) =>

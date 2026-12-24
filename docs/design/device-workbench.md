@@ -379,6 +379,55 @@ covers it. Stopping ends what was already approved or started unasked, so it
 never asks again. Serving a saved recording back to the pane is not specified yet; the
 pane reports a stopped recording as saved evidence only.
 
+## Agent device ownership
+
+One Code thread at a time may use a particular Simulator or emulator through
+Octant's agent tools. This rule applies outside Strict too. Two workflows
+acting on one screen could type into each other's apps, read the wrong
+evidence or shut down a device during a test. The host keys claims by
+Simulator ID or Android virtual device name, separately for each platform.
+`status` and `discover` stay available to everyone and never reserve a
+device. An operation without a device, such as a generic build, needs no
+claim. A destination-specific read, opening a running device, input and
+lifecycle actions all require the claim.
+
+The host checks the resolved destination before asking for approval and
+reserves it after approval, before opening a pane or running the action.
+Waiting for an answer holds nothing. Another thread gets `device-in-use`
+with the holding thread's ID and, within the same Project, its title.
+Overlapping calls on the same claim get `device-busy`. Choosing a device
+never skips an occupied one to make an ambiguous choice appear unique.
+The claim grants no permissions. All existing access, approval and checkout
+checks still apply.
+
+A successful operation keeps the claim for ten idle minutes. An action
+in flight keeps its place through completion. A refusal or failed first
+operation leaves no claim, and a failed retry does not renew one. Shutdown,
+a device disappearing or being found off, thread completion, archival,
+deletion, loss of the Project or checkout binding, and host exit release
+ownership. An incomplete device list or an unidentified offline emulator
+cannot prove a shutdown. Claims live in host memory. Expiring a claim never
+shuts down a device.
+
+A person can still use the pane from this computer or a paired device.
+After their input, rotation or Open URL, each agent must get a new
+`describe-ui` listing or screenshot before its next tap, swipe, key, text or
+Repair input. A stale call gets `device-observation-stale` with instructions
+to look again. No hand-back step is required. A read already under way when
+the person acted, a missing result, logs, live frames and automatic input
+feedback cannot clear the requirement. A call crossed by person input
+carries a note. Input already delivered stays delivered. This rule covers
+actions Octant observes through the workbench.
+
+An attended Code child shares its parent's claim and takes its turn on the
+device. Its checkout, evidence, approvals, observations and input authority
+remain its own. Ending a child releases only its share. Cleanup can shut
+down a device the child booted while it still owns that boot. When another
+run successfully uses it or a person interacts with it, the child gives up
+that cleanup and the host retires its restart record. A cleanup probe
+excludes new agent use and checks again before shutdown. The device tools
+remain unavailable to Bots.
+
 ## Agent destination and input feedback
 
 When an agent omits `simulatorId` or `emulatorId` for a device operation,
@@ -810,6 +859,12 @@ still open (see Verification). The same holds for screen and log inspection:
   `apps/desktop/src/simulatorDeviceBroker.test.ts`, the bounds and policy by
   `packages/domain/src/appleToolchainPolicy.test.ts`, and posture and parsing by
   `apps/server/src/code/codeAppManagedTools.test.ts`.
+- Agent claims, handoff, idle expiry, child cleanup and stale input have
+  fake-backend coverage in `apps/server/src/deviceOwnership.test.ts`,
+  `apps/server/src/code/codeAppManagedTools.test.ts` and
+  `apps/server/src/agentRun/agentRunChildDevices.test.ts`. On a live device,
+  check refusal from a second thread, pane input from a person, a fresh read
+  before typing and reuse following shutdown.
 - Input feedback and screen bounds have fixtures in
   `apps/server/src/deviceScreen.test.ts` and both server service suites.
   Check a small change, a screen transition, a secure field and an unavailable
@@ -893,7 +948,7 @@ is private to its action and removed when it ends, after a test's result bundle
 is kept, and the host clears leftovers at start (maintainer request,
 2026-11-10). After a restart, ambiguous device work is waiting or
 inconclusive, never verified. A destination has a stable host-local identity
-and an exclusive owner or lease: no other thread may reset, erase, shut down,
+and [one agent owner](#agent-device-ownership). No other thread may reset, erase, shut down,
 or take over a destination another workflow owns. Erase, content reset, or
 runtime installation is never an implicit recovery step, and Octant stops only
 a process it owns, never by broad name. Device activity, evidence, and

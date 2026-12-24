@@ -16,6 +16,7 @@ import type {
   SimulatorDeviceInput,
   SimulatorDeviceInputResult,
 } from "@octant/contracts/simulator-device";
+import type { DeviceOwnership } from "../deviceOwnership";
 import { DeviceInputFeedback } from "../deviceScreen";
 import { simulatorInputThroughDesktop } from "./simulatorInputThroughDesktop";
 
@@ -23,6 +24,7 @@ const artifactFixture = mkdtempSync(join(tmpdir(), "octant-apple-build-"));
 afterAll(() => rmSync(artifactFixture, { recursive: true, force: true }));
 
 type ServiceConstructor = new (options: Record<string, unknown>) => {
+  readonly ownership: DeviceOwnership;
   discover(request: AppleDiscoveryRequest, context: ExecutionContext): Promise<any>;
   execute(
     request: AppleBuildRequest | AppleSimulatorRequest,
@@ -3044,12 +3046,14 @@ describe("AppleToolchainService Simulator input", () => {
       point: { x: 10, y: 20 },
       approval: { kind: "approved", approvalId: ids.approval as never },
     });
+    const used = vi.spyOn(service.ownership, "personUsed");
     const first = await service.execute(request, context);
     expect(first.outcome).toBe("succeeded");
     expect(first.requestedBy).toEqual(actor);
     expect(injectSimulatorInput).toHaveBeenCalledTimes(1);
 
     const second = await service.execute(request, context);
+    expect(used).toHaveBeenCalledExactlyOnceWith(request.simulatorId);
     expect(second).toEqual(first);
     expect(injectSimulatorInput).toHaveBeenCalledTimes(1);
     // The service says which answer was delivered and which was remembered, so
