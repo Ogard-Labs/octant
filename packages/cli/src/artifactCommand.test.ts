@@ -35,6 +35,7 @@ import {
   runHeadlessArtifactCliCommand,
 } from "./artifactCommand";
 import type { HeadlessUpgradePorts } from "./artifactInstall";
+import { createSystemdUserServiceManager } from "./serviceManager";
 
 const roots: string[] = [];
 
@@ -956,6 +957,38 @@ describe("createLocalHeadlessUpgradePorts", () => {
       code: "unsafe-owner-artifact",
     });
     expect(unsafeAttempts).toBe(1);
+  });
+
+  it("refuses a linked systemd unit before asking the owner to stop and checks again at install", async () => {
+    const home = temporaryRoot("octant-unit-");
+    const uid = process.getuid?.() ?? 0;
+    const paths = resolveHostRuntimePaths({
+      env: { OCTANT_DATA_DIR: join(home, "data") },
+      platform: "linux",
+      home,
+      temporaryDirectory: tmpdir(),
+      uid,
+    });
+    const unit = join(home, ".config", "systemd", "user", "octant.service");
+    const target = join(home, "linked.service");
+    mkdirSync(dirname(unit), { recursive: true });
+    writeFileSync(target, "external unit", { mode: 0o600 });
+    const manager = createSystemdUserServiceManager({
+      paths,
+      home,
+      uid,
+      runner: {
+        run: async () => {
+          throw new Error("unexpected systemctl");
+        },
+      },
+    });
+    const ports = createHostHeadlessUpgradePorts(paths, manager);
+    await expect(ports.requestOwnerStop()).resolves.toBe("already-stopped");
+    symlinkSync(target, unit);
+    await expect(ports.requestOwnerStop()).rejects.toMatchObject({ code: "unsafe-descriptor" });
+    await expect(manager.install()).rejects.toMatchObject({ code: "unsafe-descriptor" });
+    expect(readlinkSync(unit)).toBe(target);
   });
 
   it("stops a still-active service supervisor before installing and starting the upgraded build", async () => {
