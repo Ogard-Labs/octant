@@ -5,7 +5,7 @@ import {
   type HostUpdateManagementSnapshot,
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import type { MobileMockScenario } from "../../dev/mobileMockScenarioId";
 import { createInMemoryMobileHostRegistryStorage } from "../../hosts/HostRegistry";
 import { createHostUpdateRequestStore } from "../../hosts/hostUpdateRequestStore";
@@ -68,6 +68,7 @@ function simulatedLinux(
   const initial = { hostKind: "headless", fromVersion: "1.0.0", ring: "stable" } as const;
   let status: HostUpdateStatus = { ...initial, state: "idle" };
   let restarting = false;
+  let inspection: "poll" | "retry" | "done" = "done";
   let invalidSequence = false;
 
   function inspect(): HostUpdateManagementSnapshot {
@@ -131,6 +132,15 @@ function simulatedLinux(
       // rehearsal, even if the app ignores the error and polls again.
       if (invalidSequence) return new Response(null, { status: 409 });
       if (restarting || !connected()) {
+        if (restarting && command.action === "inspect") {
+          // A changed session stops automatic polling. Only Retry status
+          // can perform the next inspection before the app backgrounds.
+          if (inspection === "poll") {
+            inspection = "retry";
+            return new Response(null, { status: 401 });
+          }
+          inspection = "done";
+        }
         invalidSequence =
           command.action !== "inspect" &&
           !(command.action === "status" && command.requestId === status.requestId);
@@ -164,9 +174,11 @@ function simulatedLinux(
         // foreground polling can substitute for actually backgrounding the app.
         status = { ...status, state: "running" };
         restarting = true;
+        inspection = Platform.OS === "android" ? "poll" : "done";
         const subscription = AppState.addEventListener("change", (state) => {
           if (state !== "background") return;
           subscription.remove();
+          if (inspection !== "done") invalidSequence = true;
           // Stay offline when the phone returns. Only the real Reconnect
           // action on this computer can make the same request observable.
           loseConnection();

@@ -1,13 +1,18 @@
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { afterEach, expect, it, vi } from "vitest";
 import { createOfflineMobileDemo } from "../offlineMobileDemo";
 import { withHostUpdates } from "./hostUpdates";
 
-afterEach(() => vi.restoreAllMocks());
+const system = Platform.OS;
+afterEach(() => {
+  Platform.OS = system;
+  vi.restoreAllMocks();
+});
 
-it.each(["restart", "reconnect", "different request"])(
-  "cannot pass a rehearsal after an extra command during %s",
+it.each(["restart", "reconnect", "different request", "skipped Android retry"])(
+  "cannot pass a rehearsal with an invalid sequence (%s)",
   async (phase) => {
+    if (phase === "skipped Android retry") Platform.OS = "android";
     const changes = vi.spyOn(AppState, "addEventListener").mockReturnValue({ remove: vi.fn() });
     const demo = withHostUpdates(createOfflineMobileDemo());
     const host = demo.hosts.find((entry) => entry.label === "Linux Studio");
@@ -30,6 +35,9 @@ it.each(["restart", "reconnect", "different request"])(
     expect((await send({ ...prepared, action: "prepare" })).ok).toBe(true);
     await expect(send(start)).rejects.toThrow("Lost the start reply");
     if (phase === "restart") await expect(send(start)).rejects.toThrow();
+    if (phase === "skipped Android retry") {
+      expect((await send({ action: "inspect" })).status).toBe(401);
+    }
     changes.mock.calls[0]?.[1]("background");
     demo.connection.resume(host.origin);
     if (phase === "reconnect") expect((await send(start)).status).toBe(409);

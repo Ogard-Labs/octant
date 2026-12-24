@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { rehearse, target } from "./run";
+import { cachedGradle, rehearse, target } from "./run";
 
 const phone = { serial: "emulator-5554", avd: "OctantOffline" };
 const apk = "/private/rehearsal.apk";
@@ -28,6 +31,30 @@ function bridge(result = receipt) {
     }
   });
 }
+
+it("requires a complete wrapper cache entry for the exact Android distribution", () => {
+  const home = mkdtempSync(join(tmpdir(), "octant-android-gradle-"));
+  try {
+    const properties =
+      "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.4.1-bin.zip\n";
+    const cache = join(home, "wrapper/dists/gradle-9.4.1-bin/arn2x92ynaizyzdaamcbpbhtj");
+    const bin = join(cache, "gradle-9.4.1/bin");
+    const gradle = join(bin, "gradle");
+    expect(() => cachedGradle(properties, home)).toThrow(/cached gradle-9.4.1-bin/);
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(gradle, "");
+    expect(() => cachedGradle(properties, home)).toThrow(/cached/);
+    writeFileSync(join(cache, "gradle-9.4.1-bin.zip.ok"), "");
+    expect(cachedGradle(properties, home)).toBe(gradle);
+    expect(() => cachedGradle(properties.replace("-bin", "-all"), home)).toThrow(/cached/);
+    expect(() => cachedGradle(properties.replace("9.4.1", "9.3.1"), home)).toThrow(/cached/);
+    expect(() => cachedGradle(properties.replace("services", "other"), home)).toThrow(
+      /Unrecognized/,
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
 
 it("requires an explicit emulator serial and AVD name for an installed run", () => {
   expect(target(["--bundle-only"])).toBeUndefined();

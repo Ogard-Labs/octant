@@ -153,7 +153,8 @@ For an installed run, use an approved, task-owned Android emulator already
 running and unlocked in portrait, at most 412 dp wide with font scale at
 least 1.5. Use JDK 21, `ANDROID_HOME` pointing to the SDK with the NDK
 matching the pinned Expo project, `adb` and `apkanalyzer` on `PATH`, and a
-populated Gradle wrapper and Release dependency cache. Gradle runs offline.
+populated Gradle wrapper and Release dependency cache. The runner uses the
+exact Gradle distribution in the wrapper cache and fails locally if it is missing.
 Substitute the emulator serial and exact AVD name in this command.
 
 ```sh
@@ -168,8 +169,10 @@ and no Internet permission. The runner removes its own install and temporary
 build tree, leaving the emulator and its settings as supplied.
 
 The test enters the offline demo and opens **Settings → Linux Studio →
-Updates**. It taps each update twice, loses the start reply, retries status,
-backgrounds the app and reconnects on return. The in-memory host requires
+Updates**. It scrolls controls above the tab bar, taps each update twice
+and loses the start reply. The next inspection simulates a session change
+that pauses polling. **Retry status** must trigger a fresh inspection before
+the app goes into the background and reconnects on return. The in-memory host requires
 one start and status reads for that request. It rolls 2.0.0 back to 1.0.0 with data restored,
 then updates to 2.0.1. Save the instrumentation output with the emulator
 and Android version. A pass reports the screen width, font scale,

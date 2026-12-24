@@ -13,6 +13,8 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.concurrent.FutureTask;
 import java.util.function.BooleanSupplier;
@@ -67,8 +69,13 @@ public final class HostUpdatesTest extends Instrumentation {
         });
         // Send both taps before the control can disappear on the next frame.
         tap(APPLY, 2);
-        announcement("Waiting for the computer to confirm this update. Checking again automatically.");
+        String waiting = "Waiting for the computer to confirm this update. Checking again automatically.";
+        announcement(waiting);
+        // The simulated session change pauses automatic polling. A new
+        // inspection from the Retry control must resume it before sleep.
+        announcement("The paired session changed. Check update status again.");
         tap("mobile-host-updates-retry-" + HOST);
+        announcement(waiting);
         runOnMainSync(() -> phone.moveTaskToBack(true));
         await("background", () -> root().getWindowVisibility() != View.VISIBLE);
         getTargetContext().startActivity(launch);
@@ -129,9 +136,27 @@ public final class HostUpdatesTest extends Instrumentation {
         if (view == null || !phone.hasWindowFocus() || !view.isLaidOut()) return false;
         Rect bounds = new Rect(0, 0, view.getWidth(), view.getHeight());
         Rect shown = new Rect();
-        if (view.getLocalVisibleRect(shown) && shown.contains(bounds)) return true;
-        view.requestRectangleOnScreen(bounds, true);
-        return false;
+        if (!view.getLocalVisibleRect(shown) || !shown.contains(bounds)) {
+            view.requestRectangleOnScreen(bounds, true);
+            return false;
+        }
+        // The native tab bar overlays the Settings scroll view. Ancestor
+        // clipping alone can mark a button underneath a different tab visible.
+        View tab = tagged("mobile-tab-settings");
+        if (tab == null || tab == view) return true;
+        for (ViewParent parent = view.getParent(); parent instanceof View; parent = parent.getParent()) {
+            if (!(parent instanceof ScrollView)) continue;
+            // The tagged item belongs to the menu inside BottomNavigationView.
+            View bar = (View) tab.getParent().getParent();
+            Rect barBounds = new Rect();
+            if (!bar.getGlobalVisibleRect(barBounds) || !view.getGlobalVisibleRect(shown)) return false;
+            if (shown.bottom > barBounds.top) {
+                ((ScrollView) parent).scrollBy(0, shown.bottom - barBounds.top);
+                return false;
+            }
+            break;
+        }
+        return true;
     }
 
     private void tap(String id) throws Exception {

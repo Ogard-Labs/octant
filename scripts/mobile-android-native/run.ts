@@ -1,7 +1,9 @@
 import { strictEqual } from "node:assert";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -9,6 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const helpers = import.meta.dirname;
@@ -129,6 +132,26 @@ export function rehearse({ serial, avd }: Emulator, apk: string, adb: Adb) {
   }
 }
 
+// The wrapper can download its own distribution before Gradle sees --offline.
+// Run the exact cached distribution directly, including on the first build.
+export function cachedGradle(properties: string, home: string): string {
+  const url = /^distributionUrl=(.+)$/m.exec(properties)?.[1]?.trim().replace("\\:", ":");
+  const archive =
+    url &&
+    /^https:\/\/services\.gradle\.org\/distributions\/(gradle-(\d+(?:\.\d+)+)-(?:bin|all))\.zip$/.exec(
+      url,
+    );
+  if (!url || !archive || !archive[1] || !archive[2])
+    throw new Error("Unrecognized Android Gradle distribution.");
+  // Gradle's wrapper cache names directories by the base-36 MD5 of the URL.
+  const key = BigInt("0x" + createHash("md5").update(url).digest("hex")).toString(36);
+  const cache = resolve(home, "wrapper/dists", archive[1], key);
+  const gradle = join(cache, "gradle-" + archive[2], "bin/gradle");
+  if (!existsSync(join(cache, archive[1] + ".zip.ok")) || !existsSync(gradle))
+    throw new Error("Offline Android build requires a cached " + archive[1] + " distribution.");
+  return gradle;
+}
+
 function main(args: ReadonlyArray<string>) {
   const emulator = target(args);
   const scratch = join(root, ".scratch");
@@ -151,7 +174,10 @@ function main(args: ReadonlyArray<string>) {
     }
     const cwd = join(app, "android");
     execFileSync(
-      "./gradlew",
+      cachedGradle(
+        readFileSync(join(cwd, "gradle/wrapper/gradle-wrapper.properties"), "utf8"),
+        resolve(cwd, env.GRADLE_USER_HOME || join(homedir(), ".gradle")),
+      ),
       ["--offline", "--no-daemon", "--max-workers=2", ":app:assembleRelease"],
       { cwd, env, stdio: "inherit", timeout: 3600000 },
     );
