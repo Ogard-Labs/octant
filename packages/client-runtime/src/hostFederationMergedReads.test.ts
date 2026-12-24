@@ -264,6 +264,30 @@ describe("HostFederationMergedReads (Post-preview B3)", () => {
     ]);
   });
 
+  it("keeps stale requests read-only beside current threads on a connected computer", () => {
+    const cache = createHostReadModelCache();
+    const row = { hostId: HOST_A, title: "Fix build", sortKey: NOW };
+    cache.put({
+      hostId: HOST_A,
+      hostDisplayName: "Studio",
+      freshness: "ready",
+      items: [
+        item({ ...row, entityId: "thread", kind: "thread" }),
+        item({ ...row, entityId: "ask", kind: "approval", freshness: "stale" }),
+      ],
+    });
+    cache.ensureHost(HOST_A, { hostDisplayName: "Office" });
+    const { items } = mergeAllHostsReadModels(cache.list());
+    expect(items.find((entry) => entry.kind === "approval")).toMatchObject({
+      freshness: "stale",
+      readOnly: true,
+      hostDisplayName: "Office",
+    });
+    expect(filterFederatedReadItems(items, { includeStale: false })).toMatchObject([
+      { kind: "thread", readOnly: false },
+    ]);
+  });
+
   it("marks disconnected-host cache entries stale and read-only", () => {
     const cache = createHostReadModelCache();
     cache.put(

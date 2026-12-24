@@ -39,7 +39,17 @@ across all threads, alongside other requests for attention.
   cover the returned cards. A paired computer's thread cannot borrow local
   records. Show paired computers’ current Code requests from the same
   feed as Home. Opening one goes to the owning computer. A disconnected
-  computer keeps only the cached title, with no answer or count. A failed read offers retry and cannot imply everything is clear.
+  computer keeps only the cached title, with no answer or count.
+- When only a paired computer's request read fails, keep its current thread
+  list. Name the computer and offer a retry for that computer. A current
+  thread that still needs input counts once and can be opened, even on a
+  first read without cached requests. Respect a known question deferral
+  unless the current thread reports a new approval. A denied request read
+  cannot supply a wait, a cached title or a retry action. Cached requests
+  provide neither an answer action nor an extra count. On recovery
+  replace the warning and the temporary thread link with the current results.
+  Home uses the same live thread links and reports a partial read even
+  when local requests are available.
 - Refresh each paired computer independently. The sidebar and To-dos can
   each use a Code navigation response once within five seconds in the same
   session. The sidebar still asks for pending requests. Command refreshes need a fresh read.

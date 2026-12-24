@@ -742,6 +742,12 @@ replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out.
 A Code follow-up that only offers Auto-fix is also left out.
+A pending local approval or question supplies its own jump target even if
+the thread list still reports an executing turn. It does not create a second
+notification. When only a paired computer's request read fails, a live wait
+confirmed by navigation opens the thread without exposing a cached approval.
+An explicit approval keeps its priority. An unspecified wait ranks alongside
+questions. See [Inbox](decision-inbox.md#finding-a-decision).
 Code requests from paired computers use the same order, after local threads
 of equal priority. Each computer's thread counts separately and opens on
 that computer. The jump skips read-only and deferred requests and follows

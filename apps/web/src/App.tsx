@@ -3613,7 +3613,11 @@ function LaunchedShell(
   // When each refresh of the paired computers starts; active work asks each
   // computer then, on its own, and the shell does not render for it.
   const pairedRefreshTicks = useMemo(createRefreshTicks, []);
-  const pairedComputerReads = usePairedComputerReads({
+  const {
+    items: pairedComputerReads,
+    failures: pairedFailures,
+    retry: retryPaired,
+  } = usePairedComputerReads({
     transports: hostFederationTransports,
     cache: federation?.cache,
     onRefreshStarted: pairedRefreshTicks.tick,
@@ -3634,6 +3638,10 @@ function LaunchedShell(
     (hostId: string, threadId: string) => openPairedComputerThreadRef.current(hostId, threadId),
     [],
   );
+  const unavailableRequests = useMemo(
+    () => new Set(pairedFailures.map((failure) => failure.hostId)),
+    [pairedFailures],
+  );
   const otherComputerAsks = useMemo(
     () =>
       pairedComputerAsks.map((item) => ({
@@ -3641,8 +3649,28 @@ function LaunchedShell(
         computer: item.hostDisplayName,
         request: item.payload.request,
         readOnly: item.readOnly,
+        unavailable: item.readOnly && unavailableRequests.has(item.ref.hostId),
       })),
-    [pairedComputerAsks],
+    [pairedComputerAsks, unavailableRequests],
+  );
+  const pairedWaitsWithoutDetails = useMemo(
+    () =>
+      pairedComputerThreads.flatMap((item) =>
+        !item.readOnly &&
+        item.payload.state === "needs-you" &&
+        unavailableRequests.has(item.ref.hostId)
+          ? [
+              {
+                hostId: item.ref.hostId,
+                threadId: item.payload.threadId,
+                computer: item.hostDisplayName,
+                title: item.title,
+                ...(item.payload.awaitingKind ? { awaitingKind: item.payload.awaitingKind } : {}),
+              },
+            ]
+          : [],
+      ),
+    [pairedComputerThreads, unavailableRequests],
   );
   const [pairedThreadToOpen, setPairedThreadToOpen] = useState<
     | { readonly hostId: string; readonly threadId: CodeThreadId; readonly request: number }
@@ -4103,34 +4131,41 @@ function LaunchedShell(
     watchedThreadId === undefined
       ? undefined
       : inboxThreadKey({ mode: activeMode, threadId: watchedThreadId });
-  const { attentionSignals, attentionNotifications, waitingCount, nextWaiting, snoozeClockNow } =
-    useWindowThreadAttention({
-      chatThreads: chatController.navigation,
-      workThreads: workNavigation.navigation,
-      codeThreads: codeController.navigation,
-      codeProviderRequestsByThreadId,
-      pending: decisionRead.read,
-      paired: otherComputerAsks,
-      currentPaired:
-        pairedActiveThreadId !== undefined &&
-        pairedComputerCodeBridge !== undefined &&
-        activeMode === "code" &&
-        startScreenActive
-          ? {
-              hostId: String(createHostId),
-              threadId: pairedActiveThreadId,
-              covered: readerOpen || controller.settingsOpen || usageOpen || zen.active,
-            }
-          : undefined,
-      visible: replyDetailThread,
-      currentThreadKey,
-      hostBridge: props.hostBridge,
-      loadedSources: [
-        ...(chatController.status === "ready" ? (["chat"] as const) : []),
-        ...(workNavigation.status === "ready" ? (["work"] as const) : []),
-        ...(codeController.status === "ready" ? (["code"] as const) : []),
-      ],
-    });
+  const {
+    attentionSignals,
+    attentionNotifications,
+    waitingCount,
+    pairedWaiting,
+    nextWaiting,
+    snoozeClockNow,
+  } = useWindowThreadAttention({
+    chatThreads: chatController.navigation,
+    workThreads: workNavigation.navigation,
+    codeThreads: codeController.navigation,
+    codeProviderRequestsByThreadId,
+    pending: decisionRead.read,
+    paired: otherComputerAsks,
+    pairedWaitsWithoutDetails,
+    currentPaired:
+      pairedActiveThreadId !== undefined &&
+      pairedComputerCodeBridge !== undefined &&
+      activeMode === "code" &&
+      startScreenActive
+        ? {
+            hostId: String(createHostId),
+            threadId: pairedActiveThreadId,
+            covered: readerOpen || controller.settingsOpen || usageOpen || zen.active,
+          }
+        : undefined,
+    visible: replyDetailThread,
+    currentThreadKey,
+    hostBridge: props.hostBridge,
+    loadedSources: [
+      ...(chatController.status === "ready" ? (["chat"] as const) : []),
+      ...(workNavigation.status === "ready" ? (["work"] as const) : []),
+      ...(codeController.status === "ready" ? (["code"] as const) : []),
+    ],
+  });
   // True when it moved to another thread: with nothing waiting, or only the
   // open thread, a send that goes on to the next thread stays where it is.
   const jumpToNextWaiting = (): boolean => {
@@ -8767,6 +8802,8 @@ function LaunchedShell(
     loadCodeBoard,
     needsYouAskClients,
     otherComputerAsks,
+    pairedWaiting,
+    pairedRequestsUnavailable: pairedFailures.length > 0,
     onOpenOtherComputerAsk: openPairedComputerThreadLatest,
     now: snoozeClockNow.getTime(),
     onOpenExternal: rootLinkActions.openExternal,
@@ -8865,7 +8902,13 @@ function LaunchedShell(
             },
             actions,
             isNarrow || sidePanelMaximized,
-            { asks: otherComputerAsks, onOpen: openPairedComputerThreadLatest },
+            {
+              asks: otherComputerAsks,
+              onOpen: openPairedComputerThreadLatest,
+              failures: pairedFailures,
+              retry: retryPaired,
+              waiting: pairedWaiting,
+            },
           ),
     [
       actions,
@@ -8873,6 +8916,9 @@ function LaunchedShell(
       codeClient,
       decisionCoordinators,
       otherComputerAsks,
+      pairedFailures,
+      retryPaired,
+      pairedWaiting,
       openPairedComputerThreadLatest,
       decisionRead,
       decisionRevision,

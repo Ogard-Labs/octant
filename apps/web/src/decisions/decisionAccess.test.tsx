@@ -11,6 +11,7 @@ import {
   decisionIds,
   pendingIds,
   workChildApproval,
+  workLeadQuestion,
 } from "../palette/pendingRequests.test-fixtures";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import {
@@ -87,11 +88,20 @@ describe("the window's decisions", () => {
     } as const;
     expect(inboxWaitingThreads(read, [signal], decisions.now)).toEqual({
       signals: [],
+      localTargets: [],
       pairedTargets: [],
+      pairedWaiting: [],
       inbox: 0,
       unfocused: 0,
     });
-    const due = { signals: [signal], pairedTargets: [], inbox: 1, unfocused: 1 };
+    const due = {
+      signals: [signal],
+      localTargets: [{ ...signal, title: deferred.threadTitle }],
+      pairedTargets: [],
+      pairedWaiting: [],
+      inbox: 1,
+      unfocused: 1,
+    };
     expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
     expect(
       inboxWaitingThreads(
@@ -100,6 +110,24 @@ describe("the window's decisions", () => {
         decisions.now,
       ),
     ).toEqual(due);
+  });
+
+  it("routes a Work lead's question while keeping inferred suggestions in Inbox only", () => {
+    const question = workLeadQuestion();
+    const { decisions } = decisionsFixture({ requests: [question], suggestions: [suggestion] });
+    const read = decisions.shared?.read;
+    if (!read) throw new Error("Expected a loaded read.");
+    const waiting = inboxWaitingThreads(read, [], decisions.now);
+    expect(waiting.inbox).toBe(2);
+    expect(waiting.localTargets).toEqual([
+      {
+        source: "work",
+        threadId: question.threadId,
+        title: question.threadTitle,
+        projectId: question.projectId,
+        reason: "question-asked",
+      },
+    ]);
   });
 
   it("counts cards in the active thread and distinct waiting threads across Inbox", () => {

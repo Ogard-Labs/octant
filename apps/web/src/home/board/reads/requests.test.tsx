@@ -1095,6 +1095,16 @@ describe("Needs you on Home", () => {
 });
 
 describe("Needs you on Home with other computers", () => {
+  it("never claims an empty list when a paired computer has not answered", async () => {
+    const user = userEvent.setup();
+    const onOpenInbox = vi.fn();
+    renderNeedsYou(source({ pairedRequestsUnavailable: true, onOpenInbox }));
+    expect(await screen.findByText("Could not load requests from every computer.")).toBeVisible();
+    expect(screen.queryByText(/Nothing needs you|Nothing is waiting for you/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open Inbox" }));
+    expect(onOpenInbox).toHaveBeenCalledOnce();
+  });
+
   it("lists what another computer holds with its name and opens that thread there", async () => {
     const user = userEvent.setup();
     const onOpenOtherComputerAsk = vi.fn();
@@ -1121,18 +1131,42 @@ describe("Needs you on Home with other computers", () => {
     expect(onOpenOtherComputerAsk).toHaveBeenCalledTimes(2);
   });
 
-  it("marks a computer that is not connected and does not open its thread", async () => {
+  it("counts only live waits alongside local requests and opens the current thread once", async () => {
+    const user = userEvent.setup();
+    const onOpenOtherComputerAsk = vi.fn();
+    const onOpenInbox = vi.fn();
+    const cached = {
+      hostId: "studio-host",
+      computer: "Studio",
+      request: codeApproval,
+      readOnly: true,
+      unavailable: true,
+    };
     renderNeedsYou(
       source({
-        pendingRequestClient: reader([]),
-        otherComputerAsks: [
-          { hostId: "studio-host", computer: "Studio", request: codeApproval, readOnly: true },
+        pendingRequestClient: reader([workApproval]),
+        otherComputerAsks: [cached, { ...cached, request: codeQuestion }],
+        pairedRequestsUnavailable: true,
+        pairedWaiting: [
+          {
+            hostId: cached.hostId,
+            computer: cached.computer,
+            threadId: "code-thread",
+            title: "Current title",
+          },
         ],
-        onOpenOtherComputerAsk: vi.fn(),
+        onOpenOtherComputerAsk,
+        onOpenInbox,
       }),
     );
     const card = await findCard();
-    expect(await within(card).findByText("Studio · Not connected")).toBeInTheDocument();
-    expect(within(card).queryByRole("button", { name: /Fix the flaky build/ })).toBeNull();
+    expect(await within(card).findByText("Studio · Requests unavailable")).toBeInTheDocument();
+    expect(within(card).queryByText("Fix the flaky build")).toBeNull();
+    expect(within(card).queryByText("Pick a database")).toBeNull();
+    expect(within(card).getByText("2")).toBeInTheDocument();
+    await user.click(within(card).getByText("Current title"));
+    expect(onOpenOtherComputerAsk).toHaveBeenCalledExactlyOnceWith("studio-host", "code-thread");
+    await user.click(screen.getByRole("button", { name: "Open Inbox" }));
+    expect(onOpenInbox).toHaveBeenCalledOnce();
   });
 });

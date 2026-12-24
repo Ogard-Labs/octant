@@ -1,3 +1,4 @@
+import type { PairedWaitingRow } from "../../../notifications/nextWaitingThread";
 import type { AutomationClient, LocalServerClient } from "@octant/client-runtime";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -200,6 +201,8 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
    * no answer here.
    */
   readonly otherComputerAsks?: ReadonlyArray<OtherComputerAsk>;
+  readonly pairedWaiting?: readonly PairedWaitingRow[];
+  readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk?: (hostId: string, threadId: string) => void;
 }
 
@@ -207,8 +210,9 @@ export interface OtherComputerAsk {
   readonly hostId: string;
   readonly computer: string;
   readonly request: ThreadPendingRequest | WaitingAsk;
-  /** True while that computer is not connected: listed, but not openable. */
+  /** True for cached requests after a disconnect or failed read. */
   readonly readOnly: boolean;
+  readonly unavailable?: boolean;
 }
 
 export interface WorkingThreadsReadSource extends Omit<WorkingNowInput, "runs"> {

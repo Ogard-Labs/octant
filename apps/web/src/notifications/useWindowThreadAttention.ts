@@ -8,7 +8,7 @@ import {
   indexThreadAttention,
   type ThreadAttentionSources,
 } from "./collectThreadAttention";
-import { nextWaitingThread, waitingThreadKey } from "./nextWaitingThread";
+import { nextWaitingThread, waitingThreadKey, type PairedWaitingRow } from "./nextWaitingThread";
 import { inboxThreadKey, type ThreadAttentionSignal } from "./threadAttention";
 import {
   useThreadAttentionNotifications,
@@ -19,6 +19,7 @@ interface WindowAttentionInput extends ThreadAttentionSources {
   readonly hostBridge: ThreadAttentionNotificationsInput["hostBridge"];
   readonly pending: PendingRequestRead;
   readonly paired: readonly OtherComputerAsk[];
+  readonly pairedWaitsWithoutDetails?: readonly PairedWaitingRow[];
   readonly loadedSources: readonly ThreadAttentionSignal["source"][];
   readonly currentThreadKey: string | undefined;
   readonly currentPaired?:
@@ -43,6 +44,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     codeProviderRequestsByThreadId,
     pending,
     paired,
+    pairedWaitsWithoutDetails,
     currentThreadKey,
     currentPaired,
   } = input;
@@ -76,8 +78,9 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
         snoozeClockNow.getTime(),
         paired,
         mode && threadId ? { mode, threadId } : undefined,
+        pairedWaitsWithoutDetails,
       ),
-    [pending, signals, snoozeClockNow, paired, mode, threadId],
+    [pending, signals, snoozeClockNow, paired, mode, threadId, pairedWaitsWithoutDetails],
   );
   const cursor = currentPaired
     ? waitingThreadKey({ ...currentPaired, source: "code" })
@@ -88,7 +91,13 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
       : cursor
     : input.visible && inboxThreadKey(input.visible);
   const nextWaiting = useMemo(
-    () => nextWaitingThread(waiting.signals, cursor, failed, waiting.pairedTargets),
+    () =>
+      nextWaitingThread(
+        [...waiting.signals, ...waiting.localTargets],
+        cursor,
+        failed,
+        waiting.pairedTargets,
+      ),
     [waiting, cursor, failed],
   );
   const attentionNotifications = useThreadAttentionNotifications({
@@ -103,6 +112,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     attentionSignals: waiting.signals,
     attentionNotifications,
     waitingCount: waiting.inbox,
+    pairedWaiting: waiting.pairedWaiting,
     nextWaiting:
       nextWaiting && waitingThreadKey(nextWaiting) === visibleKey ? undefined : nextWaiting,
     snoozeClockNow,
