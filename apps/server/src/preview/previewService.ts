@@ -266,6 +266,7 @@ export class PreviewService {
         return { kind: "unauthorized" };
       return editPreviewOffice({
         format,
+        maxRenderBytes: this.#budget.maxRenderBytes,
         path: path.absolutePath,
         relativePath: resolution.relativePath,
         root: sourceRoot,

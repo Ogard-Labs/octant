@@ -2383,10 +2383,13 @@ Keep the proposal available to copy and never automatically replay a save.
 
 The existing Work source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by
-position, including repeated text. In Word, compare every projected line
-with the complete body preview. A compatibility branch can shift paragraph
-positions even when both positions have identical text. Refuse a mismatch.
-Limit both the file and its text to 5 MiB.
+position, including repeated text. Limit both the file and its text to 5 MiB.
+In Word, compare every projected line with the complete body preview for
+both the source and the proposed file before saving. A compatibility branch
+can shift paragraph positions even when both positions have identical text.
+Refuse any mismatch or truncation. The preview allows 256 KiB of UTF-8 text
+per paragraph and 4 MiB across all paragraphs. The total excludes the line
+separators added by the editor and optional structure metadata.
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
 including a running Plan turn, Done and recorded artifacts. Code, expanded

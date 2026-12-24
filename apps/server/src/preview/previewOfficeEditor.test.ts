@@ -269,6 +269,32 @@ it("refuses a Word paragraph one UTF-8 byte over the preview limit and reopens a
   expect((await preview()).content[1]).toMatchObject({ text: prefix + value + "&🌍" });
 });
 
+it("refuses editing when the Word preview already omits the last paragraph", async () => {
+  const limit = Buffer.byteLength("ReviewAnnual DraftTeamNorth") - 1;
+  const { path, send, preview, bytes } = file("docx", canvasWordFile(), limit);
+  expect((await preview()).content.at(-1)).toMatchObject({ text: "" });
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("counts only visible UTF-8 text across all Word paragraphs against the render limit", async () => {
+  const blocks = ["Review", "Annual 🌍OK", "Team", "North"];
+  const limit = Buffer.byteLength(blocks.join(""));
+  const { path, open, send, preview, bytes } = file("docx", canvasWordFile(), limit);
+  const source = await open();
+  const text = blocks.join("\n");
+  // One extra byte in the edited paragraph would hide the last, untouched cell.
+  const tooLong = text.replace("OK", "OK!");
+  expect(await send({ revision: source.revision, text: tooLong })).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect(await open()).toEqual(source);
+
+  const saved = await send({ revision: source.revision, text });
+  expect(saved.kind).toBe("saved");
+  expect((await open()).text).toBe(text);
+  expect((await preview()).content).toMatchObject(blocks.map((text) => ({ text })));
+});
+
 it("round-trips styled Word text beside a table and running headers from Canvas", async () => {
   const saved = await roundTripCanvasFile(
     "docx",

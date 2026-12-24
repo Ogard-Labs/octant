@@ -17,6 +17,7 @@ import "../work/workFormatAdapters";
 
 interface OfficeEditInput {
   readonly format: "docx" | "xlsx" | "pptx";
+  readonly maxRenderBytes: number;
   readonly request: PreviewTextRequest;
   readonly path: string;
   readonly root: string;
@@ -60,9 +61,10 @@ export async function editPreviewOffice(input: OfficeEditInput): Promise<Preview
 
 // The viewer may omit compatibility branches that the adapter counts.
 // A digest and one matching paragraph cannot distinguish repeated text.
-function matchesWordPreview(bytes: Uint8Array, text: string): boolean {
+function matchesWordPreview(bytes: Uint8Array, text: string, maxRenderBytes: number): boolean {
   const document = parseDocument(bytes, DEFAULT_DOCUMENT_BUDGET);
-  if (!document || document.truncated) return false;
+  // Structure can be omitted. Every paragraph's text must fit in the viewer.
+  if (!document || document.truncated || document.textBytes > maxRenderBytes) return false;
   const paragraphs = text.split("\n");
   return (
     document.blocks.length === paragraphs.length &&
@@ -75,7 +77,7 @@ async function editCurrent(
   binding: string,
   current: () => boolean,
 ): Promise<PreviewTextReply> {
-  const { path, request, format } = input;
+  const { path, request, format, maxRenderBytes } = input;
   const stat = await filesystem.stat(path);
   if (!stat.isFile || stat.links !== 1 || stat.changedAt === undefined)
     return { kind: "unsupported" };
@@ -115,12 +117,14 @@ async function editCurrent(
   }
   const { bytes, text, previous } = edited;
   if (Buffer.byteLength(previous) > MAX_PREVIEW_EDITOR_BYTES) return { kind: "too-large" };
-  if (format === "docx" && !matchesWordPreview(source, previous)) return { kind: "unsupported" };
+  if (format === "docx" && !matchesWordPreview(source, previous, maxRenderBytes))
+    return { kind: "unsupported" };
   if (bytes.length > MAX_PREVIEW_EDITOR_BYTES || Buffer.byteLength(text) > MAX_PREVIEW_EDITOR_BYTES)
     return { kind: "too-large" };
   if (!change) return { kind: "ready", ...baseline, text };
-  // A single edited paragraph can exceed the viewer limit even in a small file.
-  if (format === "docx" && !matchesWordPreview(bytes, text)) return { kind: "unsupported" };
+  // The patch must still be viewable when the editor reopens the saved file.
+  if (format === "docx" && !matchesWordPreview(bytes, text, maxRenderBytes))
+    return { kind: "unsupported" };
   let installed: WorkFileStat | undefined;
   const outcome = await officeSave({
     filesystem,
