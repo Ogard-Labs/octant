@@ -1,3 +1,4 @@
+import { OfficeEditButton } from "./OfficeEditor";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PreviewChunk, PreviewManifest, SlideTable } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -128,6 +129,10 @@ export function SlidesViewer(props: {
             {current} / {slideCount}
           </span>
         </div>
+        <OfficeEditButton
+          manifest={props.manifest}
+          selection={{ kind: "slides", slide: current }}
+        />
         <DocumentQuote
           manifest={props.manifest}
           region={{ kind: "slides", slide: current }}

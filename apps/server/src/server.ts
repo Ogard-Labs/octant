@@ -2855,6 +2855,7 @@ export function startOctantServer(
       workArtifactProjection,
       workThreadProjection,
       workThreadService,
+      workTurnService,
       workTurnProjection,
     });
     issueVideoClipTicketSlot = videoRoutes.issueClipTicket;

@@ -1,6 +1,6 @@
 import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
 import type { OfficePackage } from "./workOfficePackage";
-import { editRuns } from "./workOfficeTextRevision";
+import { editRun, editRuns } from "./workOfficeTextRevision";
 import {
   type OfficeEdit,
   type OfficeNode,
@@ -35,14 +35,19 @@ function supportedText(value: string): boolean {
   return value.length <= 32767 && !/_x[\da-f]{4}_/i.test(value);
 }
 
-function editInput(cell: OfficeNode, value: string): OfficeEdit {
+function editInput(cell: OfficeNode, value: string, edits: OfficeEdit[]): void {
   const type = cell.attributes.get("t") ?? "n";
   if (type === "inlineStr") {
     const inline = officeChild(cell, "is");
     requireOffice(supportedText(value));
     const text = inline.children[0];
     if (text?.name !== "t") {
-      return { start: inline.start, end: inline.end, replacement: editRichString(inline, value) };
+      edits.push({
+        start: inline.start,
+        end: inline.end,
+        replacement: editRichString(inline, value),
+      });
+      return;
     }
     requireOffice(
       !inline.attributes.size &&
@@ -50,15 +55,17 @@ function editInput(cell: OfficeNode, value: string): OfficeEdit {
         onlyElements(inline) &&
         textValue(text, value) !== undefined,
     );
-    return editText(text, value);
+    editRun(text, value, edits);
+    return;
   }
   const stored = officeChild(cell, "v");
   if (type === "b") {
     requireOffice(value === "TRUE" || value === "FALSE");
-    return editText(stored, value === "TRUE" ? "1" : "0");
+    edits.push(editText(stored, value === "TRUE" ? "1" : "0"));
+    return;
   }
   requireOffice(type === "n" && supportedNumber(value));
-  return editText(stored, value);
+  edits.push(editText(stored, value));
 }
 
 interface SharedCell {
@@ -76,11 +83,15 @@ function textValue(text: OfficeNode, replacement?: string): string | undefined {
   )
     return undefined;
   const value = workbookText(text.xml.slice(text.openEnd, text.closeStart));
-  // A plain inline edit replaces the entire node's contents, including any edge spaces.
-  const output = replacement ?? value;
-  return supportedText(value) && (output.trim() === output || space === "preserve")
-    ? value
-    : undefined;
+  // With unmarked edge spaces the original display is ambiguous. Permit
+  // replacing them outright, but never silently reinterpret them as preserved.
+  if (
+    space !== "preserve" &&
+    value.trim() !== value &&
+    (replacement === undefined || replacement.trim() !== replacement)
+  )
+    return undefined;
+  return supportedText(value) ? value : undefined;
 }
 
 function onlyElements(node: OfficeNode): boolean {
@@ -366,7 +377,7 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
       if (next[x] !== value) changed.add(`${y}:${x}`);
     }
   }
-  requireOffice(changed.size);
+  const inspecting = previous === content;
   const ids = new Set<number>();
   const paths = new Set<string>();
   const shared: SharedCell[] = [];
@@ -447,7 +458,7 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
             cell.children.length === 1 && !cell.attributes.has("cm") && !cell.attributes.has("vm"),
           );
         if (cell.attributes.get("t") === "s") shared.push({ cell, replacement });
-        else if (replacement !== undefined) edits.push(editInput(cell, replacement));
+        else if (replacement !== undefined) editInput(cell, replacement, edits);
       }
     }
     if (index > 0) file.edit(path, edits);
@@ -457,5 +468,5 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
   editSharedStrings(file, shared, firstEdits);
   file.edit(firstSheetPath, firstEdits);
   if (formulas) file.edit(workbookPath, [recalculate(workbook)]);
-  return csv(after);
+  return inspecting ? previous : csv(after);
 }

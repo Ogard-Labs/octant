@@ -85,7 +85,7 @@ function runFormat(run: OfficeNode, node: OfficeNode): string | undefined {
   return properties ? properties.xml.slice(properties.start, properties.end) : "";
 }
 
-function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
+export function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
   if (
     (node.name === "w:t" || node.name === "t") &&
     value.trim() !== value &&

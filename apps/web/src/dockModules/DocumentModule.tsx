@@ -4,7 +4,9 @@ import { useFileDisplay } from "../privacy/displayMask";
 import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
 import { decodeCodeThreadId } from "@octant/contracts";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { DocumentComposerContext } from "../preview/documentComposer";
+import { OfficeEditorScope } from "../preview/OfficeEditor";
 import { DocumentQuoteScope } from "../preview/DocumentQuote";
 import { PreviewShell } from "../preview/PreviewShell";
 import { usePreviewController } from "../preview/usePreviewController";
@@ -72,7 +74,19 @@ function LocalDocumentView(props: Props) {
     ) {
       return unavailable("Document", "Document preview is unavailable for this thread.");
     }
-    return <LocalFileDocument key={target.targetId} {...props} selected={selected} />;
+    return (
+      <LocalFileDocument
+        key={JSON.stringify([
+          props.subject.threadId,
+          target.hostId,
+          target.projectId,
+          target.targetId,
+          target.opaqueRef,
+        ])}
+        {...props}
+        selected={selected}
+      />
+    );
   }
   if (props.subject.mode !== "code" || props.codeClient === undefined) {
     return unavailable("Document", "Document preview is unavailable for this thread.");
@@ -125,6 +139,17 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
     },
   });
   const display = useFileDisplay();
+  const composer = useContext(DocumentComposerContext);
+  const editor =
+    preview.model.status !== "unauthorized" &&
+    !display.enabled &&
+    props.subject.mode === "work" &&
+    composer?.mode === "work" &&
+    composer.projectId === target.projectId &&
+    composer.threadId === props.subject.threadId &&
+    /\.(docx|xlsx|pptx)$/i.test(target.displayName)
+      ? props.previewClient?.text
+      : undefined;
   const choices = props.localDocuments ?? [];
   const heading = (
     <div className="preview-shell__document">
@@ -145,27 +170,36 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
       ) : (
         <h2 title={display.text(target.displayName)}>{display.text(target.displayName)}</h2>
       )}
-      <span className="oct-meta">{choices.length === 1 ? origin + " · " : ""}Read only</span>
+      <span className="oct-meta">
+        {choices.length === 1 ? origin + " · " : ""}
+        {editor ? "Preview" : "Read only"}
+      </span>
     </div>
   );
   return (
     <DocumentQuoteScope subject={props.subject} preview={preview}>
-      <PreviewShell
-        heading={heading}
-        target={target}
-        model={preview.model}
-        {...(props.onOpenPreview === undefined
-          ? {}
-          : { onOpenTab: () => props.onOpenPreview?.(target) })}
-        onRetry={preview.retry}
-        onCancel={preview.cancel}
-        onHandoff={preview.handoff}
-        handoffPending={preview.handoffPending}
-        onCancelHandoff={preview.cancelHandoff}
-        {...(preview.handoffMessage === undefined
-          ? {}
-          : { handoffMessage: preview.handoffMessage })}
-      />
+      <OfficeEditorScope
+        text={editor}
+        manifest={ready ? preview.model.manifest : undefined}
+        refresh={preview.retry}
+      >
+        <PreviewShell
+          heading={heading}
+          target={target}
+          model={preview.model}
+          {...(props.onOpenPreview === undefined
+            ? {}
+            : { onOpenTab: () => props.onOpenPreview?.(target) })}
+          onRetry={preview.retry}
+          onCancel={preview.cancel}
+          onHandoff={preview.handoff}
+          handoffPending={preview.handoffPending}
+          onCancelHandoff={preview.cancelHandoff}
+          {...(preview.handoffMessage === undefined
+            ? {}
+            : { handoffMessage: preview.handoffMessage })}
+        />
+      </OfficeEditorScope>
     </DocumentQuoteScope>
   );
 }

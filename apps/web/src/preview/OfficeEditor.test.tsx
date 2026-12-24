@@ -1,0 +1,248 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import type { PreviewClient } from "@octant/client-runtime/preview-client";
+import type { PreviewChunk, PreviewManifest, PreviewTextReply } from "@octant/contracts/previews";
+import DocumentModule from "../dockModules/DocumentModule";
+import { DocumentComposerContext } from "./documentComposer";
+import { buildChunk, buildManifest } from "./previewViewTestModel";
+
+const ready = {
+  kind: "ready" as const,
+  text: "Draft\nNotes",
+  revision: "1".repeat(64),
+  fileKey: "0".repeat(64),
+};
+const saved = {
+  ...ready,
+  kind: "saved" as const,
+  revision: "2".repeat(64),
+  fileKey: "3".repeat(64),
+};
+const word = buildManifest({ kind: "document", displayName: "Review.docx", bounds: { blocks: 2 } });
+const paragraphs = ["Draft", "Notes"].map((text, index) =>
+  buildChunk({
+    kind: "document",
+    sequence: index,
+    descriptor: { kind: "document", blockIndex: index },
+    payload: { kind: "document", text },
+    isFinal: index === 1,
+  }),
+);
+
+function fixture(manifest: PreviewManifest = word, chunks: readonly PreviewChunk[] = paragraphs) {
+  const target = manifest.target;
+  const outcome = { kind: "limited-fidelity" as const, manifest };
+  const text = vi.fn<NonNullable<PreviewClient["text"]>>().mockResolvedValue(ready);
+  const client = {
+    open: vi.fn().mockResolvedValue(outcome),
+    readChunks: vi.fn().mockResolvedValue({ kind: "chunks", chunks }),
+    refresh: vi.fn().mockResolvedValue(outcome),
+    handoff: vi.fn(),
+    cancel: vi.fn().mockResolvedValue({ kind: "cancelled" }),
+    text,
+  };
+  const subject = {
+    mode: "work" as const,
+    projectId: target.projectId,
+    threadId: "10000000-0000-4000-8000-000000000001",
+  };
+  const view = (active = true) => (
+    <DocumentComposerContext
+      value={active ? { ...subject, checkoutId: undefined, append: vi.fn() } : undefined}
+    >
+      <DocumentModule
+        subject={subject}
+        localDocuments={[{ target, origin: "Local" }]}
+        previewClient={client}
+        onOpenFile={vi.fn()}
+      />
+    </DocumentComposerContext>
+  );
+  const { rerender } = render(view());
+  return { client, text, user: userEvent.setup(), deactivate: () => rerender(view(false)) };
+}
+
+const button = (name: string) => screen.getByRole("button", { name });
+const edit = () => screen.findByRole("textbox", { name: "Proposed change" });
+
+it("edits only the selected paragraph from the complete host text and refreshes the preview", async () => {
+  const { user, text, client } = fixture();
+  const article = await screen.findByRole("article");
+  article.focus();
+  await user.keyboard("{ArrowDown}");
+  await user.click(button("Edit paragraph 2"));
+  const field = await edit();
+  expect(field).toHaveValue("Notes");
+  expect(button("Save")).toBeDisabled();
+  await user.clear(field);
+  await user.type(field, "Next");
+  expect(screen.getByText("Original")).toBeVisible();
+  text.mockResolvedValueOnce({ ...saved, text: "Draft\nNext" });
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  await waitFor(() =>
+    expect(text).toHaveBeenLastCalledWith({
+      target: word.target,
+      change: { revision: ready.revision, text: "Draft\nNext" },
+    }),
+  );
+  await waitFor(() => expect(client.open).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("retains the proposal beside current text after a conflict and never overwrites the new version", async () => {
+  const { user, text } = fixture();
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValueOnce({ ...ready, fileKey: "9".repeat(64), text: "Changed elsewhere\nNotes" });
+  await user.click(button("Save"));
+  expect(await screen.findByText("Changed elsewhere")).toBeVisible();
+  expect(await edit()).toHaveValue("Draft proposal");
+  expect(button("Save")).toBeDisabled();
+  await user.keyboard("{Escape}");
+  expect(await edit()).toHaveValue("Draft proposal");
+  await user.click(button("Cancel"));
+  expect(text).toHaveBeenCalledTimes(3);
+});
+
+it("never uses an old selection against a newer package or after the active thread changes", async () => {
+  const { user, text, deactivate } = fixture();
+  text.mockResolvedValueOnce({ ...ready, fileKey: "4".repeat(64) });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  expect(await screen.findByText(/Refresh the preview/)).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await user.click(button("Cancel"));
+  const pending = Promise.withResolvers<PreviewTextReply>();
+  text.mockReturnValueOnce(pending.promise);
+  await user.click(button("Edit paragraph 1"));
+  deactivate();
+  await act(async () => pending.resolve(ready));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Edit paragraph/ })).toBeNull();
+});
+
+it("edits a quoted Excel cell in place, preserves multiline neighbors and keeps formula results read-only", async () => {
+  const manifest = buildManifest({
+    kind: "workbook",
+    displayName: "Costs.xlsx",
+    bounds: { worksheets: 1, rows: 2, columns: 2 },
+  });
+  const { user, text } = fixture(manifest, [
+    buildChunk({
+      kind: "workbook",
+      sequence: 0,
+      isFinal: true,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: 1,
+        endRow: 2,
+        startColumn: 1,
+        endColumn: 2,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: "Costs",
+        rows: [
+          ["one\ntwo", 4],
+          ["a,b", "a,b"],
+        ],
+        cellDetails: [{ row: 1, column: 2, formula: "B2*2", result: "cached" }],
+      },
+    }),
+  ]);
+  text
+    .mockResolvedValueOnce({ ...ready, text: '"one\ntwo",4\n"a,b","a,b"' })
+    .mockResolvedValueOnce({ kind: "unsupported" });
+  await user.click(await screen.findByRole("gridcell", { name: "4" }));
+  expect(screen.queryByRole("button", { name: "Edit B1" })).toBeNull();
+  await user.click(screen.getAllByRole("gridcell", { name: "a,b" })[1]!);
+  await user.click(button("Edit B2"));
+  const field = await edit();
+  expect(field).toHaveValue("a,b");
+  await user.clear(field);
+  await user.type(field, '="hi"');
+  await user.click(button("Save"));
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: '"one\ntwo",4\n"a,b","=""hi"""' },
+  });
+  expect(await edit()).toHaveValue('="hi"');
+  expect(await screen.findByText(/preserve/)).toBeVisible();
+});
+
+it("changes the selected PowerPoint line without replacing the title or the notes", async () => {
+  const manifest = buildManifest({
+    kind: "slides",
+    displayName: "Plan.pptx",
+    bounds: { slides: 2 },
+  });
+  const { user, text } = fixture(
+    manifest,
+    [1, 2].map((slide) =>
+      buildChunk({
+        kind: "slides",
+        sequence: slide - 1,
+        isFinal: slide === 2,
+        descriptor: { kind: "slides", slide },
+        payload: { kind: "slides", slideText: "Plan\nBefore", speakerNotes: "Private note" },
+      }),
+    ),
+  );
+  text
+    .mockResolvedValueOnce({ ...ready, text: "# Plan\n- Before\n---\n# Plan\n- Before" })
+    .mockResolvedValueOnce({ ...saved, text: "# Plan\n- Before\n---\n# Plan\n- Before today" });
+  await user.click(await screen.findByRole("button", { name: "Next slide" }));
+  await user.click(button("Edit slide 2"));
+  expect(await edit()).toHaveValue("Plan");
+  await user.click(screen.getByRole("combobox", { name: "Slide text" }));
+  await user.click(await screen.findByRole("option", { name: "Line 1" }));
+  await user.type(await edit(), " today");
+  await user.click(button("Save"));
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: "# Plan\n- Before\n---\n# Plan\n- Before today" },
+  });
+});
+
+it("keeps the proposal during refresh, blocks changed bytes and clears it on a thread switch", async () => {
+  const { user, client, text, deactivate } = fixture();
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  const sourceVersion = { ...word.sourceVersion, contentSha256: "4".repeat(64) };
+  client.open.mockResolvedValueOnce({
+    kind: "limited-fidelity",
+    manifest: { ...word, sourceVersion },
+  });
+  client.readChunks.mockResolvedValueOnce({
+    kind: "chunks",
+    chunks: paragraphs.map((item) => ({ ...item, sourceVersion })),
+  });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(client.readChunks).toHaveBeenCalledTimes(2));
+  expect(await edit()).toHaveValue("Draft proposal");
+  expect(button("Save")).toBeDisabled();
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(text).toHaveBeenCalledTimes(1);
+  deactivate();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("refuses duplicate submission and preserves an unconfirmed change for copying", async () => {
+  const { user, text } = fixture();
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  const pending = Promise.withResolvers<PreviewTextReply>();
+  text.mockReturnValueOnce(pending.promise);
+  await user.keyboard("{Control>}{Enter}{Enter}{/Control}{Escape}");
+  expect(button("Cancel")).toBeDisabled();
+  expect(await edit()).toHaveAttribute("readonly");
+  await act(async () => pending.reject(new Error("Disconnected")));
+  expect(await screen.findByText(/confirm the save/)).toBeVisible();
+  expect(button("Save")).toBeDisabled();
+  expect(await edit()).toHaveValue("Draft proposal");
+  expect(text).toHaveBeenCalledTimes(2);
+});
