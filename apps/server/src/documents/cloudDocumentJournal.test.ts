@@ -218,6 +218,7 @@ it.each(["replace", "copy", "create"] as const)(
       generation: 1,
       plan: false,
       condition: "required-revision",
+      exclusiveCreate: false,
     };
     const folder: CloudDocumentAccess = {
       ...original,
