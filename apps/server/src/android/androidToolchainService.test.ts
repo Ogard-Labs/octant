@@ -157,6 +157,60 @@ function action(kind: AndroidEmulatorRequest["kind"], extra: Record<string, unkn
 }
 
 describe("AndroidToolchainService", () => {
+  it("retires ownership only on a complete emulator inventory", async () => {
+    const base = discoveryExecutor();
+    const header = "List of devices attached\n";
+    let inventory = "";
+    let names = "Pixel_8_API_34\n";
+    const service = new AndroidToolchainService({
+      execute: async (input: Parameters<typeof base>[0]) => {
+        if (input.argv.includes("-list-avds")) return processResult(names);
+        if (input.argv.includes("devices")) return processResult(inventory);
+        return base(input);
+      },
+      access: async () => undefined,
+      realpath: async (path: string) => path,
+      environment: () => ({ ANDROID_HOME: "/sdk" }),
+      writeArtifact: async () => undefined,
+      now: () => "2026-09-18T10:00:00.000Z",
+      newId: () => ids.action,
+    });
+    const id = "Pixel_8_API_34";
+    const retired = vi.fn();
+    try {
+      service.ownership.childBoot(id, ids.thread, retired);
+      for (inventory of [
+        "",
+        "missing header\n",
+        header + "emulator-5554\n",
+        header + "emulator-5554 unknown-state\n",
+        header + "emulator-5554 offline",
+        header + "emulator-5554 device\nemulator-\n",
+        header + "emulator-5554 offline\n",
+        header + "emulator-5554 device\n",
+      ]) {
+        await service.discover(discoveryRequest, context);
+        expect(retired).not.toHaveBeenCalled();
+        expect(await service.mayStillRun(id as never, context)).toBe(true);
+      }
+      expect(await service.mayStillRun("Pixel_9" as never, context)).toBe(false);
+      inventory = header;
+      names = "invalid name\n";
+      await service.discover(discoveryRequest, context);
+      expect(retired).not.toHaveBeenCalled();
+      names = id + "\n";
+      await service.discover(discoveryRequest, context);
+      expect(retired).toHaveBeenCalledOnce();
+      service.ownership.childBoot(id, ids.thread, retired);
+      names = "";
+      inventory = header + "attached-phone\tdevice product:phone\n";
+      await service.discover(discoveryRequest, context);
+      expect(retired).toHaveBeenCalledTimes(2);
+    } finally {
+      await service.close();
+    }
+  });
+
   it("counts an offline emulator as possibly the one a helper held only when it is that AVD, or cannot say", async () => {
     // emulator-5556 is offline: adbd cannot name it, but its console can.
     const offlineNamed = (name: string | undefined) =>
@@ -474,6 +528,23 @@ describe("AndroidToolchainService", () => {
         expect(service.snapshot(context).emulators[0]).toMatchObject({ state: "shutdown" });
         expect(service.snapshot(context).emulators[0].serial).toBeUndefined();
         expect(states).toEqual(["shutting-down", "shutting-down", "shutdown"]);
+      } finally {
+        await service.close();
+      }
+    });
+
+    it("keeps ownership when adb returns an incomplete reply after power-off", async () => {
+      const execute = slowExitingEmulator(0);
+      const { service } = serviceFor(execute, {
+        shutdownSettle: { timeoutMs: 0, pollMs: 1, absentMs: 0 },
+      });
+      try {
+        await service.discover(discoveryRequest, context);
+        const retired = vi.fn();
+        service.ownership.childBoot("Pixel_8_API_34", ids.thread, retired);
+        execute.mockResolvedValue(processResult(""));
+        expect((await service.execute(action("shutdown"), context)).outcome).toBe("timed-out");
+        expect(retired).not.toHaveBeenCalled();
       } finally {
         await service.close();
       }

@@ -233,6 +233,49 @@ function discoveryExecutor() {
 }
 
 describe("AppleToolchainService discovery", () => {
+  it("retires ownership only on a complete Simulator inventory", async () => {
+    const base = discoveryExecutor();
+    let inventory = "";
+    const service = new AppleToolchainService({
+      execute: (input: Parameters<typeof base>[0]) =>
+        input.argv.includes("simctl") ? Promise.resolve(processResult(inventory)) : base(input),
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => ids.action,
+    });
+    const phone = { udid: ids.simulator, name: "Phone", isAvailable: true };
+    const listing = (...devices: unknown[]) =>
+      JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-18-5": devices } });
+    const retired = vi.fn();
+    try {
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      for (inventory of [
+        "{}",
+        '{"devices":[]}',
+        listing({ ...phone, state: "Creating" }),
+        listing({ ...phone, state: "Shutdown" }, { name: "Incomplete" }),
+        listing({ ...phone, state: "Booted" }, phone),
+        '{"devices":',
+      ]) {
+        await service.discover(discoveryRequest, context);
+        expect(await service.simulatorStateNow(ids.simulator as never, context)).toBeUndefined();
+        expect(retired).not.toHaveBeenCalled();
+      }
+      inventory = listing({ ...phone, state: "Booted" });
+      await service.discover(discoveryRequest, context);
+      expect(retired).not.toHaveBeenCalled();
+      inventory = listing({ ...phone, state: "Shutdown" });
+      expect(await service.simulatorStateNow(ids.simulator as never, context)).toBe("shutdown");
+      expect(retired).toHaveBeenCalledOnce();
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      inventory = '{"devices":{}}';
+      await service.discover(discoveryRequest, context);
+      expect(retired).toHaveBeenCalledTimes(2);
+    } finally {
+      await service.close();
+    }
+  });
+
   it("reads a Simulator's state from the host now, but keeps a passing state like booting out of its cache", async () => {
     const base = discoveryExecutor();
     let hostState = "Booted";

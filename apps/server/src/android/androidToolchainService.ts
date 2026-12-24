@@ -350,8 +350,9 @@ export class AndroidToolchainService {
     // complete inventory can prove that the device has stopped.
     if (
       succeeded(listed) &&
+      emulators.length === names.length &&
       succeeded(devices) &&
-      parseAdbListedSerials(text(devices.stdout)).every((serial) =>
+      parseAdbListedSerials(text(devices.stdout))?.every((serial) =>
         this.#emulators.some((device) => device.serial === serial),
       )
     ) {
@@ -1516,6 +1517,20 @@ export class AndroidToolchainService {
     }
   }
 
+  async #runningAvdName(adb: string, serial: string, context: AndroidExecutionContext) {
+    // `adb emu avd name` talks to the emulator console, which authenticates
+    // against ~/.emulator_console_auth_token — a file confined launches do
+    // not mount. `getprop` travels over adbd, whose keys live under the
+    // already-mounted ~/.android, so this match works inside confinement.
+    const named = await this.#command(
+      [adb, "-s", serial, "shell", "getprop", "ro.boot.qemu.avd_name"],
+      context,
+      5_000,
+    );
+    const name = text(named.stdout).trim();
+    return succeeded(named) && /^[A-Za-z0-9._-]+$/.test(name) ? name : undefined;
+  }
+
   async #serialForAvd(
     adb: string,
     avd: string,
@@ -1523,16 +1538,7 @@ export class AndroidToolchainService {
     context: AndroidExecutionContext,
   ): Promise<string | undefined> {
     for (const serial of serials) {
-      // `adb emu avd name` talks to the emulator console, which authenticates
-      // against ~/.emulator_console_auth_token — a file confined launches do
-      // not mount. `getprop` travels over adbd, whose keys live under the
-      // already-mounted ~/.android, so this match works inside confinement.
-      const named = await this.#command(
-        [adb, "-s", serial, "shell", "getprop", "ro.boot.qemu.avd_name"],
-        context,
-        5_000,
-      );
-      if (succeeded(named) && text(named.stdout).trim() === avd) return serial;
+      if ((await this.#runningAvdName(adb, serial, context)) === avd) return serial;
     }
     return undefined;
   }
@@ -1585,9 +1591,16 @@ export class AndroidToolchainService {
     const devices = await this.#command([adb, "devices"], context, 10_000);
     if (!succeeded(devices)) return true;
     const output = text(devices.stdout);
+    const listed = parseAdbListedSerials(output);
+    if (listed === undefined) return true;
     const ready = parseAdbDevices(output);
-    for (const serial of parseAdbListedSerials(output)) {
-      if (ready.includes(serial)) continue;
+    for (const serial of listed) {
+      if (ready.includes(serial)) {
+        // It may have come online since discovery or failed the earlier name lookup.
+        const name = await this.#runningAvdName(adb, serial, context);
+        if (!name || name === emulatorId) return true;
+        continue;
+      }
       // The console answers while adbd does not; it needs the console token,
       // which a confined launch may not have, and then this cannot say.
       const named = await this.#command([adb, "-s", serial, "emu", "avd", "name"], context, 5_000);
@@ -1622,7 +1635,10 @@ export class AndroidToolchainService {
       const devices = await this.#command([adb, "devices"], context, 10_000, signal);
       const now = Date.now();
       // A listing that fails says nothing about the emulator, so it is not "gone".
-      if (succeeded(devices) && !parseAdbListedSerials(text(devices.stdout)).includes(serial)) {
+      if (
+        succeeded(devices) &&
+        parseAdbListedSerials(text(devices.stdout))?.includes(serial) === false
+      ) {
         absentSince ??= now;
         if (now - absentSince >= absentFor) return true;
       } else {
@@ -2154,12 +2170,23 @@ function defaultSdkHomes(): ReadonlyArray<string> {
  * Every emulator serial adb lists, whatever its state. A powering-off emulator
  * is listed as `offline` for as long as it takes to save its state, which was
  * over a minute when measured, and it is running until adb drops it.
+ * An incomplete listing cannot prove a serial is gone.
  */
-function parseAdbListedSerials(output: string): ReadonlyArray<string> {
+function parseAdbListedSerials(output: string): ReadonlyArray<string> | undefined {
+  const [header, ...lines] = output.split(/\r?\n/);
+  if (header?.trim() !== "List of devices attached" || !output.endsWith("\n")) return undefined;
   const serials: string[] = [];
-  for (const line of output.split(/\r?\n/)) {
-    const match = /^(emulator-[0-9]+)\s+\S+/.exec(line.trim());
-    if (match?.[1] !== undefined) serials.push(match[1]);
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const match =
+      /^(\S+)\s+(?:device|offline|unauthorized|authorizing|bootloader|recovery|rescue|sideload|no permissions)(?:\s|$)/.exec(
+        line.trim(),
+      );
+    if (!match?.[1]) return undefined;
+    const serial = match[1];
+    if (!serial.startsWith("emulator-")) continue;
+    if (!/^emulator-[0-9]+$/.test(serial)) return undefined;
+    serials.push(serial);
   }
   return serials;
 }

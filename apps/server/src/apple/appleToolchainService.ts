@@ -510,7 +510,8 @@ export class AppleToolchainService {
     if (![version, swift, sdks].every(succeeded)) {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "xcode");
     }
-    if (!succeeded(devices)) {
+    const inventory = parseSimulators(devices);
+    if (inventory === undefined) {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "runtime");
     }
     if (!succeeded(project)) {
@@ -529,7 +530,7 @@ export class AppleToolchainService {
     });
     const simulators = this.#stateChangesDuringDiscovery
       .slice(changesBeforeDeviceList)
-      .reduce(withSimulatorState, parseSimulators(text(devices.stdout)));
+      .reduce(withSimulatorState, inventory);
     let metadata: ReturnType<typeof parseProjectMetadata>;
     try {
       metadata = parseProjectMetadata(text(project.stdout));
@@ -988,7 +989,7 @@ export class AppleToolchainService {
     this.ownership.reconcile(
       new Set(
         simulators
-          .filter((device) => device.state !== "shutdown" && device.state !== "unavailable")
+          .filter((device) => device.state !== "shutdown")
           .map((device) => device.simulatorId),
       ),
     );
@@ -1020,12 +1021,7 @@ export class AppleToolchainService {
       DISCOVERY_TIMEOUT_MS,
       signal,
     );
-    if (!succeeded(listed)) return undefined;
-    try {
-      return parseSimulators(text(listed.stdout));
-    } catch {
-      return undefined;
-    }
+    return parseSimulators(listed);
   }
 
   /** Adds Simulators the device list names that no cached list has; known ones keep their state. */
@@ -2479,27 +2475,40 @@ function platformForSdk(canonicalName: string): "ios" | "macos" | "watchos" | "t
   return "ios";
 }
 
-function parseSimulators(output: string): ReadonlyArray<AppleSimulatorRecord> {
-  const parsed = JSON.parse(output) as { readonly devices?: Record<string, ReadonlyArray<any>> };
-  const records: AppleSimulatorRecord[] = [];
-  for (const [runtime, devices] of Object.entries(parsed.devices ?? {})) {
-    const platform = platformForRuntime(runtime);
-    const runtimeVersion = runtimeVersionFor(runtime);
-    for (const device of devices) {
-      if (typeof device?.udid !== "string" || typeof device?.name !== "string") continue;
-      records.push(
-        decodeAppleSimulatorRecord({
-          simulatorId: simulatorId(device.udid),
-          name: device.name,
-          platform,
-          runtimeVersion,
-          state: simulatorState(device.state, device.isAvailable),
-          udid: device.udid,
-        }),
-      );
+/** Omitting an unreadable entry would make a held Simulator look gone. */
+function parseSimulators(
+  result: AppleProcessResult,
+): ReadonlyArray<AppleSimulatorRecord> | undefined {
+  if (!succeeded(result) || result.parserFailed) return undefined;
+  try {
+    const { devices } = JSON.parse(text(result.stdout)) as { readonly devices?: unknown };
+    if (!devices || typeof devices !== "object" || Array.isArray(devices)) return undefined;
+    const records: AppleSimulatorRecord[] = [];
+    for (const [runtime, entries] of Object.entries(devices)) {
+      if (!Array.isArray(entries)) return undefined;
+      const platform = platformForRuntime(runtime);
+      const runtimeVersion = runtimeVersionFor(runtime);
+      for (const device of entries) {
+        if (typeof device?.udid !== "string" || typeof device.isAvailable !== "boolean")
+          return undefined;
+        const state = simulatorState(device.state, device.isAvailable);
+        if (state === undefined) return undefined;
+        records.push(
+          decodeAppleSimulatorRecord({
+            simulatorId: simulatorId(device.udid),
+            name: device.name,
+            platform,
+            runtimeVersion,
+            state,
+            udid: device.udid,
+          }),
+        );
+      }
     }
+    return records;
+  } catch {
+    return undefined;
   }
-  return records;
 }
 
 function platformForRuntime(runtime: string): "ios" | "macos" | "watchos" | "tvos" | "visionos" {
@@ -2524,8 +2533,10 @@ function simulatorState(state: unknown, available: unknown) {
       return "booting" as const;
     case "Shutting Down":
       return "shutting-down" as const;
-    default:
+    case "Shutdown":
       return "shutdown" as const;
+    default:
+      return undefined;
   }
 }
 
