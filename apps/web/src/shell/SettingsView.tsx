@@ -490,9 +490,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   "chat-work": "Shared instructions, reply preferences and defaults for earlier threads.",
   voice: "Speech, text-to-speech, and image providers.",
   providers: "Accounts, API providers and model endpoints, and the models each offers.",
-  orchestration:
-    "How coordinators, workers and helpers run, which model does each job, and which checks a change gets.",
-  navigator: "Which model Navigator chats on, and which models Octant uses for background tasks.",
+  orchestration: "Coordinators, helpers, model roles, and the checks a change gets.",
+  navigator: "The models for Navigator and for Octant's background tasks.",
   skills: "Review skills, then trust and enable only what you want.",
   background: "What Octant draws behind your work.",
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",

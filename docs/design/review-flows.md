@@ -636,8 +636,9 @@ decision, 2026-12-23):
 
 - **Orchestration** is a new page in the AI group, after Providers & Models,
   since its roles choose among those models ([Settings](settings.md)). Its line
-  under the title says: "How coordinators, workers and helpers run, which model
-  does each job, and which checks a change gets." It holds, in order,
+  under the title says: "Coordinators, helpers, model roles, and the checks a
+  change gets." It is a list of what the page holds, short enough to show whole
+  in a narrow window, where a page's line is cut to one row. It holds, in order,
   Coordinators, Model roles, Review flows, Agents and Coordinator playbooks.
 - **Coordinators** moves there from Threads & files: Starting workers, Show
   workers and Open workers per coordinator
@@ -647,8 +648,8 @@ decision, 2026-12-23):
   counts, and the Orchestration text stays on Instructions & replies with Your
   instructions (maintainer decision, 2026-12-17); the section links to both.
 - **Navigator & background tasks** is a new page after Orchestration. Its line
-  says: "Which model Navigator chats on, and which models Octant uses for
-  background tasks." It holds Navigator and Automatic model calls as they are.
+  says: "The models for Navigator and for Octant's background tasks." It
+  holds Navigator and Automatic model calls as they are.
   Neither is orchestration, and neither configures the harness: Navigator
   chats on the model the person picks for it, and each automatic job runs on
   the model the person picks for it, on any provider. Left alone, Octant
