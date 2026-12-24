@@ -290,6 +290,20 @@ function needsFiller(value: string): boolean {
   return value.length === 0 || value.endsWith("\n");
 }
 
+const OPEN_POPUP =
+  '[aria-haspopup][aria-expanded="true"], :is([role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"])[data-open=""]';
+
+/**
+ * Whether the person is in an open menu or dialog this composer is not part
+ * of, or on the button that has just opened one. A menu closes when focus
+ * leaves it, so a composer that finished loading meanwhile took away the item
+ * under the pointer before the click on it arrived.
+ */
+function openPopupHoldsFocus(root: HTMLElement): boolean {
+  const popup = document.activeElement?.closest(OPEN_POPUP);
+  return popup !== undefined && popup !== null && !popup.contains(root);
+}
+
 function isElement(node: Node): node is HTMLElement {
   return node.nodeType === Node.ELEMENT_NODE;
 }
@@ -1589,6 +1603,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       // Never steal focus from the active pane when a background split pane mounts.
       const pane = root.closest<HTMLElement>(".workspace-pane");
       if (pane !== null && pane.dataset.active === "false") return;
+      if (openPopupHoldsFocus(root)) return;
       const { start, end } = lastSelectionRef.current;
       root.focus();
       selectionGenerationRef.current += 1;
