@@ -6,6 +6,7 @@ import type { ConnectConfig } from "./config.ts";
 import { clientAddress, NetworkLimits, type Clock } from "./limits.ts";
 import { sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
+import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
 import { ConnectRelay, isRelayPath, type SocketState } from "./relay.ts";
@@ -71,6 +72,8 @@ export function startConnectService(
     store,
     clock,
     changed: (accountId) => relay.circleChanged(accountId),
+    proves: (entryId) => signIn.proves(entryId),
+    tellWaysIn: (email, what) => signIn.tellWaysIn(email, what),
   });
   const signIn = new SignIn({
     store,
@@ -120,9 +123,11 @@ export function startConnectService(
         }
         const api = await handleApi(request, url, context(), client);
         if (api !== undefined) return api;
-        const wait = network.take("read", client);
+        const wait = network.take(PASSKEY_BUCKETS[url.pathname] ?? "read", client);
         if (wait > 0) return refusal("too-many", wait);
-        const page = await handlePages(request, url, signIn, address);
+        const page =
+          (await handlePasskeys(request, url, { address, signIn, store })) ??
+          (await handlePages(request, url, signIn, address));
         return page ?? refusal("not-found");
       } catch {
         // A failure names nothing about the request it came from.

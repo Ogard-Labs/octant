@@ -3,13 +3,29 @@ import {
   CONNECT_PROOF_HEADER,
   CONNECT_ROUTES,
   type ConnectAbout,
+  type ConnectDeviceKey,
 } from "@octant/contracts/octant-connect";
-import { CONNECT_CIRCLE_ROUTES } from "@octant/contracts/octant-connect-circle";
+import {
+  CONNECT_CIRCLE_ROUTES,
+  type ConnectCircleEntry,
+  type ConnectCircleMember,
+} from "@octant/contracts/octant-connect-circle";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
-import { connectProofPayload, parseConnectProof } from "@octant/domain/octant-connect-policy";
+import {
+  connectCircleEntryText,
+  nextConnectCircleEntry,
+  readConnectCircle,
+} from "@octant/domain/octant-connect-circle";
+import {
+  connectProofPayload,
+  connectReturnLink,
+  parseConnectProof,
+} from "@octant/domain/octant-connect-policy";
 import { describe, expect, it } from "vitest";
 import { ConnectDevice } from "./connectDevice";
+import { connectWebCrypto, signWithConnectKey } from "./connectDeviceCircle";
 import { createInMemoryExpoSecureStringStorage } from "./expoSecureDeviceKeyStore";
+import { base64UrlEncode } from "./hubLinkSigning";
 
 const ADDRESS = "https://connect.example.com";
 const EMAIL = decodeUserEmailAddress("ada@example.com");
@@ -37,6 +53,12 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
       requestId: REQUEST,
       expiresAt: new Date(NOW + 600_000).toISOString(),
       delivery: "mail",
+    },
+    [CONNECT_ROUTES.signInBrowser]: {
+      status: "started",
+      requestId: REQUEST,
+      expiresAt: new Date(NOW + 600_000).toISOString(),
+      openUrl: `${ADDRESS}/sign-in/passkey?request=${REQUEST}`,
     },
     [CONNECT_ROUTES.signInComplete]: { status: "signed-in", entryId: ENTRY, email: EMAIL },
     [CONNECT_ROUTES.signOut]: { status: "done" },
@@ -87,6 +109,12 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
       unreadable = true;
     },
     kept: () => storage.getItem("octant.connect.device.v1"),
+    /** What an earlier run of the app left in its signed-in record. */
+    leave: async (change: object) => {
+      const kept = JSON.parse((await storage.getItem("octant.connect.device.v1")) ?? "");
+      const signedIn = { ...kept.signedIn, ...change };
+      await storage.setItem("octant.connect.device.v1", JSON.stringify({ signedIn }));
+    },
     asked,
     say: (path: string, answer: Answer) => {
       said[path] = answer;
@@ -98,6 +126,35 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
 }
 
 const refusal = (kind: string) => ({ status: "refused", kind });
+
+/** A list a computer began, with no phone on it but the ones it accepts here. */
+async function listOf(...phones: ReadonlyArray<string>) {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ]);
+  const read = async (format: "spki" | "pkcs8", key: CryptoKey) =>
+    base64UrlEncode(await crypto.subtle.exportKey(format, key));
+  const publicKey = await read("spki", pair.publicKey);
+  const hostId = "11111111-1111-4111-8111-111111111111";
+  const key = { publicKey, privateKey: await read("pkcs8", pair.privateKey) } as ConnectDeviceKey;
+  const by = await connectWebCrypto.digest({ key: publicKey });
+  const entries: ConnectCircleEntry[] = [];
+  for (const member of [
+    { role: "computer", publicKey, hostId },
+    ...phones.map((phone) => ({ role: "device", publicKey: phone })),
+  ] as ReadonlyArray<ConnectCircleMember>) {
+    const unsigned = nextConnectCircleEntry({
+      circle: await readConnectCircle(entries, connectWebCrypto),
+      by,
+      change: { kind: entries.length === 0 ? "start" : "accept", member },
+      at: new Date(NOW).toISOString() as never,
+    });
+    const signature = await signWithConnectKey(key, connectCircleEntryText(unsigned));
+    entries.push({ ...unsigned, signature } as ConnectCircleEntry);
+  }
+  return { by, state: { status: "ok", entries, joins: [], members: [] } };
+}
 
 describe("a phone signing in to Octant Connect", () => {
   it("keeps a sign-in that waits for its code while the app is locked, and finishes it", async () => {
@@ -177,7 +234,7 @@ describe("a phone signing in to Octant Connect", () => {
     expect(await app.device.status()).toEqual({ problem: "no-key-storage" });
   });
 
-  it("opens no provider page that is not the service's own", async () => {
+  it("opens no page that is not the service's own", async () => {
     const started = (openUrl: string) => ({
       status: "started",
       requestId: REQUEST,
@@ -185,12 +242,84 @@ describe("a phone signing in to Octant Connect", () => {
       openUrl,
     });
     const app = phone({
-      [CONNECT_ROUTES.signInProvider]: started("https://connect.example.com.evil.example/x"),
+      [CONNECT_ROUTES.signInBrowser]: started("https://connect.example.com.evil.example/x"),
     });
     expect(await app.device.askProvider(about)).toBe("not-connect");
-    app.say(CONNECT_ROUTES.signInProvider, started(`${ADDRESS}/sign-in/provider/x`));
+    expect(await app.device.askPasskey(about)).toBe("not-connect");
+    app.say(CONNECT_ROUTES.signInBrowser, started(`${ADDRESS}/sign-in/provider?request=x`));
     expect(await app.device.askProvider(about)).toBeUndefined();
-    expect((await app.device.status()).signIn?.via).toMatchObject({ kind: "provider" });
+    expect((await app.device.status()).signIn).toMatchObject({
+      via: { kind: "provider", name: "Google" },
+      returns: true,
+    });
+    expect(JSON.parse(app.asked.at(-1)?.body ?? "")).toMatchObject({
+      with: "provider",
+      back: { kind: "app" },
+    });
+  });
+
+  it("signs in with what the browser brings back, once, and with nothing for another sign-in", async () => {
+    const app = phone();
+    await app.device.askPasskey(about);
+    expect((await app.device.status()).signIn).toMatchObject({
+      via: { kind: "passkey", openUrl: `${ADDRESS}/sign-in/passkey?request=${REQUEST}` },
+      returns: true,
+    });
+    const code = "c".repeat(32);
+    const link = connectReturnLink({ requestId: REQUEST, code });
+    const waits = await app.kept();
+    app.asked.length = 0;
+    for (const other of [
+      connectReturnLink({ requestId: ENTRY, code }),
+      `${link}&more=1`,
+      "octant://thread/1",
+    ]) {
+      expect(await app.device.returned(other)).toBe("no-sign-in");
+    }
+    // Nobody typed anything there, so no typed code is sent for it either.
+    expect(await app.device.enterCode("12345678")).toBe("no-sign-in");
+    expect(app.asked).toEqual([]);
+    expect(await app.kept()).toBe(waits);
+
+    expect(await app.open().returned(link)).toBeUndefined();
+    expect(app.asked[0]).toMatchObject({
+      path: CONNECT_ROUTES.signInComplete,
+      body: JSON.stringify({ requestId: REQUEST, code }),
+      proof: expect.any(String),
+    });
+    const { signIn, signedIn } = await app.device.status();
+    expect(signIn).toBeUndefined();
+    expect(signedIn?.entryId).toBe(ENTRY);
+    app.asked.length = 0;
+    expect(await app.device.returned(link)).toBe("no-sign-in");
+    expect(app.asked).toEqual([]);
+    expect((await app.device.status()).failed).toBeUndefined();
+  });
+
+  it("ends the sign-in the browser came back for when its answer is refused, and says why until the next", async () => {
+    const app = phone({ [CONNECT_ROUTES.signInComplete]: refusal("code-refused") });
+    await app.device.askPasskey(about);
+    const link = connectReturnLink({ requestId: REQUEST, code: "c".repeat(32) });
+    expect(await app.device.returned(link)).toBe("code-refused");
+    expect(await app.device.status()).toMatchObject({
+      failed: { refusal: "code-refused", signIn: { returns: true } },
+    });
+    expect((await app.device.status()).signIn).toBeUndefined();
+    expect(await app.kept()).toBeNull();
+    await app.device.askEmailCode(about, EMAIL);
+    expect((await app.device.status()).failed).toBeUndefined();
+  });
+
+  it("offers a passkey only where the service says it can work, and says when the service is older", async () => {
+    const app = phone({ [CONNECT_ROUTES.passkeysOffered]: { status: "ok", signIn: true } });
+    expect(await app.device.offersPasskey(ADDRESS)).toBe(true);
+    for (const answer of [{ status: "ok", signIn: false }, refusal("not-found"), "offline"]) {
+      app.say(CONNECT_ROUTES.passkeysOffered, answer as Answer);
+      expect(await app.device.offersPasskey(ADDRESS)).toBe(false);
+    }
+    app.say(CONNECT_ROUTES.signInBrowser, refusal("not-found"));
+    expect(await app.device.askPasskey(about)).toBe("service-older");
+    expect(await app.device.askProvider(about)).toBe("service-older");
   });
 
   it("refuses a service that was set up with another address", async () => {
@@ -257,6 +386,107 @@ describe("a phone signed in to Octant Connect", () => {
     expect(await app.device.signOut()).toBe("unavailable");
     expect(app.asked.at(-1)?.path).toBe(CONNECT_ROUTES.signOut);
     expect(await app.device.status()).toEqual({});
+  });
+
+  it("does not claim that its computers let go of it when they hold another list than the service", async () => {
+    const app = await signedIn();
+    const circle = { id: "a".repeat(64), length: 2, head: "b".repeat(64) };
+    await app.leave({ circle });
+    app.say(CONNECT_CIRCLE_ROUTES.circle, (await listOf()).state);
+    expect(await app.device.signOut()).toBe("still-accepted");
+    expect(app.asked.at(-1)?.path).toBe(CONNECT_ROUTES.signOut);
+    expect(await app.kept()).toBeNull();
+  });
+
+  it("stands by what it kept until Connect was asked, with a request before the list it holds", async () => {
+    const app = await signedIn();
+    const standing = async () => (await app.open().status()).signedIn?.standing;
+    const circle = { id: "a".repeat(64), length: 2, head: "b".repeat(64) };
+    await app.leave({ circle });
+    expect(await standing()).toEqual({ kind: "in" });
+    await app.leave({ joining: { joinId: REQUEST, nonce: "n".repeat(43), again: true } });
+    expect(await standing()).toEqual({ kind: "waiting" });
+  });
+
+  it("asks for no more codes once it stopped, until the person tries again", async () => {
+    const app = await signedIn();
+    app.say(CONNECT_CIRCLE_ROUTES.circle, (await listOf()).state);
+    app.say(CONNECT_CIRCLE_ROUTES.join, refusal("unavailable"));
+    await app.leave({ shown: [NOW, NOW, NOW] });
+    expect(await app.device.follow()).toBeUndefined();
+    expect((await app.device.status()).signedIn?.standing).toEqual({ kind: "stopped" });
+    expect(app.asked.map(({ path }) => path)).toEqual([CONNECT_CIRCLE_ROUTES.circle]);
+    const list = (await listOf()).state;
+    app.say(CONNECT_CIRCLE_ROUTES.circle, "offline");
+    expect(await app.device.follow()).toBe("unreachable");
+    expect((await app.device.status()).signedIn?.standing).toEqual({ kind: "stopped" });
+    app.say(CONNECT_CIRCLE_ROUTES.circle, list);
+    expect(await app.device.tryAgain()).toBe("unavailable");
+    expect((await app.device.status()).signedIn?.standing).toEqual({ kind: "waiting" });
+    expect(app.asked.at(-1)?.path).toBe(CONNECT_CIRCLE_ROUTES.join);
+    expect(JSON.parse((await app.kept()) ?? "").signedIn.shown).toBeUndefined();
+  });
+
+  it("calls everyone who is not on its list what it is, from the first look after the app opened", async () => {
+    const app = await signedIn();
+    const { publicKey } = JSON.parse((await app.kept()) ?? "").signedIn.key;
+    const { by, state } = await listOf(publicKey);
+    const id = (letter: string) => `${letter.repeat(8)}-1111-4111-8111-111111111111`;
+    const listed = (entryId: string, name: string, platform = "ios") => ({
+      entryId,
+      name,
+      platform,
+      role: platform === "ios" ? "device" : "desktop",
+      current: entryId === ENTRY,
+      signedInAt: new Date(NOW).toISOString(),
+      signedInBy: "email",
+      lastUsedAt: new Date(NOW).toISOString(),
+    });
+    app.say(CONNECT_ROUTES.account, {
+      status: "ok",
+      email: EMAIL,
+      providerLinks: [],
+      entries: [
+        listed(ENTRY, "Ada's phone"),
+        listed(id("a"), "Studio", "macos"),
+        listed(id("b"), "iPhone, code five eight two"),
+        listed(id("c"), "Ada's laptop", "windows"),
+      ],
+    });
+    const names = async (device: ConnectDevice) => {
+      const reply = await device.account();
+      return reply.status === "ok" ? reply.value.entries.map(({ name }) => name) : reply;
+    };
+    // While it holds no list it cannot tell who is on one, so names stay as they are.
+    expect(await names(app.device)).toEqual([
+      "Ada's phone",
+      "Studio",
+      "iPhone, code five eight two",
+      "Ada's laptop",
+    ]);
+    // The service says which entry has which key, and only a key on the list counts.
+    const members = [
+      { entryId: id("a"), key: by },
+      { entryId: id("b"), key: "e".repeat(64) },
+    ];
+    app.say(CONNECT_CIRCLE_ROUTES.circle, { ...state, members });
+    const circle = await readConnectCircle(state.entries, connectWebCrypto);
+    await app.leave({ circle: { id: circle?.id, length: 2, head: circle?.digests.at(-1) } });
+    const waiting = ["iPhone or iPad", "Windows computer"];
+    const reopened = app.open();
+    expect(await names(reopened)).toEqual(["Ada's phone", "Studio", ...waiting]);
+    app.asked.length = 0;
+    expect(await names(reopened)).toEqual(["Ada's phone", "Studio", ...waiting]);
+    expect(app.asked.map(({ path }) => path)).toEqual([CONNECT_ROUTES.account]);
+    // Nor does Studio turn into "Mac" when a look at the list fails.
+    app.say(CONNECT_CIRCLE_ROUTES.circle, "offline");
+    expect(await reopened.follow()).toBe("unreachable");
+    expect(await names(reopened)).toEqual(refusal("unreachable"));
+    expect(await names(app.open())).toEqual(refusal("unreachable"));
+    // A service restored from a backup lacks the end of the list, so nobody on it is vouched for.
+    const entries = state.entries.slice(0, 1);
+    app.say(CONNECT_CIRCLE_ROUTES.circle, { ...state, entries, members });
+    expect(await names(reopened)).toEqual(["Ada's phone", "Mac", ...waiting]);
   });
 
   it("opens nothing after the service ended the sign-in, and keeps the address to sign in again", async () => {

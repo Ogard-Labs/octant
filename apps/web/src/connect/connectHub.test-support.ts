@@ -13,6 +13,8 @@ import type { HubAdministrationBridge } from "../shell/hostBridge";
 
 export const CONNECT_ADDRESS = "https://octant.example.com";
 export const THIS_ENTRY = "11111111-1111-4111-8111-111111111111";
+export const JOIN = "77777777-7777-4777-8777-777777777777";
+export const PHONE = "33333333-3333-4333-8333-333333333333";
 
 type SignedIn = NonNullable<ConnectHostStatus["signedIn"]>;
 
@@ -39,6 +41,20 @@ export function connectStatus(change: Partial<ConnectHostStatus> = {}): ConnectH
   };
 }
 
+/** What a host calls every phone of that kind until it is accepted, whatever name it has. */
+export const PHONE_KIND = "iPhone or iPad";
+
+/** A phone that asks to be let in. Its code is on its own screen, so no host has it to tell. */
+export const phoneAsks = (askedAt: string): ConnectHostStatus["asking"][number] =>
+  ({
+    joinId: JOIN,
+    entryId: PHONE,
+    name: PHONE_KIND,
+    platform: "ios",
+    computer: false,
+    askedAt,
+  }) as never;
+
 /**
  * This computer's host as the window's channel reaches it. `answer` decides
  * what a command leaves behind; the host's own rules have their own tests.
@@ -47,6 +63,8 @@ export function connectHub(options: {
   readonly status: ConnectHostStatus;
   readonly answer?: (command: ConnectHostCommand, status: ConnectHostStatus) => unknown;
   readonly about?: Readonly<Record<string, unknown>>;
+  /** Signing in with a passkey can work at every address. */
+  readonly passkeys?: true;
   readonly account?: () => unknown;
 }) {
   let status = options.status;
@@ -69,6 +87,7 @@ export function connectHub(options: {
               email: true,
               ...options.about,
             },
+            ...(options.passkeys === undefined ? {} : { passkeys: options.passkeys }),
           });
         case "connect-account":
           return reply(options.account?.() ?? { status: "refused", kind: "unreachable" });
@@ -84,7 +103,13 @@ export function connectHub(options: {
       }
     },
   };
-  return { hub, commands, operations };
+  return {
+    hub,
+    commands,
+    operations,
+    /** What changed on the host without a command from here; read at the next look. */
+    change: (next: ConnectHostStatus) => void (status = next),
+  };
 }
 
 /** A window's own list of computers, which reaches none of them. */

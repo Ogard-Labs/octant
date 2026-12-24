@@ -99,7 +99,7 @@ async function listComputers(
   if (status.signedIn.role === "computer" || status.standing.kind !== "in") return undefined;
   const account = await connect.current().readAccount();
   if (typeof account === "string") return undefined;
-  const accepted = new Set(account.accepted);
+  const accepted = new Set(account.accepted.map(({ entryId }) => entryId));
   return account.entries.flatMap(({ computer, current, entryId, name, platform }) =>
     computer === undefined || current || !accepted.has(entryId)
       ? []

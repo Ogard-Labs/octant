@@ -50,7 +50,7 @@ import {
 import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
 import { applyProtectedFilesChoice, configureSecretGuardLocations } from "../process/secretGuard";
 import { endJustBeforeTimeout } from "../process/unreapedExit.test-support";
-import { acpProviderProfiles, type AcpProviderProfile } from "./acpProfiles";
+import { accountAcpProfile, acpProviderProfiles, type AcpProviderProfile } from "./acpProfiles";
 import { addedAcpAgentProfile } from "./addedAcpAgent";
 
 const fakeCliPath = fileURLToPath(new URL("./fixtures/fakeAcpAgent.py", import.meta.url));
@@ -3017,8 +3017,243 @@ describe("Kimi Code provider-owned profile", () => {
   });
 });
 
+describe("separate ACP sign-in", () => {
+  it.each([
+    ["grok", ["login", "--device-auth"], []],
+    ["kimi-code", ["login"], ["auth.kimi.ai", "api.kimi.ai"]],
+    [
+      "devin",
+      ["auth", "login", "--force-manual-token-flow", "--process-model", "in-process"],
+      ["server.codeium.com"],
+    ],
+    ["kilo", ["account", "login", "--device"], ["uts.kiloapps.io"]],
+  ] as const)(
+    "runs %s with its own probe policy and provider endpoints",
+    async (kind, args, hosts) => {
+      const target = fixture(acpProviderProfiles[kind]);
+      const home = join(target.canonicalRoot, "separate account");
+      const start = vi.fn(async () => ({ status: "open" as const }));
+      const prepare = makeAcpProcessLive({
+        platform: "linux",
+        runtimeNetwork: { start },
+        inheritedEnvironment: {
+          HOME: "/personal",
+          PATH: "/usr/bin",
+          KIMI_CODE_HOME: "/personal/.kimi-code",
+          GROK_HOME: "/real",
+          KILO_ACCOUNT_BACKEND: "keyring",
+          XDG_DATA_HOME: "/real",
+          DEVIN_API_KEY: "private",
+          KIMI_CODE_OAUTH_HOST: "https://example.com",
+          XAI_API_KEY: "private",
+        },
+        confinement: {
+          prepare: (input) => {
+            expect(input).toMatchObject({
+              purpose: "probe",
+              executionPolicy: "plan",
+              managedHome: home,
+              root: home,
+            });
+            expect(input.profile.process.hostAuthentication).toBeUndefined();
+            expect(input.profile.process.readsLoginKeychain).toBe(false);
+            return Effect.succeed({
+              command: input.binaryPath,
+              cwd: input.root,
+              environment: input.environment,
+              args: input.profile.process.args({
+                root: input.root,
+                managedHome: input.managedHome,
+              }),
+            });
+          },
+        },
+      }).prepareAccountSignIn;
+      if (!prepare) throw new Error("Expected separate account support");
+      const launch = await Effect.runPromise(
+        Effect.scoped(prepare({ kind, binaryPath: target.binaryPath, managedHome: home })),
+      );
+      expect(launch.args).toEqual(args);
+      expect(launch.environment).toMatchObject({
+        HOME: home,
+        USERPROFILE: home,
+        XDG_DATA_HOME: join(home, ".local/share"),
+      });
+      expect(Object.values(launch.environment)).not.toContain("private");
+      expect(JSON.stringify(launch.environment)).not.toMatch(
+        /personal|\/real|example\.com|keyring/,
+      );
+      if (kind === "kilo") expect(launch.environment.KILO_ACCOUNT_BACKEND).toBe("file");
+      if (kind === "grok") expect(launch.environment.GROK_HOME).toBe(join(home, ".grok"));
+      if (kind === "kimi-code")
+        expect(launch.environment.KIMI_CODE_HOME).toBe(join(home, ".kimi-code"));
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          profileId: kind,
+          root: home,
+          executionPolicy: "plan",
+          ...(hosts.length ? { profileHosts: hosts } : {}),
+        }),
+      );
+    },
+  );
+
+  it.each([
+    ["kilo", "darwin"],
+    ["grok", "win32"],
+    ["devin", "win32"],
+    ["kimi-code", "win32"],
+  ] as const)(
+    "refuses a separate %s login on %s before preparing a process",
+    async (kind, platform) => {
+      const start = vi.fn(async () => ({ status: "open" as const }));
+      const prepare = makeAcpProcessLive({
+        platform,
+        windowsCatalogUnconfined: () => true,
+        runtimeNetwork: { start },
+      }).prepareAccountSignIn;
+      if (!prepare) throw new Error("Expected local adapter");
+      await expect(
+        failureOf(Effect.scoped(prepare({ kind, managedHome: "/home", binaryPath: "/cli" }))),
+      ).resolves.toMatchObject({ category: "unsupported" });
+      expect(start).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the separate Kimi account writable during login and probe, with hooks and Project overrides blocked", async () => {
+    const target = fixture(kimi);
+    const home = join(target.canonicalRoot, "account");
+    const profile = accountAcpProfile("kimi-code", "isolated-account");
+    const confinement = makeAcpConfinementLive({
+      platform: "darwin",
+      sandboxPath: target.sandboxPath,
+      temporaryDirectory: join(target.canonicalRoot, "tmp"),
+    });
+    const prepare = makeAcpProcessLive({ platform: "darwin", confinement }).prepareAccountSignIn;
+    if (!prepare) throw new Error("Expected separate account support");
+    const login = await Effect.runPromise(
+      Effect.scoped(
+        prepare({ kind: "kimi-code", binaryPath: target.binaryPath, managedHome: home }),
+      ),
+    );
+    const profileAt = (root: string) =>
+      Effect.runPromise(
+        confinement.prepare({
+          root,
+          managedHome: home,
+          profile,
+          binaryPath: target.binaryPath,
+          environment: { PATH: "/usr/bin" },
+          mode: "code",
+          executionPolicy: "plan",
+          purpose: root === home ? "probe" : "session",
+        }),
+      );
+    const project = await profileAt(target.canonicalRoot);
+    for (const launch of [login, await profileAt(home), project]) {
+      const text = seatbeltProfile(launch);
+      expect(text).not.toContain(`(deny file-read* (subpath "${home}/.kimi-code"))`);
+      expect(text).not.toContain(`(deny file-write* (subpath "${home}/.kimi-code"))`);
+      for (const entry of ["hooks", "mcp.json", "skills", "plugins", "AGENTS.md"])
+        expect(text).toContain(`(deny file-read* (subpath "${home}/.kimi-code/${entry}"))`);
+    }
+    expect(seatbeltProfile(project)).toContain(
+      `(deny file-read* (subpath "${target.canonicalRoot}/.kimi-code"))`,
+    );
+  });
+});
+
 describe("login keychain read for Google Antigravity", () => {
   const loginKeychain = join(realpathSync(homedir()), "Library", "Keychains", "login.keychain-db");
+
+  it("confines the separate Google code flow to the selected account without a login keychain grant", async () => {
+    const target = fixture(antigravity);
+    const home = join(target.canonicalRoot, "separate account");
+    const prepare = makeAcpProcessLive({
+      platform: "darwin",
+      runtimeNetwork: {
+        start: async () => ({
+          status: "proxied",
+          endpoint: { kind: "loopback", port: 47001 },
+          environment: { HTTPS_PROXY: "http://127.0.0.1:47001" },
+          release: async () => undefined,
+        }),
+      },
+      confinement: makeAcpConfinementLive({
+        platform: "darwin",
+        sandboxPath: target.sandboxPath,
+        temporaryDirectory: join(target.canonicalRoot, "tmp"),
+      }),
+      inheritedEnvironment: {
+        PATH: "/usr/bin",
+        HOME: "/personal",
+        GEMINI_HOME: "/personal",
+        GOOGLE_APPLICATION_CREDENTIALS: "/personal/file",
+        GEMINI_API_KEY: "private",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "false",
+      },
+    }).prepareAccountSignIn;
+    if (!prepare) throw new Error("Missing Google sign-in.");
+    const launch = await Effect.runPromise(
+      Effect.scoped(
+        prepare({ kind: "antigravity", managedHome: home, binaryPath: target.binaryPath }),
+      ),
+    );
+    expect(launch.cwd).toBe(home);
+    expect(launch.args.slice(-5)).toEqual([
+      "acp",
+      "--login",
+      "--disable-telemetry",
+      "--gemini-dir",
+      join(home, ".gemini"),
+    ]);
+    expect(launch.environment).toMatchObject({
+      HTTPS_PROXY: "http://127.0.0.1:47001",
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: join(home, ".gemini"),
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
+      AGY_ACP_FORCE_FILE_STORAGE: "1",
+      AGY_CLI_DISABLE_AUTO_UPDATE: "1",
+    });
+    expect(launch.environment).not.toHaveProperty("GEMINI_API_KEY");
+    expect(launch.environment).not.toHaveProperty("GOOGLE_APPLICATION_CREDENTIALS");
+    const text = seatbeltProfile(launch);
+    expect(text).not.toContain("(allow network*)");
+    expect(text).toContain('(allow network-outbound (remote ip "localhost:47001"))');
+    expect(text).not.toContain(`(allow file-read* (literal "${loginKeychain}"))`);
+    expect(text).not.toContain("com.apple.SecurityServer");
+    expect(text).not.toContain("/usr/bin/security");
+  });
+
+  it.each(["darwin", "win32"] as const)(
+    "respects the %s host's refusal before starting a separate Google login",
+    async (platform) => {
+      const target = fixture(antigravity);
+      const prepare = makeAcpProcessLive({
+        platform,
+        runtimeNetwork: {
+          start: async () => ({ status: "refused", message: "Network guard unavailable." }),
+        },
+      }).prepareAccountSignIn;
+      if (!prepare) throw new Error("Missing Google sign-in.");
+      await expect(
+        failureOf(
+          Effect.scoped(
+            prepare({
+              kind: "antigravity",
+              managedHome: join(target.canonicalRoot, "separate account"),
+              binaryPath: target.binaryPath,
+            }),
+          ),
+        ),
+      ).resolves.toEqual({
+        category: "incompatible",
+        message:
+          platform === "win32" ? WINDOWS_SANDBOX_MISSING_REASON : "Network guard unavailable.",
+      });
+    },
+  );
 
   async function profileText(
     profile: AcpProviderProfile,

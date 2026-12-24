@@ -197,6 +197,8 @@ interface PairedComputersOptions {
 /** What a computer's row says and offers on top of its pairing, where it is on Octant Connect too. */
 export interface PairedComputerOnConnect {
   readonly note: string;
+  /** Where and when it was accepted, once it was. */
+  readonly more: string | undefined;
   readonly controls: ReactNode;
 }
 
@@ -770,33 +772,42 @@ function PairedComputers({
         ...(paths && changeOrder ? [`${paths.length} routes`] : []),
         ...inUse,
       ].join(" · ");
+      const routes =
+        paths && changeOrder ? (
+          <ComputerRoutes
+            computer={computer}
+            order={paths}
+            active={active}
+            save={async (order) => {
+              try {
+                const saved = await changeOrder(computer.origin, order);
+                setMessage(
+                  saved
+                    ? undefined
+                    : { kind: "error", text: "The routes changed. Review them again." },
+                );
+              } catch (error) {
+                setMessage({
+                  kind: "error",
+                  text: failureMessage(error, "Couldn't change the route order."),
+                });
+              }
+              await refresh();
+            }}
+          />
+        ) : undefined;
       const row = (
         <SettingRow
           description={description}
           more={
-            paths && changeOrder ? (
-              <ComputerRoutes
-                computer={computer}
-                order={paths}
-                active={active}
-                save={async (order) => {
-                  try {
-                    const saved = await changeOrder(computer.origin, order);
-                    setMessage(
-                      saved
-                        ? undefined
-                        : { kind: "error", text: "The routes changed. Review them again." },
-                    );
-                  } catch (error) {
-                    setMessage({
-                      kind: "error",
-                      text: failureMessage(error, "Couldn't change the route order."),
-                    });
-                  }
-                  await refresh();
-                }}
-              />
-            ) : undefined
+            connect?.more === undefined ? (
+              routes
+            ) : (
+              <>
+                <p>{connect.more}</p>
+                {routes}
+              </>
+            )
           }
           key={computer.origin}
           label={computer.displayName}

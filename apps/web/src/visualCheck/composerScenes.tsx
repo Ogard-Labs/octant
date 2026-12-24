@@ -75,7 +75,7 @@ const FILES: ReadonlyArray<StripAttachment> = [
  * its own colour. The first two pages are drawn as the dialog opens; the third
  * sits further down than the viewer draws ahead.
  */
-function pdfFixture(): Uint8Array<ArrayBuffer> {
+export function pdfFixture(): Uint8Array<ArrayBuffer> {
   const pages = [
     { line: "Page one: the editor spec", fill: "0.16 0.42 0.86" },
     { line: "Page two: focus and selection", fill: "0.18 0.62 0.36" },

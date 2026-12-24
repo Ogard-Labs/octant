@@ -24,6 +24,9 @@ import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { RemotePairingView } from "./RemotePairingView";
 import { RemoteShellView } from "./RemoteShellView";
 import { canvasFixture } from "../canvas/test-fixtures";
+// The first Providers visit renders through Suspense. Load its module graph
+// during test collection so a cold transform cannot outlast the first query.
+import "../shell/SettingsView";
 
 // The Canvas these tests open holds code, which colours itself through the
 // editor's engine. The engine does not run in jsdom, and starting it can
@@ -738,7 +741,7 @@ describe("RemoteShellView", () => {
     }
   });
 
-  it("offers only Providers in Computer settings on a client-only paired desktop at Full standing", async () => {
+  it("offers remote setup and thread rules on a client-only paired desktop at Full standing", async () => {
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true);
     const page = render(
@@ -748,7 +751,8 @@ describe("RemoteShellView", () => {
       const settings = await screen.findByRole("region", { name: "Computer settings" });
       expect(within(settings).getByRole("button", { name: "Providers" })).toBeInTheDocument();
       expect(within(settings).queryByRole("button", { name: "Paired devices" })).toBeNull();
-      expect(within(settings).queryByRole("button", { name: "Updates" })).toBeNull();
+      for (const name of ["Updates", "Sync", "Model jobs", "Threads", "Compaction"])
+        expect(within(settings).getByRole("button", { name })).toBeInTheDocument();
       expect(within(settings).queryByRole("button", { name: "Extensions" })).toBeNull();
     } finally {
       page.unmount();
@@ -1473,6 +1477,9 @@ describe("RemoteShellView", () => {
     await user.click(await within(settings).findByRole("button", { name: "Providers" }));
     expect(await within(settings).findByText("Codex local")).toBeInTheDocument();
 
+    expect(await within(settings).findByText("Provider catalog")).toBeInTheDocument();
+    expect(seen.map((request) => request.path)).not.toContain("/api/providers/discovery/scan");
+
     // The Providers page asks the host's credential store over the session.
     await waitFor(() =>
       expect(seen.map((request) => request.path)).toContain("/api/providers/credentials/status"),
@@ -1807,7 +1814,7 @@ describe("RemoteShellView", () => {
       { timeout: 4000 },
     );
 
-    await user.click(await within(settings).findByRole("button", { name: "Automatic models" }));
+    await user.click(await within(settings).findByRole("button", { name: "Model jobs" }));
     await waitFor(
       () => {
         const paths = seen.map((request) => request.path);
@@ -1843,7 +1850,7 @@ describe("RemoteShellView", () => {
     const restrictedView = render(<RemoteShellView bridge={restrictedBridge} onReset={vi.fn()} />);
     await screen.findByRole("note", { name: "Only on that computer" });
     expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Automatic models" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Model jobs" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Desktop recipes" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Artifacts" })).toBeNull();
     expect(restrictedSeen.map((request) => request.path)).not.toContain(

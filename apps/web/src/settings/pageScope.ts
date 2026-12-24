@@ -12,13 +12,16 @@ const SAYS_ITSELF: ReadonlySet<string> = new Set([
   "browser-computer-address",
   "code-worktree-cleanup-run-now",
   "computer-use-test",
+  "compaction-computer",
   "computer-use-update-check",
+  "coordinators-computer",
   "data-folder",
   "data-folder-previous",
   "harness-computer",
   "providers-computer",
   "reset-layout",
   "reset-window-bounds",
+  "threads-computer",
 ]);
 
 const WHERE = { app: "this app", host: "this computer" } as const;

@@ -28,6 +28,8 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { MEMBER_INSTALL_ACTION, MemberInstallSheet } from "./MemberInstallSheet";
+import type { SshSessionBrowser } from "./SshHostSessionBrowser";
+import { SshHostSessionSheet } from "./SshHostSessionSheet";
 import {
   MEMBER_REMOVAL_ACTION,
   MEMBER_UPDATE_ACTION,
@@ -46,6 +48,8 @@ import {
 } from "./primitives";
 
 export interface ShieldServersSettingsProps {
+  /** Only the local desktop can open an isolated SSH browser. */
+  readonly sshBrowser?: SshSessionBrowser | undefined;
   /** Absent off this computer: the registry is host authority. */
   readonly client:
     | (Pick<ShieldServersClient, "read" | "command"> &
@@ -287,6 +291,7 @@ interface ServerEditorProps {
   readonly onShowKey: (server: ShieldServer) => Promise<KeyShown>;
   /** Opens Make this an Octant computer for a server; the account list offers it. */
   readonly onMakeComputer?: ((server: ShieldServer) => void) | undefined;
+  readonly onConnectSsh?: ((server: ShieldServer) => void) | undefined;
   /** The Octant version of a server this computer made an Octant computer, by server id. */
   readonly memberVersions?: ReadonlyMap<string, string> | undefined;
   /** Opens Update or Remove Octant for such a server. */
@@ -435,6 +440,18 @@ function ServerEditor(props: ServerEditorProps) {
             }
           >
             <div className="host-settings__controls">
+              {props.onConnectSsh === undefined ? null : (
+                <OctantButton
+                  aria-label={`Connect over SSH: ${nameOf(server)}`}
+                  disabled={props.busy}
+                  onClick={() => props.onConnectSsh?.(server)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Connect over SSH
+                </OctantButton>
+              )}
               {memberVersion(server) === undefined ? null : (
                 <>
                   {props.onUpdateComputer === undefined ? null : (
@@ -679,7 +696,7 @@ export interface ShieldServersParts {
   readonly permissions: ReactNode;
   /** Why there is nothing to show here yet. */
   readonly state: ReactNode;
-  /** The sheets that make a server an Octant computer, update it or take Octant off. */
+  /** The sheets that connect over SSH, make a server an Octant computer, update it or take Octant off. */
   readonly sheets: ReactNode;
 }
 
@@ -787,9 +804,13 @@ export function ShieldServers(
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
-  /** The server whose Make this an Octant computer, Update or Remove Octant sheet is open. */
+  /** The registered server whose connection, installation or upkeep sheet is open. */
   const [sheet, setSheet] = useState<
-    { readonly kind: "install" | "update" | "remove"; readonly server: ShieldServer } | undefined
+    | {
+        readonly kind: "ssh" | "adopt" | "install" | "update" | "remove";
+        readonly server: ShieldServer;
+      }
+    | undefined
   >(undefined);
   const memberInstall = client?.memberInstall;
   /** The servers this computer made Octant computers, read again whenever a sheet closes. */
@@ -1004,6 +1025,9 @@ export function ShieldServers(
         send({ kind: "change-server", serverId: server.serverId, server: fields }, "account")
       }
       onClearProblem={() => setProblem(undefined)}
+      onConnectSsh={
+        memberInstall === undefined ? undefined : (server) => setSheet({ kind: "ssh", server })
+      }
       onMakeComputer={
         memberInstall === undefined ? undefined : (server) => setSheet({ kind: "install", server })
       }
@@ -1208,9 +1232,21 @@ export function ShieldServers(
             ),
           sheets: (
             <>
-              {sheet === undefined || memberInstall === undefined ? null : sheet.kind ===
-                "install" ? (
+              {sheet === undefined || memberInstall === undefined ? null : sheet.kind === "ssh" ? (
+                <SshHostSessionSheet
+                  sshBrowser={props.sshBrowser}
+                  memberInstall={memberInstall}
+                  onAdopt={
+                    memberVersions.has(String(sheet.server.serverId))
+                      ? undefined
+                      : () => setSheet({ kind: "adopt", server: sheet.server })
+                  }
+                  onClose={() => setSheet(undefined)}
+                  server={sheet.server}
+                />
+              ) : sheet.kind === "install" || sheet.kind === "adopt" ? (
                 <MemberInstallSheet
+                  adopt={sheet.kind === "adopt"}
                   client={{ memberInstall }}
                   onClose={() => setSheet(undefined)}
                   onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}

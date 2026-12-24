@@ -111,6 +111,12 @@ hand, choose `android-modules`, `ios-modules` or `ios-acceptance` under
 The `ios-acceptance` job builds a Release app
 and exercises public offline entry, a sample reply, foreground return and reset
 on a task-owned Simulator, then repeats entry/reply with larger system text.
+It also opens **Settings → Linux Studio → Updates**, loses the start reply,
+backgrounds the app, reconnects to the unavailable computer on return
+and follows the same request through rollback, then
+repeats with a newer release that succeeds. Only the Simulator test build
+stages the alternate demo factory. Only the host-update test launches it
+with `-OctantHostUpdates linux`. The host and request store stay in memory.
 Its XCTest target is added only to the generated native project. It uses no
 store signing, account or paired computer, and retains screenshot protection.
 The job publishes test receipts and cleans up its own Simulator. This does not

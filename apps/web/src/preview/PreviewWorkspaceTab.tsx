@@ -1,4 +1,5 @@
 import { isLocalDocumentPath } from "../shell/writtenDocuments";
+import { draftStoreProp, editorDraftsOf } from "../editor/editorDraftStore";
 import { PreviewTextEditor } from "./PreviewTextEditor";
 import { useMemo, type ReactNode } from "react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
@@ -16,6 +17,7 @@ import { usePreviewController } from "./usePreviewController";
  * unavailable/stale placeholder instead of guessing a replacement file.
  */
 export interface PreviewWorkspaceTabProps {
+  readonly bindingKey?: string | undefined;
   readonly tab: Extract<WorkspaceTab, { readonly kind: "preview" }>;
   readonly client: PreviewClient | undefined;
 }
@@ -49,11 +51,14 @@ export function PreviewWorkspaceTab(props: PreviewWorkspaceTabProps): ReactNode 
   const controller = usePreviewController({
     client: props.client,
     target,
-    scope: JSON.stringify([props.tab.mode, props.tab.id]),
+    scope: JSON.stringify([props.tab.mode, props.tab.id, props.bindingKey]),
     // The tab is rendered only when active, so the preview lifecycle is
     // bound to the tab's visibility. Reauthorization happens on every open.
     enabled: true,
   });
+  // Keep memory-only edits in the tab while a binding change clears its view.
+  // Recovery still requires a freshly authorized physical file key.
+  const editorDraftSlot = useMemo(() => ({ scope: String(target.hostId) }), [target.hostId]);
   const preview = (
     <PreviewShell
       target={target}
@@ -76,6 +81,7 @@ export function PreviewWorkspaceTab(props: PreviewWorkspaceTabProps): ReactNode 
       key={`${target.hostId}:${target.projectId}:${target.opaqueRef}`}
       target={target}
       client={props.client}
+      {...draftStoreProp(editorDraftsOf({ editorDraftSlot }))}
     >
       {preview}
     </PreviewTextEditor>

@@ -2,9 +2,10 @@ import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import { useEffect, useRef, useState } from "react";
+import { useConnectAcceptDialog } from "../connect/ConnectAcceptDialog";
 import { ConnectComputerChoices } from "../connect/ConnectComputerChoices";
 import { ConnectSignIn } from "../connect/ConnectSignIn";
-import { ConnectStandingRows } from "../connect/ConnectStandingRows";
+import { ConnectStandingRows, connectStandingIsSettled } from "../connect/ConnectStandingRows";
 import { useConnectPage } from "../connect/useConnectHost";
 import { SettingRow, SettingsPageScope, SettingsState } from "../settings/primitives";
 import {
@@ -98,6 +99,7 @@ function ConnectSteps(props: {
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
 }) {
   const connect = useConnectPage(props.hub);
+  const accept = useConnectAcceptDialog(connect);
   const { status } = connect;
   const signedIn = status?.signedIn;
   return (
@@ -124,13 +126,21 @@ function ConnectSteps(props: {
               Signed in
             </OctantStatusChip>
           </SettingRow>
-          <ConnectStandingRows connect={connect} status={status} />
-          <ConnectComputerChoices
+          <ConnectStandingRows
             connect={connect}
-            onSettingsChange={props.onSettingsChange}
-            profile={props.profile}
+            externalUrlHost={props.externalUrlHost}
+            onEnterCode={accept.open}
             status={status}
           />
+          {accept.dialog}
+          {!connectStandingIsSettled(status) ? null : (
+            <ConnectComputerChoices
+              connect={connect}
+              onSettingsChange={props.onSettingsChange}
+              profile={props.profile}
+              status={status}
+            />
+          )}
         </>
       )}
     </SettingsPageScope.Provider>

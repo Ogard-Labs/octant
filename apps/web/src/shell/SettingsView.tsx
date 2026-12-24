@@ -48,6 +48,9 @@ import {
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
+import type { RemoteProviderControllers } from "../settings/RemoteComputerProviders";
+import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import { ProviderRuntimeSettings } from "../settings/ComputerPreferences";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
 import { glassOffNote } from "./useShellPresentation";
@@ -101,7 +104,10 @@ import type { ProviderCliInstallDriverKind, ProviderInstance } from "@octant/con
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
-import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
+import {
+  createProviderUsageLimitsClient,
+  type ProviderUsageLimitsClient,
+} from "@octant/client-runtime/provider-usage-limits-client";
 import { DiagnosticsExportControl } from "../support/DiagnosticsExportControl";
 import { SupportBundleControl } from "../support/SupportBundleControl";
 import { JournalGrowthTable } from "../support/JournalGrowthTable";
@@ -145,7 +151,6 @@ import { PersonMemorySettings } from "../settings/PersonMemorySettings";
 import { TodoListHostSettings } from "../todos/TodoListHostSettings";
 import { LimitsSettingsPage } from "../settings/LimitsSettingsPage";
 import { PermissionsSettingsPage } from "../settings/PermissionsSettingsPage";
-import { ProviderCredentialPassThroughSettings } from "../settings/ProviderCredentialPassThroughSettings";
 import { ArchivedWorktreesSettings } from "../settings/ArchivedWorktreesSettings";
 import { CleanedUpWorktreesSettings } from "../settings/CleanedUpWorktreesSettings";
 import { HostWorktreesSettings } from "../settings/HostWorktreesSettings";
@@ -273,6 +278,7 @@ import type {
 import type { ExternalUrlHost } from "./openExternalUrl";
 import {
   ProviderComputerPicker,
+  type ProviderComputerPickerProps,
   usePairedProviderComputers,
 } from "../settings/ProviderComputerPicker";
 import { ApplicationIdentity } from "./ApplicationIdentity";
@@ -288,10 +294,15 @@ import "../settings/computers-settings.css";
 // The paired browser's sections are loaded from here too: they are made of this
 // view's own parts, and a second lazy entry over the same parts splits them
 // into more chunks and grows the first load.
+import {
+  RemoteAgentSettings,
+  RemoteComputerPreferences,
+  RemoteHarnessSettings,
+} from "../remote/RemoteHostParitySections";
+export { RemoteComputerPreferences };
 export { RemoteHostPermissions } from "../remote/RemoteHostPermissions";
 export {
   RemoteHostAutomaticModels,
-  RemoteHostModelEndpoints,
   RemoteHostSyncAndMirror,
 } from "../remote/RemoteHostParitySections";
 export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
@@ -555,10 +566,9 @@ export function SettingsView(props: SettingsViewProps) {
   )
     ? selectedProviderHostId
     : String(LOCAL_HOST_ID);
-  const selectedRemoteProviderHost =
-    route.activeSection === "providers" || route.activeSection === "harness"
-      ? remoteProviderComputers.find((slot) => String(slot.hostId) === effectiveProviderHostId)
-      : undefined;
+  const selectedRemoteProviderHost = COMPUTER_SECTIONS.has(route.activeSection)
+    ? remoteProviderComputers.find((slot) => String(slot.hostId) === effectiveProviderHostId)
+    : undefined;
   const selectProviderHost = useCallback((hostId: string) => {
     setSelectedProviderHostId(hostId);
     setHarnessEndpoint(undefined);
@@ -676,11 +686,11 @@ export function SettingsView(props: SettingsViewProps) {
   useEffect(() => {
     if (
       focusedSettingId !== undefined &&
-      !REMOTE_PROVIDER_SUPPORTED_SETTINGS.has(String(focusedSettingId))
+      !supportsRemoteSetting(route.activeSection, focusedSettingId)
     ) {
       setSelectedProviderHostId(String(LOCAL_HOST_ID));
     }
-  }, [focusedSettingId]);
+  }, [focusedSettingId, route.activeSection]);
   useEffect(() => {
     const sectionChanged = previousSection.current !== route.activeSection;
     previousSection.current = route.activeSection;
@@ -748,7 +758,9 @@ export function SettingsView(props: SettingsViewProps) {
     selectedRemoteProviderHost !== undefined
       ? route.activeSection === "providers"
         ? `Providers and model endpoints on ${selectedRemoteProviderHost.displayName}.`
-        : `Model jobs on ${selectedRemoteProviderHost.displayName}.`
+        : route.activeSection === "code"
+          ? `Thread rules on ${selectedRemoteProviderHost.displayName}.`
+          : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`
       : route.activeSection === "computer-use"
         ? `Let agents use apps on ${hostComputer}, and keep the simulator tools current.`
         : SECTION_DESCRIPTIONS[route.activeSection];
@@ -978,7 +990,9 @@ export function SettingsView(props: SettingsViewProps) {
               />
             ) : (
               <SettingsOutlineRegistration.Provider value={registerSection}>
-                <SettingsPageScope.Provider value={activeSectionScope}>
+                <SettingsPageScope.Provider
+                  value={selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"}
+                >
                   <SettingsLinkedSetting.Provider value={route.focusedSetting}>
                     <SettingsLinkedWhole.Provider value={linkedWhole}>
                       <SecretStoresClientContext.Provider value={props.secretStoresClient}>
@@ -1115,12 +1129,41 @@ function SettingsSearchField(props: {
   );
 }
 
-const REMOTE_PROVIDER_SUPPORTED_SETTINGS: ReadonlySet<string> = new Set([
-  "providers-computer",
-  "harness-computer",
-  "model-endpoints",
-  "provider-cloud-sessions",
+/** The pages whose rows a paired computer takes changes for, with a Computer row on top. */
+const COMPUTER_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
+  "code",
+  "providers",
+  "harness",
+  "coordinators",
+  "compaction",
 ]);
+
+const REMOTE_AGENT_SETTINGS: ReadonlySet<string> = new Set([
+  "coordinators-computer",
+  "stalled-turn-limit",
+  "full-access-stalled-turn-limit",
+  "provider-tool-call-pause-limit",
+  "background-session-idle-limit",
+]);
+
+/** A link to a row a paired computer's page lacks goes to this computer's page. */
+function supportsRemoteSetting(section: SettingsSectionId, id: string): boolean {
+  switch (section) {
+    case "code":
+      return (
+        id === "threads-computer" ||
+        id.startsWith("put-away-") ||
+        id === "keep-with-open-pr" ||
+        id === "completed-thread-archive"
+      );
+    case "coordinators":
+      return id.startsWith("subagent-") || REMOTE_AGENT_SETTINGS.has(id);
+    case "providers":
+      return id !== "opencode-managed-update";
+    default:
+      return section === "harness" || section === "compaction";
+  }
+}
 
 interface ActiveSectionContentProps {
   readonly activeSection: SettingsSectionId;
@@ -1173,6 +1216,24 @@ function ActiveSectionContent({
   // endpoint's state between the flow's steps.
   const [addProviderRequest, setAddProviderRequest] = useState(0);
   const [addEndpointRequest, setAddEndpointRequest] = useState(0);
+  const computerPicker = (
+    id: ProviderComputerPickerProps["settingId"],
+    subject: ProviderComputerPickerProps["subject"],
+  ) =>
+    remoteProviderComputers.length === 0 ? null : (
+      <div hidden={harnessEndpointOpen}>
+        <ProviderComputerPicker
+          focused={focusedSetting === settingId(id)}
+          localLabel={localProviderComputerLabel}
+          onSelect={onSelectProviderHost}
+          remoteSlots={remoteProviderComputers}
+          selectedHostId={selectedProviderHostId}
+          selectedRemote={selectedRemoteProviderHost}
+          settingId={id}
+          subject={subject}
+        />
+      </div>
+    );
   switch (activeSection) {
     // The folded pages are never the active one (their links are redirected
     // before they reach the route); they share the page that holds them now.
@@ -1254,16 +1315,33 @@ function ActiveSectionContent({
     case "chat":
     case "work":
       return (
-        <ThreadsSettings
-          chatController={props.chatController}
-          codeController={props.codeController}
-          focusedSetting={focusedSetting}
-          onOpenProviders={openProviders}
-          onSettingsChange={props.onSettingsChange}
-          providerController={props.providerController}
-          settings={props.settings}
-          workSettings={props.workSettings}
-        />
+        <div className="settings-section-stack">
+          {computerPicker("threads-computer", "thread rules")}
+          {selectedRemoteProviderHost === undefined ? (
+            <ThreadsSettings
+              chatController={props.chatController}
+              codeController={props.codeController}
+              focusedSetting={focusedSetting}
+              onOpenProviders={openProviders}
+              onSettingsChange={props.onSettingsChange}
+              providerController={props.providerController}
+              settings={props.settings}
+              workSettings={props.workSettings}
+            />
+          ) : (
+            <Suspense fallback={null}>
+              <LazyRemoteComputerProviderScope slot={selectedRemoteProviderHost} settingsOnly>
+                {({ port }) => (
+                  <RemoteComputerPreferences
+                    section="threads"
+                    port={port}
+                    focusedSetting={focusedSetting}
+                  />
+                )}
+              </LazyRemoteComputerProviderScope>
+            </Suspense>
+          )}
+        </div>
       );
     case "coordinators": {
       const limits = {
@@ -1271,8 +1349,22 @@ function ActiveSectionContent({
         onSettingsChange: props.onSettingsChange,
         settings: props.settings,
       };
+      const computer = computerPicker("coordinators-computer", "agent settings");
+      if (selectedRemoteProviderHost !== undefined) {
+        return (
+          <div className="settings-section-stack" id="settings-coordinators">
+            {computer}
+            <Suspense fallback={null}>
+              <LazyRemoteComputerProviderScope slot={selectedRemoteProviderHost} settingsOnly>
+                {({ port }) => <RemoteAgentSettings port={port} focusedSetting={focusedSetting} />}
+              </LazyRemoteComputerProviderScope>
+            </Suspense>
+          </div>
+        );
+      }
       return (
         <div className="settings-section-stack" id="settings-coordinators">
+          {computer}
           {props.agentRunSettingsClient === undefined ? null : (
             <AgentRunSettingsPanel
               client={props.agentRunSettingsClient}
@@ -1438,20 +1530,7 @@ function ActiveSectionContent({
         );
       return (
         <div className="settings-section-stack" id="settings-providers">
-          {remoteProviderComputers.length === 0 ? null : (
-            <div hidden={harnessEndpointOpen}>
-              <ProviderComputerPicker
-                focused={focusedSetting === settingId("providers-computer")}
-                localLabel={localProviderComputerLabel}
-                onSelect={onSelectProviderHost}
-                remoteSlots={remoteProviderComputers}
-                selectedHostId={selectedProviderHostId}
-                selectedRemote={selectedRemoteProviderHost}
-                settingId="providers-computer"
-                subject="providers"
-              />
-            </div>
-          )}
+          {computerPicker("providers-computer", "providers")}
           {selectedRemoteProviderHost !== undefined ? (
             <Suspense fallback={null}>
               <LazyRemoteComputerProviderScope
@@ -1463,86 +1542,14 @@ function ActiveSectionContent({
                 slot={selectedRemoteProviderHost}
               >
                 {(remote) => (
-                  <>
-                    <div
-                      className="settings-section-stack"
-                      hidden={harnessEndpointOpen}
-                      id="settings-configured-providers"
-                    >
-                      <ProvidersSection
-                        allowAdoptScannedBinary={false}
-                        discoveryController={remote.discoveryController}
-                        {...(remote.externalUrlHost === undefined
-                          ? {}
-                          : { externalUrlHost: remote.externalUrlHost })}
-                        hostBridge={remote.keyHost}
-                        onProviderOAuth={remote.providerOAuth}
-                        providerCloudSessionClient={remote.providerCloudSessionClient}
-                        providerController={remote.providerController}
-                        showManagedOpenCodeUpdate={false}
-                        onAddProvider={() => setAddProviderRequest((request) => request + 1)}
-                      />
-                    </div>
-                    <div
-                      hidden={
-                        catalogEntryOpen || !hasModelEndpoint(remote.providerController.instances)
-                      }
-                    >
-                      <ModelEndpointSettingsView
-                        {...providerSettingsViewProps(
-                          remote.providerController,
-                          remote.keyHost,
-                          remote.externalUrlHost,
-                        )}
-                        addEndpointRequest={addEndpointRequest}
-                        addProviderRequest={addProviderRequest}
-                        providerCloudSessionClient={remote.providerCloudSessionClient}
-                        onProviderOAuth={remote.providerOAuth}
-                        onProviderDeviceSignIn={remote.providerDeviceSignIn}
-                        {...(remote.discoveryController?.snapshot === undefined
-                          ? {}
-                          : { discoverySnapshot: remote.discoveryController.snapshot })}
-                        focused={focusedSetting === settingId("model-endpoints")}
-                        onDetailChange={onHarnessEndpointChange}
-                        probeFailures={remote.providerController.probeFailures}
-                        onCheckModelTools={remote.providerController.checkModelTools}
-                      />
-                    </div>
-                    <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
-                      <ProviderAdvancedSettings
-                        {...providerSettingsViewProps(
-                          remote.providerController,
-                          remote.keyHost,
-                          remote.externalUrlHost,
-                        )}
-                        catalog={
-                          <ProviderCatalogSection
-                            allowAdoptScannedBinary={false}
-                            discoveryController={remote.discoveryController}
-                            {...(remote.externalUrlHost === undefined
-                              ? {}
-                              : { externalUrlHost: remote.externalUrlHost })}
-                            hostBridge={remote.keyHost}
-                            onDetailChange={onCatalogEntryChange}
-                            onOpenModelEndpoints={openModelEndpoints}
-                            onOpenProviders={scrollToProviders}
-                            onProviderOAuth={remote.providerOAuth}
-                            providerController={remote.providerController}
-                          />
-                        }
-                        catalogEntryOpen={catalogEntryOpen}
-                        onAddEndpoint={addEndpoint}
-                        showManagedOpenCodeUpdate={false}
-                      >
-                        <SettingsSection title="Provider channels">
-                          <SettingsEmptyRow>
-                            Changed on {selectedRemoteProviderHost.displayName}, which keeps its own
-                            sign-ins and API keys.
-                          </SettingsEmptyRow>
-                        </SettingsSection>
-                      </ProviderAdvancedSettings>
-                    </div>
-                  </>
+                  <RemoteProviderSetup
+                    {...remote}
+                    focusedSetting={focusedSetting}
+                    onHarnessEndpointChange={onHarnessEndpointChange}
+                    onCatalogEntryChange={onCatalogEntryChange}
+                    onOpenModelEndpoints={openModelEndpoints}
+                    scanOnOpen
+                  />
                 )}
               </LazyRemoteComputerProviderScope>
             </Suspense>
@@ -1637,66 +1644,10 @@ function ActiveSectionContent({
                   catalogEntryOpen={catalogEntryOpen}
                   onAddEndpoint={addEndpoint}
                 >
-                  <SettingsSection title="Claude Code">
-                    <div className="setgroup">
-                      <SettingRow
-                        description="Lets new Claude Code sessions use your signed-in browser through its extension."
-                        more="For subscription accounts on this computer with native MCP on, outside Strict, Plan and sandboxed sessions. Claude handles the connection and the site permissions."
-                        focused={focusedSetting === settingId("claude-in-chrome")}
-                        label="Claude in Chrome"
-                        scope="host"
-                        settingId="claude-in-chrome"
-                      >
-                        <OctantSwitch
-                          checked={props.settings.claudeChrome === true}
-                          label="Claude in Chrome"
-                          onCheckedChange={(checked) =>
-                            props.onSettingsChange({ claudeChrome: checked })
-                          }
-                        />
-                      </SettingRow>
-                    </div>
-                  </SettingsSection>
-                  <SettingsSection title="Provider channels">
-                    <div className="setgroup">
-                      <SettingRow
-                        description="Usage metrics, error reports and feedback uploads, from the next turn and never under Strict."
-                        focused={focusedSetting === settingId("provider-own-telemetry")}
-                        label="Let providers send their own telemetry"
-                        scope="host"
-                        settingId="provider-own-telemetry"
-                      >
-                        <OctantSwitch
-                          label="Let providers send their own telemetry"
-                          checked={props.settings.providerTelemetry}
-                          onCheckedChange={(checked) =>
-                            props.onSettingsChange({ providerTelemetry: checked })
-                          }
-                        />
-                      </SettingRow>
-                      <SettingRow
-                        description="Seldom needed, since Octant updates provider CLIs itself; applies from the next turn and never under Strict."
-                        focused={focusedSetting === settingId("provider-self-update")}
-                        label="Let providers update themselves"
-                        scope="host"
-                        settingId="provider-self-update"
-                      >
-                        <OctantSwitch
-                          label="Let providers update themselves"
-                          checked={props.settings.providerSelfUpdate}
-                          onCheckedChange={(checked) =>
-                            props.onSettingsChange({ providerSelfUpdate: checked })
-                          }
-                        />
-                      </SettingRow>
-                    </div>
-                  </SettingsSection>
-                  <ProviderCredentialPassThroughSettings
+                  <ProviderRuntimeSettings
                     focusedSetting={focusedSetting}
-                    onChange={(next) =>
-                      props.onSettingsChange({ providerCredentialPassThrough: next })
-                    }
-                    value={props.settings.providerCredentialPassThrough}
+                    onSettingsChange={props.onSettingsChange}
+                    settings={props.settings}
                   />
                 </ProviderAdvancedSettings>
               </div>
@@ -1707,17 +1658,40 @@ function ActiveSectionContent({
     }
     case "compaction":
       return (
-        <CompactionSettings
-          onOpenExperimental={() =>
-            onApplyDeepLink({ section: "experimental", setting: "codex-background-compaction" })
-          }
-          extensionClient={props.extensionClient}
-          focusedSetting={focusedSetting}
-          instances={props.providerController?.instances ?? []}
-          observedByInstance={props.providerController?.observedByInstance ?? NO_OBSERVED_STATES}
-          onSettingsChange={props.onSettingsChange}
-          settings={props.settings}
-        />
+        <div className="settings-section-stack">
+          {computerPicker("compaction-computer", "compaction settings")}
+          {selectedRemoteProviderHost === undefined ? (
+            <CompactionSettings
+              onOpenExperimental={() =>
+                onApplyDeepLink({ section: "experimental", setting: "codex-background-compaction" })
+              }
+              extensionClient={props.extensionClient}
+              focusedSetting={focusedSetting}
+              instances={props.providerController?.instances ?? []}
+              observedByInstance={
+                props.providerController?.observedByInstance ?? NO_OBSERVED_STATES
+              }
+              onSettingsChange={props.onSettingsChange}
+              settings={props.settings}
+            />
+          ) : (
+            <Suspense fallback={null}>
+              <LazyRemoteComputerProviderScope
+                slot={selectedRemoteProviderHost}
+                externalUrlHost={undefined}
+              >
+                {({ port, providerController }) => (
+                  <RemoteComputerPreferences
+                    section="compaction"
+                    controller={providerController}
+                    port={port}
+                    focusedSetting={focusedSetting}
+                  />
+                )}
+              </LazyRemoteComputerProviderScope>
+            </Suspense>
+          )}
+        </div>
       );
     case "harness":
       // Which model does which job. The model endpoints those jobs call are
@@ -1725,36 +1699,21 @@ function ActiveSectionContent({
       // Agents & coordinators.
       return (
         <div className="settings-section-stack" id="settings-harness">
-          {remoteProviderComputers.length === 0 ? null : (
-            <div hidden={harnessEndpointOpen}>
-              <ProviderComputerPicker
-                focused={focusedSetting === settingId("harness-computer")}
-                localLabel={localProviderComputerLabel}
-                onSelect={onSelectProviderHost}
-                remoteSlots={remoteProviderComputers}
-                selectedHostId={selectedProviderHostId}
-                selectedRemote={selectedRemoteProviderHost}
-                settingId="harness-computer"
-                subject="model jobs"
-              />
-            </div>
-          )}
+          {computerPicker("harness-computer", "model jobs")}
           {selectedRemoteProviderHost !== undefined ? (
             <Suspense fallback={null}>
               <LazyRemoteComputerProviderScope
-                externalUrlHost={
-                  props.hostBridge?.openBrowserExternal === undefined
-                    ? undefined
-                    : { openBrowserExternal: props.hostBridge.openBrowserExternal }
-                }
                 slot={selectedRemoteProviderHost}
+                externalUrlHost={undefined}
               >
-                {() => (
-                  <p className="oct-meta" hidden={harnessEndpointOpen}>
-                    Model roles, Navigator models, and automatic model calls are changed on{" "}
-                    {selectedRemoteProviderHost.displayName}. Its model endpoints are under
-                    Providers &amp; Models.
-                  </p>
+                {(remote) => (
+                  <RemoteHarnessSettings
+                    port={remote.port}
+                    codeClient={remote.code}
+                    providerController={remote.providerController}
+                    focusedSetting={focusedSetting}
+                    onOpenProviders={openModelEndpoints}
+                  />
                 )}
               </LazyRemoteComputerProviderScope>
             </Suspense>
@@ -2185,14 +2144,142 @@ function hasModelEndpoint(instances: ProviderController["instances"]): boolean {
   return instances.some((instance) => isModelEndpointDriverKind(instance.driverKind));
 }
 
+/** The paired browser and both desktop modes share the same registry, setup
+ * flow and runtime controls. No local desktop bridge is used for this target. */
+export function RemoteProviderSetup(
+  remote: Omit<RemoteProviderControllers, "code" | "providerCloudSessionClient"> & {
+    readonly providerCloudSessionClient?: ProviderCloudSessionClient;
+    readonly focusedSetting?: SettingsSettingId | undefined;
+    readonly onHarnessEndpointChange?: (name: string | undefined) => void;
+    readonly onCatalogEntryChange?: (name: string | undefined) => void;
+    readonly onOpenModelEndpoints?: () => void;
+    readonly scanOnOpen?: boolean;
+  },
+) {
+  const { port, focusedSetting, onHarnessEndpointChange, onCatalogEntryChange } = remote;
+  const routing = useMemo(() => createNativeHarnessClient(port), [port]);
+  // A paired card shows the host's existing readings. Native capture setup
+  // and launching a terminal stay on the computer running the provider.
+  const usage = useMemo(() => {
+    const { list } = createProviderUsageLimitsClient(port);
+    return { list, refresh: list };
+  }, [port]);
+  const [addEndpointRequest, setAddEndpointRequest] = useState(0);
+  const [addProviderRequest, setAddProviderRequest] = useState(0);
+  const [endpointOpen, setEndpointOpen] = useState(false);
+  const [catalogEntryOpen, setCatalogEntryOpen] = useState(false);
+  const harnessEndpointOpen = endpointOpen || catalogEntryOpen;
+  const endpointChanged = useCallback(
+    (name: string | undefined) => {
+      setEndpointOpen(name !== undefined);
+      onHarnessEndpointChange?.(name);
+    },
+    [onHarnessEndpointChange],
+  );
+  const catalogChanged = useCallback(
+    (name: string | undefined) => {
+      setCatalogEntryOpen(name !== undefined);
+      onCatalogEntryChange?.(name);
+    },
+    [onCatalogEntryChange],
+  );
+  const scrollTo = (id: string) =>
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: "start" }));
+  const hasEndpoint = hasModelEndpoint(remote.providerController.instances);
+  const addEndpoint = () => setAddEndpointRequest((request) => request + 1);
+  const viewProps = providerSettingsViewProps(
+    remote.providerController,
+    remote.keyHost,
+    remote.externalUrlHost,
+  );
+  return (
+    <div className="settings-section-stack">
+      <div
+        className="settings-section-stack"
+        hidden={harnessEndpointOpen}
+        id="settings-configured-providers"
+      >
+        <ProvidersSection
+          scanOnOpen={remote.scanOnOpen === true}
+          usageLimitsClient={usage}
+          discoveryController={remote.discoveryController}
+          {...(remote.externalUrlHost === undefined
+            ? {}
+            : { externalUrlHost: remote.externalUrlHost })}
+          hostBridge={remote.keyHost}
+          onProviderOAuth={remote.providerOAuth}
+          {...(remote.providerCloudSessionClient === undefined
+            ? {}
+            : { providerCloudSessionClient: remote.providerCloudSessionClient })}
+          providerController={remote.providerController}
+          showManagedOpenCodeUpdate={false}
+          onAddProvider={() => setAddProviderRequest((request) => request + 1)}
+        />
+      </div>
+      <div hidden={catalogEntryOpen || !hasEndpoint} id="settings-model-endpoints-section">
+        <ModelEndpointSettingsView
+          {...viewProps}
+          addEndpointRequest={addEndpointRequest}
+          addProviderRequest={addProviderRequest}
+          {...(remote.providerCloudSessionClient === undefined
+            ? {}
+            : { providerCloudSessionClient: remote.providerCloudSessionClient })}
+          onProviderOAuth={remote.providerOAuth}
+          onProviderDeviceSignIn={remote.providerDeviceSignIn}
+          {...(remote.discoveryController?.snapshot === undefined
+            ? {}
+            : { discoverySnapshot: remote.discoveryController.snapshot })}
+          focused={focusedSetting === settingId("model-endpoints")}
+          onDetailChange={endpointChanged}
+          roles={{ client: routing, hostId: LOCAL_HOST_ID }}
+          onRolesUsing={nativeHarnessRolesUsing(routing)}
+          probeFailures={remote.providerController.probeFailures}
+          onCheckModelTools={remote.providerController.checkModelTools}
+        />
+      </div>
+      <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
+        <ProviderAdvancedSettings
+          {...viewProps}
+          catalog={
+            <ProviderCatalogSection
+              discoveryController={remote.discoveryController}
+              {...(remote.externalUrlHost === undefined
+                ? {}
+                : { externalUrlHost: remote.externalUrlHost })}
+              hostBridge={remote.keyHost}
+              onDetailChange={catalogChanged}
+              onOpenModelEndpoints={
+                remote.onOpenModelEndpoints ??
+                (hasEndpoint ? () => scrollTo("settings-model-endpoints-section") : addEndpoint)
+              }
+              onOpenProviders={() => scrollTo("settings-configured-providers")}
+              onProviderOAuth={remote.providerOAuth}
+              providerController={remote.providerController}
+            />
+          }
+          catalogEntryOpen={catalogEntryOpen}
+          onAddEndpoint={addEndpoint}
+          showManagedOpenCodeUpdate={false}
+        >
+          <RemoteComputerPreferences
+            section="providers"
+            port={remote.port}
+            focusedSetting={focusedSetting}
+          />
+        </ProviderAdvancedSettings>
+      </div>
+    </div>
+  );
+}
+
 function ProvidersSection(props: {
+  readonly scanOnOpen?: boolean;
   readonly onOpenExperimental?: () => void;
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
   readonly hostBridge?: ProviderKeyHost | null;
   readonly externalUrlHost?: ExternalUrlHost;
   readonly selectRuntimeBinary?: OctantHostBridge["selectRuntimeBinary"];
-  readonly allowAdoptScannedBinary?: boolean;
   readonly showManagedOpenCodeUpdate?: boolean;
   readonly onProviderOAuth?: (
     command: ProviderOAuthCommand,
@@ -2222,19 +2309,19 @@ function ProvidersSection(props: {
   }
 
   useEffect(() => {
-    if (scan === undefined) return;
+    if (scan === undefined || props.scanOnOpen === false) return;
     void scan();
-  }, [scan]);
+  }, [scan, props.scanOnOpen]);
 
   const onLocateBinary = locateRuntimeBinary(
     props.providerController,
     discoveryController,
     props.selectRuntimeBinary,
   );
-  const onUseScannedBinary =
-    props.allowAdoptScannedBinary === false
-      ? undefined
-      : adoptScannedRuntimeBinary(props.providerController, discoveryController);
+  const onUseScannedBinary = adoptScannedRuntimeBinary(
+    props.providerController,
+    discoveryController,
+  );
 
   return (
     <div id="settings-providers">
@@ -2372,7 +2459,6 @@ function ProviderCatalogSection(props: {
   readonly hostBridge?: ProviderKeyHost | null;
   readonly externalUrlHost?: ExternalUrlHost;
   readonly selectRuntimeBinary?: OctantHostBridge["selectRuntimeBinary"];
-  readonly allowAdoptScannedBinary?: boolean;
   readonly onProviderOAuth?: (
     command: ProviderOAuthCommand,
   ) => Promise<ProviderOAuthCommandResult | undefined>;
@@ -2388,10 +2474,7 @@ function ProviderCatalogSection(props: {
     discoveryController,
     props.selectRuntimeBinary,
   );
-  const onUseScannedBinary =
-    props.allowAdoptScannedBinary === false
-      ? undefined
-      : adoptScannedRuntimeBinary(controller, discoveryController);
+  const onUseScannedBinary = adoptScannedRuntimeBinary(controller, discoveryController);
   const cardProps = {
     ...providerSettingsViewProps(controller, props.hostBridge, props.externalUrlHost),
     ...(props.onProviderOAuth === undefined ? {} : { onProviderOAuth: props.onProviderOAuth }),

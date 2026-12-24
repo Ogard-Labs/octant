@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeHostId } from "@octant/contracts/host";
+import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeUserProfile } from "@octant/contracts/user-profile";
 import { readPairingCode } from "@octant/domain";
 import { generate } from "lean-qr";
@@ -14,6 +15,7 @@ import type {
 } from "../shell/hostBridge";
 import {
   THIS_ENTRY,
+  connectAdds,
   connectHub,
   connectStack,
   connectStatus,
@@ -173,7 +175,11 @@ const signedInHub = () =>
       status: "ok",
       email: "ada@example.com",
       providerLinks: [],
-      accepted: [THIS_ENTRY, PHONE, STUDIO],
+      accepted: [THIS_ENTRY, PHONE, STUDIO].map((entryId) => ({
+        entryId,
+        at: "2026-08-01T09:00:00.000Z",
+        by: THIS_ENTRY,
+      })),
       removedHere: [],
       leftBehind: [],
       entries: [
@@ -257,6 +263,9 @@ describe("Settings › Computers & devices", () => {
     // Paired with this app and on Connect too: one row, which says it is paired.
     expect(within(await row("Studio Mac")).getByText(/^Paired · /)).toBeVisible();
     expect(within(list).getAllByRole("group", { name: "Studio Mac setting" })).toHaveLength(1);
+    expect(
+      within(await row("Studio Mac")).getByText(/^Accepted on Laptop, .*\.$/),
+    ).toBeInTheDocument();
     // Signed in to the same account and nothing more, which is no pairing.
     expect(
       within(await row("Ada's phone")).getByText(/^Listed on Octant Connect · /),
@@ -274,6 +283,64 @@ describe("Settings › Computers & devices", () => {
     expect(shown[0]).toBe("Your computers and devices");
     expect(shown.indexOf("Remote listener")).toBeLessThan(shown.indexOf("Octant Connect"));
     expect(shown.indexOf("Octant Connect")).toBeLessThan(shown.indexOf("Public entrance"));
+  });
+
+  it("says in the one row that another computer answers for the paired one, and offers to replace it", async () => {
+    const stack = connectStack();
+    const origin = "https://100.64.0.2:8443";
+    // Not the key Connect names for it.
+    const hostKeyFingerprint = "cd".repeat(32);
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const keyId = await stack.deviceKeyStore.set(pair as CryptoKeyPair, {
+      origin,
+      hostId: decodeStableHostId(STUDIO_HOST),
+      deviceId,
+    });
+    const held = {
+      credentialGeneration: 1,
+      hostKeyFingerprint,
+      deviceId,
+      listenerTrust: { current: { kind: "pinned" as const, pin: "sha256-pinned" } },
+    };
+    await stack.deviceKeyStore.updateMetadata(keyId, held);
+    await stack.registry.upsertRemote({
+      hostId: decodeHostId(STUDIO_HOST),
+      kind: "remote",
+      displayName: "Studio Mac",
+      origin,
+      enabled: true,
+      credential: { keyId, ...held },
+    });
+    await stack.lifecycle.sync();
+    const addComputerThroughConnect = vi.fn(
+      connectAdds({ name: "Studio Mac", identityFingerprint: "ab".repeat(32) }),
+    );
+    render(
+      <HostFederationStackContext.Provider value={stack}>
+        <ComputersSettingsWith
+          administration={bridge(listening)}
+          connectOptions={{ addComputerThroughConnect }}
+          hub={signedInHub()}
+          now={() => NOW}
+          pairedComputers={pairedStudio()}
+        />
+      </HostFederationStackContext.Provider>,
+    );
+    const replace = await screen.findByRole("button", { name: "Replace Studio Mac" });
+    const rows = screen.getAllByRole("group", { name: "Studio Mac setting" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContainElement(replace);
+    expect(
+      within(rows[0]!).getByText(/^Paired · .*Not the computer you paired with/),
+    ).toBeVisible();
+    await userEvent.click(replace);
+    expect(await screen.findByRole("dialog", { name: "Replace Studio Mac?" })).toHaveTextContent(
+      "Replace it only if you reinstalled Octant there.",
+    );
+    expect(addComputerThroughConnect).not.toHaveBeenCalled();
   });
 
   it("shows the set-up guide until something is paired, and again to a link that asks for it", async () => {

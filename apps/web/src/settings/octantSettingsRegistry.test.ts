@@ -529,6 +529,7 @@ describe("octantSettingsRegistry", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "code");
     expect(page?.label).toBe("Threads");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
+      ["threads-computer", "app"],
       ["code-default-access", "app"],
       ["code-auto-reviewer", "app"],
       ["code-strict", "app"],
@@ -564,6 +565,7 @@ describe("octantSettingsRegistry", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "coordinators");
     expect(page?.label).toBe("Agents & coordinators");
     expect(page?.settings.map((setting) => setting.id)).toEqual([
+      "coordinators-computer",
       "subagent-creation-posture",
       "subagent-concurrency-per-thread",
       "subagent-concurrency-on-host",
@@ -750,6 +752,7 @@ describe("octantSettingsRegistry", () => {
       "claude-in-chrome",
       "provider-own-telemetry",
       "provider-self-update",
+      "provider-usage-access",
       "provider-credential-pass-through",
       "provider-credential-pass-through-add",
       "agent-eligible-models",
@@ -1019,8 +1022,11 @@ const UNLISTED_SETTING_ROWS = new Set([
   // search lands on the address above them, or on Sync my profile.
   "connect-email",
   "connect-code",
+  "connect-account",
   "connect-suggested-name",
   "connect-profile-choice",
+  "connect-thread-settings-choice",
+  "connect-thread-settings-retry",
   "remote-setup-connect",
   "first-run-task-mode",
   "first-run-task-project",
@@ -1106,6 +1112,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "connect-entry-*": "computers-list",
   "connect-left-*": "computers-list",
   "connect-link-*": "connect-provider",
+  "connect-passkey-*": "connect-passkey",
   "account-compaction-*-*": "account-compaction",
   "protected-files-*": "protected-files",
   "provider-*-display-name": "provider-display-name",

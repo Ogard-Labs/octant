@@ -83,6 +83,7 @@ export type FirstRunProviderSetup = Omit<
     ProviderSettingsViewProps,
     | "onBeginProviderAuthentication"
     | "onCompleteProviderAuthentication"
+    | "onCancelProviderAuthentication"
     | "onOpenExternalUrl"
     | "onUpdateProviderCli"
     | "updatingIds"
@@ -328,7 +329,7 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
     }
     if (signsIn) {
       return {
-        text: signingIn ? "Signing in…" : opening ? "Opening sign-in…" : "Sign in",
+        text: signingIn ? "Signing in…" : "Sign in",
         name: `Sign in ${displayName}`,
         run: () => setSignInRequests((current) => current + 1),
         disabled: busy || opening || props.waiting !== undefined,
@@ -417,19 +418,20 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
       {signsIn && id !== undefined ? (
         <div className="first-run__connection first-run__sign-in">
           <AccountSignIn
+            key={instance.version}
             disabled={busy || props.waiting !== undefined}
-            displayName={displayName}
-            instanceId={id}
-            onBegin={async (instanceId) => {
+            instance={instance}
+            onBegin={async (account) => {
               props.onHold();
               props.onFeedback();
               setOpening(true);
               try {
-                return await setup.onBeginProviderAuthentication(instanceId);
+                return await setup.onBeginProviderAuthentication(account);
               } finally {
                 setOpening(false);
               }
             }}
+            onCancel={setup.onCancelProviderAuthentication}
             onComplete={setup.onCompleteProviderAuthentication}
             onSignedIn={() => void setup.onProbe(id, { quiet: true })}
             onWaitingChange={(active) => props.onWaitingChange(active ? id : undefined)}

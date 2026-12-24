@@ -30,9 +30,10 @@ export function scopeLabel(scope: SettingsScope): string {
 /**
  * The scope the whole page applies to, said once under its title. A row whose
  * scope matches it prints nothing: "This app" beside forty rows of one page
- * was the loudest text on it. A row that differs still says so.
+ * was the loudest text on it. A row that differs still says so. On a paired
+ * computer the heading names the destination in place of local labels.
  */
-export const SettingsPageScope = createContext<SettingsScope | undefined>(undefined);
+export const SettingsPageScope = createContext<SettingsScope | "remote" | undefined>(undefined);
 
 /**
  * The setting a link or a search result named. A row that is not told whether
@@ -285,7 +286,10 @@ export function SettingRow({
           {tie}
         </span>
       )}
-      {pageScope === scope ? null : <ScopeIndicator scope={scope} />}
+      {pageScope === scope ||
+      (pageScope === "remote" && (scope === "host" || scope === "app")) ? null : (
+        <ScopeIndicator scope={scope} />
+      )}
     </p>
   );
 

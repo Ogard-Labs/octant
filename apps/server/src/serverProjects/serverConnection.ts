@@ -53,8 +53,10 @@ export type ServerCall =
 export interface ServerCallInput {
   /** A POSIX `sh` script; its arguments arrive as `$1`, `$2`, …. */
   readonly script: string;
-  /** Rechecks SSH identity and login without a cached control connection. Setup diagnostics only. */
+  /** Rechecks SSH identity and login without a cached control connection. */
   readonly freshConnection?: true;
+  /** Recheck a time-limited authorization after any asynchronous key preparation. */
+  readonly admissionCurrent?: () => boolean;
   readonly args?: ReadonlyArray<string>;
   readonly stdin?: Buffer;
   /**
@@ -504,7 +506,7 @@ export class ServerConnection {
       identityAgent: input.identityAgent,
     });
     return new Promise((resolve) => {
-      if (input.signal?.aborted === true) {
+      if (input.signal?.aborted === true || input.admissionCurrent?.() === false) {
         resolve({ status: "cancelled", output: Buffer.alloc(0), truncated: false });
         return;
       }

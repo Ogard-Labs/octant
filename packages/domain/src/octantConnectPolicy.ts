@@ -11,11 +11,20 @@ import {
   CONNECT_ENTRY_IDLE_MS,
   CONNECT_NAME_MAX_CHARACTERS,
   CONNECT_PROOF_WINDOW_MS,
+  CONNECT_RETURN_LINK,
   decodeConnectRefusal,
   type ConnectHostRefusalKind,
+  type ConnectPlatform,
   type ConnectRole,
+  type ConnectThreadSettings,
+  type ConnectThreadGroup,
+  type ConnectThreadSettingsPart,
 } from "@octant/contracts/octant-connect";
+import type { ShellSettings } from "@octant/contracts/shell";
+import { resolveAccountCompactionRules } from "./contextCompaction";
+import { effectiveThreadSettleRules } from "./threadCompletionPolicy";
 import type { UserProfile } from "@octant/contracts/user-profile";
+import type { ConnectListStanding } from "./octantConnectCircle";
 
 // A signed request.
 
@@ -196,6 +205,24 @@ export function connectNameFrom(name: string, fallback: string): string {
   return shown.trim() === "" ? fallback : shown.trim();
 }
 
+const KINDS: Readonly<Record<ConnectPlatform, string>> = {
+  macos: "Mac",
+  windows: "Windows computer",
+  linux: "Linux computer",
+  ios: "iPhone or iPad",
+  android: "Android device",
+  browser: "Web browser",
+};
+
+/**
+ * What to call someone who signed in and was not accepted yet: what it is. The
+ * name is their own choice, and could hold the very code the person is asked to
+ * read off a screen, spelled in more ways than a rule could catch.
+ */
+export function connectNameBeforeAccepted(entry: { readonly platform: ConnectPlatform }): string {
+  return KINDS[entry.platform];
+}
+
 /**
  * One spelling of an email address for the list, the limits and the account.
  * Only the case of plain letters is dropped: other characters have foldings
@@ -212,6 +239,30 @@ export function connectEmailKey(address: string): string {
  */
 export function connectPageIsOwn(address: string, openUrl: string): boolean {
   return openUrl.startsWith(`${address}/`) && /^[\x21-\x7e]{1,2048}$/.test(openUrl);
+}
+
+/** The code the browser carries: 24 random bytes, base64url. */
+export const CONNECT_RETURN_CODE = /^[A-Za-z0-9_-]{32}$/;
+
+/** The link that brings the browser's answer back to the phone app. */
+export function connectReturnLink(input: {
+  readonly requestId: string;
+  readonly code: string;
+}): string {
+  return `${CONNECT_RETURN_LINK}?request=${input.requestId}&code=${input.code}`;
+}
+
+// One expression and no `URL`, which reads an app's own scheme differently from phone to phone.
+const RETURN_LINK = new RegExp(
+  `^${CONNECT_RETURN_LINK}\\?request=(${UUID})&code=([A-Za-z0-9_-]{32})$`,
+);
+
+/** What the browser brought back to the phone app; nothing for any other link. */
+export function readConnectReturnLink(
+  url: string,
+): { readonly requestId: string; readonly code: string } | undefined {
+  const [, requestId, code] = RETURN_LINK.exec(url) ?? [];
+  return requestId === undefined || code === undefined ? undefined : { requestId, code };
 }
 
 /** Digits from a number below 10^8, with its leading zeros. */
@@ -280,30 +331,65 @@ export type ConnectAct =
   | "read-account"
   | "open-connection"
   | "sign-others-out"
-  | "change-provider"
+  | "change-ways-in"
   | "be-listed"
   | "accept-others"
   | "sync-profile"
+  | "sync-thread-settings"
   | "ask-share-pass";
 
 const DEVICE_ACTS: ReadonlySet<ConnectAct> = new Set([
   "read-account",
   "open-connection",
   "sign-others-out",
-  "change-provider",
   "sync-profile",
 ]);
 const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
   "be-listed",
   "accept-others",
   "sync-profile",
+  "sync-thread-settings",
   "ask-share-pass",
 ]);
 
-/** A computer without a window sees no list and reaches nothing; a device is never listed as a computer. */
+/**
+ * A computer without a window sees no list and reaches nothing; a device is
+ * never listed as a computer. Ways to sign in change in a window on a computer
+ * alone, so a phone in the wrong hands adds none.
+ */
 export function connectRoleMay(role: ConnectRole, act: ConnectAct): boolean {
+  if (act === "change-ways-in") return role === "desktop";
   if (role !== "computer" && DEVICE_ACTS.has(act)) return true;
   return role !== "device" && COMPUTER_ACTS.has(act);
+}
+
+/** How long signing in with a passkey or the server's code counts as the person themselves. */
+export const CONNECT_PROOF_OF_PERSON_MS = 30 * 60 * 1000;
+
+/** What takes a computer that is on the list, so nobody does it before there is one. */
+const MEMBER_ACTS: ReadonlySet<ConnectAct> = new Set(["change-ways-in", "sync-thread-settings"]);
+/** What one that waits may do: be there to be accepted, and reach a computer that checks it itself. */
+const WAITING_ACTS: ReadonlySet<ConnectAct> = new Set(["be-listed", "open-connection"]);
+/** What it may do besides while it counts as the person themselves. */
+const PROVEN_ACTS: ReadonlySet<ConnectAct> = new Set(["read-account", "sign-others-out"]);
+
+/**
+ * What a sign-in may do, by its role and by whether the person's computers
+ * accepted it. Whether it may write the list is not asked here: the signatures
+ * on the list decide that.
+ */
+export function connectSignInMay(input: {
+  readonly role: ConnectRole;
+  readonly standing: ConnectListStanding;
+  /** It signed in with a passkey or the server's code within `CONNECT_PROOF_OF_PERSON_MS`. */
+  readonly proven: boolean;
+  readonly act: ConnectAct;
+}): boolean {
+  const { act, proven, role, standing } = input;
+  if (!connectRoleMay(role, act)) return false;
+  if (MEMBER_ACTS.has(act)) return standing === "in";
+  if (standing !== "waiting") return true;
+  return WAITING_ACTS.has(act) || (proven && PROVEN_ACTS.has(act));
 }
 
 export function connectEntryIsIdle(lastUsedAt: number, now: number): boolean {
@@ -450,6 +536,158 @@ export function decideConnectProfileStep(input: {
   if (!iChanged) return { kind: "take", profile: theirs.profile, revision: theirs.revision };
   if (!theyChanged) return { kind: "send", baseRevision: theirs.revision };
   return { kind: "ask", theirs: theirs.profile, revision: theirs.revision };
+}
+
+type LocalRules = Pick<ShellSettings, keyof ConnectThreadSettings>;
+
+function settleOf(settings: Pick<LocalRules, "putAwayThreadsWhenDone" | "threadSettleRules">) {
+  // Compare the saved triggers even while the master switch is off. An older
+  // store with no inactivity interval retains its choice of Off.
+  const rules = effectiveThreadSettleRules({
+    putAwayThreadsWhenDone: true,
+    threadSettleRules: settings.threadSettleRules,
+  });
+  const afterInactiveDays = settings.threadSettleRules?.afterInactiveDays;
+  return {
+    putAwayThreadsWhenDone: settings.putAwayThreadsWhenDone,
+    threadSettleRules: {
+      whenMarkedDone: rules.markedDone,
+      whenFinishedReport: rules.finishedReport,
+      whenPullRequestMerges: rules.merge,
+      whenPullRequestClosesUnmerged: rules.closed,
+      keepWithOpenPullRequest: rules.keepOpen,
+      ...(afterInactiveDays === undefined ? {} : { afterInactiveDays }),
+    },
+  };
+}
+
+function archiveOf(settings: Pick<LocalRules, "completedThreadArchiveAfterDays">) {
+  return { completedThreadArchiveAfterDays: settings.completedThreadArchiveAfterDays };
+}
+
+function limitsOf(
+  settings: Pick<
+    LocalRules,
+    | "stalledTurnLimitMinutes"
+    | "fullAccessStalledTurnLimitMinutes"
+    | "providerToolCallPauseLimitMinutes"
+    | "backgroundSessionIdleLimitMinutes"
+  >,
+) {
+  return {
+    stalledTurnLimitMinutes: settings.stalledTurnLimitMinutes,
+    fullAccessStalledTurnLimitMinutes: settings.fullAccessStalledTurnLimitMinutes,
+    providerToolCallPauseLimitMinutes: settings.providerToolCallPauseLimitMinutes,
+    backgroundSessionIdleLimitMinutes: settings.backgroundSessionIdleLimitMinutes,
+  };
+}
+
+export function connectThreadSettingsOf(settings: LocalRules): ConnectThreadSettings {
+  return {
+    ...settleOf(settings),
+    ...archiveOf(settings),
+    ...limitsOf(settings),
+    ...resolveAccountCompactionRules(settings, undefined),
+  };
+}
+
+/** Group boundaries are an allowlist in both directions, including when
+ * a paired computer has options the current computer never opted into. */
+export function connectThreadSettingsPart(
+  settings: LocalRules,
+  group: ConnectThreadGroup,
+): ConnectThreadSettingsPart {
+  switch (group) {
+    case "settle":
+      return { group, ...settleOf(settings) };
+    case "archive":
+      return { group, ...archiveOf(settings) };
+    case "limits":
+      return { group, ...limitsOf(settings) };
+    case "compaction":
+      return { group, ...resolveAccountCompactionRules(settings, undefined) };
+  }
+}
+
+function fieldsOf(part: ConnectThreadSettingsPart) {
+  switch (part.group) {
+    case "settle":
+      return settleOf(part);
+    case "archive":
+      return archiveOf(part);
+    case "limits":
+      return limitsOf(part);
+    case "compaction":
+      return resolveAccountCompactionRules(part, undefined);
+  }
+}
+
+export function connectThreadSettingsPatch(
+  parts: readonly ConnectThreadSettingsPart[],
+): Partial<ConnectThreadSettings> {
+  return parts.reduce<Partial<ConnectThreadSettings>>(
+    (patch, part) => ({ ...patch, ...fieldsOf(part) }),
+    {},
+  );
+}
+
+/** A signature binds the accepted list, revision, group and its normalized
+ * values. Updating one group never requires re-signing a different one. */
+export function connectThreadSettingsText(
+  circleId: string,
+  revision: number,
+  settings: ConnectThreadSettingsPart,
+): string {
+  return [
+    "octant/connect-thread-settings/v2",
+    circleId,
+    revision,
+    settings.group,
+    JSON.stringify(fieldsOf(settings)),
+  ].join("|");
+}
+
+export function sameConnectThreadSettings(left: LocalRules, right: LocalRules): boolean {
+  return (
+    JSON.stringify(connectThreadSettingsOf(left)) === JSON.stringify(connectThreadSettingsOf(right))
+  );
+}
+
+export function sameThreadSettingsPart(
+  a: ConnectThreadSettingsPart,
+  b: ConnectThreadSettingsPart,
+): boolean {
+  return a.group === b.group && JSON.stringify(fieldsOf(a)) === JSON.stringify(fieldsOf(b));
+}
+
+export type ConnectThreadSettingsStep = "stop" | "nothing" | "send" | "ask" | "take";
+
+export interface ThreadSettingsVersion {
+  readonly revision: number;
+  readonly settings: ConnectThreadSettingsPart;
+}
+
+/** A group is independent of both unselected values and edits to other
+ * groups. A change to archive timing cannot settle a conflict about limits. */
+export function decideConnectThreadSettingsStep(input: {
+  readonly mine: ConnectThreadSettingsPart;
+  readonly synced: ThreadSettingsVersion | undefined;
+  readonly theirs: ThreadSettingsVersion | undefined;
+}): ConnectThreadSettingsStep {
+  const { mine, synced, theirs } = input;
+  if (theirs === undefined) return synced === undefined ? "send" : "stop";
+  const { settings, revision } = theirs;
+  if (sameThreadSettingsPart(mine, settings)) {
+    return synced?.revision === revision && sameThreadSettingsPart(mine, synced.settings)
+      ? "nothing"
+      : "take";
+  }
+  if (synced === undefined || revision < synced.revision) return "ask";
+  if (revision === synced.revision) {
+    // Restoring a backup can give different values the same revision.
+    return sameThreadSettingsPart(settings, synced.settings) ? "send" : "ask";
+  }
+  return sameThreadSettingsPart(mine, synced.settings) ? "take" : "ask";
 }
 
 // Room on a carried connection.

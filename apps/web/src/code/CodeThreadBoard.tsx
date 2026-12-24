@@ -1,4 +1,5 @@
-import { BoardBranchPreview, type PreviewBranches } from "./BoardBranchPreview";
+import type { ConflictScope } from "./BoardBranchConflicts";
+import { useBoardBranchPreview, type PreviewBranches } from "./BoardBranchPreview";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import type {
   CodeBoardCard,
@@ -107,6 +108,7 @@ export interface CodeThreadOpenTarget {
 }
 
 export interface CodeThreadBoardProps {
+  readonly conflicts?: ConflictScope | undefined;
   readonly previewBranches?: PreviewBranches | undefined;
   readonly loadBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   /** A second host projection only while its existing threads are enabled. */
@@ -228,6 +230,8 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
     [filters, debouncedText],
   );
   const combined = props.work !== undefined;
+  // Idle and checkout changes invalidate only the automatic read. Reloading
+  // the whole Board also runs checkout recovery, which can write observations.
   const queryKey = JSON.stringify([query, filters.pendingRequest, combined]);
   const pending = useBoardPendingRequests(
     props.pendingRequests,
@@ -322,6 +326,18 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         pending.forCard(entry) !== undefined || threadBoardCardGroup(entry) === "needs-you";
       return waiting === (filters.pendingRequest === "only");
     });
+  const branches = useBoardBranchPreview(
+    boardView && props.previewBranches
+      ? {
+          entries: visibleCards(boardView),
+          ready: board.status === "ready",
+          preview: props.previewBranches,
+          projectNames,
+          onOpenThread: props.onOpenThread,
+        }
+      : undefined,
+    props.conflicts,
+  );
   const markDone = (mode: "code" | "work", threadId: string) => {
     const send = props.onMarkDone;
     if (send === undefined) return undefined;
@@ -354,15 +370,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           <BoardFiltersToggle activeCount={activeAdvancedFilterCount} bar={filtersBar} />
         </div>
 
-        {boardView && props.previewBranches && (
-          <BoardBranchPreview
-            entries={visibleCards(boardView)}
-            ready={board.status === "ready"}
-            preview={props.previewBranches}
-            projectNames={projectNames}
-            onOpenThread={props.onOpenThread}
-          />
-        )}
+        {branches.button}
         <BoardViewMenu
           choices={[
             boardViewChoice({
@@ -542,6 +550,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         </div>
       )}
 
+      {branches.warnings}
       {partial ? (
         <OctantAlert className="code-board__note" tone="warning">
           Some threads could not be loaded. Refresh the board to try again.

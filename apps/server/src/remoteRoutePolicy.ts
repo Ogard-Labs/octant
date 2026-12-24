@@ -145,8 +145,8 @@ const LOCAL_ONLY_PREFIXES = [
   "/api/shell/commands",
   "/api/shell/launch-session",
   "/api/shell/local-session",
-  // Pointing a runtime at an executable goes through the host's native file
-  // picker and the desktop broker. Scanning and connecting are forwarded below.
+  // Native file-picker receipts stay local. A separate route accepts only a
+  // binary from this host's own latest scan.
   "/api/providers/discovery/locate-binary",
   "/api/providers/discovery/binary-receipts",
   // The whole host's export: bulk data with no bound of its own for a remote
@@ -1411,6 +1411,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxResponseBytes: 4_096,
   },
   {
+    // Host model roles only. No catalogued action admits a restricted device.
+    kind: "exact" as const,
+    path: "/api/native-harness/routing",
+    methods: ["GET", "PUT"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 512 * 1_024,
+    maxResponseBytes: 1_048_576,
+  },
+  {
     kind: "prefix" as const,
     path: "/api/native-harness/sessions/",
     methods: ["GET", "POST"] as const,
@@ -2093,7 +2102,11 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   // Scanning the host for installed provider commands and connecting what
   // the scan found, for a device the host's own person paired; the route
   // refuses every other.
-  ...["/api/providers/discovery/scan", "/api/providers/discovery/connect"].map((path) => ({
+  ...[
+    "/api/providers/discovery/scan",
+    "/api/providers/discovery/connect",
+    "/api/providers/discovery/use-scanned-binary",
+  ].map((path) => ({
     kind: "exact" as const,
     path,
     methods: ["POST"] as const,

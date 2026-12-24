@@ -14,6 +14,7 @@ import {
   defaultProviderAccountDirectory,
   effectiveClaudeAccountConfigDirectory,
   isAcpAgentInstance,
+  supportsIsolatedAcpSignIn,
   isAddedAcpAgentInstance,
   isMediaProfileDriverKind,
 } from "@octant/domain";
@@ -43,7 +44,7 @@ import { isolatedClaudeAccountEnvironment } from "./claudeAccountIsolation";
 import type { CodexProcessPort } from "./codexProcess";
 import { makeAcpDriver } from "./acpDriver";
 import { addedAcpAgentProfile, withAddedAcpAgentLaunch } from "./addedAcpAgent";
-import type { AcpProcessPort } from "./acpProcess";
+import { sanitizeAcpEnvironment, type AcpProcessPort } from "./acpProcess";
 import { accountAcpProfile, type AcpProviderKind } from "./acpProfiles";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import {
@@ -157,15 +158,16 @@ export function makeProviderDriver(
     }
     const configuration = instance.configuration;
     const profile = accountAcpProfile(instance.driverKind, configuration.authentication);
+    const managedHome = acpAccountHome(
+      options.acpHome(instance.driverKind, instance.id),
+      instance.id,
+      configuration.authentication,
+    );
     const driver = makeAcpDriver({
       profile,
       instanceId: instance.id,
       binaryPath: configuration.binaryPath,
-      managedHome: acpAccountHome(
-        options.acpHome(instance.driverKind, instance.id),
-        instance.id,
-        configuration.authentication,
-      ),
+      managedHome,
       process: options.acpProcess,
       runtimeRegistry: options.runtimeRegistry,
       runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
@@ -227,12 +229,41 @@ export function makeProviderDriver(
         }),
       };
     }
+    if (
+      (instance.driverKind === "antigravity" &&
+        configuration.authentication === "isolated-google") ||
+      (configuration.authentication === "isolated-account" &&
+        supportsIsolatedAcpSignIn(instance.driverKind, process.platform))
+    ) {
+      // A separate account never uses the shared login, logout or usage reader.
+      const prepare = options.acpProcess.prepareAccountSignIn;
+      if (prepare === undefined) return driver;
+      const kind = instance.driverKind;
+      return withAccountSignIn(driver, {
+        instanceId: instance.id,
+        version: instance.version,
+        kind,
+        prepare: prepare({ kind, binaryPath: configuration.binaryPath, managedHome }),
+      });
+    }
     if (instance.driverKind === "antigravity") {
-      // The CLI usage reader and the legacy status line both follow the
-      // computer's personal sign-in. Never attribute either to this account.
-      if (configuration.authentication === "isolated-google") return driver;
+      const personal =
+        configuration.authentication === undefined ||
+        configuration.authentication === "provider-owned";
+      const account = personal
+        ? withAccountSignIn(driver, {
+            instanceId: instance.id,
+            version: instance.version,
+            binaryPath: configuration.binaryPath,
+            args: ["login", "--no-browser"],
+            signOutArgs: ["logout"],
+            sharedLogin: "antigravity",
+            environment: sanitizeAcpEnvironment(profile, process.env, { managedHome }),
+            codeEntry: true,
+          })
+        : driver;
       return {
-        ...driver,
+        ...account,
         contextFacts: makeAntigravityStatusLineUsageFacts({
           instanceId: instance.id,
           binaryPath: configuration.binaryPath,
@@ -401,8 +432,10 @@ export function makeProviderDriver(
       // Settings signs the account in with its own `codex login`, under its home.
       return withAccountSignIn(codexDriver, {
         instanceId: instance.id,
+        version: instance.version,
         binaryPath: instance.configuration.binaryPath,
         args: CODEX_ACCOUNT_PROFILE.signInArgv,
+        signOutArgs: ["logout"],
         environment: codexEnvironment,
         codeEntry: false,
       });
@@ -526,8 +559,10 @@ export function makeProviderDriver(
       if (instance.configuration.authentication !== "subscription") return claudeDriver;
       return withAccountSignIn(claudeDriver, {
         instanceId: instance.id,
+        version: instance.version,
         binaryPath: instance.configuration.binaryPath,
         args: CLAUDE_ACCOUNT_PROFILE.signInArgv,
+        signOutArgs: ["auth", "logout"],
         environment:
           configDirectory === undefined
             ? hostEnvironment

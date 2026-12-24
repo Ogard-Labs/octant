@@ -469,6 +469,12 @@ export {
   type ResolvedInstallation,
 } from "./installOwnership";
 export {
+  HostUpdateLockError,
+  installDirectoryIdentity,
+  withInstallOperation,
+  type InstallOperation,
+} from "./hostUpdateLock";
+export {
   hostUpdatePolicyPath,
   HostUpdatePolicyStore,
   hostUpdateStatePath,

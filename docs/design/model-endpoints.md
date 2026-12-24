@@ -114,15 +114,15 @@ candidate the scan itself found incompatible or unavailable is never offered.
 Pressing it opens the details, where the host's answer is reported. Neither the
 repair nor the offer ever turns the runtime on.
 
-Clicking the offer goes through the same host path as Locate binary, without
-the file picker: the `locate-binary` command names a scanned path instead of a
-picker receipt. The host accepts the path only when it is a candidate of the
+Clicking the offer sends the `locate-binary` command on a separate route
+that takes only a scan choice. The host accepts the path only when it is a candidate of the
 same driver kind from its own latest scan, then checks it as it checks a picked
 file (executable regular file, version probe under the same confinement) and
 only then changes the card's binary path, leaving its other settings alone. An
 enabled runtime is checked again right away. The answer is the same quiet line
-(the version the host read) or a warning box with the host's reason. Because it
-needs no picker, the action is also available in a browser.
+(the version the host read) or a warning box with the host's reason. A Full
+pairing acting as the host's person can also choose a scanned binary on
+that computer. The native file picker stays on the host.
 
 ### Claude API-key profiles on a headless host
 

@@ -2478,9 +2478,9 @@ is costly to render mounts only while open.
   fixed under the window row, centred on the window (not on a pane), at most
   420px wide, at `--oct-z-toast`. Its padding is one 48px inset on every side,
   the shadow's reach, given back above by its margin so the first notice stays
-  12px under the window row; three different insets read as a stack placed by
-  eye. It is the window's one notice stack: nothing
-  else draws a toast, so no second stack covers it.
+  12px under the window row. In the narrow layout without a rail, the
+  horizontal inset can shrink to 12px to leave room for actions and their
+  focus rings. All notices share this stack so they stay visible together.
 - **States.** Long text wraps. Glass: the opaque float. A notice that only reports
   something done (`leavesAfterMs`) leaves by itself, ten seconds after the
   pointer and the keyboard are off it; one the person must read or act on

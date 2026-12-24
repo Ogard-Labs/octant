@@ -23,7 +23,7 @@ import {
   useNewTaskTypedScope,
   type NewTaskCreateFromSelection,
 } from "../../composer/useNewTaskPrompt";
-import { captureDraftStartOutcome, type DraftStartStay } from "../../composer/draftStartStay";
+import type { DraftStartStay } from "../../composer/draftStartStay";
 import { useDraftStayStarts } from "../../composer/useDraftStayStarts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
@@ -126,6 +126,7 @@ export interface WorkComposerAdapterProps {
     extensionSelections?: ReadonlyArray<ExtensionSelection>,
     modelOptionValues?: ProviderModelOptionValues,
     stay?: WorkDraftStartStay,
+    draftGeneration?: number,
   ) => boolean | void | Promise<boolean | void>;
   /**
    * `onCreateThread` honours a start that stays on the draft, so this composer
@@ -304,9 +305,20 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     modelId: props.selectedModelId === undefined ? undefined : String(props.selectedModelId),
   }).takesImages;
   const [submitting, setSubmitting] = useState(false);
+  const [scaledSubmit, setScaledSubmit] = useState<{
+    readonly how: "open" | "stay";
+    readonly scope: string | undefined;
+    readonly projectId: ProjectId | undefined;
+    readonly hostId: HostId | undefined;
+  }>();
   // A send refused before the host saw it explains itself beside the composer,
   // since no thread exists to carry a reason.
-  const canSubmit = trimmed.length > 0 && !props.creating && !submitting && !atMenu.resolving;
+  const canSubmit =
+    !stayStarts.reserving &&
+    trimmed.length > 0 &&
+    !props.creating &&
+    !submitting &&
+    !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "work",
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
@@ -350,14 +362,19 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
         setProjectRequired(true);
         return;
       }
-      // A picture still being scaled down is waited for, then the same submit
-      // runs again with the files that fit.
+      // Resume from the next render so edits made while the picture was
+      // scaling are paired with their own generation and the files that fit.
       const scaling = images.whenScaled();
       if (scaling !== undefined) {
         setSubmitting(true);
         void scaling.then(() => {
           setSubmitting(false);
-          submit(how);
+          setScaledSubmit({
+            how,
+            scope: draftScope,
+            projectId: props.projectId,
+            hostId: props.fixedHostId ?? props.selectedHostId,
+          });
         });
         return;
       }
@@ -367,6 +384,9 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       const staged = images.filesForSend();
       const stays = startsInBackground && how === "stay";
       if (!stays) {
+        const scope = draftScope ?? "work";
+        const generation = drafts?.generation(scope);
+        const unchanged = () => drafts?.generation(scope) === generation;
         setSubmitting(true);
         void threadMentions
           .resolveForSend()
@@ -375,20 +395,23 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               (ExtensionSelection | undefined)?,
               (ReadonlyArray<ExtensionSelection> | undefined)?,
               (ProviderModelOptionValues | undefined)?,
+              (WorkDraftStartStay | undefined)?,
+              number?,
             ] = [];
             if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
               options[0] = undefined;
             if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
               options[1] = extensionSelections.length === 0 ? undefined : extensionSelections;
             if (Object.keys(modelOptionValues).length > 0) options[2] = modelOptionValues;
+            if (generation !== undefined && !unchanged()) options[4] = generation;
             const created = await withTypedSend(props.onCreateThread, typedScope, sent)(
               sent,
               staged,
               threadMentionIds,
               ...options,
             );
-            if (created !== false) {
-              images.clearAfterAccepted();
+            if (created !== false && unchanged()) {
+              images.consume(staged);
               if (extensionSelections.length > 0) extensionDraft.clear();
             }
             return created;
@@ -399,8 +422,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
           });
         return;
       }
-      // Start and stay: hand off the prompt and clear the composer for the next
-      // draft at once, keeping its Project and working folder.
       const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
@@ -410,15 +431,25 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       const sentModelOptions =
         Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
       const sentSelection = primaryModel;
-      setPrompt("");
-      images.clearAfterAccepted();
-      extensionDraft.clear();
-      threadMentions.clear();
-      if (sentSource !== undefined) props.stashSource?.change(undefined);
       stayStarts.enqueue(
-        async () => {
+        {
+          mode: "work",
+          projectId: props.projectId,
+          authorityHostId: props.fixedHostId ?? props.selectedHostId,
+          prompt: sentPrompt,
+          images: staged,
+          typedByPerson,
+          clear: () => {
+            setPrompt("");
+            images.clearAfterAccepted();
+            extensionDraft.clear();
+            threadMentions.clear();
+            if (sentSource !== undefined) props.stashSource?.change(undefined);
+          },
+        },
+        async (capture) => {
           const threadMentionIds = await resolveMentions();
-          const outcome = await captureDraftStartOutcome((stay) =>
+          const outcome = await capture((stay) =>
             sendingTyped(typedByPerson, sentPrompt, () =>
               props.onCreateThread(
                 sentPrompt,
@@ -450,6 +481,8 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     [
       artifactRequest,
       canSubmit,
+      draftScope,
+      drafts,
       extensionDraft,
       hasFolder,
       images,
@@ -464,6 +497,17 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       typedScope,
     ],
   );
+
+  useEffect(() => {
+    if (!scaledSubmit) return;
+    setScaledSubmit(undefined);
+    if (
+      scaledSubmit.scope === draftScope &&
+      scaledSubmit.projectId === props.projectId &&
+      scaledSubmit.hostId === (props.fixedHostId ?? props.selectedHostId)
+    )
+      submit(scaledSubmit.how);
+  }, [draftScope, props.fixedHostId, props.projectId, props.selectedHostId, scaledSubmit, submit]);
 
   const folderDrops = useDroppedFolderMentions({
     scope:

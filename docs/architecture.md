@@ -662,6 +662,11 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   verifies the installed host against its private listener. The resulting
   identity supports maintenance. The local owner can also verify and
   enable SSH as a path to that computer's existing pinned private listener.
+  [SSH-only sessions](design/hub-and-spokes.md#ssh-only-devbox-sessions)
+  can instead reuse a verified loopback host or start a temporary one.
+  From the local desktop the person can explicitly open an isolated
+  browser as the verified remote user. The single-use handoff requires
+  matching loopback ports and grants no pairing or installation rights.
   Client and worker access require their own explicit decisions.
   Independent permissions cover requests to sign in locally and offers
   of configuration to a named computer. The receiving computer keeps
@@ -684,15 +689,20 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   client may disconnect. This uses signed thread actions between linked
   computers and requires no shared checkout or transfer of a running thread.
   See [Workers on linked computers](design/coordinator-threads.md#workers-on-linked-computers).
-- **Octant Connect finds and carries, and grants nothing.** A person may run
-  one small service of their own and sign their computers and apps in to it with
-  an email code or a provider such as Google. They accept each new device once,
-  on a computer they already use, and it then has all their computers. Those
-  computers sign who is accepted between them. The service keeps that list,
-  carries a device's encrypted connection to a computer while away and keeps one
-  copy of their profile. It cannot accept, pair, approve or open a computer.
-  Without it Octant has no account and everything works as before.
-  See [Octant Connect](design/octant-connect.md).
+- **Octant Connect finds and carries, and grants nothing.** A person may run one
+  small service of their own and sign their computers and apps in to it with an
+  email code, a passkey or a provider such as Google. They accept each new
+  device once, by typing the digits on its screen on a computer they already
+  use, and it then has all their computers. Those computers sign who is accepted
+  between them. The service keeps that list, the names of what is signed in and
+  the public keys of passkeys. It carries a device's encrypted connection to a
+  computer while away and optionally keeps their profile and [signed thread
+  settings](design/octant-connect.md#thread-settings) separately. An email code
+  or a provider alone shows no name and changes nothing on the account until the
+  new device is accepted. Whoever runs the service can read what it keeps. It
+  cannot accept, pair, approve or open a computer. Without it Octant has no
+  account and everything works as before. See [Octant
+  Connect](design/octant-connect.md).
 - **Retired multi-member complexity.** Multi-member hub delegation,
   cross-member thread moving, visitor-link comment posting into threads
   (visitor links stay read-only), roster trust migration, boot-without-login
@@ -771,7 +781,7 @@ desktop and paired browser.
 | `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                      | client-runtime, contracts, domain, plugin-host, theme             |
 | `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                    | client-runtime, contracts, domain                                 |
 | `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                        | contracts, domain                                                 |
-| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and one profile copy                                                    | contracts, domain                                                 |
+| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and optional profile and thread settings sync                           | contracts, domain                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -859,7 +869,7 @@ Windows:
   signed webhooks, end-to-end encrypted device relay), and self-hosted Octant
   Connect (`apps/connect`, no Ogard Labs instance: one optional sign-in and one
   accept for each device to have all the person's computers, at home and away, and
-  carry the profile).
+  optionally sync the profile and thread settings).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield
   (Watcher and Judge), automatic startup projection recovery and desktop

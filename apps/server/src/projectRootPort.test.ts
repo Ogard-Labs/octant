@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectRootError, ProjectRootPort } from "./projectRootPort";
 
 const directories: string[] = [];
@@ -30,6 +30,16 @@ describe("ProjectRootPort", () => {
       });
       expect(String(error)).not.toContain(candidate);
     }
+  });
+
+  it("skips the directory probe when the pass is abandoned during realpath", async () => {
+    const controller = new AbortController();
+    const stat = vi.fn();
+    const port = new ProjectRootPort({ realpath: async (path) => path, stat });
+    const pending = port.validate("code", "/project", controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toBeInstanceOf(ProjectRootError);
+    expect(stat).not.toHaveBeenCalled();
   });
 
   it("accepts any directory as a Code root, including plain folders and nested paths", async () => {

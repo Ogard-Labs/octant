@@ -40,6 +40,7 @@ import {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { getInjectedHostBridge } from "../shell/hostBridge";
 import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -652,6 +653,7 @@ export function ServerAccess(props: {
   return (
     <ShieldServers
       client={watched}
+      sshBrowser={getInjectedHostBridge()}
       focusedSetting={props.focusedSetting}
       onOpenPrivateNetworkGuide={props.onOpenPrivateNetworkGuide}
       projectNames={props.projectNames}

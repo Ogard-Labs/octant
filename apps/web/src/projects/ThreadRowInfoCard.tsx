@@ -43,7 +43,7 @@ import { threadEngine } from "./threadEngine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { threadAgeAgo, threadWakeTitle } from "./threadRowShortAge";
-import { threadRowState } from "./threadRowState";
+import { snoozeEndedLabel, threadRowState } from "./threadRowState";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import {
   linkedIssueKey,
@@ -63,7 +63,7 @@ function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string
   const states: string[] = [];
   if (thread.followUp === true) states.push("Follow-up");
   if (thread.pinned === true) states.push("Pinned");
-  if (thread.woke === true) states.push("Snooze ended");
+  if (thread.woke === true) states.push(snoozeEndedLabel(thread.checkWait));
   if (thread.shelf === "completed") states.push("Settled");
   return states;
 }
@@ -529,7 +529,7 @@ export function ThreadRowInfoCard(props: {
           <span>
             {props.thread.snooze === undefined
               ? "Snoozed"
-              : threadWakeTitle(props.thread.snooze.until, format)}
+              : threadWakeTitle(props.thread.snooze.until, format, props.thread.checkWait)}
           </span>
           {age !== undefined && (
             <span className="thread-row-info-card__age">Last active {age}</span>

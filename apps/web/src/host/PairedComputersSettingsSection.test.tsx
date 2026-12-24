@@ -562,7 +562,11 @@ describe("forgetting a paired computer", () => {
       undefined,
       (hostId) =>
         hostId === HOST_ID
-          ? { note: "macOS", controls: <button type="button">Sign out Studio Mac</button> }
+          ? {
+              note: "macOS",
+              more: "Accepted on this computer 1 December 2026",
+              controls: <button type="button">Sign out Studio Mac</button>,
+            }
           : undefined,
     );
 

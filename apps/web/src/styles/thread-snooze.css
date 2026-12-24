@@ -38,6 +38,11 @@
   display: grid;
   min-width: 0;
 }
+.review-snooze:has(.thread-snooze__request) {
+  max-width: min(var(--oct-menu-max-w), calc(100vw - 24px));
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
 .thread-snooze__choice.thread-snooze__choice {
   width: 100%;
   padding-inline: var(--oct-menu-row-inset);
@@ -54,6 +59,15 @@
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+.thread-snooze__choice:has(.thread-snooze__request) {
+  min-height: var(--oct-menu-row-two-h);
+}
+.thread-snooze__request {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .thread-snooze__divider {
   height: 1px;

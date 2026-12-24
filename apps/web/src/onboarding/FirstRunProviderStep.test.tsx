@@ -569,6 +569,7 @@ function withSetup(state: "ready" | "unauthenticated", enabled = true) {
     ...claude,
     driverKind: "codex",
     displayName: "Personal",
+    version: 7,
     enabled,
   } as ProviderInstance;
   const observedByInstance = new Map([
@@ -611,7 +612,7 @@ it("starts account sign-in here and leaves the provider enabled", async () => {
   // Signing in is the one thing this account needs, so it is the row's button.
   expect(screen.queryByRole("button", { name: "Manage Personal" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Sign in Personal" }));
-  expect(setup.onBeginProviderAuthentication).toHaveBeenCalledWith(account.id);
+  expect(setup.onBeginProviderAuthentication).toHaveBeenCalledWith(account);
   expect(view.onOpenProviderSettings).not.toHaveBeenCalled();
   expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
 });
@@ -654,7 +655,8 @@ it("protects an unfinished browser sign-in from competing checks and updates", a
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Sign in Personal" }));
   expect(await screen.findByRole("button", { name: "Cancel" })).toBeVisible();
-  const code = () => screen.getByRole("textbox", { name: "Code from the sign-in page" });
+  const code = () => screen.getByLabelText("Code from the sign-in page");
+  expect(code()).toHaveAttribute("type", "password");
   await user.type(code(), "example");
   expect(code()).toHaveValue("example");
   expect(setup.onBeginProviderAuthentication).toHaveBeenCalledTimes(1);

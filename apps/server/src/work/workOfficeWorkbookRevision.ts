@@ -1,16 +1,19 @@
+import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
 import type { OfficePackage } from "./workOfficePackage";
+import { editRuns } from "./workOfficeTextRevision";
 import {
   type OfficeEdit,
   type OfficeNode,
   editOfficeAttribute,
   editText,
+  editXml,
   escapeOfficeText,
   officeAttribute,
   officeChild,
   officeText,
   requireOffice,
 } from "./workOfficeXml";
-import { parseCellRef, parseCsv, quoteCsvField } from "./workXlsxAdapter";
+import { parseCellRef, parseCsv, quoteCsvField, workbookText } from "./workXlsxAdapter";
 
 const workbookPath = "xl/workbook.xml";
 const firstSheetPath = "xl/worksheets/sheet1.xml";
@@ -36,11 +39,16 @@ function editInput(cell: OfficeNode, value: string): OfficeEdit {
   const type = cell.attributes.get("t") ?? "n";
   if (type === "inlineStr") {
     const inline = officeChild(cell, "is");
-    const text = officeChild(inline, "t");
+    requireOffice(supportedText(value));
+    const text = inline.children[0];
+    if (text?.name !== "t") {
+      return { start: inline.start, end: inline.end, replacement: editRichString(inline, value) };
+    }
     requireOffice(
-      inline.children.length === 1 &&
-        supportedText(value) &&
-        (value.trim() === value || text.attributes.get("xml:space") === "preserve"),
+      !inline.attributes.size &&
+        inline.children.length === 1 &&
+        onlyElements(inline) &&
+        textValue(text, value) !== undefined,
     );
     return editText(text, value);
   }
@@ -58,25 +66,141 @@ interface SharedCell {
   readonly replacement: string | undefined;
 }
 
-/** Only a single plain text node can be edited or reused without transferring formatting. */
-function plainString(item: OfficeNode): string | undefined {
-  const text = item.children[0];
-  const space = text?.attributes.get("xml:space");
+function textValue(text: OfficeNode, replacement?: string): string | undefined {
+  const space = text.attributes.get("xml:space");
   if (
-    item.attributes.size ||
-    item.children.length !== 1 ||
-    text?.name !== "t" ||
+    text.name !== "t" ||
     text.children.length ||
     text.attributes.size !== (space === undefined ? 0 : 1) ||
-    (space !== undefined && space !== "preserve" && space !== "default") ||
-    item.xml.slice(item.openEnd, text.start).trim() ||
-    item.xml.slice(text.end, item.closeStart).trim()
+    (space !== undefined && space !== "preserve" && space !== "default")
   )
     return undefined;
-  const value = officeText(text);
-  return supportedText(value) && (value.trim() === value || space === "preserve")
+  const value = workbookText(text.xml.slice(text.openEnd, text.closeStart));
+  // A plain inline edit replaces the entire node's contents, including any edge spaces.
+  const output = replacement ?? value;
+  return supportedText(value) && (output.trim() === output || space === "preserve")
     ? value
     : undefined;
+}
+
+function onlyElements(node: OfficeNode): boolean {
+  let start = node.openEnd;
+  for (const child of node.children) {
+    if (node.xml.slice(start, child.start).trim()) return false;
+    start = child.end;
+  }
+  return !node.xml.slice(start, node.closeStart).trim();
+}
+
+/** Only a single plain text node can be reused by value alone. */
+function plainString(item: OfficeNode): string | undefined {
+  const text = item.children[0];
+  return !item.attributes.size && item.children.length === 1 && text && onlyElements(item)
+    ? textValue(text)
+    : undefined;
+}
+
+const booleanValue = /^(?:0|1|true|false)$/;
+const decimalValue = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+function supportedColor(attributes: ReadonlyMap<string, string>): boolean {
+  if (attributes.size > (attributes.has("tint") ? 2 : 1)) return false;
+  for (const [name, value] of attributes) {
+    switch (name) {
+      case "auto":
+        if (!booleanValue.test(value)) return false;
+        break;
+      case "indexed":
+      case "theme":
+        if (!/^\d+$/.test(value) || Number(value) > 0xffffffff) return false;
+        break;
+      case "rgb":
+        if (!/^[a-f0-9]{8}$/i.test(value)) return false;
+        break;
+      case "tint":
+        if (!decimalValue.test(value) || Math.abs(Number(value)) > 1) return false;
+        break;
+      default:
+        return false;
+    }
+  }
+  return true;
+}
+
+function supportedRunProperty(node: OfficeNode): boolean {
+  if (node.children.length || !onlyElements(node)) return false;
+  const { name, attributes } = node;
+  if (name === "color") return supportedColor(attributes);
+  const value = attributes.get("val");
+  if (attributes.size !== (value === undefined ? 0 : 1)) return false;
+  switch (name) {
+    case "b":
+    case "i":
+    case "strike":
+    case "outline":
+    case "shadow":
+    case "condense":
+    case "extend":
+      return value === undefined || booleanValue.test(value);
+    case "u":
+      return (
+        value === undefined ||
+        /^(?:single|double|singleAccounting|doubleAccounting|none)$/.test(value)
+      );
+    case "rFont":
+      return !!value;
+    case "charset":
+    case "family":
+      return value !== undefined && /^\d+$/.test(value) && Number(value) <= 0x7fffffff;
+    case "sz":
+      return (
+        value !== undefined &&
+        decimalValue.test(value) &&
+        Number.isFinite(Number(value)) &&
+        Number(value) > 0
+      );
+    case "vertAlign":
+      return value === "baseline" || value === "superscript" || value === "subscript";
+    case "scheme":
+      return value === "major" || value === "minor" || value === "none";
+    default:
+      return false;
+  }
+}
+
+function richString(item: OfficeNode) {
+  if (item.attributes.size || !item.children.length || !onlyElements(item)) return undefined;
+  let text = "";
+  const runs = [];
+  for (const run of item.children) {
+    if (run.name !== "r" || run.attributes.size || !onlyElements(run)) return undefined;
+    const node = run.children.at(-1);
+    if (!node || run.children.length > 2) return undefined;
+    const value = textValue(node);
+    if (value === undefined) return undefined;
+    const properties = run.children.length === 2 ? run.children[0] : undefined;
+    if (
+      properties &&
+      (properties.name !== "rPr" ||
+        properties.attributes.size ||
+        !onlyElements(properties) ||
+        !properties.children.every(supportedRunProperty))
+    )
+      return undefined;
+    const format = properties ? properties.xml.slice(properties.start, properties.end) : "";
+    const start = text.length;
+    text += value;
+    runs.push({ node, format, start, end: text.length });
+  }
+  return supportedText(text) ? { text, runs } : undefined;
+}
+
+function editRichString(item: OfficeNode, next: string): string {
+  const rich = richString(item);
+  requireOffice(rich);
+  const edits: OfficeEdit[] = [];
+  editRuns(rich.text, rich.runs, next, edits);
+  return editXml(item, edits);
 }
 
 function editSharedStrings(
@@ -116,27 +240,61 @@ function editSharedStrings(
 
   const plain = items.map(plainString);
   const byText = new Map<string, number>();
-  for (const [index, text] of plain.entries()) if (text !== undefined) byText.set(text, index);
+  const byXml = new Map<string, number>();
+  for (const [index, item] of items.entries()) {
+    const text = plain[index];
+    if (text !== undefined) byText.set(text, index);
+    else byXml.set(item.xml.slice(item.start, item.end), index);
+  }
+  // Many cells can point to one large formatted item. Bound the work before
+  // copying its runs, including when the finished package would be too large.
+  let copied = 0;
+  const updates = changes.map(({ stored, index, value }) => {
+    if (plain[index] !== undefined) return { stored, index, value, rich: false };
+    const item = items[index];
+    requireOffice(item);
+    copied += Buffer.byteLength(item.xml.slice(item.start, item.end));
+    requireOffice(copied <= MAX_WORK_OUTPUT_BYTES);
+    return { stored, index, value: editRichString(item, value), rich: true };
+  });
   // Reserve existing destinations too, including swaps in a single revision.
-  for (const { index, value } of changes) {
-    requireOffice(plain[index] !== undefined);
-    const destination = byText.get(value);
+  for (const { value, rich } of updates) {
+    const destination = (rich ? byXml : byText).get(value);
     if (destination !== undefined) retained.add(destination);
   }
-  // A previous edit can leave a plain entry unused when two labels become equal.
-  // Reuse those slots without moving any other index or growing the table on every split.
-  const available: number[] = [];
+  // Joining labels can leave unused slots. Reuse them on subsequent splits.
+  const availablePlain: number[] = [];
   for (const [index, text] of plain.entries())
-    if (text !== undefined && !retained.has(index)) available.push(index);
+    if (text !== undefined && !retained.has(index)) availablePlain.push(index);
+  // Keep a formatted edit in place when possible. Scan the table at most once
+  // for other slots, leaving unsupported strings intact even if unreferenced.
+  let nextRich = 0;
+  function availableRich(source: number): number | undefined {
+    if (!retained.has(source)) return source;
+    while (nextRich < items.length) {
+      const index = nextRich++;
+      if (retained.has(index) || plain[index] !== undefined) continue;
+      const item = items[index];
+      if (item && richString(item)) return index;
+    }
+    return undefined;
+  }
   const edits: OfficeEdit[] = [];
   const additions: string[] = [];
-  for (const { stored, index, value } of changes) {
-    let destination = byText.get(value);
+  for (const { stored, index, value, rich } of updates) {
+    const destinations = rich ? byXml : byText;
+    let destination = destinations.get(value);
     if (destination === undefined) {
-      destination = available.pop() ?? items.length + additions.length;
-      byText.set(value, destination);
-      const text = items[destination]?.children[0];
-      if (
+      const free = rich ? availableRich(index) : availablePlain.pop();
+      destination = free ?? items.length + additions.length;
+      destinations.set(value, destination);
+      retained.add(destination);
+      const item = items[destination];
+      const text = item?.children[0];
+      if (rich) {
+        if (item) edits.push({ start: item.start, end: item.end, replacement: value });
+        else additions.push(value);
+      } else if (
         text &&
         text.openEnd < text.end &&
         (value.trim() === value || text.attributes.get("xml:space") === "preserve")
@@ -254,10 +412,13 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
         if (formula) {
           // Without a dependency graph, every stored formula result may be stale.
           // Array and data-table results can also occupy cells without an f node.
+          const type = cell.attributes.get("t") ?? "n";
           requireOffice(
             (formula.attributes.get("t") ?? "normal") === "normal" &&
               officeText(formula).length &&
-              cell.attributes.get("t") !== "s" &&
+              ["n", "b", "d", "e", "str"].includes(type) &&
+              !cell.attributes.has("vm") &&
+              !cell.attributes.has("cm") &&
               cell.children.filter((child) => child.name === "f").length === 1,
           );
           formulas = true;
@@ -267,6 +428,9 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
               !cached[0]?.children.length &&
               cell.children.every((child) => child === formula || child === cached[0]),
           );
+          // The type describes the old result. Leaving t="e" behind would report
+          // an error even with no cached value and a now-valid formula.
+          if (type !== "n") edits.push(editOfficeAttribute(cell, "t", null));
           if (cached[0])
             edits.push({ start: cached[0].start, end: cached[0].end, replacement: "" });
           if (index === 0) {

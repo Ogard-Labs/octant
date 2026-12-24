@@ -256,6 +256,21 @@ describe("default folder paths", () => {
 });
 
 describe("shell bootstrap contracts", () => {
+  it("accepts an optional choice of local usage history readers, each at most once", () => {
+    expect(decodeShellSettings(settings).disabledUsageHistoryDrivers).toBeUndefined();
+    for (const drivers of [[], ["codex", "claude", "opencode", "pi", "oh-my-pi"]]) {
+      expect(
+        decodeShellSettings({ ...settings, disabledUsageHistoryDrivers: drivers })
+          .disabledUsageHistoryDrivers,
+      ).toEqual(drivers);
+    }
+    for (const drivers of [["codex", "codex"], ["other"], "claude"]) {
+      expect(() =>
+        decodeShellSettings({ ...settings, disabledUsageHistoryDrivers: drivers }),
+      ).toThrow();
+    }
+  });
+
   it("reads an older settings record's cache rule as the choice it meant", () => {
     // Written before the three-way choice existed: only the switch is there,
     // and it decodes unchanged so `resolveClaudeQuietCompaction` can read it.

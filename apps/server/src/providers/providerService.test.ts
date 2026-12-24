@@ -1,9 +1,13 @@
 import { assignedClaudeAccountConfigDirectory, assignedCodexHome } from "@octant/domain";
+import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import {
+  ACP_DEVICE_PAGES,
+  decodeEventActor,
   decodeCloudAccountId,
   decodeCloudIamRegion,
   decodeCloudIamStartUrl,
   decodeCloudRoleName,
+  decodeProviderAuthenticationAttempt,
   decodeProviderCatalogSnapshot,
   decodeProviderInstance,
   decodeProviderInstanceId,
@@ -27,6 +31,11 @@ import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { makeOpenAiCompatibleDriver } from "./openAiCompatibleDriver";
+import {
+  startAccountSignIn,
+  stopAccountSignInForInstance,
+  withAccountSignIn,
+} from "./accountSignIn";
 import { ProviderDriverConfigurationError } from "./providerDriverFactory";
 import { makeOllamaDriver } from "./ollamaDriver";
 import {
@@ -50,6 +59,7 @@ const otherWindowId = decodeWindowId("80000000-0000-4000-8000-000000000013");
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000011");
 const otherId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000012");
 const now = "2026-07-14T10:00:00.000Z";
+const separateAcpDrivers = ["grok", "kimi-code", "devin", "kilo"] as const;
 const capabilities = {
   streaming: "supported",
   resume: "supported",
@@ -3193,6 +3203,89 @@ describe("ProviderService", () => {
     ).not.toHaveProperty("isolatedAccountHome");
   });
 
+  it.each(separateAcpDrivers)(
+    "offers separate %s sign-in in Linux Settings without persisting the host capability",
+    async (driverKind) => {
+      const fixture = serviceFixture({ acpSignInPlatform: "linux" });
+      const configuration = {
+        kind: `${driverKind}-acp`,
+        binaryPath: `/opt/tools/${driverKind}`,
+        authentication: "isolated-account",
+      };
+      const separate = {
+        isolatedAccountSignIn: true,
+        isolatedAccountHome: expect.stringMatching(
+          new RegExp(`^/profiles/${driverKind}/${instanceId}/account-[a-f0-9]+$`, "u"),
+        ),
+      };
+      await expect(
+        fixture.service.execute(windowId, {
+          kind: `create-${driverKind}-provider`,
+          instanceId,
+          expectedVersion: 0,
+          displayName: "Team",
+          configuration,
+        }),
+      ).resolves.toMatchObject({ kind: "provider-created", instance: separate });
+      expect((await fixture.service.bootstrap(windowId)).instances).toMatchObject([separate]);
+      expect(JSON.stringify(fixture.append.mock.calls)).not.toMatch(
+        /isolatedAccountSignIn|isolatedAccountHome|profiles\//,
+      );
+
+      const authentication =
+        driverKind === "grok" || driverKind === "devin" ? "subscription" : "provider-owned";
+      const result = await fixture.service.execute(windowId, {
+        kind: `change-${driverKind}-configuration`,
+        instanceId,
+        expectedVersion: 1,
+        configuration: { ...configuration, authentication },
+      });
+      expect(result).toMatchObject({
+        kind: "provider-updated",
+        instance: { configuration: { authentication } },
+      });
+      expect(result).not.toHaveProperty("instance.isolatedAccountSignIn");
+      expect((await fixture.service.bootstrap(windowId)).instances[0]).not.toHaveProperty(
+        "isolatedAccountSignIn",
+      );
+    },
+  );
+
+  it.each([
+    ["darwin", "grok", true],
+    ["darwin", "kimi-code", true],
+    ["darwin", "devin", true],
+    ["darwin", "kilo", false],
+    ["linux", "gemini", false],
+    ["win32", "grok", false],
+    ["win32", "kimi-code", false],
+    ["win32", "devin", false],
+    ["win32", "kilo", false],
+    [undefined, "grok", false],
+  ] as const)(
+    "derives the separate account sign-in offer from the host adapter (%s, %s)",
+    async (platform, driverKind, available) => {
+      const fixture = serviceFixture({
+        ...(platform === undefined ? {} : { acpSignInPlatform: platform }),
+        instances: [
+          provider({
+            driverKind,
+            configuration: {
+              kind: `${driverKind}-acp`,
+              binaryPath: `/opt/tools/${driverKind}`,
+              authentication: "isolated-account",
+            },
+          }),
+        ],
+      });
+      const [account] = (await fixture.service.bootstrap(windowId)).instances;
+      expect(account).toHaveProperty("isolatedAccountHome");
+      if (available) expect(account).toHaveProperty("isolatedAccountSignIn", true);
+      else expect(account).not.toHaveProperty("isolatedAccountSignIn");
+      expect(fixture.append).not.toHaveBeenCalled();
+    },
+  );
+
   it("journals an Antigravity instance's Agent Platform project but never a key or credential", async () => {
     const fixture = serviceFixture();
     const configuration = {
@@ -3579,6 +3672,440 @@ describe("ProviderService", () => {
     });
     expect(fixture.append).not.toHaveBeenCalled();
   });
+
+  it("derives remote sign-in from the device, refuses stale or busy sign-out and invalidates as that device", async () => {
+    const deviceId = "80000000-0000-4000-8000-000000000075";
+    const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+    const beginAuthentication = vi.fn(() =>
+      Effect.succeed({
+        attemptId: "attempt" as never,
+        signInUrl: "https://auth.openai.com/codex/device",
+        expiresAt: "2026-07-17T11:00:00.000Z" as never,
+        userCode: "ABCD-12345",
+      }),
+    );
+    const cancelAuthentication = vi.fn(() => Effect.void);
+    const signOutCli = vi.fn(() => Effect.void);
+    const fixture = serviceFixture({
+      instances: [
+        provider({
+          driverKind: "codex",
+          configuration: { kind: "codex-cli", binaryPath: "/bin/codex" },
+        }),
+      ],
+      withCatalogPersistence: true,
+      initialCatalog: persistedCatalog(),
+      driver: () => ({
+        kind: "codex",
+        probe: () => Effect.die("unused"),
+        acquire: () => Effect.die("unused"),
+        beginAuthentication,
+        cancelAuthentication,
+        signOutCli,
+      }),
+    });
+    const begin = { kind: "begin-provider-authentication", instanceId };
+    const signOut = { kind: "sign-out-provider-cli", instanceId, expectedVersion: 1 };
+    await expect(
+      fixture.service.execute(windowId, { ...begin, expectedVersion: 0 }, actor),
+    ).rejects.toThrow(/configuration changed/);
+    fixture.runtime.setActiveSessionCount(instanceId, 1);
+    await expect(fixture.service.execute(windowId, begin, actor)).rejects.toThrow();
+    await expect(fixture.service.execute(windowId, signOut, actor)).rejects.toThrow();
+    expect(beginAuthentication).not.toHaveBeenCalled();
+    fixture.runtime.setActiveSessionCount(instanceId, 0);
+    await expect(
+      fixture.service.execute(windowId, { ...signOut, expectedVersion: 0 }, actor),
+    ).rejects.toThrow();
+    expect(signOutCli).not.toHaveBeenCalled();
+    await expect(fixture.service.execute(windowId, begin, actor)).resolves.toMatchObject({
+      attempt: { userCode: "ABCD-12345" },
+    });
+    expect(beginAuthentication).toHaveBeenCalledWith({
+      instanceId,
+      remote: true,
+      onAuthenticated: expect.any(Function),
+    });
+    await fixture.service.execute(
+      windowId,
+      { kind: "cancel-provider-authentication", instanceId, attemptId: "attempt" },
+      actor,
+    );
+    expect(cancelAuthentication).toHaveBeenCalledWith({ instanceId, attemptId: "attempt" });
+    expect(fixture.append).not.toHaveBeenCalled();
+    await expect(fixture.service.execute(windowId, signOut, actor)).resolves.toEqual({
+      kind: "provider-cli-signed-out",
+      instanceId,
+    });
+    expect(signOutCli).toHaveBeenCalledWith({ instanceId });
+    expect(fixture.append).toHaveBeenCalledWith(
+      expect.objectContaining({ events: [expect.objectContaining({ actor })] }),
+    );
+    expect(JSON.stringify(fixture.append.mock.calls)).not.toMatch(
+      /ABCD-12345|auth\.openai\.com|attempt/,
+    );
+  });
+
+  it.each([
+    ["antigravity", undefined],
+    ["antigravity", "provider-owned"],
+    ["antigravity", "isolated-google"],
+    ...separateAcpDrivers.map((kind) => [kind, "isolated-account"] as const),
+  ] as const)(
+    "requires the displayed account version before preparing or changing a login (%s, %s)",
+    async (driverKind, authentication) => {
+      const driver = vi.fn(() => {
+        throw new Error("A stale sign-in must not create a driver");
+      });
+      const fixture = serviceFixture({
+        acpSignInPlatform: "linux",
+        instances: [
+          provider({
+            driverKind,
+            version: 2,
+            configuration: {
+              kind: `${driverKind}-acp`,
+              binaryPath: `/bin/${driverKind}`,
+              authentication,
+            },
+          }),
+        ],
+        driver,
+      });
+      const invalidate = vi.spyOn(fixture.runtime, "invalidateRuntime");
+      const begin = { kind: "begin-provider-authentication", instanceId };
+      await expect(fixture.service.execute(windowId, begin)).rejects.toThrow(/Refresh Providers/);
+      await expect(
+        fixture.service.execute(windowId, { ...begin, expectedVersion: 1 }),
+      ).rejects.toThrow(/configuration changed/);
+      expect(driver).not.toHaveBeenCalled();
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(fixture.ensureAccountDirectory).not.toHaveBeenCalled();
+      expect(fixture.append).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(
+    (["antigravity", ...separateAcpDrivers] as const).flatMap((driverKind) =>
+      (["reported", "completed"] as const).map((progress) => ({ driverKind, progress })),
+    ),
+  )(
+    "keeps a remote separate $driverKind sign-in and its invalidation on the selected account ($progress)",
+    async ({ driverKind, progress }) => {
+      const deviceId = "80000000-0000-4000-8000-000000000075";
+      const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+      const google = driverKind === "antigravity";
+      const codeEntry = google || driverKind === "devin";
+      const attempt = decodeProviderAuthenticationAttempt({
+        attemptId: "isolated-attempt",
+        signInUrl: google
+          ? "https://accounts.google.com/o/oauth2/auth"
+          : driverKind === "devin"
+            ? "https://windsurf.com/devin/account/login?response_type=code"
+            : ACP_DEVICE_PAGES[driverKind][0],
+        expiresAt: "2026-07-17T11:00:00.000Z",
+        ...(codeEntry ? { codeEntry: true } : { userCode: "BCDF-GHJK" }),
+      });
+      const beginAuthentication = vi.fn<NonNullable<ProviderDriver["beginAuthentication"]>>(() =>
+        Effect.succeed(attempt),
+      );
+      const clearRuntimeUsageLimits = vi.fn();
+      const configuration = { kind: `${driverKind}-acp`, binaryPath: `/bin/${driverKind}` };
+      const authentication =
+        driverKind === "grok" || driverKind === "devin" ? "subscription" : "provider-owned";
+      const signOutCli = vi.fn(() => Effect.void);
+      const completeAuthentication = vi.fn<NonNullable<ProviderDriver["completeAuthentication"]>>(
+        () => Effect.succeed(progress),
+      );
+      const fixture = serviceFixture({
+        acpSignInPlatform: "linux",
+        instances: [
+          provider({
+            driverKind,
+            configuration: {
+              ...configuration,
+              authentication: google ? "isolated-google" : "isolated-account",
+            },
+          }),
+          provider({
+            id: otherId,
+            driverKind,
+            configuration: { ...configuration, authentication },
+          }),
+        ],
+        withCatalogPersistence: true,
+        initialCatalog: persistedCatalog(),
+        clearRuntimeUsageLimits,
+        driver: () => ({
+          kind: driverKind,
+          probe: () => Effect.die("unused"),
+          acquire: () => Effect.die("unused"),
+          beginAuthentication,
+          // The usual driver omits logout. Refuse it even if a driver offers it.
+          ...(progress === "completed" ? { signOutCli } : {}),
+          cancelAuthentication: () => Effect.void,
+          completeAuthentication,
+        }),
+      });
+      const begin = { kind: "begin-provider-authentication", instanceId, expectedVersion: 1 };
+      fixture.runtime.setObservedState(observation({ instanceId: otherId }));
+      fixture.runtime.setActiveSessionCount(instanceId, 1);
+      await expect(fixture.service.execute(windowId, begin, actor)).rejects.toThrow(
+        /active sessions/,
+      );
+      expect(fixture.ensureAccountDirectory).not.toHaveBeenCalled();
+      fixture.runtime.setActiveSessionCount(instanceId, 0);
+      fixture.runtime.setActiveSessionCount(otherId, 1);
+      fixture.ensureAccountDirectory.mockRejectedValueOnce(new Error("unavailable"));
+      await expect(fixture.service.execute(windowId, begin, actor)).rejects.toThrow(
+        /account's folder/,
+      );
+      expect(beginAuthentication).not.toHaveBeenCalled();
+
+      fixture.runtime.setObservedState(observation());
+      await expect(fixture.service.execute(windowId, begin, actor)).resolves.toMatchObject({
+        attempt,
+      });
+      expect(fixture.ensureAccountDirectory).toHaveBeenLastCalledWith(
+        expect.stringMatching(
+          new RegExp(
+            `^/profiles/${driverKind}/${instanceId}/${google ? "google" : "account"}-[a-f0-9]+$`,
+            "u",
+          ),
+        ),
+      );
+      expect(fixture.runtime.observedState(instanceId)).toBeUndefined();
+      expect(beginAuthentication).toHaveBeenCalledWith({
+        instanceId,
+        remote: true,
+        onAuthenticated: expect.any(Function),
+      });
+      expect(fixture.append).not.toHaveBeenCalled();
+      if (progress === "reported") {
+        // The CLI finished while the remote device was disconnected.
+        await beginAuthentication.mock.calls[0]?.[0].onAuthenticated?.();
+        expect(fixture.catalogs()[0]?.invalidated).toBe(true);
+      }
+      const completion = {
+        instanceId,
+        attemptId: attempt.attemptId,
+        ...(codeEntry && progress === "completed" ? { code: "one-time-answer" } : {}),
+      };
+      if (driverKind === "kilo") {
+        completeAuthentication.mockReturnValueOnce(Effect.succeed({ nextUserCode: "LMNP-QRST" }));
+        await expect(
+          fixture.service.execute(
+            windowId,
+            { kind: "complete-provider-authentication", ...completion },
+            actor,
+          ),
+        ).resolves.toEqual({
+          kind: "provider-authentication-pending",
+          instanceId,
+          nextUserCode: "LMNP-QRST",
+        });
+        completeAuthentication.mockClear();
+      }
+      await expect(
+        fixture.service.execute(
+          windowId,
+          { kind: "complete-provider-authentication", ...completion },
+          actor,
+        ),
+      ).resolves.toEqual({ kind: "provider-authentication-completed", instanceId });
+      expect(completeAuthentication).toHaveBeenCalledExactlyOnceWith(completion);
+      await expect(
+        fixture.service.execute(
+          windowId,
+          { kind: "sign-out-provider-cli", instanceId, expectedVersion: 1 },
+          actor,
+        ),
+      ).rejects.toMatchObject({ failure: { category: "unsupported" } });
+      expect(signOutCli).not.toHaveBeenCalled();
+      expect(fixture.runtime.observedState(otherId)?.readiness).toBe("ready");
+      expect(clearRuntimeUsageLimits.mock.calls).toEqual([[instanceId]]);
+      expect(fixture.append).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ events: [expect.objectContaining({ actor })] }),
+      );
+      expect(JSON.stringify(fixture.append.mock.calls)).not.toMatch(
+        /https:\/\/|BCDF-GHJK|LMNP-QRST|one-time-answer|isolated-attempt|profiles\/|isolatedAccountSignIn/,
+      );
+    },
+  );
+
+  it.each([
+    { kind: "rename-provider", displayName: "Team" },
+    { kind: "set-provider-enabled", enabled: false },
+    { kind: "remove-provider" },
+    {
+      kind: "change-grok-configuration",
+      configuration: { kind: "grok-acp", binaryPath: "/bin/grok", authentication: "api-key" },
+    },
+  ])(
+    "stops only the edited account's waiting CLI after $kind commits, without a poll",
+    async (edit) => {
+      const fixture = serviceFixture({
+        acpSignInPlatform: "linux",
+        instances: [instanceId, otherId].map((id) =>
+          provider({
+            id,
+            displayName: id,
+            driverKind: "grok",
+            configuration: {
+              kind: "grok-acp",
+              binaryPath: "/bin/grok",
+              authentication: "isolated-account",
+            },
+          }),
+        ),
+      });
+      const begin = (id: typeof instanceId, stop: () => void) =>
+        startAccountSignIn(
+          {
+            instanceId: id,
+            version: 1,
+            isolatedKind: "grok",
+            binaryPath: "/bin/grok",
+            args: ["login", "--device-auth"],
+            environment: {},
+            codeEntry: false,
+          },
+          () => ({
+            onOutput: (listen) => listen(`${ACP_DEVICE_PAGES.grok[0]}\nBCDF-GHJK\n`),
+            onExit: vi.fn(),
+            writeLine: vi.fn(),
+            stop,
+          }),
+        );
+      const stop = vi.fn();
+      const stopOther = vi.fn();
+      try {
+        expect((await begin(instanceId, stop)).status).toBe("started");
+        expect((await begin(otherId, stopOther)).status).toBe("started");
+        const command = { ...edit, instanceId, expectedVersion: 1 };
+        fixture.append.mockImplementationOnce(() => {
+          throw new Error("Append failed");
+        });
+        await expect(fixture.service.execute(windowId, command)).rejects.toThrow();
+        expect(fixture.append).toHaveBeenCalledOnce();
+        expect(stop).not.toHaveBeenCalled();
+        await fixture.service.execute(windowId, command);
+        expect(stop).toHaveBeenCalledOnce();
+        expect(stopOther).not.toHaveBeenCalled();
+      } finally {
+        stopAccountSignInForInstance(instanceId);
+        stopAccountSignInForInstance(otherId);
+      }
+    },
+  );
+
+  it.each(["complete", "cancel", "sign-out"])(
+    "invalidates a shared Google login without waiting for the next poll (%s)",
+    async (action) => {
+      const separate = decodeProviderInstanceId("80000000-0000-4000-8000-000000000076");
+      const deviceId = "80000000-0000-4000-8000-000000000075";
+      const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+      const google = (id: typeof instanceId, authentication?: string) =>
+        provider({
+          id,
+          driverKind: "antigravity",
+          configuration: { kind: "antigravity-acp", binaryPath: "/bin/agy", authentication },
+        });
+      let exit!: (code: number) => void;
+      const clearRuntimeUsageLimits = vi.fn();
+      const fixture = serviceFixture({
+        instances: [
+          google(instanceId),
+          google(otherId, "provider-owned"),
+          google(separate, "isolated-google"),
+        ],
+        clearRuntimeUsageLimits,
+        withCatalogPersistence: true,
+        initialCatalog: { ...persistedCatalog(), instanceId: otherId },
+        driver: () =>
+          withAccountSignIn(
+            {
+              kind: "antigravity",
+              probe: () => Effect.die("unused"),
+              acquire: () => Effect.die("unused"),
+            },
+            {
+              instanceId,
+              binaryPath: "/bin/agy",
+              environment: {},
+              args: ["login", "--no-browser"],
+              signOutArgs: ["logout"],
+              codeEntry: true,
+              sharedLogin: "antigravity",
+            },
+            (_, args) => ({
+              onOutput: (listener) => listener("https://accounts.google.com/o/oauth2/auth\n"),
+              onExit: (listener) => {
+                if (args[0] === "logout") listener(0);
+                else exit = listener;
+              },
+              writeLine: vi.fn(),
+              stop: vi.fn(),
+            }),
+          ),
+      });
+      fixture.runtime.setObservedState(observation({ instanceId: otherId }));
+      fixture.runtime.setObservedState(observation({ instanceId: separate }));
+      let result;
+      if (action === "sign-out") {
+        result = await fixture.service.execute(
+          windowId,
+          {
+            kind: "sign-out-provider-cli",
+            instanceId,
+            expectedVersion: 1,
+          },
+          actor,
+        );
+      } else {
+        const started = await fixture.service.execute(
+          windowId,
+          {
+            kind: "begin-provider-authentication",
+            instanceId,
+            expectedVersion: 1,
+          },
+          actor,
+        );
+        if (started.kind !== "provider-authentication-started")
+          throw new Error("Sign-in did not start");
+        expect(fixture.append).not.toHaveBeenCalled();
+        exit(0);
+        // Nothing polls while the device is disconnected.
+        await vi.waitFor(() => expect(fixture.catalogs()[0]?.invalidated).toBe(true));
+        expect(clearRuntimeUsageLimits).toHaveBeenCalledTimes(2);
+        result = await fixture.service.execute(
+          windowId,
+          {
+            kind:
+              action === "cancel"
+                ? "cancel-provider-authentication"
+                : "complete-provider-authentication",
+            instanceId,
+            attemptId: started.attempt.attemptId,
+          },
+          actor,
+        );
+      }
+      expect(result).toEqual({
+        kind:
+          action === "sign-out" ? "provider-cli-signed-out" : "provider-authentication-completed",
+        instanceId,
+        affectedInstanceIds: [instanceId, otherId],
+      });
+      expect(fixture.runtime.observedState(otherId)).toBeUndefined();
+      expect(fixture.runtime.observedState(separate)?.readiness).toBe("ready");
+      expect(clearRuntimeUsageLimits.mock.calls).toEqual([[instanceId], [otherId]]);
+      expect(fixture.append).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ events: [expect.objectContaining({ actor })] }),
+      );
+    },
+  );
 
   it("preserves typed provider authentication failures", async () => {
     const fixture = serviceFixture({ instances: [mistralVibeProvider()] });
@@ -5955,6 +6482,7 @@ function serviceFixture(
     readonly probeResult?: ReturnType<typeof observation>;
     readonly probe?: (instance: ProviderInstance) => Promise<unknown>;
     readonly driver?: NonNullable<ProviderServiceOptions["driver"]>;
+    readonly acpSignInPlatform?: ProviderServiceOptions["acpSignInPlatform"];
     readonly clearResumeIdentities?: (providerId: typeof instanceId) => Promise<void>;
     readonly clearRuntimeUsageLimits?: (providerId: typeof instanceId) => void;
     readonly clearProviderCredential?: (providerId: typeof instanceId) => Promise<void>;
@@ -6045,6 +6573,9 @@ function serviceFixture(
       probe,
       ensureAccountDirectory,
       acpHome: (kind, id) => `/profiles/${kind}/${id}`,
+      ...(options.acpSignInPlatform === undefined
+        ? {}
+        : { acpSignInPlatform: options.acpSignInPlatform }),
       ...(options.driver === undefined ? {} : { driver: options.driver }),
       ...(options.clearResumeIdentities === undefined
         ? {}

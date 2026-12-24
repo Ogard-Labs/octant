@@ -1,6 +1,6 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import { useContext } from "react";
-import { threadRowRestState } from "../projects/threadRowRest";
+import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
 import { useSnoozeDialog } from "../projects/ThreadSnooze";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import type { OctantMenuAction, OctantMenuItem } from "../ui/base/OctantMenu";
@@ -77,7 +77,8 @@ export function useThreadRestMenu(
           openSnooze({
             title: row.title,
             choosePreset: true,
-            onSnooze: (until) => onSnoozeThread(threadId, until),
+            checkChoices: actions.checkChoicesFor?.(threadId),
+            onSnooze: (until) => snoozeRow({ ...row, threadId }, actions, until),
           })),
     );
   }

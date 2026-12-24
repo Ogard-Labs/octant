@@ -261,7 +261,9 @@ and **Check again**, which clears the caches. A paired device shows a note that
 the GitLab sign-in is read on the computer that runs Octant: the routes serve
 that computer's own windows only. It has no sign-in or log-out button and never runs `glab auth
 login`: the login belongs to `glab`, whose flows prompt in a terminal. The
-states and their rules are in
+opt-in [Settings display scope](secret-guard.md#file-previews-and-settings)
+uses numbered servers and hides account details, commands and error text.
+**Copy** still copies the original sign-in command. The states and their rules are in
 [Pull requests](pull-requests.md#local-actions). **Limits** opens
 on what the person has changed, then what bounds agents and spending, then
 Octant's own limits, a line each (see below). The **Workflows** section and its
@@ -536,20 +538,42 @@ controls, and closing what is rarely opened took the page from 3,824 to about
 it was a third section style on pages whose other sections are groups. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
-runtimes). When this window
-holds at least one paired computer, both **Providers & Models** and **Octant
-Harness** open with a **Computer** selector defaulting to this computer and
-sharing the chosen computer across the two pages (hidden when no other computer
-is paired, and hidden while a single provider or endpoint detail page is open).
-Choosing a paired computer checks that the session acts as that computer's own
-person at **Full** access before showing its providers, installed-CLI scan, or
-model endpoints over its authenticated session; offline, connecting,
-incompatible, and narrower pairings show a clear status instead of editable
-controls. Each computer keeps its own sign-ins, API keys, secret stores, and
-local-only settings: while a remote computer is selected, the local computer's
-secret stores, desktop credential bridge, native binary picker, desktop-managed
-OpenCode updater, automatic model calls, stalled turns, provider channels,
-model roles, agent settings, and Navigator models stay out of view.
+runtimes).
+
+When this window holds a paired computer, **Threads**, **Providers & Models**,
+**Model jobs**, **Agents & coordinators** and **Compaction** share a **Computer**
+selector. It starts on this computer and hides during provider and endpoint
+setup. The heading names the selected computer in place of local scope labels.
+A paired computer must confirm that this session acts as its own person at
+**Full** access. Recheck while the page is visible. Offline, connecting,
+incompatible and narrower pairings show a status in place of the controls.
+
+With the [Settings display scope](secret-guard.md#file-previews-and-settings)
+on, the selector shows **This Mac** or **This computer** and gives each paired
+computer a number. The number follows the computer when the list changes and
+appears in its heading, access notices and provider sign-in prompts.
+
+On a paired computer, **Threads** shows just **Settled threads**, with the settle
+rules and archive timing. **Providers & Models** runs discovery, the catalog,
+installation and account setup, key entry, model endpoints and provider channels
+against the selected computer. It can adopt a binary from that computer's latest
+scan. The native file picker, secret store setup and desktop-managed OpenCode
+updater stay local. **Model jobs** edits that computer's model roles, Navigator
+and automatic model calls, **Agents & coordinators** whether its threads start
+agents, with the agents' limits, and its stalled turns. **Compaction** uses its
+defaults and provider accounts. A link to any other row opens this computer's
+page. No credential, model or local desktop bridge follows a change of computer.
+A settings replacement uses the version the person edited. If it has changed,
+offer **Reload settings** before another attempt.
+
+**Provider channels** includes **Usage access**. One switch per supported
+runtime lets a person stop reading that runtime's local history for
+[Spending](provider-usage.md). It applies to all its accounts on the selected
+computer because accounts can use the same session files. Start with the
+existing readers enabled. Request accounting, plan limits and other computers
+are independent of this choice. The Codex, Claude Code and Antigravity
+cards show the selected computer's observed plan limits. A paired card
+reads the existing snapshot without launching a provider or installing a hook.
 
 **Providers & Models** shows the person's providers, what the scan found, their
 model endpoints and one closed **Advanced** fold. The list's head holds **Check
@@ -561,7 +585,8 @@ Doesn't start) before its **Turn on**. **Model endpoints** is a section of its o
 once there is one; before that its empty line is in Advanced. **Advanced** holds,
 in this order: Defaults (Permission persistence), the endpoint line, **ACP
 agents**, Claude Code, Provider channels and Let through under Strict, Octant's
-own OpenCode copy, and the Provider catalog. It opens by itself for a link to one
+own OpenCode copy, and the Provider catalog. On a paired computer it holds the same
+rows but for the OpenCode copy. It opens by itself for a link to one
 of its rows, and its rows keep their ids. Those sections stood open under the
 list as five empty lists and a catalog.
 
@@ -1040,23 +1065,57 @@ the section works only in a window on the computer itself, and a paired browser
 shows one line saying so.
 
 - **Signed out,** the section is one group: **Address** with **Continue**, then the
-  ways that service offers, **Email address** with its send button and the
-  provider's button, then **Code**. A refusal is said in red under its field.
-  **Set up your own Octant Connect** is a fold with the steps and the Compose
-  commands. A sign-in that ended says so and keeps the address.
+  ways that service offers: **Email address** with its send button, **Passkey**
+  when one can work there, and the provider's button. After a mail, a row asks
+  for its eight-digit code and says how long it is, so nobody takes it for the
+  six digits. After a passkey or a provider it says **Finish in your browser**,
+  with **Open it again** and **Cancel**, and goes on by itself. A refusal is
+  said in red under its field. **Set up your own Octant Connect** is a fold with
+  the steps and the Compose commands. A sign-in that ended says so and keeps the
+  address.
 - **Sign in** leads with the email address, the service and whether the computer
   is in contact, with **Sign out…** at the row's end, then **Name of this
   computer**, which is its name on Connect only.
-- **Accept** leads the page, and only while there is something to answer: **Accept iPhone?** with
-  the code, **Accept** and **Not mine**; **Waiting to be accepted** with this
-  computer's own code and **Start over…**; or **Same code on the other computer?**.
-  The same questions stand as a notice in any other page of a desktop window, and
-  not as both at once.
-- **Its computers and devices** are rows of the page's one list, with their state.
-  A computer has a switch for whether this app shows it, on from the start, and
-  each entry but this one **Sign out…**. One that was taken off here offers **Let
-  back in**. A computer signed in from the command
-  line says that it sees none of the others.
+- **Accept** leads the page, and only while there is something to answer. The same questions
+  stand as a notice in any other page of a desktop window, and not as both at
+  once.
+  - **Accept a new iPhone or iPad?** says when it asked, with **Enter its
+    code…** and **Not mine**. It names what the device is, never what it calls
+    itself, and no code is on this screen. The dialog behind the first has a
+    field for the six digits on the other device's screen and says that only the
+    Octant app there shows them. It sends them by itself half a second after the
+    sixth, and stays open when a code is wrong.
+  - **Waiting to be accepted** has this computer's own code, to be typed on a
+    computer already in, and **Start over…**. **Put my list back** stands beside
+    it while the computer still holds a list of its own. With nobody's computer
+    on the list the row is **No computer is on your list**, with **Start a new
+    list…**, for which a mailed code is enough, and says when this computer still
+    has a list of its own. **The code kept changing** has
+    **Try again**. **Did you just accept this computer?** has **Yes** and **No,
+    sign out**.
+  - **Your list of computers was started over** asks whether it was the person,
+    with **Yes, it was me** and **No**. It is **An earlier list of your computers
+    was put back**, with no time, when the other one is no newer. After a yes in
+    a notice, the next notice says where this computer's code is and opens this
+    page. After a no the row stays, with **Put my list back** and **Use the other
+    list**, or with the second alone when its own list has ended.
+  - Starting over while another computer is signed in, and always putting a list
+    back, opens a dialog that asks the person to show who they are, with a
+    passkey or a code from the server, and then goes on by itself. For putting a
+    list back it says which ways to sign in are removed. When the
+    person signed in and the list was still not changed, the row says so and why.
+- **Until this computer is in,** the rows below are not there, since the
+  service shows such a sign-in [none of
+  it](octant-connect.md#what-a-sign-in-that-waits-may-do). With an older service
+  that keeps no list they are there at once.
+- **Its computers and devices** are rows of the page's one list, with their state,
+  and in each one's details when it was accepted and on which computer. A computer
+  has a switch for whether this app shows it, on from the start, and each entry but
+  this one **Sign out…**. The question before signing out a computer names what
+  that computer accepted, and says that a linked account stays. One that was taken
+  off here offers **Let back in**. One paired with a code that is another computer
+  now says so, with **Replace…**. A computer signed in from the command line says
+  that it sees none of the others.
 - **This computer** holds **Reach this computer through Connect**, which signing in
   turned on, and **Sync my profile**, which starts off. The first says when remote
   access is off or paused. When both sides have a profile, **Choose a profile**
@@ -1064,11 +1123,30 @@ shows one line saying so.
   gave is offered while the profile has none. **Public links** offers the share
   service beside Connect with **Use this address**, says when it is in use, and
   leaves the Public links switch as it is.
+- **Sync thread settings** starts off and is separate from profile sync.
+  Show a checklist before enabling it on each accepted computer. **Settle
+  rules** and **Archive timing** start checked. **Stalled-turn limits** and
+  **Compaction defaults** start unchecked. Explain that automatic compaction
+  can trigger paid calls. The Connect operator can read shared values.
+  Per-account overrides, paths, credentials, permissions, provider choices
+  and appearance stay local. With sync on, changes to the checklist take
+  effect immediately. Clearing the last group turns sync off. Keep local
+  values when sync stops. Show only the differences in conflicting groups
+  and let the person choose a side while other groups keep syncing. Refresh
+  open Settings when the host accepts changes. A pause explains why and
+  offers **Try again**. See [Octant Connect](octant-connect.md#thread-settings)
+  for signed copies, revision checks and account-wide deletion.
 - **Account** holds the linked provider with **Unlink…** or **Link…**, the
+  passkeys, the separate **Delete settings copy…** for shared thread settings, the
   profile copy with **Delete copy…**, and last **Lost a computer or a phone?**
   with **Sign out everywhere…**: it acts on the account and not on the list, so it
-  stands here and not over the page's rows. Each of these but **Link…** is `destructive`,
-  and each of them and each sign-out asks first; a sign-out says what stays paired.
+  stands here and not over the page's rows. Each passkey says on which computer it
+  was added and when it was last used, with **Remove…**. One added on a computer
+  that is not on the list says so, and to remove it if the person does not know it.
+  The rows are absent where there can be none, as on an address that is a number.
+  Each of these but **Link…** is `destructive`, and each of them and each sign-out
+  asks first; a sign-out says what stays paired. One that could not take the device
+  off the list says that the other computers may still accept it.
 
 ## Experimental
 
@@ -1371,6 +1449,17 @@ with its provider chosen and on the step after it, Sign-in; Back still reaches
 the cards. Asked to choose the provider again under the title Add provider, the
 person was told to repeat what they had just done. On Connect
 the account name, instructions and selectable command identify the sign-in.
+Codex, Claude Code subscriptions, both Google account choices for
+Antigravity and [supported separate ACP accounts](runtime-acp.md#separate-acp-account-sign-in)
+offer **Sign in** here too. The selected computer determines support and
+the prompt names it. A separate account keeps its terminal command for
+older versions under a disclosure.
+The person can open the page or copy its link. If the clipboard is unavailable
+the link is selected for manual copying. For remote Codex, Grok Build,
+Kimi Code or Kilo, enter or confirm the displayed code on the provider's
+page. For Claude Code, Devin or Antigravity, paste
+the code from the provider's page into Octant when prompted. **Cancel**
+stops the waiting CLI on the selected computer.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check
 connection** is the primary action until the host reports Ready. **Skip for
@@ -1437,7 +1526,12 @@ and laid out like Data handling above it (without a name they floated under
 that row's chips): **Sign in** while the account
 needs it, otherwise **Check connection**, then **Configure**; the menu holds
 the rest (Check connection or Sign in, Locate binary…, Add account, Update
-CLI). Six buttons side by side wrapped into a loose second row and gave a
+CLI). For a ready CLI account with built-in sign-in, the menu offers
+**Change account…** and, where supported, **Sign out…**. Each confirmation
+names the account and computer and explains which login changes. A separate
+Google account offers only **Change account…** because CLI sign-out can
+affect the shared personal login. **Add
+account** keeps the existing login. Six buttons side by side wrapped into a loose second row and gave a
 rare action the weight of the one the state asks for. Open with the
 rest, the grid made such a provider's page about four screens long. Remove is the
 last thing in those details, alone under a hairline with one line saying what
@@ -1929,7 +2023,10 @@ when it signs in with one, with quiet Change and Remove, and **Show key** for
 such a server. Show key opens a line under the row: "Add this line to
 `~/.ssh/authorized_keys` for <user> on <alias>.", the public key in the code
 font, wrapping, and a quiet Copy that reads Copied once it has; a refusal
-shows there in the alert role. An account server's row also offers **Make
+shows there in the alert role. An account server's row offers
+[**Connect over SSH**](hub-and-spokes.md#ssh-only-devbox-sessions) to inspect
+the destination and review reuse, temporary use or a permanent installation.
+The SSH action stays available on managed computers. An account server's row also offers **Make
 this an Octant computer**, which opens one dialog naming the server: it
 states what Octant read over SSH and will do there (server and `uname -sm`,
 version and signature check, install location, user service, the boot

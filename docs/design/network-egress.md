@@ -692,7 +692,10 @@ only its own ports.
    `network/providerRuntimeEndpoints.ts`, plus the host of any `https` base
    URL the launch's environment configures (`*_BASE_URL`, `*_ENDPOINT`).
    Runtimes that serve several model providers list the ones they offer out
-   of the box.
+   of the box. [Separate ACP accounts](runtime-acp.md#separate-acp-account-sign-in)
+   add their own sign-in and refresh endpoints only for that profile.
+   These include `server.codeium.com` for Devin, `uts.kiloapps.io` for Kilo
+   and `auth.kimi.ai` and `api.kimi.ai` for Kimi Code.
 5. A trusted `host` or `domain` place passes, at its port when it names one.
 6. A live Project egress rule passes; an expired one refuses `expired`.
 7. A host a reviewer allowed for this launch passes.

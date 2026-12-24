@@ -103,6 +103,8 @@ export interface ForgeChangeRequestRequest extends ForgeRepositoryRequest {
 export interface ForgeObserveRequest extends ForgeChangeRequestRequest {
   /** Include recent activity and readiness evidence for an active watch. */
   readonly activity?: true;
+  /** Limit activity to current-head checks. This read cannot establish merge readiness. */
+  readonly checksOnly?: true;
 }
 
 export interface ForgeListRequest extends ForgeRepositoryRequest {

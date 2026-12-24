@@ -427,7 +427,7 @@ export const DIALOG_HEADER_EXCEPTIONS: Readonly<
     reason: "the export panel inside draws it",
   },
   [`${WEB_SOURCE}/canvas/CanvasWorkspaceTab.tsx`]: {
-    count: 8,
+    count: 7,
     reason: "each panel inside draws it",
   },
   [`${WEB_SOURCE}/canvas/blocks/DeckPlayer.tsx`]: { count: 1, reason: "a deck presented" },

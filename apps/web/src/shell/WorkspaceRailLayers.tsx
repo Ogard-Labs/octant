@@ -24,7 +24,7 @@ import type {
   AutomationThreadTarget,
 } from "../automation/automationCenterModel";
 import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullRequests";
-import type { CodeThreadOpenTarget } from "../code/CodeThreadBoard";
+import type { CodeThreadOpenTarget, CodeThreadBoardProps } from "../code/CodeThreadBoard";
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
 import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
@@ -109,6 +109,7 @@ export interface WorkspaceRailLayersProps {
   readonly codeClient: CodeClient;
   /** Omitted if this host has disabled its existing Work threads. */
   readonly workBoard?: Pick<WorkThreadBoardProps, "loadBoard" | "unreadThreadIds">;
+  readonly boardConflicts?: CodeThreadBoardProps["conflicts"];
   readonly boardProjects: ReadonlyArray<ThreadBoardProjectRef>;
   readonly onOpenCodeBoardThread: (target: CodeThreadOpenTarget) => void;
   readonly onOpenWorkBoardThread: (target: WorkThreadOpenTarget) => void;
@@ -349,6 +350,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               isNarrow={props.isNarrow}
               loadBoard={(query) => props.codeClient.queryBoard(query)}
               previewBranches={props.codeClient.previewBranches}
+              conflicts={props.boardConflicts}
               resolveUnconfirmedStep={(card, workId, outcome) =>
                 resolveUnconfirmedStep(props.codeClient, card, workId, outcome)
               }

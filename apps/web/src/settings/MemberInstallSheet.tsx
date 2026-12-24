@@ -57,6 +57,8 @@ type SheetState =
 
 export interface MemberInstallSheetProps {
   readonly server: ShieldServer;
+  /** Set only after the person chooses permanent installation in the SSH review. */
+  readonly adopt?: boolean;
   readonly client: Pick<ShieldServersClient, "memberInstall">;
   readonly onClose: () => void;
   /** Opens the guide to putting a computer on Tailscale or a private network. */
@@ -69,7 +71,7 @@ export interface MemberInstallSheetProps {
  * step as it runs. Existing hosts can still return a group plan.
  */
 export function MemberInstallSheet(props: MemberInstallSheetProps) {
-  const { server, client } = props;
+  const { server, client, adopt } = props;
   const titleId = useId();
   const addressId = useId();
   const [state, setState] = useState<SheetState>({ kind: "reading" });
@@ -84,7 +86,12 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
     // download for a sheet that is gone.
     const request = new AbortController();
     client
-      .memberInstall({ kind: "prepare-member-install", serverId: server.serverId }, request.signal)
+      .memberInstall(
+        adopt
+          ? { kind: "adopt-ssh-host-session", serverId: server.serverId, confirmAdopt: true }
+          : { kind: "prepare-member-install", serverId: server.serverId },
+        request.signal,
+      )
       .then(
         (result) => {
           if (!current) return;
@@ -111,7 +118,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
       current = false;
       request.abort();
     };
-  }, [attempt, client, server.serverId]);
+  }, [adopt, attempt, client.memberInstall, server.serverId]);
 
   const runningId =
     state.kind === "progress" && state.progress.state === "running"

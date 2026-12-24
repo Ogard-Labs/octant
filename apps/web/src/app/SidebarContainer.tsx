@@ -206,6 +206,7 @@ export interface SidebarContainerProps {
     | "setChatThreadPin"
     | "setWindowNotice"
     | "snoozeChatThread"
+    | "loadPendingChecks"
     | "snoozeCodeThread"
     | "threadRestRow"
     | "tryWorkRestCommand"
@@ -816,6 +817,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             activity: threadRowActivity(item),
             unread: item.unread === true,
             woke: item.woke === true,
+            checkWait: item.checkWait,
             followUp: item.followUp === true,
             startedAt: item.turnStartedAt,
             waitingSince: item.waitingSince,

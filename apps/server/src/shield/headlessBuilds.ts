@@ -93,8 +93,8 @@ export type HeadlessBuildCheck =
 export interface HeadlessBuilds {
   /** Where the person puts builds, named in the sheet when none is there. */
   readonly folder: string;
-  /** The newest build for a target in the folder, by its file name, or nothing. */
-  readonly find: (target: MemberInstallTarget) => Promise<string | undefined>;
+  /** Pick by file name, then verify the selected archive and its signed ring with check. */
+  readonly find: (target: MemberInstallTarget, ring?: ReleaseRing) => Promise<string | undefined>;
   readonly check: (path: string, target: MemberInstallTarget) => Promise<HeadlessBuildCheck>;
   /**
    * Starts downloading the build for a target from this computer's ring, or
@@ -263,6 +263,24 @@ export function createHeadlessBuilds(options: {
         `The newest signed build on the ${ring} release for ${target} is ${version}, which is not newer than the ${newerThan} the server runs. Put a newer release build in ${options.folder}, then try again.`,
       );
     }
+    // A due unattended check refreshes the listing even for a staged build.
+    // Reuse the verified archive only when the signed digest still matches.
+    if (running.unattended) {
+      const cached = await builds.check(
+        join(options.folder, `octant-${version}-${target}.tar.gz`),
+        target,
+      );
+      if (signal.aborted) return;
+      if (
+        cached.status === "verified" &&
+        cached.version === version &&
+        cached.ring === offer.release.ring &&
+        cached.sha256 === offer.release.sha256
+      ) {
+        running.current = { ...running.current, state: "ready" };
+        return;
+      }
+    }
     const artifact = await fetchVerifiedArtifact(
       { url: offer.release.url, sha256: offer.release.sha256, maxBytes: MAX_BUILD_BYTES },
       feed.fetch,
@@ -378,7 +396,7 @@ export function createHeadlessBuilds(options: {
       }
       return running.current;
     },
-    find: async (target) => {
+    find: async (target, ring) => {
       let names: ReadonlyArray<string>;
       try {
         names = await readdir(options.folder);
@@ -387,7 +405,11 @@ export function createHeadlessBuilds(options: {
       }
       const versions = names.flatMap((name) => {
         const match = BUILD_NAME.exec(name);
-        return match?.[1] !== undefined && match[2] === target ? [{ name, version: match[1] }] : [];
+        const version = match?.[1];
+        if (version === undefined || match?.[2] !== target) return [];
+        if (ring !== undefined && (!isAppVersion(version) || ringForVersion(version) !== ring))
+          return [];
+        return [{ name, version }];
       });
       const newest = versions.sort((left, right) =>
         compareBuildVersions(right.version, left.version),

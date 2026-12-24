@@ -922,6 +922,19 @@
   border-top: 0;
 }
 
+.shield-servers__server > .crow {
+  flex: 1 1 100%;
+}
+
+.shield-servers__server .crow__line,
+.shield-servers__server .crow__control {
+  flex-wrap: wrap;
+}
+
+.shield-servers__server .crow__control {
+  max-width: 100%;
+}
+
 /* A bound Project's preview and port forward are Settings folds on the
    Project's own line: the line already sits on the rows' inset, so the fold
    adds none, and its buttons keep their own width in the fold's grid. */
@@ -1181,7 +1194,8 @@
 }
 
 @media (max-width: 520px) {
-  .member-install__facts {
+  /* Keep the short SSH findings side by side so the choices stay in view. */
+  .member-install__facts:not(.ssh-session__review) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -193,6 +193,32 @@ describe("the commands for the thread in front", () => {
     expect(shell.setCodeThreadAutoSettle).toHaveBeenLastCalledWith(CODE_ID, "never");
   });
 
+  it("opens the captured thread’s chooser without reading checks while building commands", () => {
+    const loadPendingChecks = vi.fn(async () => []);
+    const open = vi.fn();
+    const commands = buildOctantCommands(
+      sources({
+        frontThread: {
+          thread: { threadId: CODE_ID, title: "Release" },
+          actions: threadRestRowActions({
+            ...shellActions(),
+            loadPendingChecks,
+            threadRestRow: () => ({ title: "Release", checkWaitSupported: true }),
+          }).code,
+          onCustomSnooze: open,
+        },
+      }),
+    );
+    run(commands, "Snooze…");
+    expect(open).toHaveBeenCalledWith(
+      expect.objectContaining({
+        choosePreset: true,
+        checkChoices: expect.objectContaining({ threadId: CODE_ID, load: loadPendingChecks }),
+      }),
+    );
+    expect(loadPendingChecks).not.toHaveBeenCalled();
+  });
+
   it("offers nothing when no thread is in front", () => {
     expect(
       buildOctantCommands(sources()).some((command) => command.id.startsWith("thread:front:")),

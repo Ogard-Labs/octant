@@ -1,4 +1,4 @@
-import { DEFAULT_TERMINAL_COLORS } from "@octant/theme";
+import { resolveTerminalColorProjection } from "@octant/theme";
 import { describe, expect, it } from "vitest";
 import { terminalRunColours } from "./terminalColours";
 import { controlCharacter, pastedText, terminalKeyData } from "./terminalInput";
@@ -27,7 +27,11 @@ describe("what the phone's terminal keys send", () => {
 });
 
 describe("the colours a terminal run is drawn in", () => {
-  const { palette, minimumContrastRatio } = DEFAULT_TERMINAL_COLORS;
+  // The palette the phone's terminal view draws with.
+  const { palette, minimumContrastRatio } = resolveTerminalColorProjection({
+    mode: "dark",
+    tokens: {},
+  });
 
   it("draws a named colour from the theme's palette and swaps ink and fill under inverse", () => {
     expect(

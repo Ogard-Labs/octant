@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSecureContext, TLSSocket } from "node:tls";
 import type { SmtpConfig } from "./config.ts";
-import { codeMail, sendSmtpMail } from "./mail.ts";
+import { codeMail, sendSmtpMail, signedInMail, waysInMail } from "./mail.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "octant-connect-mail-"));
 const made = Bun.spawnSync([
@@ -144,5 +144,51 @@ describe("sending mail", () => {
     await expect(
       sendSmtpMail(config(port), { ...mail, to: "a@example.com>\r\nRCPT TO:<b@example.com" }),
     ).rejects.toThrow("cannot be addressed");
+  });
+});
+
+describe("what a mail says", () => {
+  const about = {
+    to: "me@example.com",
+    address: "https://octant.example.com",
+    at: Date.parse("2026-12-22T08:00:00.000Z"),
+  };
+
+  test("tells its own code from the one a computer asks for", () => {
+    expect(mail.text).toContain("It is not the six digits a computer asks for.");
+  });
+
+  test("tells whoever did not sign in how to end it, also when no computer asks", () => {
+    const { text } = signedInMail({ ...about, platform: "macOS" });
+    expect(text).toContain("It opens none of your computers until you accept it on one of them.");
+    expect(text).toContain(
+      "choose Not mine if a computer asks, or sign it out in Octant under Settings › Computers & devices.",
+    );
+  });
+
+  test("says to remove a way in that was added, and only then", () => {
+    const says = (what: Parameters<typeof waysInMail>[0]["what"]) =>
+      waysInMail({ ...about, what }).text.includes("Remove it there, and sign out any computer");
+    expect([says("passkey-added"), says("provider-linked")]).toEqual([true, true]);
+    expect([says("passkey-removed"), says("provider-unlinked")]).toEqual([false, false]);
+  });
+
+  test("names the way in that changed and when, with no link to follow", () => {
+    const first = (what: Parameters<typeof waysInMail>[0]["what"]) =>
+      waysInMail({ ...about, what }).text.split("\r\n")[0];
+    const where = "at 2026-12-22 08:00 UTC, on the Octant Connect at octant.example.com.";
+    expect(first("passkey-added")).toBe(`A passkey was added to your account ${where}`);
+    expect(first("passkey-removed")).toBe(`A passkey was removed from your account ${where}`);
+    expect(first("provider-linked")).toBe(`A sign-in provider was linked to your account ${where}`);
+    expect(first("provider-unlinked")).toBe(
+      `A sign-in provider was unlinked from your account ${where}`,
+    );
+    for (const { text } of [
+      mail,
+      signedInMail({ ...about, platform: "macOS" }),
+      waysInMail({ ...about, what: "passkey-added" }),
+    ]) {
+      expect(text).not.toContain("://");
+    }
   });
 });

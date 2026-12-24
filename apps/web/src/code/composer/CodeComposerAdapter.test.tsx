@@ -1,4 +1,5 @@
 import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
+import * as imageFit from "../../composer/attachmentImageFit";
 import { decodeProviderInstance, decodeProviderModelId } from "@octant/contracts";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import type { PickerGroup } from "@octant/domain";
@@ -6,7 +7,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { act, useState } from "react";
 import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
@@ -120,6 +121,73 @@ describe("CodeComposerAdapter", () => {
     // A start needs words, so the prompt points at the file instead of staying empty.
     expect(prompt).toHaveValue("See the attached pasted-text-1.txt.");
     expect(await screen.findByText("pasted-text-1.txt")).toBeInTheDocument();
+  });
+
+  it.each(["open", "stay"])(
+    "starts once with the current text and scaled image on %s",
+    async (how) => {
+      const scaled = Promise.withResolvers<File>();
+      const fit = vi.spyOn(imageFit, "fitAttachmentImage").mockReturnValueOnce(scaled.promise);
+      onTestFinished(() => fit.mockRestore());
+      const user = userEvent.setup();
+      const drafts = createNewTaskDrafts();
+      const scope = "code:new-thread";
+      const onCreateThread = vi.fn((input: CodeComposerSubmitInput) => {
+        input.stay?.report({ status: "started", threadId: "thread-1" });
+        return true;
+      });
+      render(
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={scope}>
+            <CodeComposerAdapter
+              {...defaultProps}
+              onCreateThread={onCreateThread}
+              startsInBackground
+            />
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>,
+      );
+      const image = new File(["original"], "screen.png", { type: "image/png" });
+      const fitted = new File(["fit"], image.name, { type: image.type });
+      await user.upload(screen.getByLabelText("Choose attachment file"), image);
+      const prompt = screen.getByRole("textbox", { name: "First message" });
+      await user.type(prompt, "Review this");
+      await user.keyboard(how === "stay" ? "{Meta>}{Enter}{/Meta}" : "{Enter}");
+      await user.type(prompt, " with the other one");
+      expect(onCreateThread).not.toHaveBeenCalled();
+      scaled.resolve(fitted);
+      await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+      const sent = onCreateThread.mock.calls[0]?.[0];
+      expect(sent?.prompt).toBe("Review this with the other one");
+      expect(sent?.images?.[0]).toBe(fitted);
+      expect(!!sent?.stay).toBe(how === "stay");
+    },
+  );
+
+  it("cancels the waiting send if the Project changes while the picture scales", async () => {
+    const scaled = Promise.withResolvers<File>();
+    const fit = vi.spyOn(imageFit, "fitAttachmentImage").mockReturnValueOnce(scaled.promise);
+    onTestFinished(() => fit.mockRestore());
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    const props = { ...defaultProps, onCreateThread };
+    const { rerender } = render(<CodeComposerAdapter {...props} />);
+    const image = new File(["original"], "screen.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), image);
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Review this{Enter}");
+    const create = screen.getByRole("button", { name: "Create thread" });
+    expect(create).toBeDisabled();
+    rerender(
+      <CodeComposerAdapter
+        {...props}
+        projectId={"00000000-0000-0000-0000-000000000002" as ProjectId}
+      />,
+    );
+    scaled.resolve(image);
+    await waitFor(() => expect(create).toBeEnabled());
+    expect(onCreateThread).not.toHaveBeenCalled();
+    expect(prompt).toHaveValue("Review this");
   });
 
   it("⌘↩ on a start composer creates the thread and leaves a fresh draft", async () => {
@@ -1386,6 +1454,57 @@ describe("CodeComposerAdapter", () => {
       expect(onCreateThread.mock.calls[0]?.[0].deliveryTarget.branchIntent).toBe(
         "octant/fix-login-redirect-v2",
       );
+    });
+
+    it("captures the submitted generation before semantic naming while the next edits stay live", async () => {
+      const user = userEvent.setup();
+      const scope = "code:new-thread";
+      const drafts = createNewTaskDrafts();
+      let finish: (() => void) | undefined;
+      const execute = executeWith((command) =>
+        command.kind === "suggest-code-worktree-branch"
+          ? new Promise<void>((resolve) => {
+              finish = resolve;
+            })
+          : undefined,
+      );
+      const onCreateThread = vi.fn();
+      render(
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={scope}>
+            <CodeComposerAdapter
+              {...defaultProps}
+              execute={execute as never}
+              newThreadWorkspace="managed-worktree"
+              onCreateThread={onCreateThread}
+              selectedModelId={model}
+              selectedProviderInstanceId={provider}
+              worktreeSettings={{ branchNaming: "semantic-model" }}
+            />
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>,
+      );
+      const prompt = screen.getByRole("textbox", { name: "First message" });
+      await user.type(prompt, "Fix login timeout");
+      const generation = drafts.generation(scope);
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      await waitFor(() => expect(finish).toBeDefined());
+      await user.clear(prompt);
+      await user.type(prompt, "Keep this edit");
+      expect(drafts.generation(scope)).toBeGreaterThan(generation);
+      await act(async () => {
+        finish?.();
+      });
+      await waitFor(() =>
+        expect(onCreateThread).toHaveBeenCalledWith(
+          expect.objectContaining({
+            prompt: "Fix login timeout",
+            draftScope: scope,
+            draftGeneration: generation,
+          }),
+        ),
+      );
+      expect(prompt).toHaveValue("Keep this edit");
     });
 
     it("requests a semantic prefix from the model on submit when semantic-model naming is enabled, falling back locally on decline", async () => {

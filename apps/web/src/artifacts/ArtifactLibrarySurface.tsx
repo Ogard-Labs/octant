@@ -126,13 +126,17 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
   // resolves later, so an answer for one artifact never opens the dialog on
   // another. Same idiom as the Canvas tab's load token.
   const exportToken = useRef(0);
+  const [refreshingExport, setRefreshingExport] = useState(false);
 
   async function openExport(entry: ArtifactLibraryEntry) {
     if (exportClient?.exportOffers === undefined) return;
     const current = (exportToken.current += 1);
+    setRefreshingExport(true);
     setExportEntry(entry);
     setExportMessage(undefined);
-    setExportOffers(undefined);
+    // Refreshing this dialog after a pick must preserve the folder selection.
+    // A remount would default back to the first ready publisher.
+    if (entry !== exportEntry) setExportOffers(undefined);
     try {
       const offers = await exportClient.exportOffers(entry.canvasId);
       if (exportToken.current !== current) return;
@@ -141,12 +145,15 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
       if (exportToken.current !== current) return;
       setExportMessage("Export is unavailable.");
       setExportOffers(undefined);
+    } finally {
+      if (exportToken.current === current) setRefreshingExport(false);
     }
   }
 
   // The dialog's own close and its Cancel end the export the same way.
   function closeExport() {
     exportToken.current += 1;
+    setRefreshingExport(false);
     setExportOffers(undefined);
     setExportMessage(undefined);
     setExportEntry(undefined);
@@ -348,6 +355,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 key={String(exportOffers.canvasId)}
                 folder={exportFolder}
                 offers={exportOffers}
+                refreshing={refreshingExport}
                 loadHistory={exportClient.exportHistory}
                 onClose={closeExport}
                 onDecide={exportClient.decideExport}

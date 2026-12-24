@@ -6,6 +6,7 @@ import type {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { useCallback, useEffect, useState } from "react";
 import { useHostPlatform } from "../platform";
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 import { SettingRow } from "./primitives";
 
@@ -16,7 +17,7 @@ export interface PairedProviderComputers {
 
 /**
  * Live snapshot of paired computers from the federation transports so Settings
- * can switch Providers & Models and Octant Harness onto a connected computer.
+ * can switch settings onto a connected computer.
  */
 export function usePairedProviderComputers(
   transports: HostFederationTransports | undefined,
@@ -35,6 +36,21 @@ export function usePairedProviderComputers(
     return transports?.subscribe(sync);
   }, [read, transports]);
   const fallbackLocal = hostPlatform === "darwin" ? "This Mac" : "This computer";
+  const hostName = useHostNames(
+    snapshot.remoteSlots.map((slot) => slot.hostId),
+    "Computer",
+  );
+  if (useSettingsDisplay().enabled) {
+    // Share one set of labels across the picker, page heading, access notices
+    // and sign-in dialogs. Selection and commands still use the original IDs and bridges.
+    return {
+      localLabel: fallbackLocal,
+      remoteSlots: snapshot.remoteSlots.map((slot) => ({
+        ...slot,
+        displayName: hostName(slot.hostId, slot.displayName),
+      })),
+    };
+  }
   const localLabel =
     snapshot.localName !== undefined &&
     snapshot.localName.trim().length > 0 &&
@@ -66,16 +82,28 @@ function remoteStatusSuffix(state: FederatedTransportState): string {
   }
 }
 
-export function ProviderComputerPicker(props: {
-  readonly settingId: "providers-computer" | "harness-computer";
+export interface ProviderComputerPickerProps {
+  readonly settingId:
+    | "providers-computer"
+    | "harness-computer"
+    | "threads-computer"
+    | "coordinators-computer"
+    | "compaction-computer";
   readonly focused?: boolean;
   readonly localLabel: string;
   readonly remoteSlots: ReadonlyArray<FederatedHostTransportSlot>;
   readonly selectedHostId: string;
   readonly selectedRemote: FederatedHostTransportSlot | undefined;
-  readonly subject: "providers" | "model jobs";
+  readonly subject:
+    | "providers"
+    | "model jobs"
+    | "thread rules"
+    | "agent settings"
+    | "compaction settings";
   readonly onSelect: (hostId: string) => void;
-}) {
+}
+
+export function ProviderComputerPicker(props: ProviderComputerPickerProps) {
   if (props.remoteSlots.length === 0) return null;
   const options: ReadonlyArray<OctantSelectOption> = [
     { id: String(LOCAL_HOST_ID), label: props.localLabel },
@@ -87,14 +115,16 @@ export function ProviderComputerPicker(props: {
   const description =
     props.selectedRemote === undefined
       ? `Choose which computer's ${props.subject} to view and set up.`
-      : props.subject === "providers"
-        ? `Viewing and changing providers on ${props.selectedRemote.displayName}.`
-        : "Each computer runs its own model jobs.";
+      : `Viewing and changing ${props.subject} on ${props.selectedRemote.displayName}.`;
   return (
     <div className="setgroup">
       <SettingRow
         description={description}
-        more="Each computer keeps its own sign-ins, API keys, and linked secret stores."
+        more={
+          props.subject === "providers" || props.subject === "model jobs"
+            ? "Each computer keeps its own sign-ins, API keys, and linked secret stores."
+            : "In Octant Connect on each computer, choose which rules to share and turn on Sync thread settings."
+        }
         {...(props.focused === true ? { focused: true } : {})}
         label="Computer"
         scope="app"

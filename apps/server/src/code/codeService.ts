@@ -1,3 +1,9 @@
+import {
+  CHECK_WAIT_STREAM,
+  CHECK_WAIT_EVENT,
+  type CheckWaitSession,
+  type CheckResult,
+} from "./codeCheckWaits";
 import { basename } from "node:path";
 import type { RepositoryAgentAction } from "./threadRepositoryTools";
 import { ThreadRepositoryActivity } from "./threadRepositoryActivity";
@@ -139,6 +145,7 @@ import {
   type CodeCheckoutHead,
   type CodeCheckoutIdentity,
   type CodeCommand,
+  type CodeCheckWaitRecorded,
   type CodeThreadWorktreeMoveRefusal,
   CODE_THREAD_MOVED_TO_WORKTREE,
   type CodeCommandResult,
@@ -230,6 +237,8 @@ import {
   unfinishedWorkRefusal,
   type ThreadUnfinishedWork,
   decideSnoozeThread,
+  INDEFINITE_SNOOZE_UNTIL,
+  snoozeRaisedHand,
 } from "@octant/domain/thread-completion-policy";
 import { snoozeActivity } from "../inactiveThreadActivity";
 import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
@@ -248,7 +257,7 @@ import {
 import { ProjectionApplicationFailed } from "../persistence/projection";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
-import { boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
+import { boardMembers, boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
   joinCodeThreadBoardPullRequests,
@@ -557,7 +566,11 @@ export function codeNavigationCheckoutChip(
     return undefined;
   }
   const label = checkout.head.kind === "branch" ? checkout.head.name : "Detached HEAD";
-  return { checkoutKind: checkout.kind, label };
+  return {
+    checkoutKind: checkout.kind,
+    label,
+    ...(checkout.head.kind === "none" ? {} : { headOid: checkout.head.oid }),
+  };
 }
 
 /** The broader of two postures, by the authority each one carries. */
@@ -939,6 +952,7 @@ export interface CodeRepositoryTestDiscoveryPort {
 export interface CodeServiceExecutionContext {
   /** Recheck the owner's authenticated route after any asynchronous observation. */
   readonly ownerAdmissionCurrent?: () => boolean;
+  readonly checkWaits?: CheckWaitSession | undefined;
   /** Final Browser CAS and journal write run without yielding; never decoded from HTTP. */
   readonly commitBrowserProfile?: (persist: () => void) => boolean;
   /**
@@ -1475,6 +1489,13 @@ function withoutRest<
   return rest;
 }
 
+/** A check snooze cannot follow a thread into a new Project, binding or lifecycle. */
+function withoutCheckSnooze(thread: CodeThread): CodeThread {
+  if (!thread.snooze?.checkWaitGeneration) return thread;
+  const { snooze: _snooze, ...rest } = thread;
+  return rest;
+}
+
 /** The thread without its Never choice, as the person lifts it. */
 function withoutAutoSettle<T extends Pick<CodeThread, "autoSettle">>(
   thread: T,
@@ -1876,6 +1897,43 @@ export class CodeService {
       ...this.#visiblePlanners(threads),
       ...this.#visibleConversations(threads),
     };
+  }
+
+  /** A conflict pass must not load the navigation snapshot, which observes other Projects. */
+  async idleBoardBranches(
+    windowId: WindowId,
+    projectId: ProjectId,
+    signal: AbortSignal,
+  ): Promise<ReadonlyArray<CodeThread>> {
+    if (
+      signal.aborted ||
+      !this.#access.canBrowseProject(projectId) ||
+      !(await this.#access.canAccessProject(windowId, projectId)) ||
+      signal.aborted
+    )
+      return [];
+    const threads = this.#persistence
+      .readListedCodeThreads("navigation")
+      .filter((thread) => thread.projectId === projectId);
+    const works = this.#persistence.readCodeRuntimeWorksForThreads(
+      threads.map((thread) => thread.id),
+    );
+    const subagents = this.#runningSubagentCounts?.();
+    const terminals = this.#runningTerminalCounts?.();
+    const busy = new Set<CodeThread["checkoutId"]>();
+    // A coordinator or another non-card thread can still use a card's checkout.
+    for (const thread of threads) {
+      const id = String(thread.id);
+      const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
+        this.#boardActivity(thread.id, works.get(id) ?? [], subagents, terminals);
+      if (executing || awaitingKind !== undefined || runningTerminalCount || runningSubagentCount) {
+        busy.add(thread.checkoutId);
+        for (const linked of thread.linkedCheckouts ?? []) busy.add(linked.checkoutId);
+      }
+    }
+    return boardMembers({ threads, ...this.#visiblePlanners(threads) })
+      .filter((thread) => !busy.has(thread.checkoutId))
+      .map((thread) => this.#sessionAuthority.effectiveThread(windowId, thread));
   }
 
   /**
@@ -2487,6 +2545,51 @@ export class CodeService {
     return { executing, awaitingInput: awaitingKind !== undefined };
   }
 
+  /** The host can only expire the exact snooze it observed, without starting a turn. */
+  finishCheckWait(wait: CodeCheckWaitRecorded, outcome: CheckResult): void {
+    const journal = this.#persistence.journal;
+    if (!journal.transaction) return;
+    journal.transaction(() => {
+      const current = this.#persistence.readCodeThread(wait.threadId);
+      if (
+        !current ||
+        current.projectId !== wait.target.projectId ||
+        this.#moveHeld?.(current.id) ||
+        current.completedAt ||
+        current.markedDoneAt ||
+        current.lifecycle !== "active" ||
+        current.snooze?.checkWaitGeneration !== wait.generation ||
+        current.snooze.until !== INDEFINITE_SNOOZE_UNTIL ||
+        snoozeRaisedHand(current.snooze, this.threadActivity(current.id))
+      )
+        return;
+      const updatedAt = decodeTimestamp(this.#clock());
+      const thread = decodeCodeThread({
+        ...current,
+        snooze: { ...current.snooze, until: updatedAt },
+        ...quietUpdate(current, updatedAt),
+        version: current.version + 1,
+        updatedAt,
+      });
+      this.#append(
+        CHECK_WAIT_STREAM,
+        wait.generation,
+        1,
+        CHECK_WAIT_EVENT,
+        { ...wait, outcome },
+        "system",
+      );
+      this.#append(
+        "code-thread",
+        current.id,
+        current.version,
+        "code.thread-updated@1",
+        { kind: "thread-updated", thread },
+        "system",
+      );
+    });
+  }
+
   /** Authoritative sidebar status facts for one Code thread, used by folder rules. */
   threadStatusFacts(
     thread: CodeThread,
@@ -2546,6 +2649,20 @@ export class CodeService {
     return { executing: executing && awaitingKind === undefined, awaitingKind };
   }
 
+  #boardActivity(
+    threadId: CodeThreadId,
+    works: ReadonlyArray<ProjectedCodeRuntimeWork>,
+    runningSubagents: ReadonlyMap<string, number> | undefined,
+    liveTerminals: ReadonlyMap<string, number> | undefined,
+  ) {
+    const runningTerminalCount =
+      liveTerminals !== undefined
+        ? (liveTerminals.get(String(threadId)) ?? 0)
+        : works.filter(({ work }) => work.kind === "terminal" && work.state === "running").length;
+    const runningSubagentCount = runningSubagents?.get(String(threadId)) ?? 0;
+    return { ...this.#turnActivity(threadId, works), runningTerminalCount, runningSubagentCount };
+  }
+
   #visibleRuntime(
     threads: ReadonlyArray<CodeThread>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
@@ -2578,12 +2695,8 @@ export class CodeService {
     const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
     return threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
-      const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
-      const runningTerminalCount =
-        liveTerminals !== undefined
-          ? (liveTerminals.get(String(thread.id)) ?? 0)
-          : works.filter(({ work }) => work.kind === "terminal" && work.state === "running").length;
-      const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
+      const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
+        this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
       const checkout = checkoutsById.get(String(thread.checkoutId));
       const checkoutChip = codeNavigationCheckoutChip(checkout);
       // The board's three for clients that know only `pullRequestSummaries`,
@@ -4451,6 +4564,7 @@ export class CodeService {
           command.thread.coordinatorWorkerLevel !== undefined ||
           command.thread.messageWake !== undefined ||
           command.thread.coordinatorWakeOff !== undefined ||
+          command.thread.snooze?.checkWaitGeneration !== undefined ||
           // Only the host's own move writes this reason, which the transcript shows as Octant's.
           command.thread.providerHandoff?.continuedOnFallback !== undefined
         ) {
@@ -4747,6 +4861,7 @@ export class CodeService {
           "move-code-thread-to-worktree",
           "rename-code-thread",
           "snooze-code-thread",
+          "snooze-code-thread-until-checks",
           "snooze-code-thread-at-usage-reset",
           "pin-code-thread",
         ].includes(command.kind)
@@ -4869,6 +4984,39 @@ export class CodeService {
           "invalid",
           "A thread returns from Plan only to a level below Full access.",
         );
+      }
+      let checkWait: CodeCheckWaitRecorded | undefined;
+      if (command.kind === "snooze-code-thread-until-checks") {
+        if (
+          !executionContext?.checkWaits ||
+          !executionContext.ownerAdmissionCurrent?.() ||
+          isRoutineHostScope(authenticatedWindowId) ||
+          (actor?.kind !== "local-user" && actor?.kind !== "remote-device")
+        )
+          throw this.#failure("unauthorized", "Only a person can snooze until checks finish.");
+        if (
+          !this.#persistence.journal.transaction ||
+          current.projectId !== command.target.projectId ||
+          current.lifecycle !== "active" ||
+          current.completedAt ||
+          current.markedDoneAt ||
+          this.#moveHeld?.(current.id) ||
+          this.threadActivity(current.id).awaitingInput
+        )
+          throw this.#failure("invalid", "This thread cannot wait for checks.");
+        checkWait = await executionContext.checkWaits
+          .admit(current, command.target, signal ?? new AbortController().signal)
+          .catch(() => undefined);
+        if (
+          !checkWait ||
+          !executionContext.ownerAdmissionCurrent() ||
+          this.#moveHeld?.(current.id) ||
+          this.#persistence.readCodeThread(current.id)?.version !== current.version
+        )
+          throw this.#failure(
+            "stale",
+            "Could not confirm pending checks on this head. Refresh the request and try again.",
+          );
       }
       const updatedAt = decodeTimestamp(this.#clock());
       if (command.kind === "set-code-thread-restart-continuation") {
@@ -5079,7 +5227,7 @@ export class CodeService {
           );
         }
         const rebound = decodeCodeThread({
-          ...current,
+          ...withoutCheckSnooze(current),
           bindingRevisionId: prepared.bindingRevisionId,
           repositoryId: prepared.checkout.repositoryId,
           checkoutId: prepared.checkout.id,
@@ -5233,8 +5381,11 @@ export class CodeService {
       const restSignals =
         command.kind === "complete-code-thread" ||
         command.kind === "snooze-code-thread" ||
+        command.kind === "snooze-code-thread-until-checks" ||
         command.kind === "snooze-code-thread-at-usage-reset"
-          ? boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id))
+          ? checkWait
+            ? this.threadActivity(current.id)
+            : boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id))
           : undefined;
       if (command.kind === "complete-code-thread" && restSignals !== undefined) {
         const decision = decideCompleteThread({
@@ -5258,9 +5409,11 @@ export class CodeService {
       const snoozeUntil: UtcTimestamp | undefined =
         command.kind === "snooze-code-thread"
           ? command.until
-          : command.kind === "snooze-code-thread-at-usage-reset"
-            ? this.#usageResetUntil(current.id)
-            : undefined;
+          : command.kind === "snooze-code-thread-until-checks"
+            ? decodeUtcTimestamp(INDEFINITE_SNOOZE_UNTIL)
+            : command.kind === "snooze-code-thread-at-usage-reset"
+              ? this.#usageResetUntil(current.id)
+              : undefined;
       if (snoozeUntil !== undefined && restSignals !== undefined) {
         const decision = decideSnoozeThread({
           lifecycle: current.lifecycle,
@@ -5299,7 +5452,7 @@ export class CodeService {
               }
             : command.kind === "change-code-thread-lifecycle"
               ? {
-                  ...current,
+                  ...withoutCheckSnooze(current),
                   lifecycle: command.lifecycle,
                   version: command.expectedVersion + 1,
                   updatedAt,
@@ -5332,15 +5485,14 @@ export class CodeService {
                       updatedAt,
                     }
                   : command.kind === "snooze-code-thread" ||
+                      command.kind === "snooze-code-thread-until-checks" ||
                       command.kind === "snooze-code-thread-at-usage-reset"
                     ? {
                         ...withoutRest(current),
                         snooze: {
-                          until:
-                            command.kind === "snooze-code-thread"
-                              ? command.until
-                              : this.#usageResetUntil(current.id),
+                          until: snoozeUntil,
                           at: updatedAt,
+                          ...(checkWait && { checkWaitGeneration: checkWait.generation }),
                           ...snoozeActivity(
                             this.#persistence.readCodeThreadActivityTime(current.id),
                           ),
@@ -5519,7 +5671,7 @@ export class CodeService {
                                                 completedAt: updatedAt,
                                                 settledBy: "marked-done" as const,
                                               }
-                                            : current),
+                                            : withoutCheckSnooze(current)),
                                           markedDoneAt: updatedAt,
                                           ...(completionReceiptId === undefined
                                             ? {}
@@ -5552,6 +5704,15 @@ export class CodeService {
           : requestedNext;
       const persist = () =>
         this.#inUnit(() => {
+          if (checkWait)
+            this.#append(
+              CHECK_WAIT_STREAM,
+              checkWait.generation,
+              0,
+              CHECK_WAIT_EVENT,
+              checkWait,
+              actor,
+            );
           this.#append(
             "code-thread",
             current.id,
@@ -5586,6 +5747,7 @@ export class CodeService {
             "The task or Browser changed before its profile could be saved.",
           );
       } else persist();
+      if (checkWait) executionContext?.checkWaits?.follow(checkWait);
       if (command.kind === "change-code-thread-working-directory") {
         await this.#onWorkingDirectoryChanged({
           mode: "code",
@@ -7451,7 +7613,7 @@ export class CodeService {
       );
     }
     const moved = decodeCodeThread({
-      ...current,
+      ...withoutCheckSnooze(current),
       projectId: destination.id,
       bindingRevisionId: prepared.bindingRevisionId,
       repositoryId: landed.repositoryId,

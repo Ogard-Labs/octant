@@ -1395,10 +1395,14 @@ export const AcpAgentProviderInstance = Schema.Struct({
   configuration: AcpAgentConfiguration,
   /** Assigned by the current host for display. The configuration commands carry no path. */
   isolatedAccountHome: Schema.optional(AbsoluteBinaryPath),
+  /** This host can run this separate account's sign-in without a terminal. */
+  isolatedAccountSignIn: Schema.optional(Schema.Literal(true)),
 }).check(
   Schema.makeFilter(
     (instance) =>
       instance.configuration.kind === acpAgentConfigurationKind(instance.driverKind) &&
+      (instance.isolatedAccountSignIn === undefined ||
+        instance.configuration.authentication === "isolated-account") &&
       (instance.isolatedAccountHome === undefined ||
         instance.configuration.authentication === "isolated-google" ||
         instance.configuration.authentication === "isolated-account"),

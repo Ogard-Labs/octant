@@ -1,6 +1,7 @@
+import type { CodeCheckChoice } from "../code/codeThreadCommands";
 import { DiffStat } from "../ui/DiffStat";
 import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
-import { useSnoozeDialog } from "../projects/ThreadSnooze";
+import { useSnoozeDialog, type SnoozeTarget } from "../projects/ThreadSnooze";
 import "../styles/review.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
@@ -76,7 +77,13 @@ export interface ReviewPageProps {
   readonly onStartThread?: () => void;
   readonly onOpen: (entry: ReviewEntry) => void;
   readonly onComplete: (entry: ReviewEntry) => Promise<ReviewActionOutcome>;
-  readonly onSnooze: (entry: ReviewEntry, until: string) => Promise<ReviewActionOutcome>;
+  readonly loadPendingChecks?:
+    | ((threadId: string) => Promise<readonly CodeCheckChoice[]>)
+    | undefined;
+  readonly onSnooze: (
+    entry: ReviewEntry,
+    until: string | CodeCheckChoice,
+  ) => Promise<ReviewActionOutcome>;
   readonly onSendBack: (entry: ReviewEntry, prompt: string) => Promise<ReviewActionOutcome>;
   readonly onMarkSeen: (entry: ReviewEntry) => void;
   /**
@@ -242,7 +249,9 @@ export function ReviewPage(props: ReviewPageProps) {
   const [composing, setComposing] = useState(false);
   const [followUp, setFollowUp] = useState("");
   const openSnooze = useSnoozeDialog();
-  const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const [snoozeEntry, setSnoozeEntry] = useState<ReviewEntry>();
+  const snoozeOpen = snoozeEntry !== undefined && reviewEntryKey(snoozeEntry) === selectedEntryKey;
+  const setSnoozeOpen = (open: boolean) => setSnoozeEntry(open ? selected : undefined);
   const rootRef = useRef<HTMLElement>(null);
   const followUpRef = useRef<HTMLInputElement>(null);
 
@@ -388,7 +397,7 @@ export function ReviewPage(props: ReviewPageProps) {
         return;
       case "review-snooze":
         setComposing(false);
-        setSnoozeOpen((open) => !open);
+        setSnoozeOpen(!snoozeOpen);
         return;
       case "review-mark-seen":
         props.onMarkSeen(selected);
@@ -456,6 +465,17 @@ export function ReviewPage(props: ReviewPageProps) {
     if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
   }, [selectedEntryKey]);
 
+  const checkChoices: SnoozeTarget["checkChoices"] =
+    snoozeOpen && selected?.mode === "code" && props.loadPendingChecks
+      ? {
+          threadId: selected.threadId,
+          load: props.loadPendingChecks,
+          choose: (_id, target) => {
+            setSnoozeOpen(false);
+            void run(selected, () => props.onSnooze(snoozeEntry, target));
+          },
+        }
+      : undefined;
   const count = props.entries.length;
   const chord = (id: OctantKeybindingActionId): string => {
     const bound = keybindings.bindings.get(id);
@@ -635,16 +655,20 @@ export function ReviewPage(props: ReviewPageProps) {
                     className="review-snooze"
                   >
                     <SnoozeChoices
+                      checkChoices={checkChoices}
                       onSnooze={(until) => {
                         setSnoozeOpen(false);
-                        void run(selected, () => props.onSnooze(selected, until));
+                        void run(selected, () => props.onSnooze(snoozeEntry ?? selected, until));
                       }}
                       onCustom={() => {
                         setSnoozeOpen(false);
                         openSnooze?.({
+                          checkChoices,
                           title: selected.title,
                           onSnooze: (until) =>
-                            void run(selected, () => props.onSnooze(selected, until)),
+                            void run(selected, () =>
+                              props.onSnooze(snoozeEntry ?? selected, until),
+                            ),
                         });
                       }}
                     />

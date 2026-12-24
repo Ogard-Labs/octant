@@ -2283,6 +2283,73 @@ describe("completing and snoozing from a thread row", () => {
     expect(onSnoozeThread).not.toHaveBeenCalled();
   });
 
+  it("names the chosen checks in the snoozed row and card and clears them on Wake", async () => {
+    const onWakeThread = vi.fn();
+    const user = userEvent.setup();
+    const parked = {
+      ...thread,
+      snooze: { until: INDEFINITE_SNOOZE_UNTIL, at: "2026-12-11T12:00:00.000Z" },
+      checkWait: {
+        generation: "40000000-0000-4000-8000-000000000004",
+        target: { ...identity12, forge: "gitlab", host: "gitlab.com", headSha: "a".repeat(40) },
+        outcome: "waiting",
+      },
+    } as const;
+    const now = new Date("2026-12-12T11:15:00.000Z");
+    const props = { actions: { onWakeThread }, onSelectThread: vi.fn() };
+    const { rerender } = render(
+      <ProjectThreadRows
+        {...props}
+        threads={[{ ...parked, ...threadRest(parked, { now, awaitingInput: false }) }]}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    const reason = "Snoozed until checks finish on GitLab !12";
+    expect(row).toHaveAccessibleName(`${thread.title}, ${reason}`);
+    expect(within(row).getByText("Checks")).toHaveAttribute("title", reason);
+    await user.hover(row);
+    expect(within(await findThreadDetails()).getByText(reason)).toBeVisible();
+    await user.unhover(row);
+    await user.click(screen.getByRole("button", { name: "Wake thread" }));
+    expect(onWakeThread).toHaveBeenCalledExactlyOnceWith(thread.threadId);
+    rerender(<ProjectThreadRows {...props} threads={[thread]} />);
+    expect(row).toHaveAccessibleName(thread.title);
+    expect(within(row).queryByText("Checks")).toBeNull();
+  });
+
+  it.each([
+    ["passed", "Checks passed on GitHub #12"],
+    ["failed", "Checks failed on GitHub #12"],
+    ["head-changed", "GitHub #12 now points to a different commit"],
+    ["closed", "GitHub #12 closed"],
+    ["link-lost", "GitHub #12 is no longer linked"],
+  ] as const)("explains why the check snooze ended for %s", (outcome, explanation) => {
+    const returned = {
+      ...thread,
+      snooze: { at: "2026-12-11T12:00:00.000Z", until: "2026-12-12T09:00:00.000Z" },
+      checkWait: {
+        generation: "40000000-0000-4000-8000-000000000004",
+        target: { ...identity12, forge: "github", host: "github.com", headSha: "b".repeat(40) },
+        outcome,
+      },
+    } as const;
+    const rest = threadRest(returned, {
+      now: new Date(returned.snooze.until),
+      awaitingInput: false,
+    });
+    render(
+      <ProjectThreadRows
+        actions={{}}
+        onSelectThread={vi.fn()}
+        threads={[{ ...returned, ...rest }]}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    const reason = `Snooze ended · ${explanation}`;
+    expect(row).toHaveAccessibleName(`${thread.title}, ${reason}`);
+    expect(within(row).getByTitle(reason)).toHaveTextContent("Snooze ended");
+  });
+
   it("wakes just the focused thread without opening it and keeps Pin in its menu", async () => {
     const user = userEvent.setup();
     const onWakeThread = vi.fn();
@@ -2404,6 +2471,8 @@ describe("completing and snoozing from a thread row", () => {
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
+    // This is the first time the lazy dialog is opened in this suite.
+    await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Custom…" }));
     fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2099-02-16" } });
     fireEvent.change(screen.getByLabelText("Time"), { target: { value: "13:45" } });

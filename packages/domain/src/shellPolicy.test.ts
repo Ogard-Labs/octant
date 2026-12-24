@@ -344,6 +344,20 @@ describe("shell settings policy", () => {
     ).toBe("system");
   });
 
+  it("preserves usage history opt-outs across older windows until explicitly cleared", () => {
+    const current: ShellSettings = {
+      ...defaultShellSettings(),
+      disabledUsageHistoryDrivers: ["pi"],
+    };
+    const older = { ...defaultShellSettings(), showThreadStats: false };
+    const kept = replaceShellSettings(current, older);
+    expect(kept).toMatchObject({ disabledUsageHistoryDrivers: ["pi"], showThreadStats: false });
+    expect(
+      replaceShellSettings(kept, { ...older, disabledUsageHistoryDrivers: [] })
+        .disabledUsageHistoryDrivers,
+    ).toEqual([]);
+  });
+
   it("keeps mobile views omitted by an older client and honours an explicit reset", () => {
     const mobileThreadViews = {
       filters: [{ name: "Work", projectIds: [ids.project], mode: "work" }],

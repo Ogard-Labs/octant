@@ -483,6 +483,7 @@ export type ShellActions = {
   readonly setCodeThreadRestartContinuation: CodeController["setThreadRestartContinuation"];
   readonly setChatThreadRestartContinuation: ChatController["setThreadRestartContinuation"];
   readonly snoozeChatThread: ChatController["snoozeThread"];
+  readonly loadPendingChecks?: CodeController["loadPendingChecks"];
   readonly snoozeCodeThread: CodeController["snoozeThread"];
   readonly spendRevealTurn: () => void;
   readonly splitPane: ShellController["splitPane"];

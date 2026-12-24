@@ -7,6 +7,7 @@ import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
+import type { CodeCheckChoice } from "../code/codeThreadCommands";
 import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
 import {
   decodeUtcTimestamp,
@@ -154,6 +155,7 @@ export interface ReaderPagesContainerProps {
     | "setRailPlaceholder"
     | "setReviewOpen"
     | "snoozeChatThread"
+    | "loadPendingChecks"
     | "snoozeCodeThread"
     | "tryWorkRestCommand"
   >;
@@ -181,6 +183,7 @@ export interface ReaderPagesContainerProps {
   readonly threadBoardAvailable: boolean;
   readonly boardProjects: WorkspaceRailLayersProps["boardProjects"];
   readonly codeNavigationRows: CodeController["navigation"];
+  readonly boardCheckouts?: CodeBootstrap["checkouts"] | undefined;
   /** The Show workers choice, so the board lists workers only where it was asked to. */
   readonly codeWorkerListingSettings?: Parameters<typeof workerListingFor>[0];
   readonly codePullRequestsOpen: boolean;
@@ -708,10 +711,28 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 expectedVersion,
               }));
             },
-            onSnooze: (entry: ReviewEntry, until: string): Promise<ReviewActionOutcome> => {
+            loadPendingChecks: actions.loadPendingChecks,
+            onSnooze: (
+              entry: ReviewEntry,
+              until: string | CodeCheckChoice,
+            ): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
-                return actions.snoozeCodeThread(decodeCodeThreadId(entry.threadId), until);
+                const id = decodeCodeThreadId(entry.threadId);
+                return typeof until === "string"
+                  ? entry.codeVersion === undefined
+                    ? actions.snoozeCodeThread(id, until)
+                    : actions.snoozeCodeThread(id, until, entry.codeVersion)
+                  : actions.snoozeCodeThread(
+                      id,
+                      until.target,
+                      entry.codeVersion ?? until.expectedVersion,
+                    );
               }
+              if (typeof until !== "string")
+                return Promise.resolve({
+                  status: "refused",
+                  message: "Only a linked code thread can wait for checks.",
+                });
               if (entry.mode === "chat") {
                 return actions.snoozeChatThread(decodeChatThreadId(entry.threadId), until);
               }
@@ -1030,6 +1051,23 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             }
           : {})}
         boardProjects={boardProjects}
+        boardConflicts={
+          threadBoardOpen &&
+          activeProject?.type === "code" &&
+          activeProject.lifecycle === "active" &&
+          codeClient.branchConflicts
+            ? {
+                projectId: activeProject.id,
+                read: codeClient.branchConflicts,
+                revision: String(activeProject.version),
+                current: {
+                  navigation: codeNavigationRows,
+                  threads: codeThreads ?? [],
+                  checkouts: props.boardCheckouts ?? [],
+                },
+              }
+            : undefined
+        }
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
         onOpenProjects={actions.openProjects}
         onStartPullRequestThread={(row) =>

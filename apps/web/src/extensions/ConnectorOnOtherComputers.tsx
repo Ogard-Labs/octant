@@ -1,6 +1,7 @@
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ConnectorCatalogEntry } from "@octant/domain";
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -28,6 +29,10 @@ export interface ConnectorOnOtherComputersProps {
  */
 export function ConnectorOnOtherComputers(props: ConnectorOnOtherComputersProps) {
   const computers = useConnectorOnOtherComputers(props.transports, props.entry);
+  const computerName = useHostNames(
+    computers.map((computer) => computer.hostId),
+    "Computer",
+  );
   // Nobody linked: the section is not there, so a person with one computer sees nothing new.
   if (computers.length === 0) return null;
   return (
@@ -43,6 +48,7 @@ export function ConnectorOnOtherComputers(props: ConnectorOnOtherComputersProps)
           <SecretStoresClientContext.Provider key={computer.hostId} value={undefined}>
             <ComputerRow
               computer={computer}
+              name={computerName(computer.hostId, computer.name)}
               disabled={props.disabled === true}
               entry={props.entry}
             />
@@ -72,11 +78,13 @@ function connectionStateLabel(
 
 function ComputerRow(props: {
   readonly computer: OtherComputer;
+  readonly name: string;
   readonly entry: ConnectorCatalogEntry;
   readonly disabled: boolean;
 }) {
-  const { computer, entry } = props;
-  const { name, reading } = computer;
+  const display = useSettingsDisplay();
+  const { computer, entry, name } = props;
+  const { reading } = computer;
   const titleId = useId();
   const keyErrorId = `${titleId}-key-error`;
   const [key, setKey] = useState("");
@@ -102,8 +110,9 @@ function ComputerRow(props: {
     setFresh(undefined);
   }, [ready]);
   const needsKey = entry.auth.kind === "key" || entry.auth.kind === "command";
-  const keyLabel = entry.auth.kind === "command" ? entry.auth.secret.label : "Key";
-  const connectName = `Connect ${entry.displayName} on ${name}`;
+  const keyLabel = entry.auth.kind === "command" ? display.text(entry.auth.secret.label) : "Key";
+  const connectorName = display.text(entry.displayName);
+  const connectName = `Connect ${connectorName} on ${name}`;
   const connectOff = props.disabled || connecting || connectedFrom === reading;
 
   const connect = async (
@@ -152,7 +161,11 @@ function ComputerRow(props: {
       body = <span className="oct-meta">Update Octant on {name} to connect it there.</span>;
       break;
     case "refused":
-      body = <span className="oct-meta">{reading.message}</span>;
+      body = (
+        <span className="oct-meta">
+          {display.enabled ? "Could not read the connection." : reading.message}
+        </span>
+      );
       break;
     case "ready": {
       const { item, client } = reading;
@@ -182,7 +195,7 @@ function ComputerRow(props: {
           ) : null}
           {added && needsSignIn && entry.auth.kind === "sign-in" && !signingIn ? (
             <OctantButton
-              aria-label={`Finish ${entry.displayName} sign-in on ${name}`}
+              aria-label={`Finish ${connectorName} sign-in on ${name}`}
               disabled={props.disabled}
               onClick={() => setSigningIn(true)}
               size="sm"
@@ -205,7 +218,7 @@ function ComputerRow(props: {
           ) : null}
           {!added && needsKey ? (
             <form
-              aria-label={`${entry.displayName} key for ${name}`}
+              aria-label={`${connectorName} key for ${name}`}
               className="library-detail__key"
               noValidate
               onSubmit={(event) => submitKey(event, client)}
@@ -215,15 +228,18 @@ function ComputerRow(props: {
                 aria-invalid={keyMissing || undefined}
                 aria-label={`${keyLabel} for ${name}`}
                 autoComplete="off"
-                onChange={(event) => {
-                  setKey(event.currentTarget.value);
-                  setKeyMissing(false);
-                }}
+                {...display.field(
+                  key,
+                  (value) => {
+                    setKey(value);
+                    setKeyMissing(false);
+                  },
+                  "secret",
+                )}
                 placeholder="Paste the key"
                 required
                 spellCheck={false}
                 type="password"
-                value={key}
               />
               <OctantButton aria-label={connectName} disabled={connectOff} type="submit">
                 {connecting ? "Connecting…" : "Connect there"}
@@ -261,7 +277,7 @@ function ComputerRow(props: {
                   : {})}
                 client={client}
                 componentId={signInComponent}
-                computerName={name}
+                computerName={computer.name}
                 disabled={props.disabled}
                 extensionId={signInExtension}
                 onChanged={computer.refresh}
@@ -275,12 +291,14 @@ function ComputerRow(props: {
   }
 
   return (
-    <li aria-label={`${entry.displayName} on ${name}`} className="library-detail__computer">
+    <li aria-label={`${connectorName} on ${name}`} className="library-detail__computer">
       <strong className="library-detail__computer-name">{name}</strong>
       {body}
       {/* A route missing on Connect turns the row into "Update Octant"; the
           request's own failure is not said beside it. */}
-      {problem === undefined || !ready ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
+      {problem === undefined || !ready ? null : (
+        <OctantAlert tone="warning">{display.enabled ? "Could not connect." : problem}</OctantAlert>
+      )}
       {reading.kind === "ready" && !reading.viewOnly && reading.item.packageRef === undefined ? (
         <span className="oct-meta">
           Connect there adds it to {name}, trusts it and turns it on there. Tool calls on {name}{" "}

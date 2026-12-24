@@ -317,7 +317,13 @@ function CompletedThreadArchiveSelect(props: {
   );
 }
 
-function SettledThreadSettings({ focusedSetting, ...props }: ThreadsSettingsProps) {
+/** When a thread settles by itself. A paired computer's page draws this alone. */
+export function SettledThreadSettings({
+  focusedSetting,
+  ...props
+}: Pick<ThreadsSettingsProps, "onSettingsChange" | "settings"> & {
+  readonly focusedSetting: SettingsSettingId | undefined;
+}) {
   // The rules as the host reads them while the main switch is on, so each
   // switch shows its own choice even while the main switch is off.
   const settleRules = effectiveThreadSettleRules({

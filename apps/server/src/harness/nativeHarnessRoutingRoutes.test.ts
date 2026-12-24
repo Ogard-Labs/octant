@@ -5,10 +5,15 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EventActor,
+  LOCAL_HOST_ID,
+  NATIVE_HARNESS_ROUTING_AGGREGATE_TYPE,
   decodeNativeHarnessSlotCandidate,
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
+import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -33,6 +38,31 @@ const model = decodeNativeHarnessSlotCandidate({
   providerInstanceId: "00000000-0000-4000-8000-000000000001",
   modelId: "big",
 });
+const device = {
+  kind: "remote-device",
+  hostId: Schema.decodeUnknownSync(StableHostId)("00000000-0000-4000-8000-000000000111"),
+  deviceId: Schema.decodeUnknownSync(DeviceId)("00000000-0000-4000-8000-000000000222"),
+  sessionId: Schema.decodeUnknownSync(RemoteSessionId)("00000000-0000-4000-8000-000000000333"),
+  credentialGeneration: 1,
+  protocolVersion: 1,
+  origin: "https://remote.example",
+  capabilityDigest: "a".repeat(64),
+} as const;
+const person = { ...device, admittedBy: "host-person" } as const;
+const routingPath = "/api/native-harness/routing";
+const change = {
+  method: "PUT",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    configuration: {
+      slots: [
+        { id: "deep", candidates: [{ ...model, hostId: LOCAL_HOST_ID }], askBeforeUsing: true },
+      ],
+      jobSlots: [],
+    },
+    expectedVersion: 0,
+  }),
+};
 
 afterEach(() => {
   while (directories.length > 0) rmSync(directories.pop()!, { recursive: true, force: true });
@@ -44,13 +74,14 @@ function fixture(seen: ReadonlyArray<string> = []) {
   const connection = openSqlite(join(directory, "events.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => now);
   let counter = 0;
+  const journal = new Journal({
+    connection,
+    registry: registerNativeHarnessEvents(new EventRegistry()),
+    projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
+    clock: () => now,
+  });
   const store = new NativeHarnessRoutingStore({
-    journal: new Journal({
-      connection,
-      registry: registerNativeHarnessEvents(new EventRegistry()),
-      projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
-      clock: () => now,
-    }),
+    journal,
     uuid: () => `aaaaaaaa-aaaa-4aaa-8aaa-${(++counter).toString(16).padStart(12, "0")}`,
     actor,
     clock: () => now,
@@ -74,16 +105,7 @@ function fixture(seen: ReadonlyArray<string> = []) {
     return handler(request);
   };
   const put = (authenticated: boolean) => {
-    const request = new Request("http://127.0.0.1/api/native-harness/routing", {
-      method: "PUT",
-      body: JSON.stringify({
-        configuration: {
-          slots: [{ id: "deep", candidates: [model], askBeforeUsing: true }],
-          jobSlots: [],
-        },
-        expectedVersion: 0,
-      }),
-    });
+    const request = new Request(`http://127.0.0.1${routingPath}`, change);
     if (authenticated) {
       bindPrincipalRouteContext(request, {
         principal: { kind: "local-window" } as never,
@@ -102,7 +124,7 @@ function fixture(seen: ReadonlyArray<string> = []) {
     });
     return handler(request);
   };
-  return { store, put, projectRead, seesImages, asked };
+  return { store, journal, handler, put, projectRead, seesImages, asked };
 }
 
 describe("native harness role routes", () => {
@@ -119,7 +141,7 @@ describe("native harness role routes", () => {
     expect((await seesImages(model))?.status).toBe(200);
   });
 
-  it("refuses a role change that does not come from a person's window and changes nothing", async () => {
+  it("refuses an unauthenticated role change and changes nothing", async () => {
     const { store, put } = fixture();
     const response = await put(false);
     expect(response?.status).toBe(401);
@@ -131,6 +153,56 @@ describe("native harness role routes", () => {
     const response = await put(true);
     expect(response?.status).toBe(200);
     expect(store.host().configuration.slots[0]?.askBeforeUsing).toBe(true);
+  });
+
+  it("lets a Full pairing edit host roles, records the device and refuses stale edits", async () => {
+    const { handler, journal, store } = fixture();
+    const dispatch = createAuthenticatedProductDispatch({ dispatch: handler });
+    const send = (init?: RequestInit) =>
+      dispatch({
+        request: new Request(device.origin + routingPath, init),
+        principal: person,
+      });
+    expect((await send(change))?.status).toBe(200);
+    expect(await (await send())?.json()).toEqual({ settings: store.host() });
+    expect(store.host().configuration.slots[0]?.candidates[0]?.hostId).toBe(LOCAL_HOST_ID);
+    expect((await send(change))?.status).toBe(409);
+    const events = journal.replayAggregateType({
+      aggregateType: NATIVE_HARNESS_ROUTING_AGGREGATE_TYPE,
+      afterSequence: 0,
+      limit: 10,
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.actor).toEqual({
+      kind: "remote-device",
+      actorId: device.deviceId,
+      deviceId: device.deviceId,
+    });
+  });
+
+  it("refuses restricted, hub, unproved and agent sessions and keeps Project controls local", async () => {
+    const { handler, store, asked } = fixture();
+    const scopeId = decodeWindowId(device.deviceId);
+    for (const principal of [
+      device,
+      { ...device, admittedBy: "hub-roster" },
+      { ...person, accessLevel: "read-only" },
+      { ...person, accessLevel: "approve-and-steer" },
+      { ...person, origin: AGENT_ACCESS_ORIGIN },
+    ] as const) {
+      for (const init of [undefined, change]) {
+        const request = new Request(`http://127.0.0.1${routingPath}`, init);
+        bindPrincipalRouteContext(request, { principal, scopeId });
+        expect((await handler(request))?.status).toBe(403);
+      }
+    }
+    for (const suffix of ["/projects/00000000-0000-4000-8000-0000000000ee", "/sees-images"]) {
+      const request = new Request(`http://127.0.0.1${routingPath}${suffix}`);
+      bindPrincipalRouteContext(request, { principal: person, scopeId });
+      expect((await handler(request))?.status).toBe(403);
+    }
+    expect(store.host().version).toBe(0);
+    expect(asked).toEqual([]);
   });
 
   it("tells a client the version a cleared Project override still has, so it can set one again", async () => {

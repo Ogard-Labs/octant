@@ -563,6 +563,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "provider self-update self update auto update autoupdate updater update check upgrade new version cli strict claude code opencode kimi grok kilo antigravity fx pi",
         },
         {
+          id: settingId("provider-usage-access"),
+          label: "Usage access",
+          scope: "host",
+          keywords:
+            "spending session files read local provider history privacy codex claude code opencode pi oh my pi",
+        },
+        {
           id: settingId("provider-credential-pass-through"),
           label: "Let through under Strict",
           scope: "host",
@@ -865,6 +872,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         "threads defaults access approvals plan read-only full access permission persistence current session new threads default model continue restart suggestions composer steer queue replies streaming detail settle settled archive put away earlier thread kinds text conversations folder threads chat work",
       settings: [
         {
+          id: settingId("threads-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords: "computer device remote paired machine threads settings",
+        },
+        {
           id: settingId("code-default-access"),
           label: "Default access",
           scope: "app",
@@ -1073,6 +1086,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         "agents subagents helper agents child creation posture off on automatic delegate at once concurrency working minutes coordinators workers planner playbooks waits waiting stalled silent hung background work automations routines agents set up",
       settings: [
         {
+          id: settingId("coordinators-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer device remote paired machine agents coordinators stalled turns settings",
+        },
+        {
           id: settingId("subagent-creation-posture"),
           label: "Agents",
           scope: "app",
@@ -1212,6 +1232,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "compact compaction auto-compact automatic context window full summary summarize quiet idle cache usage limit background account accounts",
       settings: [
+        {
+          id: settingId("compaction-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords: "computer device remote paired machine compaction settings",
+        },
         {
           id: settingId("auto-compact-octant"),
           label: "Compact Octant threads",
@@ -2384,6 +2410,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           partOf: settingId("connect-address"),
         },
         {
+          id: settingId("connect-thread-settings"),
+          label: "Sync thread settings",
+          scope: "host",
+          keywords:
+            "octant connect sync settings across computers choose groups settle rules archive timing compaction defaults stalled-turn limits stalled turns",
+          partOf: settingId("connect-address"),
+        },
+        {
           id: settingId("connect-share"),
           label: "Publish links beside Octant Connect",
           scope: "host",
@@ -2395,6 +2429,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Sign in with Google or another account",
           scope: "host",
           keywords: "octant connect google openid provider account link unlink sign in",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-passkey"),
+          label: "Sign in with a passkey",
+          scope: "host",
+          keywords: "octant connect passkey fingerprint face touch id sign in remove",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-thread-settings-copy"),
+          label: "Delete the thread settings copy",
+          scope: "host",
+          keywords: "octant connect thread settings sync copy delete remove",
           partOf: settingId("connect-address"),
         },
         {

@@ -514,7 +514,7 @@ describe("remote route policy", () => {
     }
   });
 
-  it("forwards provider bootstrap read-only, forwards provider administration and sign-in for the product dispatch to judge, and keeps discovery and probes local-only", async () => {
+  it("forwards provider administration, sign-in and scan choices while keeping the native picker and direct probes local", async () => {
     const fixture = handler();
     const bootstrap = await fixture.route(request("/api/providers/bootstrap"));
     const bootstrapMutation = await fixture.route(
@@ -534,6 +534,7 @@ describe("remote route policy", () => {
       "/api/providers/commands",
       "/api/providers/oauth",
       "/api/providers/thread-native-setup",
+      "/api/providers/discovery/use-scanned-binary",
     ]) {
       const response = await fixture.route(
         request(path, {
@@ -552,6 +553,7 @@ describe("remote route policy", () => {
     const blocked: Response[] = [];
     for (const path of [
       "/api/providers/discovery/locate-binary",
+      "/api/providers/discovery/binary-receipts",
       "/api/providers/instance-1/packaged-smoke-turn",
       "/api/providers/instance-1/probe",
       "/api/providers/bootstrap?windowId=forbidden",
@@ -574,9 +576,9 @@ describe("remote route policy", () => {
     expect(bootstrap.status).toBe(200);
     await bootstrap.arrayBuffer();
     expect(bootstrapMutation.status).toBe(405);
-    expect(forwarded.map((response) => response.status)).toEqual([200, 200, 200]);
-    expect(blocked.map((response) => response.status)).toEqual([404, 404, 404, 404]);
-    expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(4);
+    expect(forwarded.map((response) => response.status)).toEqual([200, 200, 200, 200]);
+    expect(blocked.map((response) => response.status)).toEqual([404, 404, 404, 404, 404]);
+    expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(5);
   });
 
   it("forwards your instructions for a device the host's person paired, and names no catalogued action for any other device", async () => {
@@ -1503,6 +1505,30 @@ describe("remote route policy", () => {
       kind: "reject",
       facts: { surface: "local-only" },
     });
+  });
+
+  it("forwards only host model role reads and updates outside the restricted device catalogue", () => {
+    const path = "/api/native-harness/routing";
+    const remote = createRemoteRoutePolicy({ origin });
+    const update = { method: "PUT", headers: { "content-type": "application/json" }, body: "{}" };
+    for (const allowed of [request(path), request(path, update)]) {
+      expect(remote.inspect(allowed)).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+        maxBodyBytes: 512 * 1_024,
+        maxResponseBytes: 1_048_576,
+      });
+      expect(classifyProductAction(allowed)).toBeUndefined();
+    }
+    for (const denied of [
+      request(path, { method: "DELETE" }),
+      request(path, { ...update, method: "POST" }),
+      request(path, { ...update, headers: { "content-type": "text/plain" } }),
+      request(path + "?version=1"),
+      request(path + "/projects/00000000-0000-4000-8000-0000000000ee", update),
+      request(path + "/sees-images"),
+    ])
+      expect(remote.inspect(denied).kind).toBe("reject");
   });
 
   it("forwards a thread's network access rules and answers for the product dispatch to judge", () => {

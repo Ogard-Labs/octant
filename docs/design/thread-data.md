@@ -197,6 +197,19 @@
 
 ## Data lifecycle
 
+- **Code check snoozes.** The host writes an indefinite Code snooze and
+  `code.check-wait-recorded@1` in one journal transaction. The snooze's
+  optional `checkWaitGeneration` is a fresh identifier for that choice,
+  even for two choices at the same clock time. It selects the
+  `code-check-wait` aggregate. Its payload holds only generation, owning
+  thread, Project, forge, host, repository, request number, stable request
+  ID, head SHA and outcome. A confirmed result appends the outcome and
+  expires that same snooze together. The generation stays on the ended
+  snooze until it is cleared. A replacement drops the old pointer, so
+  replay can never reattach an earlier result. Purge removes all generations
+  by thread ID. No session, checks, logs or forge text are retained here.
+  Rebuilding the journal makes no network calls.
+
 - **Data lifecycle.** Reset, remove-all, delete-remote-host, and thread
   retention/purge operations are explicit, reported per scope, and never run
   implicitly. Removing a paired host or Project deletes what it owns and
@@ -397,8 +410,39 @@
   including threads purged while the client was closed. The client reads
   the owning host's tombstones through its existing retention permissions,
   which a device paired at Full has. Archiving a thread or Project keeps
-  its saved drafts. Recovery waits for host acceptance before clearing a
-  submitted draft.
+  its saved drafts. Desktop and web drafts have no age-based expiry. Their
+  timestamps order the list. Recovery waits for host acceptance before
+  clearing a submitted draft.
+
+- **Interrupted first messages.** Ordinary New thread and Project starts in
+  Chat, Work and Code move the submitted revision into private draft recovery
+  before creating a thread, scratch folder or managed worktree. The receipt
+  contains only the revision, computer, mode, provider account when known,
+  Project or scratch destination, requested thread, Work binding or Code
+  checkout when known, dispatch phase and exact submission identifiers.
+  Prompt and files stay in the existing client draft store. The receipt
+  adds no journal event, sync, diagnostics, permissions or retention period.
+  At most 16 unresolved starts share the profile. If the record cannot be
+  saved, pause before dispatch, even with Strict off. Losing the only way
+  to check an uncertain start could cause a duplicate provider run or
+  worktree. Never evict another unresolved draft to make room.
+
+  Where Web Locks are available, a window holds a lock for each live start.
+  Other windows wait to offer recovery until the attempt finishes or the
+  renderer closes or reloads. A failed lock check leaves the receipt intact.
+
+  Record the transition to sending after staging attachments and evidence,
+  before requesting a turn. On relaunch or reconnect, check the original
+  authorized computer and thread. Match Chat by submission ID, Work by
+  request and turn IDs through `lookupFirstTurn`, and Code by operation ID
+  through an anchored `conversationWindow`. A missing Work request can
+  still be in flight, and a missing Code anchor can follow a rewind.
+  A failed read, changed authority or incomplete history cannot prove
+  non-delivery. Never infer acceptance from text, title or timing.
+  [Recovery actions](start-screen.md#interrupted-first-messages) consume
+  only the submitted revision. Acceptance, explicit discard, deletion and
+  purge remove its recovery. Older drafts and Tools off keep their existing
+  handling.
 
 - **Accepted message queue.** Chat, Work, and Code share a host-owned ordered
   queue for messages the user submits while a turn runs. A successful enqueue

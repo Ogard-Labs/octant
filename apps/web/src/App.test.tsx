@@ -1,3 +1,5 @@
+import * as firstSendStore from "./composer/firstSendStore";
+import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import { suggestion as otherThreadSuggestion } from "./decisions/decisions.test-fixtures";
 import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
@@ -638,6 +640,8 @@ function openIssueOnHome(url: string, init?: RequestInit): Response | undefined 
   return undefined;
 }
 
+const firstSendDisk = useFirstSendDisk(createdChatThreadId, workThreadId);
+
 describe("App", () => {
   it("keeps thread-pane inputs stable when only its parent renders again", async () => {
     paneBoundary.observing = true;
@@ -1191,6 +1195,16 @@ describe("App", () => {
       await waitFor(() =>
         expect(codeApi.putEvidence).toHaveBeenCalledExactlyOnceWith(view.thread.id, promptText),
       );
+      const saved = [...firstSendDisk.values()][0]?.firstSend;
+      if (source === "composer") {
+        expect(saved).toMatchObject({
+          mode: "code",
+          threadId: view.thread.id,
+          phase: "created",
+          binding: view.checkout.id,
+          operationId: expect.any(String),
+        });
+      }
       pendingStart.resolve(promptEvidence);
       await waitFor(() =>
         expect(codeApi.executeOperation).toHaveBeenCalledWith(
@@ -1199,87 +1213,190 @@ describe("App", () => {
             threadId: view.thread.id,
             checkoutId: view.checkout.id,
             prompt: promptEvidence,
+            ...(saved?.mode === "code" ? { operationId: saved.operationId } : {}),
           }),
         ),
       );
+      await waitFor(() => expect(firstSendDisk.size).toBe(0));
       const ready = await within(pane).findByText("Worktree ready");
       expect(ready.closest("details")).not.toHaveAttribute("open");
     },
   );
 
-  it("restores the first prompt after evidence storage throws in an opened Code task", async () => {
-    await Promise.all([
-      import("./environment/CodeThreadEnvironment"),
-      import("./code/CodeWorkspaceTab"),
-      import("./code/CodeWorkspace"),
-    ]);
-    const user = userEvent.setup();
-    const base = codes();
-    const initial = await base.bootstrap();
-    let createdThread = initial.threads[0];
-    const codeApi: CodeClient = {
-      ...base,
-      bootstrap: vi.fn(async () => ({
-        ...initial,
-        threads: createdThread === undefined ? initial.threads : [createdThread],
-      })),
-      execute: vi.fn<CodeClient["execute"]>(async (command) => {
-        if (command.kind === "prepare-code-project-checkout") {
-          const checkout = initial.checkouts[0];
-          if (checkout === undefined || createdThread === undefined)
-            throw new Error("Missing fixture");
-          return {
-            kind: "checkout-prepared",
-            bindingRevisionId: createdThread.bindingRevisionId,
-            checkout,
-          };
-        }
-        if (command.kind === "create-code-thread") {
-          createdThread = command.thread;
-          return { kind: "thread-created", thread: command.thread };
-        }
-        throw new Error(`Unexpected ${command.kind}`);
-      }),
-      putEvidence: vi.fn(async () => {
-        throw new Error("Evidence storage unavailable");
-      }),
-      thread: vi.fn(async () => {
-        const view = await base.thread(codeThreadId);
-        if (createdThread === undefined) throw new Error("Missing thread");
-        return { ...view, thread: createdThread };
-      }),
-    };
-    render(
-      <App
-        codeClient={codeApi}
-        contextClient={contextClient()}
-        hostClient={hostClient() as never}
-        isNarrow={false}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providersWithToolModel()}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
-      />,
-    );
-    await backFromLaunchHome(user);
-    await user.type(
-      await screen.findByRole("textbox", { name: "First message" }),
-      "Open immediately",
-    );
-    await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(
-      await screen.findByRole("region", { name: "Workspace pane: Open immediately" }),
-    ).toBeVisible();
-    await waitFor(() => expect(codeApi.putEvidence).toHaveBeenCalled());
-    await act(() => vi.dynamicImportSettled());
-    await waitFor(() =>
-      expect(screen.getByRole("textbox", { name: "Follow-up message" })).toHaveValue(
-        "Open immediately",
-      ),
-    );
-    expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
-  });
+  it.each(["attachment", "evidence", "acknowledgement"] as const)(
+    "recovers a Code start after a lost %s without a second create or automatic turn",
+    async (failure) => {
+      const message =
+        failure === "attachment" ? "See the attached pasted-text-1.txt." : "Open immediately";
+      const conversationWindow = vi.fn(async (threadId: string) => ({
+        threadId,
+        turns: [] as Array<{
+          operationId: string;
+          checkoutId: string;
+          providerInstanceId: string | undefined;
+        }>,
+      }));
+      await Promise.all([
+        import("./environment/CodeThreadEnvironment"),
+        import("./code/CodeWorkspaceTab"),
+        import("./code/CodeWorkspace"),
+      ]);
+      const user = userEvent.setup();
+      const base = codes();
+      const initial = await base.bootstrap();
+      let createdThread = initial.threads[0];
+      const codeApi: CodeClient = {
+        ...base,
+        bootstrap: vi.fn(async () => ({
+          ...initial,
+          threads: createdThread === undefined ? initial.threads : [createdThread],
+        })),
+        execute: vi.fn<CodeClient["execute"]>(async (command) => {
+          if (command.kind === "prepare-code-project-checkout") {
+            const checkout = initial.checkouts[0];
+            if (checkout === undefined || createdThread === undefined)
+              throw new Error("Missing fixture");
+            return {
+              kind: "checkout-prepared",
+              bindingRevisionId: createdThread.bindingRevisionId,
+              checkout,
+            };
+          }
+          if (command.kind === "create-code-thread") {
+            createdThread = command.thread;
+            return { kind: "thread-created", thread: command.thread };
+          }
+          throw new Error(`Unexpected ${command.kind}`);
+        }),
+        putAttachment: vi.fn(async () => {
+          throw new Error("Could not upload");
+        }),
+        putEvidence: vi.fn(async () => {
+          if (failure === "evidence") throw new Error("Evidence storage unavailable");
+          return decodeCodeEvidenceReference({
+            contentId: crypto.randomUUID(),
+            digest: "a".repeat(64),
+            byteLength: message.length,
+          });
+        }),
+        executeOperation: vi.fn(async () => {
+          throw new Error("Connection lost");
+        }),
+        conversationWindow: conversationWindow as never,
+        thread: vi.fn(async () => {
+          const view = await base.thread(codeThreadId);
+          if (createdThread === undefined) throw new Error("Missing thread");
+          return { ...view, thread: createdThread };
+        }),
+      };
+      const show = () =>
+        render(
+          <App
+            codeClient={codeApi}
+            contextClient={contextClient()}
+            hostClient={hostClient() as never}
+            isNarrow={false}
+            launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+            projectClient={projects()}
+            projectWindowCapability={projectWindowCapability}
+            providerClient={providersWithToolModel()}
+            shellClient={client(codeDraftShellBootstrap(projectId))}
+          />,
+        );
+      const app = show();
+      await backFromLaunchHome(user);
+      const prompt = await screen.findByRole("textbox", { name: "First message" });
+      if (failure === "attachment") {
+        prompt.focus();
+        fireEvent.paste(prompt, {
+          clipboardData: {
+            getData: (type: string) => (type === "text/plain" ? "x".repeat(40 * 1024) : ""),
+            files: [],
+            items: [],
+            types: ["text/plain"],
+          },
+        });
+        expect(await screen.findByText("pasted-text-1.txt")).toBeVisible();
+      } else await user.type(prompt, message);
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      expect(
+        await screen.findByRole("region", { name: `Workspace pane: ${message}` }),
+      ).toBeVisible();
+      await act(() => vi.dynamicImportSettled());
+      await screen.findByRole("button", {
+        name: failure === "acknowledgement" ? "Check again" : "Restore draft",
+      });
+      app.unmount();
+      show();
+      if (failure === "acknowledgement") {
+        const check = await screen.findByRole("button", { name: "Check again" });
+        const receipt = [...firstSendDisk.values()][0]?.firstSend;
+        if (receipt?.mode !== "code" || !receipt.binding) throw new Error("Missing Code receipt");
+        expect(receipt.phase).toBe("sending");
+        expect(codeApi.executeOperation).toHaveBeenCalledWith(
+          expect.objectContaining({
+            operationId: receipt.operationId,
+            threadId: receipt.threadId,
+            checkoutId: receipt.binding,
+          }),
+        );
+        expect(conversationWindow).toHaveBeenCalledWith(receipt.threadId, {
+          through: receipt.operationId,
+          limit: 1,
+        });
+        expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
+        conversationWindow.mockResolvedValue({
+          threadId: receipt.threadId,
+          turns: [
+            {
+              operationId: receipt.operationId,
+              checkoutId: receipt.binding,
+              providerInstanceId: receipt.providerInstanceId,
+            },
+          ],
+        });
+        await user.click(check);
+        expect(await screen.findByRole("button", { name: "Open thread" })).toBeVisible();
+        expect(codeApi.executeOperation).toHaveBeenCalledOnce();
+        expect(
+          vi
+            .mocked(codeApi.execute)
+            .mock.calls.filter(([command]) => command.kind === "create-code-thread"),
+        ).toHaveLength(1);
+        return;
+      }
+      if (failure === "attachment") {
+        expect(codeApi.putEvidence).not.toHaveBeenCalled();
+      } else expect(codeApi.putEvidence).toHaveBeenCalledOnce();
+      const restore = await screen.findByRole("button", { name: "Restore draft" });
+      expect(codeApi.executeOperation).not.toHaveBeenCalled();
+      await user.click(restore);
+      await waitFor(() =>
+        expect([...firstSendDisk.values()]).toMatchObject([
+          {
+            location: {
+              composerId: createdThread?.id,
+              threadId: createdThread?.id,
+              binding: createdThread?.checkoutId,
+            },
+            draft: {
+              text: message,
+              ...(failure === "attachment"
+                ? { files: [{ name: "pasted-text-1.txt", size: 40 * 1024 }] }
+                : { typed: true }),
+            },
+          },
+        ]),
+      );
+      expect(
+        vi
+          .mocked(codeApi.execute)
+          .mock.calls.filter(([command]) => command.kind === "create-code-thread"),
+      ).toHaveLength(1);
+      expect(codeApi.executeOperation).not.toHaveBeenCalled();
+      expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
+    },
+  );
 
   it("starts a Code thread with ⌘↩ without opening it, and reports its refusal to the composer that stayed", async () => {
     const user = userEvent.setup();
@@ -1341,8 +1458,9 @@ describe("App", () => {
     // stayed composer's to show, on the model's row, not the draft's alert.
     expect(await screen.findByText(/^GPT-5: (?!started)/)).toBeVisible();
     expect(screen.queryByRole("region", { name: "Workspace pane: Stay right here" })).toBeNull();
-    // The thread exists and keeps the prompt in its own draft, so the start
-    // composer stays the fresh draft.
+    expect([...firstSendDisk.values()]).toMatchObject([
+      { firstSend: { mode: "code", phase: "created" }, draft: { text: "Stay right here" } },
+    ]);
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
   });
 
@@ -3434,6 +3552,7 @@ describe("App", () => {
 
     expect(chatApi.execute).toHaveBeenCalledWith({
       kind: "create-chat-thread",
+      threadId: createdChatThreadId,
       title: "New chat",
     });
     expect(chatApi.execute).toHaveBeenCalledWith(
@@ -3624,6 +3743,7 @@ describe("App", () => {
       );
       expect(chatApi.execute).toHaveBeenCalledWith({
         kind: "create-chat-thread",
+        threadId: createdChatThreadId,
         projectId,
         title: "Prepare launch brief",
       });
@@ -3726,12 +3846,14 @@ describe("App", () => {
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Exact created chat" }),
     ).toBeVisible();
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The first message could not be sent. Retry from the open thread.",
-    );
-    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue(
-      "Prepare launch brief",
-    );
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Restore draft" })).toBeNull();
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await screen.findByRole("button", { name: "Check again" });
+    expect(
+      execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+    ).toHaveLength(1);
   });
 
   it("keeps the created Project Chat thread unsent when opening it is refused", async () => {
@@ -3821,15 +3943,20 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Workspace pane: Exact created chat" })).toBeNull();
     expect(chatApi.execute).toHaveBeenCalledWith({
       kind: "create-chat-thread",
+      threadId: createdChatThreadId,
       projectId,
       title: "Prepare launch brief",
     });
     expect(chatApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "send-chat-turn" }),
     );
-    expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe(
-      "Prepare launch brief",
-    );
+    expect(composerThreadDrafts.read("chat", createdChatThreadId)).toBeUndefined();
+    expect([...firstSendDisk.values()]).toMatchObject([
+      {
+        firstSend: { threadId: createdChatThreadId, phase: "created" },
+        draft: { text: "Prepare launch brief" },
+      },
+    ]);
   });
 
   it("clears the Chat welcome composer after create succeeds but opening is refused", async () => {
@@ -3881,7 +4008,8 @@ describe("App", () => {
     expect(chatApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "send-chat-turn" }),
     );
-    expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Keep going");
+    expect(composerThreadDrafts.read("chat", createdChatThreadId)).toBeUndefined();
+    expect(await screen.findByRole("button", { name: "Restore draft" })).toBeVisible();
   });
 
   it("starts a Chat thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
@@ -3953,7 +4081,8 @@ describe("App", () => {
         }),
       }),
     );
-    expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Second chat fails");
+    expect(composerThreadDrafts.read("chat", createdChatThreadId)).toBeUndefined();
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
   });
 
   it("applies the selected Chat provider and model before starting the first turn", async () => {
@@ -4010,6 +4139,7 @@ describe("App", () => {
     });
     expect(execute).toHaveBeenCalledWith({
       kind: "send-chat-turn",
+      submissionId: expect.any(String),
       threadId: createdChatThreadId,
       expectedVersion: 2,
       prompt: "Use GPT-5",
@@ -4426,39 +4556,41 @@ describe("App", () => {
       })),
     };
     const workTurnClient = {
-      startFirstTurn: vi.fn(async () => ({
-        kind: "accepted",
-        turn: {
-          requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          threadId: workThreadId,
-          turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-          projectId: workProjectId,
-          authority: {
-            hostId: "local",
+      startFirstTurn: vi.fn(
+        async ({ requestId, turnId }: import("@octant/contracts").StartWorkThreadTurnCommand) => ({
+          kind: "accepted",
+          turn: {
+            requestId,
+            threadId: workThreadId,
+            turnId,
             projectId: workProjectId,
-            bindingRevisionId: "30000000-0000-4000-8000-000000000001",
-            workingDirectory: ".",
-            confinementPosture: "project-root-confined",
-            providerInstanceId: "90000000-0000-4000-8000-000000000001",
-            modelId: "gpt-5",
+            authority: {
+              hostId: "local",
+              projectId: workProjectId,
+              bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+              workingDirectory: ".",
+              confinementPosture: "project-root-confined",
+              providerInstanceId: "90000000-0000-4000-8000-000000000001",
+              modelId: "gpt-5",
+            },
+            status: "accepted",
+            prompt: "Draft brief",
+            transcript: [{ role: "user", text: "Draft brief" }],
+            capabilities: {
+              workspace: "project-backed",
+              confinement: "project-root-confined",
+              shell: "denied",
+              git: "denied",
+              worktree: "denied",
+              pullRequest: "denied",
+              code: "denied",
+            },
+            version: 1,
+            acceptedAt: "2026-07-26T09:45:00.000Z",
+            updatedAt: "2026-07-26T09:45:00.000Z",
           },
-          status: "accepted",
-          prompt: "Draft brief",
-          transcript: [{ role: "user", text: "Draft brief" }],
-          capabilities: {
-            workspace: "project-backed",
-            confinement: "project-root-confined",
-            shell: "denied",
-            git: "denied",
-            worktree: "denied",
-            pullRequest: "denied",
-            code: "denied",
-          },
-          version: 1,
-          acceptedAt: "2026-07-26T09:45:00.000Z",
-          updatedAt: "2026-07-26T09:45:00.000Z",
-        },
-      })),
+        }),
+      ),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
       transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
@@ -4554,7 +4686,7 @@ describe("App", () => {
     );
   });
 
-  it("opens the created Work thread when the first turn cannot start", async () => {
+  it("keeps an uncertain first Work request private when its response is lost", async () => {
     const user = userEvent.setup();
     const shellApi = client(workShellBootstrap());
     const createdWorkThread = decodeWorkThread({
@@ -4611,21 +4743,23 @@ describe("App", () => {
       }),
     );
 
-    render(
-      <App
-        contextClient={contextClient()}
-        workThreadClient={workThreadClient as never}
-        workTurnClient={workTurnClient as never}
-        hostClient={hostClient() as never}
-        isNarrow={false}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providersWithToolModel()}
-        shellClient={shellApi}
-      />,
-    );
+    const show = () =>
+      render(
+        <App
+          contextClient={contextClient()}
+          workThreadClient={workThreadClient as never}
+          workTurnClient={workTurnClient as never}
+          hostClient={hostClient() as never}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={workProjects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={shellApi}
+        />,
+      );
 
+    const app = show();
     await user.type(
       await screen.findByRole("textbox", { name: "Start a new thread" }),
       "Draft brief",
@@ -4636,10 +4770,38 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Workspace pane: Draft brief" }),
     ).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Start a new thread" })).toBeNull();
-    expect(await screen.findByRole("textbox", { name: "Work prompt" })).toHaveValue("Draft brief");
+    expect(await screen.findByRole("textbox", { name: "Work prompt" })).toHaveValue("");
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+    const saved = [...firstSendDisk.values()][0]?.firstSend;
+    if (saved?.mode !== "work") throw new Error("Missing Work receipt");
+    expect(workTurnClient.lookupFirstTurn).toHaveBeenCalledWith(saved.requestId);
+    expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: saved.requestId, turnId: saved.turnId }),
+    );
+    app.unmount();
+    show();
+    await screen.findByRole("button", { name: "Check again" });
+    workTurnClient.lookupFirstTurn.mockResolvedValue({
+      kind: "accepted",
+      turn: {
+        threadId: workThreadId,
+        requestId: saved.requestId,
+        turnId: saved.turnId,
+        projectId: workProjectId,
+        authority: {
+          hostId: saved.authorityHostId,
+          providerInstanceId: saved.providerInstanceId,
+          bindingRevisionId: saved.binding,
+        },
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByRole("button", { name: "Open thread" })).toBeVisible();
+    expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce();
+    expect(workThreadClient.execute).toHaveBeenCalledOnce();
   });
 
-  it("preserves the Work overview draft when authoritative create fails", async () => {
+  it("keeps an interrupted Work overview start for checking before another create", async () => {
     const user = userEvent.setup();
     const shellApi = client(workShellBootstrap());
     const providerApi = providersWithToolModel();
@@ -4724,7 +4886,10 @@ describe("App", () => {
       }),
     );
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
-    expect(prompt).toHaveValue("Keep this overview draft");
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+    expect([...firstSendDisk.values()]).toMatchObject([
+      { draft: { text: "Keep this overview draft" } },
+    ]);
     expect(
       screen.queryByRole("region", { name: "Workspace pane: Keep this overview draft" }),
     ).toBeNull();
@@ -4829,6 +4994,9 @@ describe("App", () => {
     const user = userEvent.setup();
     const shellApi = client(workDraftShellBootstrap());
     const secondWorkThreadId = "77777777-7777-4777-8777-777777777772";
+    vi.mocked(firstSendStore.newFirstSendThreadId)
+      .mockReturnValueOnce(workThreadId)
+      .mockReturnValueOnce(secondWorkThreadId);
     let createCount = 0;
     const workThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
@@ -4855,12 +5023,15 @@ describe("App", () => {
     const workTurnClient = {
       startFirstTurn: vi
         .fn()
-        .mockResolvedValueOnce({ kind: "accepted", turn: { status: "accepted" } })
-        .mockResolvedValueOnce({
+        .mockImplementationOnce(async (command) => ({
+          kind: "accepted",
+          turn: { ...command, projectId: command.authority.projectId, status: "accepted" },
+        }))
+        .mockImplementationOnce(async (command) => ({
           kind: "not-created",
-          requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+          requestId: command.requestId,
           message: "Provider quota reached.",
-        }),
+        })),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
       transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
@@ -4913,7 +5084,13 @@ describe("App", () => {
         }),
       }),
     );
-    expect(composerThreadDrafts.read("work", secondWorkThreadId)?.text).toBe("Second work fails");
+    expect(composerThreadDrafts.read("work", secondWorkThreadId)).toBeUndefined();
+    expect([...firstSendDisk.values()]).toMatchObject([
+      {
+        firstSend: { threadId: secondWorkThreadId, phase: "refused" },
+        draft: { text: "Second work fails" },
+      },
+    ]);
   });
 
   it("preserves the Work draft tab when create fails before a first turn", async () => {
@@ -4953,10 +5130,13 @@ describe("App", () => {
 
     expect(workThreadClient.execute).toHaveBeenCalled();
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
-    expect(prompt).toHaveValue("Do not lose this Work draft");
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+    expect([...firstSendDisk.values()]).toMatchObject([
+      { draft: { text: "Do not lose this Work draft" } },
+    ]);
     expect(
       await screen.findByText(
-        /The thread could not be created\. Selected provider is unavailable\./,
+        /Selected provider is unavailable\. Check the first message in recovery/,
       ),
     ).toBeVisible();
   });
@@ -6991,6 +7171,12 @@ describe("App", () => {
         }),
       ),
     );
+    expect([...firstSendDisk.values()]).toMatchObject([
+      {
+        firstSend: { phase: "preparing", mode: "code", projectId: scratchId },
+        draft: { text: prompt },
+      },
+    ]);
     const prepare = { kind: "prepare-code-project-checkout", projectId: scratchId };
     expect(codeApi.execute).not.toHaveBeenCalledWith(prepare);
     await act(async () => binding.resolve());
@@ -9971,6 +10157,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "New" }));
     await user.click(await screen.findByRole("menuitem", { name: "Image" }));
     expect(await screen.findByRole("region", { name: "Image generator" })).toBeVisible();

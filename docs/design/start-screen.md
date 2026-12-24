@@ -413,6 +413,24 @@ title bar and rows) stood here before, and the column jumped when the composer
 replaced it. The words stay for assistive technology, which cannot see the
 shape.
 
+### Interrupted first messages
+
+New thread and Project starts pause if the
+computer cannot save the [private recovery receipt](thread-data.md#drafts-and-accepted-messages).
+After an interruption the window checks the original computer again. It
+never sends a message automatically.
+
+- **Open thread** takes you to the exact accepted message's thread.
+- **Restore draft** is available after a definite refusal or a stop before
+  dispatch. Reuse the same thread and worktree, even if the thread is empty.
+  If creation never began or was refused, restore to Saved drafts. If a
+  Chat thread was created but switching to the selected account stopped
+  before dispatch, name that thread and restore only to Saved drafts.
+  Keep newer edits and attachments intact.
+- **Check again** repeats the read when delivery is uncertain or the host
+  is unavailable. Dismissing the notice leaves the draft on this device.
+  **Discard** asks before removing the draft and cannot cancel a turn.
+
 ## Home
 
 Home is a page of its own (maintainer decisions, 2026-12-03 and 2026-12-04):
@@ -1557,15 +1575,16 @@ folder binding never inherits it. **Start a thread** opens the chosen Project’
 draft with the selected text, if any. Only sending the draft starts a run.
 
 **Your other devices** stands between Updates and Optional setup, in a window on
-the computer itself; a paired browser and the managed Nightly do not show it.
-It is one row, **Octant Connect**, that says what it is for and ends in **Set
-up**. Opened, the group comes into view and asks for the address of the service
-the person runs, then for a sign-in, then shows the code this computer is
-accepted by, unless it is the first, and the same switches as Settings: reach it
-through Connect, which is on, and sync the profile. Nothing is contacted before
-the person continues from the address, and until it is opened it says nothing
-about signing in. The rules are in
-[Octant Connect](octant-connect.md#where-it-appears).
+the computer itself; a paired browser and the managed Nightly do not show it. It
+is one row, **Octant Connect**, that says what it is for and ends in **Set up**.
+Opened, the group comes into view and asks for the address of the service the
+person runs, then for a sign-in, then shows the code this computer is accepted
+by, unless it is the first. Once it is in, the same switches as in Settings
+follow: reach it through Connect, which is on, and sync the profile. They wait
+for that because the service shows nothing of the account to a computer that
+nobody has accepted. Nothing is contacted before the person continues from the
+address, and until it is opened it says nothing about signing in. The rules are
+in [Octant Connect](octant-connect.md#where-it-appears).
 
 **Optional setup** groups the remaining choices in a flat list, last. Each
 disclosure is a fold with a leading chevron. Opening one keeps its siblings and their selections intact. **Computer use** shows the current

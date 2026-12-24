@@ -1,6 +1,7 @@
 import { modelPickerGroups } from "../visualCheck/fixtures";
 import {
   decodeProjectId,
+  decodeProjectSummary,
   type ProjectAvailability,
   type ProjectSummary,
 } from "@octant/contracts/projects";
@@ -24,6 +25,7 @@ import {
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
+import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { threadUtilityDockKey } from "./rightUtilityDockSelection";
 import type { ThreadBrowserPages } from "./threadBrowserPages";
 // The page cards load with a thread's first Browser card. Loaded here, a test
@@ -2560,6 +2562,71 @@ describe("WorkspaceView Code draft integrations", () => {
 });
 
 describe("WorkspaceView preview tab", () => {
+  it.each([
+    { targetKind: "file", displayName: "brief" },
+    { targetKind: "file", displayName: "brief.bin" },
+    { targetKind: "attachment", displayName: "brief.pdf" },
+  ] as const)(
+    "rechecks only local files on folder removal for a $targetKind named $displayName",
+    async ({ targetKind, displayName }) => {
+      const base = buildManifest({ kind: "pdf", displayName, bounds: { pages: 1 } });
+      const target = { ...base.target, kind: targetKind };
+      const props = propsFor({
+        ...target,
+        id: decodeWorkspaceTabId(ids.tab),
+        kind: "preview",
+        mode: "code",
+        title: displayName,
+        targetKind,
+      });
+      const page = buildChunk({
+        kind: "pdf",
+        sequence: 0,
+        descriptor: { kind: "pdf", page: 1 },
+        payload: { kind: "pdf", pageText: "Approved brief" },
+        isFinal: true,
+      });
+      const previewClient = {
+        open: vi
+          .fn()
+          .mockResolvedValueOnce({ kind: "limited-fidelity", manifest: { ...base, target } })
+          .mockResolvedValue({ kind: "unauthorized", targetId: target.targetId }),
+        readChunks: vi.fn().mockResolvedValue({ kind: "chunks", chunks: [page] }),
+        cancel: vi.fn(),
+        handoff: vi.fn(),
+        refresh: vi.fn(),
+      };
+      const main = { id: `folder_${"a".repeat(64)}`, label: "Main", kind: "main" };
+      const extra = { id: `folder_${"b".repeat(64)}`, label: "Briefs", kind: "extra" };
+      const project = decodeProjectSummary({
+        ...codeProject("active"),
+        id: target.projectId,
+        bindingRevisionId: "00000000-0000-4000-8000-000000000003",
+        workingFolders: [main, extra],
+      });
+      const view = (current: ProjectSummary) => (
+        <WorkspaceView {...props} projects={[current]} previewClient={previewClient} />
+      );
+      const { rerender } = render(view(project));
+      const visiblePage = await screen.findByRole("document");
+      expect(visiblePage).toHaveTextContent("Approved brief");
+      const renamed = { ...project, name: "Renamed" };
+      rerender(view(renamed));
+      expect(visiblePage).toBeInTheDocument();
+      expect(previewClient.open).toHaveBeenCalledOnce();
+
+      rerender(view(decodeProjectSummary({ ...renamed, workingFolders: [main] })));
+      if (targetKind === "attachment") {
+        expect(visiblePage).toBeInTheDocument();
+        expect(previewClient.open).toHaveBeenCalledOnce();
+      } else {
+        expect(visiblePage).not.toBeInTheDocument();
+        expect(await screen.findByRole("alert")).toHaveTextContent("You do not have access");
+        expect(previewClient.open).toHaveBeenCalledTimes(2);
+      }
+    },
+  );
+
   it("renders a persistent preview tab through the existing preview shell", async () => {
     const previewTab: WorkspaceTab = {
       id: ids.tab,

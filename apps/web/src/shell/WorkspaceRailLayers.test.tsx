@@ -556,6 +556,8 @@ describe("WorkspaceRailLayers", () => {
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
     await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     const pane = await screen.findByRole("region", { name: "Workspace pane: Older chat" });
+    // A thread view still loading can close the menu opened next.
+    await act(() => vi.dynamicImportSettled());
     for (const place of ["Automations", "Agents", "Artifacts"]) {
       await user.click(screen.getByRole("button", { name: "More destinations" }));
       await user.click(await screen.findByRole("menuitem", { name: place }));

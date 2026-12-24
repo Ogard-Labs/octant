@@ -25,6 +25,8 @@ export interface AutoUpdateHostPort {
   readonly checkAndDownload: (input: {
     readonly ring: AppReleaseRing;
     readonly download: boolean;
+    /** Reuse this offer between checks. Due checks must refresh the signed listing. */
+    readonly cachedVersion?: string;
   }) => Promise<
     | {
         readonly status: "available";
@@ -154,7 +156,9 @@ export class HostAutoUpdateScheduler {
 
       let decision = evaluate(false, currentState);
 
-      if (decision.kind === "check") {
+      // Re-staging a previously offered build uses the same offline backoff
+      // as its initial check. A cache hit must not postpone the next check.
+      if (decision.kind === "check" || decision.kind === "download") {
         const shouldDownload =
           policy.mode === "download" ||
           policy.mode === "install-when-idle" ||
@@ -162,6 +166,7 @@ export class HostAutoUpdateScheduler {
         const result = await this.#options.host.checkAndDownload({
           ring: decision.ring,
           download: shouldDownload,
+          ...(decision.kind === "download" ? { cachedVersion: decision.version } : {}),
         });
         if (result.status === "failed") {
           await this.#options.stateStore.write({
@@ -187,7 +192,7 @@ export class HostAutoUpdateScheduler {
         }
         currentState = {
           ...currentState,
-          lastCheckAt: nowIso,
+          ...(decision.kind === "check" ? { lastCheckAt: nowIso } : {}),
           consecutiveFailures: 0,
           availableVersion: result.version,
           availableRing: result.ring,
@@ -195,26 +200,6 @@ export class HostAutoUpdateScheduler {
         };
         await this.#options.stateStore.write(currentState);
         decision = evaluate(result.downloaded, currentState);
-      }
-
-      if (decision.kind === "download") {
-        const result = await this.#options.host.checkAndDownload({
-          ring: decision.ring,
-          download: true,
-        });
-        if (result.status === "available" && result.downloaded) {
-          currentState = {
-            ...currentState,
-            availableVersion: result.version,
-            availableRing: result.ring,
-            availableStoreVersion: result.storeVersion,
-            consecutiveFailures: 0,
-          };
-          await this.#options.stateStore.write(currentState);
-          decision = evaluate(true, currentState);
-        } else {
-          return decision;
-        }
       }
 
       if (decision.kind === "defer") {

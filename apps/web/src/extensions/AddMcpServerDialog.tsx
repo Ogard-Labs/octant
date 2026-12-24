@@ -265,7 +265,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             className="settings-view__text-input"
             id={`${ids}-url`}
             inputMode="url"
-            placeholder="https://host.example/mcp"
+            placeholder={display.enabled ? undefined : "https://host.example/mcp"}
             spellCheck={false}
             type="url"
             {...display.field(url, setUrl, "host")}
@@ -292,7 +292,9 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
                   aria-label={row.fromStore ? "Item reference" : "Value"}
                   autoComplete="off"
                   className="settings-view__text-input"
-                  placeholder={row.fromStore ? "op://Vault/Item/field" : undefined}
+                  placeholder={
+                    row.fromStore && !display.enabled ? "op://Vault/Item/field" : undefined
+                  }
                   spellCheck={false}
                   type={row.secret && !row.fromStore ? "password" : "text"}
                   {...display.field(row.value, (value) => changeRow(row.id, { value }), "secret")}
@@ -318,7 +320,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
                         changeRow(row.id, { fromStore: event.currentTarget.checked, value: "" })
                       }
                     />
-                    <span>From {linkedStore.label}</span>
+                    <span>From {display.text(linkedStore.label, "account")}</span>
                   </label>
                 ) : null}
                 <OctantIconButton
@@ -351,7 +353,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
       )}
       {failure === undefined ? null : (
         <OctantAlert className="provider-settings__alert" tone="warning">
-          {failure.message}
+          {display.enabled ? "Could not add the server." : failure.message}
         </OctantAlert>
       )}
       <div className="endpoint-flow__actions">

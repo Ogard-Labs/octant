@@ -12,7 +12,26 @@ import {
 } from "../shell/navigationModel";
 import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
-import { threadRowShortAge } from "./threadRowShortAge";
+import { checkRequestReference, threadRowShortAge } from "./threadRowShortAge";
+
+/** Keep the usual marker for a timed snooze or an early wake for attention. */
+export function snoozeEndedLabel(wait: ChatThreadNavigationItem["checkWait"]): string {
+  const ended = SIDEBAR_THREAD_STATUS_LABEL.woke;
+  if (wait === undefined || wait.outcome === "waiting") return ended;
+  const request = checkRequestReference(wait.target);
+  switch (wait.outcome) {
+    case "passed":
+      return `${ended} · Checks passed on ${request}`;
+    case "failed":
+      return `${ended} · Checks failed on ${request}`;
+    case "head-changed":
+      return `${ended} · ${request} now points to a different commit`;
+    case "closed":
+      return `${ended} · ${request} closed`;
+    case "link-lost":
+      return `${ended} · ${request} is no longer linked`;
+  }
+}
 
 /**
  * How many threads are in one status, said as part of a sentence: "1 needs
@@ -100,6 +119,7 @@ export function threadRowState(props: {
   readonly activity: ThreadRowActivity;
   readonly unread: boolean;
   readonly woke: boolean;
+  readonly checkWait?: ChatThreadNavigationItem["checkWait"];
   readonly followUp?: boolean;
   /** The host says the latest turn failed; the row says so until a later turn replaces it. */
   readonly failed?: boolean | undefined;
@@ -147,15 +167,19 @@ export function threadRowState(props: {
   const text =
     status === "attention"
       ? needsYou
-      : (status === "working" || status === "waiting" || status === "limited") && age !== undefined
-        ? `${word} ${age}`
-        : word;
+      : status === "woke"
+        ? snoozeEndedLabel(props.checkWait)
+        : (status === "working" || status === "waiting" || status === "limited") &&
+            age !== undefined
+          ? `${word} ${age}`
+          : word;
   // The row draws the age at the end of its title line, so its accessible name
   // says it in words after the status it belongs to: "Working, 5 minutes".
   const spoken = age === undefined ? undefined : spokenAge(age);
   const label = [
     ...statuses.map((each) => {
-      const name = SIDEBAR_THREAD_STATUS_LABEL[each];
+      const name =
+        each === "woke" ? snoozeEndedLabel(props.checkWait) : SIDEBAR_THREAD_STATUS_LABEL[each];
       if (each !== status) return name;
       const said = status === "attention" ? needsYou : name;
       if (spoken === undefined) return said;

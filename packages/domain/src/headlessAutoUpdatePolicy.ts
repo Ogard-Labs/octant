@@ -255,6 +255,11 @@ export function evaluateAutoUpdateCycle(input: AutoUpdateEvaluationInput): AutoU
   if (candidate.storeVersion < input.installedStoreVersion) {
     return { kind: "defer", reason: "store-downgrade", version: candidate.version };
   }
+  // An unattended selection is never an explicit request to downgrade.
+  // Preview and Nightly labels can also describe the same build.
+  if (compareVersionStrings(candidate.version, input.installedVersion) <= 0) {
+    return { kind: "idle", reason: "up-to-date", nextCheckAtMs };
+  }
   if (input.quarantinedVersions.includes(candidate.version)) {
     return { kind: "defer", reason: "quarantined", version: candidate.version };
   }
@@ -323,6 +328,13 @@ export function evaluateChannelTransition(input: {
   const cmp = compareVersionStrings(input.targetVersion, input.currentVersion);
   if (cmp === 0) {
     return { kind: "up-to-date" };
+  }
+  if (cmp < 0 && input.targetStoreVersion !== input.currentStoreVersion) {
+    return {
+      kind: "hold-until-newer",
+      reason: "older-version",
+      message: "Installing an older release requires the same store schema as the current release.",
+    };
   }
   if (cmp < 0 && input.allowSameStoreExact !== true) {
     return {

@@ -387,13 +387,38 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   account's readiness. Sign-in is the unmodified CLI command for that
   account, run under its directory: by the person in their own
   terminal (`octant account sign-in <account>` runs it there), or by
-  the host from the account's Settings card. There the host starts
-  the command with no terminal, the CLI opens the browser and keeps
-  its login as it always does, and Octant reads only the sign-in page
-  address the CLI prints and hands a code the person pastes on to the
-  CLI's input. One sign-in runs per account; it stops after ten
-  minutes, when another starts, and when the host exits. An extra
-  Claude account's sign-in gets the account's isolated environment,
+  the host from the account's Settings card or Add provider. A local
+  window uses `codex login`. For an authenticated Full device the host
+  chooses [device sign-in](https://developers.openai.com/codex/auth/)
+  (`codex login --device-auth`) so the browser on the device needs no
+  callback to the host. Settings shows the one-time code to enter at
+  `https://auth.openai.com/codex/device`. The ChatGPT account or workspace
+  must allow device codes. A regular browser callback is never substituted.
+  Claude Code runs `claude auth login` on the selected computer. Octant
+  offers its browser link and sends a pasted code once to the waiting CLI.
+  The same controls serve [both Google sign-in choices](runtime-acp.md#google-antigravity)
+  and [supported separate ACP accounts](runtime-acp.md#separate-acp-account-sign-in).
+  Each separate login runs inside its assigned directory.
+  The client sends the version of the account it displayed.
+  The host checks it before starting and binds CLI prompts to the account,
+  login type and version before accepting a code. A client without a version
+  cannot start a Google or separate ACP sign-in because the row could have switched between
+  a separate login and the computer's shared personal login.
+  The CLI keeps the login. No page, code, or raw output goes into the journal,
+  the usage record, or settings sync. One sign-in runs per account. It stops
+  on cancellation, after ten minutes, when another starts, when the account
+  changes or is removed, or when the host exits. Where available, sign-out runs the CLI's own `logout` (Claude
+  Code's `auth logout`) under the same account after confirmation. The host
+  refuses this action for separate ACP accounts because the command
+  could clear a different login. Sign-out leaves Octant's stored keys
+  and provider configuration intact. The host refuses to start sign-in or
+  sign-out while the login has an active runtime session. It retires parked
+  processes and clears observations, model evidence and cached limits for
+  every instance sharing the login as soon as the CLI succeeds, even if
+  Settings closes or the device disconnects before its next check. The host
+  tells the client which instances changed so it can discard stale models
+  and late checks for the previous account. An extra Claude account's
+  sign-in gets the account's isolated environment,
   so an inherited Claude credential cannot sign it in. Connection
   check uses what the CLI or SDK reports. Two instances of the same driver cannot share one
   effective state directory after trailing-slash identity, including
@@ -574,7 +599,11 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   its saved one is missing or incompatible: the `locate-binary` command then
   names a scanned path instead of a picker receipt, and the host takes it only
   if it is a candidate of that driver kind from its own scan, checking it
-  exactly as it checks a picked file.
+  exactly as it checks a picked file. A device acting as the host's person at
+  Full access can make this choice over
+  `POST /api/providers/discovery/use-scanned-binary`. That route accepts only
+  a scan choice and records the device on the change. The picker and its
+  receipts stay local.
   Discovery keeps one provider per driver family, as auto-registration does:
   a discovery connect for a driver that already has a provider returns that
   provider instead of creating a second one, and leaves its switch unchanged.

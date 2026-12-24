@@ -1029,6 +1029,13 @@ describe("provider registry contracts", () => {
     ).toMatchObject({ kind: "begin-provider-authentication" });
     expect(
       decodeProviderRegistryCommand({
+        kind: "begin-provider-authentication",
+        instanceId: ids.instance,
+        expectedVersion: 2,
+      }),
+    ).toMatchObject({ expectedVersion: 2 });
+    expect(
+      decodeProviderRegistryCommand({
         kind: "complete-provider-authentication",
         instanceId: ids.instance,
         attemptId: "provider-attempt-1",
@@ -1088,6 +1095,52 @@ describe("provider registry contracts", () => {
       }),
     ).toThrow();
   });
+
+  it("pairs a device code only with its verification page and never with a paste-back field", () => {
+    const attempt = {
+      attemptId: "provider-attempt-1",
+      signInUrl: "https://auth.openai.com/codex/device",
+      userCode: "ABCD-12345",
+      expiresAt: "2026-07-17T11:00:00.000Z",
+    };
+    const result = { kind: "provider-authentication-started", instanceId: ids.instance, attempt };
+    expect(decodeProviderRegistryCommandResult(result)).toEqual(result);
+    for (const extra of [
+      { userCode: "arbitrary" },
+      { signInUrl: "https://accounts.x.ai/oauth2/device", userCode: "ABCD-12345" },
+      {
+        signInUrl: "https://www.kimi.com/code/authorize_device?user_code=ABCD-1234",
+        userCode: "EFGH-1234",
+      },
+      { signInUrl: "https://uts.kiloapps.io/device?redirect_uri=other", userCode: "EFGH-1234" },
+      { signInUrl: "https://accounts.x.ai/oauth2/device", userCode: "ABCD-1234", codeEntry: true },
+      { codeEntry: true },
+      { signInUrl: "https://other.example" },
+    ]) {
+      expect(() =>
+        decodeProviderRegistryCommandResult({ ...result, attempt: { ...attempt, ...extra } }),
+      ).toThrow();
+    }
+  });
+
+  it.each([
+    "https://accounts.x.ai/oauth2/device",
+    "https://www.kimi.com/code/authorize_device?user_code=ABCD-1234",
+    "https://www.kimi.ai/code/authorize_device?user_code=ABCD-1234",
+    "https://uts.kiloapps.io/device",
+  ])(
+    "admits the provider's own verification page with its matching device code (%s)",
+    (signInUrl) => {
+      const attempt = {
+        attemptId: "provider-attempt-1",
+        signInUrl,
+        userCode: "ABCD-1234",
+        expiresAt: "2026-07-17T11:00:00.000Z",
+      };
+      const result = { kind: "provider-authentication-started", instanceId: ids.instance, attempt };
+      expect(decodeProviderRegistryCommandResult(result)).toEqual(result);
+    },
+  );
 
   it("decodes only strict non-secret Grok instances, events, and commands", () => {
     const grok = {

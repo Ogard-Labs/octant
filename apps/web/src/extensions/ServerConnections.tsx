@@ -4,6 +4,7 @@ import type {
   McpServerConnectionState,
 } from "@octant/contracts/extension-rpc";
 import { useState, type ReactNode } from "react";
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import {
   SettingsAddRow,
   SettingsEmptyRow,
@@ -52,11 +53,12 @@ export function ConnectionStatus(props: {
   readonly connection: Pick<McpServerConnection, "state" | "reason">;
 }) {
   const { state, reason } = props.connection;
+  const display = useSettingsDisplay();
   return (
     <span className="connection-status" data-state={state}>
       <OctantStatusChip tone={TONE[state]}>{LABEL[state]}</OctantStatusChip>
       {reason !== undefined && connectionNeedsAttention(state) ? (
-        <span className="connection-status__reason">{reason}</span>
+        <span className="connection-status__reason">{display.text(reason, "host")}</span>
       ) : null}
     </span>
   );
@@ -68,7 +70,12 @@ function checkedLabel(checkedAt: string | undefined): string | undefined {
   return `Last checked ${at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
+export function serverKey(server: Pick<McpServerConnection, "extensionId" | "componentId">) {
+  return `${server.extensionId}:${server.componentId}`;
+}
+
 export interface ServerConnectionsProps {
+  readonly serverName?: ReturnType<typeof useHostNames>;
   readonly servers: ReadonlyArray<McpServerConnection> | undefined;
   readonly client: Pick<ExtensionClient, "mcpServerSignIn" | "reconnectMcpServer">;
   /** Whether this is the Octant window on the host: only it may sign in or reconnect. */
@@ -90,13 +97,15 @@ export interface ServerConnectionsProps {
  * fresh. The listing comes from what the host retained, never a probe.
  */
 export function ServerConnections(props: ServerConnectionsProps) {
+  const display = useSettingsDisplay();
   const [busy, setBusy] = useState<string>();
   const [refusal, setRefusal] = useState<string>();
   const servers = props.servers ?? [];
+  const localName = useHostNames(props.serverName ? [] : servers.map(serverKey), "Server");
+  const serverName = props.serverName ?? localName;
 
   const reconnect = async (server: McpServerConnection) => {
-    const key = `${server.extensionId}:${server.componentId}`;
-    setBusy(key);
+    setBusy(serverKey(server));
     setRefusal(undefined);
     try {
       const result = await props.client.reconnectMcpServer({
@@ -137,16 +146,17 @@ export function ServerConnections(props: ServerConnectionsProps) {
         ) : (
           <ul aria-label="Server connections" className="connectors">
             {servers.map((server) => {
-              const key = `${server.extensionId}:${server.componentId}`;
+              const key = serverKey(server);
+              const name = serverName(key, server.serverName);
               const checked = checkedLabel(server.checkedAt);
               const manage = props.manageConnector?.(server);
               return (
                 <li className="connectors__row" data-state={server.state} key={key}>
                   <span className="connectors__text">
                     <span className="connectors__name">
-                      {server.serverName === server.packageName
-                        ? server.serverName
-                        : `${server.packageName} · ${server.serverName}`}
+                      {display.enabled || server.serverName === server.packageName
+                        ? name
+                        : `${server.packageName} · ${name}`}
                     </span>
                     <span className="connectors__detail">
                       {TRANSPORT[server.transport]}
@@ -157,7 +167,7 @@ export function ServerConnections(props: ServerConnectionsProps) {
                   {manage !== undefined ? (
                     <span className="connectors__actions">
                       <OctantButton
-                        aria-label={`Manage ${server.serverName}`}
+                        aria-label={`Manage ${name}`}
                         disabled={props.disabled}
                         onClick={manage}
                         size="sm"
@@ -180,7 +190,7 @@ export function ServerConnections(props: ServerConnectionsProps) {
                       ) : null}
                       {server.state === "failed" ? (
                         <OctantButton
-                          aria-label={`Reconnect ${server.serverName}`}
+                          aria-label={`Reconnect ${name}`}
                           disabled={props.disabled || busy !== undefined}
                           onClick={() => void reconnect(server)}
                           size="sm"
@@ -198,7 +208,7 @@ export function ServerConnections(props: ServerConnectionsProps) {
         )}
         {refusal === undefined ? null : (
           <OctantAlert className="provider-settings__alert" tone="warning">
-            {refusal}
+            {display.enabled ? "Could not reconnect to this server." : refusal}
           </OctantAlert>
         )}
         {props.addServer === undefined || servers.length === 0 ? null : (

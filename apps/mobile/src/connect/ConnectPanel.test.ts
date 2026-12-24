@@ -12,6 +12,7 @@ import {
 } from "@octant/contracts/octant-connect";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { ThemeProvider } from "../../design-system/theme";
+import { messageTime } from "../ui/turnTime";
 import { ConnectPanel, type ConnectPanelProps, type PhoneConnect } from "./ConnectPanel";
 import { groupedCode } from "./ConnectSignIn";
 
@@ -32,6 +33,7 @@ vi.mock("react-native", async () => ({
   },
   Linking: { openURL: async (url: string) => void opened.push(url) },
 }));
+vi.mock("expo-web-browser", () => ({ openAuthSessionAsync: async () => ({ type: "cancel" }) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("../../design-system/theme")),
@@ -93,6 +95,11 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
     for (const listener of listeners) listener();
   };
   let codes = 0;
+  const inBrowser = (via: ConnectHostSignIn["via"]) => {
+    const { signIn } = waiting(via);
+    become({ signIn: { ...signIn!, returns: true } });
+    return undefined;
+  };
   const connect: PhoneConnect = {
     status: async () => status,
     subscribe: (listener) => {
@@ -112,12 +119,11 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
       become({ signIn: { ...signIn!, requestId: `asked-${String(codes)}` as never } });
       return undefined;
     },
-    askProvider: async () => {
-      become(
-        waiting({ kind: "provider", name: "Google" as never, openUrl: `${ADDRESS}/sign-in/go` }),
-      );
-      return undefined;
-    },
+    offersPasskey: async () => false,
+    askPasskey: async () => inBrowser({ kind: "passkey", openUrl: `${ADDRESS}/sign-in/passkey` }),
+    askProvider: async () =>
+      inBrowser({ kind: "provider", name: "Google" as never, openUrl: `${ADDRESS}/sign-in/go` }),
+    returned: async () => undefined,
     enterCode: async (code) => {
       calls.push(["code", code]);
       if (code !== "1234 5678") return "code-refused";
@@ -134,6 +140,11 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
       become(signedInAnd({ kind: "in" }));
       return undefined;
     },
+    tryAgain: async () => {
+      calls.push(["try-again"]);
+      become(signedInAnd({ kind: "waiting" }));
+      return undefined;
+    },
     signOut: async () => {
       become({});
       return "unreachable";
@@ -148,12 +159,13 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
 
 /** The person's computers as this phone has them, with what it was told to do with one. */
 function computersHere(shown: ReadonlyArray<ConnectComputerHere> = []) {
-  const used: Array<readonly [string, boolean]> = [];
+  const used: Array<readonly [string, boolean | "replace"]> = [];
   const computers: ConnectPanelProps["computers"] = {
     current: () => shown,
     subscribe: () => () => undefined,
     sync: async () => undefined,
     use: async (hostId, on) => void used.push([hostId, on]),
+    replace: async (hostId) => void used.push([hostId, "replace"]),
   };
   return { computers, used };
 }
@@ -253,7 +265,10 @@ describe("signing this phone in to Octant Connect", () => {
     expect(seen("mobile-connect-problem")?.textContent).toBe("That is not an email address.");
     await type("mobile-connect-email", "me@example.com");
     await press("mobile-connect-email-submit");
-    expect(container.textContent).toContain("If me@example.com may sign in to connect.example.com");
+    expect(container.textContent).toContain("Type the code from the mail");
+    expect(container.textContent).toContain(
+      "If me@example.com may sign in to connect.example.com, an eight-digit code is on its way",
+    );
     // A whole code is sent as it is finished; the button is there for a retry.
     await type("mobile-connect-code", "00000000");
     expect((seen("mobile-connect-code") as HTMLInputElement).value).toBe("0000 0000");
@@ -309,13 +324,25 @@ describe("signing this phone in to Octant Connect", () => {
 
   it("shows the computers as they come once this phone is accepted, then leads to the threads", async () => {
     const { become, connect } = phone(signedInAnd({ kind: "waiting", code: "123 456" }));
-    const { computers } = computersHere([studio, { ...studio, hostId: LAPTOP, here: "adding" }]);
+    const { computers } = computersHere([
+      { ...studio, identityFingerprint: "b".repeat(64), hostId: LAPTOP, here: "adding" },
+      studio,
+    ]);
     const onDone = vi.fn();
     const props = { connect, computers, hosts: [paired], notifications: "Notifications", onDone };
     await show(props);
     expect(seen("mobile-connect-arrival")).toBeNull();
-    await act(async () => become(signedIn));
+    // Opened again long after, so it says when and not how many minutes ago.
+    const at = new Date(Date.now() - 26 * 3_600_000).toISOString();
+    const accepted = { by: FINGERPRINT, at };
+    await act(async () => become(signedInAnd({ kind: "in", ...accepted })));
     const arrival = seen("mobile-connect-arrival");
+    // A phone follows its first list without asking, so it says whose computer let it in.
+    expect(arrival?.textContent).toContain(
+      `Accepted on Studio Mac, ${messageTime(at, new Date())}.\nYour computers connect by themselves, at home and away.`,
+    );
+    await press("mobile-connect-not-you");
+    expect(alerts.at(-1)?.title).toBe("Sign out of Octant Connect?");
     expect(arrival?.textContent).toContain("Your computers are here");
     expect(arrival?.textContent).toContain("Notifications");
     expect(seen(`mobile-connect-arrived-${STUDIO}`)?.textContent).toContain("Ready");
@@ -341,9 +368,26 @@ describe("signing this phone in to Octant Connect", () => {
     await toEmail(true);
     await press("mobile-connect-provider");
     expect(opened).toEqual([`${ADDRESS}/sign-in/go`]);
-    expect(container.textContent).toContain("type the code it shows");
+    expect(seen("mobile-connect-trip")?.textContent).toContain("Finish in your browser");
+    expect(container.textContent).toContain("Octant goes on by itself when you are done.");
+    expect(seen("mobile-connect-code")).toBeNull();
+    await press("mobile-connect-open-again");
+    expect(opened).toHaveLength(2);
     await press("mobile-connect-cancel");
     expect(seen("mobile-connect-provider")).not.toBeNull();
+  });
+
+  it("offers a passkey where the service says it can work, and says why the browser's answer failed", async () => {
+    const { become, connect } = phone({});
+    await show({ connect: { ...connect, offersPasskey: async (address) => address === ADDRESS } });
+    await type("mobile-connect-address", "connect.example.com");
+    await press("mobile-connect-address-submit");
+    await press("mobile-connect-passkey");
+    expect(opened).toEqual([`${ADDRESS}/sign-in/passkey`]);
+    const { signIn } = (await connect.status()) as Required<ConnectDeviceStatus>;
+    await act(async () => become({ failed: { signIn, refusal: "code-refused" } }));
+    expect(container.textContent).toContain("That did not work. Start again.");
+    expect(seen("mobile-connect-passkey")).not.toBeNull();
   });
 
   it("starts again from the same address when the sign-in ended", async () => {
@@ -386,22 +430,34 @@ describe("the person's computers on this phone", () => {
     expect(onOpenComputer).toHaveBeenCalledOnce();
   });
 
-  it("signs out the computer it shows, not another sign-in that calls itself the same", async () => {
-    const same = {
-      hostId: STUDIO,
-      identityFingerprint: FINGERPRINT,
-      online: true,
-      reachable: true,
-    };
-    const { calls, connect } = phone(signedIn, [
-      entry("b", { name: "Rogue", computer: same }),
-      entry("a", { computer: same }),
-    ]);
-    await show({ connect, computers: computersHere([studio]).computers });
+  it("does not offer to sign out a computer it shows, which only a computer can take off the list", async () => {
+    await show({ connect: phone(signedIn).connect, computers: computersHere([studio]).computers });
     await hold(`mobile-connect-computer-${STUDIO}`);
-    await answer("Sign out…");
-    await answer("Sign out");
-    expect(calls).toEqual([["sign-out", studio.entryId]]);
+    expect(alerts.at(-1)?.buttons.map(({ text }) => text)).toEqual([
+      "Take off this phone",
+      "Cancel",
+    ]);
+    expect(container.textContent).toContain(
+      "Sign one out in Settings › Computers & devices on a computer.",
+    );
+  });
+
+  it("puts another computer in the place of one paired with a code only when the person says so", async () => {
+    const { computers, used } = computersHere([{ ...studio, here: "changed" }]);
+    const onOpenComputer = vi.fn();
+    await show({ connect: phone(signedIn).connect, computers, hosts: [paired], onOpenComputer });
+    const row = `mobile-connect-computer-${STUDIO}`;
+    expect(seen(row)?.textContent).toContain("Not the computer you paired with");
+    await press(row);
+    expect(onOpenComputer).not.toHaveBeenCalled();
+    await answer("Replace…");
+    expect(alerts.at(-1)).toMatchObject({
+      title: "Replace Studio Mac?",
+      message: expect.stringContaining("only if you reinstalled Octant there"),
+    });
+    expect(used).toEqual([]);
+    await answer("Replace");
+    expect(used).toEqual([[STUDIO, "replace"]]);
   });
 
   it("says why the computers could not be read, instead of waiting for ever", async () => {
@@ -446,26 +502,77 @@ describe("the person's computers on this phone", () => {
     const computer = { hostId: STUDIO, identityFingerprint: FINGERPRINT, online: true };
     const older = phone(nobody, [entry("a", { computer: { ...computer, reachable: true } })]);
     await show({ connect: older.connect });
-    expect(seen("mobile-connect-no-computer")?.textContent).toContain("Update Octant there");
+    expect(seen("mobile-connect-no-computer")?.textContent).toContain(
+      "Studio is signed in, but its Octant is older than this app",
+    );
+    act(() => root.unmount());
+    root = createRoot(container);
+    // It waited while the last one on the list signed out, and is not too old at all.
+    // It is not named either: the first one on the account could be a stranger's.
+    const left = signedInAnd({ kind: "no-computer", left: true });
+    const waited = phone(left, [entry("a", { computer: { ...computer, reachable: true } })]);
+    await show({ connect: waited.connect });
+    const nobodyLeft = seen("mobile-connect-no-computer")?.textContent;
+    expect(nobodyLeft).toContain("No computer is on your list");
+    expect(nobodyLeft).toContain(
+      "Open Octant on one of your computers. Settings › Computers & devices says there how to go on.",
+    );
+    expect(nobodyLeft).not.toContain("Studio");
+    act(() => root.unmount());
+    root = createRoot(container);
+    await show({ connect: phone(left).connect });
+    expect(seen("mobile-connect-no-computer")?.textContent).toContain(
+      "On one, open Octant › Settings › Computers & devices and sign in as me@example.com.",
+    );
     act(() => root.unmount());
     root = createRoot(container);
     await show({ connect: phone(signedInAnd({ kind: "service-older" })).connect });
     expect(seen("mobile-connect-older")?.textContent).toContain("Update it where it runs");
   });
 
-  it("asks about the code when the list was started over, and signs out when it differs", async () => {
+  it("asks whether the person typed the code when another list took the place of theirs, and signs out when not", async () => {
     const again = signedInAnd({ kind: "confirm", code: "418 052" });
     const { calls, connect } = phone(again);
     await show({ connect });
-    expect(seen("mobile-connect-join-code")?.textContent).toBe("418 052");
-    await press("mobile-connect-same-code");
+    expect(seen("mobile-connect-confirm")?.textContent).toContain(
+      "Your list of computers is another one now. Say yes only if you typed 418 052 on one of your computers.",
+    );
+    await press("mobile-connect-accepted-it");
     expect(calls).toEqual([["confirm", "418 052"]]);
     expect(seen("mobile-connect-confirm")).toBeNull();
     act(() => root.unmount());
     root = createRoot(container);
     await show({ connect: phone(again).connect });
-    await press("mobile-connect-not-same");
+    await press("mobile-connect-not-accepted");
     expect(seen("mobile-connect-address")).not.toBeNull();
+    // Its computers may not have heard, and it does not claim that they did.
+    expect(alerts.at(-1)?.title).toBe("Signed out on this phone");
+  });
+
+  it("says to turn a computer on when none has answered, and what to do when the code kept changing", async () => {
+    vi.useFakeTimers();
+    try {
+      const { become, calls, connect } = phone(signedInAnd({ kind: "waiting" }));
+      await show({ connect });
+      expect(seen("mobile-connect-waiting")?.textContent).toContain("Asking your computers…");
+      await act(async () => vi.advanceTimersByTime(10_000));
+      expect(seen("mobile-connect-waiting")?.textContent).toContain(
+        "No computer has answered yet. Open Octant on one you already use. After several tries, a new code can take ten minutes.",
+      );
+      await act(async () => become(signedInAnd({ kind: "waiting", code: "123 456" })));
+      expect(seen("mobile-connect-waiting")?.textContent).toContain("Give this code to nobody.");
+      await act(async () => become(signedInAnd({ kind: "stopped" })));
+      expect(seen("mobile-connect-stopped")?.textContent).toContain("The code kept changing");
+      expect(seen("mobile-connect-stopped")?.textContent).toContain(
+        "Try again when you are at your computer. If it happens again, ask whoever runs your Octant Connect to look at that server.",
+      );
+      expect(seen("mobile-connect-join-code")).toBeNull();
+      await press("mobile-connect-try-again");
+      expect(calls).toEqual([["try-again"]]);
+      expect(seen("mobile-connect-waiting")?.textContent).toContain("Asking your computers…");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks before it signs another device out, and leaves this phone's own row to Sign out", async () => {

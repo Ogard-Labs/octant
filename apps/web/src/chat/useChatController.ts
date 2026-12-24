@@ -310,6 +310,7 @@ function sameSnooze(
 }
 
 export function useChatController(options: ChatControllerOptions) {
+  const localWindow = options.windowCapability !== undefined;
   const navigationRefreshMs = options.navigationRefreshMs ?? 1_000;
   const reconnectDelayMs = options.reconnectDelayMs ?? 250;
   const client = useMemo(
@@ -1361,6 +1362,15 @@ export function useChatController(options: ChatControllerOptions) {
         ) {
           forgetRecentChatThread(client, String(command.threadId));
           composerDraftRef.current.purge(String(command.threadId));
+          // Only a confirmed local deletion owns the local window's recovery.
+          // A paired controller or an incomplete navigation read proves nothing.
+          if (result.kind === "deleted" && localWindow && result.threadId === command.threadId) {
+            void import("../composer/composerStashStore")
+              .then(({ removePurgedComposerDrafts }) =>
+                removePurgedComposerDrafts("local", [{ mode: "chat", threadId: result.threadId }]),
+              )
+              .catch(() => undefined);
+          }
         }
         if (result.kind === "follow-up-updated") {
           recordFollowUp(result.followUp.threadId, result.followUp.state === "open");
@@ -1481,6 +1491,7 @@ export function useChatController(options: ChatControllerOptions) {
       applyAuthoritativeView,
       assertOrdinaryChat,
       client,
+      localWindow,
       loadBootstrap,
       recordFollowUp,
       refreshWebSearchReady,

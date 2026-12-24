@@ -11,30 +11,24 @@
     <main>
       <h1>Octant Connect</h1>
       <p id="notice" role="status" aria-live="polite"></p>
+      <button id="again" type="button" hidden>Try again</button>
 
       <section id="ask" hidden>
-        <p>Sign in to see your computers and apps, and to sign one out.</p>
-        <form id="email-form">
-          <label for="email">Email address</label>
-          <input id="email" type="email" autocomplete="email" required maxlength="254" />
-          <button type="submit">Continue</button>
-        </form>
-        <button id="provider" type="button" hidden></button>
+        <div id="offered" hidden>
+          <p>Sign in with your passkey to see your computers and devices, and to sign one out.</p>
+          <button id="passkey" type="button">Use a passkey</button>
+        </div>
+        <p>
+          No passkey yet? Add one in Octant, in Settings › Computers &amp; devices. You can also
+          sign a device out there, on any of your computers.
+        </p>
       </section>
 
-      <section id="enter" hidden>
-        <form id="code-form">
-          <label for="code">Code</label>
-          <input
-            id="code"
-            autocomplete="one-time-code"
-            required
-            maxlength="40"
-            spellcheck="false"
-          />
-          <button type="submit">Sign in</button>
-        </form>
-        <button id="again" type="button">Start again</button>
+      <section id="numeric" hidden>
+        <p>
+          This address is a number, and passkeys need a name. See your computers and sign one out in
+          Octant, in Settings › Computers &amp; devices.
+        </p>
       </section>
 
       <section id="account" hidden>
@@ -42,7 +36,8 @@
         <ul id="entries"></ul>
         <p>
           Signing an app out here ends its connections through Octant Connect. To take it off your
-          computers too, sign it out in Octant on one of them, in Settings, Octant Connect.
+          computers too, take it off in Octant on one of them, in Settings › Computers &amp;
+          devices.
         </p>
         <button id="all" type="button">Sign out everything</button>
       </section>

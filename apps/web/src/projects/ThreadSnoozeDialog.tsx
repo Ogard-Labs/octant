@@ -5,6 +5,7 @@ import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { useSnoozeChoices, useSnoozeMinute } from "./useSnoozeChoices";
 import type { SnoozeRequest } from "./ThreadSnooze";
+import { ThreadSnoozeChecks } from "./ThreadSnoozeChecks";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ArrowLeft, Calendar, Clock, X } from "../ui/icons";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
@@ -16,6 +17,7 @@ export function SnoozeChoices(props: {
   readonly focusCustom?: boolean;
   readonly onSnooze: (until: string) => void;
   readonly onCustom: () => void;
+  readonly checkChoices?: SnoozeRequest["checkChoices"];
 }) {
   const choices = useSnoozeChoices(props.onSnooze);
   return (
@@ -47,6 +49,9 @@ export function SnoozeChoices(props: {
         Custom…
         <Calendar aria-hidden="true" className="thread-snooze__when" size={16} />
       </OctantButton>
+      {props.checkChoices && (
+        <ThreadSnoozeChecks key={props.checkChoices.threadId} choices={props.checkChoices} />
+      )}
     </div>
   );
 }
@@ -114,6 +119,15 @@ export function SnoozeDialog({
           focusCustom={step === "back"}
           onSnooze={submit}
           onCustom={() => setStep("custom")}
+          checkChoices={
+            request.checkChoices && {
+              ...request.checkChoices,
+              choose: (threadId, choice) => {
+                onClose();
+                request.checkChoices?.choose(threadId, choice);
+              },
+            }
+          }
         />
       ) : (
         <CustomSnoozeTime draft={draft} onChange={setDraft} onClose={onClose} onSubmit={submit} />

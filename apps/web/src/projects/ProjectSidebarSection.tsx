@@ -2439,6 +2439,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         activity: props.thread.activity,
         unread: props.thread.unread,
         woke: props.thread.woke,
+        checkWait: props.thread.checkWait,
         followUp: props.thread.followUp,
         startedAt: props.thread.turnStartedAt,
         waitingSince: props.thread.waitingSince,

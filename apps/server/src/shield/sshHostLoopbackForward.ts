@@ -11,6 +11,8 @@ import { resolvePersonSshAgent } from "./sshHostDiscovery";
 export interface SshLoopbackForward {
   readonly localPort: number;
   readonly localEndpoint: string;
+  /** A cached address alone cannot prove this forward still owns the listener. */
+  readonly ownsTargetOrigin?: () => boolean;
   readonly close: () => Promise<void>;
 }
 
@@ -18,6 +20,8 @@ export interface SshLoopbackForward {
 export async function openSshHostLoopbackForward(input: {
   readonly server: ShieldServer;
   readonly remotePort: number;
+  readonly avoidTargetOrigin?: boolean;
+  readonly stillRegistered?: () => boolean;
   readonly servers: () => ReadonlyArray<ShieldServer>;
   readonly pinnedKnownHosts?: string;
   readonly keys?: Parameters<typeof openKeptKeyAgentForServer>[0]["keys"];
@@ -31,23 +35,23 @@ export async function openSshHostLoopbackForward(input: {
   const openStream = async (client: Duplex): Promise<SshStdioDuplex> => {
     let keptSocket: string | undefined;
     let releaseLease: (() => void) | undefined;
-    if (input.server.signIn === "octant-key" && input.keys !== undefined) {
+    if (input.stillRegistered?.() === false) throw new Error("SSH registration changed.");
+    if (input.server.signIn === "octant-key") {
       const lease = await openKeptKeyAgentForServer({
         server: input.server,
         servers: input.servers,
         keys: input.keys,
         signal: AbortSignal.timeout(15_000),
       });
-      if (lease.kind === "missing-key") throw new Error("Missing SSH key.");
-      if (lease.kind === "kept-key") {
-        keptSocket = lease.socket;
-        releaseLease = () => {
-          void lease.close().catch(() => undefined);
-        };
-      }
+      if (lease.kind !== "kept-key") throw new Error("Missing SSH key.");
+      keptSocket = lease.socket;
+      releaseLease = () => {
+        void lease.close().catch(() => undefined);
+      };
     }
     try {
-      if (!listener.listening || client.destroyed) throw new Error("SSH forward closed.");
+      if (!listener.listening || client.destroyed || input.stillRegistered?.() === false)
+        throw new Error("SSH forward closed.");
       const child = spawn(
         input.sshPath ?? "ssh",
         serverStreamSshArguments(
@@ -79,7 +83,7 @@ export async function openSshHostLoopbackForward(input: {
     }
   };
 
-  // The browser addresses the ephemeral local port. Only that authority
+  // The client addresses this exact local port. Only that authority
   // may be translated to the fixed remote port. Leave Origin and all
   // authentication checks to the target host.
   const admitted = (request: IncomingMessage) => {
@@ -88,6 +92,7 @@ export async function openSshHostLoopbackForward(input: {
       address !== null &&
       typeof address === "object" &&
       request.headers.host === `127.0.0.1:${address.port}` &&
+      request.headers["x-octant-desktop-secret"] === undefined &&
       request.url?.startsWith("/") &&
       !request.url.startsWith("//") &&
       !request.url.startsWith("/\\") &&
@@ -157,20 +162,38 @@ export async function openSshHostLoopbackForward(input: {
       })
       .catch(() => socket.destroy());
   });
-  const onAbortDuringBind = () => {
-    listener.close();
-  };
-  input.signal.addEventListener("abort", onAbortDuringBind, { once: true });
-  try {
+  const bind = async (port: number) => {
+    input.signal.throwIfAborted();
     await new Promise<void>((resolveListen, rejectListen) => {
-      listener.once("error", rejectListen);
-      listener.listen(0, "127.0.0.1", () => {
-        listener.removeListener("error", rejectListen);
+      const failed = (error: Error) => {
+        listener.removeListener("listening", ready);
+        rejectListen(error);
+      };
+      const ready = () => {
+        listener.removeListener("error", failed);
         resolveListen();
-      });
+      };
+      listener.once("error", failed);
+      listener.once("listening", ready);
+      listener.listen(port, "127.0.0.1");
     });
-  } finally {
-    input.signal.removeEventListener("abort", onAbortDuringBind);
+  };
+  // A browser needs the target's own origin. A busy port must not take
+  // away the independent, address-only tunnel used by other clients.
+  if (input.avoidTargetOrigin || input.remotePort === 80) {
+    await bind(0);
+  } else {
+    try {
+      await bind(input.remotePort);
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        (error.code !== "EADDRINUSE" && error.code !== "EACCES")
+      )
+        throw error;
+      await bind(0);
+    }
   }
   const addr = listener.address();
   if (addr === null || typeof addr !== "object" || input.signal.aborted) {
@@ -186,6 +209,17 @@ export async function openSshHostLoopbackForward(input: {
   return {
     localPort: addr.port,
     localEndpoint: `http://127.0.0.1:${addr.port}`,
+    ownsTargetOrigin: () => {
+      const bound = listener.address();
+      return (
+        listener.listening &&
+        bound !== null &&
+        typeof bound === "object" &&
+        bound.address === "127.0.0.1" &&
+        bound.port === input.remotePort &&
+        !input.avoidTargetOrigin
+      );
+    },
     close,
   };
 }
