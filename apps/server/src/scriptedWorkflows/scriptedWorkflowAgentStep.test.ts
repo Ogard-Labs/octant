@@ -638,12 +638,10 @@ describe("workflow agent steps through the real Work runtime", () => {
     ).toHaveLength(2);
   }, 60_000);
 
-  it("a later turn on the same thread does not settle the step", async () => {
-    // While the step waits on its own running turn, a later turn on its thread starts and ends.
+  it("rejects a competing turn without interrupting the step's running turn", async () => {
     const active = await realHost();
     const own = heldReply();
     reply(active, {
-      "[fx:person]": [text("Side reply.")],
       "[fx:active]": [own.reply, text("Labelled.")],
     });
     const activeRun = await startAgent(active, {
@@ -654,13 +652,15 @@ describe("workflow agent steps through the real Work runtime", () => {
       () => expect(active.provider.requestsMarked("[fx:active]")).toHaveLength(1),
       WAIT,
     );
-    const sideRequest = await startPersonTurn(
-      active,
-      threadOf(active, activeRun.runId),
-      "[fx:person] Anything else?",
-    );
-    // Work ends it at once: the thread's runtime is still running the step's turn.
-    await vi.waitFor(() => expect(active.turn(sideRequest)?.status).toBe("failed"), WAIT);
+    const threadId = threadOf(active, activeRun.runId);
+    await expect(
+      startPersonTurn(active, threadId, "[fx:person] Anything else?"),
+    ).rejects.toMatchObject({
+      failure: { category: "stale" },
+    });
+    expect(active.engine.host.work.turnsOnThread(threadId)).toMatchObject([
+      { requestId: requestIdOf(claimsOf(active, activeRun.runId)[0]), status: "running" },
+    ]);
     await active.settle(activeRun.runId);
     expect(active.names(activeRun.runId)).not.toContain("turn-ended");
     expect(settledPayload(active, activeRun.runId)).toBeUndefined();
@@ -675,7 +675,9 @@ describe("workflow agent steps through the real Work runtime", () => {
     expect(claimsOf(active, activeRun.runId).map((claim) => claim.output?.value)).toEqual([
       { label: "bug" },
     ]);
+  }, 60_000);
 
+  it("a later turn on the same thread does not settle the step", async () => {
     const host = await realHost();
     await setSpendCeiling(host, { turnBudget: 1 });
     reply(host, {
