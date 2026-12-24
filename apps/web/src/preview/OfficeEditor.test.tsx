@@ -496,68 +496,72 @@ it("withdraws editing when the active Work thread enters Plan but keeps quoting 
   expect(text).toHaveBeenCalledTimes(1);
 });
 
-it("resumes saving after snapshot recovery even when the reconnected stream stays idle", async () => {
-  const thread = reportThread("ask-first");
-  const initial = Promise.withResolvers<never>();
-  const requests = Promise.withResolvers<never>();
-  const snapshot = Promise.withResolvers<{
-    threadId: typeof thread.id;
-    turns: [];
-    liveCursor: number;
-  }>();
-  const drop = Promise.withResolvers<void>();
-  const recovered = Promise.withResolvers<Awaited<typeof snapshot.promise>>();
-  const transcript = vi
-    .fn()
-    .mockReturnValueOnce(initial.promise)
-    .mockReturnValueOnce(snapshot.promise)
-    .mockReturnValue(recovered.promise);
-  let attempts = 0;
-  const subscribe = vi.fn(async function* (
-    _threadId: string,
-    _cursor: number,
-    signal: AbortSignal,
-  ) {
-    const attempt = ++attempts;
-    if (attempt === 1) {
-      await drop.promise;
-      return;
-    }
-    // A current cursor receives no frames until the thread changes.
-    yield* [];
-    await new Promise<void>((resolve) =>
-      signal.addEventListener("abort", () => resolve(), { once: true }),
+it.each(["ended", "snapshot-required"])(
+  "resumes saving after one snapshot when a %s stream reconnects and stays idle",
+  async (reason) => {
+    const thread = reportThread("ask-first");
+    const initial = Promise.withResolvers<never>();
+    const requests = Promise.withResolvers<never>();
+    const snapshot = Promise.withResolvers<{
+      threadId: typeof thread.id;
+      turns: [];
+      liveCursor: number;
+    }>();
+    const drop = Promise.withResolvers<void>();
+    const recovered = Promise.withResolvers<Awaited<typeof snapshot.promise>>();
+    const transcript = vi
+      .fn()
+      .mockReturnValueOnce(initial.promise)
+      .mockReturnValueOnce(snapshot.promise)
+      .mockReturnValue(recovered.promise);
+    let attempts = 0;
+    const subscribe = vi.fn(async function* (
+      _threadId: string,
+      _cursor: number,
+      signal: AbortSignal,
+    ) {
+      const attempt = ++attempts;
+      if (attempt === 1) {
+        await drop.promise;
+        if (reason === "snapshot-required") yield { kind: "snapshot-required" };
+        return;
+      }
+      // A current cursor receives no frames until the thread changes.
+      await new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+    });
+    const { user, text } = fixture(
+      word,
+      paragraphs,
+      <WorkThreadWorkspace
+        changeRevision={0}
+        initialThread={thread}
+        threadClient={{ execute: vi.fn() } as never}
+        threadId={thread.id}
+        title="Report"
+        turnClient={{ transcript, subscribe } as never}
+        requestClient={{ list: vi.fn(() => requests.promise) } as never}
+      />,
     );
-  });
-  const { user, text } = fixture(
-    word,
-    paragraphs,
-    <WorkThreadWorkspace
-      changeRevision={0}
-      initialThread={thread}
-      threadClient={{ execute: vi.fn() } as never}
-      threadId={thread.id}
-      title="Report"
-      turnClient={{ transcript, subscribe } as never}
-      requestClient={{ list: vi.fn(() => requests.promise) } as never}
-    />,
-  );
-  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
-  await user.type(await edit(), " pending");
-  await act(async () => initial.reject(new Error("Offline")));
-  await waitFor(() => expect(button("Save")).toBeDisabled());
-  await act(async () => requests.reject(new Error("Pending requests failed")));
-  expect(button("Save")).toBeDisabled();
-  await act(async () => snapshot.resolve({ threadId: thread.id, turns: [], liveCursor: 0 }));
-  await waitFor(() => expect(button("Save")).toBeEnabled());
-  await act(async () => drop.resolve());
-  await waitFor(() => expect(button("Save")).toBeDisabled());
-  await user.keyboard("{Control>}{Enter}{/Control}");
-  expect(text).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(transcript).toHaveBeenCalledTimes(3), { timeout: 2000 });
-  expect(button("Save")).toBeDisabled();
-  await act(async () => recovered.resolve({ threadId: thread.id, turns: [], liveCursor: 0 }));
-  await waitFor(() => expect(button("Save")).toBeEnabled(), { timeout: 2000 });
-  expect(subscribe).toHaveBeenCalledTimes(2);
-  expect(await edit()).toHaveValue("Draft pending");
-});
+    await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+    await user.type(await edit(), " pending");
+    await act(async () => initial.reject(new Error("Offline")));
+    await waitFor(() => expect(button("Save")).toBeDisabled());
+    await act(async () => requests.reject(new Error("Pending requests failed")));
+    expect(button("Save")).toBeDisabled();
+    await act(async () => snapshot.resolve({ threadId: thread.id, turns: [], liveCursor: 0 }));
+    await waitFor(() => expect(button("Save")).toBeEnabled());
+    await act(async () => drop.resolve());
+    await waitFor(() => expect(button("Save")).toBeDisabled());
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(text).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(transcript).toHaveBeenCalledTimes(3), { timeout: 2000 });
+    expect(button("Save")).toBeDisabled();
+    await act(async () => recovered.resolve({ threadId: thread.id, turns: [], liveCursor: 0 }));
+    await waitFor(() => expect(button("Save")).toBeEnabled(), { timeout: 2000 });
+    await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(2));
+    expect(transcript).toHaveBeenCalledTimes(3);
+    expect(await edit()).toHaveValue("Draft pending");
+  },
+);

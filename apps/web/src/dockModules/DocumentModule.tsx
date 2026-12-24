@@ -60,6 +60,14 @@ export default function DocumentModule(props: Props) {
     /\.(docx|xlsx|pptx)$/i.test(target.displayName)
       ? props.previewClient?.text
       : undefined;
+  const officeOpen = composer?.officeOpen;
+  useLayoutEffect(() => {
+    if (!officeOpen || !editor || preview?.denied) return;
+    officeOpen.current = true;
+    return () => {
+      officeOpen.current = false;
+    };
+  }, [officeOpen, editor, preview?.denied]);
   return (
     <OfficeEditorScope
       text={preview?.denied ? undefined : editor}

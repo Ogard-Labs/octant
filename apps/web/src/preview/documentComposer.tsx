@@ -25,6 +25,7 @@ interface DocumentComposer extends Destination {
   readonly scope?: string;
   readonly reconnecting?: boolean;
   readonly canEditOffice?: boolean;
+  readonly officeOpen?: RefObject<boolean>;
   readonly append: (tools: ComposerQuoteTools, quote: ComposerQuote) => boolean;
 }
 
@@ -55,6 +56,7 @@ export function useDocumentComposer(
     readonly enabled: boolean;
     readonly reconnecting?: boolean;
     readonly canEditOffice?: boolean;
+    readonly officeOpen?: RefObject<boolean>;
     readonly input: RefObject<(HTMLElement & { readonly value: string }) | null>;
     readonly typedScope: string;
     readonly setDraft: (text: string, caret: number) => void;
@@ -74,6 +76,7 @@ export function useDocumentComposer(
     setDraft,
     reconnecting = false,
     canEditOffice = true,
+    officeOpen,
   } = options;
   const write = useRef(setDraft);
   useLayoutEffect(() => {
@@ -89,6 +92,7 @@ export function useDocumentComposer(
       checkoutId,
       reconnecting,
       canEditOffice,
+      ...(officeOpen ? { officeOpen } : {}),
       scope,
       append: (tools, quote) => {
         const element = input.current;
@@ -116,6 +120,7 @@ export function useDocumentComposer(
     enabled,
     reconnecting,
     canEditOffice,
+    officeOpen,
     scope,
     input,
     register,

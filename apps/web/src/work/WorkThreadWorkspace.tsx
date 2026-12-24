@@ -1107,6 +1107,7 @@ async function consumeWorkTurnStream(input: {
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly active: () => boolean;
+  readonly officeOpen: () => boolean;
   readonly recovering: (lost: boolean) => void;
   readonly apply: (frame: WorkTurnStreamFrame) => void;
   readonly replace: (snapshot: WorkNewestTurns) => void;
@@ -1146,6 +1147,12 @@ async function consumeWorkTurnStream(input: {
       text: delta.text,
     });
   };
+  let interrupted = false;
+  const interrupt = () => {
+    if (!input.officeOpen()) return;
+    interrupted = true;
+    input.recovering(true);
+  };
   const recover = async () => {
     const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
     if (!input.active() || input.signal.aborted) return false;
@@ -1155,22 +1162,25 @@ async function consumeWorkTurnStream(input: {
     clearBeat();
     input.replace(snapshot);
     cursor = snapshot.liveCursor;
-    input.recovering(false);
+    if (interrupted) {
+      interrupted = false;
+      input.recovering(false);
+    }
     return true;
   };
-  let interrupted = false;
   try {
     while (input.active() && !input.signal.aborted) {
       let replaced = false;
       try {
         // Resuming at the current cursor on an idle thread yields no frame.
-        // Confirm recovery once after a dropped stream, using the same backoff.
+        // Only the local Office editor needs a snapshot after a dropped stream.
+        // Other consumers can keep resuming from their last live cursor.
         if (interrupted && !(await recover())) return;
         let received = false;
         for await (const frame of input.client.subscribe(input.threadId, cursor, input.signal)) {
           if (!input.active() || input.signal.aborted) return;
           if (frame.kind === "snapshot-required") {
-            input.recovering(true);
+            interrupt();
             if (!(await recover())) return;
             replaced = true;
             received = true;
@@ -1226,8 +1236,7 @@ async function consumeWorkTurnStream(input: {
         if (!input.active() || input.signal.aborted) return;
         retryMs = Math.min(retryMs * 2, 2_000);
       }
-      interrupted = !replaced;
-      if (interrupted && input.active() && !input.signal.aborted) input.recovering(true);
+      if (!replaced && input.active() && !input.signal.aborted) interrupt();
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
@@ -1399,8 +1408,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
-  // Other reads share errorMessage. Only a transcript snapshot or live frame
-  // can establish recovery for an open local document.
+  const officeOpen = useRef(false);
+  // Other reads share errorMessage. Only a fresh transcript snapshot can
+  // establish recovery for an open local document.
   const [recoveringTranscript, setRecoveringTranscript] = useState<WorkThreadId>();
   // Retry now restarts the transcript read instead of waiting out its back-off.
   const [reloadToken, setReloadToken] = useState(0);
@@ -2437,6 +2447,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               afterSequence: transcript.liveCursor,
               signal: streamAbort.signal,
               active: () => !cancelled && requestGeneration === transcriptGeneration.current,
+              officeOpen: () => officeOpen.current,
               recovering: (lost) => setRecoveringTranscript(lost ? props.threadId : undefined),
               apply: (frame) => {
                 setTurns((current) => applyWorkTurnStreamFrame(current, frame));
@@ -3688,6 +3699,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     checkoutId: undefined,
     reconnecting: recoveringTranscript === props.threadId,
     canEditOffice: thread?.access !== "plan",
+    officeOpen,
     enabled:
       !readOnly &&
       !completionLocked &&
