@@ -1301,6 +1301,24 @@ describe("Code threads in the terminal", () => {
     return { session, paths };
   }
 
+  it.each([0, 503])("treats a Code start POST with status %i as unconfirmed", async (status) => {
+    const base = longThreadHost(() => 0, true).session;
+    const session: OpenedLocalControlSession = {
+      ...base,
+      send: async (request) => {
+        if (request.path === "/api/code/evidence") return { status: 200, body: turn(1).prompt };
+        if (request.path === "/api/code/commands") {
+          return { status, body: { message: "Octant stopped answering." } };
+        }
+        return base.send(request);
+      },
+    };
+    expect(await agentThreadPort(session, "code", threadId).send("Fix it")).toEqual({
+      kind: "refused",
+      message: "Octant stopped answering. The turn may have started.",
+    });
+  });
+
   it("passes prepared file mentions into a Code provider turn", async () => {
     const base = longThreadHost(() => 0, true).session;
     const mentionId = "71000000-0000-4000-8000-000000000002";

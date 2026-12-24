@@ -41,8 +41,16 @@ import { openAgentWindow } from "./agentWindow";
  * `octant agent`, so the host decides authority exactly as it does for the app.
  */
 
+type AgentTurnSend = Awaited<ReturnType<AgentThreadPort["send"]>>;
+
 export type AgentTurnStart =
   | HostRefusal
+  | {
+      /** A read failed or timed out while the send could still be in flight. */
+      readonly kind: "unconfirmed";
+      readonly message: string;
+      readonly settled: Promise<AgentTurnSend>;
+    }
   | {
       readonly kind: "started";
       /** Absent when the host accepted the turn but had not listed it yet. */
@@ -51,7 +59,7 @@ export type AgentTurnStart =
        * Resolves when the send itself has answered. A Chat send answers only
        * once its turn has ended, so a caller keeps its session open until then.
        */
-      readonly settled: Promise<void>;
+      readonly settled: Promise<AgentTurnSend>;
     };
 
 /** How long a start waits for the host to list the turn it accepted. */
@@ -73,17 +81,34 @@ export async function startAgentTurn(
   const before = baseline.turns.at(-1)?.id;
   // Held in an object so each check reads the send's answer as of now; it
   // lands while the reads below are awaited.
-  const send: { answer?: HostRefusal | { readonly kind: "sent" } } = {};
+  const send: { answer?: AgentTurnSend } = {};
   const sending = port
     .send(prompt, port.mode === "work" ? { waitForDispatch: true } : undefined)
-    .catch((): HostRefusal => ({ kind: "refused", message: "The host refused the turn." }))
+    .catch(
+      (): HostRefusal => ({
+        kind: "refused",
+        message: "The host did not confirm the send. The turn may have started.",
+      }),
+    )
     .then((answer) => {
       send.answer = answer;
+      return answer;
     });
   const interval = options.pollIntervalMs ?? 500;
   const deadline = Date.now() + TURN_LISTED_TIMEOUT_MS;
   for (;;) {
-    const turn = (await port.read())?.turns.at(-1);
+    let turn;
+    try {
+      turn = (await port.read())?.turns.at(-1);
+    } catch {
+      return send.answer?.kind === "refused"
+        ? send.answer
+        : {
+            kind: "unconfirmed",
+            message: "The thread could not be read after sending.",
+            settled: sending,
+          };
+    }
     if (send.answer?.kind === "refused") return send.answer;
     if (turn !== undefined && turn.id !== before) {
       return { kind: "started", turnId: turn.id, settled: sending };
@@ -92,12 +117,13 @@ export async function startAgentTurn(
       return send.answer?.kind === "sent"
         ? { kind: "started", settled: sending }
         : {
-            kind: "refused",
-            message:
-              "The host did not show the new turn in time. Read the thread to see whether it started.",
+            kind: "unconfirmed",
+            message: "The host did not show the new turn in time.",
+            settled: sending,
           };
     }
-    await Promise.race([pause(interval), sending]);
+    if (send.answer === undefined) await Promise.race([pause(interval), sending]);
+    else await pause(interval);
   }
 }
 

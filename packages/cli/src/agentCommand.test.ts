@@ -644,9 +644,10 @@ describe("octant agent command line", () => {
     expect(resolveAgentCliCommand("agent", [], { detach: true })).toBeUndefined();
   });
 
-  it("keeps a listed Work turn's window until the start answers, without waiting for the reply", async () => {
+  async function detachListedWork(outcome: "sent" | "refused" | "lost") {
     const threadId = "60000000-0000-4000-8000-000000000002";
     const stdout = sink();
+    const stderr = sink();
     const sent: string[] = [];
     const listed = Promise.withResolvers<void>();
     const dispatch = Promise.withResolvers<void>();
@@ -684,6 +685,8 @@ describe("octant agent command line", () => {
           outcome: "streaming",
         });
         if (extras?.waitForDispatch) await dispatch.promise;
+        if (outcome === "refused") return { kind: "refused", message: "The Project changed." };
+        if (outcome === "lost") throw new Error("Connection closed");
         return { kind: "sent" };
       },
       interrupt: async () => ({ kind: "nothing-running" }),
@@ -696,7 +699,7 @@ describe("octant agent command line", () => {
           project: "Client",
           prompt: "Draft the weekly report",
           detach: true,
-          json: true,
+          json: outcome !== "lost",
           plain: false,
           quiet: true,
           last: false,
@@ -704,23 +707,46 @@ describe("octant agent command line", () => {
         session: session(() => ({ status: 404, body: {} })),
         stdin: Readable.from([]),
         stdout,
-        stderr: sink(),
+        stderr,
         pollIntervalMs: 1,
       });
       await listed.promise;
       await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(stdout.text()).not.toContain('"kind":"started"');
+      expect(stdout.text()).not.toMatch(/started/i);
       dispatch.resolve();
-      expect(await command).toBe(0);
+      const code = await command;
       expect(create).toHaveBeenCalledTimes(1);
       expect(sent).toEqual(["Draft the weekly report"]);
-      expect(stdout.text()).toContain('{"kind":"started","turnId":"turn-1"}');
-      expect(stdout.text()).not.toContain('"kind":"outcome"');
+      return { code, threadId, stdout: stdout.text(), stderr: stderr.text() };
     } finally {
       dispatch.resolve();
       create.mockRestore();
       port.mockRestore();
     }
+  }
+
+  it("keeps a listed Work turn's window until the start answers, without waiting for the reply", async () => {
+    const result = await detachListedWork("sent");
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('{"kind":"started","turnId":"turn-1"}');
+    expect(result.stdout).not.toContain('"kind":"outcome"');
+    expect(result.stderr).toBe("");
+  });
+
+  it("reports a send refusal after listing instead of printing JSON success", async () => {
+    const result = await detachListedWork("refused");
+    expect(result.code).toBe(1);
+    expect(result.stdout).not.toContain('"kind":"started"');
+    expect(result.stderr).toContain("The Project changed.");
+  });
+
+  it("directs the caller to check the thread when the send response is lost after listing", async () => {
+    const result = await detachListedWork("lost");
+    expect(result.code).toBe(1);
+    expect(result.stdout).not.toContain("Started.");
+    expect(result.stderr).toContain("may have started");
+    expect(result.stderr).toContain(`octant agent status ${result.threadId}`);
+    expect(result.stderr).not.toMatch(/refused|try again/i);
   });
 
   it("refuses to detach a Chat turn before creating anything", async () => {
