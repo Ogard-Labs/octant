@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { FleetUpdateDialog } from "./FleetUpdateDialog";
 import type { FleetUpdateSources } from "./fleetUpdateEngine";
+import { makeSnapshot } from "./hostUpdateManagement.test-support";
 
 const SERVER_ID = "70000000-0000-4000-8000-000000000001" as AggregateId;
 const MEMBER_ID = "70000000-0000-4000-8000-000000000011" as HubMemberId;
@@ -187,6 +188,44 @@ function makeSources(overrides: Partial<FleetUpdateSources> = {}): {
 }
 
 describe("FleetUpdateDialog", () => {
+  it.each(["pinned", "externally-managed", "private note"] as const)(
+    "preserves only fixed Octant explanations when just the provider updates (%s)",
+    async (reason) => {
+      const base = makeSnapshot();
+      const managed = "This computer is managed by a package manager, container, or desktop app.";
+      const privateNote = "This installation runs in a container on Meadow.";
+      const snapshot = makeSnapshot({
+        policy: reason === "pinned" ? { ...base.policy, mode: "pinned" } : base.policy,
+        capabilities: {
+          ...base.capabilities,
+          canSelfUpdate: reason === "pinned",
+          ...(reason === "private note" ? { skipReason: privateNote } : {}),
+        },
+      });
+      const { sources } = makeSources({
+        localApp: { displayName: "Browser", state: undefined },
+        servingHostUpdateClient: { inspect: async () => snapshot, update: vi.fn() },
+      });
+      const dialog = (enabled: boolean) => (
+        <SettingsDisplayMaskContext.Provider value={{ enabled }}>
+          <FleetUpdateDialog onClose={vi.fn()} open sources={sources} />
+        </SettingsDisplayMaskContext.Provider>
+      );
+      const { rerender } = render(dialog(true));
+      expect(await screen.findByText(/Provider CLIs: Claude Code/)).toBeVisible();
+      expect(
+        screen.getByText(
+          reason === "pinned" ? "This computer is pinned to a specific version." : managed,
+        ),
+      ).toBeVisible();
+      if (reason === "private note") {
+        expect(document.body.innerHTML).not.toContain("Meadow");
+        rerender(dialog(false));
+        expect(screen.getByText(privateNote)).toBeVisible();
+      }
+    },
+  );
+
   it("preserves fixed compatibility guidance and masks inventory failures", async () => {
     const detail = "Meadow reports an issue with support@example.test";
     const list = vi

@@ -347,7 +347,9 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
                 ) : null}
                 {machine.octantNote !== undefined ? (
                   <p className="fleet-update__machine-meta">
-                    {display.text(machine.octantNote, "host")}
+                    {display.enabled && machine.octantSkipReason !== undefined
+                      ? fleetUpdateSkipMessage(machine.octantSkipReason)
+                      : display.text(machine.octantNote, "host")}
                   </p>
                 ) : null}
                 {machine.providerNote !== undefined ? (

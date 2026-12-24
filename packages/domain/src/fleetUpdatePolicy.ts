@@ -228,6 +228,8 @@ export interface FleetUpdateMachinePlan {
   readonly skipMessage?: string;
   /** Note when Octant itself cannot update here even though provider CLIs can (or vice versa). */
   readonly octantNote?: string;
+  /** Reason for the Octant-only skip, independent of the host's free-text explanation. */
+  readonly octantSkipReason?: FleetUpdateSkipReason;
   readonly providerNote?: string;
   readonly providers: ReadonlyArray<FleetUpdateProviderInventoryItem>;
   readonly outdatedProviders: ReadonlyArray<FleetUpdateProviderInventoryItem>;
@@ -714,6 +716,7 @@ export function planFleetUpdate(
       ...(skipReason === undefined ? {} : { skipReason }),
       ...(skipMessage === undefined ? {} : { skipMessage }),
       ...(octantNote === undefined || disposition === "skipped" ? {} : { octantNote }),
+      ...(octantSkipReason === undefined || disposition === "skipped" ? {} : { octantSkipReason }),
       ...(providerNote === undefined ? {} : { providerNote }),
       providers: host.providers,
       outdatedProviders,
