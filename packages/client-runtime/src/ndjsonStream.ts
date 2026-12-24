@@ -13,6 +13,8 @@ export interface IterateNdjsonLinesOptions {
   readonly trimTrailing?: boolean;
   /** Invoked once the stream reader and abort listener are installed, before reading chunks. */
   readonly onReady?: () => void;
+  /** Invoked as bytes arrive, also in the middle of a line. */
+  readonly onBytes?: () => void;
 }
 
 /**
@@ -106,6 +108,7 @@ async function* readNdjsonLines(
       if (next.done) break;
       const chunk = next.value;
       if (chunk.byteLength === 0) continue;
+      options.onBytes?.();
 
       let offset = 0;
       for (;;) {

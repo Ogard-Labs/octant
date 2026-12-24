@@ -118,6 +118,43 @@ describe("a read of a running Code turn that hears nothing", () => {
   });
 });
 
+describe("a Code read that is long on its way", () => {
+  it("is not given up while more of it keeps arriving", async () => {
+    vi.useFakeTimers();
+    try {
+      let read: AbortSignal | undefined;
+      followMobileCodeOperation
+        .mockReset()
+        .mockImplementationOnce(async (...args: ReadonlyArray<unknown>) => {
+          read = args[4] as AbortSignal;
+          const heard = args[5] as () => void;
+          for (let piece = 0; piece < 4; piece += 1) {
+            await new Promise((resolve) => setTimeout(resolve, SILENT_THREAD_READ_MS - 1_000));
+            heard();
+          }
+          return { status: "unsupported" };
+        });
+      const following = runCodeOperationFollow({
+        transport: {} as MobileRemoteTransport,
+        threadId: "thread-1",
+        operationId: "operation-1",
+        signal: new AbortController().signal,
+        onText: () => undefined,
+        onNeedsRead: () => undefined,
+        onEnded: () => undefined,
+        onUnsupported: () => undefined,
+        onFollowing: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(4 * SILENT_THREAD_READ_MS);
+      await following;
+      expect(read?.aborted).toBe(false);
+      expect(followMobileCodeOperation).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("growing a followed Code reply from its frames", () => {
   it("stops growing the reply after a frame arrives without its text, so the reread reply is not overwritten by a reply missing that text", async () => {
     const actual = await vi.importActual<typeof import("./codeLiveTurn")>("./codeLiveTurn");

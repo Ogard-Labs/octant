@@ -60,6 +60,7 @@ export async function runCodeOperationFollow(input: {
         operationId,
         cursor,
         read.signal,
+        silence.heard,
       );
       if (signal.aborted) return;
       if (followed.status === "unsupported") {
