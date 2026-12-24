@@ -25,6 +25,12 @@ import { ProviderInstanceId, ProviderModelId } from "./providers";
 /** Same ceiling as a multi-model pool: these are the same candidate lists. */
 export const MAX_NATIVE_HARNESS_SLOT_CANDIDATES = 16;
 export const MAX_NATIVE_HARNESS_SLOTS = 32;
+/**
+ * A role's name is shown in a table row, a select and a stage box, and is
+ * carried in the review flows block of every session that reads a flow naming
+ * the role, so it is one short line.
+ */
+export const MAX_NATIVE_HARNESS_SLOT_LABEL_LENGTH = 40;
 
 /**
  * Built-in routing slot ids. `plan` and `smol` stay in the wire schema so
@@ -115,9 +121,21 @@ function uniqueCandidates(candidates: ReadonlyArray<NativeHarnessSlotCandidate>)
  * with the next model when its own stops. Coordinator workers and the harness
  * resolver both read these flags. Absent means the default, so settings
  * stored before the flags existed decode unchanged.
+ *
+ * `label` is the name the person gave a role of their own, so "Live QA" does
+ * not read as `live-qa`. Absent reads as the id. A built-in role keeps its
+ * built-in name whatever this holds. The id never changes: renaming a role
+ * changes only its label.
  */
 export const NativeHarnessSlot = Schema.Struct({
   id: NativeHarnessSlotId,
+  label: Schema.optional(
+    Schema.Trimmed.check(
+      Schema.isNonEmpty(),
+      Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOT_LABEL_LENGTH),
+      Schema.isPattern(/^[^\n\r]*$/),
+    ),
+  ),
   candidates: Schema.Array(NativeHarnessSlotCandidate).check(
     Schema.isMinLength(1),
     Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOT_CANDIDATES),

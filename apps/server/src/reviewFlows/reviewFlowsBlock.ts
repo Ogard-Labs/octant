@@ -1,6 +1,6 @@
 import type { NativeHarnessRoutingConfiguration } from "@octant/contracts";
 import type { ReviewFlowsByProject, ReviewFlowsDocument } from "@octant/contracts/review-flows";
-import { builtInModelRoleName, type ModelRoleNames } from "@octant/domain/model-role-names";
+import { modelRoleNamesFor, type ModelRoleNames } from "@octant/domain/model-role-names";
 import {
   reviewFlowsBlockText,
   reviewFlowsFramingFor,
@@ -38,15 +38,14 @@ export interface ReviewFlowsBlockSources {
 }
 
 /**
- * A role's name as the block prints it: a built-in role's name, a custom
- * role's id, and none for a custom role the host's model roles no longer hold.
+ * A role's name as the block prints it: a built-in role's name, the name the
+ * person gave a role of their own (its id where it has none), and none for a
+ * role the host's model roles no longer hold.
  */
 export function reviewFlowsRoleNames(
   modelRoles: NativeHarnessRoutingConfiguration,
 ): ModelRoleNames {
-  return (modelRole) =>
-    builtInModelRoleName(modelRole) ??
-    (modelRoles.slots.some((slot) => String(slot.id) === modelRole) ? modelRole : undefined);
+  return modelRoleNamesFor(modelRoles);
 }
 
 /**
