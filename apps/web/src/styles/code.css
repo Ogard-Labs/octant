@@ -1248,7 +1248,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
    dialogs from their rows, so the menu never becomes a form. */
 .code-where__trigger {
   min-width: 0;
-  max-width: 22rem;
 }
 
 .code-where__chip {

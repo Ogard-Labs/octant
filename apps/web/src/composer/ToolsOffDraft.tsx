@@ -1,5 +1,6 @@
 import { resolveDraftProviderSelection, type ModelPickerSelection } from "@octant/domain";
 import { useContext, useRef, useState, useSyncExternalStore } from "react";
+import { ProjectMark } from "../projects/ProjectMark";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { ModelToolVerificationContext } from "../providers/ModelToolVerificationContext";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
@@ -139,7 +140,12 @@ export function ToolsOffDraftComposer(props: {
         </div>
         <div className="composer-stack">
           <ThreadComposer
-            startContext={<span className="composer-place">No Project</span>}
+            startContext={
+              <span className="composer-place">
+                <ProjectMark name="No Project" />
+                <span>No Project</span>
+              </span>
+            }
             notices={
               failure.message === undefined
                 ? []

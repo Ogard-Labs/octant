@@ -407,6 +407,8 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                       tone:
                         failure.message === undefined ? ("warning" as const) : ("danger" as const),
                       text: statusMessage,
+                      // Without the connection nothing can be sent.
+                      ...(ready ? {} : { holdsSend: true as const }),
                       ...(failure.message === undefined ? {} : { onDismiss: failure.dismiss }),
                       ...(!ready && props.status === "disconnected" && props.onRetry !== undefined
                         ? {

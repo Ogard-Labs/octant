@@ -3423,9 +3423,30 @@ describe("ChatWorkspace", () => {
       "model-a (unavailable)",
     );
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
-    expect(
-      screen.getByText(/Choose an available provider and model before sending\./),
-    ).toBeVisible();
+    // Drawn, not only the prompt's description: the strip still names the model.
+    expect(noticePill()).toHaveTextContent(
+      "Choose an available provider and model before sending.",
+    );
+  });
+
+  it("says a provider must be set up when none is ready, but not while one is checked", () => {
+    const snapshot = providerSnapshot();
+    const observed = (readiness: "unavailable" | "checking") => ({
+      ...snapshot,
+      observedStates: [{ ...snapshot.observedStates[0]!, readiness }],
+    });
+    const { rerender } = render(
+      <ChatWorkspace controller={controllerFixture()} providerSnapshot={observed("checking")} />,
+    );
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(document.querySelector(".thread-pill")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription(
+      /Checking the selected provider…/,
+    );
+    rerender(
+      <ChatWorkspace controller={controllerFixture()} providerSnapshot={observed("unavailable")} />,
+    );
+    expect(noticePill()).toHaveTextContent("Set up a provider before sending.");
   });
 
   it("blocks send while an attachment uploads and surfaces rejected files", async () => {

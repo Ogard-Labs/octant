@@ -43,8 +43,10 @@ stage, so opening Settings from it leaves Zen, and entering Zen closes Settings.
 
 **Unsaved text.** Most settings save as they change. Text typed into a form
 with its own Save is kept when the person leaves before saving, and is there
-when they come back in this window. A password, a key or a pairing code typed or
-pasted there is not kept: its field is empty. A dialog open over a page goes with Settings and
+when they come back in this window. A password, a key, a pairing code or a
+sign-in code typed or pasted there, also inside a callback address, is not kept:
+its field is empty. A field that saves as the person leaves it saves when they
+leave Settings too, also one they have just cleared. A dialog open over a page goes with Settings and
 comes back with it. With nothing typed, leaving takes Settings down, so it opens
 again on what the host says now.
 

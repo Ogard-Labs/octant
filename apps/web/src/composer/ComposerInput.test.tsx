@@ -9,6 +9,7 @@ import {
 import { ResultQuoteScope, useResultQuoteScope } from "../transcript/ResultQuoteScope";
 import { rememberSentResultQuotes, resultQuotePlaces } from "./resultQuoteDraft";
 import type { SentPrompt } from "./sentPrompts";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { ComposerInput, type ComposerInputElement } from "./ComposerInput";
 import { loadComposerMarkdown } from "./composerMarkdownLoader";
 import { writeMarkdownAsYouType } from "./composerMarkdownPreference";
@@ -1007,5 +1008,48 @@ describe("ComposerInput", () => {
       expect(input).toHaveValue("run ``");
       expect(input.selectionStart).toBe(5);
     });
+  });
+});
+
+describe("the composer's first focus", () => {
+  // A thread's composer can finish loading while the person is already in the
+  // sidebar's row menu.
+  function Late(props: { readonly loaded: boolean; readonly onPick: () => void }) {
+    return (
+      <>
+        <button type="button">Fix the build</button>
+        <OctantMenu
+          items={[{ label: "Snooze…", value: "snooze" }]}
+          onValueChange={props.onPick}
+          selectionMode="action"
+          trigger="Actions"
+          triggerLabel="Thread actions"
+          value=""
+        />
+        {props.loaded && (
+          <ComposerInput aria-label="Message" autoFocus onChange={() => {}} value="" />
+        )}
+      </>
+    );
+  }
+
+  it("leaves an open menu open, so the click on its item still counts", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const view = render(<Late loaded={false} onPick={onPick} />);
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    const item = await screen.findByRole("menuitem", { name: "Snooze…" });
+    view.rerender(<Late loaded onPick={onPick} />);
+    expect(screen.getByLabelText("Message")).not.toHaveFocus();
+    await user.click(item);
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("snooze");
+  });
+
+  it("still takes focus from the row that opened the thread", async () => {
+    const user = userEvent.setup();
+    const view = render(<Late loaded={false} onPick={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Fix the build" }));
+    view.rerender(<Late loaded onPick={() => {}} />);
+    expect(screen.getByLabelText("Message")).toHaveFocus();
   });
 });

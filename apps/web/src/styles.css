@@ -1989,7 +1989,8 @@ html[data-octant-native-host="true"]
 
 /* The breadcrumb's first step: the Project the pane runs in, at the text
    size in the secondary ink before a slash and the title, so the three read
-   as one line told apart by ink and weight. The title gives up room first (it
+   as one line told apart by ink and weight, with the title's leading: any other
+   sets the title a pixel lower. The title gives up room first (it
    shrinks eight times as fast), so the Project truncates only once the title
    is mostly gone or past its own cap. The cap is in ch because the handle
    shrink-wraps its content: a share of it clipped short Project names. */
@@ -2004,7 +2005,7 @@ html[data-octant-native-host="true"]
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
-  line-height: var(--oct-leading-meta);
+  line-height: var(--oct-line-chrome);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2020,7 +2021,7 @@ html[data-octant-native-host="true"]
   color: color-mix(in oklab, var(--oct-meta) 60%, transparent);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
-  line-height: var(--oct-leading-meta);
+  line-height: var(--oct-line-chrome);
 }
 
 /* An outside agent started this thread. Meta text after the title, cut before

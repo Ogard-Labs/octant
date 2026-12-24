@@ -58,6 +58,9 @@ const UsageLimitStripMoreActions = lazy(() =>
   })),
 );
 
+/** Names the notice, and stands for its line while that is loading: a pill is its words. */
+const USAGE_LIMIT_LABEL = "Usage limit";
+
 export function usageLimitStripNotice(input: UsageLimitStripInput): ComposerNoticeItem {
   // A billing stop offers nothing at all, so its line carries no button:
   // except Open run on a turn a workflow run owns, which no billing stop changes.
@@ -74,9 +77,9 @@ export function usageLimitStripNotice(input: UsageLimitStripInput): ComposerNoti
   return {
     key: "usage-limit",
     tone: "warning",
-    label: "Usage limit",
+    label: USAGE_LIMIT_LABEL,
     text: (
-      <Suspense fallback={null}>
+      <Suspense fallback={USAGE_LIMIT_LABEL}>
         <UsageLimitStripLine
           limit={input.limit}
           provider={input.provider}

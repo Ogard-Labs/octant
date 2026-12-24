@@ -206,9 +206,12 @@
   margin: 0;
 }
 
+/* The card's own lines, never the live thread's inside it: a reply's paragraphs
+   stood at 13px in the quiet ink over its lists at the reading size. */
 .zen-panel .card-head p,
 .zen-thread-picker__entry p,
-.zen-thread-element p,
+.zen-thread-element > p,
+.zen-thread-element__unreachable p,
 .zen-assistant__capability p {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
@@ -219,7 +222,7 @@
   gap: var(--oct-space-2);
 }
 
-.zen-thread-element code {
+.zen-thread-element > code {
   overflow-wrap: anywhere;
   font-size: var(--oct-text-xs);
 }

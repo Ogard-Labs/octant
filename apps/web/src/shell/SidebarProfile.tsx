@@ -335,7 +335,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
   return (
     <OctantMenuPortal>
       <OctantMenuPositioner align={props.side === "right" ? "end" : "start"} side={props.side}>
-        <OctantMenuPopup aria-label="Octant menu" className="w-[min(248px,calc(100vw-24px))]">
+        <OctantMenuPopup aria-label="Octant menu" className="w-[min(264px,calc(100vw-24px))]">
           <OctantMenuGroup aria-label="Account">
             {/* The face shows no name, so the menu names the person. */}
             <OctantMenuGroupLabel>
@@ -398,7 +398,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
                     </span>
                     <span className="rail-account__left" data-level={line.lowest.level}>
                       {line.lowest.short}{" "}
-                      {line.lowest.level === "spent" ? "limit" : `${String(line.lowest.percent)}%`}
+                      {line.lowest.level === "spent" ? "limit" : line.lowest.standing}
                     </span>
                   </OctantMenuItem>
                 ))}

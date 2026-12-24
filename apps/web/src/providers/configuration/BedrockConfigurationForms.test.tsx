@@ -83,6 +83,8 @@ describe("Amazon Bedrock sign-in", () => {
     ).toBeVisible();
     const mfaInput = screen.getByLabelText("MFA code");
     expect(mfaInput).toBeVisible();
+    // Settings empties a marked field when it is left; its plain text does not say so.
+    expect(mfaInput).toHaveAttribute("data-secret");
     expect(screen.getByText(/stay in memory only/i)).toBeVisible();
 
     // Malformed code reports validation guidance and keeps the MFA input visible.

@@ -4960,7 +4960,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   flex: 0 1 auto;
 }
 /* A start screen's places: each shows its start and an ellipsis when they do
-   not all fit, the folder's details before the Project's name. */
+   not all fit, the folder's details before the Project's name. The details start
+   from no width and take what the name leaves: starting from their own, a
+   hundredth of the rest came off the name, and "Octant" was cut to "Octa…". */
 .composer-row__where > * {
   min-width: 0;
 }
@@ -4968,7 +4970,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   flex: 0 1 auto;
 }
 .composer-row__where .code-where__trigger {
-  flex: 0 100 auto;
+  flex: 1 1 0;
+  max-width: max-content;
 }
 /* A mark the thread's own controls draw stands among the others. */
 .composer-row__notes,

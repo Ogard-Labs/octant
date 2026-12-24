@@ -410,6 +410,9 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
               aria-label="Callback address"
               autoComplete="off"
               className="mcp-sign-in__relay-input"
+              // The address carries the sign-in's code, so Settings kept out of
+              // sight with typed text still in it empties this field.
+              data-secret=""
               disabled={props.disabled || busy}
               placeholder={
                 display.enabled ? undefined : "http://127.0.0.1:.../oauth/callback?code=..."

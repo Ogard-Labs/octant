@@ -123,7 +123,7 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
       if (current !== generation.current) return;
       setLoaded({
         kind: "unavailable",
-        message: "Octant could not reach this computer. Close Settings and open it again to retry.",
+        message: "Octant could not reach this computer. Leave Settings and open it again to retry.",
       });
     }
   }, [account, client, props.localHost]);

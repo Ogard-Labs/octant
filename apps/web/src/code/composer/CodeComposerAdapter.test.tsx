@@ -9,7 +9,7 @@ import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
-import { noticePill, openNotices } from "../../composer/composerNotices.test-support";
+import { noticePill, openNotices, shownNotice } from "../../composer/composerNotices.test-support";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -1208,6 +1208,18 @@ describe("CodeComposerAdapter", () => {
         expect.objectContaining({ prompt: "Fix search", workspace: "current-checkout" }),
       ),
     );
+  });
+
+  it("says a plain folder cannot make the worktree before a failure that still stands", () => {
+    render(
+      <CodeComposerAdapter
+        {...defaultProps}
+        branchName="fix/search"
+        errorMessage="The thread could not be created."
+        worktreeRemoteFacts={{ remotes: [], plainFolder: true }}
+      />,
+    );
+    expect(shownNotice()).toHaveTextContent("This folder has no Git repository");
   });
 
   it("shows the branch a prompt-named worktree gets before Send, numbers a taken name, and sends exactly that", async () => {
@@ -2671,6 +2683,24 @@ describe("CodeComposerAdapter interactions", () => {
       );
       expect(screen.getByRole("option", { name: "Cli Model" })).toBeDisabled();
       expect(onCreateThread).not.toHaveBeenCalled();
+    });
+
+    it("says why Send is held here before a failure that still stands, and after it is put away", async () => {
+      const user = userEvent.setup();
+      render(
+        <CodeComposerAdapter
+          {...serverProps}
+          errorMessage="The thread could not be created."
+          selectedProviderInstanceId={cli.instance.id}
+          selectedModelId={decodeProviderModelId("cli-model")}
+        />,
+      );
+
+      const held = "Runs on this computer's files";
+      expect(shownNotice()).toHaveTextContent(held);
+      const popover = await openNotices(user);
+      await user.click(within(popover).getByRole("button", { name: "Dismiss" }));
+      expect(shownNotice()).toHaveTextContent(held);
     });
 
     it("offers a provider that runs on the server itself, such as Codex, and starts a thread on it", async () => {

@@ -26,7 +26,7 @@ export function oneColumnRules(): string {
 export function drawSettingsInOneColumn(): () => void {
   const style = document.createElement("style");
   // The way back is out of sight in two columns; the narrow rules bring it in.
-  style.textContent = `.settings-view__back { display: none }\n${oneColumnRules()}`;
+  style.textContent = `.settings-view .settings-view__back { display: none }\n${oneColumnRules()}`;
   document.head.append(style);
   return () => style.remove();
 }

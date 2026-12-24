@@ -818,6 +818,18 @@ describe("WindowChrome", () => {
     ).toContain("inline-size: max(50px, 3.5ch);");
     expect(cssRule(".sidebar-navigation__thread-age")).toContain("inline-size: max(28px, 3.5ch);");
     expect(cssRule(".sidebar-navigation__thread-actions")).toContain("right: 40px;");
+    // The default row's actions stand over its first line, so the mark after its
+    // title keeps no room for them and never leaves for them. In a saved layout
+    // and in the Projects tree they stand over that very mark, and it gives way.
+    const marks = shellStyles.match(
+      /\.sidebar-navigation__thread-context[^{}>]*> \.sidebar-navigation__thread-provider:last-child \{\s*(?:inline-size: 50px|opacity: 0);/g,
+    );
+    expect(marks).toHaveLength(2);
+    for (const rule of marks ?? []) {
+      expect(rule).toContain(
+        ".sidebar-navigation__thread-context:not(.project-nav[data-activity-feed] *)",
+      );
+    }
     // At rest the only room kept is for the one always-visible overflow action
     // on a coarse pointer.
     // At rest the only room kept is for the one always-visible overflow action

@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fitAttachmentImage } from "../composer/attachmentImageFit";
 import { writeComposerSendKey } from "../composer/composerSendKey";
-import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { noticePill, openNotices, shownNotice } from "../composer/composerNotices.test-support";
 import type { DraftStartStay } from "../composer/draftStartStay";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import {
@@ -449,6 +449,18 @@ describe("ChatWelcome", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Connection lost.");
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
+  });
+
+  it("says the connection is lost before a file it could not take", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ChatWelcome onCreateChat={vi.fn()} status="ready" />);
+    await user.upload(
+      screen.getByLabelText("Choose attachment file"),
+      new File([], "empty.txt", { type: "text/plain" }),
+    );
+    expect(shownNotice()).toHaveTextContent("empty.txt is empty.");
+    rerender(<ChatWelcome onCreateChat={vi.fn()} status="disconnected" />);
+    expect(shownNotice()).toHaveTextContent("Connection lost.");
   });
 
   it("disables creation and offers to reconnect when the host gives no error message", async () => {

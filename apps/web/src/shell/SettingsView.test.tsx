@@ -664,6 +664,25 @@ describe("SettingsView", () => {
     expect(content.scrollTop).toBe(0);
   });
 
+  it("starts a search's results at their first, and a page opened from them at its top", async () => {
+    const user = userEvent.setup();
+    renderSettingsWithSearch("");
+    navigateTo("Threads");
+    const content = document.querySelector<HTMLElement>(".settings-view__content");
+    if (content === null) throw new Error("Expected Settings content scroller");
+
+    content.scrollTop = 946;
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "computer");
+    const listbox = await screen.findByRole("listbox", { name: "Settings search results" });
+    expect(content.scrollTop).toBe(0);
+
+    // Threads asks which computer only where there are several, so the row is not there.
+    content.scrollTop = 946;
+    await user.click(within(listbox).getByRole("option", { name: /^Computer\s*in Threads$/ }));
+    expect(screen.getByRole("heading", { level: 1, name: "Threads" })).toHaveFocus();
+    expect(content.scrollTop).toBe(0);
+  });
+
   it("shows replies at low detail until another level is chosen on Threads", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
@@ -1290,7 +1309,9 @@ describe("SettingsView", () => {
 
   it("offers no way back to the list while the list stands beside the page", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-    expect(styles).toMatch(/\n\.settings-view__back \{[^}]*display: none;/);
+    // Named inside Settings: a button's own display is a utility of one class,
+    // and which stylesheet arrives last is not the same in every window.
+    expect(styles).toMatch(/\n\.settings-view \.settings-view__back \{[^}]*display: none;/);
     expect(oneColumnRules()).toMatch(
       /\.settings-view\[data-view="page"\] \.settings-view__back \{\s*display: inline-flex;/,
     );
@@ -2312,7 +2333,22 @@ describe("SettingsView", () => {
   it("starts its list under the window's controls while the sidebar is hidden", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
     expect(styles).toMatch(
-      /\.shell--sidebar-collapsed \.settings-view__list\s*\{\s*padding-top:\s*var\(--oct-pane-header-h\);/,
+      /\.shell--sidebar-collapsed \.settings-view__list\s*\{\s*padding-top:\s*calc\(var\(--octant-stage-top, 0px\) \+ var\(--oct-pane-header-h\)\);/,
+    );
+  });
+
+  it("runs the list's line to the window's top, over the 2px the stage starts under it", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    // Every box round the list clips, so each lets those 2px through.
+    for (const box of ["settings-view", "settings-view__columns"]) {
+      expect(styles).toMatch(
+        new RegExp(
+          `\\n\\.${box} \\{[^}]*overflow: clip;[^}]*overflow-clip-margin: var\\(--octant-stage-top, 0px\\);`,
+        ),
+      );
+    }
+    expect(styles).toMatch(
+      /\n\.settings-view__list \{[^}]*margin-top: calc\(-1 \* var\(--octant-stage-top, 0px\)\);\s*padding-top: var\(--octant-stage-top, 0px\);/,
     );
   });
 

@@ -797,6 +797,8 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
           (observation) =>
             String(observation.instanceId) === String(view.thread.providerInstanceId),
         );
+  const providerBeingChecked =
+    props.providerSnapshot === undefined || threadObservation?.readiness === "checking";
   const seesImages = useSeesImages({
     readsImages:
       view === undefined
@@ -3014,8 +3016,19 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                 : attachmentStatus.kind === "removing"
                   ? { sendDisabledReason: `Removing ${attachmentStatus.fileName}.` }
                   : {}
-              : { sendDisabledReason: "Choose an available provider and model before sending." })}
-            {...(archived ? { sendDisabledReason: ARCHIVED_THREAD_SEND_REASON } : {})}
+              : {
+                  sendDisabledReason: providerBeingChecked
+                    ? "Checking the selected provider…"
+                    : providerState.available.length === 0
+                      ? "Set up a provider before sending."
+                      : "Choose an available provider and model before sending.",
+                  // A check settles by itself, and the pill would come and go as
+                  // a thread opens.
+                  sendDisabledStands: !providerBeingChecked,
+                })}
+            {...(archived
+              ? { sendDisabledReason: ARCHIVED_THREAD_SEND_REASON, sendDisabledStands: false }
+              : {})}
           />
           <LinkedThreadParallelReviewFlow
             controller={parallelReview}

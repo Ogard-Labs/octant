@@ -155,6 +155,9 @@ function ConnectAcceptDialog(props: {
                 {...(problem === undefined ? {} : { "aria-invalid": true })}
                 aria-describedby={problem === undefined ? `${id}-where` : `${id}-error ${id}-where`}
                 autoComplete="off"
+                // The code gives a device every computer: Settings kept out of
+                // sight with typed text still in it empties this field.
+                data-secret=""
                 id={`${id}-code`}
                 inputMode="numeric"
                 onChange={(event) => setTyped(event.target.value)}

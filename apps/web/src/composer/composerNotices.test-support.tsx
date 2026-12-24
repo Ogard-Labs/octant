@@ -13,6 +13,14 @@ export function noticePill(): HTMLElement {
   return pill;
 }
 
+/**
+ * The message the pill draws. The ones behind it stay in the pill for assistive
+ * technology, so only this says which comes first.
+ */
+export function shownNotice(): HTMLElement | null {
+  return noticePill().querySelector<HTMLElement>(".thread-pill__words");
+}
+
 /** Opens the pill's popover and returns it, with every message and all they offer. */
 export async function openNotices(user: UserEvent): Promise<HTMLElement> {
   const more = noticePill().querySelector<HTMLElement>(".composer-notice__more");

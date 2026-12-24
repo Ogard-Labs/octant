@@ -49,6 +49,10 @@ describe("NewThreadProjectList", () => {
   it("puts No Project first when no Project is current and keeps the first folder on Mod+1", () => {
     const { onPick } = renderList({ currentProjectId: undefined });
     expect(optionNames()).toEqual(["No Project", "site", "octant", "notes"]);
+    // The folder a thread with no Project has in the sidebar and the composer.
+    expect(
+      screen.getByRole("option", { name: /No Project/ }).querySelector('[data-neutral="true"]'),
+    ).not.toBeNull();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "1", metaKey: true, ctrlKey: true });
     expect(onPick).toHaveBeenCalledWith(PROJECTS[0]?.id);
   });

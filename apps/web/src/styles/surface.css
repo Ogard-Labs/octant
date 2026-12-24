@@ -1928,6 +1928,23 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: none;
 }
 
+/* The header stands close over the box and the page fades out under it, so the
+   passing line above the box was cut through its words. Here it stands under
+   the box, where the pill does, in the room before the sections, and what the
+   page says there steps aside while it passes. */
+.home-composer .composer-progress {
+  top: 100%;
+  bottom: auto;
+}
+
+.home-composer .composer-progress__line {
+  padding-block: var(--oct-space-1) 0;
+}
+
+.home-composer .welcome:has(.composer-progress__line) > [role="status"] {
+  opacity: 0;
+}
+
 .home-composer__elsewhere {
   display: flex;
   flex-wrap: wrap;

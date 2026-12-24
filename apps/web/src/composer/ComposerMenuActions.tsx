@@ -96,7 +96,7 @@ export function useRegisterComposerMenuAction(
     [listedKey],
   );
   useEffect(() => {
-    if (register === undefined) return undefined;
+    if (register === undefined) return;
     register(
       key,
       label === undefined
@@ -110,7 +110,12 @@ export function useRegisterComposerMenuAction(
             onSelect: stable,
           },
     );
-    return () => register(key, undefined);
   }, [register, key, label, about, disabled, choices, stable]);
+  // Withdrawn only with its control: taken out and put back on each change, a
+  // row went last in the menu as soon as the person wrote something.
+  useEffect(
+    () => (register === undefined ? undefined : () => register(key, undefined)),
+    [register, key],
+  );
   return register !== undefined && offered;
 }

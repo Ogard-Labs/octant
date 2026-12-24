@@ -73,6 +73,17 @@ describe("the usage-limit strip", () => {
     expect(billing.more).toBeUndefined();
   });
 
+  it("says what it is about before its line has loaded, never a pill with no words", async () => {
+    const notice = usageLimitStripNotice({
+      limit: { kind: "temporary" },
+      provider: "Claude",
+      now: NOW,
+    });
+    const { container } = render(<p>{notice.text}</p>);
+    expect(container).toHaveTextContent(/^Usage limit$/);
+    expect(await screen.findByText("Claude · Rate limit · reset time not given")).toBeVisible();
+  });
+
   it("names the provider, the kind of limit and when it resets", () => {
     const text = usageLimitStripText({
       limit: { kind: "exhausted", resetsAt: IN_42_MIN },

@@ -171,6 +171,8 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByRole("button", { name: /Tools off/ })).toBeNull();
     await chooseFromPlus(user, "Turn tools off");
     expect(await screen.findByRole("button", { name: "Tools off, turn tools on" })).toBeVisible();
+    // The strip names the place as it did a moment ago, folder glyph and all.
+    expect(document.querySelector(".composer-place .project-mark[data-neutral]")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Project:/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreate).toHaveBeenCalledWith("Plan a ski trip", drafts.readToolsOff(scope)?.selection);

@@ -13,6 +13,8 @@
   min-width: 0;
   min-height: 0;
   overflow: clip;
+  /* The list's line runs on over the stage's 2px, to the window's top. */
+  overflow-clip-margin: var(--octant-stage-top, 0px);
   container: settings-frame / inline-size;
   color: var(--octant-text-primary);
   /* Opaque under Glass too: the covered thread never shows through. */
@@ -47,6 +49,7 @@
   grid-template-columns: max(224px, 16rem) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: clip;
+  overflow-clip-margin: var(--octant-stage-top, 0px);
 }
 
 /* The page list stands on the page's own ground with one line after it. On
@@ -60,6 +63,8 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
+  margin-top: calc(-1 * var(--octant-stage-top, 0px));
+  padding-top: var(--octant-stage-top, 0px);
   overflow: clip;
   border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
   --settings-list-inset: var(--oct-space-3);
@@ -68,7 +73,7 @@
 /* With the sidebar hidden the window's controls float over this corner, and
    the list is too narrow to start beside them, so it starts under them. */
 .shell--sidebar-collapsed .settings-view__list {
-  padding-top: var(--oct-pane-header-h);
+  padding-top: calc(var(--octant-stage-top, 0px) + var(--oct-pane-header-h));
 }
 
 /* A paired browser's list of computers: a page with no list beside it. */
@@ -529,7 +534,7 @@
 /* "Back to Settings", before a page's title where the page has replaced the
    list. Its glyph hangs 6px out, so it stands on the content's left edge as
    on every page that has one. */
-.settings-view__back {
+.settings-view .settings-view__back {
   display: none;
   flex: 0 0 auto;
   align-self: flex-start;
@@ -645,6 +650,7 @@
   }
 
   .settings-view .settings-view__list {
+    margin-top: 0;
     padding-top: 0;
   }
 
@@ -2139,7 +2145,8 @@ textarea.settings-view__text-input {
 
 .settings-appearance-preview__bar,
 .settings-appearance-preview__request,
-.settings-appearance-preview__composer,
+.settings-appearance-preview__field,
+.settings-appearance-preview__strip,
 .settings-appearance-preview__tabs,
 .settings-appearance-preview__tabs > span,
 .settings-appearance-preview__inspector > span {
@@ -2263,8 +2270,12 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__request,
-.settings-appearance-preview__composer {
+.settings-appearance-preview__field {
   padding: var(--oct-space-3);
+}
+
+.settings-appearance-preview__request,
+.settings-appearance-preview__composer {
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
@@ -2275,17 +2286,26 @@ textarea.settings-view__text-input {
   background: var(--octant-decision-surface, var(--octant-card));
 }
 
+/* The composer's own two parts: the field, and the strip a step back under it. */
 .settings-appearance-preview__composer {
-  flex-wrap: wrap;
+  overflow: hidden;
   color: var(--oct-muted);
   background: var(--oct-composer-tint);
+}
+
+.settings-appearance-preview__strip {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+  background: var(--oct-composer-strip);
 }
 
 .settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__composer {
   background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
 }
 
-.settings-appearance-preview__composer > svg {
+.settings-appearance-preview__field > svg {
   margin-inline-start: auto;
   color: var(--oct-fg);
 }
@@ -2387,7 +2407,7 @@ textarea.settings-view__text-input {
   }
 
   .settings-appearance-preview__body[data-expanded="false"]
-    :is(.settings-appearance-preview__request, .settings-appearance-preview__composer) {
+    :is(.settings-appearance-preview__request, .settings-appearance-preview__field) {
     padding-block: var(--oct-space-2);
   }
 }

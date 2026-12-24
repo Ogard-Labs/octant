@@ -248,6 +248,11 @@ export interface ChatComposerProps {
   readonly onModelOptionChange?: (optionId: string, value: string | undefined) => void;
   readonly onResolveExtensionReference?: (draft: string) => Promise<boolean>;
   readonly sendDisabledReason?: string;
+  /**
+   * The reason stands until the person acts on it, so the pill says it. One
+   * that passes by itself (an upload) is only the prompt's description.
+   */
+  readonly sendDisabledStands?: boolean;
   /** What the thread has to say in the composer's pill, before sending's own. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
   readonly stopDisabledReason?: string;
@@ -375,6 +380,7 @@ export function ChatComposer(props: ChatComposerProps) {
     imageAttachment,
     research: props.research.backend,
     sendDisabledReason,
+    sendHeldReason: props.sendDisabledStands === true ? props.sendDisabledReason : undefined,
     sendError,
     sendPending,
     ...(attachment.kind === "unavailable" && attachment.reason === attachmentNotice
@@ -942,6 +948,7 @@ function composeStatus(input: {
   readonly mentionNotice: ReturnType<typeof useDismissibleMessage>;
   readonly research: ChatComposerResearchBackend;
   readonly sendDisabledReason?: string | undefined;
+  readonly sendHeldReason: string | undefined;
   readonly sendError?: string | undefined;
   readonly sendPending: boolean;
   readonly attachmentRefusal?: string | undefined;
@@ -960,6 +967,15 @@ function composeStatus(input: {
   // response streaming) is progress: one quiet line, never a pill.
   const quiet: string[] = [];
   const notices: ComposerNoticeItem[] = [];
+  if (input.sendHeldReason !== undefined) {
+    notices.push({
+      key: "send-held",
+      holdsSend: true,
+      tone: "warning",
+      role: "status",
+      text: input.sendHeldReason,
+    });
+  }
   if (input.attachment.kind === "unavailable") quiet.push(input.attachment.reason);
   // The image notice is only worth saying when attachments are otherwise
   // available; a provider that takes no attachments at all already said so.
@@ -1018,7 +1034,7 @@ function composeStatus(input: {
             : "Response is streaming. Sending adds your message to the queue.",
       quiet: true,
     };
-  } else if (input.sendDisabledReason !== undefined) {
+  } else if (input.sendDisabledReason !== undefined && input.sendHeldReason === undefined) {
     quiet.push(input.sendDisabledReason);
   }
   const messages = [...new Set(quiet)];

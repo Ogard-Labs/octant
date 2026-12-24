@@ -75,6 +75,15 @@ describe("the composer's columns", () => {
     }
   });
 
+  it("lets the folder's details take only what the Project's name leaves", () => {
+    const details = rule(".composer-row__where .code-where__trigger");
+    expect(details).toContain("flex: 1 1 0;");
+    expect(details).toContain("max-width: max-content;");
+    expect(rule(".composer-row__where .composer-folder-selector__trigger")).toContain(
+      "flex: 0 1 auto;",
+    );
+  });
+
   it("keeps the access level's word at every width", () => {
     const word = rule(".composer-row .code-composer-choice__trigger");
     expect(word).toContain("flex: none");

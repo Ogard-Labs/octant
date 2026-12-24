@@ -179,6 +179,10 @@ describe("ThemeAppearanceEditor", () => {
     for (const text of ["Environment", "Files", "Ask first", "Run device tests?", "Context 32%"]) {
       expect(preview.getByText(text)).toBeVisible();
     }
+    // The composer is drawn as it stands under a thread: the field, then its strip.
+    expect(preview.getByText("Reply…").nextElementSibling).toContainElement(
+      preview.getByText("Ask first"),
+    );
     // It follows the page's own choices, so it has no scheme, glass or tint of
     // its own to answer to.
     for (const name of ["Light", "Dark", "Glass", "Opaque"]) {

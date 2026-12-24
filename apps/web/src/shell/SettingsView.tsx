@@ -773,6 +773,13 @@ export function SettingsView(props: SettingsViewProps) {
     if (!sectionChanged || route.focusedSetting !== undefined) return;
     if (contentRef.current !== null) contentRef.current.scrollTop = 0;
   }, [route.activeSection, route.focusedSetting]);
+  // The page and a search's results scroll in one box. Results start at their
+  // first, and a page opened from far down them at its top: a result whose row
+  // this window does not draw left the page wherever the results had stood. In
+  // the layout phase, so a linked row still scrolls itself into view after it.
+  useLayoutEffect(() => {
+    if (contentRef.current !== null) contentRef.current.scrollTop = 0;
+  }, [props.search]);
 
   // Apply a pending deep link requested from another app surface (e.g. an
   // empty state or provider error) once, then report it consumed.

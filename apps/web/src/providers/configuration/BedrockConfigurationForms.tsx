@@ -458,6 +458,7 @@ function PersonAwsCredentials(props: {
           <OctantInput
             autoComplete="one-time-code"
             className="input"
+            data-secret=""
             disabled={disabled}
             id={`${props.instanceId}-aws-mfa-code`}
             inputMode="numeric"

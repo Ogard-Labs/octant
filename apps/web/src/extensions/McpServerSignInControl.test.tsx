@@ -473,6 +473,8 @@ describe("Sign in to a hosted server", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Sign in" }));
     const input = await screen.findByLabelText("Callback address");
+    // It carries the sign-in's code, so Settings never keeps it as unsaved text.
+    expect(input).toHaveAttribute("data-secret");
     await user.type(input, "http://127.0.0.1:43125/oauth/callback?code=bad&state=wrong");
     await user.click(screen.getByRole("button", { name: "Finish sign-in" }));
     expect(

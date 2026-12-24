@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { fitAttachmentImage } from "../../composer/attachmentImageFit";
 import * as mentions from "../../chat/useThreadMentions";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
-import { noticePill, openNotices } from "../../composer/composerNotices.test-support";
+import { noticePill, openNotices, shownNotice } from "../../composer/composerNotices.test-support";
 import { WorkComposerAdapter, type WorkDraftStartStay } from "./WorkComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PickerGroup } from "@octant/domain";
@@ -473,7 +473,7 @@ describe("WorkComposerAdapter interactions", () => {
     const user = userEvent.setup();
     render(<WorkComposerAdapter {...baseProps} errorMessage="The thread could not be created." />);
     await user.type(screen.getByLabelText("First message"), "Draft the brief{Enter}");
-    expect(noticePill()).toHaveTextContent("Choose a Project before sending.");
+    expect(shownNotice()).toHaveTextContent("Choose a Project before sending.");
     expect(noticePill()).toHaveTextContent("+1");
   });
 

@@ -11,5 +11,10 @@ export const WORKFLOW_QUESTION_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "workflow-question-inbox", narrow: true },
   // The notices above a thread's composer for a turn a run owns: Open run in
   // place of Resume now and Resume at reset, and the cut-off turn's notice.
-  { id: "workflow-thread-open-run", narrow: true },
+  // The words and the button load with the first limit a window shows.
+  {
+    id: "workflow-thread-open-run",
+    narrow: true,
+    waitFor: ".thread-pill > button:not(.composer-notice__more)",
+  },
 ];

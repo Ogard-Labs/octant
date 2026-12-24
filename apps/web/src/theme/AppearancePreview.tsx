@@ -127,9 +127,14 @@ export function AppearancePreview(props: {
   } as CSSProperties;
   const composer = (
     <div className="settings-appearance-preview__composer">
-      <span>Ask first</span>
-      <span>Context 32%</span>
-      <ArrowUp aria-hidden="true" size={16} />
+      <div className="settings-appearance-preview__field">
+        {view === "start" ? "Ask anything…" : "Reply…"}
+        <ArrowUp aria-hidden="true" size={16} />
+      </div>
+      <div className="settings-appearance-preview__strip">
+        <span>Ask first</span>
+        <span>Context 32%</span>
+      </div>
     </div>
   );
   return (

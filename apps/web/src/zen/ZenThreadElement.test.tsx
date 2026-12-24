@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ZenThreadElement } from "./ZenThreadElement";
@@ -62,5 +64,13 @@ describe("ZenThreadElement", () => {
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(/out of view/i);
+  });
+
+  it("styles its own lines and none of the thread's inside it", () => {
+    // Any `p` under the card took the reply's paragraphs with it: 13px and quiet
+    // over lists at the reading size.
+    const zen = readFileSync(resolve(process.cwd(), "src/styles/zen.css"), "utf8");
+    expect(zen).not.toMatch(/\.zen-thread-element(?:__surface)? (?:p|code)\b/);
+    expect(zen).toMatch(/\.zen-thread-element > p,/);
   });
 });

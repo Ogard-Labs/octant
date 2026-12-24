@@ -103,6 +103,27 @@ describe("SettingsStage", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("lets a field that saves as it loses focus save, also one that was cleared", async () => {
+    const user = userEvent.setup();
+    const save = vi.fn();
+    const page = (open: boolean) => (
+      <SettingsStage open={open}>
+        {() => (
+          <input
+            aria-label="Name"
+            defaultValue="Ada"
+            onBlur={(event) => save(event.currentTarget.value)}
+          />
+        )}
+      </SettingsStage>
+    );
+    const { container, rerender } = render(page(true));
+    await user.clear(screen.getByRole("textbox", { name: "Name" }));
+    rerender(page(false));
+    expect(save).toHaveBeenCalledExactlyOnceWith("");
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("takes an open dialog away with Settings, and brings it back with its text but no secret", async () => {
     const user = userEvent.setup();
     const page = (open: boolean) => (

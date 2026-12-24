@@ -754,8 +754,11 @@ maintainer decision, 2026-12-23). The transcript draws it
   it does not know, so an older one shows the message as before.
 - **Copies.** A fork, a branch and a resend after a usage pause keep the
   sender. An export and a shared snapshot name only the kind, never the thread,
-  the computer or the routine. When the person edits a queued message, the
-  edited text counts as the whole of it and the sender stays.
+  the computer or the routine. The provider that writes a hand-off and a thread
+  that moves to another computer get the prompt as it is stored, with no sender:
+  the frame round it is what tells a model that an agent wrote the words. When
+  the person edits a queued message, the edited text counts as the whole of it
+  and the sender stays.
 - **The sending side.** A tool step that sent messages keeps a receipt for each,
   at most eight: the recipient, what the host did at the call (`delivered`,
   `sent`, `next-turn` or `refused` with the reason) and the first line, 280

@@ -84,6 +84,7 @@ export function BehindSettings(props: { readonly covered: boolean; readonly chil
  * again with it.
  */
 export function SettingsStage({ open, children }: SettingsStageProps) {
+  const layer = useRef<HTMLDivElement>(null);
   const typed = useRef(new Set<TextField>());
   const drawn = useRef<ReactNode>(null);
   const [visit, setVisit] = useState(open ? 1 : 0);
@@ -96,6 +97,10 @@ export function SettingsStage({ open, children }: SettingsStageProps) {
   if (open) drawn.current = children(visit);
   useLayoutEffect(() => {
     if (open || drawn.current === null) return;
+    // A field that saves as it loses focus is asked first: React hears no blur
+    // from a field it takes down, so one that had been cleared kept its value.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && layer.current?.contains(focused) === true) focused.blur();
     const filled = [...typed.current].filter((field) => field.isConnected && field.value !== "");
     const unsaved = filled.filter((field) => !isSecret(field));
     typed.current = new Set(unsaved);
@@ -112,6 +117,7 @@ export function SettingsStage({ open, children }: SettingsStageProps) {
     <div
       className="settings-layer"
       hidden={!open}
+      ref={layer}
       // A dialog a page opened is part of the page, wherever it stands.
       onInputCapture={(event: FormEvent) => {
         if (isTextField(event.target)) typed.current.add(event.target);

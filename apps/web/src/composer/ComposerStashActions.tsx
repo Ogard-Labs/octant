@@ -110,7 +110,6 @@ function BoundComposerStashActions(
           disabled: stash.busy,
           onSelect: () => (hasContent ? setConfirmingDiscard(true) : newThread.onDiscard()),
         };
-  useRegisterComposerMenuAction("composer-discard-draft", discard);
   const browse = {
     about: "draft" as const,
     label: "Saved drafts",
@@ -121,6 +120,7 @@ function BoundComposerStashActions(
   useRegisterComposerMenuAction("composer-stash", save);
   useRegisterComposerMenuAction("composer-saved-drafts", browse);
   usePromptLinkActions(binding);
+  useRegisterComposerMenuAction("composer-discard-draft", discard);
   const noticeInComposer = useComposerNoticeSink(
     "composer-stash",
     stash.notice === undefined || stash.entries !== undefined

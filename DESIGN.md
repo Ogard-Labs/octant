@@ -1779,8 +1779,9 @@ empty tool column first, otherwise reserving room beside the thread where
 it fits. In a tool column it stands under the panel's own bar, whose tabs, **+**
 and toggles stay, square and with no outline of its own: a rounded outline is for
 what floats over something else, and one plain line divides what stands side by
-side. Its rows keep about 360px in whatever column it stands, since a value half a
-screen from its label is hard to read across; on a phone they fill the sheet.
+side. Its rows stop at a phone's whole width, about 430px, in whatever column it
+stands, since a value half a screen from its label is hard to read across; on a
+phone they fill the sheet.
 Decisions, drafts and running tools stay intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
 
 Environment keeps Pin and Close in view outside its scrolling
@@ -3699,7 +3700,8 @@ in the stack of cards, and nothing at a thread's foot is a second card.
   the strong border and forced colours a `CanvasText` edge. It enters with a
   fade and a 4px rise over `--oct-motion-base`, none under reduced motion.
 - **Place.** One slot inside the composer's frame, 8px above the box. On New
-  thread and Home it is 8px under the box, so the box stays where it is. A
+  thread and Home it is 8px under the box, so the box stays where it is, and on
+  Home the quiet line stands there too, as the page's header is close above. A
   thread that is only read has the same pill at its foot, with no composer. An
   empty slot takes no room.
 - **What it shows.** The most serious message: why Send is held before

@@ -1694,6 +1694,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 ? [
                     {
                       key: "worktree-unavailable",
+                      holdsSend: true as const,
                       tone: "warning" as const,
                       text: "This folder has no Git repository for the requested worktree.",
                       action: (
@@ -1775,9 +1776,16 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                       text: props.createDisabledReason,
                     },
                   ]),
-              ...(serverRefusal !== undefined && props.errorMessage === undefined
-                ? [{ key: "server-refusal", tone: "warning" as const, text: serverRefusal }]
-                : []),
+              ...(serverRefusal === undefined
+                ? []
+                : [
+                    {
+                      key: "server-refusal",
+                      holdsSend: true as const,
+                      tone: "warning" as const,
+                      text: serverRefusal,
+                    },
+                  ]),
               ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(placedGroup === undefined || placementKey === undefined
                 ? []
