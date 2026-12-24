@@ -1354,9 +1354,10 @@ export function wireCode(deps: CodeDependencies) {
       intervalSeconds: () =>
         persistence.readCodeSettings()?.settings.worktrees?.backgroundFetchSeconds,
       targets: () => {
-        const threads = persistence
-          .readCodeThreads()
-          .filter((thread) => thread.lifecycle !== "archived");
+        const threadsByProject = Map.groupBy(
+          persistence.readListedCodeThreads("navigation"),
+          (thread) => thread.projectId,
+        );
         return persistence
           .readProjects({ type: "code", lifecycle: "active" })
           .filter(
@@ -1367,9 +1368,7 @@ export function wireCode(deps: CodeDependencies) {
           )
           .flatMap((project) => {
             if (project.type !== "code") return [];
-            const projectThreads = threads.filter(
-              (thread) => String(thread.projectId) === String(project.id),
-            );
+            const projectThreads = threadsByProject.get(project.id) ?? [];
             const remotes = new Set(
               projectThreads.flatMap((thread) =>
                 thread.deliveryTarget.remoteName === undefined
@@ -1378,40 +1377,44 @@ export function wireCode(deps: CodeDependencies) {
               ),
             );
             if (remotes.size === 0) remotes.add("origin");
-            // Confined Git under Strict, read for the Project and each of its
-            // threads, so a Strict thread's repository is never fetched with
-            // the person's own credentials.
-            const strict =
-              resolveProjectStrict(String(project.id)) ||
-              projectThreads.some((thread) => resolveThreadStrict(String(thread.id)));
-            const autoPull =
-              resolveWorktreeSettingsForProject(
-                persistence.readCodeSettings()?.settings.worktrees,
-                project.id,
-              ).autoPullDefaultBranch === true;
-            // The person's Pull of the Project folder queues under the
-            // folder's checkout id, which every thread bound to the folder
-            // shares; with none bound, nothing else queues there.
-            const checkoutId =
-              projectThreads.find(
-                (thread) =>
-                  String(thread.checkoutId) ===
-                  String(
-                    deriveExistingWorktreeCheckoutId({
-                      projectId: thread.projectId,
-                      bindingRevisionId: thread.bindingRevisionId,
-                      repositoryId: thread.repositoryId,
-                      canonicalRoot: project.binding.canonicalRoot,
-                    }),
-                  ),
-              )?.checkoutId ?? project.binding.canonicalRoot;
             return [...remotes].map((remote) => ({
               projectId: project.id,
               checkoutRoot: project.binding.canonicalRoot,
-              checkoutId: String(checkoutId),
               remote,
-              git: strict ? ("confined" as const) : ("host" as const),
-              autoPull,
+              prepare: () => {
+                // Confined Git under Strict, read for the Project and each of its
+                // threads, so a Strict thread's repository is never fetched with
+                // the person's own credentials.
+                const strict =
+                  resolveProjectStrict(String(project.id)) ||
+                  projectThreads.some((thread) => resolveThreadStrict(String(thread.id)));
+                const autoPull =
+                  resolveWorktreeSettingsForProject(
+                    persistence.readCodeSettings()?.settings.worktrees,
+                    project.id,
+                  ).autoPullDefaultBranch === true;
+                // The person's Pull of the Project folder queues under the
+                // folder's checkout id, which every thread bound to the folder
+                // shares; with none bound, nothing else queues there.
+                const checkoutId =
+                  projectThreads.find(
+                    (thread) =>
+                      String(thread.checkoutId) ===
+                      String(
+                        deriveExistingWorktreeCheckoutId({
+                          projectId: thread.projectId,
+                          bindingRevisionId: thread.bindingRevisionId,
+                          repositoryId: thread.repositoryId,
+                          canonicalRoot: project.binding.canonicalRoot,
+                        }),
+                      ),
+                  )?.checkoutId ?? project.binding.canonicalRoot;
+                return {
+                  checkoutId: String(checkoutId),
+                  git: strict ? ("confined" as const) : ("host" as const),
+                  autoPull,
+                };
+              },
             }));
           });
       },
