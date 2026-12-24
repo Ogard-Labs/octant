@@ -2936,9 +2936,9 @@ offers an empty Files tab in Chat. A Chat thread's side panel shows for its
 agents or an open tool, or when the toggle in its header asks for it, since the
 panel's + is the only way to its tools. Chat has no bottom panel. With the dock
 closed, the conversation uses the available workspace width. A Chat Canvas opens
-as a content tab beside the thread (**Open Canvas**). Work shares Code's quiet
-transcript edge: Browser is a dock tool and completion lives in the add menu's
-Mark done, preserving its confirmation flow.
+as a content tab beside the thread (**Open Canvas**). Work and Code keep
+Browser in the dock. Use [Settle](workspace.md#thread-visibility-and-completion)
+to put a thread aside. Work threads with a legacy Done mark offer **Reopen**.
 
 ## Shell edge cases
 

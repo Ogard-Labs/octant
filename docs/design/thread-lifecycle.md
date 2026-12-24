@@ -22,7 +22,7 @@ each switch independently and keeps the data when a switch is off.
 | Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with [document adapters](workspace.md#legacy-work-office-revisions) (docx, xlsx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                       |
+| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with [document adapters](workspace.md#legacy-work-office-revisions) (docx, xlsx, pptx, pdf, image), research with citations, local tasks, and the optional Board. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                     |
 | **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts and managed worktrees. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
 A Code thread with a plain-folder checkout can also have
@@ -83,6 +83,9 @@ Each mode checks its own authority and journal before accepting a turn.
 A preparing, running or finishing turn keeps its thread busy for queued
 messages. Only the owner of both the thread and the execution can release
 that turn. A late Stop or cleanup cannot take over its replacement.
+The runner honors Stop even if it arrives before the turn starts listening.
+A provider's waiting result ends the current turn. The next message starts
+another turn, which may reuse the same session.
 
 Work rechecks admission after asynchronous preparation. An exact retry
 returns the journaled turn. When a local scripted caller waits for dispatch,
@@ -727,8 +730,9 @@ honestly and fail closed": the receipt is the host's proof of what the
 provider's agent claims, and a result the host never saw is not proof.
 The same hard line requires at least one command to run and every command to
 pass. A check that never started is `unavailable` and prevents a new receipt.
-Earlier receipts remain readable. Reporting an obstacle in an ordinary reply
-and the person's ability to mark Done stay available.
+Earlier receipts remain readable. The agent can report an obstacle in an
+ordinary reply. The person can still **Settle** the thread under the usual
+activity checks.
 
 For Code changes the lead supplies `endToEnd` with a scenario (steps and
 expected result, up to 300 characters) and the exact command from the check or
@@ -794,9 +798,9 @@ stored cases through the maintainer's own running host and provider account
 cases whose receipt was all `proven` (at least one item, every item `proven`,
 and not stale).
 
-The Work mark locks the thread on the host until the person reopens it
-(archiving and reactivating the thread clears it too); a lock only in the window let a queued message,
-a routine, or a child's result start a turn anyway. Work turn admission, the
+A legacy Work Done mark locks the thread on the host until the person
+chooses **Reopen** or archives and restores it. A window-only lock let a
+queued message, routine or child result start a turn anyway. Work turn admission, the
 one path every Work turn takes, refuses a turn on a marked thread before it
 counts as the person re-engaging, whoever sends it: a window or phone, the
 message queue, a usage-limit continuation, a child run's result delivery, a
@@ -950,8 +954,9 @@ step's run, and only the run continues it:
   command-line tools, SSH to the person's own machines, file reads and
   writes, Git, provider-native tools, subagents, routines, and Full access
   are governed identically in both. Work is for documents,
-  artifacts, and local tasks, and keeps its board and Done by a person; Code
-  is for coding, shows checkouts and worktrees, and tracks the Git branch and remote. Work hides developer surfaces (Git panels, pull request and review
+  artifacts and local tasks. Code shows checkouts and worktrees and tracks
+  the Git branch and remote. Both use the same optional Board.
+  Work hides developer surfaces (Git panels, pull request and review
   surfaces, issue-tracker integrations, worktrees and checkouts) until the
   person turns them on for that Project. Defaults may differ for people who
   are not developers, such as plain-language approval prompts in Work; the

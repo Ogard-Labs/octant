@@ -77,7 +77,11 @@ import { recordedToolSet, type TurnToolEffects } from "../toolEffects/toolEffect
 import { heldTurnContext } from "../providers/heldTurnContext";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import { subscribeThenSend } from "../providers/providerEventDelivery";
+import {
+  isTerminalTurnEvent,
+  subscribeThenSend,
+  waitForTurnStop,
+} from "../providers/providerEventDelivery";
 import { TurnCompactions, type AutomaticCompactionSighting } from "../context/automaticCompaction";
 import {
   NO_RUNTIME_OUTSIDE_CONTENT_MARKS,
@@ -451,7 +455,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
           Effect.catch((error) => Effect.succeed<WorkTurnRuntimeOutcome>(failureOutcome(error))),
         ),
       ).pipe(Effect.map((outcome): LifecycleResult => ({ kind: "outcome", outcome })));
-      const abortBoundary = abortEffect(input.signal).pipe(
+      const abortBoundary = waitForTurnStop(input.signal).pipe(
         Effect.flatMap(() => {
           const owned = this.#forceStops.get(String(input.command.requestId));
           return owned === undefined
@@ -774,7 +778,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
           runtimeEvents.pipe(
             Stream.filter((event) => event.sessionId === input.providerSessionId),
             Stream.map(makeTurnTextParagraphs()),
-            Stream.takeUntil((event) => isTerminalEvent(event) || handledEvents > maxEvents),
+            Stream.takeUntil((event) => isTerminalTurnEvent(event) || handledEvents > maxEvents),
             Stream.tap(() => shareEventLoop),
             Stream.tap((event) => idle.observe(event)),
             // Liveness only restarts the idle clock above; nothing else sees it.
@@ -1201,7 +1205,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                   yield* Effect.forkScoped(idle.during(Deferred.await(hold)));
                   return;
                 }
-                if (isTerminalEvent(event)) {
+                if (isTerminalTurnEvent(event)) {
                   terminal = event;
                   const closed = turnTiming.closeReasoningAt(event.occurredAt);
                   if (closed !== undefined) input.onReasoningMs?.(closed);
@@ -1325,17 +1329,6 @@ type LifecycleResult =
   | { readonly kind: "cancelled" }
   | { readonly kind: "timeout" };
 
-function abortEffect(signal: AbortSignal): Effect.Effect<"cancelled"> {
-  return Effect.suspend(() => {
-    if (signal.aborted) return Effect.succeed("cancelled" as const);
-    return Effect.callback<"cancelled">((resume) => {
-      const onAbort = () => resume(Effect.succeed("cancelled"));
-      signal.addEventListener("abort", onAbort, { once: true });
-      return Effect.sync(() => signal.removeEventListener("abort", onAbort));
-    });
-  });
-}
-
 function boundedCleanup<E, R>(
   effect: Effect.Effect<void, E, R>,
   timeoutMs: number,
@@ -1362,21 +1355,6 @@ function stopReasonOf(outcome: WorkTurnRuntimeOutcome): TurnStopReason {
     case "failed":
       return "failed";
   }
-}
-
-/**
- * `waiting` ends the turn here as it already does in Chat and Code. Claude,
- * Codex, and OpenCode send it when their runtime went away under the turn, and
- * nothing follows it; not ending on it left the Work turn running until the
- * idle timeout and then replaced the provider's reason with a generic one.
- */
-function isTerminalEvent(event: ProviderRuntimeEvent): boolean {
-  return (
-    event.kind === "completed" ||
-    event.kind === "interrupted" ||
-    event.kind === "failed" ||
-    event.kind === "waiting"
-  );
 }
 
 function outcomeFromEvents(
