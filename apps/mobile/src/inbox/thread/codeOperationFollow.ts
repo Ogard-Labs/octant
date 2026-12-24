@@ -6,6 +6,7 @@ import {
 } from "../threadRefreshPolicy";
 import { foldOperationFrames } from "./codeLiveTurn";
 import { waitForDelayOrWake, waitForForeground } from "./foregroundWaits";
+import { watchForSilence } from "./silence";
 
 /** The host answers at most this many frames per read, so a full read means more waits. */
 const FRAMES_PER_READ = 100;
@@ -48,13 +49,18 @@ export async function runCodeOperationFollow(input: {
     if (!(await waitForForeground(signal))) return;
     let caughtUp = true;
     let arriving = false;
+    const read = new AbortController();
+    const forwardAbort = () => read.abort();
+    signal.addEventListener("abort", forwardAbort, { once: true });
+    const silence = watchForSilence(() => read.abort());
     try {
       const followed = await followMobileCodeOperation(
         transport,
         threadId,
         operationId,
         cursor,
-        signal,
+        read.signal,
+        silence.heard,
       );
       if (signal.aborted) return;
       if (followed.status === "unsupported") {
@@ -92,6 +98,9 @@ export async function runCodeOperationFollow(input: {
       // The window read takes over while the stream is failing, so the screen
       // keeps its own reconnecting notice.
       if (pace.failures >= RECONNECTING_AFTER_FAILURES) input.onFollowing(false);
+    } finally {
+      silence.stop();
+      signal.removeEventListener("abort", forwardAbort);
     }
     if (!caughtUp) continue;
     if (!(await waitForDelayOrWake(signal, arriving ? NEXT_FRAMES_DELAY_MS : pace.delayMs))) return;

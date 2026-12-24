@@ -64,6 +64,7 @@ export function ComputerPage(props: ComputerPageProps) {
   const authenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   const connection = {
     hostId: host.hostId,
+    hostLabel: host.label,
     status,
     through: carriedByRelay(hub?.bridgeForOrigin(host.origin)?.connection()?.session())
       ? MOBILE_COPY.settingsComputerRelayed
@@ -284,6 +285,7 @@ function SectionRows(
     <ListSection>
       {rows.map(({ icon, section, tone, value }, index) => (
         <ListRow
+          accessibilityLabel={section === "updates" ? `Updates for ${host.label}` : undefined}
           accessory="chevron"
           icon={icon}
           iconTone={tone}

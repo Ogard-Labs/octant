@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createQuietReads, QUIET_READ_HOLD_MS } from "./quietReads";
+import { createQuietReads } from "./quietReads";
+import { SILENT_THREAD_READ_MS } from "./silence";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -64,7 +65,7 @@ it("lets the next read start past one that never answers", async () => {
   const { started, quiet } = reads();
   const dead = quiet.ask({ transcriptOnly: true });
   const waiting = quiet.ask({});
-  await vi.advanceTimersByTimeAsync(QUIET_READ_HOLD_MS - 1);
+  await vi.advanceTimersByTimeAsync(SILENT_THREAD_READ_MS - 1);
   expect(started).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
   await expect(dead).resolves.toBe("overdue");

@@ -1650,6 +1650,7 @@ export async function sendMobileChatTurn(input: {
         method: "POST",
         path: "/api/chat/commands",
         body: JSON.stringify(body),
+        headers: ANSWER_AT_ACCEPTANCE,
       }),
   );
   if (!response.ok) {
@@ -1673,15 +1674,24 @@ export async function sendMobileChatTurn(input: {
   }
 }
 
+/**
+ * Asks the host to answer once the message is in rather than once the reply
+ * ends: the phone reads the reply from the thread, and a connection rarely
+ * outlives a long one. A host that predates it ignores the header.
+ */
+const ANSWER_AT_ACCEPTANCE = { prefer: "respond-async" };
+
 async function postChatThreadCommand(input: {
   readonly transport: MobileRemoteTransport;
   readonly body: Record<string, unknown>;
+  readonly headers?: Record<string, string>;
   readonly rejectedMessage: string;
 }): Promise<void> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
     path: "/api/chat/commands",
     body: JSON.stringify(input.body),
+    ...(input.headers === undefined ? {} : { headers: input.headers }),
   });
   if (!response.ok) {
     throw new MobileInboxFailure(
@@ -1731,6 +1741,7 @@ export async function retryMobileChatTurn(input: {
       turnId: input.turnId,
       attemptId: input.attemptId,
     },
+    headers: ANSWER_AT_ACCEPTANCE,
     rejectedMessage: "Could not retry the Chat turn on the host.",
   });
 }

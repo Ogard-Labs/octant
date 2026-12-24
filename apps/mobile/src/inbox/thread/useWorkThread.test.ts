@@ -284,3 +284,49 @@ it("stops paging toward a search hit when an earlier page brings no turns", asyn
 
   act(() => root.unmount());
 });
+
+it("keeps what a newer read showed when one that went silent lands after it", async () => {
+  const guard = createSelectedThreadGuard();
+  guard.select("host:work-1");
+  let latest: ReturnType<typeof useWorkThread> | undefined;
+
+  function Harness() {
+    latest = useWorkThread({
+      transport,
+      target: { identity: "host:work-1", hostId: "host", threadId: "work-1", mode: "work" },
+      guard,
+      ui: { setBusy: () => undefined, setError: () => undefined },
+      gate: { allowProductMutations: true, message: "" },
+      prompt: "",
+      typedScope: "thread:host:work-1",
+      setPrompt: () => undefined,
+    });
+    return null;
+  }
+
+  const silent = Promise.withResolvers<unknown>();
+  const transcript = (status: string) => ({ hasEarlier: false, turns: [fakeTurn(status)] });
+  runtimeMocks.loadMobileWorkThread.mockResolvedValue(fakeThread(1, "provider-a"));
+  runtimeMocks.loadMobileWorkTurns
+    .mockResolvedValueOnce(transcript("running"))
+    .mockReturnValueOnce(silent.promise)
+    .mockResolvedValue(transcript("completed"));
+
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness)));
+  await act(async () => latest?.refresh());
+  let lost: Promise<unknown> | undefined;
+  await act(async () => {
+    lost = latest?.refresh({ quiet: true, transcriptOnly: true });
+  });
+  await act(async () => latest?.refresh({ quiet: true, transcriptOnly: true }));
+  expect(latest?.live).toBe(false);
+
+  await act(async () => {
+    silent.resolve(transcript("running"));
+    await lost;
+  });
+  expect(latest?.live).toBe(false);
+
+  act(() => root.unmount());
+});

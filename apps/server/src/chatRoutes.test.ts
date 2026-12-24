@@ -532,6 +532,81 @@ describe("Chat routes", () => {
     expect(execute).toHaveBeenCalledTimes(4);
   });
 
+  it("answers a message once it is in for a client that asks, and once the reply ends for any other", async () => {
+    const turnIds = {
+      turnId: "73000000-0000-4000-8000-000000000061",
+      attemptId: "73000000-0000-4000-8000-000000000062",
+    };
+    const target = { threadId: threadFixture.id, expectedVersion: 1 };
+    for (const command of [
+      { kind: "send-chat-turn", ...target, prompt: "Write for a while." },
+      { kind: "retry-chat-turn", ...target, ...turnIds },
+      { kind: "resume-chat-turn", ...target, ...turnIds },
+    ]) {
+      const reply = Promise.withResolvers<void>();
+      const accepted = { kind: "thread-updated", thread: threadFixture };
+      const route = routeFixture({
+        execute: async (
+          _command: unknown,
+          context: { readonly onTurnAccepted?: (result: unknown) => void },
+        ) => {
+          context.onTurnAccepted?.(accepted);
+          await reply.promise;
+          return accepted;
+        },
+      });
+      const post = (headers: Record<string, string>) =>
+        route(
+          request("/api/chat/commands", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...headers },
+            body: JSON.stringify(command),
+          }),
+        );
+
+      const early = await post({ prefer: "respond-async" });
+      expect(early?.status).toBe(200);
+      expect(early?.headers.get("preference-applied")).toBe("respond-async");
+      expect(await early?.json()).toMatchObject({ kind: "thread-updated" });
+
+      let answered = false;
+      const late = post({}).then((response) => {
+        answered = true;
+        return response;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(answered).toBe(false);
+      // The reply that fails after its message was accepted reaches the thread,
+      // not the request that was already answered.
+      reply.resolve();
+      expect((await late)?.headers.get("preference-applied")).toBeNull();
+    }
+  });
+
+  it("still reports a message the host refuses to a client that asked for the early answer", async () => {
+    const route = routeFixture({
+      execute: async () => {
+        throw new ChatServiceError({
+          category: "stale",
+          message: "The thread changed.",
+        });
+      },
+    });
+    const refused = await route(
+      request("/api/chat/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json", prefer: "respond-async" },
+        body: JSON.stringify({
+          kind: "send-chat-turn",
+          threadId: threadFixture.id,
+          expectedVersion: 1,
+          prompt: "Too late.",
+        }),
+      }),
+    );
+    expect(refused?.status).toBe(409);
+  });
+
   it("keeps question file offers and receipts out of legacy Chat reads and command responses", async () => {
     const attempt = {
       pendingQuestion: { attachmentKinds: ["text", "image"], imageMediaTypes: ["image/jpeg"] },

@@ -1,3 +1,4 @@
+import { orSilent } from "./silence";
 import type { RefreshOptions } from "./threadTypes";
 
 type QuietReadOptions = Pick<RefreshOptions, "transcriptOnly">;
@@ -10,18 +11,11 @@ interface QuietReads<Outcome> {
 }
 
 /**
- * How long a read holds the others back. A connection that died without a word
- * (Wi-Fi left behind, the app put away) can leave its read open for good.
- */
-export const QUIET_READ_HOLD_MS = 15_000;
-
-/**
  * One quiet read of a thread at a time. A running turn asks for one at every
  * tool step, faster than a phone's connection answers, so everything asked
  * during a read shares a single read after it: that one starts late enough to
- * hold what each of them asked for. A read still out after `QUIET_READ_HOLD_MS`
- * ends as `overdue` for those who asked and gives up its place. It may land
- * later, so the reader must drop what a newer read already replaced.
+ * hold what each of them asked for. A read that went silent ends as `overdue`
+ * for those who asked and gives up its place. It may land later, so the reader must drop what a newer read already replaced.
  */
 export function createQuietReads<Outcome>(
   read: (options: QuietReadOptions) => Promise<Outcome | undefined>,
@@ -38,14 +32,9 @@ export function createQuietReads<Outcome>(
 
   const run = async (options: QuietReadOptions): Promise<Outcome | undefined> => {
     reading = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const held = new Promise<Outcome>((resolve) => {
-      timer = setTimeout(() => resolve(overdue), QUIET_READ_HOLD_MS);
-    });
     try {
-      return await Promise.race([read(options), held]);
+      return await orSilent(read(options), overdue);
     } finally {
-      clearTimeout(timer);
       reading = false;
       const waiting = next;
       next = undefined;

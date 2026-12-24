@@ -7,9 +7,15 @@
 // route runs: a device pairs on the private network or by QR, never from the
 // internet.
 
-import { createServer as createHttpsServer, type Server } from "node:https";
-import { STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer as createHttpServer,
+  STATUS_CODES,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { Duplex } from "node:stream";
+import { TLSSocket } from "node:tls";
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS, RELAYED_ADMIN_REFUSED } from "@octant/contracts";
 import type { RequestTransportFacts } from "./server";
 import {
@@ -477,40 +483,42 @@ export function serveRelayedConnection(options: RelayedConnectionOptions): Serve
     drainTimer.unref?.();
   };
   relayedDrainControllers.set(options.socket, startDrain);
-  const server = createHttpsServer(
-    {
-      cert: options.tls.cert,
-      key: options.tls.key,
-      minVersion: "TLSv1.3",
-      ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
-    },
-    (incoming, outgoing) => {
-      if (draining) {
-        incoming.resume();
-        if (!outgoing.headersSent) outgoing.writeHead(503, { connection: "close" });
-        outgoing.end();
-        if (!options.socket.destroyed) options.socket.destroy();
-        return;
+  // The TLS is opened here and not by an HTTPS server, because Bun, which
+  // headless hosts run on, reads a stream handed to its HTTPS server as plain
+  // HTTP and refuses the device's handshake.
+  const secured = new TLSSocket(options.socket, {
+    isServer: true,
+    cert: options.tls.cert,
+    key: options.tls.key,
+    minVersion: "TLSv1.3",
+    ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
+  });
+  const server = createHttpServer((incoming, outgoing) => {
+    if (draining) {
+      incoming.resume();
+      if (!outgoing.headersSent) outgoing.writeHead(503, { connection: "close" });
+      outgoing.end();
+      if (!options.socket.destroyed) options.socket.destroy();
+      return;
+    }
+    inFlightResponses += 1;
+    let accounted = false;
+    const done = () => {
+      if (accounted) return;
+      accounted = true;
+      inFlightResponses = Math.max(0, inFlightResponses - 1);
+      if (draining && inFlightResponses === 0) {
+        setImmediate(finishDrainSoon);
       }
-      inFlightResponses += 1;
-      let accounted = false;
-      const done = () => {
-        if (accounted) return;
-        accounted = true;
-        inFlightResponses = Math.max(0, inFlightResponses - 1);
-        if (draining && inFlightResponses === 0) {
-          setImmediate(finishDrainSoon);
-        }
-      };
-      outgoing.once("finish", done);
-      outgoing.once("close", done);
-      void answer(incoming, outgoing, options, () => draining).catch(() => {
-        if (!outgoing.headersSent) outgoing.writeHead(500, { connection: "close" });
-        outgoing.end();
-        done();
-      });
-    },
-  );
+    };
+    outgoing.once("finish", done);
+    outgoing.once("close", done);
+    void answer(incoming, outgoing, options, () => draining).catch(() => {
+      if (!outgoing.headersSent) outgoing.writeHead(500, { connection: "close" });
+      outgoing.end();
+      done();
+    });
+  });
   server.on("upgrade", (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
     if (draining) {
       socket.destroy();
@@ -520,7 +528,7 @@ export function serveRelayedConnection(options: RelayedConnectionOptions): Serve
       socket.destroy();
     });
   });
-  server.on("tlsClientError", () => options.socket.destroy());
+  secured.on("error", () => options.socket.destroy());
   options.socket.on("error", () => undefined);
   options.socket.once("close", () => {
     relayedDrainControllers.delete(options.socket);
@@ -533,6 +541,6 @@ export function serveRelayedConnection(options: RelayedConnectionOptions): Serve
     activeWebSockets.clear();
     server.close();
   });
-  server.emit("connection", options.socket);
+  server.emit("connection", secured);
   return server;
 }

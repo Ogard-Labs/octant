@@ -1,5 +1,9 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { request, type RequestOptions } from "node:https";
 import { checkServerIdentity, connect as connectTls } from "node:tls";
 import { Duplex } from "node:stream";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   PRIVATE_LISTENER_TEST_CERT,
@@ -344,4 +348,68 @@ describe("WebSocket upgrades inside a relayed connection", () => {
       }
     },
   );
+});
+
+/** A headless host runs on Bun, whose HTTPS server takes no stream it did not accept itself. */
+describe("a relayed connection to a headless host", () => {
+  it("answers requests and carries a WebSocket", async () => {
+    const host = spawn("bun", [
+      fileURLToPath(new URL("./relayedConnection.integration-fixture.ts", import.meta.url)),
+    ]);
+    try {
+      const [line] = (await once(host.stdout, "data")) as [Buffer];
+      const to: RequestOptions = {
+        host: "127.0.0.1",
+        port: Number(line.toString()),
+        ca: PRIVATE_LISTENER_TEST_CERT,
+        checkServerIdentity: (_host, cert) => checkServerIdentity("192.168.1.20", cert),
+        minVersion: "TLSv1.3",
+        agent: false,
+      };
+      const ask = async (method: string, path: string, body = "") => {
+        const outgoing = request({ ...to, method, path });
+        outgoing.end(body);
+        const [response] = await once(outgoing, "response");
+        let text = "";
+        for await (const chunk of response) text += String(chunk);
+        return { status: response.statusCode, text };
+      };
+      expect(await ask("POST", "/api/projects", "hello")).toEqual({
+        status: 200,
+        text: "POST hello",
+      });
+      expect((await ask("GET", "/large")).text).toHaveLength(2_000_000);
+      expect((await ask("POST", "/api/remote/pairing")).status).toBe(403);
+
+      const key = newWebSocketKey();
+      const upgrade = request({
+        ...to,
+        path: "/echo",
+        headers: {
+          connection: "Upgrade",
+          upgrade: "websocket",
+          "sec-websocket-key": key,
+          "sec-websocket-version": "13",
+        },
+      });
+      upgrade.end();
+      const [response, socket, head] = await once(upgrade, "upgrade");
+      expect(response.headers["sec-websocket-accept"]).toBe(webSocketAcceptFor(key));
+      const page = new WebSocketEndpoint(socket, "client", 64 * 1024);
+      const echoed = new Promise<string>((resolve) => {
+        page.start(
+          {
+            message: ({ data }) => resolve(Buffer.from(data).toString("utf8")),
+            closed: () => undefined,
+          },
+          head,
+        );
+      });
+      page.send({ text: true, data: Buffer.from("hello") });
+      expect(await echoed).toBe("hello");
+      page.close(1000, "");
+    } finally {
+      host.kill();
+    }
+  }, 20_000);
 });

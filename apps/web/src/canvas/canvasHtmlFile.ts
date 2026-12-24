@@ -22,7 +22,8 @@ export type CanvasHtmlFileLoader = (
   request: CanvasHtmlFileRequest,
 ) => Promise<CanvasHtmlFileResult>;
 
-const officeFormats = {
+const reviewedFormats = {
+  csv: { name: "CSV", mimeType: "text/csv;charset=utf-8" },
   docx: { name: "Word", mimeType: CANVAS_DOCX_MIME_TYPE },
   pptx: { name: "PowerPoint", mimeType: CANVAS_PPTX_MIME_TYPE },
   xlsx: {
@@ -31,8 +32,10 @@ const officeFormats = {
   },
 };
 
-function officeFormat(form: CanvasHtmlFileRequest["form"]) {
-  return form === "docx" || form === "xlsx" || form === "pptx" ? officeFormats[form] : undefined;
+function reviewedFormat(form: CanvasHtmlFileRequest["form"]) {
+  return form === "csv" || form === "docx" || form === "xlsx" || form === "pptx"
+    ? reviewedFormats[form]
+    : undefined;
 }
 
 export async function saveCanvasHtmlFile(
@@ -40,19 +43,19 @@ export async function saveCanvasHtmlFile(
   request: CanvasHtmlFileRequest,
   preview?: { readonly fileName: string; readonly matches: (bytes: Uint8Array) => boolean },
 ): Promise<string> {
-  const office = officeFormat(request.form);
-  if (office !== undefined && preview === undefined)
-    return `Review the ${office.name} file before downloading.`;
+  const format = reviewedFormat(request.form);
+  if (format !== undefined && preview === undefined)
+    return `Review the ${format.name} file before downloading.`;
   const result = await render(load, request);
   if (
-    office !== undefined &&
+    format !== undefined &&
     result.kind !== "refused" &&
     (result.kind !== "ready-binary" ||
       result.canvasId !== request.canvasId ||
       result.versionId !== request.versionId ||
-      result.mimeType !== office.mimeType)
+      result.mimeType !== format.mimeType)
   ) {
-    return `The returned file does not match the selected version or ${office.name} format.`;
+    return `The returned file does not match the selected version or ${format.name} format.`;
   }
   if (result.kind === "ready-tsx") {
     // A TSX module is source text, saved as text rather than as a page.
@@ -68,14 +71,14 @@ export async function saveCanvasHtmlFile(
           : result.fileName;
       const bytes = decodeBase64Bytes(result.base64);
       if (
-        office !== undefined &&
+        format !== undefined &&
         preview !== undefined &&
         (preview.fileName !== fileName || !preview.matches(bytes))
       ) {
-        return `The ${office.name} file differs from the preview. Review this version again.`;
+        return `The ${format.name} file differs from the preview. Review this version again.`;
       }
       if (!download(bytes, fileName, result.mimeType)) return "This window cannot save files.";
-      return office !== undefined ? `Download requested for ${fileName}.` : `Saved ${fileName}.`;
+      return format !== undefined ? `Download requested for ${fileName}.` : `Saved ${fileName}.`;
     } catch {
       return "Could not confirm the download. Check Downloads before trying again.";
     }
@@ -334,7 +337,7 @@ async function render(
     return {
       kind: "refused",
       code: "unavailable",
-      message: `The ${officeFormat(request.form)?.name ?? "HTML"} file could not be made.`,
+      message: `The ${reviewedFormat(request.form)?.name ?? "HTML"} file could not be made.`,
     };
   }
 }

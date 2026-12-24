@@ -694,6 +694,8 @@ describe("mobileInboxClient", () => {
         method: "POST",
         path: "/api/chat/commands",
         body: expect.stringContaining("send-chat-turn"),
+        // The phone reads the reply from the thread, so it does not wait for it here.
+        headers: { prefer: "respond-async" },
       }),
     );
   });
@@ -887,7 +889,10 @@ describe("mobileInboxClient", () => {
     );
     expect(fetch).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ body: expect.stringContaining("retry-chat-turn") }),
+      expect.objectContaining({
+        body: expect.stringContaining("retry-chat-turn"),
+        headers: { prefer: "respond-async" },
+      }),
     );
   });
 

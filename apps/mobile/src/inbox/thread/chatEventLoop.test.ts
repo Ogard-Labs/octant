@@ -45,6 +45,7 @@ vi.mock("@octant/client-runtime", () => ({
 }));
 
 import { runChatEventLoop } from "./chatEventLoop";
+import { SILENT_THREAD_READ_MS } from "./silence";
 
 const fakeTransport = {} as MobileRemoteTransport;
 
@@ -136,6 +137,52 @@ describe("chat event loop", () => {
       expect(subscribedCursors).toHaveLength(3);
       await vi.advanceTimersByTimeAsync(100);
       expect(subscribedCursors).toHaveLength(4);
+      controller.abort();
+      await loop;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens a stream again when the computer goes silent without closing it", async () => {
+    vi.useFakeTimers();
+    try {
+      const subscribedCursors: number[] = [];
+      subscribeMobileChatEvents.mockImplementation(async function* (input: {
+        readonly afterSequence: number;
+        readonly signal: AbortSignal;
+      }) {
+        subscribedCursors.push(input.afterSequence);
+        if (subscribedCursors.length > 1) return neverEnding(input);
+        yield { sequence: 3 };
+        // Words within the limit keep it open.
+        await new Promise((resolve) => setTimeout(resolve, SILENT_THREAD_READ_MS - 1_000));
+        yield { sequence: 4 };
+        await neverEnding(input);
+        throw new Error("aborted");
+      });
+      applyChatAttemptFrame.mockImplementation(
+        (_view: ChatThreadView, frame: { sequence: number }) => fakeView(frame.sequence),
+      );
+      const screen = { view: fakeView(2) };
+      const controller = new AbortController();
+      const loop = runChatEventLoop({
+        transport: fakeTransport,
+        threadId: "chat-1",
+        view: () => screen.view,
+        reread: async () => fakeView(9),
+        signal: controller.signal,
+        onView: (view) => {
+          screen.view = view;
+        },
+        onReconnecting: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(2 * SILENT_THREAD_READ_MS - 2_000);
+      expect(subscribedCursors).toEqual([2]);
+      expect(screen.view.lastSequence).toBe(4);
+      await vi.advanceTimersByTimeAsync(3_000);
+      // What was written meanwhile is read, and the stream goes on from there.
+      expect(subscribedCursors).toEqual([2, 9]);
       controller.abort();
       await loop;
     } finally {
