@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { hostConnectionStoppedAt } from "@octant/client-runtime";
 import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
@@ -27,6 +27,7 @@ import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { MobileIconName } from "../ui/IconButton";
+import { KeyboardScroll } from "../ui/KeyboardScroll";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { COMPUTER_SECTIONS, ComputerPage, type ComputerSection } from "./ComputerPage";
 import { connectionLabel, updateGuidance } from "./ConnectionHealth";
@@ -446,13 +447,7 @@ export function HostsScreen(props: {
           ? { subtitle: pageHost?.label }
           : {})}
       />
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.body}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-      >
+      <KeyboardScroll contentContainerStyle={styles.body} keyboardDismissMode="interactive">
         {props.entryMode !== "manage" ? (
           environment.kind === "mock" ? (
             <ListSection
@@ -723,7 +718,7 @@ export function HostsScreen(props: {
             ) : null}
           </>
         )}
-      </ScrollView>
+      </KeyboardScroll>
     </ScreenBody>
   );
 }
