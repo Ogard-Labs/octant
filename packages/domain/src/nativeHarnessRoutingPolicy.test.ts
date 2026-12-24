@@ -220,6 +220,67 @@ describe("native harness route resolution", () => {
     expect(resolve("lead")).toMatchObject({ kind: "primary", candidate: big });
   });
 
+  it("walks a role a helper named in place of the role its job is bound to, the Project's list for it first, and names it in the decision", () => {
+    const reviewerRoles: NativeHarnessRoutingConfiguration = {
+      slots: [...configured.slots, { id: "slow" as never, candidates: [spare, big] }],
+      jobSlots: [],
+    };
+    const named = (project?: NativeHarnessRoutingConfiguration, spareReady = true) =>
+      resolveNativeHarnessRoute({
+        // A research helper's job is bound to Scout (task), which holds `small`.
+        job: "researcher",
+        modelRole: "slow" as never,
+        host: reviewerRoles,
+        ...(project === undefined ? {} : { project }),
+        facts: (candidate) => ({ ready: spareReady || candidate !== spare }),
+        now,
+      });
+    expect(named()).toMatchObject({
+      kind: "primary",
+      job: "researcher",
+      slotId: "slow",
+      candidate: spare,
+    });
+    expect(
+      named({ slots: [{ id: "slow" as never, candidates: [small] }], jobSlots: [] }),
+    ).toMatchObject({ kind: "primary", slotId: "slow", candidate: small });
+    expect(named(undefined, false)).toMatchObject({
+      kind: "failure-fallback",
+      slotId: "slow",
+      from: spare,
+      candidate: big,
+    });
+  });
+
+  it("resolves a named role with no models as an unconfigured role, and keeps its Ask before using", () => {
+    expect(
+      resolveNativeHarnessRoute({
+        job: "researcher",
+        modelRole: "deep" as never,
+        host: configured,
+        facts: allReady,
+        now,
+      }),
+    ).toMatchObject({
+      kind: "unconfigured-slot",
+      requestedSlotId: "deep",
+      slotId: "default",
+      candidate: big,
+    });
+    expect(
+      resolveNativeHarnessRoute({
+        job: "researcher",
+        modelRole: "slow" as never,
+        host: {
+          slots: [{ id: "slow" as never, candidates: [big], askBeforeUsing: true }],
+          jobSlots: [],
+        },
+        facts: allReady,
+        now,
+      }),
+    ).toMatchObject({ kind: "unroutable", slotId: "slow", reason: "approval-required" });
+  });
+
   it("refuses with every rejection listed when no candidate is ready", () => {
     const decision = resolveNativeHarnessRoute({
       job: "lead",

@@ -29,6 +29,7 @@ import type {
   ProviderSessionStart,
 } from "@octant/provider-sdk/driver";
 import { isNativeHarnessDriverKind, modelRolesRouteHelpers } from "@octant/domain";
+import { modelRolesForHelpers } from "@octant/domain/model-role-names";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { createNativeHarnessConnection } from "../harness/nativeHarnessLoop";
 import { NativeHarnessRouter } from "../harness/nativeHarnessRouter";
@@ -492,6 +493,7 @@ function fixture(
           coordinatorSide: routing?.coordinatorSide === true,
           helpersOfStartedThreads: settings.helpersOfStartedThreads,
         }),
+      modelRoles: () => modelRolesForHelpers(settings.configuration),
       recordDecision: (_parent: unknown, decision: NativeHarnessRouteDecision) => {
         sessions.ensure({
           threadId: String(ids.thread),

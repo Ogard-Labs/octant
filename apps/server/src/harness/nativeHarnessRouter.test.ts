@@ -162,6 +162,81 @@ describe("native harness router", () => {
     expect(subject.resolve({ job: "implementer" })).toMatchObject({ kind: "unroutable" });
   });
 
+  it("walks the role a caller names in place of its job's role, with that role's own cooldowns and breaker, and its parent only where neither it nor Builder has models", () => {
+    let clock = 1_000_000;
+    const settings: NativeHarnessRoutingSettings = {
+      configuration: {
+        slots: [
+          { id: "default" as never, candidates: [big] },
+          { id: "slow" as never, candidates: [spare, big] },
+        ],
+        jobSlots: [],
+      },
+      version: 1 as never,
+      updatedAt: "2026-09-05T12:00:00.000Z" as never,
+    };
+    const subject = new NativeHarnessRouter({
+      store: { host: () => settings, projectOverride: () => undefined },
+      isReady: () => false,
+      canRunInHarness: () => false,
+      now: () => clock,
+    });
+    const reviewer = NATIVE_HARNESS_BUILT_IN_SLOTS.slow;
+    const named = {
+      job: "implementer",
+      modelRole: reviewer,
+      inheritParent: big,
+      ownRuntime: { refusals: () => [] },
+    } as const;
+    // An implementer's own role is Builder, whose main model is `big`.
+    expect(subject.resolve(named)).toMatchObject({
+      kind: "primary",
+      job: "implementer",
+      slotId: "slow",
+      candidate: spare,
+    });
+    subject.reportFailure({ slotId: reviewer, candidate: spare, reason: "rate-limited" });
+    expect(subject.resolve(named)).toMatchObject({
+      kind: "failure-fallback",
+      slotId: "slow",
+      from: spare,
+      candidate: big,
+    });
+    for (let index = 0; index < 4; index += 1)
+      subject.reportFailure({ slotId: reviewer, candidate: spare, reason: "server-error" });
+    // The named role's breaker is open: its parent is no way around it.
+    expect(subject.resolve(named)).toMatchObject({
+      kind: "unroutable",
+      slotId: "slow",
+      reason: "circuit-open",
+    });
+    // Builder's own breaker is untouched.
+    expect(
+      subject.resolve({ ...named, modelRole: NATIVE_HARNESS_BUILT_IN_SLOTS.default }),
+    ).toMatchObject({ kind: "primary", slotId: "default", candidate: big });
+    clock += 120_000;
+    // A named role with no models of its own uses Builder's list.
+    expect(
+      subject.resolve({ ...named, modelRole: NATIVE_HARNESS_BUILT_IN_SLOTS.deep }),
+    ).toMatchObject({ kind: "unconfigured-slot", requestedSlotId: "deep", slotId: "default" });
+
+    const empty = new NativeHarnessRouter({
+      store: {
+        host: () => ({
+          ...DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS,
+          updatedAt: decodeUtcTimestamp("2026-10-03T10:00:00.000Z"),
+        }),
+        projectOverride: () => undefined,
+      },
+      isReady: () => false,
+    });
+    expect(empty.resolve(named)).toMatchObject({
+      kind: "inherited-parent",
+      requestedSlotId: "slow",
+      candidate: big,
+    });
+  });
+
   it("lets a caller that runs the model on its own runtime inherit a parent on any provider, or refuses it with that caller's reason", () => {
     const subject = new NativeHarnessRouter({
       store: {

@@ -293,13 +293,14 @@ In any other thread, a Chat thread and one a routine started included, the
 helper runs on the thread's own provider, model and options, judged by an
 explicit target's checks, and is refused with the reason when it cannot run:
 no role is walked and nothing falls through to one. The person's
-**Helpers of threads you start** in Settings › Orchestration (**Use the
+**Agents in threads you start** in Settings › Orchestration (**Use the
 thread's model**, the default, or **Use model roles**) routes those threads'
 helpers by the roles too. The host decides this at each helper start from its
 own records: whether the thread reads as a coordinator, the worker lineage it
 recorded when a coordinator started the thread (kept after that coordinator
 stops coordinating), and the saved choice. No tool input or client value
-reaches the decision, and an explicit target wins in every thread
+reaches the decision, an explicit target wins in every thread, and a helper
+that names a role (`modelRole`, below) is routed by that role in every thread
 ([Model endpoints: Model roles](model-endpoints.md#model-roles)). Where roles
 route it, a helper
 with no explicit target runs on any enabled provider's model, as one with an
@@ -330,6 +331,47 @@ asks through the host's single-use approval card on the thread (class
 `agents.delegate`), which every thread's composer shows, ended with the tool
 call that asked; a Work routine run, which nobody can answer, still refuses.
 The reviewer at Auto does not answer in the person's place.
+
+`delegate` also takes one optional `modelRole`, the id of a model role, and the
+host then picks the helper's model from that role (maintainer decision,
+2026-12-23). It resolves the role's list with the walk a routed helper takes:
+the Project's choice for the role, then Settings'; the main model first; a
+fallback when the main one cannot run the helper; the role's breaker and
+cooldowns; each model judged by an explicit target's checks; and a journaled
+route decision naming the role. A role with no models resolves as an
+unconfigured role does: Builder's list, then the thread's own model. It works
+in every thread that can start a helper, one where model roles otherwise route
+no helper included, because the call names the role. It only picks the model:
+the helper's `role` still decides what the helper may do, and mode, admission,
+level, worktree, limits and the outside-content rules are unchanged. A helper
+may name Scout (`task`), Quick edit (`quick`), Builder (`default`), Hard
+problems (`deep`), Reviewer (`slow`) and any role of the person's own, by its
+id. Sees images and Advisor do other jobs and Settings hides Planner and Small
+jobs, so those four ids read as unknown; a
+[review flow](review-flows.md#modelrole-on-delegate)'s check is never offered
+them either, from the same list. Three refusals carry a message the agent can
+act on:
+
+- `delegate-model-role-unknown`: no role a helper may name has that id. The
+  answer lists the ids that do, in `modelRoles`.
+- `delegate-model-role-conflict`: `modelRole` came with `providerInstanceId` or
+  `modelId`, or with a linked computer (`member`), because a computer's model
+  roles never cross a link. Nothing is sent to that computer.
+- `delegate-model-role-asks-first`: the role the walk reads has **Ask before
+  using** (the named role, or Builder where the named role has no models), so
+  no helper starts on it unasked. The message tells the agent to tell the
+  person; no approval card is raised.
+
+A role none of whose models can run the helper is refused with the route's own
+codes, as a helper with no named model is. `capabilities` lists `modelRoles`
+beside `roles`: each role a helper may name, with its `id`, its `name` as
+Settings shows it and `ready`, true when a model the role resolves to can run a
+helper now at the default helper level. Readiness is judged as `delegate`
+judges the role, apart from **Ask before using**, which `delegate` answers with
+its own refusal. An answer for a linked computer (`member`) lists none. The
+tool's help says to pass `modelRole` when a review flow's stage names it and,
+in a thread a person started, only when the person names the role, as it passes
+a model only when the person tags one.
 
 A finished child's result reaches its parent as a queued delivery turn, or,
 while the parent's turn is running on a runtime that steers (Claude Code,

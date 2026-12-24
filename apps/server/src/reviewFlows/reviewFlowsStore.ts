@@ -75,8 +75,8 @@ export function refusedReviewFlows(reason: keyof typeof REFUSAL_MESSAGES): Revie
 }
 
 /**
- * Until a role carries a name of its own, a role outside the built-in ones
- * reads under its id, as Settings shows it.
+ * The names a save is measured with where the host's model roles are not
+ * there to ask: a role outside the built-in ones reads under its id.
  */
 const namedOrById: ModelRoleNames = (modelRole) => builtInModelRoleName(modelRole) ?? modelRole;
 
@@ -90,7 +90,7 @@ export class ReviewFlowsStore {
   readonly #journal: JournalPort;
   readonly #uuid: () => string;
   readonly #clock: () => string;
-  readonly #roleNames: () => ModelRoleNames;
+  readonly #roleNames: () => ModelRoleNames | undefined;
   #document: ReviewFlowsDocument = EMPTY_REVIEW_FLOWS_DOCUMENT;
   #version = 0;
 
@@ -99,15 +99,16 @@ export class ReviewFlowsStore {
     readonly uuid: () => string;
     readonly clock: () => string;
     /**
-     * The model roles' names as they are now, read at each save: the block is
-     * measured with them. A role that is gone has no name.
+     * The host's model roles' names as they are now, read at each save: the
+     * block is measured with the names it prints. A role that is gone has no
+     * name. Undefined until the host's model roles are there to ask.
      */
-    readonly roleNames?: () => ModelRoleNames;
+    readonly roleNames?: () => ModelRoleNames | undefined;
   }) {
     this.#journal = options.journal;
     this.#uuid = options.uuid;
     this.#clock = options.clock;
-    this.#roleNames = options.roleNames ?? (() => namedOrById);
+    this.#roleNames = options.roleNames ?? (() => undefined);
     this.#hydrate();
   }
 
@@ -131,7 +132,7 @@ export class ReviewFlowsStore {
     const verdict = checkReviewFlowsSave({
       stored: this.#document,
       next: command.document,
-      roleNames: this.#roleNames(),
+      roleNames: this.#roleNames() ?? namedOrById,
     });
     if (verdict.kind === "refused") {
       const { kind: _refused, ...problem } = verdict;

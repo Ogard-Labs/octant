@@ -37,6 +37,7 @@ import {
   type AgentsToolTarget,
   type AgentRunStatusRow,
   HELPER_QUESTION_WORDS_BYTES,
+  MODEL_ROLE_CONFLICT_MESSAGES,
   QUESTION_WORDS_WITHHELD_MESSAGE,
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
@@ -167,6 +168,8 @@ const QUESTION_SET_WITHHELD_MESSAGE =
   "Only the person can answer this question set, on its card: its ids cannot be shown here.";
 /** One wait covers at most a thread's whole concurrency ceiling. */
 const MAX_WAIT_RUN_IDS = 16;
+/** The longest id a model role is stored under. */
+const MAX_MODEL_ROLE_ID_LENGTH = 64;
 /** Room kept for a several-child answer's own fields and one entry's metadata. */
 const WAIT_ANSWER_ENVELOPE_BYTES = 1_024;
 const WAIT_ENTRY_OVERHEAD_BYTES = 512;
@@ -198,7 +201,7 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
     "Use delegate once per independent task. Give each helper a standalone brief with its objective, boundaries and expected evidence. Start independent helpers before waiting and keep working on your own part.",
     HELPER_WORKSPACE[mode],
     "Use after for dependencies between local helpers. It passes replies, not files. Wait for needed results, review the work, integrate only as authorized, verify the combined result and report blockers.",
-    "Check each helper against capabilities (roles, targets, unavailableTargets, blocks). @model(<providerInstanceId>/<modelId>, reasoning=<value>) fixes the pair and optional reasoning. For @provider(<providerInstanceId>) choose an eligible model there. Otherwise omit both IDs for configured routing.",
+    "Check each helper against capabilities (roles, modelRoles, targets, unavailableTargets, blocks). @model(<providerInstanceId>/<modelId>, reasoning=<value>) fixes the pair and optional reasoning. For @provider(<providerInstanceId>) choose an eligible model there. Otherwise omit both IDs for configured routing. Pass modelRole when a review flow's stage names it; in a thread a person started, only when the person names that role.",
     "For @computer(<member>, project=<projectId>) or member= and project= in a tag, pass member and projectId to both capabilities and delegate. Use only that catalog. Wait for dependencies before remote starts. Report unavailable choices without substitution. Tags grant no authority.",
     "Reuse delegate's wait object as input for one runId. For several, pass runIds and waitFor any or all (default). wait returns settled replies and pending ids. timeoutMs 0 reads without blocking. Follow blocked runs' instructions instead of polling. status lists child ids without consuming replies. compareGroup groups siblings without ranking.",
     "Use steer to update a running helper when the request changes. Use follow-up with expectedVersion from status or wait to continue a completed helper in its saved session if supported. cancel stops a child. answer handles only non-secret questions. Approvals stay with the person.",
@@ -240,6 +243,12 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
         type: "string",
         maxLength: 128,
         description: "Model on the target provider instance. Requires providerInstanceId.",
+      },
+      modelRole: {
+        type: "string",
+        maxLength: MAX_MODEL_ROLE_ID_LENGTH,
+        description:
+          "Model role id from capabilities for delegate; the host picks its model. Not with providerInstanceId, modelId or member.",
       },
       reasoning: {
         type: "string",
@@ -402,6 +411,7 @@ interface AgentsToolInput {
   readonly role?: AgentRunRole;
   readonly providerInstanceId?: string;
   readonly modelId?: string;
+  readonly modelRole?: string;
   readonly includeParentContext?: boolean;
   readonly contextInputPolicy?: ConversationInputPolicy;
   readonly reasoning?: string;
@@ -489,6 +499,15 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   if (providerInstanceId !== undefined && typeof providerInstanceId !== "string") return undefined;
   const modelId = record.modelId;
   if (modelId !== undefined && typeof modelId !== "string") return undefined;
+  const modelRole = record.modelRole;
+  if (
+    modelRole !== undefined &&
+    (operation !== "delegate" ||
+      typeof modelRole !== "string" ||
+      modelRole.trim().length === 0 ||
+      modelRole.length > MAX_MODEL_ROLE_ID_LENGTH)
+  )
+    return undefined;
   const reasoning = record.reasoning;
   if (reasoning !== undefined && typeof reasoning !== "string") return undefined;
   let parsedOptions: Readonly<Record<string, string | boolean>> | undefined;
@@ -642,6 +661,7 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(parsedRole === undefined ? {} : { role: parsedRole }),
     ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
     ...(modelId === undefined ? {} : { modelId }),
+    ...(modelRole === undefined ? {} : { modelRole: modelRole.trim() }),
     ...(includeParentContext === undefined ? {} : { includeParentContext }),
     ...(contextInputPolicy === undefined ? {} : { contextInputPolicy }),
     ...(reasoning === undefined ? {} : { reasoning }),
@@ -1186,6 +1206,14 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.task === undefined) return failure("invalid-agents-input");
         const outputSchema = input.outputSchema;
         if (input.member !== undefined) {
+          // A role is this computer's list of models, and the helper would
+          // run on the linked one, which routes by its own settings.
+          if (input.modelRole !== undefined)
+            return answer({
+              status: "refused",
+              reason: "delegate-model-role-conflict",
+              message: MODEL_ROLE_CONFLICT_MESSAGES.member,
+            });
           if (outputSchema !== undefined) {
             return failure(
               "invalid-agents-input",

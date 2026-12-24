@@ -67,6 +67,12 @@ export class NativeHarnessRouter {
 
   resolve(input: {
     readonly job: NativeHarnessJob;
+    /**
+     * The model role a helper named, walked in place of the role its job is
+     * bound to. The walk is the same: the Project's list for the role, then
+     * Settings', the role's breaker and its two choices.
+     */
+    readonly modelRole?: NativeHarnessSlotId;
     readonly projectId?: ProjectId | undefined;
     /**
      * Set by a caller that runs the chosen candidate on that candidate's own
@@ -158,13 +164,15 @@ export class NativeHarnessRouter {
       };
     };
     if (input.parentOnly === true) {
-      const slotId = nativeHarnessSlotIdForJob({ job: input.job, host, ...project });
+      const slotId =
+        input.modelRole ?? nativeHarnessSlotIdForJob({ job: input.job, host, ...project });
       return parent === undefined
         ? { ...base, kind: "unroutable", slotId, reason: "slot-empty", rejected: [] }
         : inherited(parent, slotId);
     }
     const decision = resolveNativeHarnessRoute({
       job: input.job,
+      ...(input.modelRole === undefined ? {} : { modelRole: input.modelRole }),
       host,
       ...project,
       ...(input.approved === undefined ? {} : { approved: input.approved }),

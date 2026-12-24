@@ -472,6 +472,7 @@ function createHandler(
               }) as never,
           },
           modelRolesApply: () => true,
+          modelRoles: () => [],
           recordDecision: () => undefined,
         },
         authorizeCancel: () => true,

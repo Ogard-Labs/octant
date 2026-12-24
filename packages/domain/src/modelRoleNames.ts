@@ -1,7 +1,9 @@
 import {
   MAX_NATIVE_HARNESS_SLOT_LABEL_LENGTH,
+  NATIVE_HARNESS_BUILT_IN_SLOTS,
   type NATIVE_HARNESS_BUILT_IN_SLOT_IDS,
   type NativeHarnessRoutingConfiguration,
+  type NativeHarnessSlotId,
 } from "@octant/contracts";
 import { WORKER_ROLE_NAMES } from "./coordinatorWorkerChoicePolicy";
 
@@ -46,6 +48,42 @@ export function modelRoleNamesFor(
   return (modelRole) =>
     builtInModelRoleName(modelRole) ??
     (own.has(modelRole) ? (own.get(modelRole) ?? modelRole) : undefined);
+}
+
+/**
+ * Built-in roles no helper may name, so a review flow's check is never offered
+ * them either. Sees images and Advisor do other jobs, and Planner and Small
+ * jobs are roles Settings itself hides.
+ */
+export const MODEL_ROLES_NOT_FOR_HELPERS: ReadonlyArray<NativeHarnessSlotId> = [
+  NATIVE_HARNESS_BUILT_IN_SLOTS.vision,
+  NATIVE_HARNESS_BUILT_IN_SLOTS.advisor,
+  NATIVE_HARNESS_BUILT_IN_SLOTS.plan,
+  NATIVE_HARNESS_BUILT_IN_SLOTS.smol,
+];
+
+/** A model role a helper may name: the id it is stored under and the name a person sees. */
+export interface HelperModelRole {
+  readonly id: NativeHarnessSlotId;
+  readonly name: string;
+}
+
+/**
+ * The model roles a helper may name: every other built-in role (Builder,
+ * Reviewer, Scout, Quick edit and Hard problems), whether or not it has
+ * models, then the person's own in the order Settings keeps them. A role with
+ * no models is still named, because it resolves as an unconfigured role does.
+ */
+export function modelRolesForHelpers(
+  configuration: Pick<NativeHarnessRoutingConfiguration, "slots">,
+): ReadonlyArray<HelperModelRole> {
+  const builtIn = Object.values(NATIVE_HARNESS_BUILT_IN_SLOTS)
+    .filter((id) => !MODEL_ROLES_NOT_FOR_HELPERS.includes(id))
+    .map((id) => ({ id, name: builtInModelRoleName(id) ?? id }));
+  const own = configuration.slots
+    .filter((slot) => builtInModelRoleName(slot.id) === undefined)
+    .map((slot) => ({ id: slot.id, name: slot.label ?? slot.id }));
+  return [...builtIn, ...own];
 }
 
 /**

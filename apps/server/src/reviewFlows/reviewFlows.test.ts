@@ -1,16 +1,23 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeEventActor, type EventActor, type WindowId } from "@octant/contracts";
+import {
+  decodeEventActor,
+  decodeNativeHarnessRoutingConfiguration,
+  type EventActor,
+  type WindowId,
+} from "@octant/contracts";
 import {
   REVIEW_FLOWS_AGGREGATE_TYPE,
   decodeChangeReviewFlows,
   type ChangeReviewFlows,
 } from "@octant/contracts/review-flows";
-import { builtInModelRoleName } from "@octant/domain/model-role-names";
+import { builtInModelRoleName, modelRoleNamesFor } from "@octant/domain/model-role-names";
 import { reviewFlowsBlockLength } from "@octant/domain/review-flows-policy";
 import { afterEach, describe, expect, it } from "vitest";
 import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
+import { registerNativeHarnessEvents } from "../harness/nativeHarnessEvents";
+import { NativeHarnessRoutingStore } from "../harness/nativeHarnessRoutingStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -88,7 +95,7 @@ function openConnection(): SqliteConnection {
 function journalOn(connection: SqliteConnection): Journal {
   return new Journal({
     connection,
-    registry: registerReviewFlowsEvents(new EventRegistry()),
+    registry: registerNativeHarnessEvents(registerReviewFlowsEvents(new EventRegistry())),
     projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
     clock: () => now,
   });
@@ -293,6 +300,65 @@ describe("the review flows record", () => {
       bound: "blockCharacters",
     });
     expect(storeOn(journalOn(connection)).change(changeTo(0, fitsUnderIds), person)).toMatchObject({
+      kind: "review-flows",
+      version: 1,
+    });
+    connection.close();
+  });
+
+  it("measures a save with the names the host's model roles carry at that save", () => {
+    const connection = openConnection();
+    const journal = journalOn(connection);
+    const modelRoles = new NativeHarnessRoutingStore({
+      journal,
+      uuid,
+      actor: person.actor,
+      clock: () => now,
+    });
+    const liveQa = {
+      id: "live-qa",
+      candidates: [
+        {
+          hostId: "00000000-0000-4000-8000-0000000000aa",
+          providerInstanceId: "00000000-0000-4000-8000-000000000001",
+          modelId: "model-a",
+        },
+      ],
+    };
+    const rolesWith = (role: object, expectedVersion: number) =>
+      modelRoles.updateHost({
+        configuration: decodeNativeHarnessRoutingConfiguration({ slots: [role], jobSlots: [] }),
+        expectedVersion,
+      });
+    rolesWith({ ...liveQa, label: "Live QA in a real browser window" }, 0);
+    const store = new ReviewFlowsStore({
+      journal,
+      uuid,
+      clock: () => now,
+      roleNames: () => modelRoleNamesFor(modelRoles.host().configuration),
+    });
+    const checkedLive = {
+      ...oneFlow,
+      flows: [
+        {
+          ...normal,
+          steps: [...normal.steps, [{ kind: "role-check", name: "Live", modelRole: "live-qa" }]],
+        },
+      ],
+    };
+    const underItsId = reviewFlowsBlockLength(changeTo(0, checkedLive).document, (modelRole) =>
+      modelRole === "live-qa" ? "live-qa" : builtInModelRoleName(modelRole),
+    );
+    const fitsUnderItsId = { ...checkedLive, bounds: { blockCharacters: underItsId } };
+
+    // The block prints the role's name, which is longer than its id.
+    expect(store.change(changeTo(0, fitsUnderItsId), person)).toMatchObject({
+      reason: "bound-exceeded",
+      bound: "blockCharacters",
+    });
+    // The name is read at each save: once the role reads under its id, the same save fits.
+    rolesWith(liveQa, 1);
+    expect(store.change(changeTo(0, fitsUnderItsId), person)).toMatchObject({
       kind: "review-flows",
       version: 1,
     });

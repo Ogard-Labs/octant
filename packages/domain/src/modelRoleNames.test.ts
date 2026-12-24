@@ -1,11 +1,14 @@
 import { decodeNativeHarnessRoutingConfiguration } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  MODEL_ROLES_NOT_FOR_HELPERS,
   builtInModelRoleName,
   modelRoleIdFromName,
   modelRoleNamesFor,
+  modelRolesForHelpers,
   newModelRole,
 } from "./modelRoleNames";
+import { REVIEW_FLOW_CHECK_MODEL_ROLES_NEVER_OFFERED } from "./reviewFlowsPolicy";
 
 const candidate = {
   hostId: "00000000-0000-4000-8000-0000000000aa",
@@ -46,6 +49,39 @@ describe("model role names", () => {
       jobSlots: [],
     });
     expect(modelRoleNamesFor(renamed)("slow")).toBe("Reviewer");
+  });
+});
+
+describe("the model roles a helper may name", () => {
+  it("lists the built-in roles that run a helper's work, with or without models, then the person's own", () => {
+    expect(modelRolesForHelpers(configuration)).toEqual([
+      { id: "default", name: "Builder" },
+      { id: "slow", name: "Reviewer" },
+      { id: "task", name: "Scout" },
+      { id: "quick", name: "Quick edit" },
+      { id: "deep", name: "Hard problems" },
+      { id: "live-qa", name: "Live QA" },
+      { id: "second-review", name: "second-review" },
+    ]);
+  });
+
+  it("leaves out Sees images, Advisor, Planner and Small jobs even where they hold models", () => {
+    const withOtherJobs = decodeNativeHarnessRoutingConfiguration({
+      slots: ["vision", "advisor", "plan", "smol"].map((id) => ({ id, candidates: [candidate] })),
+      jobSlots: [],
+    });
+    expect(modelRolesForHelpers(withOtherJobs).map((role) => role.id)).toEqual([
+      "default",
+      "slow",
+      "task",
+      "quick",
+      "deep",
+    ]);
+  });
+
+  it("is one list with the roles a review flow's check is never offered", () => {
+    expect(REVIEW_FLOW_CHECK_MODEL_ROLES_NEVER_OFFERED).toBe(MODEL_ROLES_NOT_FOR_HELPERS);
+    expect([...MODEL_ROLES_NOT_FOR_HELPERS].sort()).toEqual(["advisor", "plan", "smol", "vision"]);
   });
 });
 

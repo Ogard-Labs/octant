@@ -19,6 +19,7 @@ import {
   type WorkThread,
 } from "@octant/contracts";
 import { effectiveKeepAwakePolicy } from "@octant/domain/host-resource-policy";
+import { modelRoleNamesFor, modelRolesForHelpers } from "@octant/domain/model-role-names";
 import { HostResourceBudget } from "../process/hostResourceBudget";
 import { conversationInputSource, supportsConversationInput } from "./conversationInputs";
 import { prepareConversationInputs } from "../attachments/conversationInputs";
@@ -919,6 +920,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "codeParentActiveTurn"
     | "codeSessionAuthority"
     | "liveTurns"
+    | "modelRoleNamesSlot"
     | "onAgentRunExecutionAccepted"
     | "personMemoryAccess"
     | "toolEffectLedger"
@@ -1996,6 +1998,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
+  // The review flows were built before the model roles' record: a save reads
+  // the roles' names from it through the slot, as they are at that save.
+  deps.modelRoleNamesSlot.current = () =>
+    modelRoleNamesFor(nativeHarnessRoutingStore.host().configuration);
   const nativeHarnessRouter = new NativeHarnessRouter({
     store: nativeHarnessRoutingStore,
     isReady: (candidate) =>
@@ -2247,6 +2253,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
             threadId: input.parentThreadId,
             mode: input.mode,
           }),
+        modelRoles: () => modelRolesForHelpers(nativeHarnessRoutingStore.host().configuration),
         recordDecision: (parent, decision) => {
           nativeHarnessSessions.ensure({
             threadId: input.parentThreadId,

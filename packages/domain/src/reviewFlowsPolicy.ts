@@ -1,4 +1,4 @@
-import { NATIVE_HARNESS_BUILT_IN_SLOTS, type NativeHarnessSlotId } from "@octant/contracts";
+import type { NativeHarnessSlotId } from "@octant/contracts";
 import {
   DEFAULT_REVIEW_FLOWS_BOUNDS,
   DEFAULT_REVIEW_FLOWS_USE_IN,
@@ -16,6 +16,7 @@ import {
 } from "@octant/contracts/review-flows";
 import {
   BUILT_IN_MODEL_ROLE_NAMES,
+  MODEL_ROLES_NOT_FOR_HELPERS,
   builtInModelRoleName,
   type ModelRoleNames,
 } from "./modelRoleNames";
@@ -95,15 +96,11 @@ export function defaultReviewFlow(document: ReviewFlowsDocument): ReviewFlow | u
 }
 
 /**
- * Roles a check is never offered. Sees images and Advisor do other jobs, and
- * Planner and Small jobs are roles Settings itself hides.
+ * Roles a check is never offered. A check by a role is a helper started on
+ * that role, so these are the roles no helper may name.
  */
-export const REVIEW_FLOW_CHECK_MODEL_ROLES_NEVER_OFFERED: ReadonlyArray<NativeHarnessSlotId> = [
-  NATIVE_HARNESS_BUILT_IN_SLOTS.vision,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.advisor,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.plan,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.smol,
-];
+export const REVIEW_FLOW_CHECK_MODEL_ROLES_NEVER_OFFERED: ReadonlyArray<NativeHarnessSlotId> =
+  MODEL_ROLES_NOT_FOR_HELPERS;
 
 /** Why a save is refused, and where, so Settings can say it under that field. */
 export interface ReviewFlowsSaveRefusal {

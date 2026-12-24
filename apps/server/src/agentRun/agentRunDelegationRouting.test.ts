@@ -4,6 +4,7 @@ import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeNativeHarnessSlotCandidate,
   decodeNativeHarnessRouteDecision,
+  decodeNativeHarnessRoutingConfiguration,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
   type NativeHarnessSlotCandidate,
   decodeAggregateVersion,
@@ -19,6 +20,7 @@ import {
 } from "@octant/contracts";
 import { boundedToolResultJson } from "../providers/toolResultJson";
 import { evaluateAgentRunCommand } from "@octant/domain";
+import { modelRolesForHelpers } from "@octant/domain/model-role-names";
 import { createAgentsManagedTools } from "./agentRunManagedTools";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import type { AgentRunParentSummaryEntry } from "./agentRunProjection";
@@ -41,6 +43,13 @@ const routeChild = decodeNativeHarnessSlotCandidate({
   modelId: "provider-model",
 });
 const dependencyId = "00000000-0000-4000-8000-000000000061";
+/** One model role as Settings or a Project stores it. */
+interface RoleFixture {
+  readonly id: string;
+  readonly label?: string;
+  readonly candidates: ReadonlyArray<NativeHarnessSlotCandidate>;
+  readonly askBeforeUsing?: boolean;
+}
 const ANTIGRAVITY_HELPER_REFUSAL =
   "Google doesn't support Google Antigravity as a helper agent, or starting helpers from it, on a personal Google sign-in. Switch this provider to a Gemini API key or Agent Platform in Settings, or use another provider for helper work.";
 const allowedAuthority: AgentRunAuthority = {
@@ -92,6 +101,10 @@ function delegationPair(
     modelRolesApply?: boolean;
     /** The option values the thread's own model runs with, which that model declares. */
     parentModelOptions?: Readonly<Record<string, string>>;
+    /** Settings' model roles, in place of this fixture's one Builder. */
+    hostRoles?: ReadonlyArray<RoleFixture>;
+    /** The Project's own choice per role, in place of this fixture's one Builder. */
+    projectRoles?: ReadonlyArray<RoleFixture>;
   } = {},
 ) {
   const commands: AgentRunCommand[] = [];
@@ -235,16 +248,18 @@ function delegationPair(
   };
   const harnessRuns = (candidate: NativeHarnessSlotCandidate) =>
     candidate.providerInstanceId === routeLead.providerInstanceId;
+  const hostConfiguration = decodeNativeHarnessRoutingConfiguration({
+    slots:
+      options.hostRoles ?? (options.emptySlot ? [] : [{ id: "default", candidates: [routeLead] }]),
+    jobSlots: options.emptySlot
+      ? DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS.configuration.jobSlots
+      : [{ job: "researcher", slotId: "default" }],
+  });
   const router = new NativeHarnessRouter({
     store: {
       host: () =>
         ({
-          configuration: {
-            slots: options.emptySlot ? [] : [{ id: "default", candidates: [routeLead] }],
-            jobSlots: options.emptySlot
-              ? DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS.configuration.jobSlots
-              : [{ job: "researcher", slotId: "default" }],
-          },
+          configuration: hostConfiguration,
           version: 1,
           updatedAt: "2026-10-03T10:00:00.000Z",
         }) as never,
@@ -252,16 +267,18 @@ function delegationPair(
         String(id) === String(projectId)
           ? ({
               configuration: {
-                slots: options.emptySlot
-                  ? []
-                  : [
-                      {
-                        id: "default",
-                        candidates: options.configuredChildOnly
-                          ? [routeChild]
-                          : [routeChild, routeLead],
-                      },
-                    ],
+                slots:
+                  options.projectRoles ??
+                  (options.emptySlot
+                    ? []
+                    : [
+                        {
+                          id: "default",
+                          candidates: options.configuredChildOnly
+                            ? [routeChild]
+                            : [routeChild, routeLead],
+                        },
+                      ]),
                 jobSlots: [],
               },
             } as never)
@@ -414,6 +431,7 @@ function delegationPair(
     routing: {
       router,
       modelRolesApply: () => options.modelRolesApply === true,
+      modelRoles: () => modelRolesForHelpers(hostConfiguration),
       recordDecision: (_parent, decision) => {
         decisions.push(decision);
       },
@@ -931,6 +949,313 @@ describe("octant_agents delegation routing", () => {
       inheritedProviderInstanceId: routeLead.providerInstanceId,
       inheritedModelId: routeLead.modelId,
       targetSelection: { explicit: true, unnamed: "thread-model", roleSlots: false },
+    });
+  });
+});
+
+describe("octant_agents delegation by a named model role", () => {
+  const builder: RoleFixture = { id: "default", candidates: [routeLead] };
+  const reviewer: RoleFixture = { id: "slow", candidates: [routeChild, routeLead] };
+  const liveQa: RoleFixture = { id: "live-qa", label: "Live QA", candidates: [routeChild] };
+  const ASKS_FIRST =
+    "has Ask before using turned on, so no helper starts on it unasked. Tell the person: they can turn that off for the role in Settings → Orchestration → Model roles, or tag a model for this helper.";
+
+  it("starts a helper on the named role's main model in a thread a person started, where model roles otherwise do not apply, and journals the route with the role", async () => {
+    const pair = delegationPair({ hostRoles: [builder, reviewer], projectRoles: [] });
+    expect(await pair.start({ role: "research", task: "Look" })).toMatchObject({
+      status: "accepted",
+      target: { providerInstanceId: routeLead.providerInstanceId, modelId: routeLead.modelId },
+      route: { kind: "inherited-parent" },
+    });
+    expect(
+      await pair.start({ role: "research", task: "Check the diff", modelRole: "slow" }),
+    ).toMatchObject({
+      status: "accepted",
+      target: { providerInstanceId: routeChild.providerInstanceId, modelId: routeChild.modelId },
+      route: { kind: "primary", slotId: "slow", candidate: routeChild },
+    });
+    expect(pair.decisions).toHaveLength(2);
+    // The helper's own role still names its job; the model role names the list walked.
+    expect(pair.decisions[1]).toMatchObject({
+      kind: "primary",
+      job: "researcher",
+      slotId: "slow",
+      candidate: routeChild,
+      rejected: [],
+    });
+    expect(decodeNativeHarnessRouteDecision(pair.decisions[1])).toEqual(pair.decisions[1]);
+    expect(pair.commands[1]).toMatchObject({
+      routingReceipt: {
+        selectedProviderInstanceId: routeChild.providerInstanceId,
+        selectedModelId: routeChild.modelId,
+      },
+    });
+  });
+
+  it("falls back to the named role's next model when its main one cannot run the helper, and journals which it stepped past", async () => {
+    const pair = delegationPair({
+      hostRoles: [builder, reviewer],
+      projectRoles: [],
+      excludedChild: true,
+    });
+    expect(
+      await pair.start({ role: "research", task: "Check the diff", modelRole: "slow" }),
+    ).toMatchObject({
+      status: "accepted",
+      target: { providerInstanceId: routeLead.providerInstanceId, modelId: routeLead.modelId },
+      route: { kind: "failure-fallback", slotId: "slow" },
+    });
+    expect(pair.decisions).toMatchObject([
+      {
+        kind: "failure-fallback",
+        slotId: "slow",
+        from: routeChild,
+        candidate: routeLead,
+        rejected: [{ candidate: routeChild, reasons: ["project-incompatible"] }],
+      },
+    ]);
+    expect(decodeNativeHarnessRouteDecision(pair.decisions[0])).toEqual(pair.decisions[0]);
+  });
+
+  it("reads the Project's choice for the named role before Settings'", async () => {
+    const settings = [builder, { id: "slow", candidates: [routeLead, routeChild] }];
+    const fromProject = delegationPair({
+      hostRoles: settings,
+      projectRoles: [{ id: "slow", candidates: [routeChild] }],
+    });
+    expect(
+      await fromProject.start({ role: "research", task: "Check", modelRole: "slow" }),
+    ).toMatchObject({
+      status: "accepted",
+      target: { modelId: routeChild.modelId },
+      route: { kind: "primary", slotId: "slow", candidate: routeChild },
+    });
+    const fromSettings = delegationPair({ hostRoles: settings, projectRoles: [] });
+    expect(
+      await fromSettings.start({ role: "research", task: "Check", modelRole: "slow" }),
+    ).toMatchObject({
+      status: "accepted",
+      target: { modelId: routeLead.modelId },
+      route: { kind: "primary", slotId: "slow", candidate: routeLead },
+    });
+  });
+
+  it("walks a role of the person's own by its id", async () => {
+    const pair = delegationPair({ hostRoles: [builder, liveQa], projectRoles: [] });
+    expect(
+      await pair.start({ role: "research", task: "Open it", modelRole: "live-qa" }),
+    ).toMatchObject({
+      status: "accepted",
+      target: { modelId: routeChild.modelId },
+      route: { kind: "primary", slotId: "live-qa", candidate: routeChild },
+    });
+  });
+
+  it("resolves a named role with no models of its own as an unconfigured role: Builder's list, then the thread's model", async () => {
+    const onBuilder = delegationPair({
+      hostRoles: [{ id: "default", candidates: [routeChild] }],
+      projectRoles: [],
+    });
+    expect(
+      await onBuilder.start({ role: "research", task: "Think", modelRole: "deep" }),
+    ).toMatchObject({
+      status: "accepted",
+      target: { modelId: routeChild.modelId },
+      route: { kind: "unconfigured-slot", requestedSlotId: "deep", slotId: "default" },
+    });
+    const onThread = delegationPair({ hostRoles: [], projectRoles: [] });
+    expect(
+      await onThread.start({ role: "research", task: "Think", modelRole: "deep" }),
+    ).toMatchObject({
+      status: "accepted",
+      target: { modelId: routeLead.modelId },
+      route: { kind: "inherited-parent", requestedSlotId: "deep" },
+    });
+    expect(decodeNativeHarnessRouteDecision(onThread.decisions[0])).toEqual(onThread.decisions[0]);
+  });
+
+  it("refuses an id that names no role a helper may name, each role that does another job included, and lists the ids that may be named", async () => {
+    const pair = delegationPair({
+      hostRoles: [
+        builder,
+        reviewer,
+        liveQa,
+        ...["vision", "advisor", "plan", "smol"].map((id) => ({ id, candidates: [routeLead] })),
+      ],
+      projectRoles: [],
+    });
+    for (const modelRole of ["design-review", "Reviewer", "vision", "advisor", "plan", "smol"])
+      expect(await pair.start({ role: "research", task: "Look", modelRole })).toEqual({
+        status: "refused",
+        reason: "delegate-model-role-unknown",
+        message:
+          "No model role a helper may name has that id. Name one of: default, slow, task, quick, deep, live-qa.",
+        modelRoles: ["default", "slow", "task", "quick", "deep", "live-qa"],
+      });
+    expect(pair.commands).toEqual([]);
+    expect(pair.decisions).toEqual([]);
+  });
+
+  it("refuses a model role beside a named provider or model, and beside a linked computer", async () => {
+    const pair = delegationPair({ hostRoles: [builder, reviewer], projectRoles: [] });
+    const named = {
+      providerInstanceId: String(routeChild.providerInstanceId),
+      modelId: String(routeChild.modelId),
+    };
+    for (const target of [
+      named,
+      { providerInstanceId: named.providerInstanceId },
+      { modelId: named.modelId },
+    ])
+      expect(
+        await pair.start({ role: "research", task: "Look", modelRole: "slow", ...target }),
+      ).toEqual({
+        status: "refused",
+        reason: "delegate-model-role-conflict",
+        message:
+          "modelRole picks the model, so it cannot come with providerInstanceId or modelId. Pass modelRole alone, or name the model and leave modelRole out.",
+      });
+    expect(
+      await pair.start({
+        role: "research",
+        task: "Look",
+        modelRole: "slow",
+        member: "00000000-0000-4000-8000-0000000000c1",
+      }),
+    ).toEqual({
+      status: "refused",
+      reason: "delegate-model-role-conflict",
+      message:
+        "A computer's model roles never cross a link, so modelRole cannot come with member. Leave modelRole out: the linked computer picks the model by its own settings, or name a model from its capabilities.",
+    });
+    expect(pair.commands).toEqual([]);
+    expect(pair.decisions).toEqual([]);
+  });
+
+  it("refuses a named role that has Ask before using, tells the agent to tell the person, and journals the refused route", async () => {
+    const pair = delegationPair({
+      hostRoles: [builder, { ...reviewer, askBeforeUsing: true }],
+      projectRoles: [],
+    });
+    expect(await pair.start({ role: "research", task: "Check", modelRole: "slow" })).toEqual({
+      status: "refused",
+      reason: "delegate-model-role-asks-first",
+      message: `Reviewer ${ASKS_FIRST}`,
+    });
+    expect(pair.decisions).toMatchObject([
+      { kind: "unroutable", job: "researcher", slotId: "slow", reason: "approval-required" },
+    ]);
+    expect(pair.commands).toEqual([]);
+
+    // A named role with no models borrows Builder's list, and Builder's choice with it.
+    const borrowed = delegationPair({
+      hostRoles: [{ ...builder, askBeforeUsing: true }],
+      projectRoles: [],
+    });
+    expect(await borrowed.start({ role: "research", task: "Think", modelRole: "deep" })).toEqual({
+      status: "refused",
+      reason: "delegate-model-role-asks-first",
+      message: `Hard problems has no models of its own and uses Builder's. Builder ${ASKS_FIRST}`,
+    });
+
+    // A helper routed by its job's role, with no role named, keeps the route's own code.
+    const unnamed = delegationPair({
+      hostRoles: [{ ...builder, askBeforeUsing: true }],
+      projectRoles: [],
+      modelRolesApply: true,
+    });
+    expect(await unnamed.start({ role: "research", task: "Look" })).toMatchObject({
+      status: "refused",
+      reason: "delegate-route-approval-required",
+    });
+  });
+
+  it("refuses a named role none of whose models can run the helper with the route's own code", async () => {
+    const pair = delegationPair({
+      hostRoles: [builder, liveQa],
+      projectRoles: [],
+      unavailableChild: true,
+    });
+    expect(await pair.start({ role: "research", task: "Open it", modelRole: "live-qa" })).toEqual({
+      status: "refused",
+      reason: "delegate-route-no-eligible-candidate",
+      message:
+        "No model can run this helper. provider-model on Provider runtime: its provider is not ready. Name a model from capabilities with providerInstanceId and modelId.",
+    });
+    expect(pair.decisions).toMatchObject([
+      { kind: "unroutable", slotId: "live-qa", reason: "no-eligible-candidate" },
+    ]);
+    expect(pair.commands).toEqual([]);
+  });
+
+  it("lets a named role pick only the model: the helper's role, the mode and the outside-content rule decide as before", async () => {
+    const roles = { hostRoles: [builder, reviewer], projectRoles: [] };
+    const outsideChat = delegationPair(roles);
+    expect(
+      await outsideChat.start({ role: "implementation", task: "Edit code", modelRole: "slow" }),
+    ).toMatchObject({ status: "refused", reason: "unsupported" });
+    expect(outsideChat.commands).toEqual([]);
+
+    const tainted = delegationPair({ ...roles, tainted: true });
+    expect(
+      await tainted.start({ role: "research", task: "Look", modelRole: "slow" }),
+    ).toMatchObject({ status: "error", error: "delegate-tainted" });
+    expect(tainted.commands).toEqual([]);
+
+    const paused = delegationPair({ ...roles, paused: true });
+    expect(await paused.start({ role: "research", task: "Look", modelRole: "slow" })).toMatchObject(
+      { status: "refused", reason: "session-paused" },
+    );
+  });
+
+  it("lists in capabilities each model role a helper may name with its id, its name and whether a model in it is ready now", async () => {
+    const hostRoles = [
+      builder,
+      { id: "slow", candidates: [routeChild] },
+      { id: "quick", candidates: [routeLead], askBeforeUsing: true },
+      { id: "live-qa", label: "Live QA", candidates: [routeChild, routeLead] },
+      { id: "second-review", candidates: [routeChild] },
+      { id: "vision", candidates: [routeLead] },
+    ];
+    const listed = async (pair: ReturnType<typeof delegationPair>) =>
+      (
+        (await pair.capabilities()) as {
+          modelRoles: ReadonlyArray<{ id: string; name: string; ready: boolean }>;
+        }
+      ).modelRoles;
+    const allReady = delegationPair({ hostRoles, projectRoles: [] });
+    // Beside `roles`, which says what a helper may do.
+    expect(await allReady.capabilities()).toMatchObject({ status: "ok", roles: ["research"] });
+    expect(await listed(allReady)).toEqual([
+      { id: "default", name: "Builder", ready: true },
+      { id: "slow", name: "Reviewer", ready: true },
+      // No models of its own: Builder's list stands in.
+      { id: "task", name: "Scout", ready: true },
+      // Ask before using says nothing about whether a model is ready.
+      { id: "quick", name: "Quick edit", ready: true },
+      { id: "deep", name: "Hard problems", ready: true },
+      { id: "live-qa", name: "Live QA", ready: true },
+      { id: "second-review", name: "second-review", ready: true },
+    ]);
+
+    const childDown = delegationPair({ hostRoles, projectRoles: [], unavailableChild: true });
+    expect((await listed(childDown)).filter((role) => !role.ready).map((role) => role.id)).toEqual([
+      "slow",
+      "second-review",
+    ]);
+    // Listing roles starts no helper, so no route is journaled.
+    expect(childDown.decisions).toEqual([]);
+
+    // The Project's choice for a role is the list judged, as it is the list walked.
+    const projectChose = delegationPair({
+      hostRoles,
+      projectRoles: [{ id: "slow", candidates: [routeLead] }],
+      unavailableChild: true,
+    });
+    expect(await listed(projectChose)).toContainEqual({
+      id: "slow",
+      name: "Reviewer",
+      ready: true,
     });
   });
 });

@@ -21,6 +21,7 @@ import {
   remoteSiblingThreadReference,
 } from "@octant/domain";
 import type { AgentRunNativeCapabilityEvidence } from "@octant/domain/agent-run-control-policy";
+import { modelRolesForHelpers } from "@octant/domain/model-role-names";
 import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -295,6 +296,7 @@ function tool(
               },
               // This stand-in router answers by fixture option, whichever way it is asked.
               modelRolesApply: () => options.inheritParentRoute !== true,
+              modelRoles: () => modelRolesForHelpers({ slots: [] }),
               recordDecision: (_parent, decision) => {
                 decisions.push(decision.kind);
               },
@@ -373,6 +375,77 @@ describe("agents managed tools", () => {
       expect(guide).toContain("without substitution");
     },
   );
+
+  it.each(["chat", "work", "code"] as const)(
+    "offers a %s lead modelRole and says when to pass it",
+    (mode) => {
+      const definition = tool({ mode }).set.definitions.find(
+        (entry) => entry.name === "octant_agents",
+      );
+      expect(definition?.inputSchema).toMatchObject({
+        properties: {
+          modelRole: {
+            type: "string",
+            maxLength: 64,
+            description:
+              "Model role id from capabilities for delegate; the host picks its model. Not with providerInstanceId, modelId or member.",
+          },
+        },
+      });
+      expect(definition?.description).toContain(
+        "capabilities (roles, modelRoles, targets, unavailableTargets, blocks)",
+      );
+      expect(definition?.description).toContain(
+        "Pass modelRole when a review flow's stage names it; in a thread a person started, only when the person names that role.",
+      );
+    },
+  );
+
+  it("takes modelRole on delegate alone, as a role's id", async () => {
+    const { set, calls } = tool();
+    for (const invalid of [
+      { operation: "capabilities", modelRole: "slow" },
+      { operation: "status", modelRole: "slow" },
+      { operation: "delegate", task: "Look", modelRole: " " },
+      { operation: "delegate", task: "Look", modelRole: "a".repeat(65) },
+      { operation: "delegate", task: "Look", modelRole: 7 },
+    ]) {
+      const outcome = await call(set, invalid);
+      expect(outcome.result).toMatchObject({ status: "error", error: "invalid-agents-input" });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("never sends a linked computer a helper that names one of this computer's model roles", async () => {
+    const touched: string[] = [];
+    const { set, calls } = tool({
+      remoteDelegation: () =>
+        new Proxy(
+          {},
+          {
+            get: (_target, key) => {
+              touched.push(String(key));
+              return () => undefined;
+            },
+          },
+        ) as never,
+    });
+    const outcome = await call(set, {
+      operation: "delegate",
+      task: "Check the diff",
+      member: ids.member,
+      projectId: ids.targetProject,
+      modelRole: "slow",
+    });
+    expect(outcome.isError).toBeUndefined();
+    expect(outcome.result).toMatchObject({
+      status: "refused",
+      reason: "delegate-model-role-conflict",
+      message: expect.stringContaining("never cross a link"),
+    });
+    expect(touched).toEqual([]);
+    expect(calls).toEqual([]);
+  });
 
   it("answers capabilities with the posture, allowed roles, and ready targets", async () => {
     const { set } = tool({ posture: "automatic" });

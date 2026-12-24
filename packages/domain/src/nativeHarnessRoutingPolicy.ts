@@ -42,6 +42,12 @@ export interface NativeHarnessCandidateFacts {
 
 export interface ResolveNativeHarnessRouteInput {
   readonly job: NativeHarnessJob;
+  /**
+   * The model role a helper named. Its list is walked in place of the role the
+   * job is bound to, and the decision names it. The job still says what the
+   * call is for.
+   */
+  readonly modelRole?: NativeHarnessSlotId;
   readonly host: NativeHarnessRoutingConfiguration;
   /** A Project's own configuration, consulted before the host's. */
   readonly project?: NativeHarnessRoutingConfiguration;
@@ -128,9 +134,9 @@ export function nativeHarnessSlotIdForJob(input: {
 export function resolveNativeHarnessRoute(
   input: ResolveNativeHarnessRouteInput,
 ): NativeHarnessRouteDecision {
-  const requestedSlotId = nativeHarnessSlotIdForJob(input);
+  const requestedSlotId = input.modelRole ?? nativeHarnessSlotIdForJob(input);
   const base = { job: input.job, decidedAt: input.now } as const;
-  let slot = slotFor(requestedSlotId, input);
+  let slot = modelRoleListInForce(requestedSlotId, input);
   let unconfigured = false;
   if (slot === undefined && (input.job === "advisor" || input.job === "image-understanding")) {
     return {
@@ -143,7 +149,7 @@ export function resolveNativeHarnessRoute(
   }
   if (slot === undefined) {
     unconfigured = true;
-    slot = slotFor(NATIVE_HARNESS_BUILT_IN_SLOTS.default, input);
+    slot = modelRoleListInForce(NATIVE_HARNESS_BUILT_IN_SLOTS.default, input);
     if (slot === undefined) {
       return {
         ...base,
@@ -251,9 +257,15 @@ function bindingFor(
   return DEFAULT_NATIVE_HARNESS_JOB_SLOTS.find((binding) => binding.job === job)?.slotId;
 }
 
-function slotFor(
+/**
+ * A role's list in force: the Project's choice for the role, then Settings'.
+ * Every route decided here reads the list through this one function, so a
+ * choice that outranks the Project's (a coordinator's own, for its helpers and
+ * its workers' helpers) is read here, before the Project's.
+ */
+function modelRoleListInForce(
   slotId: NativeHarnessSlotId,
-  input: ResolveNativeHarnessRouteInput,
+  input: Pick<ResolveNativeHarnessRouteInput, "host" | "project">,
 ): NativeHarnessSlot | undefined {
   return (
     input.project?.slots.find((slot) => slot.id === slotId) ??

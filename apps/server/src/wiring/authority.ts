@@ -13,6 +13,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts";
 import { notifyWindowRevocations, type WindowRevocation } from "../windowRevocations";
 import { createHash, randomUUID } from "node:crypto";
 import { defaultShellSettings } from "@octant/domain";
+import type { ModelRoleNames } from "@octant/domain/model-role-names";
 import {
   type AgentRun,
   decodeChatThreadId,
@@ -330,12 +331,16 @@ export function wireAuthority(deps: AuthorityDependencies) {
     clock: () => new Date().toISOString(),
     projectExists: (projectId) => persistence.readProject(decodeProjectId(projectId)) !== undefined,
   });
+  // The model roles' record is built after this wiring. A save of the flows
+  // measures its block with the roles' names, read through this slot then.
+  const modelRoleNamesSlot: { current?: () => ModelRoleNames } = {};
   // The person's review flows, hydrated with their instructions: a turn reads
   // them from here once threads are sent the block.
   const reviewFlows = new ReviewFlowsStore({
     journal: persistence.journal,
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
+    roleNames: () => modelRoleNamesSlot.current?.(),
   });
   const codeApprovalStore = new CodeOperationApprovalStore({
     uuid: randomUUID,
@@ -737,6 +742,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     octantInstructionsRoutes,
     reviewFlows,
     reviewFlowsRoutes,
+    modelRoleNamesSlot,
     protectedFilesRoutes,
     sandboxRestrictions,
     sandboxRestrictionsRoutes,
