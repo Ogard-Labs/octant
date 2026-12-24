@@ -489,6 +489,35 @@ describe("InboxView triage", () => {
     expect(screen.getByText(decision.text)).toBeVisible();
   });
 
+  it("offers retry for a paired failure and only opens a wait confirmed by live navigation", async () => {
+    const user = userEvent.setup();
+    const host = { hostId: "lab", computer: "Lab" };
+    const access = decisionsFixture({ requests: [], suggestions: [] });
+    const paired = { asks: [], failures: [host], retry: vi.fn(), onOpen: vi.fn() };
+    const props = { attentionItems: [], onClose: vi.fn(), onOpenThread: vi.fn() };
+    const { rerender } = render(<InboxView {...props} decisionAccess={{ ...access, paired }} />);
+    expect(screen.getByText("Could not load requests from Lab")).toBeVisible();
+    expect(screen.queryByText(/Nothing needs/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(paired.retry).toHaveBeenCalledExactlyOnceWith("lab");
+
+    const asks = [{ ...host, request: decision, readOnly: true, unavailable: true }];
+    rerender(<InboxView {...props} decisionAccess={{ ...access, paired: { ...paired, asks } }} />);
+    expect(screen.getByText("Requests unavailable")).toBeVisible();
+    expect(screen.queryByText(decision.text)).toBeNull();
+    expect(screen.queryByRole("button", { name: decision.threadTitle })).toBeNull();
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("0");
+
+    const waiting = [{ ...host, title: "Current title", threadId: decision.threadId }];
+    rerender(
+      <InboxView {...props} decisionAccess={{ ...access, paired: { ...paired, asks, waiting } }} />,
+    );
+    expect(screen.queryByText(decision.threadTitle)).toBeNull();
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("1");
+    await user.click(screen.getByRole("button", { name: "Current title" }));
+    expect(paired.onOpen).toHaveBeenCalledExactlyOnceWith("lab", decision.threadId);
+  });
+
   it("distinguishes incomplete decision reads from an empty Inbox", () => {
     const props = { attentionItems: [], onClose: vi.fn(), onOpenThread: vi.fn() };
     const { rerender } = render(

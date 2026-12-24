@@ -178,6 +178,14 @@ keep their places. The server retains the thread kinds and their layouts
 ([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
 row activates its original route and permissions.
 
+A window has one foreground page over its workspace. Opening a page replaces
+the previous one and clears a selected pull request review. A late dismissal
+from a page that has already closed cannot dismiss its successor. The page
+determines pane coverage, sidebar selection and the place recorded in window
+history. A new page preserves the draft and split layout underneath it.
+Selecting a thread dismisses the page. Pinning a thread in another pane
+does not acknowledge a snooze.
+
 **Continue from phone** appears in the receiving desktop window’s notice
 stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
 on a paired phone. The window keeps its focus and drafts. Dismissing the notice
@@ -749,6 +757,12 @@ A Code follow-up that only offers Auto-fix is also left out.
 Each computer's Code thread counts separately and opens on
 that computer. The jump skips read-only and deferred requests and follows
 the current selection when the person switches threads on a paired computer.
+A pending local approval or question supplies its own jump target even if
+the thread list still reports an executing turn. It does not create a second
+notification. When only a paired computer's request read fails, a live wait
+confirmed by navigation opens the thread without exposing a cached approval.
+An explicit approval keeps its priority. An unspecified wait ranks alongside
+questions. See [Inbox](decision-inbox.md#finding-a-decision).
 The list's **Needs you** and **Finished** status headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 

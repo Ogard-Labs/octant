@@ -11,6 +11,7 @@ import {
   decisionIds,
   pendingIds,
   workChildApproval,
+  workLeadQuestion,
 } from "../palette/pendingRequests.test-fixtures";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import {
@@ -19,6 +20,7 @@ import {
   decisionCount,
   decisionWakeTimes,
   inboxWaitingThreads,
+  windowWaitingThreads,
 } from "./decisionAccess";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
 
@@ -111,6 +113,24 @@ describe("the window's decisions", () => {
     ).toEqual(due);
   });
 
+  it("routes a Work lead's question while keeping inferred suggestions in Inbox only", () => {
+    const question = workLeadQuestion();
+    const { decisions } = decisionsFixture({ requests: [question], suggestions: [suggestion] });
+    const read = decisions.shared?.read;
+    if (!read) throw new Error("Expected a loaded read.");
+    const waiting = windowWaitingThreads(read, [], decisions.now, []);
+    expect(waiting.inbox).toBe(2);
+    expect(waiting.signals).toEqual([
+      {
+        source: "work",
+        threadId: question.threadId,
+        title: question.threadTitle,
+        projectId: question.projectId,
+        reason: "question-asked",
+      },
+    ]);
+  });
+
   it("counts cards in the active thread and distinct waiting threads across Inbox", () => {
     const earlier = decodeThreadPendingRequest({
       ...decision,
@@ -120,6 +140,11 @@ describe("the window's decisions", () => {
     const { decisions } = decisionsFixture();
     const shared = decisions.shared;
     if (shared?.read.status !== "ready") throw new Error("Expected a loaded read.");
+    const historical = { ...shared.read, requests: [earlier], asks: [], suggestions: [] };
+    expect(windowWaitingThreads(historical, [], decisions.now, [])).toMatchObject({
+      inbox: 1,
+      signals: [],
+    });
     const read = { ...shared.read, requests: [...shared.read.requests, earlier] };
     const code = { mode: "code", threadId: pendingIds.codeThread } as const;
     const work = { mode: "work", threadId: pendingIds.workThread } as const;

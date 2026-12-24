@@ -45,9 +45,8 @@ export interface WorkSettingsController {
 export function useWorkSettings(
   client: Pick<WorkThreadClient, "bootstrap" | "settings" | "execute"> | undefined,
   /**
-   * Bumps when the host journals Work navigation changes, which includes a
-   * save from another window; without it this window kept starting threads
-   * on the old default until a reload.
+   * Changes on a settings save, including from another window, or when
+   * recovering a snapshot. Older hosts also bump it for thread activity.
    */
   changeRevision?: number,
 ): WorkSettingsController {
@@ -78,8 +77,7 @@ export function useWorkSettings(
         ? await current.settings()
         : (await current.bootstrap()).settings;
       if (request !== generation.current || current !== clientRef.current) return;
-      // Work navigation also announces unrelated thread changes. Preserve
-      // the same defaults object until the host actually advances its version.
+      // Preserve the same defaults object until the host advances its version.
       setSettings((latest) =>
         latest && defaults && latest.version >= defaults.version ? latest : defaults,
       );

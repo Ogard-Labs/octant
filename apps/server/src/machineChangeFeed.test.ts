@@ -37,7 +37,18 @@ describe("MachineChangeFeed", () => {
         kind: "changed",
         sequence: 1,
         topics: ["work-navigation", "code-navigation"],
+        workSettingsChanged: false,
       },
+    });
+    feed.publishCommitted({
+      events: [{ aggregateType: "work-settings" }, { aggregateType: "work-thread" }],
+    });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { sequence: 2, topics: ["work-navigation"], workSettingsChanged: true },
+    });
+    feed.publish(["work-navigation"]);
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { sequence: 3, topics: ["work-navigation"], workSettingsChanged: false },
     });
     controller.abort();
     await expect(stream.next()).resolves.toMatchObject({ done: true });

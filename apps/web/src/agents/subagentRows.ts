@@ -5,7 +5,11 @@ import {
   type AgentHierarchyInputEntry,
 } from "./buildAgentHierarchyModel";
 import type { SubagentProviderIdentity } from "./AgentRunDependencyGraph";
-import { observedChildSelectionId } from "./ObservedChildActivity";
+
+/** Selection keys never enter the managed run identifier or command paths. */
+export function observedChildSelectionId(child: Pick<AgentObservedChild, "observationId">): string {
+  return `observation:${child.observationId}`;
+}
 
 interface SubagentRowFacts {
   /** The run id for an Octant-started subagent; the observation's selection id otherwise. */

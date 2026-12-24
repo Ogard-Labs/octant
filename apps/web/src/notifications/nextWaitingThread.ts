@@ -10,11 +10,19 @@ export type FailedWaitingThread = Pick<
   "threadId" | "title" | "source" | "projectId"
 >;
 
+export interface PairedWaitingRow {
+  readonly hostId: string;
+  readonly computer: string;
+  readonly threadId: string;
+  readonly title: string;
+  readonly awaitingKind?: "approval" | "user-input";
+}
+
 export interface PairedWaitingThread {
   readonly hostId: string;
   readonly threadId: string;
   readonly source: "code";
-  readonly reason: "approval-required" | "question-asked";
+  readonly reason: "approval-required" | "question-asked" | "needs-input";
 }
 
 export type WaitingThreadTarget =
@@ -40,6 +48,7 @@ export function waitingThreadKey(
 const WAITING_PRIORITY: Partial<Record<WaitingThreadTarget["reason"], number>> = {
   "approval-required": 0,
   "question-asked": 1,
+  "needs-input": 1,
   "turn-failed": 2,
   "turn-finished": 3,
 };

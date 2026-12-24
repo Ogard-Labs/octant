@@ -28,7 +28,11 @@ export function useWaitingRequestsReading(
   sources: HomeBoardSources,
   shared: HomeSharedReads,
 ): HomeWidgetReading {
-  const source = sources.needsYou;
+  // The Home count covers every row. Keep cached titles in Inbox only.
+  const input = sources.needsYou;
+  const source = input?.otherComputerAsks
+    ? { ...input, otherComputerAsks: input.otherComputerAsks.filter((ask) => !ask.readOnly) }
+    : input;
   const now = useMinuteNow(sources.now);
   const {
     rows,
@@ -39,7 +43,7 @@ export function useWaitingRequestsReading(
     answerAsk,
     offerLostInRestart,
     refresh,
-  } = usePendingRequestRows(source);
+  } = usePendingRequestRows(input);
   // A Refresh asks the host again; the rows drawn stay until it answers.
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -152,16 +156,14 @@ export function useWaitingRequestsReading(
   const elsewhere = (source.otherComputerAsks ?? []).map((ask): HomeBoardRow => {
     const open = source.onOpenOtherComputerAsk;
     const openThere =
-      ask.readOnly || open === undefined
-        ? undefined
-        : () => open(ask.hostId, String(ask.request.threadId));
+      open === undefined ? undefined : () => open(ask.hostId, String(ask.request.threadId));
     return {
       id: `other-computer:${ask.hostId}:${"askId" in ask.request ? `ask:${String(ask.request.askId)}` : pendingRequestKey(ask.request)}`,
       glyph: "ask",
       tone: "held",
       label: "Waiting for you",
       title: ask.request.threadTitle,
-      meta: [ask.computer, ask.readOnly ? "Not connected" : ask.request.text],
+      meta: [ask.computer, ask.request.text],
       at: String(ask.request.requestedAt),
       ...(openThere === undefined
         ? {}
@@ -181,7 +183,20 @@ export function useWaitingRequestsReading(
           }),
     };
   });
-  return readyReading([
+  const waiting = (source.pairedWaiting ?? []).map(({ hostId, computer, threadId, title }) => ({
+    id: `other-computer:${hostId}:waiting:${threadId}`,
+    glyph: "ask" as const,
+    tone: "held" as const,
+    label: "Waiting for you",
+    title,
+    meta: [computer, "Requests unavailable"],
+    ...(source.onOpenOtherComputerAsk
+      ? {
+          onOpen: () => source.onOpenOtherComputerAsk?.(hostId, threadId),
+        }
+      : {}),
+  }));
+  const items = [
     ...requestRows,
     ...workflowRows,
     ...askRows,
@@ -198,5 +213,28 @@ export function useWaitingRequestsReading(
         ]
       : []),
     ...elsewhere,
-  ]);
+    ...waiting,
+  ];
+  if (!source.pairedRequestsUnavailable) return readyReading(items);
+  const sentence = "Could not load requests from every computer.";
+  if (items.length === 0) {
+    return {
+      status: "failed",
+      sentence,
+      action: { label: "Open Inbox", onSelect: source.onOpenInbox },
+    };
+  }
+  // Say when the list is partial without counting the warning as a request.
+  return {
+    status: "ready",
+    rows: items,
+    layer: (
+      <p className="oct-meta" role="status">
+        {sentence}{" "}
+        <OctantButton type="button" variant="bare" onClick={source.onOpenInbox}>
+          Open Inbox
+        </OctantButton>
+      </p>
+    ),
+  };
 }
