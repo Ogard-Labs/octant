@@ -64,7 +64,10 @@ import {
   verifyReplicaEntrySignature,
   type ReplicaDeviceSignOutcome,
 } from "./replicaDeviceKeyService";
-import { REPLICA_ARTIFACT_EVENT_NAMES } from "./replicaArtifactEvents";
+import {
+  MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH,
+  REPLICA_ARTIFACT_EVENT_NAMES,
+} from "./replicaArtifactEvents";
 import {
   REPLICA_MEMBERSHIP_EVENT_NAMES,
   type ReplicaLocalIdentity,
@@ -1304,6 +1307,14 @@ export class ReplicaMembershipService {
         continue;
       }
       if (!isReplicaMembershipEntry(read.entry)) {
+        // An entry too long for the journal to keep is unreadable here, as a
+        // membership record the journal will not take is below. Reconciled,
+        // it would stop this pull and every later one at the same slot. Its
+        // slot is read again on every pull, as any unreadable file's is.
+        if (read.text.length > MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH) {
+          refused.push(this.#unreadable({ instanceId, sequence, reason: "unreadable" }));
+          continue;
+        }
         artifacts.push({ instanceId, sequence, entry: read.entry, text: read.text });
         continue;
       }
