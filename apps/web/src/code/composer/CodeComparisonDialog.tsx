@@ -53,21 +53,28 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
     );
     return codeComparisonChoices(groups, project.providerPolicy, limited);
   }, [groups, project.providerPolicy, rooms]);
-  const options = useMemo(() => {
-    // Two accounts can have the same name and list identically named models.
-    const labels = new Map<string, number>();
-    for (const { label } of available) labels.set(label, (labels.get(label) ?? 0) + 1);
-    return [
+  const { options, labelFor } = useMemo(() => {
+    // A withdrawn account still needs to be distinguishable from a live namesake.
+    const pairs = new Map<string, Set<string>>();
+    for (const choice of [...available, ...slots]) {
+      if (!choice) continue;
+      const matching = pairs.get(choice.label) ?? new Set<string>();
+      matching.add(JSON.stringify([choice.providerInstanceId, choice.modelId]));
+      pairs.set(choice.label, matching);
+    }
+    const labelFor = (choice: CodeComparisonChoice) =>
+      pairs.get(choice.label)?.size === 1
+        ? choice.label
+        : `${choice.label} (${choice.providerInstanceId.slice(-8)} · ${choice.modelId})`;
+    const options = [
       { id: "", label: "No model" },
       ...available.map((choice) => ({
         id: choiceId(choice),
-        label:
-          labels.get(choice.label) === 1
-            ? choice.label
-            : `${choice.label} (${choice.providerInstanceId.slice(-8)} · ${choice.modelId})`,
+        label: labelFor(choice),
       })),
     ];
-  }, [available]);
+    return { options, labelFor };
+  }, [available, slots]);
   const selected = slots.filter((choice) => choice !== undefined);
   const preview = previewCodeComparison(selected, available, check);
   const problem =
@@ -108,7 +115,7 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
                     ...options,
                     {
                       id: value,
-                      label: `Choose again · ${choice.label}`,
+                      label: `Choose again · ${labelFor(choice)}`,
                       disabled: true,
                     },
                   ]
@@ -135,10 +142,10 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
           {problem && preview.kind === "refused" ? (
             <OctantFieldError id={problemId}>
               {preview.reason === "duplicate"
-                ? `${problem.label} is selected twice. Choose a different pair.`
+                ? `${labelFor(problem)} is selected twice. Choose a different pair.`
                 : preview.reason === "stale"
-                  ? `The provider for ${problem.label} changed. Choose it again.`
-                  : `${problem.label} is unavailable. Choose a different pair.`}
+                  ? `The provider for ${labelFor(problem)} changed. Choose it again.`
+                  : `${labelFor(problem)} is unavailable. Choose a different pair.`}
             </OctantFieldError>
           ) : null}
         </OctantField>

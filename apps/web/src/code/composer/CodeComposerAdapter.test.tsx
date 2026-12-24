@@ -595,7 +595,11 @@ describe("CodeComposerAdapter", () => {
       await user.click(await screen.findByRole("option", { name: "Local Codex — Model One" }));
       expect(dialog.getByRole("alert")).toHaveTextContent("selected twice");
       second.focus();
-      await user.keyboard("{Enter}{ArrowDown}{Enter}");
+      await user.keyboard("{Enter}");
+      const modelTwo = await screen.findByRole("option", { name: "Local Codex — Model Two" });
+      await user.keyboard("{End}");
+      await waitFor(() => expect(modelTwo).toHaveAttribute("data-highlighted"));
+      await user.keyboard("{Enter}");
       expect(dialog.getByRole("status")).toHaveTextContent("2 models selected. No check.");
       const check = dialog.getByRole("textbox", { name: "Optional check" });
       await user.click(check);
@@ -651,12 +655,22 @@ describe("CodeComposerAdapter", () => {
       view.rerender(<CodeComposerAdapter {...props} providerGroups={[first, removed]} />);
       expect(dialog.getByRole("status")).toHaveTextContent("Preview incomplete.");
       const fourth = dialog.getByRole("combobox", { name: "Model 4" });
-      expect(fourth).toHaveTextContent("Choose again · Local Codex — Model Two");
-      expect(fourth).toHaveAccessibleDescription(/Model Two is unavailable/);
+      expect(fourth).toHaveTextContent(/Choose again · Local Codex — Model Two .*b2 · model-two/);
+      expect(fourth).toHaveAccessibleDescription(/Model Two .*b2 · model-two\) is unavailable/);
+      expect(dialog.getByRole("combobox", { name: "Model 2" })).toHaveTextContent(
+        /Model Two .*b1 · model-two/,
+      );
       await user.click(fourth);
       await user.click(await screen.findByRole("option", { name: "No model" }));
       expect(dialog.getByRole("status")).toHaveTextContent("3 models selected");
       expect(dialog.queryByRole("alert")).toBeNull();
+      view.rerender(<CodeComposerAdapter {...props} providerGroups={[first]} />);
+      expect(dialog.getByRole("combobox", { name: "Model 1" })).toHaveTextContent(
+        /Model One .*b1 · model-one/,
+      );
+      const third = dialog.getByRole("combobox", { name: "Model 3" });
+      expect(third).toHaveTextContent(/Choose again · Local Codex — Model One .*b2 · model-one/);
+      expect(third).toHaveAccessibleDescription(/Model One .*b2 · model-one\) is unavailable/);
       expect(props.onSelectProvider).not.toHaveBeenCalled();
       expect(props.onCreateThread).not.toHaveBeenCalled();
     });
