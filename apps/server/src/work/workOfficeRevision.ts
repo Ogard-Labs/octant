@@ -12,7 +12,7 @@ export function reviseOfficeStructure(
   adapter: WorkFormatAdapter,
   source: Uint8Array,
   content?: string,
-): { readonly bytes: Uint8Array; readonly text: string } {
+): { readonly bytes: Uint8Array; readonly text: string; readonly previous: string } {
   try {
     const file = new OfficePackage(source);
     const previous = adapter.decode(source);
@@ -35,11 +35,11 @@ export function reviseOfficeStructure(
       default:
         throw new WorkAdapterUnsupportedInputError("Unknown Office format");
     }
-    if (content === undefined) return { bytes: source, text: previous };
+    if (content === undefined) return { bytes: source, text: previous, previous };
     requireOffice(text !== previous);
     const bytes = file.save();
     requireOffice(adapter.decode(bytes) === expected);
-    return { bytes, text: expected };
+    return { bytes, text: expected, previous };
   } catch {
     throw new WorkAdapterUnsupportedInputError("Cannot preserve Office structure");
   }

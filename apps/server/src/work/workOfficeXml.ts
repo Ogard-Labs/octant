@@ -56,6 +56,21 @@ export function* officeDescendants(parent: OfficeNode, name: string): Generator<
   }
 }
 
+/** Direct-child readers must account for the same structure as readers
+ * that follow compatibility alternatives or scan all descendants. */
+export function requireOfficeParents(root: OfficeNode, parents: Readonly<Record<string, string>>) {
+  function visit(parent: OfficeNode) {
+    for (const child of parent.children) {
+      if (Object.hasOwn(parents, child.name)) {
+        const expected = parents[child.name];
+        requireOffice(expected === parent.name && (expected !== root.name || parent === root));
+      }
+      visit(child);
+    }
+  }
+  visit(root);
+}
+
 export function officeText(node: OfficeNode): string {
   requireOffice(node.children.length === 0);
   return ooxmlText(node.xml.slice(node.openEnd, node.closeStart));

@@ -129,10 +129,12 @@ export function SlidesViewer(props: {
             {current} / {slideCount}
           </span>
         </div>
-        <OfficeEditButton
-          manifest={props.manifest}
-          selection={{ kind: "slides", slide: current }}
-        />
+        {slideText.trim() && (
+          <OfficeEditButton
+            manifest={props.manifest}
+            selection={{ kind: "slides", slide: current }}
+          />
+        )}
         <DocumentQuote
           manifest={props.manifest}
           region={{ kind: "slides", slide: current }}

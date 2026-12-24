@@ -161,7 +161,7 @@ export function WorkbookViewer(props: {
           !selectedDetail &&
           !range &&
           !unsupportedMerges &&
-          rows[row - 1]?.[column - 1] != null && (
+          selectedValue !== "" && (
             <OfficeEditButton
               manifest={props.manifest}
               selection={{ kind: "workbook", row, column, address }}

@@ -38,7 +38,11 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function file(format: "docx" | "pptx" | "xlsx", parts: Map<string, Uint8Array>) {
+function file(
+  format: "docx" | "pptx" | "xlsx",
+  parts: Map<string, Uint8Array>,
+  maxRenderBytes = 4_194_304,
+) {
   const displayName = "Review." + format;
   const target = decodePreviewTarget({
     kind: "file",
@@ -63,7 +67,7 @@ function file(format: "docx" | "pptx" | "xlsx", parts: Map<string, Uint8Array>) 
   const current = vi.fn(() => true);
   const service = new PreviewService({
     hostId: target.hostId,
-    budget: { maxSniffBytes: 4096, maxByteSize: 8_388_608, maxRenderBytes: 4_194_304 },
+    budget: { maxSniffBytes: 4096, maxByteSize: 8_388_608, maxRenderBytes },
     textBudget: { maxLinesPerChunk: 200, maxBytesPerChunk: 65536 },
     officeScope: scope,
     targetResolver: {
@@ -325,3 +329,119 @@ it.each(["", ' xml:space="default"'])(
     expect((await open()).text).toBe("=Value & more ,19,TRUE,45000,");
   },
 );
+
+function alternatives(value: string) {
+  return (
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="mc">' +
+    value +
+    "</mc:Choice><mc:Fallback>" +
+    value +
+    "</mc:Fallback></mc:AlternateContent>"
+  );
+}
+
+it("refuses Word paragraph positions hidden from Document even when the visible text repeats", async () => {
+  const parts = wordParts();
+  const paragraph = "<w:p><w:r><w:t>Draft</w:t></w:r></w:p>";
+  substitute(
+    parts,
+    "word/document.xml",
+    "<w:body>",
+    "<w:body>" + alternatives(paragraph) + paragraph.repeat(3),
+  );
+  const { send, preview, bytes, path } = file("docx", parts);
+  expect((await preview()).content.slice(0, 3)).toMatchObject([
+    { text: "Draft" },
+    { text: "Draft" },
+    { text: "Draft" },
+  ]);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it.each([
+  [
+    "hidden formula",
+    "xl/worksheets/totals.xml",
+    "<f>Sheet1!B1+23</f>",
+    alternatives("<f>Sheet1!B1+23</f>"),
+  ],
+  [
+    "hidden row",
+    "xl/worksheets/totals.xml",
+    "<sheetData>",
+    alternatives('<row r="4"><c r="C4"><f>A1*2</f><v>84</v></c></row>') + "<sheetData>",
+  ],
+  [
+    "hidden merge",
+    "xl/worksheets/sheet1.xml",
+    "</sheetData>",
+    "</sheetData>" + alternatives('<mergeCells><mergeCell ref="A1:B1"/></mergeCells>'),
+  ],
+  [
+    "alternate workbook order",
+    "xl/workbook.xml",
+    "<sheets>",
+    alternatives('<sheets><sheet name="Totals" sheetId="2" r:id="rId2"/></sheets>') + "<sheets>",
+  ],
+])("rejects a workbook with an unaccounted %s before editing", async (_, part, from, to) => {
+  const parts = workbookParts();
+  substitute(parts, part, from, to);
+  const { send, path, bytes } = file("xlsx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("checks actual worksheet merges even if the preview has no space for a warning", async () => {
+  const parts = workbookParts();
+  const name = "xl/worksheets/sheet1.xml";
+  substitute(parts, name, '<c r="B1" s="0"><v>19</v></c>', "");
+  substitute(
+    parts,
+    name,
+    "</sheetData>",
+    '</sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>',
+  );
+  const { send, open, path, bytes, preview } = file("xlsx", parts, 110);
+  const { content } = await preview();
+  expect(content[0]).toMatchObject({ kind: "workbook" });
+  expect(content[0]).not.toHaveProperty("mergedCells");
+  const source = await open();
+  for (const text of [source.text.replace("Label", "Other"), source.text.replace(",,", ",gap,")]) {
+    expect(await send({ revision: source.revision, text })).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  }
+  expect(
+    (await send({ revision: source.revision, text: source.text.replace("TRUE", "FALSE") })).kind,
+  ).toBe("saved");
+});
+
+it("keeps blank slide positions read-only and lets another slide change", async () => {
+  const parts = presentationParts();
+  const slide = "ppt/slides/slide1.xml";
+  substitute(parts, slide, ">Last<", "><");
+  substitute(parts, slide, ">Fixed<", "><");
+  const { send, open, path, bytes } = file("pptx", parts);
+  const source = await open();
+  expect(source.text).toBe("# First\n- Revenue\n---\n# Untitled");
+  expect(
+    await send({ revision: source.revision, text: source.text.replace("Untitled", "Inserted") }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect(
+    (await send({ revision: source.revision, text: source.text.replace("Revenue", "Sales") })).kind,
+  ).toBe("saved");
+  expect(readWorkZip(readFileSync(path)).get(slide)).toEqual(parts.get(slide));
+});
+
+it("refuses nested slide order alternatives even if their text matches", async () => {
+  const parts = presentationParts();
+  substitute(
+    parts,
+    "ppt/presentation.xml",
+    "<p:sldIdLst>",
+    alternatives('<p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>') + "<p:sldIdLst>",
+  );
+  const { send } = file("pptx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+});

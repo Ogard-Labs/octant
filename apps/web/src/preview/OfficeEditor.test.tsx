@@ -246,3 +246,74 @@ it("refuses duplicate submission and preserves an unconfirmed change for copying
   expect(await edit()).toHaveValue("Draft proposal");
   expect(text).toHaveBeenCalledTimes(2);
 });
+
+it("offers no edit for the empty padding between existing cells", async () => {
+  const manifest = buildManifest({
+    kind: "workbook",
+    displayName: "Costs.xlsx",
+    bounds: { worksheets: 1, rows: 1, columns: 3 },
+  });
+  const { user, text } = fixture(manifest, [
+    buildChunk({
+      kind: "workbook",
+      sequence: 0,
+      isFinal: true,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: 1,
+        endRow: 1,
+        startColumn: 1,
+        endColumn: 3,
+      },
+      payload: { kind: "workbook", worksheetName: "Costs", rows: [["A", "", "C"]] },
+    }),
+  ]);
+  await user.click(await screen.findByRole("gridcell", { name: "A" }));
+  await user.keyboard("{ArrowRight}");
+  expect(await screen.findByRole("region", { name: "Cell B1 contents" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Edit B1" })).toBeNull();
+  await user.keyboard("{ArrowRight}");
+  expect(button("Edit C1")).toBeVisible();
+  expect(text).not.toHaveBeenCalled();
+});
+
+it("keeps blank slides read-only and never compares another field after a slide conflict", async () => {
+  const manifest = buildManifest({
+    kind: "slides",
+    displayName: "Roadmap.pptx",
+    bounds: { slides: 2 },
+  });
+  const { user, text } = fixture(
+    manifest,
+    ["", "Plan\nBefore"].map((slideText, index) =>
+      buildChunk({
+        kind: "slides",
+        sequence: index,
+        isFinal: index === 1,
+        descriptor: { kind: "slides", slide: index + 1 },
+        payload: { kind: "slides", slideText },
+      }),
+    ),
+  );
+  text
+    .mockResolvedValueOnce({ ...ready, text: "# Untitled\n---\n# Plan\n- Before" })
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValueOnce({
+      ...ready,
+      fileKey: "4".repeat(64),
+      text: "# Untitled\n---\n# Renamed\n- After",
+    });
+  const next = await screen.findByRole("button", { name: "Next slide" });
+  expect(screen.queryByRole("button", { name: "Edit slide 1" })).toBeNull();
+  await user.click(next);
+  await user.click(button("Edit slide 2"));
+  await user.type(await edit(), " A");
+  await user.click(button("Save"));
+  expect(await screen.findByText("Renamed")).toBeVisible();
+  await user.clear(await edit());
+  await user.type(await edit(), "Plan");
+  const menu = screen.getByRole("combobox", { name: "Slide text" });
+  expect(menu.matches(":disabled, [aria-disabled=true]")).toBe(true);
+  expect(button("Save")).toBeDisabled();
+});

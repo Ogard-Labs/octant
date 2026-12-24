@@ -2366,7 +2366,7 @@ file. Save remains the explicit disk write.
 ### Editing local Office files
 
 In **Document** beside the active local Work thread, choose **Edit** for the
-selected Word paragraph, an existing input on the first Excel sheet or the
+selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
 current PowerPoint slide. For a slide, choose a title or body line. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
@@ -2377,7 +2377,10 @@ Keep the proposal available to copy and never automatically replay a save.
 
 The existing Work source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by
-position, including repeated text. Limit both the file and its text to 5 MiB.
+position, including repeated text. In Word, compare every projected line
+with the complete body preview. A compatibility branch can shift paragraph
+positions even when both positions have identical text. Refuse a mismatch.
+Limit both the file and its text to 5 MiB.
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
 including a running Plan turn, Done and recorded artifacts. Code, expanded
@@ -2447,6 +2450,9 @@ existing positions and patches only the corresponding XML in memory.
   references, text and formatting. The host refuses changes across styles, ambiguous
   insertions, edits to phonetic strings, unsupported run properties, formulas,
   cached results or grid structure, and edits on a sheet with table definitions.
+  Check membership in merged ranges against the worksheet itself, including
+  the top-left cell, even when a preview has no room for range metadata.
+  Reject nested formula or layout alternatives that the host cannot account for.
   The host clears cached formula values and nonnumeric result types on every
   sheet and requests full recalculation on open. A cleared result is missing,
   even when the old formula value was an error. Literal errors and cell styles
@@ -2454,7 +2460,9 @@ existing positions and patches only the corresponding XML in memory.
   formulas and unsupported dependencies block the edit. This includes formula
   cells with metadata references whose cached data the host cannot invalidate.
   Charts and pivot data are preserved without refreshing their own caches.
-- **PowerPoint** follows presentation order. A title or centered title supplies
+- **PowerPoint** follows presentation order. Keep slides with no projected
+  text in their original positions. Their synthetic heading is read-only.
+  A title or centered title supplies
   the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
   placeholder supplies one `-` line in slide shape order. An empty subtitle
   takes no line, even if its shape has no text body. Grouped text and text

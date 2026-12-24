@@ -229,7 +229,7 @@ function ReviewOfficeEdit({
               <OctantSelectField
                 aria-label="Slide text"
                 value={String(index)}
-                disabled={dirty || saving}
+                disabled={dirty || saving || changed || conflict}
                 options={fields.map((entry, i) => ({ label: entry.label, id: String(i) }))}
                 onValueChange={(value) => {
                   setIndex(Number(value));
