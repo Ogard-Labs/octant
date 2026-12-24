@@ -679,8 +679,8 @@ function TodosRoute() {
   );
 }
 
-// A root's list runs under the bar; a pushed screen ends above it. Android lays
-// the place out above its bar, so there is nothing left to keep clear of.
+// iOS adds the bottom safe area to pushed screens. On Android a scroll view
+// can extend under the native tabs, so its content needs its own end padding.
 const ROOT_EDGES: ReadonlyArray<Edge> = ["left", "right"];
 const PUSHED_EDGES: ReadonlyArray<Edge> =
   Platform.OS === "android" ? ["left", "right"] : ["left", "right", "bottom"];

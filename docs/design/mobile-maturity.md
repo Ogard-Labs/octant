@@ -213,6 +213,9 @@ These rules hold for every phase and are not reopened by any slice:
   each part this phone may use now: Notifications, Updates, Connector sign-ins,
   Disposable desktops, Access activity and This phone's access. Remove is last.
   A computer that is away has only the rows that work without it.
+  The accessible names for Updates, Reconnect and Pair again include the
+  computer name and omit the decorative icons. On Android phones the last
+  row can scroll above both the tab bar and the floating New button.
 - **Connection health.** The Connection page under it distinguishes pairing,
   connection, the current transport's last successful list refresh, phone
   notification permission, registration, sender and last thread delivery.
