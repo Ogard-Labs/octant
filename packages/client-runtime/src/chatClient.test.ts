@@ -79,7 +79,8 @@ describe("chat client", () => {
     await expect(client.execute({ ...command, attachments: [file] })).rejects.toBeInstanceOf(
       ChatClientFailure,
     );
-    await expect(client.execute(command)).rejects.toBeInstanceOf(ChatClientFailure);
+    // The status tells a refusal from a host that never answered.
+    await expect(client.execute(command)).rejects.toMatchObject({ category: "stale", status: 409 });
     expect(fetch.mock.calls.map((call) => call[0])).toEqual([
       `${baseUrl}/api/chat/question-files`,
       `${baseUrl}/api/chat/commands`,
