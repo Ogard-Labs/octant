@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NativeHarnessRoutingConfiguration, ThreadHelperModel } from "@octant/contracts";
+import { MODEL_ROLES_NOT_FOR_HELPERS, modelRolesForHelpers } from "./modelRoleNames";
 import { reviewFlowsFramingFor } from "./reviewFlowsPolicy";
 import {
   helperModelRolesSetUp,
@@ -118,6 +119,23 @@ describe("the choices a thread is offered", () => {
       jobSlots: [],
     } as unknown as NativeHarnessRoutingConfiguration;
     expect(helperModelRolesSetUp(builder)).toBe(true);
+  });
+
+  it("counts exactly the roles an agent may name: the person's own, and no role kept for another job", () => {
+    const configured = (ids: ReadonlyArray<string>) =>
+      ({
+        slots: ids.map((id) => slot(id, 1)),
+        jobSlots: [],
+      }) as unknown as NativeHarnessRoutingConfiguration;
+    for (const id of ["task", "quick", "default", "deep", "slow", "security-review"]) {
+      expect(modelRolesForHelpers(configured([id])).map((role) => String(role.id))).toContain(id);
+      expect(helperModelRolesSetUp(configured([id]))).toBe(true);
+    }
+    for (const id of MODEL_ROLES_NOT_FOR_HELPERS) {
+      expect(modelRolesForHelpers(configured([id])).map((role) => role.id)).not.toContain(id);
+      expect(helperModelRolesSetUp(configured([id]))).toBe(false);
+    }
+    expect(helperModelRolesSetUp(configured(["advisor", "vision", "plan", "smol"]))).toBe(false);
   });
 });
 

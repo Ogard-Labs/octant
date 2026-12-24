@@ -11,7 +11,7 @@ import {
 import { CoordinatorWorkerChoice } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
-import { ReviewFlowName } from "./reviewFlows";
+import { ReviewFlowName } from "./reviewFlowNames";
 import {
   ProviderExecutionPolicy,
   ProviderInstanceId,

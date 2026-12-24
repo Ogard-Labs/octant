@@ -6,6 +6,7 @@ import {
   type NativeHarnessSlotId,
 } from "@octant/contracts";
 import { WORKER_ROLE_NAMES } from "./coordinatorWorkerChoicePolicy";
+import { MODEL_ROLES_NOT_FOR_HELPERS } from "./nativeHarnessRoutingPolicy";
 
 /**
  * The names a person sees for the built-in model roles, by the id each is
@@ -50,17 +51,7 @@ export function modelRoleNamesFor(
     (own.has(modelRole) ? (own.get(modelRole) ?? modelRole) : undefined);
 }
 
-/**
- * Built-in roles no helper may name, so a review flow's check is never offered
- * them either. Sees images and Advisor do other jobs, and Planner and Small
- * jobs are roles Settings itself hides.
- */
-export const MODEL_ROLES_NOT_FOR_HELPERS: ReadonlyArray<NativeHarnessSlotId> = [
-  NATIVE_HARNESS_BUILT_IN_SLOTS.vision,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.advisor,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.plan,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.smol,
-];
+export { MODEL_ROLES_NOT_FOR_HELPERS };
 
 /** A model role a helper may name: the id it is stored under and the name a person sees. */
 export interface HelperModelRole {

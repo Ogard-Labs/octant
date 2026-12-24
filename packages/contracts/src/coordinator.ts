@@ -16,7 +16,7 @@ import {
   nativeHarnessSlotCandidateKey,
 } from "./nativeHarnessRouting";
 import { ProjectId } from "./projects";
-import { ReviewFlowName } from "./reviewFlows";
+import { ReviewFlowName } from "./reviewFlowNames";
 
 /**
  * Coordinator threads (docs/design/coordinator-threads.md): the start

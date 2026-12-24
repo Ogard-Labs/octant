@@ -37,7 +37,7 @@ import {
   CoordinatorWorkerChoice,
   CoordinatorWorkerLevel,
 } from "./coordinator";
-import { ReviewFlowName, ReviewFlowsByProject } from "./reviewFlows";
+import { ReviewFlowName, ReviewFlowsByProject } from "./reviewFlowNames";
 import { AutoReviewer, ShieldModelChoice } from "./shield";
 import { ThreadWorkingDirectory, ProjectWorkingFolderId } from "./workingDirectory";
 import {
