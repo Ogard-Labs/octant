@@ -44,6 +44,27 @@ afterEach(async () => {
 });
 
 describe("managed worktree Node ports", () => {
+  it("keeps the file monitor off through Git's final cleanup check", async () => {
+    const { root, repository } = await createRepository();
+    const targetPath = join(root, "linked");
+    await execFileAsync("git", ["-C", repository, "worktree", "add", "--detach", targetPath]);
+    await execFileAsync("git", ["-C", repository, "config", "core.fsmonitor", "true"]);
+    const commands = vi.spyOn(boundedGit, "runBoundedGit");
+    const { git } = createManagedWorktreeNodePorts();
+    try {
+      expect(await git.removeWorktree({ repositoryRoot: repository, targetPath }, signal)).toEqual({
+        status: "removed",
+      });
+      const args = commands.mock.calls.at(-1)?.[0].args;
+      expect(args).toEqual(
+        expect.arrayContaining(["core.fsmonitor=false", "worktree", "remove", targetPath]),
+      );
+    } finally {
+      commands.mockRestore();
+    }
+    await expect(realpath(targetPath)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("creates, observes, and safely removes one owned disposable linked worktree", async () => {
     const fixture = await createRepository();
     const ports = createManagedWorktreeNodePorts();
@@ -301,27 +322,6 @@ describe("managed worktree Node ports", () => {
       expect(await ports.filesystem.pathExists(created.targetPath, signal)).toBe(true);
       expect(await branches(fixture.repository)).toContain("refs/heads/feature/mine");
     });
-  });
-
-  it("keeps the file monitor off through Git's final cleanup check", async () => {
-    const { root, repository } = await createRepository();
-    const targetPath = join(root, "linked");
-    await execFileAsync("git", ["-C", repository, "worktree", "add", "--detach", targetPath]);
-    await execFileAsync("git", ["-C", repository, "config", "core.fsmonitor", "true"]);
-    const commands = vi.spyOn(boundedGit, "runBoundedGit");
-    const { git } = createManagedWorktreeNodePorts();
-    try {
-      expect(await git.removeWorktree({ repositoryRoot: repository, targetPath }, signal)).toEqual({
-        status: "removed",
-      });
-      const args = commands.mock.calls.at(-1)?.[0].args;
-      expect(args).toEqual(
-        expect.arrayContaining(["core.fsmonitor=false", "worktree", "remove", targetPath]),
-      );
-    } finally {
-      commands.mockRestore();
-    }
-    await expect(realpath(targetPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("counts a worktree delivered only once its commit is on another branch or a remote", async () => {
