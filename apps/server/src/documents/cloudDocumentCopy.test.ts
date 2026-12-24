@@ -261,9 +261,12 @@ it.each([
   const command = await copy.prepare();
   copy.write.mockResolvedValueOnce({ outcome: "conflict" });
   expect(await copy.service.saveCopy(scope, command)).toEqual({ outcome: "conflict" });
+  const check = { operationId: command.operationId, opaqueRef: command.destinationRef };
+  expect(await copy.service.reconcile(scope, check)).toEqual({ outcome: "conflict" });
   const original = copy.grants.get("input");
   if (!original) throw new Error("Missing original.");
   copy.grants.delete("input");
+  expect(await copy.service.reconcile(scope, check)).toEqual({ outcome: "refused" });
   copy.grants.set("reopened", { ...original, generation: 2 });
   const newer = {
     source: copy.original,

@@ -280,16 +280,30 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     const scope = { ...caller };
     const access = resolve(options, scope, opaqueRef, "read");
     if (!access) return refused;
-    const snapshot = await read(scope, opaqueRef, access, anchor);
+    const key = sourceKey(access.source);
+    const identity = recoveryIdentity(access);
+    const owns = (change: Change) =>
+      change.scope === owner(scope) &&
+      change.originalKey === key &&
+      change.originalIdentity === identity;
+    // The reader cannot switch selections until an uncertain save is resolved.
+    // Reopen its region on the first read, without overriding an explicit choice.
+    const interrupted =
+      anchor === undefined && scope.actor === "person"
+        ? Array.from(drafts.values()).find(
+            ({ change, outcome }) => outcome === "unconfirmed" && owns(change),
+          )
+        : undefined;
+    const snapshot = await read(
+      scope,
+      opaqueRef,
+      access,
+      interrupted ? anchorOf(interrupted.change.edit) : anchor,
+    );
     if (!snapshot || !stillAllowed(options, scope, opaqueRef, "read", access)) return refused;
     const { version, content, format } = snapshot;
-    const key = sourceKey(access.source);
     const retained = Array.from(drafts.values()).findLast(
-      ({ change }) =>
-        change.scope === owner(scope) &&
-        change.originalKey === key &&
-        change.originalIdentity === recoveryIdentity(access) &&
-        anchorOf(change.edit) === anchorOf(content),
+      ({ change }) => owns(change) && anchorOf(change.edit) === anchorOf(content),
     );
     let proposal = retained && asDraft(retained);
     if (retained && proposal && retained.change.version && retained.change.format === format) {
@@ -319,9 +333,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     // The write barrier applies across grants. Only disclose an operation to
     // its owner, or to its exact journaled binding after a host restart.
     const pendingOperationId = change
-      ? change.scope === owner(scope) &&
-        change.originalIdentity === recoveryIdentity(access) &&
-        pending
+      ? owns(change) && pending
       : pending &&
         journal.pending(key, scopeDigest(scope), { bindingDigest: bindingDigest(access) });
     const canCopy =
@@ -444,6 +456,8 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     receipt?: CloudDocumentReceipt,
     verifiedBindings?: CloudDocumentBindings,
   ): CloudDocumentResult {
+    let evidence: CloudDocumentReceipt | undefined =
+      receipt?.outcome === "committed" ? receipt : undefined;
     try {
       journal.finish(
         change.targetKey,
@@ -453,6 +467,9 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
         ...(result.outcome === "saved" && verifiedBindings ? [verifiedBindings] : []),
       );
     } catch {
+      // A failed journal append must not erase a definitive negative result.
+      if (result.outcome === "conflict" || result.outcome === "refused")
+        evidence = { outcome: result.outcome };
       result = unconfirmed;
     }
     if (
@@ -465,7 +482,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       drafts.set(change.operationId, {
         change,
         outcome: result.outcome,
-        ...(receipt?.outcome === "committed" ? { receipt } : {}),
+        ...(evidence && { receipt: evidence }),
       });
     }
     return result;
@@ -760,7 +777,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     const scope = { ...caller };
     const saved = drafts.get(operationId);
     if (!saved) return recordedResult(scope, opaqueRef, operationId);
-    if (saved.outcome !== "unconfirmed" || saved.change.scope !== owner(scope)) return refused;
+    if (saved.change.scope !== owner(scope)) return refused;
     const { change } = saved;
     const action = change.kind === "replace" ? "read" : "create";
     const pair = change.kind === "copy" ? copyPair(scope, opaqueRef, change) : undefined;
@@ -773,8 +790,11 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       (!pair || stillAllowed(options, scope, pair.originalRef, "read", pair.original));
     return serial<CloudDocumentReconciliation>(change, async () => {
       if (!active()) return refused;
-      // An overlapping save can finish while reconciliation waits for its lock.
-      if (!drafts.has(operationId)) return recordedResult(scope, opaqueRef, operationId);
+      // Save may have recorded a result or obtained a receipt while we waited.
+      const current = drafts.get(operationId);
+      if (!current) return recordedResult(scope, opaqueRef, operationId);
+      if (current.change !== change) return refused;
+      if (current.outcome !== "unconfirmed") return { outcome: current.outcome };
       const pending =
         change.kind === "create"
           ? pendingCreation(scope, targetRef)
@@ -782,7 +802,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       if (pending !== operationId) return refused;
       const evidence = adapter.evidence;
       const receipt =
-        saved.receipt ??
+        current.receipt ??
         (evidence && (await boundedOperation((signal) => evidence(access, operationId, signal))));
       if (!receipt || !active()) return unconfirmed;
       const result = await verify(scope, targetRef, access, change, receipt, active);

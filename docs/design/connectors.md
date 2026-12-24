@@ -2046,9 +2046,14 @@ Do not expose unrestricted MCP calls under a document grant.
    dispatch, interruption, disconnect, an ambiguous response or failed
    read-back means **Unconfirmed**. Keep unsaved edits in a bounded host
    draft tied to the original account and source. After revocation hide it
-   until that same source is authorized again. Reconcile with an authorized
-   read and provider evidence before any new attempt. If the
-   outcome cannot be established, keep it unresolved. Never replay a write.
+   until that same source is authorized again. When the person reopens the
+   file without specifying a region, read the region of their unconfirmed
+   edit while that draft is available in the same window and thread.
+   **Check result** waits for the save and uses the latest evidence for that
+   operation. Return a known conflict for comparison even if the original
+   response was lost. Require an authorized read and provider evidence to
+   confirm success. Block further writes until the outcome is known.
+   Never replay a write.
    After **Back**, reopening **New document** at the same authorized
    destination restores **Check result**. Return only a pending creation ID
    for that grant and thread. Keep unsent form text separate by destination

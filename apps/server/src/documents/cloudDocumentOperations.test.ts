@@ -155,6 +155,7 @@ describe("cloud document commits", () => {
       const command = await file.prepare();
       const expected = canCopy ? "copy-only" : "refused";
       expect(await file.service.save(file.scope, command)).toEqual({ outcome: expected });
+      expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome: expected });
       expect(file.write).not.toHaveBeenCalled();
       if (canCopy)
         expect(file.service.draft(file.scope, command)).toMatchObject({
@@ -254,6 +255,9 @@ describe("authority and interrupted saves", () => {
     file.read.mockResolvedValue({ ...file.current(), version: "v3", content: changed });
     expect(await file.service.save(file.scope, command)).toEqual({ outcome: "conflict" });
     expect(file.write).not.toHaveBeenCalled();
+    // A lost response to Save must not strand a known conflict behind Check result.
+    expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome: "conflict" });
+    expect(file.evidence).not.toHaveBeenCalled();
     const reloaded = await file.service.open(file.scope, command);
     expect(reloaded).toMatchObject({
       content: changed,
@@ -265,6 +269,7 @@ describe("authority and interrupted saves", () => {
       source: { ...file.source, account: "other" },
     });
     expect(file.service.draft(file.scope, command)).toBeUndefined();
+    expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome: "refused" });
     file.authorize.mockReturnValue({ ...file.access, generation: 2 });
     expect(await file.service.open(file.scope, command)).toMatchObject({
       draft: { edit: paragraph },
@@ -288,6 +293,97 @@ describe("authority and interrupted saves", () => {
     ]);
     expect(a.outcome).toBe("saved");
     expect(b.outcome).toBe("conflict");
+    expect(file.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the receipt that arrived while Check result waited for the save", async () => {
+    const file = documentCase();
+    const command = await file.prepare();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    file.write.mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      file.read.mockResolvedValueOnce(undefined).mockResolvedValue({
+        source: file.source,
+        version: "after",
+        content: paragraph,
+      });
+      return { outcome: "committed", source: file.source, version: "after" };
+    });
+    const saving = file.service.save(file.scope, command);
+    await started.promise;
+    const checking = file.service.reconcile(file.scope, command);
+    release.resolve();
+    expect(await saving).toEqual({ outcome: "unconfirmed" });
+    expect(await checking).toMatchObject({ outcome: "saved", opaqueRef: file.opaqueRef });
+    expect(file.evidence).not.toHaveBeenCalled();
+    expect(file.write).toHaveBeenCalledTimes(1);
+    expect(file.service.draft(file.scope, command)).toBeUndefined();
+  });
+
+  it.each(["conflict", "refused"] as const)(
+    "recovers the %s outcome after a temporary journal failure",
+    async (outcome) => {
+      const file = documentCase();
+      const command = await file.prepare();
+      file.write.mockResolvedValueOnce({ outcome });
+      vi.mocked(file.journal.finish).mockImplementationOnce(() => {
+        throw new Error("Journal temporarily unavailable");
+      });
+      expect(await file.service.save(file.scope, command)).toEqual({ outcome: "unconfirmed" });
+      file.authorize.mockReturnValueOnce(undefined);
+      expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome: "refused" });
+      expect(file.journal.finish).toHaveBeenCalledTimes(1);
+      expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome });
+      expect(file.journal.finish).toHaveBeenLastCalledWith(
+        expect.any(String),
+        command.operationId,
+        outcome,
+        undefined,
+      );
+      expect(file.evidence).not.toHaveBeenCalled();
+      expect(file.write).toHaveBeenCalledTimes(1);
+      if (outcome === "conflict")
+        expect(file.service.draft(file.scope, command)).toMatchObject({ outcome, edit: paragraph });
+      else expect(file.service.draft(file.scope, command)).toBeUndefined();
+    },
+  );
+
+  it("reopens the pending paragraph only for its owner and respects an explicit selection", async () => {
+    const edit = { ...paragraph, anchor: "3" };
+    const file = documentCase(edit, "code");
+    const command = await file.prepare();
+    file.write.mockResolvedValueOnce({ outcome: "unconfirmed" });
+    expect(await file.service.save(file.scope, command)).toEqual({ outcome: "unconfirmed" });
+    file.read.mockImplementation(async (_, anchor = "1") => ({
+      ...file.current(),
+      content: { ...paragraph, anchor, text: "Current " + anchor },
+    }));
+    const { opaqueRef, operationId } = command;
+    const elsewhere = await file.service.open(
+      { ...file.scope, bindingId: randomUUID() },
+      { opaqueRef },
+    );
+    expect(elsewhere).toMatchObject({ content: { anchor: "1" }, canSave: false });
+    expect(elsewhere).not.toHaveProperty("pendingOperationId");
+    expect(elsewhere).not.toHaveProperty("draft");
+    const selected = await file.service.open(file.scope, { opaqueRef, anchor: "2" });
+    expect(selected).toMatchObject({ content: { anchor: "2" }, pendingOperationId: operationId });
+    expect(selected).not.toHaveProperty("draft");
+    file.read.mockImplementationOnce(async () => {
+      file.authorize.mockReturnValue(undefined);
+      return file.current();
+    });
+    expect(await file.service.open(file.scope, { opaqueRef })).toEqual({ outcome: "refused" });
+    file.authorize.mockReturnValue({ ...file.access, generation: 2 });
+    expect(await file.service.open(file.scope, { opaqueRef })).toMatchObject({
+      content: { anchor: "3", text: "Current 3" },
+      draft: { edit, operationId, outcome: "unconfirmed" },
+      pendingOperationId: operationId,
+      canCopy: false,
+      canSave: false,
+    });
     expect(file.write).toHaveBeenCalledTimes(1);
   });
 
