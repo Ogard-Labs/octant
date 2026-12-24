@@ -15,6 +15,10 @@ import {
   type ServerRunSpawnSpec,
 } from "./serverRun";
 
+function makeSignalSource(platform: NodeJS.Platform = "linux") {
+  return Object.assign(new EventEmitter(), { platform });
+}
+
 describe("runServerRunCommand", () => {
   it("starts the checkout server with the absolute runtime, no PATH lookup of the runtime, and the system certificate store trusted", async () => {
     let captured: { readonly command: string; readonly args: readonly string[] } | undefined;
@@ -27,7 +31,7 @@ describe("runServerRunCommand", () => {
       instanceId: () => "11111111-1111-4111-8111-111111111111",
       bridgeSecret: () => "foreground-bridge-secret",
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
     });
 
     expect(captured).toBeDefined();
@@ -64,7 +68,7 @@ describe("runServerRunCommand", () => {
       instanceId: () => "11111111-1111-4111-8111-111111111111",
       bridgeSecret: () => "foreground-bridge-secret",
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
     });
 
     expect(result).toBe(0);
@@ -93,52 +97,88 @@ describe("runServerRunCommand", () => {
   });
 
   it.each([
-    ["foreground", 7],
-    ["service", 143],
-    ["service", 11],
-  ] as const)("forwards SIGTERM and preserves %s child exit %i", async (mode, code) => {
-    let terminate: (() => void) | undefined;
-    const kill = vi.fn();
-    const result = await runServerRunCommand({
-      env: { OCTANT_HOST_SERVICE_MODE: mode },
-      spawn: () => ({ exited: Promise.resolve(code), kill }),
-      serverStartCommand: () => ({ command: "server-bin", args: [] }),
-      instanceId: () => "11111111-1111-4111-8111-111111111111",
-      credentialBrokerFactory: async () => undefined,
-      installSignalHandler: (handler) => {
-        terminate = handler;
-        return () => undefined;
-      },
-      afterSpawn: () => terminate?.(),
-    });
+    ["linux", "foreground", 7, false],
+    ["linux", "service", 143, true],
+    ["linux", "service", 11, true],
+    ["darwin", "service", 11, false],
+  ] as const)(
+    "forwards SIGTERM once and preserves %s %s child exit %i",
+    async (platform, mode, code, handlesRepeat) => {
+      const signals = makeSignalSource(platform);
+      const kill = vi.fn();
+      const result = await runServerRunCommand({
+        env: { OCTANT_HOST_SERVICE_MODE: mode },
+        spawn: () => ({ exited: Promise.resolve(code), kill }),
+        serverStartCommand: () => ({ command: "server-bin", args: [] }),
+        instanceId: () => "11111111-1111-4111-8111-111111111111",
+        credentialBrokerFactory: async () => undefined,
+        signalSource: signals,
+        afterSpawn: () => {
+          expect(signals.emit("SIGTERM")).toBe(true);
+          expect(signals.emit("SIGTERM")).toBe(handlesRepeat);
+        },
+      });
 
-    expect(kill).toHaveBeenCalledWith("SIGTERM");
-    expect(result).toBe(code);
-  });
+      expect(kill).toHaveBeenCalledOnce();
+      expect(kill).toHaveBeenCalledWith("SIGTERM");
+      expect(result).toBe(code);
+    },
+  );
 
-  it("handles a service stop during broker cleanup after the owner has exited", async () => {
-    const signals = new EventEmitter();
-    const kill = vi.fn();
-    const result = await runServerRunCommand({
+  it.each([
+    { firstStop: "before child exit", exitCode: 143 },
+    { firstStop: "during broker cleanup", exitCode: 0 },
+  ])(
+    "handles repeated Linux service stops starting $firstStop",
+    async ({ firstStop, exitCode }) => {
+      const signals = makeSignalSource();
+      const kill = vi.fn();
+      const result = await runServerRunCommand({
+        env: { OCTANT_HOST_SERVICE_MODE: "service" },
+        signalSource: signals,
+        spawn: () => ({ exited: Promise.resolve(exitCode), kill }),
+        afterSpawn: () => {
+          if (firstStop === "before child exit") expect(signals.emit("SIGTERM")).toBe(true);
+        },
+        credentialBrokerFactory: async () => ({
+          url: "http://127.0.0.1:41234/",
+          token: "broker-token",
+          fetchForTest: async () => new Response(),
+          close: async () => {
+            if (firstStop === "during broker cleanup") expect(signals.emit("SIGTERM")).toBe(true);
+            await Promise.resolve();
+            expect(signals.emit("SIGTERM")).toBe(true);
+          },
+        }),
+      });
+
+      expect(result).toBe(exitCode);
+      expect(kill).toHaveBeenCalledTimes(firstStop === "before child exit" ? 1 : 0);
+      expect(signals.listenerCount("SIGTERM")).toBe(0);
+      expect(signals.listenerCount("SIGINT")).toBe(0);
+    },
+  );
+
+  it("removes service stop listeners even if closing the broker fails", async () => {
+    const signals = makeSignalSource();
+    const failure = new Error("broker close failed");
+    const running = runServerRunCommand({
       env: { OCTANT_HOST_SERVICE_MODE: "service" },
-      spawn: () => ({ exited: Promise.resolve(0), kill }),
-      installSignalHandler: (handler) => {
-        signals.on("SIGTERM", handler);
-        return () => signals.off("SIGTERM", handler);
-      },
+      signalSource: signals,
+      spawn: () => ({ exited: Promise.resolve(0), kill: vi.fn() }),
       credentialBrokerFactory: async () => ({
         url: "http://127.0.0.1:41234/",
         token: "broker-token",
         fetchForTest: async () => new Response(),
         close: async () => {
-          expect(signals.emit("SIGTERM")).toBe(true);
+          throw failure;
         },
       }),
     });
 
-    expect(result).toBe(0);
-    expect(kill).not.toHaveBeenCalled();
+    await expect(running).rejects.toBe(failure);
     expect(signals.listenerCount("SIGTERM")).toBe(0);
+    expect(signals.listenerCount("SIGINT")).toBe(0);
   });
 
   it("restarts a crashed foreground server after the calculated backoff", async () => {
@@ -159,7 +199,7 @@ describe("runServerRunCommand", () => {
       sleep,
       writeNotice,
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
       instanceId: vi
         .fn()
         .mockReturnValueOnce("11111111-1111-4111-8111-111111111111")
@@ -197,7 +237,7 @@ describe("runServerRunCommand", () => {
       sleep,
       writeNotice,
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
       instanceId: () => "11111111-1111-4111-8111-111111111111",
     });
 
@@ -212,7 +252,7 @@ describe("runServerRunCommand", () => {
   });
 
   it("settles backoff delay when shutdown is requested after the child has exited", async () => {
-    let terminate: (() => void) | undefined;
+    const signals = makeSignalSource();
     let signalSleep: (() => void) | undefined;
     const inSleep = new Promise<void>((resolve) => {
       signalSleep = resolve;
@@ -230,14 +270,11 @@ describe("runServerRunCommand", () => {
       sleep,
       writeNotice: vi.fn(),
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: (handler) => {
-        terminate = handler;
-        return () => undefined;
-      },
+      signalSource: signals,
     });
 
     await inSleep;
-    terminate?.();
+    signals.emit("SIGTERM");
     await expect(running).resolves.toBe(9);
     expect(spawn).toHaveBeenCalledOnce();
   });
@@ -248,7 +285,7 @@ describe("runServerRunCommand", () => {
       env: {},
       spawn,
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
     });
 
     expect(result).toBe(0);
@@ -262,7 +299,7 @@ describe("runServerRunCommand", () => {
     const result = await runServerRunCommand({
       env: { OCTANT_HOST_SERVICE_MODE: "service" },
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
       sleep,
       writeNotice: notice,
       spawn: ({ env }) => {
@@ -295,7 +332,7 @@ describe("runServerRunCommand", () => {
   });
 
   it("honors supervisor shutdown even if the child concurrently requested restart", async () => {
-    let terminate: (() => void) | undefined;
+    const signals = makeSignalSource();
     const spawn = vi.fn(() => ({
       exited: Promise.resolve(SUPERVISED_RESTART_EXIT_CODE),
       kill: vi.fn(),
@@ -304,28 +341,22 @@ describe("runServerRunCommand", () => {
       env: { OCTANT_HOST_SERVICE_MODE: "service" },
       spawn,
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: (handler) => {
-        terminate = handler;
-        return () => undefined;
-      },
-      afterSpawn: () => terminate?.(),
+      signalSource: signals,
+      afterSpawn: () => void signals.emit("SIGTERM"),
     });
     expect(result).toBe(0);
     expect(spawn).toHaveBeenCalledOnce();
   });
 
   it("does not restart a foreground server after Ctrl-C requests shutdown", async () => {
-    let terminate: (() => void) | undefined;
+    const signals = makeSignalSource();
     const spawn = vi.fn(() => ({ exited: Promise.resolve(7), kill: vi.fn() }));
     const result = await runServerRunCommand({
       env: {},
       spawn,
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: (handler) => {
-        terminate = handler;
-        return () => undefined;
-      },
-      afterSpawn: () => terminate?.(),
+      signalSource: signals,
+      afterSpawn: () => void signals.emit("SIGINT"),
     });
 
     expect(result).toBe(7);
@@ -344,7 +375,7 @@ describe("runServerRunCommand", () => {
       sleep,
       writeNotice: vi.fn(),
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
     });
 
     expect(result).toBe(code);
@@ -370,7 +401,7 @@ describe("runServerRunCommand", () => {
         close,
         fetchForTest: async () => new Response(),
       }),
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
     });
 
     expect(result).toBe(0);
@@ -392,7 +423,7 @@ describe("runServerRunCommand", () => {
         return { exited: Promise.resolve(0), kill: vi.fn() };
       },
       credentialBrokerFactory: async () => undefined,
-      installSignalHandler: () => () => undefined,
+      signalSource: makeSignalSource(),
     });
 
     expect(captured?.env).not.toHaveProperty("OCTANT_CREDENTIAL_BROKER_URL");

@@ -39,7 +39,7 @@ export interface ServerRunOptions {
   readonly instanceId?: () => string;
   readonly bridgeSecret?: () => string;
   readonly credentialBrokerFactory?: () => Promise<CredentialBroker | undefined>;
-  readonly installSignalHandler?: (handler: () => void) => () => void;
+  readonly signalSource?: NodeJS.EventEmitter & { readonly platform: NodeJS.Platform };
   readonly afterSpawn?: () => void | Promise<void>;
   readonly sleep?: (delayMs: number) => Promise<void>;
   readonly now?: () => number;
@@ -83,13 +83,21 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
         finish();
       };
     });
-  const removeSignalHandler = (options.installSignalHandler ?? defaultInstallSignalHandler)(() => {
+  const signals = options.signalSource ?? process;
+  const service = env.OCTANT_HOST_SERVICE_MODE === "service";
+  const linuxService = service && signals.platform === "linux";
+  const stop = (): void => {
+    if (linuxService && shutdownRequested) return;
     shutdownRequested = true;
     currentChild?.kill("SIGTERM");
     // After the child has already exited, there is no process to signal.
     // Settle the backoff so SIGTERM does not wait out the delay.
     settlePendingDelay?.();
-  });
+  };
+  signals.once("SIGINT", stop);
+  // A second systemd stop can arrive while the child or broker is still closing.
+  if (linuxService) signals.on("SIGTERM", stop);
+  else signals.once("SIGTERM", stop);
   let failures = 0;
   let firstSpawn = true;
   let lastExitCode = 0;
@@ -104,7 +112,6 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
         OCTANT_SERVER_INSTANCE_ID: (options.instanceId ?? randomUUID)(),
         ...(options.port === undefined ? {} : { OCTANT_SERVER_PORT: String(options.port) }),
       };
-      const service = childEnv.OCTANT_HOST_SERVICE_MODE === "service";
       if (service) childEnv.OCTANT_HOST_SUPERVISOR_PID = String(process.pid);
       else delete childEnv.OCTANT_HOST_SUPERVISOR_PID;
       delete childEnv.OCTANT_CREDENTIAL_BROKER_URL;
@@ -148,7 +155,8 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
     try {
       await credentialBroker?.close();
     } finally {
-      removeSignalHandler();
+      signals.removeListener("SIGINT", stop);
+      signals.removeListener("SIGTERM", stop);
     }
   }
 }
@@ -295,14 +303,5 @@ function defaultSpawn(spec: ServerRunSpawnSpec): ServerRunChild {
   return {
     exited: child.exited,
     kill: (signal) => void child.kill(signal),
-  };
-}
-
-function defaultInstallSignalHandler(handler: () => void): () => void {
-  process.once("SIGINT", handler);
-  process.once("SIGTERM", handler);
-  return () => {
-    process.removeListener("SIGINT", handler);
-    process.removeListener("SIGTERM", handler);
   };
 }
