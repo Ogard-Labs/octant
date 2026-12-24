@@ -14,7 +14,7 @@ import {
   buildCanvasEditablePptx,
   canvasEditablePptxPreview,
 } from "./canvasDeckPptx";
-import { canvasEditableDeck } from "./canvasEditableDeck";
+import { canvasEditableDeck, canvasEditableSlidePreview } from "./canvasEditableDeck";
 import { readCanvasPowerPointImport } from "./canvasPowerPointImport";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 
@@ -259,6 +259,18 @@ describe("editable PowerPoint downloads", () => {
     const slide = text(files, "ppt/slides/slide1.xml");
     expect(slide).not.toMatch(/private|internal/);
     expect(slide).toContain("<a:t>Q3 �</a:t>");
+  });
+
+  it("keeps an empty line in the reviewed header blank on the exported slide", () => {
+    const header = "Welcome\n  \nTeam";
+    const labels = block({ kind: "deck", blockId, title: "Review", header, slides });
+    const choice = canvasEditableDeck([intro, metric, table, labels], blockId);
+    if (choice.kind !== "ready" || !choice.slides[0]) throw new Error("Expected a slide");
+    expect(canvasEditableSlidePreview(choice.slides[0])).toContain(header);
+    const files = entries(buildCanvasEditablePptx(choice, new Date(0), {}));
+    const xml = text(files, "ppt/slides/slide1.xml");
+    expect(xml).toMatch(/<a:t>Welcome<\/a:t>.*<a:t><\/a:t>.*<a:t>Team<\/a:t>/s);
+    expect(xml).not.toContain("[redacted]");
   });
 
   it("checks the entire reviewed presentation, including relationships and version metadata", () => {
