@@ -5855,7 +5855,8 @@ third party and makes a core capability depend on one vendor.
   `/api/artifacts/mirror` route answers a local window or a paired device
   (maintainer decision, 2026-11-12): the server admits a device the host's own
   person paired and refuses a hub-introduced or restricted one; the paired
-  clients do not offer it yet.
+  clients do not offer it yet. [Artifact format](artifact-format.md) states
+  the bytes of the bundle the mirror writes.
 
 ## Canvas export destinations
 

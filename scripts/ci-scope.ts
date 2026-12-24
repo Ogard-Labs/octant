@@ -77,7 +77,8 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
         "docs/architecture.md",
         "docs/design/agent-tools.md",
         "docs/design/provider-capabilities.md",
-      ].includes(path)
+      ].includes(path) ||
+      path.startsWith("docs/design/fixtures/artifact-format/")
     )
       jobs.add("server");
     if (path === "docs/design/provider-confinement.md") jobs.add("server-process");
