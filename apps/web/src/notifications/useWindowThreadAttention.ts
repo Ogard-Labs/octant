@@ -8,7 +8,7 @@ import {
   indexThreadAttention,
   type ThreadAttentionSources,
 } from "./collectThreadAttention";
-import { nextWaitingThread } from "./nextWaitingThread";
+import { nextWaitingThread, waitingThreadKey } from "./nextWaitingThread";
 import { inboxThreadKey, type ThreadAttentionSignal } from "./threadAttention";
 import {
   useThreadAttentionNotifications,
@@ -21,6 +21,13 @@ interface WindowAttentionInput extends ThreadAttentionSources {
   readonly paired: readonly OtherComputerAsk[];
   readonly loadedSources: readonly ThreadAttentionSignal["source"][];
   readonly currentThreadKey: string | undefined;
+  readonly currentPaired?:
+    | {
+        readonly hostId: string;
+        readonly threadId: string;
+        readonly covered: boolean;
+      }
+    | undefined;
   readonly visible:
     | { readonly mode: ThreadAttentionSignal["source"]; readonly threadId: string }
     | undefined;
@@ -37,6 +44,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     pending,
     paired,
     currentThreadKey,
+    currentPaired,
   } = input;
   const index = useMemo(
     () =>
@@ -71,9 +79,17 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
       ),
     [pending, signals, snoozeClockNow, paired, mode, threadId],
   );
+  const cursor = currentPaired
+    ? waitingThreadKey({ ...currentPaired, source: "code" })
+    : currentThreadKey;
+  const visibleKey = currentPaired
+    ? currentPaired.covered
+      ? undefined
+      : cursor
+    : input.visible && inboxThreadKey(input.visible);
   const nextWaiting = useMemo(
-    () => nextWaitingThread(waiting.signals, currentThreadKey, failed),
-    [waiting.signals, currentThreadKey, failed],
+    () => nextWaitingThread(waiting.signals, cursor, failed, waiting.pairedTargets),
+    [waiting, cursor, failed],
   );
   const attentionNotifications = useThreadAttentionNotifications({
     ...(input.hostBridge === undefined ? {} : { hostBridge: input.hostBridge }),
@@ -88,9 +104,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     attentionNotifications,
     waitingCount: waiting.inbox,
     nextWaiting:
-      input.visible && nextWaiting && inboxThreadKey(nextWaiting) === inboxThreadKey(input.visible)
-        ? undefined
-        : nextWaiting,
+      nextWaiting && waitingThreadKey(nextWaiting) === visibleKey ? undefined : nextWaiting,
     snoozeClockNow,
   };
 }

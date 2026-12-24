@@ -6,6 +6,7 @@ import type {
 } from "@octant/contracts/pending-requests";
 import type { ThreadUtilityDockSubject } from "../shell/dockModuleContext";
 import { needsThePerson, type ThreadAttentionSignal } from "../notifications/threadAttention";
+import { type PairedWaitingThread, waitingThreadKey } from "../notifications/nextWaitingThread";
 import type { ShellActions } from "../app/shellActions";
 import type { OtherComputerAsk } from "../home/board/reads/sources";
 import { inboxThreadKey } from "../inbox/inboxModel";
@@ -124,12 +125,31 @@ export function inboxWaitingThreads(
   for (const signal of current) {
     if (needsThePerson(signal)) threads.add(inboxThreadKey(signal));
   }
-  for (const item of paired) {
-    if (!item.readOnly && due(item.request, now))
-      threads.add(item.hostId + ":" + inboxThreadKey(item.request));
+  const pairedTargets: PairedWaitingThread[] = [];
+  for (const { hostId, request, readOnly } of paired) {
+    if (readOnly || !due(request, now)) continue;
+    threads.add(waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId }));
+    // Paired computers expose Code threads through the desktop's Code surface.
+    if (request.mode !== "code") continue;
+    pairedTargets.push({
+      hostId,
+      source: "code",
+      threadId: request.threadId,
+      reason:
+        request.kind === "question" ||
+        request.kind === "child-question" ||
+        request.kind === "decision"
+          ? "question-asked"
+          : "approval-required",
+    });
   }
   const watching = watchedKey !== undefined && threads.has(watchedKey) && !watchedDecision;
-  return { signals: current, inbox: threads.size - (watching ? 1 : 0), unfocused: threads.size };
+  return {
+    signals: current,
+    pairedTargets,
+    inbox: threads.size - (watching ? 1 : 0),
+    unfocused: threads.size,
+  };
 }
 
 export function decisionWakeTimes(

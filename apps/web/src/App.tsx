@@ -3648,6 +3648,7 @@ function LaunchedShell(
   const [openBootstrap, setOpenBootstrap] = useState<OpenRepositoryBootstrap | undefined>(
     undefined,
   );
+  const [pairedActiveThreadId, setPairedActiveThreadId] = useState<CodeThreadId>();
   const pairedThreadToOpenHere =
     pairedThreadToOpen !== undefined && pairedThreadToOpen.hostId === String(createHostId)
       ? pairedThreadToOpen
@@ -3791,6 +3792,7 @@ function LaunchedShell(
               <PairedComputerCodeSurface
                 key={JSON.stringify([createHostId, pairedProject?.sequence])}
                 bridge={pairedComputerCodeBridge}
+                onActiveThreadChange={setPairedActiveThreadId}
                 updatePreview={props.hostBridge?.updateRemoteServerPreview}
                 hosts={hosts}
                 selectedHostId={createHostId}
@@ -4103,6 +4105,17 @@ function LaunchedShell(
       codeProviderRequestsByThreadId,
       pending: decisionRead.read,
       paired: otherComputerAsks,
+      currentPaired:
+        pairedActiveThreadId !== undefined &&
+        pairedComputerCodeBridge !== undefined &&
+        activeMode === "code" &&
+        startScreenActive
+          ? {
+              hostId: String(createHostId),
+              threadId: pairedActiveThreadId,
+              covered: readerOpen || controller.settingsOpen || usageOpen || zen.active,
+            }
+          : undefined,
       visible: replyDetailThread,
       currentThreadKey,
       hostBridge: props.hostBridge,
@@ -4118,6 +4131,10 @@ function LaunchedShell(
     // A send can finish while Settings covers the workspace.
     if (controller.settingsOpen) return false;
     if (nextWaiting === undefined) return false;
+    if ("hostId" in nextWaiting) {
+      openPairedComputerThread(nextWaiting.hostId, nextWaiting.threadId);
+      return true;
+    }
     openCommandThread({
       threadId: nextWaiting.threadId,
       title: nextWaiting.title,

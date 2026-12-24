@@ -87,10 +87,11 @@ describe("the window's decisions", () => {
     } as const;
     expect(inboxWaitingThreads(read, [signal], decisions.now)).toEqual({
       signals: [],
+      pairedTargets: [],
       inbox: 0,
       unfocused: 0,
     });
-    const due = { signals: [signal], inbox: 1, unfocused: 1 };
+    const due = { signals: [signal], pairedTargets: [], inbox: 1, unfocused: 1 };
     expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
     expect(
       inboxWaitingThreads(

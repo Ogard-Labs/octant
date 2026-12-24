@@ -10,10 +10,24 @@ export type FailedWaitingThread = Pick<
   "threadId" | "title" | "source" | "projectId"
 >;
 
-/** What the jump opens: a signal, or a thread whose latest turn failed. */
+export interface PairedWaitingThread {
+  readonly hostId: string;
+  readonly threadId: string;
+  readonly source: "code";
+  readonly reason: "approval-required" | "question-asked";
+}
+
 export type WaitingThreadTarget =
+  | PairedWaitingThread
   | ThreadAttentionSignal
   | (FailedWaitingThread & { readonly reason: "turn-failed" });
+
+export function waitingThreadKey(
+  target: Pick<ThreadAttentionSignal, "source" | "threadId"> & { readonly hostId?: string },
+) {
+  const key = inboxThreadKey(target);
+  return target.hostId === undefined ? key : target.hostId + ":" + key;
+}
 
 /**
  * Approvals and questions stop an agent cold, so they come first, then a turn
@@ -40,24 +54,26 @@ export function nextWaitingThread(
   signals: ReadonlyArray<ThreadAttentionSignal>,
   currentThreadKey: string | undefined,
   failed: ReadonlyArray<FailedWaitingThread> = [],
+  paired: ReadonlyArray<PairedWaitingThread> = [],
 ): WaitingThreadTarget | undefined {
   const strongest = new Map<string, WaitingThreadTarget>();
   const consider = (target: WaitingThreadTarget): void => {
     const rank = WAITING_PRIORITY[target.reason];
     if (rank === undefined) return;
-    const key = inboxThreadKey(target);
+    const key = waitingThreadKey(target);
     const held = strongest.get(key);
     if (held === undefined || rank < (WAITING_PRIORITY[held.reason] ?? Infinity)) {
       strongest.set(key, target);
     }
   };
   for (const signal of signals) consider(signal);
+  for (const target of paired) consider(target);
   for (const thread of failed) consider({ ...thread, reason: "turn-failed" });
   const ordered = [...strongest.values()].toSorted(
     (left, right) =>
       (WAITING_PRIORITY[left.reason] ?? Infinity) - (WAITING_PRIORITY[right.reason] ?? Infinity),
   );
   if (ordered.length === 0) return undefined;
-  const at = ordered.findIndex((signal) => inboxThreadKey(signal) === currentThreadKey);
+  const at = ordered.findIndex((signal) => waitingThreadKey(signal) === currentThreadKey);
   return ordered[(at + 1) % ordered.length];
 }

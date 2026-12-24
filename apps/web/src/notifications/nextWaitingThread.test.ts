@@ -11,6 +11,21 @@ function signal(
 }
 
 describe("nextWaitingThread", () => {
+  it("keeps local and paired copies of a thread id separate and wraps across computers", () => {
+    const local = signal("a", "approval-required");
+    const paired = {
+      hostId: "office",
+      threadId: "a",
+      source: "code",
+      reason: "approval-required",
+    } as const;
+    const signals = [local, signal("b", "question-asked")];
+    expect(nextWaitingThread(signals, undefined, [], [paired])).toBe(local);
+    expect(nextWaitingThread(signals, "code:a", [], [paired])).toBe(paired);
+    expect(nextWaitingThread(signals, "office:code:a", [], [paired])).toBe(signals[1]);
+    expect(nextWaitingThread(signals, "code:b", [], [paired])).toBe(local);
+  });
+
   it("returns nothing when no thread waits on the person", () => {
     expect(nextWaitingThread([], undefined)).toBeUndefined();
     expect(nextWaitingThread([signal("a", "follow-up-due")], undefined)).toBeUndefined();
