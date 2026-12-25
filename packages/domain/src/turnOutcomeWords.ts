@@ -92,18 +92,23 @@ export function chatAttemptFailureSentence(failure: ChatAttemptFailure): string 
 }
 
 /** The host's sentence for a turn the person stopped, with Stop or Stop by force. */
-const PERSON_STOP = /^(?:Code turn was cancelled\.|The provider attempt was stopped by force\.)\s*/;
+const PERSON_STOP =
+  /^(?:Code turn was cancelled(?: before provider launch| during provider acquisition| before provider send)?\.|The provider attempt was stopped by force\.)\s*/;
 
 /**
- * Whether an interrupted Code turn is one the person stopped. The host says so
- * only in the turn's text, so that is what is read. Such a turn is one quiet
- * line, never a failure.
+ * Whether an interrupted Code turn is one the person stopped: the host's record
+ * holds their request. `text` is the reason the host gave for the end, never
+ * the reply, and its sentence says the same for a host that does not send the
+ * record. Such a turn is one quiet line, never a failure.
  */
 export function stoppedByPerson(turn: {
   readonly status?: string | undefined;
+  readonly stopRequested?: true | undefined;
   readonly text: string;
 }): boolean {
-  return turn.status === "interrupted" && PERSON_STOP.test(turn.text);
+  return (
+    turn.status === "interrupted" && (turn.stopRequested === true || PERSON_STOP.test(turn.text))
+  );
 }
 
 /** A stopped turn's text without the host's sentence, which its heading already says. */

@@ -35,6 +35,22 @@ describe("reviewed thread snapshots", () => {
     },
   );
 
+  it("names another sender by its kind and never as the person", () => {
+    const definition = buildThreadSnapshot({
+      title: "Planning",
+      entries: [
+        { role: "user", text: "Check the totals" },
+        { role: "user", text: "Use the March numbers", sender: "thread" },
+        { role: "user", text: "Nightly check", sender: "automation" },
+      ],
+    });
+    expect(definition.blocks).toMatchObject([
+      {
+        text: "You\nCheck the totals\n\nAnother thread\nUse the March numbers\n\nAutomation\nNightly check",
+      },
+    ]);
+  });
+
   it("keeps exactly 200 short entries and labels unavailable evidence", () => {
     const messages = Array.from({ length: 200 }, (_, i) => "message " + i + ".");
     const doc = share(messages, "");

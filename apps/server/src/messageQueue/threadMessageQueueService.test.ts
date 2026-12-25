@@ -235,6 +235,8 @@ describe("durable ordinary thread queue", () => {
     const queued = await snapshot(before.service);
     expect(queued.items).toHaveLength(1);
     expect(queued.items[0]?.payload?.prompt).toContain("Do not blindly repeat operations");
+    // Octant wrote the words, though the person asked for the turn.
+    expect(queued.items[0]?.sender).toMatchObject({ kind: "wake", confirmedByPerson: true });
     const path = before.database;
     before.close();
     const after = fixture(port(), path);

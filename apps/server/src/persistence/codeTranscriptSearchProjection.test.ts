@@ -116,6 +116,30 @@ describe("Code message search", () => {
     }
   });
 
+  it("gives a visitor another thread's message as that thread's, in its own words", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Shared", now);
+      store.turn(ids.thread, operation(1), "Fix the parser", []);
+      store.turn(ids.thread, operation(2), "From thread 8f2c: Run the tests", [], {
+        kind: "thread",
+        threadId: ids.otherThread,
+        textAt: { start: 18, end: 31 },
+      });
+      const read = visitorThreadSource(
+        () => store.connection,
+        () => ({}),
+      ).read("code", ids.thread);
+
+      expect(read.status === "found" && read.messages).toEqual([
+        { role: "person", text: "Fix the parser" },
+        { role: "agent", text: "Another thread:\nRun the tests" },
+      ]);
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("WAL frames written per burst at part 200 are within 1.5× of part 2", () => {
     const store = openStore();
     try {
@@ -479,13 +503,20 @@ function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (o
         },
       });
     },
-    turn(threadId: string, operationId: string, prompt: string, reply: ReadonlyArray<string>) {
+    turn(
+      threadId: string,
+      operationId: string,
+      prompt: string,
+      reply: ReadonlyArray<string>,
+      sender?: unknown,
+    ) {
       frame(threadId, operationId, 1, {
         kind: "conversation-turn-started",
         providerInstanceId: ids.provider,
         modelId: "model-a",
         sessionId: ids.session,
         prompt: evidence.put(prompt),
+        ...(sender === undefined ? {} : { sender }),
       });
       reply.forEach((part, index) => this.burst(threadId, operationId, index + 1, part));
     },

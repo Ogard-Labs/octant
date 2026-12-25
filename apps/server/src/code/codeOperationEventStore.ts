@@ -2790,6 +2790,8 @@ function foldTurnFrame(
       ...frame.event.preview,
       ...(capture === undefined ? {} : { capture }),
     };
+  } else if (frame.event.kind === "conversation-turn-stop-requested") {
+    builder.stopRequested = true;
   } else if (frame.event.kind === "operation-state") {
     builder.status = conversationStatus(frame.event.state);
     if (frame.event.failure !== undefined) builder.failure = frame.event.failure;
@@ -3031,6 +3033,7 @@ type CodeConversationBuilder = {
   stepLimit?: number;
   reasoningMs?: number;
   status: CodeConversationTurn["status"];
+  stopRequested?: true;
   failure?: CodeConversationTurn["failure"];
   changedFiles?: CodeConversationTurn["changedFiles"];
   reviewPreview?: CodeConversationTurn["reviewPreview"];

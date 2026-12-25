@@ -3022,8 +3022,11 @@ nothing to say in it (a subagent's).
   - **At the right, how it runs.** The model with its provider's mark, the
     reasoning level on a button of its own, the access level with its word, and
     the context ring once it holds a value (its rounded percentage in its
-    tooltip and name). The level's button opens the model menu with the keyboard
-    on the level; a model without levels has no such button.
+    tooltip and name). Beside another thread a resting pane keeps the ring's
+    place empty, since the figures are for the thread in front, and nothing in
+    the strip moves when the pane is chosen. The level's button opens the model
+    menu with the keyboard on the level; a model without levels has no such
+    button.
   - **Between them, what is on.** Something turned on in the plus menu stands as
     a glyph with its name only while it is on, and pressing it ends it or opens
     it. The neutral **Outside content** mark (only while the thread holds
@@ -3459,10 +3462,11 @@ it, a search field leads, a picture fills it):
   window row and a page head's controls stay uncovered.
 - **Ask or undo.** An act that is held or reversed on this computer runs at once
   and offers **Undo** for five seconds (Archive, Settle, Snooze, Reset theme,
-  Reset all shortcuts). An act that cannot be taken back asks first: something
-  erased, a run or a process ended, a device or an account cut off, or anything
-  sent to another service. A confirm that says the act can be undone is the
-  wrong one of the two.
+  Reset all shortcuts). Archiving the thread in front shows no toast: its
+  composer's pill says it is archived and offers **Restore**. An act that cannot
+  be taken back asks first: something erased, a run or a process ended, a device
+  or an account cut off, or anything sent to another service. A confirm that says
+  the act can be undone is the wrong one of the two.
 - **Host notices** (a failed host restart, a thread that could not be opened
   from the menu bar) stay in that stack until the person dismisses them: they
   are kept apart from the window's single notice slot, so the next notice never
@@ -3756,7 +3760,8 @@ in the stack of cards, and nothing at a thread's foot is a second card.
   away, and a chevron when there is more to read or do. They are 26px high and
   round inside the pill's end, with a 44px target for a finger. The cross puts
   away the message the pill shows; in the popover each message has its own
-  **Dismiss**.
+  **Dismiss**. In a composer narrower than 440px the words come before the
+  action: where both do not fit, the action stands only in the popover.
 - **The popover** holds every message in full with all it offers, the shown one
   first, in an ordinary popover at the pill's trailing edge. Nothing opens in
   place, so the box never moves for a second message. An answer that grants

@@ -55,10 +55,18 @@
   flex: none;
   font-size: var(--oct-text-xs);
 }
+/* Smaller than the question, on its baseline: an empty strut at the line's
+   size makes both as tall, so centring them lines them up. */
+.ask-fold__kind::before,
+.ask-fold__waiting::before {
+  font-size: var(--oct-text-detail);
+  content: "";
+}
 .ask-fold__waiting {
-  display: inline-flex;
-  gap: var(--oct-space-2);
   font-variant-numeric: tabular-nums;
+}
+.ask-fold__waiting > span {
+  margin-inline-start: var(--oct-space-2);
 }
 /* In a narrow pane the glyph alone says the kind, and the question keeps the
    room. The button's name still says it. */

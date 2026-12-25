@@ -112,10 +112,11 @@
   for it: a reader that sends the query word `reads=approval-answers` on a
   Code operation stream, conversation or conversation-window read, or on the
   Work request list or command, is sent what an approval can be answered with
-  (`answers`); an agent's grant never is, and every other reader gets the ask
-  as before. A query word and not a header, because a paired device's
-  forwarding refuses a header it does not list. A client that sends the word
-  to an older host, which refuses it, reads again without it. The
+  (`answers`), and on the operation stream what a turn's tool call sent to
+  other threads (`sentMessages`); an agent's grant never is, and every other
+  reader gets both as before. A query word and not a header, because a paired
+  device's forwarding refuses a header it does not list. A client that sends
+  the word to an older host, which refuses it, reads again without it. The
   pending-request list also takes `reads=workflow-questions`, which lists the
   host's own person the workflow questions waiting on them (rows with a run and
   no thread); it may come with `reads=approval-answers` and `?threadId=`, each

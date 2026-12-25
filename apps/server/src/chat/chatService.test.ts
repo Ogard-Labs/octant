@@ -21,6 +21,7 @@ import {
   decodeChatThreadId,
   decodeEventActor,
   decodeSideTaskReportOwed,
+  type MessageSender,
 } from "@octant/contracts";
 import {
   decodeAutomationId,
@@ -4350,6 +4351,7 @@ describe("ChatService", () => {
       options: Parameters<typeof openFixture>[0],
       firstPrompt: string,
       steered: ReadonlyArray<string>,
+      sender?: MessageSender,
     ) {
       const fixture = openFixture(options);
       const created = await fixture.service.execute({
@@ -4374,6 +4376,7 @@ describe("ChatService", () => {
           messageId: `85000000-0000-4000-8000-0000000003${String(steeredCount++).padStart(2, "0")}`,
           body,
           steeredAt: "2026-10-03T12:00:05.000Z",
+          sender,
           uuid: () => crypto.randomUUID(),
           actor: decodeEventActor({ kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID }),
         });
@@ -4462,8 +4465,18 @@ describe("ChatService", () => {
       );
     });
 
-    it("a branch keeps what the person steered into a carried turn", async () => {
-      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+    it("a branch keeps what was steered into a carried turn, and who sent it", async () => {
+      const sender: MessageSender = {
+        kind: "thread",
+        threadId: "85000000-0000-4000-8000-0000000003f2",
+        confirmedByPerson: true,
+      };
+      const fixture = await chatWithSteeredTurn(
+        undefined,
+        "Build the report",
+        ["Use staging."],
+        sender,
+      );
       const view = fixture.service.read(fixture.threadId);
       const turnId = view.turns[0]?.id;
       if (turnId === undefined) throw new Error("Expected a turn.");
@@ -4478,6 +4491,7 @@ describe("ChatService", () => {
       if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const branchTurn = fixture.service.read(branched.thread.id).turns[0];
       expect(branchTurn?.steeredMessages?.map((message) => message.body)).toEqual(["Use staging."]);
+      expect(branchTurn?.steeredMessages?.[0]?.sender).toMatchObject(sender);
       expect(String(branchTurn?.id)).not.toBe(String(turnId));
     });
 

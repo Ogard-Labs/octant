@@ -11,16 +11,22 @@
 import {
   decodeChatThreadId,
   decodeCodeThreadId,
+  decodeMessageSender,
   decodeWorkThreadId,
   type ChatAttemptOutcome,
   type CodeRuntimeWorkState,
   type CodeThread,
   type CodeThreadId,
+  type MessageSender,
   type WorkThread,
   type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
+import {
+  MESSAGE_SENDER_KIND_LABELS,
+  readableMessageSender,
+} from "@octant/domain/message-sender-policy";
 import { readChatThread, readChatThreadView } from "../persistence/chatProjection";
 import { readCodeThread } from "../persistence/codeProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
@@ -32,6 +38,24 @@ const MAX_MESSAGES = 200;
 const MISSING = { status: "missing" } as const;
 
 type Message = { readonly role: "person" | "agent"; readonly text: string };
+
+/**
+ * A message as a visitor reads it. One the owner did not send never stands as
+ * theirs: it is an agent's, with the kind of sender above the sender's own
+ * words. The host's frame stays out, because it can name another thread or
+ * computer. The kind is part of the text, because the hub that shows the page
+ * may be older and refuses an answer with a field it does not know.
+ */
+function asked(text: string, sender: MessageSender | undefined): Message {
+  if (sender === undefined) return { role: "person", text };
+  const from = MESSAGE_SENDER_KIND_LABELS[sender.kind];
+  const words = readableMessageSender(sender, text).text;
+  return {
+    role: "agent",
+    text: words === undefined ? `${from} sent a message.` : `${from}:\n${words}`,
+  };
+}
+
 type VisitorThreadState = Extract<VisitorThreadRead, { status: "found" }>["state"];
 
 /**
@@ -118,6 +142,7 @@ export interface WorkVisitorThreads {
   readonly turns: (threadId: WorkThreadId) => ReadonlyArray<{
     readonly requestId: WorkTurnState["requestId"];
     readonly turnId: string;
+    readonly sender?: MessageSender | undefined;
     readonly status: WorkTurnState["status"];
     readonly failure?: { readonly usageLimit?: unknown } | undefined;
     readonly transcript: ReadonlyArray<{
@@ -169,10 +194,10 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
     return transcript
       .filter((entry) => entry.text.trim() !== "")
       .map(
-        (entry): Message => ({
-          role: entry.role === "user" ? "person" : "agent",
-          text: entry.text,
-        }),
+        (entry): Message =>
+          entry.role === "user"
+            ? asked(entry.text, turn.sender)
+            : { role: "agent", text: entry.text },
       );
   });
   const latest = turns.at(-1);
@@ -212,12 +237,15 @@ function readCode(
   const rows = connection
     .prepare(`
       SELECT search.content_role, ${codeTranscriptText("search", "body_text")} AS body_text,
-        work.state AS turn_state
+        work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender
       FROM code_transcript_search_projection AS search
       LEFT JOIN code_runtime_projection AS work
         ON work.runtime_work_id = search.operation_id
         AND work.thread_id = search.thread_id
         AND work.work_kind = 'provider-turn'
+      LEFT JOIN event_journal AS started
+        ON started.global_sequence = search.start_sequence
+        AND search.content_role = 'user'
       WHERE search.thread_id = ? AND search.rewound = 0
       ORDER BY search.start_sequence DESC, search.content_role ASC
       LIMIT ?
@@ -226,6 +254,7 @@ function readCode(
     readonly content_role: "user" | "assistant";
     readonly body_text: string;
     readonly turn_state: CodeRuntimeWorkState | null;
+    readonly sender: string | null;
   }>;
   const turnActivity = activity(id);
   const running = turnActivity.executing === true || turnActivity.awaitingInput === true;
@@ -243,10 +272,18 @@ function readCode(
   // reply comes before its prompt here, so the reversal below puts the prompt first.
   const messages: Message[] = rows
     .map(
-      (row): Message => ({
-        role: row.content_role === "user" ? "person" : "agent",
-        text: unfinished(row) ? finishedWords(row.body_text) : row.body_text,
-      }),
+      (row): Message =>
+        row.content_role === "user"
+          ? asked(
+              row.body_text,
+              typeof row.sender === "string"
+                ? decodeMessageSender(JSON.parse(row.sender))
+                : undefined,
+            )
+          : {
+              role: "agent",
+              text: unfinished(row) ? finishedWords(row.body_text) : row.body_text,
+            },
     )
     .filter((message) => message.text.trim() !== "")
     .reverse();
@@ -286,8 +323,8 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
   const lastAttemptId = lastAttempt === undefined ? undefined : String(lastAttempt.id);
   const lastStopReleased = parkedStopReleased(view.thread, lastAttemptId);
   for (const turn of turns) {
-    const asked = textOf(String(turn.userMessageRef.contentId), "user");
-    if (asked !== undefined) messages.push({ role: "person", text: asked });
+    const prompt = textOf(String(turn.userMessageRef.contentId), "user");
+    if (prompt !== undefined) messages.push(asked(prompt, turn.sender));
     const latest = turn.attempts.at(-1);
     const reply = (latest?.responseRefs ?? [])
       .map((ref) => textOf(String(ref.contentId), "assistant"))

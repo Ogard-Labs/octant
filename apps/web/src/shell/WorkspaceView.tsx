@@ -1288,8 +1288,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                           >
                             <ComposerContextMeterGate
                               enabled={
-                                paneId === props.workspace.activePaneIds[props.mode] &&
                                 offersThreadComposer(surface)
+                                  ? paneId === props.workspace.activePaneIds[props.mode]
+                                  : undefined
                               }
                             >
                               <SurfaceLinkActionsProvider

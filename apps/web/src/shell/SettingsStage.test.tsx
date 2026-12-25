@@ -1,9 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
+import type { OctantInstructionsView } from "@octant/contracts/octant-instructions";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantInstructionsSettings } from "../settings/OctantInstructionsSettings";
+import { SettingsPages } from "./SettingsPages";
 import { BehindSettings, SettingsStage } from "./SettingsStage";
+import { useSettingsSaved } from "./useSettingsSaved";
 
 /** A form with its own Save, a secret beside it, and the count of the visit that drew it. */
 function Form(props: { readonly visit: number; readonly host: string }) {
@@ -185,6 +190,147 @@ describe("SettingsStage", () => {
     await user.clear(screen.getByRole("textbox", { name: "Name" }));
     rerender(stage(false));
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("text that has been saved", () => {
+  function instructionsClient() {
+    let text = "";
+    let reads = 0;
+    const view = () =>
+      ({
+        kind: "octant-instructions",
+        canChange: true,
+        version: 1,
+        orchestrationVersion: 1,
+        instructions: text,
+        orchestration: "",
+      }) as OctantInstructionsView;
+    const client = {
+      read: async () => {
+        reads += 1;
+        return view();
+      },
+      change: async (command) => {
+        if ("instructions" in command) text = command.instructions;
+        return view();
+      },
+    } as OctantInstructionsClient;
+    return { client, reads: () => reads, onPhone: (next: string) => (text = next) };
+  }
+  const saveButton = () => screen.getAllByRole("button", { name: "Save" })[0] as HTMLElement;
+
+  it("lets go of it on leaving though the field still shows it, and reads the host again", async () => {
+    const user = userEvent.setup();
+    const host = instructionsClient();
+    const page = (open: boolean) => (
+      <SettingsStage open={open}>
+        {() => <OctantInstructionsSettings client={host.client} />}
+      </SettingsStage>
+    );
+    const { container, rerender } = render(page(true));
+    const field = () => screen.findByRole("textbox", { name: "Your instructions" });
+    await user.type(await field(), "Write short.");
+
+    // Not saved yet, it is kept.
+    rerender(page(false));
+    expect(container.querySelector(".settings-layer")).not.toBeNull();
+    rerender(page(true));
+    expect(await field()).toHaveValue("Write short.");
+
+    await user.click(saveButton());
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+    rerender(page(false));
+    expect(container).toBeEmptyDOMElement();
+
+    host.onPhone("Changed on the phone.");
+    rerender(page(true));
+    await waitFor(async () => expect(await field()).toHaveValue("Changed on the phone."));
+    expect(host.reads()).toBe(2);
+  });
+
+  it("lets go of a number its row said Saved for, and keeps one the host refused", async () => {
+    const user = userEvent.setup();
+    function Page(props: { readonly accepts: boolean }) {
+      const { acknowledge, rowEvents } = useSettingsSaved();
+      return (
+        <div {...rowEvents}>
+          <div data-setting-id="limit">
+            <input
+              aria-label="Limit"
+              onChange={() => void acknowledge(Promise.resolve(props.accepts))}
+              type="number"
+            />
+          </div>
+        </div>
+      );
+    }
+    for (const accepts of [true, false]) {
+      const page = (open: boolean) => (
+        <SettingsStage open={open}>{() => <Page accepts={accepts} />}</SettingsStage>
+      );
+      const { container, rerender, unmount } = render(page(true));
+      await user.type(screen.getByRole("spinbutton", { name: "Limit" }), "12");
+      await act(async () => undefined);
+      rerender(page(false));
+      expect(container.querySelector(".settings-layer") === null).toBe(accepts);
+      unmount();
+    }
+  });
+});
+
+describe("SettingsPages", () => {
+  function pages(page: "instructions" | "text", host = "This Mac") {
+    return (
+      <SettingsPages page={page}>
+        {page === "text" ? <p>Fonts</p> : <Form host={host} visit={1} />}
+      </SettingsPages>
+    );
+  }
+
+  it("keeps a page's unsaved text, but no secret, while another page is in front", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(pages("instructions"));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.type(name, "Half a name");
+    await user.type(screen.getByLabelText("Key"), "k-123");
+
+    rerender(pages("text"));
+    expect(screen.getByText("Fonts")).toBeVisible();
+    expect(name).not.toBeVisible();
+    expect(screen.getByLabelText("Key")).toHaveValue("");
+
+    rerender(pages("instructions", "Studio"));
+    expect(screen.getByRole("textbox", { name: "Name" })).toBe(name);
+    expect(name).toBeVisible();
+    expect(name).toHaveValue("Half a name");
+    expect(screen.getByText("Studio")).toBeVisible();
+    expect(screen.queryByText("Fonts")).toBeNull();
+  });
+
+  it("takes a page with nothing unsaved down, so it is drawn fresh the next time", () => {
+    const { rerender } = render(pages("instructions"));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    rerender(pages("text"));
+    expect(name).not.toBeInTheDocument();
+    rerender(pages("instructions"));
+    expect(screen.getByRole("textbox", { name: "Name" })).not.toBe(name);
+  });
+
+  it("puts a page's dialog away with it", async () => {
+    const user = userEvent.setup();
+    const page = (front: "dialog" | "text") => (
+      <SettingsPages page={front}>
+        {front === "dialog" ? <PageWithDialog /> : <p>Fonts</p>}
+      </SettingsPages>
+    );
+    const { rerender } = render(page("dialog"));
+    await user.type(screen.getByRole("textbox", { name: "Key name" }), "Work laptop");
+    rerender(page("text"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    rerender(page("dialog"));
+    expect(await screen.findByRole("dialog", { name: "New key" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Key name" })).toHaveValue("Work laptop");
   });
 });
 

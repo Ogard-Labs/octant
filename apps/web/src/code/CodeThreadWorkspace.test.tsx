@@ -1892,6 +1892,32 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("reads a stop as the person's own choice though the agent had begun to answer", () => {
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "interrupted",
+          conversation: [
+            { id: "turn:user", role: "user", text: "Time the search" },
+            {
+              id: "turn:assistant",
+              role: "assistant",
+              text: "The first run took",
+              status: "interrupted",
+              stoppedByPerson: true,
+            },
+          ],
+        })}
+        threadId={threadId}
+      />,
+    );
+
+    expect(screen.getByText("You stopped this turn")).toBeVisible();
+    expect(screen.getByText("The first run took")).toBeVisible();
+    expect(screen.queryByText("Interrupted")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("keeps a refused send's reason visible when no failed turn reached the transcript", () => {
     // A send the host refuses before any turn exists adds no transcript row,
     // so the composer's pill is the only place its reason is ever read.

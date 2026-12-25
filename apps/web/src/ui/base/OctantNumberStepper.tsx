@@ -16,6 +16,8 @@ export interface OctantNumberStepperProps {
   readonly max: number;
   readonly min: number;
   readonly onChange: (value: number) => void;
+  /** Whether `value` is the one that is kept, where a Save or no "Saved" mark says so. */
+  readonly saved?: boolean;
   readonly step?: number;
   readonly suffix?: string | undefined;
   readonly value: number;
@@ -81,6 +83,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
           aria-invalid={over ? true : undefined}
           aria-label={props.label}
           className={`octant-number-field__input ${fieldPaint}`}
+          data-text-saved={props.saved}
           unstyled
           max={props.max}
           min={props.min}

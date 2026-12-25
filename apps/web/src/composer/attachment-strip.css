@@ -6,6 +6,9 @@
    step taller so a picture reads. */
 .attachment-strip {
   display: grid;
+  /* As wide as the composer, whatever a file is called: the column's own
+     minimum is its longest name, which pushed the chips past the edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
   min-width: 0;
 }

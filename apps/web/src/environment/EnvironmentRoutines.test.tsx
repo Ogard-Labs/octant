@@ -191,6 +191,25 @@ describe("EnvironmentRoutines", () => {
     expect(screen.getByRole("button", { name: "Add to this thread" })).toHaveFocus();
   });
 
+  it("says the automations are not available when the first read failed, until one succeeds", async () => {
+    const fake = client([]);
+    fake.list.mockRejectedValueOnce(new Error("The host did not answer."));
+    renderRoutines(fake);
+    expect(await screen.findByText("Not available")).toBeVisible();
+    expect(screen.getByText("Automations")).toBeVisible();
+
+    // Coming back to the window reads again, and none is an answer.
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByText("Automations")).toBeNull());
+    expect(fake.list).toHaveBeenCalledTimes(2);
+
+    // A later failure keeps that answer.
+    fake.list.mockRejectedValueOnce(new Error("The host did not answer."));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(fake.list).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText("Not available")).toBeNull();
+  });
+
   it("does not open an asked form again when Environment is closed and opened", async () => {
     const fake = client([]);
     renderRoutines(fake);

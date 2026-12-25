@@ -728,16 +728,16 @@ maintainer decision, 2026-12-23). The transcript draws it
   reader names the thread as it is called now, and not at all where it is gone
   or closed to that reader.
 
-| Kind            | Who                                                                         |
-| --------------- | --------------------------------------------------------------------------- |
-| `thread`        | Another thread on this computer                                             |
-| `coordinator`   | The coordinator whose worker this thread is                                 |
-| `worker`        | A worker of the coordinator this thread is                                  |
-| `navigator`     | Navigator, which sends only what the person confirmed                       |
-| `automation`    | A routine, a scheduled follow-up or a workflow's step                       |
-| `computer`      | An agent on another of the person's computers                               |
-| `outside-agent` | An agent the person gave access to                                          |
-| `wake`          | Octant itself: a mailbox message arrived, or a wake-up the thread asked for |
+| Kind            | Who                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `thread`        | Another thread on this computer                                                                                    |
+| `coordinator`   | The coordinator whose worker this thread is                                                                        |
+| `worker`        | A worker of the coordinator this thread is                                                                         |
+| `navigator`     | Navigator, which sends only what the person confirmed                                                              |
+| `automation`    | A routine, a scheduled follow-up or a workflow's step                                                              |
+| `computer`      | An agent on another of the person's computers                                                                      |
+| `outside-agent` | An agent the person gave access to                                                                                 |
+| `wake`          | Octant itself: a mailbox message arrived, a wake-up the thread asked for, or the thread carries on after a restart |
 
 - **The sender's own words.** Where the host put a frame or a heading round
   them, the journal keeps where they stand in the stored prompt and no second
@@ -750,12 +750,20 @@ maintainer decision, 2026-12-23). The transcript draws it
 - **Older events and clients.** The field is optional in the journal and in
   every answer. An event without one replays as it did, and nothing is guessed
   from its text; only a routine's older turns get a sender, from the run that
-  sent them. Phones and browsers read answers with a decoder that drops fields
-  it does not know, so an older one shows the message as before.
+  sent them. The host keeps a routine's newest 256 runs, so an older turn
+  whose run it no longer keeps shows its stored text, heading included. Phones
+  and browsers read answers with a decoder that drops fields it does not know,
+  so an older one shows the message as before. An older phone reads a running
+  Code turn's stream strictly, so that stream names no sender to anyone, and gives what
+  the turn sent only to a reader that asks for newer fields; both are read
+  from the conversation. An older host cannot replay either field, so the
+  store version advances with them and that host refuses the data folder.
 - **Copies.** A fork, a branch and a resend after a usage pause keep the
-  sender. An export and a shared snapshot name only the kind, never the thread,
-  the computer or the routine. The provider that writes a hand-off and a thread
-  that moves to another computer get the prompt as it is stored, with no sender:
+  sender. An export, a shared snapshot and the page a
+  [visitor link](hub-and-spokes.md#visitor-links) opens name only the kind,
+  never the thread, the computer or the routine. The provider that writes a
+  hand-off and a thread that moves to another computer get the prompt as it is
+  stored, with no sender:
   the frame round it is what tells a model that an agent wrote the words. When
   the person edits a queued message, the edited text counts as the whole of it
   and the sender stays.
@@ -770,6 +778,10 @@ maintainer decision, 2026-12-23). The transcript draws it
   local authority: the host cannot tell who ran it. A mailbox
   message that joins a turn the person started has none either: that turn is
   the person's, and the Agents center counts the message.
+- **After a restart** the turn that carries on, and the one that brings the
+  person's answer to a Chat question asked before it, are Octant's, marked as
+  confirmed by the person: they asked for it, and the words round the answer
+  are not theirs.
 
 Rationale: the same framed text can be typed by hand, so a window that
 recognised it could show a person's words as an agent's, or an agent's as the

@@ -108,6 +108,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
           <OctantTextarea
             aria-describedby={describedBy}
             aria-invalid={fits ? undefined : true}
+            data-text-saved={!changed}
             id={fieldId}
             onChange={(event) => setDraft(event.target.value)}
             readOnly={!props.canChange}

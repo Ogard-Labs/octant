@@ -103,6 +103,7 @@ import { threadPaneActions } from "./app/threadPaneActions";
 import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
 import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
 import { useWorkSettings } from "./work/useWorkSettings";
+import { clearDraftWorkAccess, draftWorkAccessToSend } from "./work/draftWorkAccess";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
 import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
 import { GuardrailDefaultsContext, guardrailDefaultsOf } from "./code/GuardrailLevelIndicator";
@@ -1574,7 +1575,10 @@ function LaunchedShell(
     clearTodoStart() {
       if (todoStartRef.current !== undefined) setTodoStart(undefined);
     },
-    clearLinkedModel: (mode) => setLinkedModels((current) => ({ ...current, [mode]: undefined })),
+    clearLinkedModel(mode) {
+      setLinkedModels((current) => ({ ...current, [mode]: undefined }));
+      if (mode === "work") clearDraftWorkAccess();
+    },
   });
   // The to-do the open new-thread draft was started from. Any other new draft
   // clears it (resetNewTaskDraft), and the thread that draft creates is linked
@@ -8537,6 +8541,7 @@ function LaunchedShell(
       minimizeBottomBrowserToPictureInPicture,
       touchMemoryRevision: projectController.touchMemoryRevision,
       threadRestRow,
+      threadInFront: () => replyDetailThread?.threadId,
       tryWorkRestCommand,
       updateSettings: controller.updateSettings,
       viewAllChatProjectThreads,
@@ -11609,6 +11614,13 @@ function LaunchedShell(
       agentsDraftKey === undefined
         ? undefined
         : draftAgentsModelToSend(agentsDraftKey, agentsModelSettings);
+    // As sent, not as the next draft in the composer has it by now.
+    const workAccess =
+      overview || mode !== "work"
+        ? undefined
+        : stay === undefined
+          ? draftWorkAccessToSend(draftProjectId)
+          : stay.workAccess;
     const source: FirstSendSource = {
       drafts: newTaskDrafts,
       scope,
@@ -12101,6 +12113,7 @@ function LaunchedShell(
           ...(terminalSession === undefined || onServer ? {} : { terminalSession }),
           // A thread on another computer follows that computer's settings.
           ...(helperModel === undefined || onServer ? {} : { helperModel }),
+          ...(workAccess === undefined ? {} : { access: workAccess }),
         });
         if (!("kind" in created) || created.kind !== "thread-created") {
           showDraftError("The thread could not be created.");
@@ -12109,6 +12122,7 @@ function LaunchedShell(
         createdThreadId = String(created.thread.id);
         if (agentsDraftKey !== undefined && !onServer)
           setDraftAgentsModel(agentsDraftKey, undefined);
+        if (workAccess !== undefined && stay === undefined) clearDraftWorkAccess();
         await attempt.created(created.thread.id, created.thread.bindingRevisionId);
         await linkStartedTodo(sentFromTodo, "work", String(created.thread.id));
         if (stay === undefined) {
@@ -13349,48 +13363,52 @@ function LaunchedShell(
             </ThreadNativeSetupProvider>
           }
         >
-          {newThreadProjectList === undefined
-            ? null
-            : (() => {
-                const choices = newThreadProjectChoices(
-                  newThreadProjectList.mode,
-                  newThreadProjectList.coordinator,
-                );
-                const currentProjectId = choices.find((item) => item.id === activeProjectId)?.id;
-                return (
-                  <Suspense fallback={null}>
-                    <NewThreadProjectList
-                      coordinator={newThreadProjectList.coordinator}
-                      closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
-                      currentProjectId={currentProjectId}
-                      offersNoProject={
-                        !newThreadProjectList.coordinator &&
-                        (newThreadProjectList.mode !== "code" ||
-                          (hostPlatform !== "win32" &&
-                            codeController.bootstrap?.settings.requireGitRepository !== true))
-                      }
-                      onAddProject={() => {
-                        const mode = newThreadProjectList.mode;
-                        setNewThreadProjectList(undefined);
-                        setCreatingForCoordinator(newThreadProjectList.coordinator);
-                        setProjectCreateMode(mode);
-                        setCreateOpen(true);
-                      }}
-                      onClose={() =>
-                        newThreadProjectList.coordinator
-                          ? setNewThreadProjectList(undefined)
-                          : openNewThreadIn(newThreadProjectList.mode, currentProjectId)
-                      }
-                      onPick={(projectId) =>
-                        openNewThreadIn(newThreadProjectList.mode, projectId, {
-                          coordinator: newThreadProjectList.coordinator,
-                        })
-                      }
-                      projects={choices}
-                    />
-                  </Suspense>
-                );
-              })()}
+          {/* It leaves as every dialog does: the keyboard is handed back at once,
+              so the prompt of the draft that opens can take it and keep it. */}
+          <OctantDialogPresence>
+            {newThreadProjectList === undefined
+              ? null
+              : (() => {
+                  const choices = newThreadProjectChoices(
+                    newThreadProjectList.mode,
+                    newThreadProjectList.coordinator,
+                  );
+                  const currentProjectId = choices.find((item) => item.id === activeProjectId)?.id;
+                  return (
+                    <Suspense fallback={null}>
+                      <NewThreadProjectList
+                        coordinator={newThreadProjectList.coordinator}
+                        closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
+                        currentProjectId={currentProjectId}
+                        offersNoProject={
+                          !newThreadProjectList.coordinator &&
+                          (newThreadProjectList.mode !== "code" ||
+                            (hostPlatform !== "win32" &&
+                              codeController.bootstrap?.settings.requireGitRepository !== true))
+                        }
+                        onAddProject={() => {
+                          const mode = newThreadProjectList.mode;
+                          setNewThreadProjectList(undefined);
+                          setCreatingForCoordinator(newThreadProjectList.coordinator);
+                          setProjectCreateMode(mode);
+                          setCreateOpen(true);
+                        }}
+                        onClose={() =>
+                          newThreadProjectList.coordinator
+                            ? setNewThreadProjectList(undefined)
+                            : openNewThreadIn(newThreadProjectList.mode, currentProjectId)
+                        }
+                        onPick={(projectId) =>
+                          openNewThreadIn(newThreadProjectList.mode, projectId, {
+                            coordinator: newThreadProjectList.coordinator,
+                          })
+                        }
+                        projects={choices}
+                      />
+                    </Suspense>
+                  );
+                })()}
+          </OctantDialogPresence>
           <ShellDialogHost
             createOpen={createOpen}
             {...(projectCreateSource === undefined

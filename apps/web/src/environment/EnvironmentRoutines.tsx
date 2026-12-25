@@ -33,7 +33,7 @@ import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { EnvironmentGroup } from "./EnvironmentGroup";
+import { EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
 import { focusAfterMenu } from "./focusAfterMenu";
 import { FollowUpPicker, scheduledAtOf, type Editing } from "./EnvironmentFollowUpPicker";
 import { EnvironmentRoutineForm } from "./EnvironmentRoutineForm";
@@ -151,11 +151,12 @@ function dueOrder(summary: AutomationSummary): number {
  * from the thread what already runs in its folder: this thread's own
  * follow-ups first, then the routines it created, then the rest. Each one can
  * be paused, resumed, or opened in Automations from its "…" menu, and a follow-up here
- * moved or cancelled. With none there is no row: Environment's Add menu starts
- * one, and the form it asks for opens here. Follow up later and New automation
- * are built by the host from this thread's Project and mode. A Chat thread's
- * new automation runs in that thread; a Chat routine that starts a new thread
- * per run is made in Automations.
+ * moved or cancelled. With none there is no row, unless the first read failed
+ * and nobody knows: Environment's Add menu starts one, and the form it asks for
+ * opens here. Follow up later and New automation are built by the host from
+ * this thread's Project and mode. A Chat thread's new automation runs in that
+ * thread; a Chat routine that starts a new thread per run is made in
+ * Automations.
  *
  * The read lives outside the collapsible group because the group mounts its
  * body only while open, and a closed row could otherwise never show its count.
@@ -175,6 +176,8 @@ export function EnvironmentRoutines(props: {
 }) {
   const { client, threadId, projectId, mode } = props;
   const [routines, setRoutines] = useState<ReadonlyArray<AutomationSummary>>([]);
+  // Whether an empty list means none, or that no read has succeeded yet.
+  const [answer, setAnswer] = useState<"reading" | "read" | "failed">("reading");
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState<Opened>();
   const [showAll, setShowAll] = useState(false);
@@ -203,6 +206,7 @@ export function EnvironmentRoutines(props: {
       }
       const next = arrangeThreadRoutines(items, threadId);
       setRoutines((current) => (samePollingData(current, next) ? current : next));
+      setAnswer("read");
     },
     [client, mode, projectId, threadId],
   );
@@ -212,6 +216,7 @@ export function EnvironmentRoutines(props: {
         await read(signal);
       } catch {
         // A failed read keeps the last answer; nothing changes until one succeeds.
+        if (!signal.aborted) setAnswer((current) => (current === "read" ? current : "failed"));
       }
     },
     [read],
@@ -318,7 +323,12 @@ export function EnvironmentRoutines(props: {
     showAll || routines.length <= COLLAPSED_ROUTINE_COUNT
       ? routines
       : routines.slice(0, COLLAPSED_ROUTINE_COUNT);
-  if (routines.length === 0 && opened === undefined && message === undefined) return null;
+  if (routines.length === 0 && opened === undefined && message === undefined) {
+    // No row would claim that nothing runs here, which nobody has said yet.
+    return answer === "failed" ? (
+      <EnvironmentRow detail="Not available" icon={CalendarClock} label="Automations" />
+    ) : null;
+  }
   return (
     <EnvironmentGroup
       icon={CalendarClock}

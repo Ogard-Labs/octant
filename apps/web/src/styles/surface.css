@@ -452,10 +452,6 @@
   -webkit-user-select: text;
 }
 
-.surface-toolbar__spacer {
-  flex: 1 1 auto;
-}
-
 /* ── Sections and rows ─────────────────────────────────────────────────
    A page section's heading: the label in ink over a hairline. */
 

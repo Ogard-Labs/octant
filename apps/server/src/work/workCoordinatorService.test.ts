@@ -17,6 +17,7 @@ import {
   decodeWorkThread,
   decodeWorkThreadId,
   type CreateWorkThreadCommand,
+  type MessageSender,
   type Project,
   type ProjectId,
   type WindowId,
@@ -190,7 +191,11 @@ function harness(
     readonly command: CreateWorkThreadCommand;
     readonly context: WorkThreadExecutionContext;
   }> = [];
-  const startedTurns: Array<{ readonly threadId: WorkThreadId; readonly prompt: string }> = [];
+  const startedTurns: Array<{
+    readonly threadId: WorkThreadId;
+    readonly prompt: string;
+    readonly sender: MessageSender;
+  }> = [];
   const latestTurns = new Map<string, string>();
   const wakeEnabledFor: Array<WorkThreadId> = [];
   const threadStates = new Map<string, "working" | "waiting-for-person" | "idle">();
@@ -238,8 +243,8 @@ function harness(
       threads.set(String(created.id), created);
       return { kind: "thread-created", thread: created };
     },
-    startHostTurn: async (threadId, prompt) => {
-      startedTurns.push({ threadId, prompt });
+    startHostTurn: async (threadId, prompt, sender) => {
+      startedTurns.push({ threadId, prompt, sender });
       latestTurns.set(String(threadId), `turn-${startedTurns.length}`);
       return { status: "started", turnId: `turn-${startedTurns.length}` };
     },
@@ -616,6 +621,10 @@ describe("WorkCoordinatorService", () => {
     });
     expect(h.createdCommands).toHaveLength(1);
     expect(h.startedTurns).toHaveLength(1);
+    expect(h.startedTurns[0]?.sender).toMatchObject({
+      kind: "coordinator",
+      threadId: String(ids.coordinator),
+    });
     expect(h.wakeEnabledFor).toContain(ids.coordinator);
 
     // Repeating the same assignmentId replays the existing worker without creating a duplicate.

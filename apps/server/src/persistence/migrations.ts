@@ -3440,6 +3440,13 @@ CREATE INDEX validation_evidence_authority_idx
       CREATE INDEX chat_content_thread_idx ON chat_content_store(thread_id);
     `,
   },
+  {
+    version: 147,
+    name: "accept_message_senders",
+    // Older readers refuse a turn that names who sent its message, and the
+    // receipts of messages an agent sent to another thread.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -1579,6 +1579,43 @@ describe("CodeOperationEventStore", () => {
     fixture.connection.close();
   });
 
+  it("says on a turn that the person asked to stop it, whatever reason the end carries", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const stopped = decodeCodeOperationId("89000000-0000-4000-8000-000000000014");
+    const cutOff = decodeCodeOperationId("89000000-0000-4000-8000-000000000015");
+    const interrupted = {
+      kind: "operation-state",
+      state: "interrupted",
+      failure: { category: "failed", message: "The provider ended the turn." },
+    } as const;
+    for (const [operationId, ending] of [
+      [stopped, [{ kind: "conversation-turn-stop-requested" } as const, interrupted]],
+      [cutOff, [interrupted]],
+    ] as const) {
+      const started = decodeCodeOperationEvent({
+        kind: "conversation-turn-started",
+        providerInstanceId: "89000000-0000-4000-8000-000000000040",
+        modelId: "model",
+        sessionId: "89000000-0000-4000-8000-000000000050",
+        prompt: {
+          contentId: "89000000-0000-4000-8000-000000000032",
+          digest: "e".repeat(64),
+          byteLength: 4,
+        },
+      });
+      for (const [index, event] of [started, ...ending].entries())
+        store.append({ threadId, operationId, expectedCursor: index, event });
+    }
+
+    const { turns } = store.conversation({ threadId, afterCursor: 0, limit: 10 });
+    expect(turns.map((turn) => [turn.status, turn.stopRequested])).toEqual([
+      ["interrupted", true],
+      ["interrupted", undefined],
+    ]);
+    fixture.connection.close();
+  });
+
   it("carries the usage limit a waiting provider turn stopped at", () => {
     const fixture = openJournal();
     const store = createStore(fixture.journal);

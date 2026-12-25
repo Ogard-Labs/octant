@@ -285,6 +285,7 @@ import {
   usePairedProviderComputers,
 } from "../settings/ProviderComputerPicker";
 import { ApplicationIdentity } from "./ApplicationIdentity";
+import { SettingsPages } from "./SettingsPages";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { TerminalSettings } from "../code/TerminalSettings";
 import "../styles/settings.css";
@@ -607,18 +608,29 @@ export function SettingsView(props: SettingsViewProps) {
     setHarnessEndpoint(undefined);
     setCatalogEntry(undefined);
   }, []);
-  const [outline, setOutline] = useState<ReadonlyArray<SettingsOutlineEntry>>([]);
-  const registerSection = useCallback((entry: SettingsOutlineEntry) => {
-    setOutline((current) =>
-      [...current.filter((other) => other.element !== entry.element), entry].sort((left, right) =>
-        left.element.compareDocumentPosition(right.element) & Node.DOCUMENT_POSITION_FOLLOWING
-          ? -1
-          : 1,
-      ),
-    );
-    return () =>
-      setOutline((current) => current.filter((other) => other.element !== entry.element));
-  }, []);
+  // Each names its page, since a page kept for its unsaved text still stands
+  // behind the one in front.
+  const [outline, setOutline] = useState<
+    ReadonlyArray<SettingsOutlineEntry & { readonly page: SettingsSectionId }>
+  >([]);
+  const outlinedPage = route.activeSection;
+  const registerSection = useCallback(
+    (entry: SettingsOutlineEntry) => {
+      setOutline((current) =>
+        [
+          ...current.filter((other) => other.element !== entry.element),
+          { ...entry, page: outlinedPage },
+        ].sort((left, right) =>
+          left.element.compareDocumentPosition(right.element) & Node.DOCUMENT_POSITION_FOLLOWING
+            ? -1
+            : 1,
+        ),
+      );
+      return () =>
+        setOutline((current) => current.filter((other) => other.element !== entry.element));
+    },
+    [outlinedPage],
+  );
   const { saved, markedRow, acknowledge, rowEvents } = useSettingsSaved();
   // Handlers keep one identity across renders so a section that lists
   // `onSettingsChange` as an effect dependency does not re-run on every save.
@@ -1012,52 +1024,59 @@ export function SettingsView(props: SettingsViewProps) {
                 {/* Links, not headings: the page already has its h1 and one h2 per
                   section, and this row only moves the reader between them. */}
                 {!hasQuery && SETTINGS_OUTLINE_PAGES.has(route.activeSection) ? (
-                  <SettingsOutlineRow entries={outline} scrollRoot={contentRef} />
+                  <SettingsOutlineRow
+                    entries={outline.filter((entry) => entry.page === route.activeSection)}
+                    scrollRoot={contentRef}
+                  />
                 ) : null}
               </div>
-              {hasQuery ? (
-                <SettingsSearchResults
-                  query={props.search}
-                  results={searchResults}
-                  sectionLabels={SECTION_LABELS}
-                  onSelect={handleSearchSelect}
-                  // The way back leaves the person in the field, to type again.
-                  onEscape={() => {
-                    props.onSearchChange("");
-                    searchInput.current?.focus();
-                  }}
-                />
-              ) : (
-                <SettingsOutlineRegistration.Provider value={registerSection}>
-                  <SettingsPageScope.Provider
-                    value={selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"}
-                  >
-                    <SettingsLinkedSetting.Provider value={route.focusedSetting}>
-                      <SettingsLinkedWhole.Provider value={linkedWhole}>
-                        <SecretStoresClientContext.Provider value={props.secretStoresClient}>
-                          <ActiveSectionContent
-                            activeSection={route.activeSection}
-                            capabilities={capabilities}
-                            focusedSetting={route.focusedSetting}
-                            localProviderComputerLabel={localProviderComputerLabel}
-                            onApplyDeepLink={route.applyDeepLink}
-                            onHarnessEndpointChange={setHarnessEndpoint}
-                            onCatalogEntryChange={setCatalogEntry}
-                            onSelectProviderHost={selectProviderHost}
-                            harnessEndpointOpen={subPage !== undefined}
-                            catalogEntryOpen={catalogEntry !== undefined}
-                            integrationEntryPoints={integrationEntryPoints}
-                            props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
-                            remoteProviderComputers={remoteProviderComputers}
-                            selectedProviderHostId={effectiveProviderHostId}
-                            selectedRemoteProviderHost={selectedRemoteProviderHost}
-                          />
-                        </SecretStoresClientContext.Provider>
-                      </SettingsLinkedWhole.Provider>
-                    </SettingsLinkedSetting.Provider>
-                  </SettingsPageScope.Provider>
-                </SettingsOutlineRegistration.Provider>
-              )}
+              <SettingsPages page={hasQuery ? "search" : route.activeSection}>
+                {hasQuery ? (
+                  <SettingsSearchResults
+                    query={props.search}
+                    results={searchResults}
+                    sectionLabels={SECTION_LABELS}
+                    onSelect={handleSearchSelect}
+                    // The way back leaves the person in the field, to type again.
+                    onEscape={() => {
+                      props.onSearchChange("");
+                      searchInput.current?.focus();
+                    }}
+                  />
+                ) : (
+                  <SettingsOutlineRegistration.Provider value={registerSection}>
+                    <SettingsPageScope.Provider
+                      value={
+                        selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"
+                      }
+                    >
+                      <SettingsLinkedSetting.Provider value={route.focusedSetting}>
+                        <SettingsLinkedWhole.Provider value={linkedWhole}>
+                          <SecretStoresClientContext.Provider value={props.secretStoresClient}>
+                            <ActiveSectionContent
+                              activeSection={route.activeSection}
+                              capabilities={capabilities}
+                              focusedSetting={route.focusedSetting}
+                              localProviderComputerLabel={localProviderComputerLabel}
+                              onApplyDeepLink={route.applyDeepLink}
+                              onHarnessEndpointChange={setHarnessEndpoint}
+                              onCatalogEntryChange={setCatalogEntry}
+                              onSelectProviderHost={selectProviderHost}
+                              harnessEndpointOpen={subPage !== undefined}
+                              catalogEntryOpen={catalogEntry !== undefined}
+                              integrationEntryPoints={integrationEntryPoints}
+                              props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
+                              remoteProviderComputers={remoteProviderComputers}
+                              selectedProviderHostId={effectiveProviderHostId}
+                              selectedRemoteProviderHost={selectedRemoteProviderHost}
+                            />
+                          </SecretStoresClientContext.Provider>
+                        </SettingsLinkedWhole.Provider>
+                      </SettingsLinkedSetting.Provider>
+                    </SettingsPageScope.Provider>
+                  </SettingsOutlineRegistration.Provider>
+                )}
+              </SettingsPages>
               {!hasQuery && availableSections.length === 0 ? (
                 <SettingsEmptyRow>No settings are available on this computer.</SettingsEmptyRow>
               ) : null}

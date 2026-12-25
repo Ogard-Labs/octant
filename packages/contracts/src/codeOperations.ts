@@ -2574,6 +2574,11 @@ export const CodeConversationTurn = Schema.Struct({
   sender: Schema.optional(MessageSender),
   status: Schema.Literals(["waiting", "completed", "interrupted", "failed", "incomplete"]),
   /**
+   * The person asked to stop this turn, so an `interrupted` one ended by their
+   * choice, whatever had been written by then. Absent on every other turn.
+   */
+  stopRequested: Schema.optional(Schema.Literal(true)),
+  /**
    * Why a failed turn failed, or the usage limit a waiting turn stopped at, as
    * the provider or the host reported it. Absent on a turn that did neither,
    * and on one journaled before the host kept the reason.

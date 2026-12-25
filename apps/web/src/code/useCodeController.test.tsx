@@ -2027,6 +2027,71 @@ describe("useCodeController", () => {
   );
 
   it.each([
+    { reason: "Code turn was cancelled.", left: undefined },
+    {
+      reason: "Code turn was cancelled. The last of the reply could not be saved.",
+      left: "The last of the reply could not be saved.",
+    },
+  ])(
+    "takes a stop for the person's choice though the reply had begun, and keeps the message sent ($reason)",
+    async ({ reason, left }) => {
+      const operationId = "70000000-0000-4000-8000-000000000036";
+      const frame = (cursor: number, event: object) => ({
+        threadId: ids.thread,
+        operationId,
+        cursor,
+        occurredAt: now,
+        event,
+      });
+      async function* stoppedFrames() {
+        yield {
+          ...frame(1, {
+            kind: "provider-content",
+            channel: "message",
+            content: {
+              contentId: "70000000-0000-4000-8000-000000000037",
+              digest: "a".repeat(64),
+              byteLength: 9,
+            },
+          }),
+          displayText: "The first",
+        };
+        yield frame(2, { kind: "conversation-turn-stop-requested" });
+        yield frame(3, {
+          kind: "operation-state",
+          state: "interrupted",
+          failure: { category: "failed", message: reason },
+        });
+      }
+      const client = fakeClient({
+        executeOperation: vi.fn(async () => ({
+          kind: "provider-turn-state",
+          operationId,
+          state: "running",
+        })) as never,
+        subscribeOperation: vi.fn(() => stoppedFrames()) as never,
+      });
+      const { result } = renderHook(() =>
+        useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+      );
+      await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+      await act(async () => {
+        await result.current.sendFollowUp("Time the search");
+      });
+
+      expect(result.current.turnStatus).toBe("interrupted");
+      expect(result.current.conversation.at(-1)).toMatchObject({
+        text: "The first",
+        status: "interrupted",
+        stoppedByPerson: true,
+      });
+      // Nothing failed, and the message stands over the reply it got.
+      expect(result.current.turnError).toBe(left);
+      expect(result.current.pendingDraft).toBeFalsy();
+    },
+  );
+
+  it.each([
     ["failed", "Plan access cannot approve tools."],
     [
       "interrupted",
@@ -2899,6 +2964,56 @@ describe("useCodeController", () => {
       unmount();
     },
   );
+
+  it("says of a stored reply that the person stopped it, though the agent had begun to answer", async () => {
+    const turn = (index: number, ending: object) => ({
+      operationId: `70000000-0000-4000-8000-00000000006${index}`,
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+      sessionId: "80000000-0000-4000-8000-000000000060",
+      prompt: {
+        contentId: "60000000-0000-4000-8000-000000000060",
+        digest: "a".repeat(64),
+        byteLength: 13,
+      },
+      assistant: [
+        {
+          contentId: "60000000-0000-4000-8000-000000000061",
+          digest: "b".repeat(64),
+          byteLength: 9,
+        },
+      ],
+      status: "interrupted" as const,
+      startedAt: now,
+      updatedAt: now,
+      ...ending,
+    });
+    const failure = (message: string) => ({ failure: { category: "failed" as const, message } });
+    const client = fakeClient({
+      conversation: vi.fn(async () => ({
+        version: 3 as const,
+        threadId: ids.thread,
+        turns: [
+          turn(1, { stopRequested: true, ...failure("The provider ended the turn.") }),
+          turn(2, failure("Code turn was cancelled.")),
+          turn(3, failure("The working folder became unavailable.")),
+        ],
+        nextCursor: 3,
+        hasMore: false,
+      })) as never,
+      operationContent: vi.fn(async () => new TextEncoder().encode("So far")),
+    });
+    const { result } = renderHook(() =>
+      useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.conversation).toHaveLength(6));
+    const replies = result.current.conversation.filter((message) => message.role === "assistant");
+    expect(replies.map((reply) => [reply.text, reply.stoppedByPerson])).toEqual([
+      ["So far", true],
+      ["So far", true],
+      ["So far", undefined],
+    ]);
+  });
 
   it("shows source history through the chosen response in a fork", async () => {
     const promptId = "60000000-0000-4000-8000-000000000010";
@@ -5579,6 +5694,29 @@ describe("useCodeController", () => {
         lifecycle: "active",
       },
     ]);
+  });
+
+  it("says how to reach the Project when the window may not change a listed thread", async () => {
+    // The sidebar lists every Project's threads; the host changes only those
+    // of the Projects the window shows.
+    const refusal = { category: "unauthorized", message: "Code thread is unauthorized." };
+    const client = fakeClient({
+      execute: vi.fn().mockRejectedValue(refusal),
+      thread: vi.fn().mockRejectedValue(refusal),
+    });
+    const { result } = renderHook(() => useCodeController({ client }));
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+    const refused = {
+      status: "refused",
+      message: "This window isn’t showing the thread’s Project. Open the thread, then try again.",
+    };
+
+    await act(async () => {
+      expect(await result.current.archiveThread(ids.thread)).toEqual(refused);
+      expect(await result.current.completeThread(ids.thread)).toEqual(refused);
+      // Restore reads a thread the list never held before it asks.
+      expect(await result.current.restoreThread(ids.thread)).toEqual(refused);
+    });
   });
 
   it("lets an open thread's own controller follow an Archive and Restore the window's list carries, and no older record", async () => {

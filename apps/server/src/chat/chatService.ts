@@ -5115,9 +5115,7 @@ export class ChatService {
               mode: "chat",
               threadId: String(branch.id),
               turnKey,
-              messageId: message.messageId,
-              body: message.body,
-              steeredAt: message.steeredAt,
+              ...message,
               uuid: this.#uuid,
               actor: { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
             });
@@ -6517,6 +6515,8 @@ export class ChatService {
             ? {}
             : { sideChatSourceReceipt: prepared.sideChatSourceReceipt }),
           userMessageRef,
+          // The answer is the person's; the words that carry it are Octant's.
+          sender: { kind: "wake", confirmedByPerson: true },
           trackerMentions: findTrackerMentions(continuationPrompt),
           sequence,
           expectedVersion: command.expectedVersion,

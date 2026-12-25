@@ -6,6 +6,7 @@ import {
   type CodeSettings,
   type CodeThread,
   type EventEnvelope,
+  type MessageSender,
   type Project,
 } from "@octant/contracts";
 import {
@@ -99,7 +100,11 @@ interface Harness {
   /** Threads the host resolves as outside Strict; every other thread is Strict. */
   readonly outsideStrict: Set<string>;
   readonly executed: Array<{ readonly command: CodeCommand; readonly context: unknown }>;
-  readonly hostTurns: Array<{ readonly threadId: string; readonly prompt: string }>;
+  readonly hostTurns: Array<{
+    readonly threadId: string;
+    readonly prompt: string;
+    readonly sender: MessageSender;
+  }>;
   readonly planners: Set<string>;
   readonly proposals: Array<{
     readonly coordinator: string;
@@ -180,9 +185,9 @@ function harness(
       }
       throw new Error("unexpected command");
     },
-    startHostTurn: async (threadId, prompt) => {
+    startHostTurn: async (threadId, prompt, sender) => {
       turnCount += 1;
-      hostTurns.push({ threadId: String(threadId), prompt });
+      hostTurns.push({ threadId: String(threadId), prompt, sender });
       return { status: "started", operationId: `turn-${String(threadId)}` };
     },
     propose: (coordinator, draft, workerOptions) => {
@@ -333,7 +338,13 @@ describe("starting workers", () => {
       sourceBranch: "main",
     });
     expect(creation?.context).toEqual({ coordinatorThreadId: COORDINATOR });
-    expect(h.hostTurns).toEqual([{ threadId: NEW_WORKER, prompt: "Find and fix it." }]);
+    expect(h.hostTurns).toEqual([
+      {
+        threadId: NEW_WORKER,
+        prompt: "Find and fix it.",
+        sender: { kind: "coordinator", threadId: COORDINATOR, projectId: PROJECT },
+      },
+    ]);
   });
 
   it("starts a Project worker at its recorded detached commit even after the checkout moves", async () => {
@@ -627,6 +638,12 @@ describe("waking for messages and worker state", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(h.hostTurns.map((turn) => turn.threadId).toSorted()).toEqual([WORKER, OTHER].toSorted());
+    // Octant wakes the thread for a message whose words it does not keep.
+    expect(h.hostTurns.find((turn) => turn.threadId === OTHER)?.sender).toEqual({
+      kind: "wake",
+      threadId: WORKER,
+      textNotKept: true,
+    });
   });
 
   it("does not wake a thread with the switch off, or a busy one", async () => {
@@ -1219,8 +1236,8 @@ describe("coordinator host-checked done-when conditions", () => {
       executeCode: async () => {
         throw new Error("unexpected command");
       },
-      startHostTurn: async (threadId, prompt) => {
-        h.hostTurns.push({ threadId: String(threadId), prompt });
+      startHostTurn: async (threadId, prompt, sender) => {
+        h.hostTurns.push({ threadId: String(threadId), prompt, sender });
         return { status: "started", operationId: "turn-1" };
       },
       propose: () => ({ status: "refused", message: "unused" }),
@@ -1337,8 +1354,8 @@ describe("coordinator host-checked done-when conditions", () => {
       executeCode: async () => {
         throw new Error("unexpected command");
       },
-      startHostTurn: async (threadId, prompt) => {
-        h2.hostTurns.push({ threadId: String(threadId), prompt });
+      startHostTurn: async (threadId, prompt, sender) => {
+        h2.hostTurns.push({ threadId: String(threadId), prompt, sender });
         return { status: "started", operationId: "turn-1" };
       },
       propose: () => ({ status: "refused", message: "unused" }),

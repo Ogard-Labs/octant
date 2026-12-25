@@ -68,6 +68,7 @@ import { chooseFromPlus } from "./composer/plusMenuTestSupport";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
+import { draftWorkAccessToSend } from "./work/draftWorkAccess";
 
 /**
  * The stash's IndexedDB as one in-memory copy that outlives a render, so
@@ -1718,7 +1719,10 @@ describe("New thread's drafts", () => {
       }),
     );
     const composer = await screen.findByRole("textbox", { name: "First message" });
-    await user.type(composer, "Half a thought");
+    // Typing goes on in the prompt, not on the button that opened the list.
+    await waitFor(() => expect(composer).toHaveFocus());
+    await user.keyboard("Half a thought");
+    expect(composer).toHaveValue("Half a thought");
 
     await user.click(
       await screen.findByRole("button", {
@@ -2056,6 +2060,48 @@ describe("Work scratch folders and Turn into project", () => {
       expect.objectContaining({ kind: "create-work-thread", projectId: workProjectId }),
     );
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  it("starts a Work thread at the level chosen for it, and leaves the next one at its Project's", async () => {
+    const user = userEvent.setup();
+    const { workThreadClient, workTurnClient } = makeWorkClients();
+    render(
+      <App
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects({
+          active: [
+            workProjectSummary({
+              bindingRevisionId: scratchBindingRevisionId,
+              defaultPermissionMode: "ask-first",
+            }),
+          ],
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workDraftShellBootstrap())}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.click(await screen.findByRole("button", { name: "Access: Ask first" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Plan" }));
+    await user.type(prompt, "Read the plan");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(workThreadClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-work-thread",
+          projectId: workProjectId,
+          access: "plan",
+        }),
+      ),
+    );
+    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
+    await waitFor(() => expect(draftWorkAccessToSend(workProjectId)).toBeUndefined());
   });
 
   it("starts a Work thread with No Project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {

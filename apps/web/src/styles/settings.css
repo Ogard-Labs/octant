@@ -228,6 +228,11 @@
   flex: 0 0 auto;
 }
 
+/* A page's own layer, which only puts it out of sight. */
+.settings-view__one-page:not([hidden]) {
+  display: contents;
+}
+
 /* One line: a longer description ends in an ellipsis (its full text is the
    tooltip) and the scope mark stays in view after it. */
 .settings-view__description {
@@ -645,6 +650,17 @@
     --settings-window-row: 0px;
   }
 
+  /* The field above the results already says this is a search. The page's name
+     stays for a screen reader. */
+  .settings-view[data-view="search"] .settings-view__page-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   /* The index is a page: its column is the pages' own, its name a page's
      title, and its rows as tall as a list's. */
   .settings-view__list {
@@ -896,6 +912,7 @@
 .setrow[data-setting-id="skill-folders-added"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
+.setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles)) {
   grid-template-columns: minmax(0, 1fr);
@@ -916,6 +933,7 @@
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
   > .setrow-control,
+.setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta) > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
 .setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles))
   > .setrow-control {

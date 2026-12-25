@@ -292,6 +292,7 @@ import {
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
 import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
+import { withoutMessageRecords } from "./messageSender/streamFrameRecords";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -2207,10 +2208,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               }
             }
           }
-          return ndjsonResponse(
-            answersRead.reads ? streamFrames : withoutApprovalAnswers(streamFrames),
-            origin,
+          const sent = streamFrames.map((frame) =>
+            withoutMessageRecords(frame, { sentMessages: answersRead.reads }),
           );
+          return ndjsonResponse(answersRead.reads ? sent : withoutApprovalAnswers(sent), origin);
         }
         case "conversation": {
           if (request.method !== "GET" || dependencies.service.conversation === undefined) {

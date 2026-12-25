@@ -7,6 +7,7 @@ import { ChevronDown, ChevronUp, X } from "../ui/icons";
 import type { ComposerNoticeItem } from "./ComposerNotice";
 import type { ComposerNoticeListProps } from "./ComposerNoticeList";
 import { isQuietLine, moreSevere, noticeItemId, noticeRole, noticesInOrder } from "./noticeOrder";
+import { useKeyboardHome } from "./useKeyboardHome";
 
 // Loaded with the first popover opened: most threads never have one. Until it
 // is here, and where it cannot be loaded, the words and the buttons stand bare.
@@ -25,6 +26,9 @@ const NoticeList = lazyOr<ComposerNoticeListProps>(
 
 /** The room between the pill and the popover above or under it, from the button inside the pill. */
 const POPOVER_OFFSET = 13;
+
+/** The composer width under which the words come before the button beside them. */
+const NARROW_COMPOSER = 440;
 
 /**
  * Everything a composer has to say about its thread or about sending, as one
@@ -98,16 +102,22 @@ function Pill(props: {
   // Once opened it stays in the page, so a half-pasted sign-in address is
   // still there when the person opens it again.
   const [opened, setOpened] = useState(false);
+  const keyboard = useKeyboardHome(":scope > button:last-of-type:enabled");
   const words = useRef<HTMLDivElement>(null);
-  const cut = useCutWords(words, shown.key);
+  const { cut, crowded } = useCutWords(words, shown.key, shown.action !== undefined);
   const behind = ordered.length - 1;
   const worse = ordered.find((notice) => moreSevere(notice.tone, shown.tone));
-  const more = behind > 0 || shown.more !== undefined || cut || open;
+  const more = behind > 0 || shown.more !== undefined || cut || crowded || open;
   const Chevron = props.start ? ChevronDown : ChevronUp;
   const showAll =
     behind > 0 ? `Show all ${String(ordered.length)} messages` : "Show the whole message";
   return (
-    <div className="thread-pill composer-notice" data-tone={shown.tone} hidden={props.hidden}>
+    <div
+      className="thread-pill composer-notice"
+      data-tone={shown.tone}
+      hidden={props.hidden}
+      {...keyboard}
+    >
       <OctantToneIcon tone={shown.tone} />
       {/* Each message is announced once, as it comes. One waiting behind the
           count stays in the page for assistive technology, in the order the
@@ -129,7 +139,7 @@ function Pill(props: {
           {notice.text}
         </div>
       ))}
-      {shown.action}
+      {crowded ? null : shown.action}
       {more ? (
         <OctantPopover
           align="end"
@@ -164,17 +174,7 @@ function Pill(props: {
       {shown.onDismiss === undefined ? null : (
         <OctantIconButton
           label={shown.dismissLabel ?? "Dismiss"}
-          onClick={(event) => {
-            shown.onDismiss?.();
-            // The keyboard was on the cross: it goes back to the prompt when
-            // the pill goes with the message.
-            if (event.detail !== 0) return;
-            const composer = event.currentTarget.closest(".composer");
-            requestAnimationFrame(() => {
-              if (document.activeElement !== document.body) return;
-              composer?.querySelector<HTMLElement>(".composer-input")?.focus();
-            });
-          }}
+          onClick={() => shown.onDismiss?.()}
           size="icon-sm"
           type="button"
         >
@@ -190,18 +190,35 @@ function asSentence(title: string): string {
   return /[.?!…]$/.test(title) ? title : `${title}.`;
 }
 
-/** Whether the pill's one line hides the end of its words. */
-function useCutWords(words: RefObject<HTMLElement | null>, shown: string): boolean {
+/**
+ * Whether the pill's one line hides the end of its words. On a phone the button
+ * beside them left room for sixteen letters: where the composer is narrow and
+ * the words are cut, the button gives them its room and waits in the popover,
+ * for as long as the message stands and the composer is no wider.
+ */
+function useCutWords(
+  words: RefObject<HTMLElement | null>,
+  shown: string,
+  hasAction: boolean,
+): { readonly cut: boolean; readonly crowded: boolean } {
   const [cut, setCut] = useState(false);
+  const [crowdedBy, setCrowdedBy] = useState<string>();
   useLayoutEffect(() => {
     const element = words.current;
-    if (element === null) return;
-    const measure = () => setCut(element.scrollWidth > element.clientWidth);
+    const slot = element?.closest(".composer-notices");
+    if (element === null || slot === null || slot === undefined) return;
+    const measure = () => {
+      const over = element.scrollWidth > element.clientWidth;
+      setCut(over);
+      if (slot.clientWidth >= NARROW_COMPOSER) setCrowdedBy(undefined);
+      else if (over && hasAction) setCrowdedBy(shown);
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    observer.observe(slot);
     return () => observer.disconnect();
-  }, [words, shown]);
-  return cut;
+  }, [words, shown, hasAction]);
+  return { cut, crowded: hasAction && crowdedBy === shown };
 }

@@ -399,6 +399,8 @@ describe("workflow agent steps through the real Work runtime", () => {
     await approve(host, threadId, approvalsAsked(host)[0] ?? "");
     await settled(host, runId);
     expect(settledPayload(host, runId)).toMatchObject({ outcome: "done", reply: "Noted it." });
+    // The turn is the workflow's, by the name its run started with.
+    expect(host.turn(requestId)?.sender).toMatchObject({ kind: "automation", name: "waits" });
     expect(claimsOf(host, runId).map((claim) => claim.output?.value)).toEqual([{ label: "bug" }]);
     expect(
       host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1)),

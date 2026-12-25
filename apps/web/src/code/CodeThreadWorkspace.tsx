@@ -252,11 +252,7 @@ import {
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
-import {
-  stoppedByPerson,
-  turnWorkedFor,
-  withoutPersonStop,
-} from "@octant/domain/turn-outcome-words";
+import { turnWorkedFor, withoutPersonStop } from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { SideTaskInline } from "../followUps/SideTaskCards";
 import {
@@ -3082,7 +3078,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   const hostDelivered =
                     delivered || reportDelivery || remoteDelivery || questionDelivery;
                   const sentBy = messageSender(message);
-                  const stopped = stoppedByPerson(message);
+                  const stopped = message.stoppedByPerson === true;
                   const replyText = stopped ? withoutPersonStop(message.text) : message.text;
                   // Only the newest turn can stand on the open card; an older
                   // one the host parked waits on nothing the person can answer.
@@ -4005,9 +4001,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 />
                 <ThreadMessageQueue
                   interrupted={props.controller.turnStatus === "interrupted"}
-                  stopped={stoppedByPerson(
-                    messages.findLast((message) => message.role === "assistant") ?? { text: "" },
-                  )}
+                  stopped={
+                    messages.findLast((message) => message.role === "assistant")
+                      ?.stoppedByPerson === true
+                  }
                   connectionLost={connectionLost}
                   foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}

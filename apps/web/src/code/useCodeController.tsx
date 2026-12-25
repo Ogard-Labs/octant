@@ -63,6 +63,7 @@ import {
 } from "@octant/contracts";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import { prependEarlierTurns } from "@octant/domain";
+import { stoppedByPerson, withoutPersonStop } from "@octant/domain/turn-outcome-words";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { replyBeatDelay } from "../transcript/replyBeat";
@@ -158,11 +159,13 @@ import {
   completeCodeThread,
   moveCodeThread,
   findCodeThread,
+  OUTSIDE_WINDOW_WORDS,
   pinCodeThread,
   renameCodeThread,
   restoreCodeThreadDoneMark,
   unlinkCodeThreadPullRequest,
   reopenCodeThread,
+  restRefusalWords,
   setCodeThreadCoordinator,
   setCodeThreadCoordinatorBounds,
   setCodeThreadCoordinatorChoices,
@@ -3629,7 +3632,7 @@ export function useCodeController(options: CodeControllerOptions) {
       }
       return {
         status: "refused",
-        message: lastExecuteError.current?.message ?? "This computer could not change this thread.",
+        message: restRefusalWords(request, lastExecuteError.current),
       };
     },
     [execute, loadBootstrap],
@@ -3655,19 +3658,27 @@ export function useCodeController(options: CodeControllerOptions) {
     async (threadId: CodeThreadId): Promise<CodeThreadRestOutcome> => {
       let thread = findCodeThread(bootstrapRef.current?.threads, threadId);
       if (thread?.lifecycle !== "archived") {
-        const view = await client.thread(threadId).catch(() => undefined);
+        let outside = false;
+        const view = await client.thread(threadId).catch((error: unknown) => {
+          outside = codeFailure(error).category === "unauthorized";
+          return undefined;
+        });
         if (!mounted.current) return { status: "refused", message: "This window closed." };
         if (view === undefined) {
-          return { status: "refused", message: "This thread could not be read." };
+          return {
+            status: "refused",
+            message: outside ? OUTSIDE_WINDOW_WORDS : "This thread could not be read.",
+          };
         }
         thread = view.thread;
         rememberListedThreads([thread]);
       }
-      const result = await execute(restoreCodeThread(thread));
+      const request = restoreCodeThread(thread);
+      const result = await execute(request);
       if (result !== undefined) return { status: "ok" };
       return {
         status: "refused",
-        message: lastExecuteError.current?.message ?? "This computer could not change this thread.",
+        message: restRefusalWords(request, lastExecuteError.current),
       };
     },
     [client, execute, rememberListedThreads],
@@ -4346,6 +4357,7 @@ export function useCodeController(options: CodeControllerOptions) {
           if (reasoningText.length > 0) noteReasoning(operationId, reasoningText);
         });
         let terminal = false;
+        let stopRequested: true | undefined;
         // No conversation read follows a turn this window sent, so its end
         // reads what the person sent into it, for a read that failed while it
         // ran. A waiting turn may go on, so it stays the running one.
@@ -4371,13 +4383,18 @@ export function useCodeController(options: CodeControllerOptions) {
             status === "waiting" ? "waiting" : status === "interrupted" ? "interrupted" : "failed",
           );
           if (status !== "waiting") setProviderRequests([]);
+          // The person ended it: the transcript says so, and only what the
+          // host could not do for the stop is left to say. The prompt stands
+          // over the reply it got, so it does not come back to be sent again.
+          const stopped = stoppedByPerson({ status, stopRequested, text: message });
+          const unsaid = stopped ? withoutPersonStop(message) : message;
           // The same sentence lands on this turn's assistant row below when
           // the provider did not already leave a partial reply.
-          setTurnError(message, {
+          setTurnError(unsaid === "" ? undefined : unsaid, {
             inTranscript: assistantText.trim().length === 0,
             ...(category === undefined ? {} : { category }),
           });
-          restoreFailedPrompt();
+          if (!stopped) restoreFailedPrompt();
           setConversation((current) =>
             current.map((entry) =>
               entry.id === assistantId
@@ -4386,6 +4403,7 @@ export function useCodeController(options: CodeControllerOptions) {
                     ...(assistantAt === undefined ? {} : { at: assistantAt }),
                     text: entry.text.trim().length > 0 ? entry.text : message,
                     status,
+                    ...(stopped ? { stoppedByPerson: true as const } : {}),
                   }
                 : entry,
             ),
@@ -4484,6 +4502,7 @@ export function useCodeController(options: CodeControllerOptions) {
                   replyBeat.schedule(assistantText === chunk);
                 }
               }
+              if (event.kind === "conversation-turn-stop-requested") stopRequested = true;
               if (event.kind === "operation-state") {
                 if (event.state !== "running") {
                   terminal = true;

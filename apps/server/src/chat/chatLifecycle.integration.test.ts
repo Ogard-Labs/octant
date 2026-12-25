@@ -868,6 +868,9 @@ describe("Chat lifecycle integration", () => {
     expect(afterContinue.turns[1]?.attempts[0]?.outcome).toBe("completed");
     expect(fixture.sentTurns.at(-1)?.prompt).toContain("Approve the plan?");
     expect(fixture.sentTurns.at(-1)?.prompt).toContain("Answer: Yes");
+    // The words around the answer are Octant's, so the turn does not read as
+    // a message the person typed.
+    expect(afterContinue.turns[1]?.sender).toMatchObject({ kind: "wake", confirmedByPerson: true });
     expect(fixture.service.listPendingQuestions()).toEqual([]);
     fixture.close();
   });

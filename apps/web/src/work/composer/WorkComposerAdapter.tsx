@@ -84,6 +84,8 @@ import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { selectedModelReadsImages, useWorkComposerImages } from "./useWorkComposerImages";
 import { useSeesImages } from "../../harness/useSeesImages";
 import { WorkImageAttachmentChips } from "./WorkImageAttachmentChips";
+import { PermissionModePicker } from "../../code/PermissionModePicker";
+import { chooseDraftWorkMode, draftWorkAccessToSend, useDraftWorkMode } from "../draftWorkAccess";
 import { ThreadMentionTypeahead, useThreadMentionTypeahead } from "../../chat/ThreadMentionPicker";
 import { useThreadMentions } from "../../chat/useThreadMentions";
 import { useComposerThreadDropRegistration } from "../../chat/composerThreadDrop";
@@ -166,6 +168,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       ? undefined
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
+  const mode = useDraftWorkMode(props.projectId);
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
   const drafts = useContext(NewTaskDraftsContext);
@@ -436,6 +439,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       const sentModelOptions =
         Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
       const sentSelection = primaryModel;
+      const sentAccess = draftWorkAccessToSend(props.projectId);
       stayStarts.enqueue(
         {
           mode: "work",
@@ -466,6 +470,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 {
                   ...stay,
                   ...(sentSource === undefined ? {} : { source: sentSource }),
+                  ...(sentAccess === undefined ? {} : { workAccess: sentAccess }),
                 },
               ),
             ),
@@ -853,6 +858,24 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                     : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
                 />
               ),
+              access:
+                mode === undefined ? undefined : (
+                  <PermissionModePicker
+                    autoSupported={props.providerGroups.some(
+                      (group) =>
+                        group.instance.id === props.selectedProviderInstanceId &&
+                        group.harnessAutoReview === "supported",
+                    )}
+                    disabled={props.creating === true || submitting}
+                    onChange={(next) => chooseDraftWorkMode(props.projectId, next)}
+                    value={mode}
+                    warningScope={
+                      props.projectId === undefined
+                        ? "machine"
+                        : { projectId: String(props.projectId) }
+                    }
+                  />
+                ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true}

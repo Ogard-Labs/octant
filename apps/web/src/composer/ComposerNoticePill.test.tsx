@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -169,6 +169,143 @@ describe("what a composer has to say", () => {
     await user.keyboard("{Enter}");
     expect(pill()).toBeNull();
     await vi.waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus());
+  });
+
+  describe("when what the keyboard was on goes", () => {
+    /** A composer whose messages each leave when they are dealt with. */
+    function Composer(props: { readonly notices: ReadonlyArray<ComposerNoticeItem> }) {
+      const [gone, setGone] = useState<ReadonlyArray<string>>([]);
+      return (
+        <div className="composer">
+          <ComposerNoticePill
+            idPrefix="composer"
+            notices={props.notices
+              .filter((notice) => !gone.includes(notice.key))
+              .map((notice) => ({
+                ...notice,
+                onDismiss: () => setGone((current) => [...current, notice.key]),
+              }))}
+          />
+          <textarea aria-label="Message" className="composer-input" />
+        </div>
+      );
+    }
+    const prompt = () => screen.getByRole("textbox", { name: "Message" });
+
+    it("gives it to the prompt after the last message is put away in the popover", async () => {
+      const user = userEvent.setup();
+      const more = <button type="button">Allow for this session</button>;
+      render(
+        <Composer
+          notices={[{ key: "one", tone: "warning", text: "Blocked", moreLabel: "Review", more }]}
+        />,
+      );
+      screen.getByRole("button", { name: /^Review/ }).focus();
+      await user.keyboard("{Enter}");
+      const message = await screen.findByRole("group");
+      within(message).getByRole("button", { name: "Dismiss" }).focus();
+      await user.keyboard("{Enter}");
+      expect(pill()).toBeNull();
+      await vi.waitFor(() => expect(prompt()).toHaveFocus());
+    });
+
+    it("gives it to the pill's cross when its chevron went while the popover was open", async () => {
+      const user = userEvent.setup();
+      render(
+        <Composer
+          notices={[
+            { key: "one", tone: "warning", title: "One", text: "A warning" },
+            { key: "two", tone: "warning", title: "Two", text: "Another" },
+          ]}
+        />,
+      );
+      screen.getByRole("button", { name: "Show all 2 messages" }).focus();
+      await user.keyboard("{Enter}");
+      const message = await screen.findByRole("group", { name: "One" });
+      within(message).getByRole("button", { name: "Dismiss" }).focus();
+      await user.keyboard("{Enter}");
+      expect(await screen.findAllByRole("group")).toHaveLength(1);
+      await user.keyboard("{Escape}");
+      await vi.waitFor(() =>
+        expect(
+          within(pill() as HTMLElement).getByRole("button", { name: "Dismiss" }),
+        ).toHaveFocus(),
+      );
+    });
+
+    it("gives it to the prompt when the message's own button dealt with it, after a wait", async () => {
+      const user = userEvent.setup();
+      let restored: () => void = () => undefined;
+      function Archived() {
+        const [state, setState] = useState<"archived" | "busy" | "back">("archived");
+        restored = () => setState("back");
+        const restore = (
+          <button disabled={state === "busy"} onClick={() => setState("busy")} type="button">
+            Restore
+          </button>
+        );
+        return (
+          <div className="composer">
+            <ComposerNoticePill
+              idPrefix="composer"
+              notices={
+                state === "back"
+                  ? []
+                  : [{ key: "archived", tone: "neutral", text: "Archived.", action: restore }]
+              }
+            />
+            <textarea aria-label="Message" className="composer-input" />
+          </div>
+        );
+      }
+      render(<Archived />);
+      screen.getByRole("button", { name: "Restore" }).focus();
+      await user.keyboard("{Enter}");
+      act(() => restored());
+      await vi.waitFor(() => expect(prompt()).toHaveFocus());
+    });
+
+    it("leaves it alone after a press with the pointer, so no phone brings up its keyboard", async () => {
+      const user = userEvent.setup();
+      render(<Composer notices={[{ key: "one", tone: "warning", text: "A warning" }]} />);
+      await user.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(pill()).toBeNull();
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      expect(prompt()).not.toHaveFocus();
+    });
+  });
+
+  it("gives the words the button's room in a narrow composer, and keeps it in the popover", async () => {
+    const restore = <button type="button">Open in browser</button>;
+    const notice: ComposerNoticeItem = {
+      key: "sent",
+      tone: "neutral",
+      text: "Octant sent the link to your browser, which did not answer.",
+      action: restore,
+    };
+    let composer = 366;
+    // The words are cut whether or not the button stands beside them.
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.classList.contains("composer-notices") ? composer : 160;
+      },
+    );
+    const user = userEvent.setup();
+    const { unmount } = draw([notice]);
+    expect(
+      within(pill() as HTMLElement).queryByRole("button", { name: "Open in browser" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show the whole message" }));
+    const message = await screen.findByRole("group");
+    expect(within(message).getByRole("button", { name: "Open in browser" })).toBeVisible();
+    unmount();
+
+    composer = 800;
+    draw([notice]);
+    expect(
+      within(pill() as HTMLElement).getByRole("button", { name: "Open in browser" }),
+    ).toBeVisible();
   });
 
   it("has no cross where the message must stay until it is dealt with", () => {

@@ -1387,8 +1387,8 @@ export async function followMobileCodeOperation(
     );
   }
   // The event schemas load with the first stream, not with the conversation read.
-  const { decodeCodeOperationStreamFrame } =
-    await import("@octant/contracts/code-operation-events");
+  const events = await import("@octant/contracts/code-operation-events");
+  const decodeFrame = decodeHostAnswer(events.CodeOperationStreamFrame);
   const frames: CodeOperationStreamFrame[] = [];
   let cursor = afterCursor;
   onHeard?.();
@@ -1399,7 +1399,7 @@ export async function followMobileCodeOperation(
       : (await response.text()).split("\n");
     for await (const line of lines) {
       if (line.length === 0) continue;
-      const frame = decodeCodeOperationStreamFrame(JSON.parse(line));
+      const frame = decodeFrame(JSON.parse(line));
       if (
         String(frame.threadId) !== threadId ||
         String(frame.operationId) !== operationId ||

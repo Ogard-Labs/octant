@@ -611,6 +611,42 @@ describe("visitor access limits", () => {
   });
 });
 
+it("shows a visitor a Chat message from another thread as that thread's, without the host's frame", async () => {
+  const prompt = 'Message from Chat thread "Private budget":\n\nUse the totals.';
+  projections.chat = {
+    thread: { title: "Check", lifecycle: "active" },
+    contents: [{ contentId: "asked", role: "user", body: prompt }],
+    turns: [
+      {
+        id: "turn-1",
+        userMessageRef: { contentId: "asked" },
+        sender: {
+          kind: "thread",
+          textAt: { start: prompt.indexOf("Use"), end: prompt.length },
+        },
+        attempts: [],
+      },
+    ],
+  };
+  const context = setup({
+    source: visitorThreadSource(
+      () => ({}) as never,
+      () => ({}),
+    ),
+  });
+  const link = await context.service.share({
+    mode: "chat",
+    threadId: "11111111-1111-4111-8111-111111111111",
+    scope: "read",
+  });
+  if (link.status !== "shared") throw new Error(link.kind);
+  expect(
+    context.service.fetch(fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }), HUB),
+  ).toMatchObject({
+    projection: { messages: [{ role: "agent", text: "Another thread:\nUse the totals." }] },
+  });
+});
+
 describe("a secret a Chat or Code reply is still writing", () => {
   const secret = "whsec_5WbX1kEMOo2N8gQk9Ff3LhZtA7cYdRsV";
   // Shorter than the redactor's pattern, as the first streamed pieces are.

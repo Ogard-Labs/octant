@@ -393,6 +393,38 @@ describe("ComposerContextMeter", () => {
     expect(screen.queryByRole("button", { name: /context usage/i })).not.toBeInTheDocument();
   });
 
+  it("keeps the ring's place in a pane that rests, so choosing the pane moves nothing in its strip", () => {
+    const place = () => document.querySelector(".composer-context-meter");
+    const { rerender } = render(<Harness />);
+    expect(place()).not.toBeNull();
+    rerender(<Harness visible={false} />);
+    expect(place()).toHaveClass("composer-context-meter--place");
+    rerender(<Harness />);
+    expect(screen.getByRole("button", { name: /context usage/i })).toBeVisible();
+  });
+
+  it("goes on keeping the place of a ring that has nothing to show yet once its pane is chosen", () => {
+    const pane = (enabled: boolean | undefined) => (
+      <ComposerContextMeterProvider status="not-planned" subjectKey="chat-thread:a">
+        <ComposerContextMeterGate enabled={enabled}>
+          <ComposerContextMeter />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>
+    );
+    const place = () => document.querySelector(".composer-context-meter--place");
+    const beside = render(pane(false));
+    expect(place()).not.toBeNull();
+    beside.rerender(pane(true));
+    expect(place()).not.toBeNull();
+    beside.unmount();
+    // Alone, or with no ring of its own, a composer has no empty place.
+    const alone = render(pane(true));
+    expect(place()).toBeNull();
+    alone.unmount();
+    render(pane(undefined));
+    expect(place()).toBeNull();
+  });
+
   it("opens the context inspector from the usage popover so pin, exclude, and rebuild stay reachable", async () => {
     const user = userEvent.setup();
     const onRebuild = vi.fn();

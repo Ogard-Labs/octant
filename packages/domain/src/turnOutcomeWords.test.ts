@@ -71,6 +71,18 @@ describe("What the person stopped", () => {
     ).toBe(true);
   });
 
+  it("reads the record of their Stop, whatever reason the host gave, and a Stop before the provider ran", () => {
+    const text = "Some of the reply could not be saved.";
+    expect(stoppedByPerson({ status: "interrupted", stopRequested: true, text })).toBe(true);
+    expect(withoutPersonStop(text)).toBe(text);
+    const early = "Code turn was cancelled before provider launch.";
+    expect(stoppedByPerson({ status: "interrupted", text: early })).toBe(true);
+    expect(withoutPersonStop(early)).toBe("");
+    // A Stop asked for as the turn finished or failed did not end it.
+    expect(stoppedByPerson({ status: "completed", stopRequested: true, text: "" })).toBe(false);
+    expect(stoppedByPerson({ status: "failed", stopRequested: true, text: "" })).toBe(false);
+  });
+
   it("does not take another interruption or a failure for a stop", () => {
     expect(stoppedByPerson({ status: "interrupted", text: "Octant restarted." })).toBe(false);
     expect(stoppedByPerson({ status: "failed", text: "Code turn was cancelled." })).toBe(false);

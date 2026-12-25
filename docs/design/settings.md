@@ -43,12 +43,16 @@ stage, so opening Settings from it leaves Zen, and entering Zen closes Settings.
 
 **Unsaved text.** Most settings save as they change. Text typed into a form
 with its own Save is kept when the person leaves before saving, and is there
-when they come back in this window. A password, a key, a pairing code or a
+when they come back in this window. It is kept the same way when they go to
+another page, or search, inside Settings. A password, a key, a pairing code or a
 sign-in code typed or pasted there, also inside a callback address, is not kept:
 its field is empty. A field that saves as the person leaves it saves when they
-leave Settings too, also one they have just cleared. A dialog open over a page goes with Settings and
-comes back with it. With nothing typed, leaving takes Settings down, so it opens
-again on what the host says now.
+leave Settings too, also one they have just cleared. A dialog open over a page
+goes with Settings and comes back with it. With nothing unsaved, leaving takes
+Settings or the page down, so it opens again on what the host says now. Words a
+field goes on showing after they were saved are not unsaved: the row's own Saved
+mark says so, and a form that keeps showing what it saved marks itself with
+`data-text-saved`.
 
 **Width.** How much room Settings has depends on the sidebar, the side panel
 and a split, so every rule here follows Settings' own width, never the

@@ -49,8 +49,13 @@ its own.
 
 A turn the person stopped reads "You stopped this turn" in the meta ink, with
 no icon and no colour: a stop is the person's own choice, and a red cross with
-"Cancelled" read as a fault. Code drops the host's stop sentence ("Code turn
-was cancelled.") from the reply under it, so the stop is said once. A tool call
+"Cancelled" read as a fault. It reads so also when the agent had begun to
+answer: the turn carries the person's request to stop it (`stopRequested`), and
+nothing is read from the reply. Code drops the host's stop sentence ("Code turn
+was cancelled.") from the reply under it, so the stop is said once: the composer's
+pill says nothing of it but what the host could not finish, such as the end of
+a reply it could not save. The message stands in the transcript over the reply it
+got, so it does not come back to the composer. A tool call
 the stop ended reads "Stopped" in the meta ink where its mark would stand
 (after its timing, "· stopped"), stays closed, and never counts as a failed
 call.
@@ -767,7 +772,9 @@ announced; earlier messages arriving above are not.
 
 Chat, Work, and Code all open at the end and follow new output while the
 reader is there; a reader who has scrolled up stays on their row while turns
-arrive below. A Code fork's own messages come first; below them the row goes on
+arrive below. A change of the pane's or the window's size is not the reader
+scrolling: a thread that was at its end stays there. A Code fork's own
+messages come first; below them the row goes on
 into the messages it was forked from, at the fork point, and up the thread it
 came from, so a fork reads as one conversation.
 
@@ -2956,7 +2963,9 @@ pill](../../DESIGN.md#the-composers-pill). For the person that means:
 
 - One message at a time, the one that matters most. "+2" says two more wait.
   The chevron opens a popover with every message whole and all it offers, and
-  Escape gives the keyboard back to the pill.
+  Escape gives the keyboard back to the pill. When the button the keyboard is on
+  goes with its message, or a file is removed, the keyboard goes to what is left
+  of the pill, else to the prompt.
 - When Send is held, the pill says why, whatever else has gone wrong.
 - A send refused before a turn began is said here, with the draft kept. A turn
   that failed is said in the transcript, where it happened.

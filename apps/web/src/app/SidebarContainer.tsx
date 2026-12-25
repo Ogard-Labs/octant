@@ -209,6 +209,7 @@ export interface SidebarContainerProps {
     | "loadPendingChecks"
     | "snoozeCodeThread"
     | "threadRestRow"
+    | "threadInFront"
     | "tryWorkRestCommand"
     | "updateSettings"
     | "wakeChatThread"

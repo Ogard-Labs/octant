@@ -4345,7 +4345,11 @@ no room for one (`scripts/initial-renderer-budget.json`).
   prompts and replies, Chat's messages and replies, Work's prompts and
   replies from each turn's transcript, with a streaming reply's text so far)
   with paths and
-  secret-shaped values replaced. In all three modes an in-progress reply
+  secret-shaped values replaced. A message the owner did not send stands as an
+  agent's and starts with the kind of its sender ("Another thread:"), then the
+  sender's own words, never the host's frame or a thread's or computer's name
+  ([Who sent a message](thread-messaging.md#who-sent-a-message)).
+  In all three modes an in-progress reply
   shows only completed words, up to its last whitespace: the first characters
   of a secret do not yet have the shape that is replaced, so the unfinished
   last word is held back (the hard line that Octant redacts secrets). In

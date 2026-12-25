@@ -360,6 +360,8 @@ export function runThreadRestChange(input: {
     if (threadRestUndoStore.retired(input.sequence)) return outcome;
     noteRefusal(restAct(change.kind), outcome);
     if (outcome.status !== "ok" || pinUnchanged(change, outcome)) return outcome;
+    // In front, the archived thread's own composer says so and offers Restore.
+    if (change.kind === "archive" && actions.threadInFront() === threadId) return outcome;
     threadRestUndoStore.offer({
       sequence: input.sequence,
       title: DONE_TITLES[change.kind],

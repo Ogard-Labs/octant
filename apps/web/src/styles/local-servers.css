@@ -1,4 +1,10 @@
-/* The ports a remote computer's thread forwards here, one to a line. */
+/* The servers in a paired computer's thread, and the ports it forwards here,
+   one to a line. */
+.local-servers {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
 .local-servers__state {
   margin: 0;
   color: var(--octant-text-muted);

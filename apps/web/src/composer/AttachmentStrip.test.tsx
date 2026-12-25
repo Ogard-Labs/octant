@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { attachmentOpenKind } from "./attachmentOpenKind";
@@ -30,6 +31,31 @@ afterEach(() => {
 });
 
 describe("attachment strip", () => {
+  it("gives the keyboard back to the prompt when a file is removed with it", async () => {
+    const user = userEvent.setup();
+    function Composer() {
+      const [names, setNames] = useState(["plan.md", "notes.txt"]);
+      return (
+        <div className="composer">
+          <AttachmentStrip
+            attachments={names.map((name) => ({ id: name, name }))}
+            label="Files"
+            onRemove={(id) => setNames((current) => current.filter((name) => name !== id))}
+            placement="composer"
+          />
+          <textarea aria-label="Message" className="composer-input" />
+        </div>
+      );
+    }
+    render(<Composer />);
+    for (const name of ["plan.md", "notes.txt"]) {
+      screen.getByRole("button", { name: `Remove ${name}` }).focus();
+      await user.keyboard("{Enter}");
+      expect(screen.queryByRole("button", { name: `Remove ${name}` })).toBeNull();
+      await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus());
+    }
+  });
+
   it("shows the full action and filename on keyboard focus for both controls", async () => {
     const user = userEvent.setup();
     const name = "quarterly-research-observations-final-2026.xlsx";

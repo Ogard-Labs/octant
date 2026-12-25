@@ -56,6 +56,7 @@ function shellActions() {
     restoreCodeThreadDoneMark: vi.fn(async (): Promise<ThreadRestOutcome> => accepted),
     tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => accepted),
     setWindowNotice: vi.fn(),
+    threadInFront: vi.fn((): string | undefined => undefined),
     threadRestRow: vi.fn(
       (
         _mode: string,
@@ -791,6 +792,24 @@ describe("Archive and Restore", () => {
       },
     ]);
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
+  });
+
+  it("leaves the way back to the thread's own composer when it archives the thread in front", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    shell.threadInFront.mockReturnValue(CODE_ID);
+    actions.code.onArchiveThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID));
+    // Any other thread, and any other change, still says so with its Undo.
+    actions.chat.onArchiveThread?.(CHAT_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    expect(shell.offered[0]?.title).toBe("Archived");
+    actions.code.onPinThread?.(CODE_ID, true);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+    expect(shell.offered[1]?.title).toBe("Pinned");
+    shell.offered[0]?.undo();
+    await vi.waitFor(() => expect(shell.restoreChatThread).toHaveBeenCalledWith(CHAT_ID));
+    expect(shell.restoreCodeThread).not.toHaveBeenCalled();
   });
 
   it("restores an archived thread named by its caller, offers Undo, and says the host accepted it", async () => {

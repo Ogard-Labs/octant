@@ -384,6 +384,26 @@ describe("TranscriptWindow", () => {
     expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
   });
 
+  it("stays at the end when a change of the frame's size moves the text, not the reader", async () => {
+    renderWindow(rows(1000), { align: "end" });
+    const frame = scroller();
+    const end = () => frame.scrollHeight - frame.clientHeight;
+    expect(frame.scrollTop).toBe(end());
+    // A side panel closes: the wider rows are shorter, and the browser moves
+    // the text up before any row has been measured again.
+    Object.defineProperty(frame, "clientWidth", { configurable: true, value: 1114 });
+    frame.scrollTop = end() - 48;
+    fireEvent.scroll(frame);
+    expect(frame.scrollTop).toBe(end());
+    expect(screen.queryByRole("button", { name: "Jump to latest" })).not.toBeInTheDocument();
+    // The same move at a size the list knows is the reader's own.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    frame.scrollTop = end() - 48;
+    fireEvent.scroll(frame);
+    expect(await screen.findByRole("button", { name: "Jump to latest" })).toBeVisible();
+    expect(frame.scrollTop).toBe(end() - 48);
+  });
+
   it("finishes indexing while streamed rows continue to refresh", async () => {
     function StreamingThread() {
       const [items, setItems] = useState(() => rows(1000));

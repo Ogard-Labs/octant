@@ -1725,6 +1725,21 @@ describe("following a running Code turn", () => {
     ).toEqual(["Hel", "lo"]);
   });
 
+  it("keeps following a newer host whose frames carry a field this phone does not know", async () => {
+    const newer = JSON.parse(frameLine(4, "Hel")) as { event: Record<string, unknown> };
+    newer.event["fromALaterVersion"] = { kind: "thread" };
+    const { transport } = answering(
+      () => new Response(`${JSON.stringify(newer)}\n${frameLine(5, "lo")}\n`),
+    );
+
+    const followed = await followMobileCodeOperation(transport, threadId, followedOperation, 3);
+
+    expect(followed).toMatchObject({ status: "frames", cursor: 5 });
+    expect(followed.status === "frames" && followed.frames[0]?.event).not.toHaveProperty(
+      "fromALaterVersion",
+    );
+  });
+
   it("tells of every piece of a long answer, also in the middle of a frame", async () => {
     const whole = new TextEncoder().encode(`${frameLine(4, "Hel")}\n${frameLine(5, "lo")}\n`);
     const pieces = [whole.slice(0, 10), whole.slice(10, 30), whole.slice(30)];

@@ -1772,10 +1772,11 @@ do. Only a path, a commit and a command take the mono face; a state such as
 Reconnecting is a word and does not.
 
 A row with nothing to say is not drawn, and a part with no rows goes with its
-hairline: no Agents, Automations or Pull requests row says None. Three rows keep
+hairline: no Agents, Automations or Pull requests row says None. Some rows keep
 their word because its absence would be a claim: Changes says **None** for a
-clean checkout and **Reading** while it is read, and Context says **Reading**,
-**None yet** or **Not reported**. While more of the panel lies below its foot,
+clean checkout and **Reading** while it is read, Context says **Reading**,
+**None yet** or **Not reported**, and Automations says **Not available** when
+its first read failed. While more of the panel lies below its foot,
 the last 24px fade, and the fade goes once the panel fits or reaches its end.
 The whole summary, including running servers, stays one sentence for assistive
 technology.
