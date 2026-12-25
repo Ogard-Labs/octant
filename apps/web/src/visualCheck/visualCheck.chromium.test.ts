@@ -1,138 +1,106 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
-import { createServer } from "vite";
+import { createServer, type ViteDevServer } from "vite";
 import { expect, it } from "vitest";
+import { CHOSEN_PICTURES } from "./chosenPictures.test-support";
 import { findLayoutFaults } from "./layoutFaults.test-support";
+import { failureOf, pictureFile, reportMarkdown, reportPage } from "./pictureReport.test-support";
+import type { PictureChange, PictureReport } from "./pictureReport.test-support";
 import { verifyThreadReturn } from "./threadReturn.test-support";
 import { verifyPdfReading } from "./pdfReading.test-support";
 import { verifyWorkbookReading } from "./workbookReading.test-support";
 import { verifyCloudDocumentReading } from "./cloudDocumentReading.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
-import { updateMode, visualShard, visualShots, WIDE } from "./sceneList";
+import { inShard, picturesOf, visualShard, visualShots, WIDE } from "./sceneList";
+import type { SceneMeta, VisualShot } from "./sceneList";
 
 /**
- * Draws the key screens in a pinned Chromium and compares each picture with
- * its baseline in `apps/web/visual-baselines`. Gated like the other rendered
- * checks, so ordinary local unit runs do not launch a browser. Baselines are
- * drawn in CI (fonts and anti-aliasing differ on a Mac); see
- * DESIGN.md Enforcement for how an intended change is approved.
+ * Draws the key screens in a pinned Chromium, fails on a broken one, and
+ * compares each picture with the same scene drawn from a second checkout by
+ * that checkout's own code. Both are drawn in one run on one machine, so only
+ * the code can differ, and the repository keeps no pictures. Gated like the
+ * other rendered checks, so ordinary local unit runs do not launch a browser.
+ * See DESIGN.md Enforcement for how an intended change is approved.
  *
  *   OCTANT_VISUAL_CHECK=1        run
- *   OCTANT_VISUAL_UPDATE=1       write the baselines of pictures that changed or are missing
- *   OCTANT_VISUAL_UPDATE=all     write every baseline
- *   OCTANT_QA_ARTIFACTS          where actual, baseline and diff pictures go
+ *   OCTANT_VISUAL_BASE           the folder of the checkout to compare with, its dependencies
+ *                                installed; without it the screens are checked for breakage only
+ *   OCTANT_VISUAL_ACCEPT=1       pass with visible differences, never with a broken screen
+ *   OCTANT_VISUAL_SCENES=all     draw every scene, not only the chosen pictures
+ *   OCTANT_VISUAL_SHARD          make only one part of the drawings, e.g. "1/2"
+ *   OCTANT_QA_ARTIFACTS          where the pictures and the report go
  *   OCTANT_BROWSER_EXECUTABLE    a browser to use instead of playwright's own Chromium
- *   OCTANT_VISUAL_SHARD          draw only one part of the pictures, e.g. "1/2"
  */
 
 /**
- * How many pixels may differ before the picture counts as changed. A one-word
- * or one-icon change moves far more; the logged noise of an unchanged screen
- * shows how much room this leaves.
+ * When a picture counts as changed. The same code drawn twice gives the same
+ * picture to the byte, or lines a fraction of a pixel away: up to 1,000 pixels
+ * off by up to 18 of 255. So a mark or a word that moved is known by a few
+ * pixels that differ clearly, by more than the scene's tolerance, and a fill a
+ * step lighter by many that differ at all.
  */
-const PIXEL_LIMIT = 50;
+const CLEAR_PIXELS = 20;
+const FAINT = { channel: 1, pixels: 4000 };
 /** The clock every scene sees. */
 const FIXED_TIME = new Date("2026-08-18T09:00:00.000Z");
 /** Bounded context concurrency so the 4-vCPU runner renders shots in parallel without thrashing. */
 const VISUAL_CONCURRENCY = 4;
+/** What the scene page sets on its root once the scene may be pictured. */
+const READY = "html[data-visual-ready='true']";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const baselineDir = resolve(webRoot, "visual-baselines");
 
-interface Comparison {
-  readonly sizesMatch: boolean;
-  readonly actualSize: string;
-  readonly baselineSize: string;
-  readonly differing: number;
-  readonly total: number;
-  readonly diff: string;
-}
-
-/** Draws both pictures on canvases and counts the pixels that differ visibly. */
-async function compare(
-  page: Page,
-  actual: Buffer,
-  baseline: Buffer,
-  tolerance: number,
-): Promise<Comparison> {
-  return page.evaluate(
-    async ({ actualUrl, baselineUrl, tolerance }) => {
-      const load = (url: string) =>
-        new Promise<HTMLImageElement>((resolveImage, reject) => {
-          const image = new Image();
-          image.onload = () => resolveImage(image);
-          image.onerror = () => reject(new Error("A picture could not be decoded."));
-          image.src = url;
-        });
-      const [a, b] = await Promise.all([load(actualUrl), load(baselineUrl)]);
-      const size = (image: HTMLImageElement) => `${image.naturalWidth}x${image.naturalHeight}`;
-      if (a.naturalWidth !== b.naturalWidth || a.naturalHeight !== b.naturalHeight) {
-        return {
-          sizesMatch: false,
-          actualSize: size(a),
-          baselineSize: size(b),
-          differing: 0,
-          total: 0,
-          diff: "",
-        };
-      }
-      const { naturalWidth: width, naturalHeight: height } = a;
-      const pixels = (image: HTMLImageElement) => {
+/** Counts the pixels that differ, clearly and at all, and draws them red over the faded picture. */
+async function compare(page: Page, before: Buffer, after: Buffer, tolerance: number) {
+  const { clear, faint, difference } = await page.evaluate(
+    async ({ beforeUrl, afterUrl, tolerance, faintest }) => {
+      const pixels = async (url: string) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
         const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
         const context = canvas.getContext("2d");
         if (context === null) throw new Error("No canvas context.");
         context.drawImage(image, 0, 0);
-        return context.getImageData(0, 0, width, height);
+        return { canvas, context, data: context.getImageData(0, 0, canvas.width, canvas.height) };
       };
-      const left = pixels(a);
-      const right = pixels(b);
-      const out = new ImageData(width, height);
-      let differing = 0;
-      for (let index = 0; index < left.data.length; index += 4) {
-        const delta = Math.max(
-          Math.abs((left.data[index] ?? 0) - (right.data[index] ?? 0)),
-          Math.abs((left.data[index + 1] ?? 0) - (right.data[index + 1] ?? 0)),
-          Math.abs((left.data[index + 2] ?? 0) - (right.data[index + 2] ?? 0)),
-          Math.abs((left.data[index + 3] ?? 0) - (right.data[index + 3] ?? 0)),
-        );
-        if (delta > tolerance) {
-          differing += 1;
-          out.data[index] = 255;
-          out.data[index + 1] = 0;
-          out.data[index + 2] = 0;
-          out.data[index + 3] = 255;
-        } else {
+      const [left, right] = await Promise.all([pixels(beforeUrl), pixels(afterUrl)]);
+      const { data } = right.data;
+      let clear = 0;
+      let faint = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        let delta = 0;
+        for (let channel = index; channel < index + 4; channel += 1) {
+          const now = data[channel] ?? 0;
+          delta = Math.max(delta, Math.abs(now - (left.data.data[channel] ?? 0)));
           // The unchanged picture, faded, so the red reads against its context.
-          out.data[index] = 255 - Math.round(0.25 * (255 - (right.data[index] ?? 0)));
-          out.data[index + 1] = 255 - Math.round(0.25 * (255 - (right.data[index + 1] ?? 0)));
-          out.data[index + 2] = 255 - Math.round(0.25 * (255 - (right.data[index + 2] ?? 0)));
-          out.data[index + 3] = 255;
+          data[channel] = 255 - 0.25 * (255 - now);
         }
+        if (delta <= faintest) continue;
+        faint += 1;
+        if (delta > tolerance) clear += 1;
+        data.set([255, 0, 0, 255], index);
       }
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      canvas.getContext("2d")?.putImageData(out, 0, 0);
-      return {
-        sizesMatch: true,
-        actualSize: size(a),
-        baselineSize: size(b),
-        differing,
-        total: width * height,
-        diff: canvas.toDataURL("image/png").replace(/^data:image\/png;base64,/, ""),
-      };
+      right.context.putImageData(right.data, 0, 0);
+      return { clear, faint, difference: right.canvas.toDataURL("image/png") };
     },
     {
-      actualUrl: `data:image/png;base64,${actual.toString("base64")}`,
-      baselineUrl: `data:image/png;base64,${baseline.toString("base64")}`,
+      beforeUrl: `data:image/png;base64,${before.toString("base64")}`,
+      afterUrl: `data:image/png;base64,${after.toString("base64")}`,
       tolerance,
+      faintest: FAINT.channel,
     },
   );
+  return {
+    clear,
+    faint,
+    difference: Buffer.from(difference.slice(difference.indexOf(",") + 1), "base64"),
+  };
 }
 
 /**
@@ -184,22 +152,33 @@ function trackLoading(page: Page): { readonly quiet: (shotName: string) => Promi
   };
 }
 
+/** The checkout a change is compared with: its own dev server, and what its code can draw. */
+interface Base {
+  readonly origin: string;
+  readonly scenes: ReadonlyArray<SceneMeta>;
+  readonly chosen: ReadonlyArray<string>;
+}
+
+/** The checks of reading and returning; each part of a run takes its share of them. */
+const READING_CHECKS = [
+  verifyThreadReturn,
+  verifyPdfReading,
+  verifyWorkbookReading,
+  verifyCloudDocumentReading,
+];
+
 it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
-  "draws the key screens the way their baselines say",
+  "draws the key screens whole, and the way the base draws them",
   { timeout: 610_000 },
   async () => {
-    const mode = updateMode(process.env.OCTANT_VISUAL_UPDATE);
-    const update = mode !== "off";
+    const shard = visualShard(process.env.OCTANT_VISUAL_SHARD);
+    const everyScene = process.env.OCTANT_VISUAL_SCENES === "all";
+    const baseFolder = process.env.OCTANT_VISUAL_BASE ?? "";
     const artifacts = resolve(
       process.env.OCTANT_QA_ARTIFACTS ?? resolve(webRoot, "../../.artifacts/visual-check"),
     );
     await mkdir(artifacts, { recursive: true });
-    await mkdir(baselineDir, { recursive: true });
-    const server = await createServer({
-      root: webRoot,
-      server: { host: "127.0.0.1", port: 0 },
-      logLevel: "error",
-    });
+    const servers: ViteDevServer[] = [];
     let browser: Browser | undefined;
     let closing: Promise<void> | undefined;
     const close = () => {
@@ -215,7 +194,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
             }
           }
         } finally {
-          await server.close();
+          await Promise.all(servers.map((server) => server.close()));
         }
       })();
       return closing;
@@ -223,52 +202,82 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
     const stop = () => void close();
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
-    // Bounds a hung run, so it has to stay ahead of a shard's draw: a scene
-    // list that outgrows it dies mid-shot as a closed browser, not a timeout.
-    // The 74 pictures before the ground scenes took about 260 s on the CI
-    // runner; at 232 pictures, half of them took 568 s and the other half ran
-    // out, and three shards of 228 took up to 428 s, so at 252 CI draws them
-    // in four shards; four of 94 took up to 576 s and one ran out, so at 376
-    // it draws them in six. At 542 drawings (the measured Settings pages among
-    // them) seven shards of 77 took 284 s to 489 s and one, on a runner half
-    // as fast as the quickest, ran out, so it draws them in ten. Add a shard,
-    // not time, when a shard nears it.
+    // Bounds a hung run, so it has to stay ahead of a part's drawings: a list
+    // that outgrows it dies mid-shot as a closed browser, not a timeout. Add a
+    // part in visual-check.yml, not time, when one nears it.
     const lifetime = setTimeout(stop, 600_000);
-    const changed: string[] = [];
-    const missing: string[] = [];
-    const written: string[] = [];
-    // Pixels that differed on a screen that still passed, for tuning the limit.
-    const noise: string[] = [];
-    try {
+
+    /** Starts a checkout's dev server, so its own code draws its scenes. */
+    const serve = async (root: string) => {
+      const server = await createServer({
+        root,
+        server: { host: "127.0.0.1", port: 0 },
+        logLevel: "error",
+      });
+      servers.push(server);
       await server.listen();
       const address = server.httpServer?.address();
       if (address === undefined || address === null || typeof address === "string")
         throw Error("The visual check's dev server did not bind its loopback port.");
-      const origin = `http://127.0.0.1:${String(address.port)}`;
+      return { server, origin: `http://127.0.0.1:${String(address.port)}` };
+    };
+    const openBase = async (): Promise<Base | undefined> => {
+      if (baseFolder === "") return undefined;
+      if (!existsSync(baseFolder)) throw Error(`There is no checkout at ${baseFolder}.`);
+      const root = resolve(baseFolder, "apps/web");
+      const scenes = resolve(root, "src/visualCheck/sceneList.ts");
+      const chosen = resolve(root, "src/visualCheck/chosenPictures.test-support.ts");
+      if (!existsSync(scenes)) return undefined;
+      const { server, origin } = await serve(root);
+      return {
+        origin,
+        scenes: (await server.ssrLoadModule(scenes)).SCENE_LIST,
+        // A base from before the chosen list still draws every scene it has.
+        chosen: existsSync(chosen) ? (await server.ssrLoadModule(chosen)).CHOSEN_PICTURES : [],
+      };
+    };
+
+    try {
+      const [{ origin }, base] = await Promise.all([serve(webRoot), openBase()]);
       const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
       if (executablePath !== undefined) expect(existsSync(executablePath)).toBe(true);
-      browser = await chromium.launch({
+      const owned = await chromium.launch({
         headless: true,
         timeout: 30_000,
         ...(executablePath === undefined ? {} : { executablePath }),
-        args: ["--font-render-hinting=none", "--force-color-profile=srgb", "--disable-lcd-text"],
+        args: [
+          "--font-render-hinting=none",
+          "--force-color-profile=srgb",
+          "--disable-lcd-text",
+          // Only the dev servers answer: a font or picture from the network would make the
+          // picture depend on it. The browser refuses the rest itself, since asking this
+          // process about each of a scene's 2,800 modules took a quarter of its time.
+          "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+        ],
       });
+      browser = owned;
       browser.once("disconnected", stop);
+
       // One visit first: Vite's first load of a dependency can reload the page,
       // and that must not land in the middle of a shot.
-      const warm = await browser.newContext({ viewport: WIDE });
-      try {
-        await warm.route("**/*", (route) =>
-          new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
-        );
-        const warmPage = await warm.newPage();
-        await warmPage.goto(`${origin}/visual-check.html?scene=new-thread&scheme=dark`, {
+      const warmUp = async (from: string) => {
+        const context = await owned.newContext({ viewport: WIDE });
+        const page = await context.newPage();
+        await page.goto(`${from}/visual-check.html?scene=new-thread&scheme=dark`, {
           timeout: 60_000,
         });
-        await warmPage.waitForSelector("html[data-visual-ready='true']", { timeout: 60_000 });
+        await page.waitForSelector(READY, { timeout: 60_000 });
+        return page;
+      };
+      const [warmPage] = await Promise.all([
+        warmUp(origin),
+        // A base whose first scene is broken still gets every scene tried below.
+        base === undefined ? undefined : warmUp(base.origin).catch(() => undefined),
+      ]);
+      try {
         await verifyPairedDraftPurge(warmPage);
 
-        // The narrowest baseline is 760px. A split pane can leave less room
+        // The narrowest picture is 760px. A split pane can leave less room
         // than the full composer context row normally takes.
         await warmPage.setViewportSize({ width: 320, height: WIDE.height });
         const project = warmPage.getByRole("button", {
@@ -278,264 +287,273 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
         if (bounds === null) throw new Error("The Project picker is hidden in a narrow draft.");
         expect(bounds.x).toBeGreaterThanOrEqual(0);
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
-        if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 1) === 1)
-          await verifyThreadReturn(warmPage, artifacts);
-        if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 2) === 2)
-          await verifyPdfReading(warmPage, artifacts);
-        if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 3) === 3)
-          await verifyWorkbookReading(warmPage, artifacts);
-        if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 4) === 4)
-          await verifyCloudDocumentReading(warmPage, artifacts);
+        for (const verify of inShard(READING_CHECKS, shard)) await verify(warmPage, artifacts);
       } finally {
-        await warm.close();
+        await warmPage.context().close();
       }
-      interface ShotOutcome {
-        readonly changed?: string;
-        readonly missing?: string;
-        readonly written?: string;
-        readonly noise?: string;
-        readonly failures: ReadonlyArray<string>;
-      }
-      const allShots = visualShots(visualShard(process.env.OCTANT_VISUAL_SHARD));
-      // A shard past the end of the list would pass having compared nothing.
-      expect(allShots.length, "This shard holds no pictures to compare.").toBeGreaterThan(0);
-      const outcomes: Array<ShotOutcome | undefined> = Array.from({ length: allShots.length });
+
+      const broken: string[] = [];
+      const changes: PictureChange[] = [];
+      // Pixels that differed on a screen that still passed, for tuning the limit.
+      const noise: string[] = [];
+
+      /** Opens a scene in a window of its own, waits until it may be pictured, and closes it. */
+      const inScene = async <Drawn>(
+        from: string,
+        shot: VisualShot,
+        errors: string[],
+        draw: (page: Page) => Promise<Drawn>,
+      ): Promise<Drawn> => {
+        const context = await owned.newContext({
+          viewport: shot.size,
+          deviceScaleFactor: 1,
+          colorScheme: shot.scheme,
+          reducedMotion: "reduce",
+          locale: "en-US",
+          timezoneId: "UTC",
+        });
+        try {
+          await context.clock.setFixedTime(FIXED_TIME);
+          // An error thrown in a timer is only logged, by the fixed clock, and so is
+          // one React hands to an error boundary. Both are page errors all the same.
+          await context.addInitScript(() => {
+            const log = console.error;
+            console.error = (...parts: unknown[]) => {
+              log(...parts);
+              for (const part of parts) if (part instanceof Error) reportError(part);
+            };
+          });
+          const page = await context.newPage();
+          page.on("pageerror", (error) => errors.push(error.message));
+          const loading = trackLoading(page);
+          // Four workers share one Vite dev server on CI; a cold chunk transform can push
+          // load past Playwright's 30 s default (observed on home-empty in shard 4/4).
+          await page.goto(`${from}/visual-check.html?scene=${shot.scene}&scheme=${shot.scheme}`, {
+            timeout: 60_000,
+          });
+          // The bare timeout named neither the picture nor why its scene never
+          // settled, and a scene step that throws while finishing shows only
+          // as a page error, so both go with it.
+          await page.waitForSelector(READY, { timeout: 30_000 }).catch((error: unknown) => {
+            const reported = errors.splice(0).join(" | ");
+            throw new Error(
+              `never became ready to picture; the page reported ${reported === "" ? "no error" : reported}`,
+              { cause: error },
+            );
+          });
+          await loading.quiet(shot.name);
+          return await draw(page);
+        } finally {
+          await context.close();
+        }
+      };
+      const picture = (page: Page) => page.screenshot({ animations: "disabled", caret: "hide" });
+
+      /** Draws and measures one scene of this checkout, with the checks some scenes have of their own. */
+      const drawHead = (shot: VisualShot, shotFailures: string[]) =>
+        inScene(origin, shot, shotFailures, async (page) => {
+          // Measured, not compared, so no label can approve one (layoutFaults.test-support.ts).
+          shotFailures.push(...(await page.evaluate(findLayoutFaults)));
+          const actual = shot.picture ? await picture(page) : undefined;
+          for (const size of shot.measureAt) {
+            await page.setViewportSize(size);
+            await page.evaluate(
+              () =>
+                new Promise<void>((done) =>
+                  requestAnimationFrame(() => requestAnimationFrame(() => done())),
+                ),
+            );
+            for (const fault of await page.evaluate(findLayoutFaults))
+              shotFailures.push(`at ${String(size.width)}x${String(size.height)}: ${fault}`);
+          }
+          if (shot.scene === "shell-sidebar-rows") {
+            // Give the title exactly its natural width. A fixed percentage cap
+            // used to wrap "Windows" above the clip even with space for it.
+            const hidden = await page.evaluate(() => {
+              const tail = document.querySelector<HTMLElement>(
+                ".sidebar-navigation__thread-title > .middle-truncated-text__tail",
+              );
+              const title = tail?.parentElement;
+              const head = tail?.previousElementSibling;
+              const ending = tail?.querySelector("bdi");
+              if (!title || !head || !tail || !ending) throw new Error("Missing split title");
+              head.textContent = "Fix list in the ";
+              ending.textContent = "Windows Server";
+              title.style.flex = "none";
+              title.style.width = "max-content";
+              title.style.maxWidth = "none";
+              return ending.getBoundingClientRect().top < tail.getBoundingClientRect().top - 1;
+            });
+            expect(hidden, "The whole title fits, including Windows Server").toBe(false);
+          }
+          if (actual === undefined) return undefined;
+          if (shot.measureAt.length > 0) await page.setViewportSize(shot.size);
+          // Hit-test the exposed decision with a real pointer. A locator click
+          // would wait for an overlay to disappear before sending the press.
+          if (shot.scene === "thread-model-picker-seven") {
+            const allow = page.locator("button").filter({ hasText: /^Allow once$/ });
+            const bounds = await allow.boundingBox();
+            if (!bounds) throw new Error("Missing approval beside the model picker");
+            const clicks = await allow.evaluateHandle((button) => {
+              const record = { count: 0 };
+              button.addEventListener("click", () => record.count++);
+              return record;
+            });
+            const press = () =>
+              page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            await press();
+            await page.locator(".composer-model-picker__menu").waitFor({ state: "hidden" });
+            expect(await clicks.jsonValue()).toEqual({ count: 0 });
+            await page.locator(".composer-model-picker__trigger:focus").waitFor();
+            await press();
+            expect(await clicks.jsonValue()).toEqual({ count: 1 });
+          }
+          // Pictures use reduced transparency for stable rasterisation.
+          // Exercise live blur separately, after capturing the opaque state.
+          if (shot.scene === "composer-attachments" || shot.scene === "code-transcript") {
+            const glass = await page.evaluate(() => {
+              const field = document.querySelector(".thread-composer__surface");
+              const transcript = document.querySelector(".transcript-scroll");
+              if (!field || !transcript) throw new Error("Missing thread or composer");
+              const measure = () => ({
+                filter: getComputedStyle(field).backdropFilter,
+                overlap:
+                  transcript.getBoundingClientRect().bottom - field.getBoundingClientRect().top,
+              });
+              const opaque = measure();
+              document.documentElement.dataset.octantReducedTransparency = "false";
+              return { opaque, clear: measure() };
+            });
+            expect(glass.opaque.filter).toBe("none");
+            expect(glass.opaque.overlap).toBeLessThanOrEqual(0);
+            expect(glass.clear.filter).toContain("blur(");
+            expect(glass.clear.overlap).toBeGreaterThan(0);
+          }
+          if (shot.scene === "thread-ground-everywhere") {
+            const controls = await page.evaluate(() => {
+              const field = document.querySelector(".thread-composer__surface");
+              if (!field) throw new Error("Missing composer over artwork");
+              return getComputedStyle(field).backgroundImage;
+            });
+            expect(controls).toContain("linear-gradient(");
+          }
+          return actual;
+        });
+
+      const headShots = visualShots(everyScene ? undefined : CHOSEN_PICTURES);
+      const headNames = new Set(headShots.map((shot) => shot.name));
+      const removed = new Set(
+        picturesOf(base?.scenes ?? []).filter(
+          ({ name }) => !headNames.has(name) && (everyScene || base?.chosen.includes(name)),
+        ),
+      );
+      const shots = inShard([...headShots, ...removed], shard);
+      // A part past the end of the list would pass having drawn nothing.
+      expect(shots.length, "This part holds nothing to draw.").toBeGreaterThan(0);
+
+      const save = (shot: VisualShot, side: "before" | "after" | "difference", data: Buffer) =>
+        writeFile(resolve(artifacts, pictureFile(shot.name, side)), data);
+      /** One scene that breaks is one finding; only a browser that is gone ends the run. */
+      const caught = (error: unknown): Error => {
+        if (!owned.isConnected() || !(error instanceof Error)) throw error;
+        return error;
+      };
+      const drawAndCompare = async (shot: VisualShot, comparer: Page) => {
+        const { name } = shot;
+        const failures: string[] = [];
+        const after = removed.has(shot)
+          ? undefined
+          : await drawHead(shot, failures).catch((error: unknown) => {
+              failures.push(caught(error).message);
+              return undefined;
+            });
+        broken.push(...failures.map((failure) => `${name}: ${failure}`));
+        if (after === undefined && !removed.has(shot)) return;
+        if (base === undefined) {
+          // Nothing to compare with, so the picture itself is what a person can look at.
+          if (after !== undefined) await save(shot, "after", after);
+          return;
+        }
+        const before = base.scenes.some((scene) => scene.id === shot.scene)
+          ? await inScene(base.origin, shot, [], picture).catch(caught)
+          : undefined;
+        if (after === undefined) {
+          if (Buffer.isBuffer(before)) await save(shot, "before", before);
+          changes.push({ name, kind: "removed", detail: "only the base draws it" });
+          return;
+        }
+        if (!Buffer.isBuffer(before)) {
+          await save(shot, "after", after);
+          const why =
+            before === undefined
+              ? "has no such scene"
+              : `could not draw it. Run the check again, unless this change mends that: ${before.message}`;
+          changes.push({ name, kind: "new", detail: `the base ${why}` });
+          return;
+        }
+        if (after.equals(before)) return;
+        const { clear, faint, difference } = await compare(comparer, before, after, shot.tolerance);
+        if (clear <= CLEAR_PIXELS && faint <= FAINT.pixels) {
+          noise.push(`${name}=${String(clear)}/${String(faint)}`);
+          return;
+        }
+        await save(shot, "before", before);
+        await save(shot, "after", after);
+        await save(shot, "difference", difference);
+        changes.push({ name, kind: "changed", detail: `${String(faint)} pixels differ` });
+      };
+
       let nextIndex = 0;
-      const ownedBrowser = browser;
       const runWorker = async (): Promise<void> => {
-        const comparer = await ownedBrowser.newPage();
+        const comparer = await owned.newPage();
         try {
           for (;;) {
-            const index = nextIndex;
+            const shot = shots[nextIndex];
             nextIndex += 1;
-            const shot = allShots[index];
             if (shot === undefined) return;
-            const shotFailures: string[] = [];
-            const context = await ownedBrowser.newContext({
-              viewport: shot.size,
-              deviceScaleFactor: 1,
-              colorScheme: shot.scheme,
-              reducedMotion: "reduce",
-              locale: "en-US",
-              timezoneId: "UTC",
-            });
-            try {
-              await context.clock.setFixedTime(FIXED_TIME);
-              // Only the dev server answers: a font or picture from the network
-              // would make the picture depend on it.
-              await context.route("**/*", (route) =>
-                new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
-              );
-              const page = await context.newPage();
-              page.on("pageerror", (error) => shotFailures.push(`${shot.name}: ${error.message}`));
-              const loading = trackLoading(page);
-              // Four workers share one Vite dev server on CI; a cold chunk transform can push
-              // load past Playwright's 30 s default (observed on home-empty in shard 4/4).
-              await page.goto(
-                `${origin}/visual-check.html?scene=${shot.scene}&scheme=${shot.scheme}`,
-                { timeout: 60_000 },
-              );
-              // The bare timeout named neither the picture nor why its scene never
-              // settled, and a scene step that throws while finishing shows only
-              // as a page error, so both go with it.
-              await page
-                .waitForSelector("html[data-visual-ready='true']", { timeout: 30_000 })
-                .catch((error: unknown) => {
-                  throw new Error(
-                    `${shot.name} never became ready to picture` +
-                      (shotFailures.length === 0
-                        ? "; the page reported no error."
-                        : `; the page reported: ${shotFailures.join(" | ")}`),
-                    { cause: error },
-                  );
-                });
-              await loading.quiet(shot.name);
-              // Measured, not compared, so no baseline can approve one (layoutFaults.test-support.ts).
-              for (const fault of await page.evaluate(findLayoutFaults))
-                shotFailures.push(`${shot.name}: ${fault}`);
-              const actual = shot.picture
-                ? await page.screenshot({ animations: "disabled", caret: "hide" })
-                : undefined;
-              for (const size of shot.measureAt) {
-                await page.setViewportSize(size);
-                await page.evaluate(
-                  () =>
-                    new Promise<void>((done) =>
-                      requestAnimationFrame(() => requestAnimationFrame(() => done())),
-                    ),
-                );
-                for (const fault of await page.evaluate(findLayoutFaults))
-                  shotFailures.push(
-                    `${shot.scene} at ${String(size.width)}x${String(size.height)}: ${fault}`,
-                  );
-              }
-              if (shot.scene === "shell-sidebar-rows") {
-                // Give the title exactly its natural width. A fixed percentage cap
-                // used to wrap "Windows" above the clip even with space for it.
-                const hidden = await page.evaluate(() => {
-                  const tail = document.querySelector<HTMLElement>(
-                    ".sidebar-navigation__thread-title > .middle-truncated-text__tail",
-                  );
-                  const title = tail?.parentElement;
-                  const head = tail?.previousElementSibling;
-                  const ending = tail?.querySelector("bdi");
-                  if (!title || !head || !tail || !ending) throw new Error("Missing split title");
-                  head.textContent = "Fix list in the ";
-                  ending.textContent = "Windows Server";
-                  title.style.flex = "none";
-                  title.style.width = "max-content";
-                  title.style.maxWidth = "none";
-                  return ending.getBoundingClientRect().top < tail.getBoundingClientRect().top - 1;
-                });
-                expect(hidden, "The whole title fits, including Windows Server").toBe(false);
-              }
-              if (actual === undefined) {
-                outcomes[index] = { failures: shotFailures };
-                continue;
-              }
-              if (shot.measureAt.length > 0) await page.setViewportSize(shot.size);
-              // Hit-test the exposed decision with a real pointer. A locator click
-              // would wait for an overlay to disappear before sending the press.
-              if (shot.scene === "thread-model-picker-seven") {
-                const allow = page.locator("button").filter({ hasText: /^Allow once$/ });
-                const bounds = await allow.boundingBox();
-                if (!bounds) throw new Error("Missing approval beside the model picker");
-                const clicks = await allow.evaluateHandle((button) => {
-                  const record = { count: 0 };
-                  button.addEventListener("click", () => record.count++);
-                  return record;
-                });
-                const press = () =>
-                  page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-                await press();
-                await page.locator(".composer-model-picker__menu").waitFor({ state: "hidden" });
-                expect(await clicks.jsonValue()).toEqual({ count: 0 });
-                await page.locator(".composer-model-picker__trigger:focus").waitFor();
-                await press();
-                expect(await clicks.jsonValue()).toEqual({ count: 1 });
-              }
-              // Pictures use reduced transparency for stable rasterisation.
-              // Exercise live blur separately, after capturing the opaque state.
-              if (shot.scene === "composer-attachments" || shot.scene === "code-transcript") {
-                const glass = await page.evaluate(() => {
-                  const field = document.querySelector(".thread-composer__surface");
-                  const transcript = document.querySelector(".transcript-scroll");
-                  if (!field || !transcript) throw new Error("Missing thread or composer");
-                  const measure = () => ({
-                    filter: getComputedStyle(field).backdropFilter,
-                    overlap:
-                      transcript.getBoundingClientRect().bottom - field.getBoundingClientRect().top,
-                  });
-                  const opaque = measure();
-                  document.documentElement.dataset.octantReducedTransparency = "false";
-                  return { opaque, clear: measure() };
-                });
-                expect(glass.opaque.filter).toBe("none");
-                expect(glass.opaque.overlap).toBeLessThanOrEqual(0);
-                expect(glass.clear.filter).toContain("blur(");
-                expect(glass.clear.overlap).toBeGreaterThan(0);
-              }
-              if (shot.scene === "thread-ground-everywhere") {
-                const controls = await page.evaluate(() => {
-                  const field = document.querySelector(".thread-composer__surface");
-                  if (!field) throw new Error("Missing composer over artwork");
-                  return getComputedStyle(field).backgroundImage;
-                });
-                expect(controls).toContain("linear-gradient(");
-              }
-              const baselinePath = resolve(baselineDir, `${shot.name}.png`);
-              const actualPath = resolve(artifacts, `${shot.name}.actual.png`);
-              const baseline = existsSync(baselinePath) ? await readFile(baselinePath) : undefined;
-              if (baseline === undefined) {
-                await writeFile(actualPath, actual);
-                if (!update) {
-                  outcomes[index] = { missing: shot.name, failures: shotFailures };
-                } else {
-                  await writeFile(baselinePath, actual);
-                  outcomes[index] = { written: shot.name, failures: shotFailures };
-                }
-                continue;
-              }
-              if (mode === "all") {
-                await writeFile(actualPath, actual);
-                await writeFile(baselinePath, actual);
-                outcomes[index] = { written: shot.name, failures: shotFailures };
-                continue;
-              }
-              if (actual.equals(baseline)) {
-                outcomes[index] = { failures: shotFailures };
-                continue;
-              }
-              const result = await compare(comparer, actual, baseline, shot.tolerance);
-              if (result.sizesMatch && result.differing <= PIXEL_LIMIT) {
-                outcomes[index] = {
-                  noise: `${shot.name}=${String(result.differing)}`,
-                  failures: shotFailures,
-                };
-                continue;
-              }
-              await writeFile(actualPath, actual);
-              if (update) {
-                await writeFile(baselinePath, actual);
-                outcomes[index] = { written: shot.name, failures: shotFailures };
-                continue;
-              }
-              await writeFile(resolve(artifacts, `${shot.name}.baseline.png`), baseline);
-              if (result.sizesMatch)
-                await writeFile(
-                  resolve(artifacts, `${shot.name}.diff.png`),
-                  Buffer.from(result.diff, "base64"),
-                );
-              outcomes[index] = {
-                changed: result.sizesMatch
-                  ? `${shot.name} (${String(result.differing)} pixels differ)`
-                  : `${shot.name} (size ${result.actualSize}, baseline ${result.baselineSize})`,
-                failures: shotFailures,
-              };
-            } finally {
-              await context.close();
-            }
+            await drawAndCompare(shot, comparer);
           }
         } finally {
           await comparer.close().catch(() => undefined);
         }
       };
-      const workerCount = Math.min(VISUAL_CONCURRENCY, allShots.length);
-      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-      const failures: string[] = [];
-      for (const outcome of outcomes) {
-        if (outcome === undefined) continue;
-        failures.push(...outcome.failures);
-        if (outcome.changed !== undefined) changed.push(outcome.changed);
-        if (outcome.missing !== undefined) missing.push(outcome.missing);
-        if (outcome.written !== undefined) written.push(outcome.written);
-        if (outcome.noise !== undefined) noise.push(outcome.noise);
-      }
-      console.log(
-        `Noise on passing screens (pixels, limit ${String(PIXEL_LIMIT)}): ${noise.length === 0 ? "none" : noise.join(", ")}`,
+      await Promise.all(
+        Array.from({ length: Math.min(VISUAL_CONCURRENCY, shots.length) }, () => runWorker()),
       );
-      if (written.length > 0)
-        console.log(`Wrote ${String(written.length)} baselines: ${written.join(", ")}`);
-      expect(failures).toEqual([]);
-      const problems = [
-        ...(changed.length === 0
-          ? []
-          : [`These screens changed visibly:\n  ${changed.join("\n  ")}`]),
-        ...(missing.length === 0
-          ? []
-          : [`These screens have no baseline yet:\n  ${missing.join("\n  ")}`]),
-      ];
-      if (problems.length > 0) {
-        throw new Error(
-          `${problems.join("\n")}\nThe actual, baseline and diff pictures are in ${artifacts}.\nIntended? Add the \`design change\` label, then commit the new pictures with \`bun scripts/visual-baselines-from-ci.ts <run id>\`.`,
-        );
-      }
+
+      const checkedAlone = "The screens were checked for breakage only.";
+      const report: PictureReport = {
+        ...(shard.count === 1 ? {} : { part: `${String(shard.index)} of ${String(shard.count)}` }),
+        comparison:
+          base !== undefined
+            ? `Each picture is compared with the same scene drawn from the base in the same run${changes.length === 0 ? ", and none changed visibly" : ""}.`
+            : baseFolder === ""
+              ? checkedAlone
+              : `The base has no scene list to draw from, so nothing was compared. ${checkedAlone}`,
+        broken: broken.toSorted(),
+        changes: changes.toSorted((a, b) => a.name.localeCompare(b.name)),
+        accepted: process.env.OCTANT_VISUAL_ACCEPT === "1",
+      };
+      await writeFile(
+        resolve(artifacts, `summary-${String(shard.index)}.md`),
+        reportMarkdown(report),
+      );
+      await writeFile(
+        resolve(artifacts, `changes-${String(shard.index)}.html`),
+        reportPage(report),
+      );
+      console.log(
+        `Noise on passing screens (pixels clearly/faintly off, limits ${String(CLEAR_PIXELS)}/${String(FAINT.pixels)}): ${noise.length === 0 ? "none" : noise.join(", ")}`,
+      );
+      console.log(reportMarkdown(report));
+      const failure = failureOf(report);
+      if (failure !== undefined) throw new Error(`${failure}\nThe pictures are in ${artifacts}.`);
     } finally {
       clearTimeout(lifetime);
       process.removeListener("SIGTERM", stop);
       process.removeListener("SIGINT", stop);
       await close();
-      expect(server.httpServer?.listening ?? false).toBe(false);
+      for (const server of servers) expect(server.httpServer?.listening ?? false).toBe(false);
     }
   },
 );
