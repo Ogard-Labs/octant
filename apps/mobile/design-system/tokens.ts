@@ -15,7 +15,7 @@ import {
   getDefaultToken,
   MONO_STYLE_TOKENS,
 } from "@octant/theme/tokens";
-import type { GroundPicture } from "./groundPrint";
+import type { GroundEffect, GroundPicture } from "./groundPrint";
 import type {
   AccentStylePreference,
   CustomAccentId,
@@ -49,6 +49,8 @@ export interface CustomSurfaceToneOption {
   readonly hue: number;
   /** True-black OLED surfaces in dark mode. */
   readonly oled?: boolean;
+  /** Subtle dark-mode lightness shift (`< 0` deeper carbon, `> 0` lifted grey). */
+  readonly darkLShift?: number;
   /** Base chroma multiplier (`0` stays pure neutral graphite). */
   readonly baseChroma: number;
   readonly swatchDark: string;
@@ -74,9 +76,37 @@ export const CUSTOM_SURFACE_TONES: readonly [
     id: "neutral",
     label: "Graphite",
     hue: 255,
-    baseChroma: 0,
-    swatchDark: "#141519",
+    darkLShift: 0.022,
+    baseChroma: 0.14,
+    swatchDark: "#24252a",
     swatchLight: "#f4f5f7",
+  },
+  {
+    id: "carbon",
+    label: "Carbon",
+    hue: 260,
+    darkLShift: -0.022,
+    baseChroma: 0,
+    swatchDark: "#101113",
+    swatchLight: "#f1f2f4",
+  },
+  {
+    id: "charcoal",
+    label: "Charcoal",
+    hue: 64,
+    darkLShift: 0.012,
+    baseChroma: 0.34,
+    swatchDark: "#23211e",
+    swatchLight: "#f4f3f0",
+  },
+  {
+    id: "titanium",
+    label: "Titanium",
+    hue: 242,
+    darkLShift: 0.014,
+    baseChroma: 0.45,
+    swatchDark: "#21232b",
+    swatchLight: "#eff1f5",
   },
   {
     id: "oled",
@@ -300,6 +330,22 @@ export const CUSTOM_ACCENT_OPTIONS: readonly [CustomAccentOption, ...CustomAccen
     dotLight: oklchToHex({ l: 0.47, c: 0.17, h: 274 }),
   },
   {
+    id: "steel",
+    label: "Steel",
+    hue: 232,
+    chroma: 0.055,
+    dotDark: oklchToHex({ l: 0.78, c: 0.055, h: 232 }),
+    dotLight: oklchToHex({ l: 0.42, c: 0.06, h: 232 }),
+  },
+  {
+    id: "stone",
+    label: "Tungsten",
+    hue: 78,
+    chroma: 0.07,
+    dotDark: oklchToHex({ l: 0.8, c: 0.07, h: 78 }),
+    dotLight: oklchToHex({ l: 0.44, c: 0.075, h: 78 }),
+  },
+  {
     id: "mono",
     label: "Mono",
     hue: 255,
@@ -333,6 +379,7 @@ interface MobileOklchSpec {
   readonly accentHue: number;
   readonly accentChroma: number;
   readonly surfaceScale: number;
+  readonly darkLShift?: number;
   readonly oled?: boolean;
   readonly mono?: boolean;
 }
@@ -340,6 +387,7 @@ interface MobileOklchSpec {
 function buildOklchRoleTokens(mode: ThemeScheme, spec: MobileOklchSpec): Record<string, string> {
   const hue = spec.surfaceHue;
   const lean = spec.surfaceScale;
+  const shift = spec.darkLShift ?? 0;
   const c = (l: number, chroma: number) => oklchToHex({ l, c: chroma * lean, h: hue });
   const accentHex = (l: number) =>
     oklchToHex({ l, c: spec.mono ? 0 : spec.accentChroma, h: spec.accentHue });
@@ -382,7 +430,7 @@ function buildOklchRoleTokens(mode: ThemeScheme, spec: MobileOklchSpec): Record<
     };
   }
 
-  const accent = spec.mono ? "#e8e8ec" : accentHex(0.76);
+  const accent = spec.mono ? "#eceef2" : accentHex(0.77);
   const accentFg =
     contrastRatio("#141414", accent) >= contrastRatio("#ffffff", accent) ? "#141414" : "#ffffff";
   if (spec.oled) {
@@ -413,25 +461,26 @@ function buildOklchRoleTokens(mode: ThemeScheme, spec: MobileOklchSpec): Record<
     };
   }
 
+  const textBoost = Math.max(0, shift) * 0.72;
   return {
     ...DEFAULT_DARK_TOKENS,
-    "app-background": c(0.145, 0.015),
-    chrome: c(0.155, 0.016),
-    sidebar: c(0.132, 0.015),
-    workspace: c(0.172, 0.017),
-    floating: c(0.222, 0.019),
-    control: c(0.262, 0.021),
-    "control-hover": c(0.302, 0.022),
-    "control-pressed": c(0.34, 0.023),
-    border: c(0.305, 0.022),
-    "border-strong": c(0.415, 0.023),
-    "divider-strong": c(0.61, 0.02),
-    "text-strong": c(0.925, 0.008),
-    "text-primary": c(0.84, 0.01),
-    "text-secondary": c(0.71, 0.012),
-    "text-muted": c(0.65, 0.012),
-    "text-faint": c(0.5, 0.011),
-    selection: c(0.295, 0.032),
+    "app-background": c(0.145 + shift, 0.015),
+    chrome: c(0.155 + shift, 0.016),
+    sidebar: c(0.132 + shift, 0.015),
+    workspace: c(0.172 + shift, 0.017),
+    floating: c(0.222 + shift, 0.019),
+    control: c(0.262 + shift, 0.021),
+    "control-hover": c(0.302 + shift, 0.022),
+    "control-pressed": c(0.34 + shift, 0.023),
+    border: c(0.305 + shift, 0.022),
+    "border-strong": c(0.415 + shift, 0.023),
+    "divider-strong": c(0.61 + textBoost * 0.4, 0.02),
+    "text-strong": c(Math.min(0.96, 0.925 + textBoost), 0.008),
+    "text-primary": c(Math.min(0.9, 0.84 + textBoost), 0.01),
+    "text-secondary": c(Math.min(0.79, 0.71 + textBoost), 0.012),
+    "text-muted": c(Math.min(0.74, 0.655 + textBoost * 1.15), 0.012),
+    "text-faint": c(Math.min(0.6, 0.5 + textBoost), 0.011),
+    selection: c(0.295 + shift, 0.032),
     accent,
     "accent-text": accent,
     "focus-ring": accent,
@@ -448,9 +497,117 @@ interface ExtendedMobilePresetSpec {
   readonly accentHue: number;
   readonly accentChroma: number;
   readonly surfaceScale: number;
+  readonly darkLShift?: number;
+  readonly oled?: boolean;
+  readonly mono?: boolean;
 }
 
 const EXTENDED_PRESET_SPECS: ReadonlyArray<ExtendedMobilePresetSpec> = [
+  {
+    id: "horizon",
+    displayName: "Horizon",
+    description:
+      "Minimalist monochrome carbon-slate with silver ink and a dot-matrix horizon backdrop.",
+    surfaceHue: 268,
+    accentHue: 268,
+    accentChroma: 0,
+    surfaceScale: 0.42,
+    darkLShift: 0.006,
+    mono: true,
+  },
+  {
+    id: "carbon",
+    displayName: "Carbon",
+    description: "Deep matte zero-chroma carbon surfaces with crisp neutral silver accents.",
+    surfaceHue: 260,
+    accentHue: 260,
+    accentChroma: 0,
+    surfaceScale: 0,
+    darkLShift: -0.022,
+    mono: true,
+  },
+  {
+    id: "graphite",
+    displayName: "Graphite",
+    description: "Architectural medium-dark grey with crisp panel separation and platinum ink.",
+    surfaceHue: 255,
+    accentHue: 255,
+    accentChroma: 0,
+    surfaceScale: 0.16,
+    darkLShift: 0.024,
+    mono: true,
+  },
+  {
+    id: "titanium",
+    displayName: "Titanium",
+    description: "Brushed cool-grey titanium surfaces with anodized steel highlights.",
+    surfaceHue: 242,
+    accentHue: 232,
+    accentChroma: 0.06,
+    surfaceScale: 0.48,
+    darkLShift: 0.014,
+  },
+  {
+    id: "tungsten",
+    displayName: "Tungsten",
+    description: "Heavy industrial gunmetal grey with warm brushed-tungsten accents.",
+    surfaceHue: 250,
+    accentHue: 78,
+    accentChroma: 0.075,
+    surfaceScale: 0.22,
+    darkLShift: -0.006,
+  },
+  {
+    id: "basalt",
+    displayName: "Basalt",
+    description: "Warm volcanic stone-grey surfaces with soft limestone silver accents.",
+    surfaceHue: 64,
+    accentHue: 64,
+    accentChroma: 0,
+    surfaceScale: 0.34,
+    darkLShift: 0.012,
+    mono: true,
+  },
+  {
+    id: "monolith",
+    displayName: "Monolith",
+    description: "True-black OLED surfaces with stark monochrome silver ink.",
+    surfaceHue: 255,
+    accentHue: 255,
+    accentChroma: 0,
+    surfaceScale: 0,
+    oled: true,
+    mono: true,
+  },
+  {
+    id: "cinder",
+    displayName: "Cinder",
+    description: "Smoked carbon-ash surfaces with understated warm ember accents.",
+    surfaceHue: 28,
+    accentHue: 28,
+    accentChroma: 0.17,
+    surfaceScale: 0.48,
+    darkLShift: -0.01,
+  },
+  {
+    id: "jade",
+    displayName: "Jade",
+    description: "Cool dark slate-charcoal surfaces with tranquil mineral jade highlights.",
+    surfaceHue: 185,
+    accentHue: 162,
+    accentChroma: 0.13,
+    surfaceScale: 0.62,
+  },
+  {
+    id: "glacier",
+    displayName: "Glacier",
+    description: "Steel-grey twilight surfaces with crisp ice-cyan highlights.",
+    surfaceHue: 215,
+    accentHue: 204,
+    accentChroma: 0.14,
+    surfaceScale: 0.72,
+    darkLShift: 0.012,
+  },
   {
     id: "aurora",
     displayName: "Aurora",
@@ -575,17 +732,37 @@ const EXTENDED_PRESET_MAP: ReadonlyMap<string, ThemePreset> = new Map(
           accentHue: spec.accentHue,
           accentChroma: spec.accentChroma,
           surfaceScale: spec.surfaceScale,
+          ...(spec.oled ? { oled: true } : {}),
+          ...(spec.mono ? { mono: true } : {}),
         }),
         dark: buildOklchRoleTokens("dark", {
           surfaceHue: spec.surfaceHue,
           accentHue: spec.accentHue,
           accentChroma: spec.accentChroma,
           surfaceScale: spec.surfaceScale,
+          ...(spec.darkLShift !== undefined ? { darkLShift: spec.darkLShift } : {}),
+          ...(spec.oled ? { oled: true } : {}),
+          ...(spec.mono ? { mono: true } : {}),
         }),
       },
     } satisfies ThemePreset,
   ]),
 );
+
+/** Optional signature pattern & effect paired automatically when picking a look preset. */
+export interface SignatureGroundLook {
+  readonly picture: Exclude<GroundPicture, "custom">;
+  readonly effect: GroundEffect;
+}
+
+export const MOBILE_PRESET_SIGNATURE_GROUND: Readonly<
+  Partial<Record<MobileThemePresetId, SignatureGroundLook>>
+> = {
+  horizon: {
+    picture: "pattern-horizon",
+    effect: { kind: "none", cell: 8, levels: 4 },
+  },
+};
 
 /** Built-in dual-mode presets the phone offers locally in Appearance settings. */
 export const MOBILE_THEME_PRESETS: ReadonlyArray<ThemePreset> = [
@@ -617,6 +794,7 @@ function resolveCustomThemeTokens(
     accentHue: accent.hue,
     accentChroma: accent.chroma,
     surfaceScale: tone.baseChroma * strength,
+    ...(tone.darkLShift !== undefined ? { darkLShift: tone.darkLShift } : {}),
     ...(tone.oled ? { oled: true } : {}),
     ...(accent.mono ? { mono: true } : {}),
   });

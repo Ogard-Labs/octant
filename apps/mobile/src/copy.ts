@@ -776,6 +776,7 @@ export const MOBILE_COPY = {
     "Patterns adapt to your active theme colours and cover both the sidebar and stage behind a contrast-safe veil.",
   backgroundIncreasedContrastHelp:
     "Background patterns and pictures are off while Increase Contrast is enabled on this device.",
+  backgroundPatternHorizon: "Horizon",
   backgroundPatternMesh: "Aurora mesh",
   backgroundPatternTopo: "Topo",
   backgroundPatternWaves: "Silk waves",

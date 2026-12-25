@@ -17,6 +17,7 @@ import {
   type GroundPicture,
   type MobileCustomTheme,
   type MobileThemePresetId,
+  type SignatureGroundLook,
   type SurfaceStylePreference,
 } from "../../design-system";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
@@ -45,7 +46,10 @@ export interface AppearanceContextValue {
   readonly setHiddenActivity: (sections: ReadonlyArray<ActivitySection>) => void;
   readonly setThreadDensity: (density: ThreadDensity) => void;
   readonly setThemeSource: (source: string | undefined) => Promise<void>;
-  readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<void>;
+  readonly setThemePresetId: (
+    presetId: MobileThemePresetId,
+    signatureGround?: SignatureGroundLook,
+  ) => Promise<void>;
   readonly saveCustomTheme: (theme: MobileCustomTheme) => Promise<void>;
   readonly selectCustomTheme: (themeId: string) => Promise<void>;
   readonly deleteCustomTheme: (themeId: string) => Promise<void>;
@@ -191,8 +195,8 @@ export function AppearanceProvider(props: {
   );
 
   const setThemePresetId = useCallback(
-    async (presetId: MobileThemePresetId) => {
-      setPreferences(await store.setThemePresetId(presetId));
+    async (presetId: MobileThemePresetId, signatureGround?: SignatureGroundLook) => {
+      setPreferences(await store.setThemePresetId(presetId, signatureGround));
     },
     [store],
   );

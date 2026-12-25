@@ -56,6 +56,7 @@ const SURFACE_OPTIONS: ReadonlyArray<{
 ];
 
 const BACKDROP_OPTIONS: ReadonlyArray<{ readonly id: BuilderBackdrop; readonly label: string }> = [
+  { id: "pattern-horizon", label: MOBILE_COPY.backgroundPatternHorizon },
   { id: "pattern-mesh", label: MOBILE_COPY.backgroundPatternMesh },
   { id: "pattern-topo", label: MOBILE_COPY.backgroundPatternTopo },
   { id: "pattern-waves", label: MOBILE_COPY.backgroundPatternWaves },
@@ -97,6 +98,15 @@ const SURPRISE_RECIPES: ReadonlyArray<{
   readonly effect: GroundEffect;
 }> = [
   {
+    name: "Carbon Horizon",
+    surfaceTone: "carbon",
+    accent: "mono",
+    tintStrength: "subtle",
+    surfaceStyle: "glass",
+    picture: "pattern-horizon",
+    effect: { kind: "ascii", cell: 8, levels: 4 },
+  },
+  {
     name: "Midnight Aurora",
     surfaceTone: "teal",
     accent: "mint",
@@ -113,6 +123,15 @@ const SURPRISE_RECIPES: ReadonlyArray<{
     surfaceStyle: "glass",
     picture: "pattern-waves",
     effect: { kind: "halftone", cell: 6, levels: 4 },
+  },
+  {
+    name: "Tungsten Grid",
+    surfaceTone: "titanium",
+    accent: "stone",
+    tintStrength: "balanced",
+    surfaceStyle: "flat",
+    picture: "pattern-grid",
+    effect: { kind: "scanlines", cell: 4, levels: 4 },
   },
   {
     name: "Blueprint Cobalt",
@@ -558,6 +577,26 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
           height: 1,
           backgroundColor: withAlpha(previewColors.accent, previewScheme === "dark" ? 0.24 : 0.18),
         },
+        previewHorizonArc: {
+          position: "absolute",
+          left: -40,
+          right: -40,
+          bottom: -116,
+          height: 168,
+          borderRadius: radii.pill,
+          borderWidth: 2,
+          borderColor: withAlpha(previewColors.accent, previewScheme === "dark" ? 0.62 : 0.45),
+        },
+        previewHorizonOrbit: {
+          position: "absolute",
+          left: -58,
+          right: -58,
+          bottom: -98,
+          height: 168,
+          borderRadius: radii.pill,
+          borderWidth: 1,
+          borderColor: withAlpha(previewColors.accent, previewScheme === "dark" ? 0.26 : 0.2),
+        },
         toneSwatch: {
           width: 30,
           height: 30,
@@ -724,6 +763,12 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
               start={{ x: 0.08, y: 0.08 }}
               style={StyleSheet.absoluteFill}
             />
+          ) : null}
+          {draft.picture === "pattern-horizon" ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <View style={styles.previewHorizonArc} />
+              <View style={styles.previewHorizonOrbit} />
+            </View>
           ) : null}
           {draft.picture === "pattern-topo" ? (
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>

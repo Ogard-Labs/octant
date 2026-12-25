@@ -210,4 +210,33 @@ describe("AppearanceBackgroundPanel", () => {
     );
     host.remove();
   });
+
+  it("applies the Horizon monochrome signature look while keeping carbon/grey presets palette-only", async () => {
+    const host = renderPanel({});
+    expect(host.querySelector('[data-testid="mobile-appearance-preset-horizon"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="mobile-appearance-preset-carbon"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="mobile-appearance-preset-graphite"]')).not.toBeNull();
+    expect(
+      host.querySelector('[data-testid="mobile-appearance-picture-pattern-horizon"]'),
+    ).not.toBeNull();
+
+    await act(async () => {
+      host.querySelector<HTMLElement>('[data-testid="mobile-appearance-preset-carbon"]')?.click();
+      await Promise.resolve();
+    });
+    expect(state.setThemePresetId).toHaveBeenCalledWith("carbon");
+
+    await act(async () => {
+      host.querySelector<HTMLElement>('[data-testid="mobile-appearance-preset-horizon"]')?.click();
+      await Promise.resolve();
+    });
+    expect(state.setThemePresetId).toHaveBeenCalledWith(
+      "horizon",
+      expect.objectContaining({
+        picture: "pattern-horizon",
+        effect: expect.objectContaining({ kind: "none" }),
+      }),
+    );
+    host.remove();
+  });
 });

@@ -10,6 +10,7 @@ import type { ImageSourcePropType } from "react-native";
 
 /** Theme-adaptive procedural GPU patterns drawn directly in PrintedGround. */
 export type GroundPattern =
+  | "pattern-horizon"
   | "pattern-mesh"
   | "pattern-topo"
   | "pattern-waves"
@@ -18,6 +19,7 @@ export type GroundPattern =
   | "pattern-weave";
 
 export const GROUND_PATTERNS: ReadonlyArray<GroundPattern> = [
+  "pattern-horizon",
   "pattern-mesh",
   "pattern-topo",
   "pattern-waves",

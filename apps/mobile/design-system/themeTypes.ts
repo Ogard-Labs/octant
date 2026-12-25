@@ -9,8 +9,18 @@ export type SurfaceStylePreference = "glass" | "flat";
 /** Brand accent style: Cobalt colour or pure monochrome ink, matching desktop Settings. */
 export type AccentStylePreference = "colour" | "mono";
 
-/** Rich colorful dual-mode presets extending the desktop built-ins locally on mobile. */
+/** Rich colorful and monochrome carbon dual-mode presets extending the desktop built-ins locally on mobile. */
 export type MobileExtendedPresetId =
+  | "horizon"
+  | "carbon"
+  | "graphite"
+  | "titanium"
+  | "tungsten"
+  | "basalt"
+  | "monolith"
+  | "cinder"
+  | "jade"
+  | "glacier"
   | "aurora"
   | "cobalt"
   | "crimson"
@@ -35,6 +45,9 @@ export type MobileThemePresetId =
 /** Base surface tint family for user-created custom mobile themes. */
 export type CustomSurfaceToneId =
   | "neutral"
+  | "carbon"
+  | "charcoal"
+  | "titanium"
   | "oled"
   | "midnight"
   | "ocean"
@@ -65,6 +78,8 @@ export type CustomAccentId =
   | "violet"
   | "indigo"
   | "copper"
+  | "steel"
+  | "stone"
   | "mono";
 
 /** How strongly a custom theme's base hue tints its canvas, sidebar, and cards. */

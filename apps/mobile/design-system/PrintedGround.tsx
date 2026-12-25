@@ -49,6 +49,7 @@ const PATTERN_CODE: Readonly<Record<GroundPattern, number>> = {
   "pattern-grid": 4,
   "pattern-dots": 5,
   "pattern-weave": 6,
+  "pattern-horizon": 7,
 };
 
 const EFFECT_CODE: Readonly<Record<GroundEffect["kind"], number>> = {
@@ -187,15 +188,53 @@ vec3 samplePattern(vec2 pt, vec2 uv) {
   }
 
   // 6: Woven — fine diagonal textile twill with luminous theme wash.
-  float period = 8.0;
-  float diagA = mod(pt.x + pt.y, period) / period;
-  float diagB = mod(pt.x - pt.y + 4096.0, period) / period;
-  float strandA = smoothstep(0.18, 0.38, diagA) * (1.0 - smoothstep(0.62, 0.82, diagA));
-  float strandB = smoothstep(0.18, 0.38, diagB) * (1.0 - smoothstep(0.62, 0.82, diagB));
-  float weave = max(strandA * 0.72, strandB * 0.48);
-  float wash = clamp(uv.x * 0.55 + (1.0 - uv.y) * 0.45, 0.0, 1.0);
-  vec3 col = mix(base, mix(base, acc, uDark > 0.5 ? 0.48 : 0.34), wash);
-  col = mix(col, mix(ink, acc, 0.5), weave * (uDark > 0.5 ? 0.42 : 0.36));
+  if (uPattern < 6.5) {
+    float period = 8.0;
+    float diagA = mod(pt.x + pt.y, period) / period;
+    float diagB = mod(pt.x - pt.y + 4096.0, period) / period;
+    float strandA = smoothstep(0.18, 0.38, diagA) * (1.0 - smoothstep(0.62, 0.82, diagA));
+    float strandB = smoothstep(0.18, 0.38, diagB) * (1.0 - smoothstep(0.62, 0.82, diagB));
+    float weave = max(strandA * 0.72, strandB * 0.48);
+    float wash = clamp(uv.x * 0.55 + (1.0 - uv.y) * 0.45, 0.0, 1.0);
+    vec3 col = mix(base, mix(base, acc, uDark > 0.5 ? 0.48 : 0.34), wash);
+    col = mix(col, mix(ink, acc, 0.5), weave * (uDark > 0.5 ? 0.42 : 0.36));
+    return col;
+  }
+
+  // 7: Horizon — minimalist planetary limb with atmospheric corona & orbital dot-matrix.
+  float aspect = uViewport.x / max(1.0, uViewport.y);
+  vec2 hp = vec2((uv.x - 0.5) * min(aspect, 1.55), uv.y);
+  vec2 center = vec2(0.0, 2.24);
+  float planetR = 1.56;
+  float dist = length(hp - center) - planetR;
+  float skyMask = smoothstep(-0.014, 0.012, dist);
+  float limb = exp(-abs(dist) * 52.0);
+  float corona = skyMask * (exp(-max(0.0, dist) * 5.0) * 0.54 + exp(-max(0.0, dist) * 14.0) * 0.46);
+  float orbit1 = skyMask * (1.0 - smoothstep(0.002, 0.009, abs(dist - 0.17))) * 0.3;
+  float orbit2 = skyMask * (1.0 - smoothstep(0.002, 0.008, abs(dist - 0.35))) * 0.18;
+  float innerRim = (1.0 - skyMask) * exp(-max(0.0, -dist) * 26.0) * 0.28;
+  float field = clamp(limb * 0.9 + corona + orbit1 + orbit2 + innerRim, 0.0, 1.0);
+  vec3 spaceBg = uDark > 0.5 ? base * 0.78 : mix(base, vec3(1.0), 0.12);
+  vec3 glowCol = uDark > 0.5 ? mix(acc, vec3(0.95), 0.28) : mix(acc, vec3(0.14), 0.34);
+
+  // For ASCII and Halftone passes, output the smooth luminance field so glyphs/dots
+  // trace the curved horizon and orbital arcs cleanly without matrix aliasing.
+  if (uEffectMode > 2.5 && uEffectMode < 4.5) {
+    return mix(spaceBg, glowCol, clamp(field * (uDark > 0.5 ? 0.78 : 0.66), 0.0, 0.88));
+  }
+
+  // Otherwise render the horizon directly through a crisp architectural dot-matrix lattice.
+  float matrixStep = 7.0;
+  vec2 mUv = fract(pt / matrixStep) - 0.5;
+  float dotRadius = mix(0.1, 0.41, clamp(field * 1.1, 0.0, 1.0));
+  float matrixDot = 1.0 - smoothstep(dotRadius - 0.08, dotRadius + 0.08, length(mUv));
+  vec2 starCell = floor(pt / 16.0);
+  float starRand = fract(sin(dot(starCell, vec2(127.1, 311.7))) * 43758.5453);
+  float starDot = skyMask * step(0.955, starRand) * (1.0 - smoothstep(0.08, 0.22, length(fract(pt / 16.0) - 0.5)));
+  vec3 col = mix(spaceBg, glowCol, field * (uDark > 0.5 ? 0.22 : 0.18));
+  float dotEnergy = clamp(matrixDot * (field * 0.84 + skyMask * 0.07) + starDot * 0.3, 0.0, 1.0);
+  col = mix(col, glowCol, dotEnergy * (uDark > 0.5 ? 0.78 : 0.6));
+  col = mix(col, glowCol, limb * (uDark > 0.5 ? 0.48 : 0.38));
   return col;
 }
 
@@ -226,14 +265,22 @@ void main() {
   // 3: ASCII glyph print
   if (uEffectMode > 2.5 && uEffectMode < 3.5) {
     float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float level = min(${String(ASCII_RAMP.length - 1)}.0, floor(clamp(lum, 0.0, 1.0) * ${String(ASCII_RAMP.length)}.0));
+    float tone = uPattern > 0.5 && uDark < 0.5 ? clamp((1.0 - lum) * 1.45, 0.0, 1.0) : clamp(lum, 0.0, 1.0);
+    float level = min(${String(ASCII_RAMP.length - 1)}.0, floor(tone * ${String(ASCII_RAMP.length)}.0));
     vec2 g = min(floor((top - cell * uCell) / uCell * 5.0), vec2(4.0));
     float index = level * 5.0 + g.y;
     float row = 0.0;
     for (int i = 0; i < ${String(GLYPH_ROW_COUNT)}; i++) {
       if (float(i) == index) row = uGlyphs[i];
     }
-    c *= mix(uGround, 1.0, bit(row, exp2(4.0 - g.x)));
+    float lit = bit(row, exp2(4.0 - g.x));
+    if (uPattern > 0.5) {
+      vec3 bg = uDark > 0.5 ? uBaseColor * 0.64 : mix(uBaseColor, vec3(1.0), 0.26);
+      vec3 fg = uDark > 0.5 ? clamp(c * 0.92 + uAccentColor * 0.08, 0.0, 0.82) : mix(c, uAccentColor, 0.32) * 0.76;
+      c = mix(bg, fg, lit);
+    } else {
+      c *= mix(uGround, 1.0, lit);
+    }
   }
 
   // 4: Halftone circular screen

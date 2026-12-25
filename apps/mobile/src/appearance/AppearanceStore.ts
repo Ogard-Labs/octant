@@ -20,6 +20,7 @@ import type {
   ColorSchemePreference,
   MobileCustomTheme,
   MobileThemePresetId,
+  SignatureGroundLook,
   SurfaceStylePreference,
 } from "../../design-system";
 
@@ -267,7 +268,10 @@ export interface AppearanceStore {
   ) => Promise<AppearancePreferences>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<AppearancePreferences>;
   readonly setThemeSource: (source: string | undefined) => Promise<AppearancePreferences>;
-  readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<AppearancePreferences>;
+  readonly setThemePresetId: (
+    presetId: MobileThemePresetId,
+    signatureGround?: SignatureGroundLook,
+  ) => Promise<AppearancePreferences>;
   readonly saveCustomTheme: (theme: MobileCustomTheme) => Promise<AppearancePreferences>;
   readonly selectCustomTheme: (themeId: string) => Promise<AppearancePreferences>;
   readonly deleteCustomTheme: (themeId: string) => Promise<AppearancePreferences>;
@@ -408,10 +412,17 @@ export function createAppearanceStore(
       update(({ themeSource: _old, ...current }) =>
         source === undefined ? current : { ...current, themeSource: source },
       ),
-    setThemePresetId: (presetId) =>
-      update(({ themePresetId: _old, activeCustomThemeId: _custom, ...current }) =>
-        presetId === "system" ? current : { ...current, themePresetId: presetId },
-      ),
+    setThemePresetId: (presetId, signatureGround) =>
+      update(({ themePresetId: _old, activeCustomThemeId: _custom, ...current }) => {
+        const nextBase = presetId === "system" ? current : { ...current, themePresetId: presetId };
+        if (signatureGround === undefined) return nextBase;
+        const { customImageUri: _img, ...rest } = nextBase;
+        return {
+          ...rest,
+          picture: signatureGround.picture,
+          effect: clampEffect(signatureGround.effect),
+        };
+      }),
     saveCustomTheme: (theme) =>
       update((current) => {
         const clean = sanitizeCustomTheme(theme);

@@ -8,6 +8,7 @@ import {
   colorsForScheme,
   EFFECT_MAX,
   EFFECT_MIN,
+  MOBILE_PRESET_SIGNATURE_GROUND,
   MOBILE_THEME_PRESETS,
   radii,
   space,
@@ -64,6 +65,7 @@ const PATTERN_OPTIONS: ReadonlyArray<{
   readonly id: GroundPattern;
   readonly label: string;
 }> = [
+  { id: "pattern-horizon", label: MOBILE_COPY.backgroundPatternHorizon },
   { id: "pattern-mesh", label: MOBILE_COPY.backgroundPatternMesh },
   { id: "pattern-topo", label: MOBILE_COPY.backgroundPatternTopo },
   { id: "pattern-waves", label: MOBILE_COPY.backgroundPatternWaves },
@@ -213,9 +215,16 @@ function Dial(props: DialProps) {
   );
 }
 
-/** Order puts Default, vibrant color themes, OLED black themes, then softer families. */
+/** Order puts Default, Horizon & carbon/grey palettes, vivid color themes, then softer families. */
 const FEATURED_PRESET_ORDER: ReadonlyArray<MobileThemePresetId> = [
   "system",
+  "horizon",
+  "carbon",
+  "graphite",
+  "titanium",
+  "tungsten",
+  "basalt",
+  "monolith",
   "aurora",
   "cobalt",
   "crimson",
@@ -223,6 +232,9 @@ const FEATURED_PRESET_ORDER: ReadonlyArray<MobileThemePresetId> = [
   "violet",
   "forest",
   "sakura",
+  "cinder",
+  "jade",
+  "glacier",
   "turquoise",
   "marigold",
   "copper",
@@ -526,6 +538,21 @@ function PatternPreviewGlyph(props: { readonly pattern: GroundPattern }) {
   const { colors } = useTheme();
   const accent = colors.accent;
   const line = withAlpha(colors.textStrong, 0.22);
+  if (props.pattern === "pattern-horizon") {
+    return (
+      <View style={[StyleSheet.absoluteFill, patternGlyphStyles.horizonWrap]}>
+        <View style={[patternGlyphStyles.horizonArc, { borderColor: withAlpha(accent, 0.85) }]} />
+        <View style={[patternGlyphStyles.horizonOrbit, { borderColor: withAlpha(accent, 0.36) }]} />
+        <View style={[patternGlyphStyles.horizonStarA, { backgroundColor: accent }]} />
+        <View
+          style={[
+            patternGlyphStyles.horizonStarB,
+            { backgroundColor: withAlpha(colors.textStrong, 0.55) },
+          ]}
+        />
+      </View>
+    );
+  }
   if (props.pattern === "pattern-mesh") {
     return (
       <LinearGradient
@@ -589,6 +616,41 @@ function PatternPreviewGlyph(props: { readonly pattern: GroundPattern }) {
 }
 
 const patternGlyphStyles = StyleSheet.create({
+  horizonWrap: { overflow: "hidden" },
+  horizonArc: {
+    position: "absolute",
+    left: -12,
+    right: -12,
+    bottom: -44,
+    height: 64,
+    borderRadius: radii.pill,
+    borderWidth: 2,
+  },
+  horizonOrbit: {
+    position: "absolute",
+    left: -18,
+    right: -18,
+    bottom: -36,
+    height: 64,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  horizonStarA: {
+    position: "absolute",
+    left: 16,
+    top: 10,
+    width: 3,
+    height: 3,
+    borderRadius: radii.pill,
+  },
+  horizonStarB: {
+    position: "absolute",
+    right: 22,
+    top: 8,
+    width: 2.5,
+    height: 2.5,
+    borderRadius: radii.pill,
+  },
   center: { alignItems: "center", justifyContent: "center" },
   ringOuter: {
     position: "absolute",
@@ -893,7 +955,12 @@ export function AppearanceBackgroundPanel() {
               customThemes={customThemes}
               onCreateCustom={openCreateTheme}
               onSelectCustom={(id) => void appearance.selectCustomTheme(id)}
-              onSelectPreset={(id) => void appearance.setThemePresetId(id)}
+              onSelectPreset={(id) => {
+                const signature = MOBILE_PRESET_SIGNATURE_GROUND[id];
+                void (signature === undefined
+                  ? appearance.setThemePresetId(id)
+                  : appearance.setThemePresetId(id, signature));
+              }}
               selectedPreset={themePresetId}
             />
             <ListRow

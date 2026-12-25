@@ -125,13 +125,20 @@ describe("mobile theme resolution", () => {
   });
 
   it("supports every local dual-mode theme preset in both schemes while clearing WCAG AA", () => {
-    expect(MOBILE_THEME_PRESETS.length).toBeGreaterThanOrEqual(34);
+    expect(MOBILE_THEME_PRESETS.length).toBeGreaterThanOrEqual(44);
     const inkDark = colorsForScheme("dark", "colour", undefined, { presetId: "ink" });
     expect(inkDark.sidebar).toBe("#000000");
     expect(inkDark.canvas).not.toBe(darkColors.canvas);
     const auroraDark = colorsForScheme("dark", "colour", undefined, { presetId: "aurora" });
     expect(auroraDark.canvas).not.toBe(darkColors.canvas);
     expect(auroraDark.accent).not.toBe(darkColors.accent);
+    const carbonDark = colorsForScheme("dark", "colour", undefined, { presetId: "carbon" });
+    const graphiteDark = colorsForScheme("dark", "colour", undefined, { presetId: "graphite" });
+    const horizonDark = colorsForScheme("dark", "colour", undefined, { presetId: "horizon" });
+    const monolithDark = colorsForScheme("dark", "colour", undefined, { presetId: "monolith" });
+    expect(carbonDark.canvas).not.toBe(graphiteDark.canvas);
+    expect(horizonDark.canvas).not.toBe(carbonDark.canvas);
+    expect(monolithDark.sidebar).toBe("#000000");
 
     for (const preset of MOBILE_THEME_PRESETS) {
       const presetId = preset.id as MobileThemePresetId;
