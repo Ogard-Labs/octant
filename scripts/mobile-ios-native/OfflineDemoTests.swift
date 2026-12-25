@@ -500,12 +500,12 @@ final class OfflineDemoTests: XCTestCase {
             if alert.exists && alert.label.contains("Face ID") {
                 alert.buttons.allElementsBoundByIndex.first { ["OK", "Allow"].contains($0.label) }?.tap()
             } else if lock.exists {
+                // The lock asks by itself. A face shown before it asks is not
+                // seen, so it is shown again, and nothing on the lock is
+                // read: it can be gone before the answer.
                 post("com.apple.BiometricKit_Sim.pearl.match")
-                RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-                let again = element("mobile-vault-unlock")
-                if again.exists && again.isEnabled && again.isHittable { again.tap() }
             }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
         }
         XCTAssertTrue(screen.waitForExistence(timeout: 15), "Still locked; \(screenFacts())")
     }
