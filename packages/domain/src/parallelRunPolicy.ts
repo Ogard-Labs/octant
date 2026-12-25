@@ -271,6 +271,7 @@ function validObject(oid: unknown, width?: number): boolean {
 function validPin({ branch, commit }: BranchPin): boolean {
   // Match existing Code Git observations. Generated worktree names have narrower limits.
   return (
+    typeof branch === "string" &&
     branch !== "HEAD" &&
     !branch.startsWith("refs/") &&
     /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(branch) &&
@@ -450,6 +451,8 @@ export type BranchIntegrationRecheck =
       readonly kind: "checked";
       readonly preview: Extract<CodeBranchPreview, { kind: "preview" }>;
       readonly trees: ReadonlyMap<CodeThreadId, ReviewedTree>;
+      /** Every source, including ancestors. Only existing worktrees have no managed receipt. */
+      readonly sourceReceipts: ReadonlyMap<CodeCheckoutId, WorktreeReceiptId | null>;
     };
 
 /** Match each simulated step to its pin. The temporary trees stay on the host. */
@@ -529,6 +532,21 @@ export type BranchIntegrationAssessment =
   | { readonly kind: "remaining"; readonly step: number; readonly head: string }
   | { readonly kind: "verified" | "unchanged"; readonly head: string };
 
+function validSourceReceipts({
+  preview,
+  sourceReceipts,
+}: Extract<BranchIntegrationRecheck, { kind: "checked" }>) {
+  if (sourceReceipts?.size !== preview.sources.length) return false;
+  const seen = new Set<WorktreeReceiptId>();
+  for (const { checkoutId } of preview.sources) {
+    const receipt = sourceReceipts.get(checkoutId);
+    if (receipt === null) continue;
+    if (!receipt || seen.has(receipt)) return false;
+    seen.add(receipt);
+  }
+  return true;
+}
+
 /** A resolution can invalidate later simulations even when all source pins still match. */
 function validTreeChain({
   preview,
@@ -574,11 +592,12 @@ export function assessBranchIntegrationProgress(
   progress: BranchIntegrationProgress,
 ): BranchIntegrationAssessment {
   if (recheck.kind !== "checked") return { kind: "refused", reason: "selection" };
-  const { preview: current, trees } = recheck;
+  const { preview: current, trees, sourceReceipts } = recheck;
   const { revision, destination, checkout, control, steps } = progress;
   if (
     current.revision !== revision ||
     selectionRefusal(current) ||
+    !validSourceReceipts(recheck) ||
     orderRefusal(current.base, current.sources) ||
     !validTreeChain(recheck)
   ) {
@@ -587,17 +606,22 @@ export function assessBranchIntegrationProgress(
   if (control !== "active") return { kind: "held", reason: control };
   const { base, sources } = current;
   if (
+    !destination?.checkoutId ||
+    !destination.receiptId ||
     checkout?.kind !== "managed-worktree" ||
     checkout.availability !== "available" ||
     checkout.id !== destination.checkoutId ||
     checkout.ownershipReceiptId !== destination.receiptId ||
     checkout.repositoryId !== current.repositoryId ||
-    checkout.head.kind !== "branch" ||
+    checkout.head?.kind !== "branch" ||
     checkout.head.name !== destination.branch ||
     !validPin({ branch: destination.branch, commit: checkout.head.oid }) ||
     destination.branch === base.branch ||
     sources.some(
-      (source) => source.checkoutId === checkout.id || source.branch === destination.branch,
+      (source) =>
+        source.checkoutId === checkout.id ||
+        source.branch === destination.branch ||
+        sourceReceipts.get(source.checkoutId) === destination.receiptId,
     )
   ) {
     return { kind: "refused", reason: "destination" };

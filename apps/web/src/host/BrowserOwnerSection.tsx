@@ -1,3 +1,5 @@
+import { OwnerComputerLink } from "./OwnerComputerControls";
+import { useHostNames, useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OwnerApprovalSection } from "./OwnerApprovalSection";
 import {
   ownerActionNotice,
@@ -54,7 +56,24 @@ export function BrowserOwnerSection(props: BrowserOwnerSectionProps) {
     if (offered) void load();
   }, [offered, load]);
 
+  const display = useSettingsDisplay();
+  const rows = reading?.rows ?? [];
+  const memberName = useNumberedNames(
+    rows.map(({ member }) => String(member.memberId)),
+    (number) => `Member ${number}`,
+  );
+  const computerName = useHostNames(
+    [...props.spokes.map(({ memberId }) => memberId), ...rows.map(({ spoke }) => spoke.memberId)],
+    "Computer",
+  );
   if (!offered) return null;
+  const computers = display.enabled
+    ? props.spokes.map((spoke) => ({
+        ...spoke,
+        name: computerName(spoke.memberId, spoke.name),
+      }))
+    : props.spokes;
+  const nameOf = ({ member }: OwnerAlertRow) => memberName(String(member.memberId), member.name);
 
   const act = async (row: OwnerAlertRow, action: OwnerAlertAction) => {
     const spoke = props.spokes.find((entry) => entry.memberId === row.spoke.memberId);
@@ -68,8 +87,8 @@ export function BrowserOwnerSection(props: BrowserOwnerSectionProps) {
 
   return (
     <>
-      <OwnerPostureSection spokes={props.spokes} />
-      <OwnerApprovalSection spokes={props.spokes} />
+      <OwnerPostureSection spokes={computers} />
+      <OwnerApprovalSection spokes={computers} />
       <SettingsSection title="Owner alerts">
         {notice === undefined ? null : (
           <SettingsState kind={notice.tone === "done" ? "success" : "error"}>
@@ -78,25 +97,28 @@ export function BrowserOwnerSection(props: BrowserOwnerSectionProps) {
         )}
         {reading === undefined || reading.unanswered.length === 0 ? null : (
           <SettingsState kind="empty">
-            Couldn't read alerts from {reading.unanswered.join(", ")}. This browser may not be an
-            owner there yet, or that computer is out of reach.
+            Couldn't read alerts from{" "}
+            {display.enabled ? "some computers" : reading.unanswered.join(", ")}. This browser may
+            not be an owner there yet, or that computer is out of reach.
           </SettingsState>
         )}
-        {reading === undefined || reading.rows.length === 0 ? (
+        {rows.length === 0 ? (
           <SettingsState kind="empty">No new members to look at.</SettingsState>
         ) : (
           <ul aria-label="New member alerts" className="setgroup">
-            {reading.rows.map((row) => (
+            {rows.map((row) => (
               <li className="setrow" key={`${row.spoke.memberId}:${String(row.member.memberId)}`}>
                 <span className="setrow-label">
-                  {row.member.name} joined {row.spoke.name}
+                  {nameOf(row)} joined {computerName(row.spoke.memberId, row.spoke.name)}
                 </span>
                 <SettingsFactList
                   facts={[
                     {
                       label: "Device key",
                       value: (
-                        <code className="oct-meta--mono">{row.member.identityKeyFingerprint}</code>
+                        <code className="oct-meta--mono">
+                          {display.text(row.member.identityKeyFingerprint, "secret")}
+                        </code>
                       ),
                     },
                   ]}
@@ -104,16 +126,17 @@ export function BrowserOwnerSection(props: BrowserOwnerSectionProps) {
                 <div className="setrow-control">
                   {row.spoke.openAt === undefined ? null : (
                     // A passkey belongs to one origin, so acting happens on that computer's own web app.
-                    <a href={row.spoke.openAt} rel="noopener noreferrer" target="_blank">
-                      Open {row.spoke.name} to act
-                    </a>
+                    <OwnerComputerLink
+                      url={row.spoke.openAt}
+                      label={`Open ${computerName(row.spoke.memberId, row.spoke.name)} to act`}
+                    />
                   )}
                   {(["remove", "confirm", "dismiss"] as const)
                     .filter(() => row.spoke.openAt === undefined)
                     .filter((action) => (action === "confirm" ? row.held : row.alert !== undefined))
                     .map((action) => (
                       <OctantButton
-                        aria-label={`${action === "remove" ? "Remove" : action === "confirm" ? "Confirm" : "Dismiss"} ${row.member.name}`}
+                        aria-label={`${action === "remove" ? "Remove" : action === "confirm" ? "Confirm" : "Dismiss"} ${nameOf(row)}`}
                         disabled={busy}
                         key={action}
                         onClick={() => void act(row, action)}

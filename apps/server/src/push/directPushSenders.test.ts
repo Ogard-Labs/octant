@@ -19,6 +19,7 @@ import {
   buildPushAlert,
 } from "@octant/domain/push-notification-policy";
 import { createDirectPushSender, DIRECT_PUSH_ORIGINS } from "./directPushSenders";
+import { createDirectPushDeliveryTransport } from "./directPushDeliveryTransport";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -524,6 +525,62 @@ describe("which actions an alert offers", () => {
       occurredAt,
       heldSecrets: { status: "ready", values: [] },
     });
+
+  it.each([
+    ["apple", "request answered"],
+    ["oauth", "request answered"],
+    ["apple", "sender off"],
+    ["google", "sender off"],
+    ["oauth", "sender off"],
+  ] as const)("stops before dispatch during %s lookup with %s", async (lookup, change) => {
+    let pending = true;
+    let enabled = true;
+    const stop = () => {
+      if (change === "sender off") enabled = false;
+      else pending = false;
+    };
+    const apns = await startFakeApns();
+    const oauth = await startFakeHttpServer(() => {
+      stop();
+      return { status: 200, body: { access_token: "t", expires_in: 3600 } };
+    });
+    const fcm = await startFakeHttpServer(() => ({ status: 200, body: {} }));
+    const sender = createDirectPushSender({
+      credentials: {
+        apple: async () => {
+          stop();
+          return apple;
+        },
+        google: async () => {
+          if (lookup === "google") stop();
+          return google;
+        },
+      },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: { apnsProduction: apns.origin, googleTokenService: oauth.origin, fcm: fcm.origin },
+    });
+    const transport = createDirectPushDeliveryTransport({
+      sender,
+      pushSender: {
+        enabled: () => enabled,
+        hasAnyCredentialSync: () => true,
+        hasCredentialSync: () => true,
+      },
+    });
+    const platform = lookup === "apple" ? "ios" : "android";
+    const result = await transport.send({
+      destination: { deviceId: "phone", platform, token: "a".repeat(64) },
+      ...(lookup === "google"
+        ? { message: alertOf("completion") }
+        : { message: alertOf("waiting"), pendingRequest: true, current: () => pending }),
+    });
+    expect(enabled && pending).toBe(false);
+    expect(result).toEqual({ kind: "failed", retryable: false, category: "provider-unavailable" });
+    expect(oauth.requests).toHaveLength(lookup === "oauth" ? 1 : 0);
+    expect(apns.requests).toHaveLength(0);
+    expect(fcm.requests).toHaveLength(0);
+  });
 
   it("marks approval and waiting alerts with their category on Apple and Google and changes nothing else in the payload", async () => {
     const apns = await startFakeApns(200);

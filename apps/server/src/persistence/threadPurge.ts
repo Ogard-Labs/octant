@@ -549,6 +549,7 @@ function collectOwnedAggregates(
   add(THREAD_SIDE_TASK_REPORTS_AGGREGATE_TYPE, threadId);
   // Coordinator wakes are journaled on the woken thread's id (coordinatorWakeJournal.ts).
   add("coordinator-wake", threadId);
+  add("coordinator-staged-start", threadId);
   add("browser-remote-hold", threadId);
   for (const match of aggregatesMatching(connection, THREAD_OWNERSHIP_PATHS, threadId)) {
     add(match.aggregateType, match.aggregateId);

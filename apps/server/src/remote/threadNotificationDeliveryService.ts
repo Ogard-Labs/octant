@@ -63,6 +63,7 @@ import type { PushNotificationTokenStore, PushTokenRecord } from "./pushNotifica
 /** Each notification to one device is one aggregate holding its one receipt. */
 export const PUSH_DELIVERY_AGGREGATE = "remote-push-delivery";
 const TEST_NOTIFICATION_INTERVAL_MS = 30_000;
+const REQUEST_DELAY_MS = 3_000;
 
 interface NotificationThread {
   readonly mode: OctantMode;
@@ -71,6 +72,14 @@ interface NotificationThread {
   readonly projectId?: string;
   readonly coordinator?: boolean;
   readonly filters?: MobileThreadViews["filters"];
+}
+
+interface RequestArrival {
+  readonly key: string;
+  readonly delayed: Set<PushTokenRecord>;
+  readonly thread: NotificationThread;
+  readonly eligible: ReadonlySet<PushTokenRecord>;
+  readonly deadline: number;
 }
 
 export interface ThreadNotificationDeliveryOptions {
@@ -88,6 +97,9 @@ export interface ThreadNotificationDeliveryOptions {
    * nothing when it could not (deleted, hidden, or in a mode that is off).
    */
   readonly readThread: (threadId: string) => NotificationThread | undefined;
+  /** Update the host's outstanding requests and capture this particular ask, if any. */
+  readonly observeCommittedEvent: (event: CommittedFact) => (() => boolean) | undefined;
+  readonly openOnDesktop: (threadId: string, mode: OctantMode) => boolean;
   /** The name the paired computer shows the phone. */
   readonly computerLabel: () => string;
   /** Reads the host's held secret values for the push-label secret floor. */
@@ -106,7 +118,7 @@ export interface ThreadNotificationDeliveryOptions {
    * gets its own.
    */
   readonly rateWindows?: RemotePushRateWindows;
-  /** Runs the held-completions summary later; a timer that never keeps the host alive by default. */
+  /** Delayed requests and summaries never keep the host alive. */
   readonly schedule?: (run: () => void, delayMs: number) => void;
 }
 
@@ -114,10 +126,13 @@ interface ThreadNotificationFact {
   readonly threadId: string;
   readonly kind: RemotePushNotificationKind;
   readonly runId: string;
+  /** Phone receipts distinguish questions even when a provider reuses a request id. */
+  readonly questionKey?: string;
   /** Only a matching task follow can receive these additional events. */
   readonly taskUpdate?: TaskUpdate;
   readonly turnId?: string;
   readonly input?: { readonly requestId: string; readonly kind: "approval" | "question" };
+  readonly requestPending?: () => boolean;
 }
 
 /** A new-device alert this host raised, for every paired phone to hear of. */
@@ -138,6 +153,7 @@ interface DeliveryResult {
 /** One notification for one device, whatever it is about. */
 interface Delivery {
   readonly destination: PushTokenRecord;
+  readonly requestCurrent?: () => boolean;
   /** Which budget it spends, and whether a refusal is counted for the summary. */
   readonly kind: RemotePushAlertKind;
   readonly taskUpdate?: TaskUpdate | undefined;
@@ -176,6 +192,7 @@ const ChatAttemptUpdated = Schema.Struct({
     outcome: Schema.String,
     pendingQuestion: Schema.optional(
       Schema.Struct({
+        questionIndex: Schema.optional(Schema.Int),
         requestId: Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
           Schema.check(Schema.isMaxLength(128)),
         ),
@@ -207,6 +224,8 @@ const RequestId = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
 );
 const CodeOperationEventRecorded = Schema.Struct({
   threadId: Id,
+  operationId: Schema.optional(Id),
+  cursor: Schema.optional(Schema.Int),
   event: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("approval-requested"),
@@ -339,14 +358,18 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
       if (attempt === undefined) return undefined;
       const kind = lifecycleKind(attempt.outcome);
       if (kind === undefined) return undefined;
-      const requestId = kind === "waiting" ? attempt.pendingQuestion?.requestId : undefined;
-      // Phone notifications deduplicate on the attempt. MCP clients read the turn or question.
+      const question = kind === "waiting" ? attempt.pendingQuestion : undefined;
       return {
         threadId: attempt.threadId,
         kind,
         runId: attempt.id,
         ...(attempt.turnId === undefined ? {} : { turnId: attempt.turnId }),
-        ...(requestId === undefined ? {} : { input: { requestId, kind: "question" } }),
+        ...(question === undefined
+          ? {}
+          : {
+              input: { requestId: question.requestId, kind: "question" },
+              questionKey: JSON.stringify([attempt.id, question.requestId, question.questionIndex]),
+            }),
       };
     }
     case "work.turn-updated@1": {
@@ -380,7 +403,20 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
       const frame = read(CodeOperationEventRecorded, event.payload);
       if (frame === undefined) return undefined;
       if (frame.event.kind === "input-requested") {
-        return fact(frame.threadId, "waiting", frame.event.requestId, "question");
+        // Replaying the same frame must leave a later follow intact. A new
+        // frame in this turn or another can ask under the same provider id.
+        const { requestId } = frame.event;
+        return {
+          threadId: frame.threadId,
+          kind: "waiting",
+          runId: requestId,
+          input: { requestId, kind: "question" },
+          questionKey: JSON.stringify([
+            frame.operationId ?? event.aggregateId,
+            requestId,
+            frame.cursor,
+          ]),
+        };
       }
       return {
         threadId: frame.threadId,
@@ -405,6 +441,10 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
     default:
       return undefined;
   }
+}
+
+function notificationKey(observed: ThreadNotificationFact): string {
+  return remotePushDedupeKey({ ...observed, runId: observed.questionKey ?? observed.runId });
 }
 
 function receiptAggregateId(destination: PushTokenRecord, dedupeKey: string): string {
@@ -435,6 +475,9 @@ export class ThreadNotificationDeliveryService {
   readonly #transport: PushDeliveryTransport;
   readonly #hasStanding: ThreadNotificationDeliveryOptions["hasStanding"];
   readonly #readThread: ThreadNotificationDeliveryOptions["readThread"];
+  readonly #observeCommittedEvent: ThreadNotificationDeliveryOptions["observeCommittedEvent"];
+  readonly #openOnDesktop: ThreadNotificationDeliveryOptions["openOnDesktop"];
+  #stopped = false;
   readonly #turnStartedAt: ThreadNotificationDeliveryOptions["turnStartedAt"];
   readonly #computerLabel: () => string;
   readonly #readHeldSecrets: () => Promise<HeldSecretSnapshot>;
@@ -447,12 +490,14 @@ export class ThreadNotificationDeliveryService {
   readonly #schedule: (run: () => void, delayMs: number) => void;
   // A task update can describe work that hasn't finished yet.
   readonly #heldTaskUpdates = new Set<string>();
+  // A replay can arrive before the first device has written its receipt.
+  readonly #pendingRequests = new Set<string>();
   readonly #grouped = new Map<
     string,
     Map<string, Pick<ThreadNotificationFact, "threadId" | "taskUpdate">>
   >();
   readonly #lastTestAt = new Map<string, number>();
-  /** Notifications go out one at a time, in commit order. */
+  /** Ready notifications go out one at a time. Timers wait outside this queue. */
   #queue: Promise<void> = Promise.resolve();
   #sequence = 0;
 
@@ -462,6 +507,8 @@ export class ThreadNotificationDeliveryService {
     this.#transport = options.transport;
     this.#hasStanding = options.hasStanding;
     this.#readThread = options.readThread;
+    this.#observeCommittedEvent = options.observeCommittedEvent;
+    this.#openOnDesktop = options.openOnDesktop;
     this.#turnStartedAt = options.turnStartedAt;
     this.#computerLabel = options.computerLabel;
     this.#readHeldSecrets = options.readHeldSecrets;
@@ -484,7 +531,15 @@ export class ThreadNotificationDeliveryService {
   onCommittedAppend(append: { readonly events: ReadonlyArray<CommittedFact> }): void {
     for (const event of append.events) {
       const observed = threadNotificationFactOf(event) ?? failedCheck(event);
+      // Re-observing an ask would replace the original pending check and
+      // let the same event consume a second one-time follow.
+      if (observed?.input && this.#pendingRequests.has(notificationKey(observed))) continue;
+      const requestPending = this.#observeCommittedEvent(event);
       if (!observed) continue;
+      if (observed.input) {
+        if (requestPending) this.#enqueue({ ...observed, requestPending });
+        continue;
+      }
       if (observed.kind === "completion" && observed.taskUpdate === undefined) {
         try {
           if (
@@ -497,6 +552,15 @@ export class ThreadNotificationDeliveryService {
       }
       this.#enqueue(observed);
     }
+  }
+
+  /** Await ready deliveries without advancing any pending timers. */
+  flush(): Promise<void> {
+    return this.#queue;
+  }
+
+  stop(): void {
+    this.#stopped = true;
   }
 
   threadMode(threadId: string) {
@@ -559,8 +623,39 @@ export class ThreadNotificationDeliveryService {
         )
       : devices;
     if (!targets.length) return;
+    // A slow send must neither extend the grace period nor revive a request
+    // that arrived during quiet hours or with the phone's switch off.
+    let arrival: RequestArrival | undefined;
+    if (observed.requestPending) {
+      const key = notificationKey(observed);
+      if (this.#pendingRequests.has(key)) return;
+      try {
+        const now = this.#clock();
+        const thread = this.#readThread(observed.threadId);
+        if (!thread) return;
+        const available = this.#transport.providerDelivery() === "available";
+        arrival = {
+          key,
+          delayed: new Set(),
+          thread,
+          deadline: Date.parse(now) + REQUEST_DELAY_MS,
+          eligible: new Set(
+            targets.filter(
+              (device) =>
+                available &&
+                this.#hasStanding(device.hostId, device.deviceId) &&
+                this.#deliveryFor(device, thread, observed.kind, now) === "immediate",
+            ),
+          ),
+        };
+        this.#pendingRequests.add(key);
+      } catch {
+        this.#report("A thread notification request could not be checked.");
+        return;
+      }
+    }
     this.#queue = this.#queue
-      .then(() => this.#notify(observed, targets))
+      .then(() => this.#notify(observed, targets, arrival))
       .catch(() => this.#report("Thread notification delivery stopped on an unexpected error."));
   }
 
@@ -569,8 +664,16 @@ export class ThreadNotificationDeliveryService {
    * approval request, once per ask and device, under the phone's Approval
    * needed setting. The notification names the thread and nothing of the ask.
    */
-  notifyWaitingAsk(ask: { readonly threadId: string; readonly askId: string }): void {
-    this.#enqueue({ threadId: ask.threadId, kind: "approval-needed", runId: ask.askId });
+  notifyWaitingAsk(
+    ask: { readonly threadId: string; readonly askId: string },
+    requestPending: () => boolean,
+  ): void {
+    this.#enqueue({
+      threadId: ask.threadId,
+      kind: "approval-needed",
+      runId: ask.askId,
+      requestPending,
+    });
   }
 
   /**
@@ -625,11 +728,16 @@ export class ThreadNotificationDeliveryService {
   async #notify(
     observed: ThreadNotificationFact,
     devices: ReadonlyArray<PushTokenRecord>,
+    arrival?: RequestArrival,
   ): Promise<void> {
-    const thread = this.#readThread(observed.threadId);
+    const thread = arrival?.thread ?? this.#readThread(observed.threadId);
     if (thread === undefined) return;
-    for (const listed of devices) {
-      await this.#notifyDevice(observed, thread, listed);
+    try {
+      for (const listed of devices) {
+        await this.#notifyDevice(observed, thread, listed, arrival);
+      }
+    } finally {
+      if (arrival && !arrival.delayed.size) this.#pendingRequests.delete(arrival.key);
     }
   }
 
@@ -637,10 +745,11 @@ export class ThreadNotificationDeliveryService {
     destination: PushTokenRecord,
     thread: NotificationThread,
     kind: RemotePushNotificationKind,
+    at?: string,
   ) {
     if (!remotePushPreferenceAllows(destination.preferences, kind)) return "off";
     if (!destination.viewProfiles?.length) return "immediate";
-    const localTime = new Date(this.#clock()).toTimeString().slice(0, 5);
+    const localTime = new Date(at ?? this.#clock()).toTimeString().slice(0, 5);
     return threadPushDelivery(
       destination.viewProfiles,
       thread.filters ?? [],
@@ -654,14 +763,17 @@ export class ThreadNotificationDeliveryService {
     observed: ThreadNotificationFact,
     thread: NotificationThread,
     listed: PushTokenRecord,
+    arrival?: RequestArrival,
   ): Promise<void> {
     let destination = this.#current(listed);
     if (!destination || destination.collapseKey !== listed.collapseKey) return;
     const follow = destination.taskFollows?.find((entry) => entry.threadId === observed.threadId);
+    const { requestPending, threadId } = observed;
+    if (requestPending && !arrival && follow) return;
     if (!follow && observed.taskUpdate) return;
     // A new follow can match another check run on the same commit. Ordinary
     // alerts keep their event identity across registration changes and replay.
-    const key = remotePushDedupeKey(observed);
+    const key = notificationKey(observed);
     const receiptId = receiptAggregateId(
       destination,
       observed.taskUpdate ? `task:${destination.updatedAt}:${key}` : key,
@@ -687,6 +799,30 @@ export class ThreadNotificationDeliveryService {
       destination = this.#current(listed);
       if (!destination) return;
     }
+    if (requestPending && arrival) {
+      // Consume a task follow in commit order above. Never spend a replacement
+      // on this request or delay unrelated notifications behind its timer.
+      if (!arrival.eligible.has(listed) || this.#receipted(receiptId)) return;
+      const release = async () => {
+        if (this.#stopped || !requestPending()) return;
+        const current = this.#readThread(threadId);
+        if (!current || this.#openOnDesktop(threadId, current.mode)) return;
+        await this.#notifyDevice(observed, current, listed);
+      };
+      const remaining = arrival.deadline - Date.parse(this.#clock());
+      if (remaining <= 0) return release();
+      this.#schedule(() => {
+        this.#queue = this.#queue
+          .then(release)
+          .finally(() => {
+            arrival.delayed.delete(listed);
+            if (!arrival.delayed.size) this.#pendingRequests.delete(arrival.key);
+          })
+          .catch(() => this.#report("A delayed thread notification could not be checked."));
+      }, remaining);
+      arrival.delayed.add(listed);
+      return;
+    }
     if (this.#transport.providerDelivery() !== "available") return;
     const delivery = this.#deliveryFor(destination, thread, observed.kind);
     if (delivery === "off") return;
@@ -710,6 +846,19 @@ export class ThreadNotificationDeliveryService {
     await this.#deliver({
       destination,
       kind: observed.kind,
+      ...(requestPending
+        ? {
+            requestCurrent: () => {
+              if (this.#stopped || !requestPending()) return false;
+              const current = this.#readThread(threadId);
+              return (
+                current !== undefined &&
+                !this.#openOnDesktop(threadId, current.mode) &&
+                this.#deliveryFor(destination, current, observed.kind) === "immediate"
+              );
+            },
+          }
+        : {}),
       taskUpdate: observed.taskUpdate,
       ...this.#threadReceipt(
         destination,
@@ -901,9 +1050,8 @@ export class ThreadNotificationDeliveryService {
     const deviceKey = `${destination.hostId}\0${destination.deviceId}`;
     // A completion or failure over its budget is counted by the windows and
     // told later as one summary; an approval or waiting alert has its own budget.
-    if (
-      this.#rateWindows.admit(deviceKey, delivery.kind, Date.parse(recordedAt)) === "rate-limited"
-    ) {
+    const release = this.#rateWindows.reserve(deviceKey, delivery.kind, Date.parse(recordedAt));
+    if (release === "rate-limited") {
       if (delivery.taskUpdate) this.#heldTaskUpdates.add(deviceKey);
       this.#receipt(delivery, { outcome: "rate-limited" });
       return;
@@ -918,7 +1066,10 @@ export class ThreadNotificationDeliveryService {
 
     // The store replaces the record on any token or preference change. The
     // payload below was approved for exactly this registration.
-    if (this.#current(destination) !== destination) return;
+    if (this.#current(destination) !== destination || delivery.requestCurrent?.() === false) {
+      release();
+      return;
+    }
 
     this.#sequence += 1;
     const message = delivery.buildMessage({
@@ -928,6 +1079,17 @@ export class ThreadNotificationDeliveryService {
       heldSecrets,
     });
 
+    let withdrawn = false;
+    const current = () => {
+      const allowed =
+        this.#current(destination) === destination &&
+        (delivery.requestCurrent?.() ??
+          (message.type !== "alert" ||
+            message.alert.threadId === undefined ||
+            this.#readThread(message.alert.threadId) !== undefined));
+      if (!allowed) withdrawn = true;
+      return allowed;
+    };
     let result: Awaited<ReturnType<PushDeliveryTransport["send"]>>;
     try {
       result = await this.#transport.send({
@@ -937,11 +1099,8 @@ export class ThreadNotificationDeliveryService {
           token: destination.token,
         },
         message,
-        current: () =>
-          this.#current(destination) === destination &&
-          (message.type !== "alert" ||
-            message.alert.threadId === undefined ||
-            this.#readThread(message.alert.threadId) !== undefined),
+        current,
+        ...(delivery.requestCurrent ? { pendingRequest: true } : {}),
       });
     } catch {
       this.#report("A thread notification failed in the push transport.");
@@ -956,6 +1115,18 @@ export class ThreadNotificationDeliveryService {
         this.#receipt(delivery, { outcome: "destination-gone" });
         return;
       case "failed":
+        // The direct sender and handoff transport stop on a failed consent
+        // check. An uncertain send still counts even if consent later changed.
+        if (
+          withdrawn &&
+          delivery.requestCurrent &&
+          !result.retryable &&
+          (result.category === "provider-unavailable" ||
+            result.category === "destination-without-standing")
+        ) {
+          release();
+          return;
+        }
         this.#receipt(delivery, {
           outcome: "failed",
           failureCategory: FAILURE_CATEGORY.test(result.category)

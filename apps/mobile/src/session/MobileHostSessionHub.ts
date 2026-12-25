@@ -12,6 +12,19 @@ import {
 } from "@octant/client-runtime";
 import type { MobileHostRegistration } from "../hosts/HostRegistry";
 
+/** In memory across vault locks. Never retain a session, key material or failure payload. */
+export type MobilePairingRefusals = Map<string, "unauthorized" | "incompatible">;
+
+function pairingId(host: MobileHostRegistration): string {
+  return JSON.stringify([
+    host.origin,
+    host.hostId,
+    host.keyId,
+    host.credentialGeneration,
+    host.hostKeyFingerprint,
+  ]);
+}
+
 export type MobileHostHealthKind =
   | "idle"
   | "connecting"
@@ -61,6 +74,8 @@ function healthKind(state: RemoteSessionBridgeState): MobileHostHealthKind {
 }
 
 export interface MobileHostSessionHub {
+  /** Only the live provider can open the hub again when its effects restart. */
+  readonly openSession: () => void;
   readonly syncRegistrations: (registrations: ReadonlyArray<MobileHostRegistration>) => void;
   readonly slots: () => ReadonlyArray<MobileHostSessionSlot>;
   readonly health: () => ReadonlyArray<MobileHostHealth>;
@@ -100,16 +115,19 @@ function isSessionRead(request: RequestInfo | URL, init?: RequestInit): boolean 
  * revoke/remove of one origin does not disconnect the others.
  */
 export function createMobileHostSessionHub(input: {
+  readonly refusals?: MobilePairingRefusals | undefined;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly fetch?: typeof globalThis.fetch;
   readonly webBuildVersion: string;
 }): MobileHostSessionHub {
+  const refusals: MobilePairingRefusals = input.refusals ?? new Map();
   const bridges = new Map<string, RemoteSessionBridge>();
   const unsubscribers = new Map<string, () => void>();
   const supervisors = new Map<string, ConnectionSupervisor>();
   const registrations = new Map<string, MobileHostRegistration>();
   const listeners = new Set<() => void>();
   const unreachable = new WeakSet<RemoteSessionBridgeState>();
+  let closed = false;
 
   const emit = () => {
     for (const listener of listeners) listener();
@@ -127,6 +145,8 @@ export function createMobileHostSessionHub(input: {
   const ensureBridge = (registration: MobileHostRegistration): RemoteSessionBridge => {
     const existing = bridges.get(registration.origin);
     if (existing !== undefined) return existing;
+    const pairing = pairingId(registration);
+    const previousRefusal = refusals.get(pairing);
     // A signed-in session can outlive its network route. Observe the final
     // transport outcome after direct/relay fallback, keeping the session and
     // its ordinary recovery reads alive.
@@ -135,6 +155,7 @@ export function createMobileHostSessionHub(input: {
     let settled = 0;
     let awaitingConfirmation = false;
     const bridge: RemoteSessionBridge = createRemoteSessionBridge({
+      ...(previousRefusal === undefined ? {} : { previousRefusal }),
       fetch: async (request, init) => {
         const state = bridge.getState();
         if (state.kind !== "ready") return send(request, init);
@@ -181,7 +202,9 @@ export function createMobileHostSessionHub(input: {
     });
     bridges.set(registration.origin, bridge);
     supervisors.set(registration.origin, supervisor);
-    const unsubscribeBridge = bridge.subscribe(() => {
+    const unsubscribeBridge = bridge.subscribe(({ kind }) => {
+      if (kind === "unauthorized" || kind === "incompatible") refusals.set(pairing, kind);
+      if (kind === "ready" || kind === "idle") refusals.delete(pairing);
       emit();
     });
     const unsubscribeSupervisor = supervisor.subscribe(() => {
@@ -196,7 +219,17 @@ export function createMobileHostSessionHub(input: {
   };
 
   return {
+    openSession() {
+      closed = false;
+    },
     syncRegistrations(next) {
+      // A host removal can finish reading the registry after lock. Its old
+      // snapshot must neither open a connection nor prune the next vault's refusals.
+      if (closed) return;
+      const pairings = new Set(next.map(pairingId));
+      for (const pairing of refusals.keys()) {
+        if (!pairings.has(pairing)) refusals.delete(pairing);
+      }
       const nextOrigins = new Set(next.map((host) => host.origin));
       for (const origin of unsubscribers.keys()) {
         if (nextOrigins.has(origin)) continue;
@@ -205,13 +238,7 @@ export function createMobileHostSessionHub(input: {
       }
       for (const registration of next) {
         const previous = registrations.get(registration.origin);
-        if (
-          previous !== undefined &&
-          (previous.credentialGeneration !== registration.credentialGeneration ||
-            previous.hostId !== registration.hostId ||
-            previous.keyId !== registration.keyId ||
-            previous.hostKeyFingerprint !== registration.hostKeyFingerprint)
-        ) {
+        if (previous !== undefined && pairingId(previous) !== pairingId(registration)) {
           removeBridge(registration.origin);
         }
         registrations.set(registration.origin, registration);
@@ -278,6 +305,7 @@ export function createMobileHostSessionHub(input: {
       return supervisors.get(origin);
     },
     disconnectAll() {
+      closed = true;
       for (const origin of unsubscribers.keys()) removeBridge(origin);
       registrations.clear();
       emit();

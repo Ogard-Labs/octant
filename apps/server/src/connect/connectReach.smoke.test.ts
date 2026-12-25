@@ -5,11 +5,23 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { HOST_HELLO_CLIENT_NONCE_PARAMETER } from "@octant/contracts/remote-access";
+import {
+  decodeStableHostId,
+  HOST_HELLO_CLIENT_NONCE_PARAMETER,
+} from "@octant/contracts/remote-access";
 import { decodeConnectOpenRequest } from "@octant/contracts/octant-connect";
 import type { ConnectDevice } from "@octant/client-runtime/connect-device";
-import { createRelayedListenerFetch } from "@octant/client-runtime/remote-listener-tls-node";
-import { createRemoteConnection } from "@octant/client-runtime";
+import {
+  createRelayedListenerFetch,
+  testOnlyListenerTls,
+} from "@octant/client-runtime/remote-listener-tls-node";
+import {
+  createConnectionSupervisor,
+  createInMemoryDeviceKeyStore,
+  createRemoteConnection,
+  createRemoteSessionBridge,
+  type RemoteDeviceKeyStore,
+} from "@octant/client-runtime";
 import { buildRemoteKeyRotationProofPayload } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubTestNetwork, startHubTestHost } from "../hub/hubHost.test-support";
@@ -57,10 +69,12 @@ async function pairedComputer(
 ) {
   const marker = randomBytes(24).toString("base64url");
   const changing: { heard?: () => void; fingerprint?: string } = {};
+  const write = vi.fn<(deviceId: string) => Promise<void>>();
+  const network = new HubTestNetwork();
   const host = await startHubTestHost({
     name,
     address,
-    network: new HubTestNetwork(),
+    network,
     cleanups,
     useNodeServe: true,
     onDeviceKeyRotated: () => changing.heard?.(),
@@ -73,6 +87,7 @@ async function pairedComputer(
         changing.heard?.();
         await delay(400);
       } else if (pathname !== "/api/projects") return undefined;
+      if (request.method === "POST") await write(String(principal.deviceId));
       return Response.json({ marker, deviceId: String(principal.deviceId) });
     },
   });
@@ -209,7 +224,64 @@ async function pairedComputer(
     cleanups.push(() => made.disconnect());
     return made;
   };
-  return { host, connect, device, deviceId, connectFetch, connection, marker, phone };
+  const supervise = async (deviceKeyStore: RemoteDeviceKeyStore) => {
+    const origin = host.origin;
+    const trust = { current: { kind: "pinned", pin } } as const;
+    const keyId = await deviceKeyStore.set(device.asCryptoKeyPair(), {
+      origin,
+      hostId: decodeStableHostId(host.hostId),
+    });
+    await deviceKeyStore.updateMetadata(keyId, {
+      deviceId,
+      credentialGeneration: registered.credentialGeneration,
+      hostKeyFingerprint,
+      listenerTrust: trust,
+    });
+    let route = connectFetch();
+    const bridge = createRemoteSessionBridge({
+      deviceKeyStore,
+      fetch: (request, init) => route(request, init),
+    });
+    const supervisor = createConnectionSupervisor({ bridge, origin, retryDelaysMs: [500] });
+    cleanups.push(() => {
+      supervisor.stop();
+      bridge.disconnect();
+    });
+    supervisor.start();
+    await vi.waitFor(() => {
+      expect(supervisor.status()).toMatchObject({ kind: "connected", hostId: host.hostId });
+    }, 10_000);
+    const client = bridge.connection();
+    if (!client) throw new Error("No session for the paired phone.");
+    return {
+      bridge,
+      supervisor,
+      client,
+      restoreDirectRoute() {
+        route = testOnlyListenerTls.createListenerFetchOver(
+          { origin, trust },
+          {
+            resolve: network.network.resolve,
+            dial: (address, port) =>
+              network.network.dial(address, port, AbortSignal.timeout(5_000)),
+            handshakeTimeoutMs: 5_000,
+          },
+        );
+      },
+    };
+  };
+  return {
+    host,
+    connect,
+    device,
+    deviceId,
+    connectFetch,
+    connection,
+    marker,
+    phone,
+    supervise,
+    write,
+  };
 }
 
 const hello = (origin: string, nonce = randomBytes(32).toString("base64url")) => {
@@ -236,18 +308,21 @@ describe("a real host through Octant Connect", () => {
     expect(front.decodedPayloads().includes(Buffer.from(host.hostId))).toBe(true);
   }, 30_000);
 
-  it("honors a revocation while Connect is down and recovers the phone's other pairing", async () => {
+  it("automatically resumes only the phone's valid pairing after a Connect outage", async () => {
     const studio = await setUp();
     const { at, phone } = studio;
     const office = await pairedComputer(at, "Office", "100.101.104.3", phone);
-    const atStudio = studio.connection();
-    const atOffice = office.connection();
+    const keys = createInMemoryDeviceKeyStore();
+    const atStudio = await studio.supervise(keys);
+    const atOffice = await office.supervise(keys);
+    // Hold an old session apart from the bridges that will replace theirs.
+    const oldOffice = office.connection();
+    await oldOffice.connect();
     const projects = { method: "GET", path: "/api/projects" };
     for (const [computer, client] of [
-      [studio, atStudio],
-      [office, atOffice],
+      [studio, atStudio.client],
+      [office, atOffice.client],
     ] as const) {
-      await client.connect();
       const response = await client.authenticatedFetch(projects);
       expect(await response.json()).toEqual({
         marker: computer.marker,
@@ -260,24 +335,63 @@ describe("a real host through Octant Connect", () => {
       stage: "relay",
     });
 
-    await at.stop();
+    // Studio accepts the write, but the relay goes down before the phone hears back.
+    studio.write.mockImplementationOnce(at.stop);
+    await expect(
+      atStudio.client.authenticatedFetch({
+        method: "POST",
+        path: "/api/projects",
+        body: "{}",
+      }),
+    ).rejects.toThrow();
+    expect(studio.write).toHaveBeenCalledWith(studio.deviceId);
     await waitForContact("connecting", studio.connect, office.connect);
-    for (const client of [atStudio, atOffice]) {
+    for (const client of [atStudio.client, atOffice.client]) {
       await expect(client.authenticatedFetch(projects)).rejects.toMatchObject({ stage: "relay" });
+      // Session renewal detects the outage. Only the supervisors retry from here.
+      await expect(client.refresh()).rejects.toMatchObject({
+        category: "unavailable",
+        cause: { stage: "relay" },
+      });
     }
     office.host.administration.revokeDevice({ deviceId: office.deviceId });
     office.connect.devicesChanged();
 
     await at.start();
     await waitForContact("connected", studio.connect, office.connect);
-    await expect(atOffice.authenticatedFetch(projects)).rejects.toMatchObject({ stage: "relay" });
-    await expect(atOffice.reconnect()).rejects.toMatchObject({
-      category: "unavailable",
-      cause: { stage: "relay" },
-    });
-    await atStudio.reconnect();
-    const recovered = await atStudio.authenticatedFetch(projects);
+    await expect(oldOffice.authenticatedFetch(projects)).rejects.toMatchObject({ stage: "relay" });
+    const failures = atOffice.supervisor.status().attempts;
+    await vi.waitFor(() => {
+      expect(atStudio.supervisor.status()).toMatchObject({
+        kind: "connected",
+        attempts: 0,
+        hostId: studio.host.hostId,
+      });
+      expect(atOffice.supervisor.status().attempts).toBeGreaterThan(failures);
+      expect(atOffice.bridge.getState()).toMatchObject({
+        kind: "unavailable",
+        failedConnection: { origin: office.host.origin, error: { stage: "relay" } },
+      });
+      expect(atOffice.bridge.connection()).toBeUndefined();
+    }, 10_000);
+
+    // Only Office can reject the pairing. Its challenge does not disclose why.
+    atOffice.restoreDirectRoute();
+    await vi.waitFor(() => {
+      expect(atOffice.bridge.getState()).toMatchObject({
+        kind: "unauthorized",
+        hostId: office.host.hostId,
+        failedConnection: { origin: office.host.origin, error: { stage: "session" } },
+      });
+      expect(atOffice.supervisor.status().kind).toBe("blocked");
+      expect(atOffice.bridge.connection()).toBeUndefined();
+    }, 10_000);
+    const resumed = atStudio.bridge.connection();
+    if (!resumed) throw new Error("The phone lost Studio.");
+    const recovered = await resumed.authenticatedFetch(projects);
     expect(await recovered.json()).toEqual({ marker: studio.marker, deviceId: studio.deviceId });
+    expect(studio.write).toHaveBeenCalledOnce();
+    expect(office.write).not.toHaveBeenCalled();
   }, 30_000);
 
   it("refuses pairing and administration, and a host whose certificate is another", async () => {

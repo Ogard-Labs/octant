@@ -76,7 +76,9 @@ export function createPhoneComputers(options: PhoneComputersOptions): ConnectCom
     },
     rememberRoutes: async ({ origin, routes }) => {
       await registry.rememberRoutes(origin, [origin, ...routes]);
-      if (healthOf(origin) === "unavailable") hub.supervisorForOrigin(origin)?.retryNow();
+      if (healthOf(origin) !== "unavailable") return;
+      const supervisor = hub.supervisorForOrigin(origin);
+      if (supervisor && supervisor.status().kind !== "blocked") supervisor.retryNow();
     },
     remove: async (hostId) => {
       if ((await listed(hostId)) === undefined) return;

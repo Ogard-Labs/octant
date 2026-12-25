@@ -19,6 +19,7 @@ import {
   type CoordinatorWorkerRow,
 } from "./coordinatorWorkerPanel";
 import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
+import type { CoordinatorBranchPreviewContext } from "./CoordinatorWorkersSidePanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
@@ -171,6 +172,8 @@ export function CoordinatorWorkersPanelSlot(props: {
   readonly coordinatorTitle: string;
   readonly source: CoordinatorWorkersSource;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  readonly onPreviewBranches?: () => void;
+  readonly branchPreview?: CoordinatorBranchPreviewContext;
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? (
@@ -204,9 +207,12 @@ export function CoordinatorMenu(props: {
   readonly modelRouting: () => CoordinatorModelRoutingSource;
   /**
    * The Project conversation: it coordinates without the role a person gives,
-   * so its menu holds Model routing alone.
+   * so its menu omits named-coordinator role controls and shows Model routing
+   * (plus Watches when `allowWatches` is passed).
    */
   readonly routingOnly?: boolean;
+  /** Permits host-checked Done-when watches on a Project conversation menu. */
+  readonly allowWatches?: boolean;
   readonly serverUrl: string;
   readonly windowCapability: string;
 }) {
@@ -234,9 +240,10 @@ export function CoordinatorMenu(props: {
               aria-label="Coordinator"
               onPointerDown={(event) => event.stopPropagation()}
             >
-              {bounds === undefined || routingOnly ? null : (
+              {bounds === undefined || (routingOnly && props.allowWatches !== true) ? null : (
                 <OctantMenuItem onClick={() => bounds(threadId)}>
-                  Limits and Done when{props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
+                  {routingOnly ? "Watches (Done when)" : "Limits and Done when"}
+                  {props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
                 </OctantMenuItem>
               )}
               {routingOnly ? null : (

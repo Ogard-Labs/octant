@@ -1237,6 +1237,7 @@ function abandonedReplyDriver(
 function questionDriver(
   sent: Array<SentTurn>,
   answered: Array<{ requestId: string; answer: string }> = [],
+  acknowledgement?: Promise<void>,
 ): ProviderDriver {
   return {
     acquire: () =>
@@ -1276,6 +1277,7 @@ function questionDriver(
           answerUserInput: (input: { readonly requestId: string; readonly answer: string }) =>
             Effect.gen(function* () {
               answered.push(input);
+              if (acknowledgement) yield* Effect.promise(() => acknowledgement);
               if (answered.length < 2) return;
               yield* emit({ kind: "text-delta", text: " Continuing." });
               yield* emit({ kind: "completed" });
@@ -9023,7 +9025,10 @@ describe("ChatService", () => {
   it("shows and answers a provider's question set, one question at a time", async () => {
     const sent: Array<SentTurn> = [];
     const answered: Array<{ requestId: string; answer: string }> = [];
-    const { service } = openFixture({ driver: questionDriver(sent, answered) });
+    const acknowledgement = Promise.withResolvers<void>();
+    const { service } = openFixture({
+      driver: questionDriver(sent, answered, acknowledgement.promise),
+    });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -9112,15 +9117,30 @@ describe("ChatService", () => {
     });
     expect(answered).toHaveLength(0);
 
-    const first = await service.execute({
-      kind: "answer-chat-turn-question",
+    const question = {
       threadId: created.thread.id,
-      expectedVersion: waiting.thread.version,
-      turnId,
       attemptId: attempt.id,
       requestId: "q-first",
+    };
+    expect(service.hasOpenQuestion(question)).toBe(true);
+    expect(service.hasOpenQuestion({ ...question, threadId: "another-thread" })).toBe(false);
+    expect(service.hasOpenQuestion({ ...question, attemptId: "another-attempt" })).toBe(false);
+    expect(service.hasOpenQuestion({ ...question, requestId: "q-second" })).toBe(false);
+    const answering = service.execute({
+      kind: "answer-chat-turn-question",
+      ...question,
+      expectedVersion: waiting.thread.version,
+      turnId,
       answer: "Yes",
     });
+    try {
+      await until(() => answered.length === 1);
+      expect(pendingQuestion()?.requestId).toBe("q-first");
+      expect(service.hasOpenQuestion(question)).toBe(false);
+    } finally {
+      acknowledgement.resolve();
+    }
+    const first = await answering;
     expect(first).toMatchObject({ kind: "attempt-updated" });
     if (first.kind !== "attempt-updated") throw new Error("Expected attempt-updated result.");
     expect(first.attempt.outcome).toBe("streaming");
@@ -9135,6 +9155,8 @@ describe("ChatService", () => {
 
     // The set continues: the next question of the set parks the turn.
     await until(() => pendingQuestion()?.questionIndex === 2);
+    expect(service.hasOpenQuestion(question)).toBe(false);
+    expect(service.hasOpenQuestion({ ...question, requestId: "q-second" })).toBe(true);
     const second = await service.execute({
       kind: "answer-chat-turn-question",
       threadId: created.thread.id,

@@ -46,6 +46,7 @@ export const ThreadsToolOperation = Schema.Literals([
   "receipts",
   "board",
   "start",
+  "escalate",
   "launch",
   "interrupt",
   "organize",

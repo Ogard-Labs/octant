@@ -204,6 +204,24 @@ describe("MobileHostSessionHub", () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
+  it("ignores late syncs after teardown until the provider restarts its effects", () => {
+    const hub = createMobileHostSessionHub({
+      deviceKeyStore: {} as RemoteDeviceKeyStore,
+      webBuildVersion: "Octant-mobile/0.1.0",
+    });
+    hub.syncRegistrations([studio]);
+    hub.disconnectAll();
+    hub.syncRegistrations([studio, laptop]);
+    expect(hub.slots()).toEqual([]);
+    expect(createRemoteSessionBridge).toHaveBeenCalledOnce();
+
+    hub.openSession();
+    hub.syncRegistrations([laptop]);
+    expect(hub.health().map((host) => host.label)).toEqual(["Laptop"]);
+    expect(createRemoteSessionBridge).toHaveBeenCalledTimes(2);
+    hub.disconnectAll();
+  });
+
   it("disconnects only the removed host when the registry shrinks", () => {
     const hub = createMobileHostSessionHub({
       deviceKeyStore: {} as RemoteDeviceKeyStore,

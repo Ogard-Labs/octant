@@ -657,4 +657,24 @@ describe("Work threads' read state", () => {
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
     unmount();
   });
+
+  it("marks lasting Work Project conversations as coordinator rows with projectConversation set", async () => {
+    const base = reading(2);
+    const bootstrap = vi.fn(async () =>
+      decodeWorkThreadBootstrap({
+        ...base,
+        projectConversationIds: [String(threadId)],
+      }),
+    );
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation({ bootstrap, navigation: bootstrap }, { navigationRefreshMs: 0 }),
+    );
+    await waitFor(() => expect(result.current.navigation).toHaveLength(1));
+    expect(result.current.navigation[0]).toMatchObject({
+      threadId: String(threadId),
+      coordinator: true,
+      projectConversation: true,
+    });
+    unmount();
+  });
 });

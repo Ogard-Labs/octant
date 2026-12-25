@@ -133,25 +133,61 @@ describe("ConnectionSupervisor", () => {
     });
   });
 
-  it("stops automatic retries after authorization is refused", () => {
-    const fake = createBridge();
-    const clock = createSchedule();
-    const supervisor = createConnectionSupervisor({
-      bridge: fake.bridge,
-      origin: "https://host.example",
-      schedule: clock.schedule,
-      online: () => true,
-      observeNetworkStatus: () => () => undefined,
-      observeWake: () => () => undefined,
-    });
-    supervisor.start();
-    fake.emit({ kind: "unauthorized", reason: "Pairing is refused." });
+  it.each(["unauthorized", "incompatible"] as const)(
+    "keeps an %s connection blocked across network changes until an explicit online retry",
+    (kind) => {
+      const fake = createBridge();
+      const clock = createSchedule();
+      let isOnline = true;
+      let networkListener: ((online: boolean) => void) | undefined;
+      const supervisor = createConnectionSupervisor({
+        bridge: fake.bridge,
+        origin: "https://host.example",
+        schedule: clock.schedule,
+        online: () => isOnline,
+        observeNetworkStatus: (listener) => {
+          networkListener = listener;
+          return () => undefined;
+        },
+        observeWake: () => () => undefined,
+      });
+      supervisor.start();
+      fake.emit({ kind: "unavailable", reason: "Host unavailable." });
+      const facts = { reason: "Pairing is refused.", hostId: "office", displayName: "Office" };
+      fake.emit({ kind, ...facts });
+      const blocked = { kind: "blocked", attempts: 1, ...facts };
+      expect(supervisor.status()).toEqual(blocked);
+      expect(clock.runs[0]?.cancelled).toBe(true);
 
-    expect(supervisor.status()).toMatchObject({ kind: "blocked", reason: "Pairing is refused." });
-    expect(clock.runs).toHaveLength(0);
-    supervisor.retryNow();
-    expect(fake.bridge.resume).toHaveBeenCalledWith("https://host.example");
-  });
+      isOnline = false;
+      networkListener?.(false);
+      expect(supervisor.status()).toEqual(blocked);
+      supervisor.retryNow();
+      expect(supervisor.status()).toEqual(blocked);
+      isOnline = true;
+      supervisor.wake();
+      networkListener?.(true);
+      expect(supervisor.status()).toEqual(blocked);
+      expect(fake.bridge.resume).toHaveBeenCalledOnce();
+      expect(fake.reconnect).not.toHaveBeenCalled();
+      expect(clock.runs).toHaveLength(1);
+      supervisor.retryNow();
+      expect(fake.bridge.resume).toHaveBeenCalledTimes(2);
+      expect(fake.bridge.resume).toHaveBeenLastCalledWith("https://host.example");
+
+      fake.emit({ kind: "connecting", hostId: "office", displayName: "Remote host" });
+      isOnline = false;
+      networkListener?.(false);
+      isOnline = true;
+      networkListener?.(true);
+      expect(supervisor.status()).toEqual(blocked);
+      expect(fake.bridge.resume).toHaveBeenCalledTimes(2);
+
+      fake.emit({ kind: "idle" });
+      fake.emit({ kind: "unavailable", reason: "Host unavailable." });
+      expect(supervisor.status().kind).toBe("waiting-to-retry");
+    },
+  );
 
   it("suspends retries offline and attempts immediately when the network returns", () => {
     const fake = createBridge();

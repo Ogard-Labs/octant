@@ -6,6 +6,7 @@ import {
   type HubAdministrationOperation,
   type RemotePendingPairingRequest,
 } from "../shell/hostBridge";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { HubSettingsSection, type HubSettingsSectionProps } from "./HubSettingsSection";
 
 const NOW = Date.parse("2026-10-29T10:00:00.000Z");
@@ -809,6 +810,87 @@ describe("HubSettingsSection new members", () => {
       }),
     );
     expect(await screen.findByText("Confirm new members is on.")).toBeVisible();
+  });
+
+  it("keeps a new member's label through reordering and confirms or dismisses the original alert", async () => {
+    const user = userEvent.setup();
+    const other = { ...STUDIO_HELD, memberId: "m-4", name: "Desk", alertId: "other-alert" };
+    const alerts = [other, { ...STUDIO_HELD, alertId: ALERT, privateAddress: "100.101.102.104" }];
+    const { hub, pairing, calls } = harness({
+      status: () => ({
+        status: 200,
+        body: linkedStatus({ heldMembers: [STUDIO_HELD], alerts: [...alerts] }),
+      }),
+      "confirm-member": { status: 200, body: { status: "confirmed", memberId: "m-3" } },
+      "alert-dismiss": { status: 200, body: { status: "dismissed", alertId: ALERT } },
+    });
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <HubSettingsSection hub={hub} pairing={pairing} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(true));
+    const list = await screen.findByRole("list", { name: "New member alerts" });
+    const waiting = screen.getByRole("list", { name: "Members waiting for confirmation" });
+    expect(within(waiting).getByRole("button", { name: "Confirm Member 2" })).toBeVisible();
+    const identities = /Studio|Desk joined|100\.101|3{64}|other-alert/;
+    expect(mounted.container.innerHTML).not.toMatch(identities);
+    alerts.reverse();
+    await user.click(within(list).getByRole("button", { name: "Confirm Member 2 from the alert" }));
+    expect(calls.find((call) => call.operation === "confirm-member")?.body).toEqual({
+      memberId: "m-3",
+    });
+    await waitFor(() =>
+      expect(list.querySelector("li")).toHaveTextContent("Member 2 joined the hub"),
+    );
+    expect(mounted.container.innerHTML).not.toMatch(identities);
+    await user.click(
+      within(list).getByRole("button", { name: "Dismiss the alert about Member 2" }),
+    );
+    expect(calls.find((call) => call.operation === "alert-dismiss")?.body).toEqual({
+      alertId: ALERT,
+    });
+    mounted.rerender(view(false));
+    expect(await screen.findByText("Dismissed the alert about Studio.")).toBeVisible();
+    expect(list).toHaveTextContent("100.101.102.104");
+    mounted.rerender(view(true));
+    expect(mounted.container.innerHTML).not.toMatch(identities);
+  });
+
+  it("masks the hub roster and an open removal confirmation with the same alert identity", async () => {
+    const user = userEvent.setup();
+    const { hub, pairing, calls } = harness({
+      status: {
+        status: 200,
+        body: {
+          hub: {
+            enabled: true,
+            roster: { roster: { members: [{ ...STUDIO_HELD, owner: false }] } },
+            alerts: [{ ...STUDIO_HELD, alertId: ALERT, privateAddress: "100.101.102.104" }],
+          },
+          spoke: { membership: "none" },
+        },
+      },
+      remove: { status: 200, body: { status: "removed" } },
+    });
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <HubSettingsSection hub={hub} pairing={pairing} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+    await user.click(await screen.findByRole("button", { name: "Remove Studio" }));
+    mounted.rerender(view(true));
+    expect(screen.getByText("Member 1 joined the hub")).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Remove Member 1 from this hub?" })).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/Studio|100\.101|3{64}/);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove Member 1" }),
+    );
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "remove")?.body).toEqual({ memberId: "m-3" }),
+    );
+    expect(document.body.innerHTML).not.toMatch(/Studio|100\.101|3{64}/);
   });
 
   it("confirms a member this computer holds status-only", async () => {

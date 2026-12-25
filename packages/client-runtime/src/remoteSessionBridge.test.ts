@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
+import { createConnectionSupervisor } from "./connectionSupervisor";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { diagnoseFailedConnection, markCarriedByRelay } from "./hostConnectionDiagnosis";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
@@ -324,6 +325,71 @@ describe("RemoteSessionBridge", () => {
     bridge.resume(ORIGIN);
     return { server, pairingStore, deviceKeyId, bridge };
   }
+
+  it.each(["unauthorized", "incompatible"] as const)(
+    "keeps a native %s pairing blocked after a failed manual retry until sign-in succeeds",
+    async (kind) => {
+      const config = {
+        revoked: kind === "unauthorized",
+        incompatibleProtocol: kind === "incompatible",
+      };
+      const { bridge, server } = await resumePairedDevice(config);
+      await waitUntil(() => bridge.getState().kind === kind);
+      const schedule = vi.fn(() => () => undefined);
+      const supervisor = createConnectionSupervisor({ bridge, origin: ORIGIN, schedule });
+      const resume = vi.spyOn(bridge, "resume");
+      vi.stubGlobal("navigator", { product: "ReactNative" });
+      try {
+        supervisor.start();
+        const refusal = supervisor.status();
+        expect(refusal.kind).toBe("blocked");
+
+        vi.mocked(server.fetch).mockRejectedValueOnce(new TypeError("Network request failed"));
+        supervisor.retryNow();
+        await waitUntil(() => bridge.getState().kind === "unavailable");
+        expect(supervisor.status()).toEqual(refusal);
+        supervisor.wake();
+        expect(resume).toHaveBeenCalledOnce();
+        expect(schedule).not.toHaveBeenCalled();
+
+        config.revoked = false;
+        config.incompatibleProtocol = false;
+        supervisor.retryNow();
+        await waitUntil(() => bridge.getState().kind === "ready");
+        expect(supervisor.status()).toMatchObject({ kind: "connected", attempts: 0 });
+        bridge.connection()?.disconnect();
+        expect(supervisor.status()).toMatchObject({ kind: "stale", retryDelayMs: 3_000 });
+        expect(schedule).toHaveBeenCalledOnce();
+      } finally {
+        supervisor.stop();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it("resumes the saved pairing on the first manual retry after an in-place renewal refusal", async () => {
+    const config = { revoked: false };
+    const { bridge, server } = await resumePairedDevice(config);
+    await waitUntil(() => bridge.getState().kind === "ready");
+    const supervisor = createConnectionSupervisor({ bridge, origin: ORIGIN });
+    supervisor.start();
+    try {
+      config.revoked = true;
+      await expect(bridge.connection()?.refresh()).rejects.toMatchObject({
+        category: "unauthorized",
+      });
+      expect(supervisor.status().kind).toBe("blocked");
+      expect(bridge.connection()?.deviceIdentity()).toBeUndefined();
+      config.revoked = false;
+      vi.mocked(server.fetch).mockClear();
+      supervisor.retryNow();
+      await vi.waitFor(() => expect(server.fetch).toHaveBeenCalled());
+      await waitUntil(() => supervisor.status().kind === "connected");
+    } finally {
+      supervisor.stop();
+      bridge.disconnect();
+    }
+  });
 
   it("refuses a host whose hello signature does not verify and keeps the pairing", async () => {
     const forger = createTestHostKey();
