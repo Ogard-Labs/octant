@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { decodeStableHostId, decodeWindowId, type UtcTimestamp } from "@octant/contracts";
+import {
+  decodePaneId,
+  decodeStableHostId,
+  decodeWindowId,
+  type UtcTimestamp,
+} from "@octant/contracts";
 import { defaultWindowWorkspace } from "@octant/domain";
 import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
@@ -296,12 +301,22 @@ it("releases only unanswered requests outside the open native conversation", asy
   });
   const sent: Array<CheckedPushMessageV2> = [];
   let native = false;
+  const otherPane = decodePaneId("77777777-7777-4777-8777-777777777777");
   const current = {
     ...workspace,
     activeMode: "code",
+    activePaneIds: { ...workspace.activePaneIds },
     layouts: {
       ...workspace.layouts,
-      code: { kind: "pane", surface: { kind: "code-overview", threadId: code } },
+      code: {
+        kind: "split",
+        first: {
+          kind: "pane",
+          paneId: workspace.activePaneIds.code,
+          surface: { kind: "code-overview", threadId: code },
+        },
+        second: { kind: "pane", paneId: otherPane, surface: { kind: "home" } },
+      },
     },
   };
   const thread = (id: string) => ({
@@ -408,6 +423,15 @@ it("releases only unanswered requests outside the open native conversation", asy
           yield* advance(2_000);
           expect(sent).toHaveLength(3);
           expect(sent.at(-1)).toMatchObject({ alert: { threadId: work, kind: "approval-needed" } });
+
+          // A narrow desktop mounts only the active pane, even though both
+          // panes remain in the saved split. Recheck after a pane switch.
+          operation({ kind: "approval-requested", approvalId: "behind-split" });
+          yield* advance(1_000);
+          current.activePaneIds.code = otherPane;
+          yield* advance(2_000);
+          expect(sent).toHaveLength(4);
+          expect(sent.at(-1)).toMatchObject({ alert: { threadId: code, kind: "approval-needed" } });
         }),
       ),
     );

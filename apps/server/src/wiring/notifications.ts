@@ -171,10 +171,13 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           activePaneContext(workspace, mode).host !== LOCAL_HOST_ID
         )
           return false;
+        // Narrow windows present just the active pane. The saved split has
+        // no viewport information, so only count the pane known to be shown.
+        const shownPaneId = workspace.focusedPaneId ?? workspace.activePaneIds[mode];
         const showsThread = (layout: WorkspaceLayoutNode): boolean => {
           if (layout.kind === "split")
             return showsThread(layout.first) || showsThread(layout.second);
-          if (workspace.focusedPaneId && layout.paneId !== workspace.focusedPaneId) return false;
+          if (layout.paneId !== shownPaneId) return false;
           const { surface } = layout;
           return (
             (surface.kind === "chat-thread" ||

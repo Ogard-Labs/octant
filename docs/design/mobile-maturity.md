@@ -1299,8 +1299,10 @@ accepts no other type.
   unanswered, the thread is readable and the registration still stands.
   Check the phone's switches and quiet hours on both sides of the delay.
   Skip the alert if a live desktop window shows this computer's conversation
-  in a visible pane of the active mode. Saved layouts, hidden panes and
-  browser sessions do not count. Another app can cover the window without
+  in the focused or active pane of the active mode. The host knows the
+  split but not the window width. An inactive pane can be hidden on a
+  narrow desktop, so it never suppresses an alert, even in a wide split.
+  Saved layouts and browser sessions do not count. Another app can cover the window without
   changing this check. Keep these checks local, including before
   handing off to a linked sender. A parked turn without a question,
   Automation and live status keep their own delivery rules.
