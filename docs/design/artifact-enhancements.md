@@ -221,7 +221,7 @@ callouts after it) are built. They are warnings for the agent to fix and never r
   where the layout could avoid it.
 
 `describe` shows one finished example per recipe in a look, and the
-visual check draws every recipe in every preset and scheme.
+weekly visual check draws every recipe in every preset and scheme.
 
 The deck and diagram checks were built in phase 2
 ([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view)):

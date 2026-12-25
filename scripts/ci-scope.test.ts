@@ -90,14 +90,6 @@ describe("pull request checks", () => {
     expect(plan.jobs).toEqual(expect.arrayContaining(["web", "server", "desktop", "packages"]));
   });
 
-  it("checks new pictures without repackaging Windows", () => {
-    expect(selectCiScope(["apps/web/visual-baselines/start.png"])).toMatchObject({
-      draw: true,
-      windows: false,
-      jobs: [],
-    });
-  });
-
   it("keeps packaging on native and installer changes, excluding renderer-only and unrelated work", () => {
     for (const path of [
       "apps/web/src/App.tsx",

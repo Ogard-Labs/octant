@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
 
-/** Measure the real page and selectable layer without changing comparison baselines. */
+/** Measure the real page and selectable layer, apart from the compared pictures. */
 export async function verifyPdfReading(page: Page, artifacts: string) {
   for (const scheme of ["light", "dark"]) {
     const url = new URL(page.url());
