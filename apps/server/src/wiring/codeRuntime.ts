@@ -622,6 +622,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     IntegrationsWiring,
     | "agentMessageService"
     | "consumeCreateFromIssueFramed"
+    | "projectGithubAccounts"
     | "forgeRouter"
     | "githubAdmittedHosts"
     | "githubExtensionSnapshot"
@@ -3750,6 +3751,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         clock: () => new Date().toISOString(),
         uuid: randomUUID,
         approvalStore: codeApprovalStore,
+        githubAccounts: deps.projectGithubAccounts,
+        githubProviderChannels: (kind) =>
+          providerOwnChannelsFromSettings(
+            persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            kind,
+          ),
         sessionAuthority: codeSessionAuthority,
         ...(options.ghExecutable === undefined ? {} : { ghExecutable: options.ghExecutable }),
         forgeRouter,
@@ -4349,6 +4356,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return await pullRequestSwitchForge.observePullRequestCondition(
           {
             host,
+            projectId: target.projectId,
             owner: target.repositoryOwner,
             name: target.repositoryName,
             number: target.number,
@@ -4855,6 +4863,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     // Merge when ready and Auto-fix reuse `pullRequestSwitchForge` created above.
     const pullRequestSwitchService = new CodeProjectPullRequestSwitchService({
+      projectLogin: (id) => {
+        const project = persistence.readProject(id);
+        return project?.type === "code" ? project.githubProfile?.login : undefined;
+      },
       ...(hostCodeService && {
         checkWaitHost: {
           journal: persistence.journal,
@@ -5608,6 +5620,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const read = await viewedForge.read(
             {
               host: authority.host,
+              projectId: canonical.projectId,
               owner: String(canonical.repositoryOwner),
               name: String(canonical.repositoryName),
               number: canonical.number,
@@ -5631,6 +5644,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           return viewedForge.write(
             {
               host: authority.host,
+              projectId: canonical.projectId,
               owner: String(canonical.repositoryOwner),
               name: String(canonical.repositoryName),
               number: canonical.number,

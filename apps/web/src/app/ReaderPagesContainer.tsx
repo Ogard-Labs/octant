@@ -786,6 +786,17 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
+  const githubProjectLogins = useMemo(
+    () =>
+      new Map(
+        allProjects.flatMap((project) =>
+          project.type === "code" && project.githubProfile
+            ? [[String(project.id), project.githubProfile.login] as const]
+            : [],
+        ),
+      ),
+    [allProjects],
+  );
   const archiveProjects = useMemo(
     () =>
       listedProjects(allProjects).map((project) => ({
@@ -1008,7 +1019,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         threadBoardOpen={threadBoardOpen}
         threadBoardAvailable={threadBoardAvailable}
         codePullRequestsOpen={codePullRequestsOpen}
-        {...(githubViewerLogin === undefined ? {} : { githubViewerLogin })}
+        {...(githubViewerLogin === undefined ? {} : { githubViewerLogin, githubProjectLogins })}
         {...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests })}
         renderProjectPullRequestDetail={renderProjectPullRequestDetail}
         linearIssuesOpen={linearIssuesOpen}

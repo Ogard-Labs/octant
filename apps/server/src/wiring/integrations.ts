@@ -8,15 +8,19 @@ import { join } from "node:path";
 import {
   decodeCodeThreadId,
   decodeProjectId,
+  type ProjectId,
+  type GithubProfileRef,
   decodeWorkThreadId,
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_RETENTION_EVENT_NAMES,
 } from "@octant/contracts";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { Effect } from "effect";
+import { classifyGithubAuthentication } from "@octant/domain";
 import { GhAuthenticationPort } from "../github/ghAuthenticationPort";
 import { GhHomeActivityPort } from "../github/ghHomeActivityPort";
 import { GhRepositoryCataloguePort } from "../github/ghRepositoryCataloguePort";
+import { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import { GithubCapabilityService } from "../github/githubCapabilityService";
 import { GithubAdmittedHosts } from "../github/githubAdmittedHosts";
 import { GithubCatalogueService } from "../github/githubCatalogueService";
@@ -69,7 +73,7 @@ import {
   integrationActivitySourceSlot,
   integrationSourceSlot,
 } from "../integration/integrationHostPort";
-import { createGhCommandPort } from "../code/ghPullRequestPort";
+import { createGhCommandPort, type GhCommandPort } from "../code/ghPullRequestPort";
 import { createLinearIntegrationService } from "../integration/integrationService";
 import { createIntegrationRouteHandler } from "../integrationRoutes";
 import { makeCredentialBrokerClient } from "../providers/credentialBrokerClient";
@@ -415,15 +419,44 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
     });
+    const githubCommand =
+      options.ghExecutable === undefined
+        ? undefined
+        : createGhCommandPort({ ghPath: options.ghExecutable });
+    const projectGithubAccounts = new ProjectGithubAccounts(githubCapabilityService, githubCommand);
+    const projectProfile = (id: ProjectId) => {
+      const project = persistence.readProject(id);
+      return project?.type === "code" ? project.githubProfile : undefined;
+    };
+    const projectGithubSnapshot = async (signal: AbortSignal, profile?: GithubProfileRef) => {
+      if (!profile) return githubCapabilityService.snapshot(signal);
+      // Enterprise capabilities are checked against that host's own repository.
+      if (profile.host !== "github.com") return classifyGithubAuthentication({ accounts: [] });
+      const prepared = await projectGithubAccounts.prepare(profile, signal);
+      if (!prepared) return classifyGithubAuthentication({ accounts: [] });
+      try {
+        const config = {
+          ...(options.ghExecutable && { ghExecutable: options.ghExecutable }),
+          inheritedEnvironment: prepared.environment,
+        };
+        return await new GithubCapabilityService(new GhAuthenticationPort(config), {
+          probes: new GhRepositoryCataloguePort(config),
+        }).snapshot(signal);
+      } finally {
+        prepared.cleanup();
+      }
+    };
     const githubReadToolService = new GithubReadToolService({
       catalogue: githubCatalogueService,
-      snapshot: (signal) => githubCapabilityService.snapshot(signal),
+      projectProfile,
+      snapshot: projectGithubSnapshot,
       ingestion: externalContentIngestionStore,
       isEffective: githubIntegrationIsEffective,
     });
     const githubIssueContextService = new GithubIssueContextService({
       catalogue: githubCatalogueService,
-      snapshot: (signal) => githubCapabilityService.snapshot(signal),
+      projectProfile: (id) => projectProfile(decodeProjectId(id)),
+      snapshot: projectGithubSnapshot,
       ingestion: externalContentIngestionStore,
       uuid: randomUUID,
       isEffective: githubIntegrationIsEffective,
@@ -444,10 +477,6 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const mergeSource = integrationSourceSlot<IntegrationPullRequestMergeSource>(
       githubIntegrationIsEffective,
     );
-    const githubCommand =
-      options.ghExecutable === undefined
-        ? undefined
-        : createGhCommandPort({ ghPath: options.ghExecutable });
     const githubActivityPort =
       githubCommand === undefined
         ? undefined
@@ -461,6 +490,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // switch. Forge plugins register their adapters here.
     const forgeAdapters = new ForgeAdapterRegistry();
     const githubForgeBridge = createGithubForgeBridge({
+      projects: {
+        accounts: projectGithubAccounts,
+        threadProject: (id) => persistence.readCodeThread(id)?.projectId,
+        profile: projectProfile,
+      },
       ...(githubCommand === undefined ? {} : { command: githubCommand }),
       admittedHosts: () => githubAdmittedHosts.current(),
       admittedHostsRead: () => githubAdmittedHosts.firstRead(),
@@ -530,9 +564,15 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       observe:
         mergePort === undefined
           ? undefined
-          : ({ host, owner, name, number, signal }) =>
+          : ({ projectId, host, owner, name, number, signal }) =>
               mergePort.readPullRequestMerge(
-                { host: host ?? "github.com", owner, name, number },
+                {
+                  ...(projectId && { projectId }),
+                  host: host ?? "github.com",
+                  owner,
+                  name,
+                  number,
+                },
                 signal,
               ),
     });
@@ -666,21 +706,28 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       clock: () => new Date().toISOString(),
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
     });
+    const trackerPort = (command?: GhCommandPort) =>
+      createTrackerIssuePort({
+        linear: runLinearOperation,
+        github: command && new GhIssueWritePort({ command }),
+        githubIsEffective: githubIntegrationIsEffective,
+      });
+    const defaultTracker = trackerPort(githubCommand);
     const linkedIssues = {
       store: threadLinkedIssueStore,
       writes: new TrackerIssueWrites({
         store: threadLinkedIssueStore,
         linearAccountForThread,
-        port: createTrackerIssuePort({
-          linear: runLinearOperation,
-          github:
-            options.ghExecutable === undefined
-              ? undefined
-              : new GhIssueWritePort({
-                  command: createGhCommandPort({ ghPath: options.ghExecutable }),
-                }),
-          githubIsEffective: githubIntegrationIsEffective,
-        }),
+        port: defaultTracker,
+        githubPort: (threadId, host = "github.com") => {
+          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          if (!thread) return trackerPort();
+          const profile = projectProfile(thread.projectId);
+          if (!profile) return defaultTracker;
+          return trackerPort(
+            profile.host === host ? projectGithubAccounts.commandFor(profile) : undefined,
+          );
+        },
       }),
       resolveLinear: (identifier: string, signal: AbortSignal, accountRef?: string) =>
         resolveLinearIdentifier(runLinearOperation, identifier, signal, accountRef),
@@ -770,6 +817,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       gitlabMergeRequestReads,
       githubAdmittedHosts,
       githubAuthenticationPort,
+      projectGithubAccounts,
       githubCapabilityService,
       githubCataloguePort,
       githubExtensionSnapshot,

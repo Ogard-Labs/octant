@@ -788,6 +788,7 @@ export interface WorkspaceViewProps {
     projectId: ProjectId,
     designSystem: import("@octant/contracts/design-systems").DesignSystemChoice | null,
   ) => Promise<boolean>;
+  readonly onGithubProfileChange?: import("../projects/ProjectOverview").ProjectOverviewProps["onGithubProfileChange"];
   readonly onLinearTargetChange?: (
     projectId: ProjectId,
     target: import("@octant/contracts").ProjectLinearTarget | null,
@@ -3832,6 +3833,9 @@ function renderNonCodeTab(
           {...(props.onDesignSystemChange === undefined
             ? {}
             : { onDesignSystemChange: props.onDesignSystemChange })}
+          {...(props.onGithubProfileChange === undefined
+            ? {}
+            : { onGithubProfileChange: props.onGithubProfileChange })}
           {...(props.onLinearTargetChange === undefined
             ? {}
             : { onLinearTargetChange: props.onLinearTargetChange })}

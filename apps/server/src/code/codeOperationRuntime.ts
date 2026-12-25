@@ -156,6 +156,16 @@ import {
 import { shieldCallFromProviderRequest } from "@octant/domain/shield-judge-policy";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import { Effect } from "effect";
+import type { GithubProfileRef } from "@octant/contracts";
+import {
+  GITHUB_LOGIN_UNAVAILABLE,
+  type ProjectGithubAccounts,
+} from "../github/projectGithubAccounts";
+import {
+  DEFAULT_PROVIDER_OWN_CHANNELS,
+  providerSwitchesApply,
+  withProviderOwnChannels,
+} from "../providers/providerOwnChannels";
 import type {
   ProviderAcquireInput,
   ProviderConnection,
@@ -781,6 +791,10 @@ export interface CodeOperationRuntimeOptions {
   readonly probeProvider?: (
     instanceId: CodeThread["providerInstanceId"],
   ) => Promise<Pick<ProviderProbeResult, "readiness" | "models">>;
+  readonly githubProviderChannels?: (
+    kind: string,
+  ) => import("@octant/provider-sdk").ProviderOwnChannels;
+  readonly githubAccounts?: Pick<ProjectGithubAccounts, "launch">;
   readonly ghExecutable?: string;
   /** Answers the thread's pull-request calls; built over `ghExecutable` when absent. */
   readonly forgeRouter?: ForgeRouter;
@@ -1931,6 +1945,16 @@ export function createCodeOperationRuntime(
   const terminalProcessPort = options.terminalProcessPort ?? new TerminalProcessPort();
   const terminal = new TerminalService({
     port: terminalProcessPort,
+    githubLaunch: async (projectId) => {
+      const project = options.readProject?.(projectId);
+      if (project?.type !== "code" || !project.githubProfile) return undefined;
+      const launch = await options.githubAccounts?.launch(
+        project.githubProfile,
+        AbortSignal.timeout(12_000),
+      );
+      if (!launch) throw new Error(GITHUB_LOGIN_UNAVAILABLE);
+      return launch;
+    },
     inheritedEnvironment: options.inheritedEnvironment ?? process.env,
     credentials: {
       resolve: async (reference) => {
@@ -4566,6 +4590,7 @@ interface ActiveTurn {
   readonly runtimeScratch?: ProviderRuntimeScratch;
   /** A kept session's terms, from the Project as it stood when `extraFolders` was read. */
   readonly sessionTerms?: string;
+  readonly githubProfile?: GithubProfileRef;
   /** The runtime started this turn by itself; it attaches to the kept session and sends nothing. */
   readonly runtimeTurn?: true;
   readonly driver: ProviderDriver;
@@ -6000,6 +6025,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.rootIdentity === undefined ? {} : { rootIdentity: input.rootIdentity }),
       extraFolders,
       ...(sessionTerms === undefined ? {} : { sessionTerms }),
+      ...(!remoteThread && projectAtStart?.type === "code" && projectAtStart.githubProfile
+        ? { githubProfile: projectAtStart.githubProfile }
+        : {}),
       ...(runtimeTurn ? { runtimeTurn: true as const } : {}),
       driver,
       firstTurn:
@@ -9824,9 +9852,38 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               // The posture is the runner's, read from the values its session
               // start uses; it is the host's, never the driver's.
               const { credentialPosture, ...driverInput } = acquireInput;
+              const profile = active.githubProfile;
+              const open =
+                profile === undefined ||
+                !providerSwitchesApply(active.driver.kind, credentialPosture) ||
+                active.driver.conversationOwnership !== "provider" ||
+                driverInput.serverPlacement !== undefined
+                  ? active.driver.acquire(driverInput)
+                  : Effect.acquireRelease(
+                      Effect.promise(async (signal) =>
+                        this.#options.githubAccounts?.launch(
+                          profile,
+                          AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+                        ),
+                      ),
+                      (launch) => Effect.sync(() => launch?.cleanup()),
+                    ).pipe(
+                      Effect.flatMap((launch): ReturnType<ProviderDriver["acquire"]> => {
+                        if (!launch)
+                          return Effect.fail({
+                            category: "unavailable" as const,
+                            message: GITHUB_LOGIN_UNAVAILABLE,
+                          });
+                        return withProviderOwnChannels(active.driver, () => ({
+                          ...(this.#options.githubProviderChannels?.(active.driver.kind) ??
+                            DEFAULT_PROVIDER_OWN_CHANNELS),
+                          github: launch.github,
+                        })).acquire(driverInput);
+                      }),
+                    );
               return (
                 keeper === undefined
-                  ? active.driver.acquire(driverInput)
+                  ? open
                   : keeper.acquire(
                       codeSessionKey(active.thread.id),
                       JSON.stringify([
@@ -9837,8 +9894,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                         // A kept runtime holds the folder it started with, so
                         // a change (Leave no trace marked) starts a new one.
                         acquireInput.runtimeScratch ?? null,
+                        ...(profile ? [profile] : []),
                       ]),
-                      active.driver.acquire(driverInput),
+                      open,
                       active.sessionTerms,
                       credentialPosture,
                       active.runtimeTurn,
@@ -11334,6 +11392,7 @@ export function codeSessionTerms(
   return JSON.stringify([
     String(project.bindingHistory.at(-1)?.revisionId ?? ""),
     project.binding.canonicalRoot,
+    ...(project.githubProfile ? [project.githubProfile] : []),
     workingFolder,
     [...(resolvedExtraFolders ?? projectExtraFolderRoots(project))].sort(),
     thread.executionPolicy,

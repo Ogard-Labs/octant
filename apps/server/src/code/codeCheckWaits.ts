@@ -70,6 +70,7 @@ export interface CheckRead {
 export function checkRequest(target: CodeCheckTarget) {
   return {
     host: target.host,
+    projectId: target.projectId,
     owner: target.repositoryOwner,
     name: target.repositoryName,
     number: target.number,

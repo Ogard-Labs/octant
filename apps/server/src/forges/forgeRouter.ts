@@ -25,6 +25,7 @@ import {
   MAX_PULL_REQUEST_CHECK_COUNT,
   MAX_PULL_REQUEST_CHECK_RUNS,
   type CodeProjectPullRequestReviewLineComment,
+  type ProjectId,
   type PullRequestCheckCounts,
   type PullRequestCheckItem,
 } from "@octant/contracts";
@@ -545,16 +546,27 @@ export function createForgeRouter(options: {
   };
 
   async function call<R>(
-    host: string,
+    request: { readonly host: string; readonly projectId?: ProjectId | undefined },
+    signal: AbortSignal,
     capability: RouteCapability,
     refusal: R,
     github: (ports: GithubForgeBridgePorts) => Promise<R>,
     plugin?: (route: Extract<Route, { kind: "plugin" }>) => Promise<R>,
     probe?: { readonly path: string; readonly signal: AbortSignal },
+    signedOut?: R,
   ): Promise<R> {
-    const route = await resolve(host, probe);
+    const route = await resolve(request.host, probe);
     if (route === undefined) return refusal;
-    if (route.kind === "github") return github(route.ports);
+    if (route.kind === "github") {
+      if (!bridge.withProject || request.projectId === undefined) return github(route.ports);
+      return bridge.withProject(
+        request.projectId,
+        request.host,
+        signal,
+        github,
+        signedOut ?? refusal,
+      );
+    }
     if (capability !== "read" && !route.capabilities.has(capability)) return refusal;
     return plugin === undefined ? refusal : plugin(route);
   }
@@ -638,7 +650,8 @@ export function createForgeRouter(options: {
   const pullRequests: ForgePullRequestPort = {
     listActive: (request, signal) =>
       call(
-        request.host,
+        request,
+        signal,
         "read",
         { status: "disconnected" } as ForgeActivePullRequestListResult,
         (ports) => ports.pullRequests.listActive(request, signal),
@@ -669,22 +682,24 @@ export function createForgeRouter(options: {
           };
         },
         { path: `${request.owner}/${request.name}`, signal },
+        { status: "unauthorized", signedOut: true },
       ),
     mergeByIdentity: (request, signal) =>
-      call(request.host, "merge", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "merge", ACTION_UNAVAILABLE, (ports) =>
         ports.pullRequests.mergeByIdentity(request, signal),
       ),
     observeBaseRepository: (request, signal) =>
-      call(request.host, "read", undefined, (ports) =>
+      call(request, signal, "read", undefined, (ports) =>
         ports.pullRequests.observeBaseRepository(request, signal),
       ),
     observeIssueClosure: (request, signal) =>
-      call(request.host, "issue-closure", undefined, (ports) =>
+      call(request, signal, "issue-closure", undefined, (ports) =>
         ports.pullRequests.observeIssueClosure(request, signal),
       ),
     observeReviewByIdentity: (request, signal) =>
       call(
-        request.host,
+        request,
+        signal,
         "read",
         UNAVAILABLE as ForgePullRequestReviewResult,
         (ports) => ports.pullRequests.observeReviewByIdentity(request, signal),
@@ -716,8 +731,10 @@ export function createForgeRouter(options: {
         },
         { path: `${request.owner}/${request.name}`, signal },
       ),
-    observeViewerLogin: (host, signal) =>
-      call(host, "read", undefined, (ports) => ports.pullRequests.observeViewerLogin(host, signal)),
+    observeViewerLogin: (host, signal, projectId) =>
+      call({ host, projectId }, signal, "read", undefined, (ports) =>
+        ports.pullRequests.observeViewerLogin(host, signal),
+      ),
   };
 
   /**
@@ -763,56 +780,57 @@ export function createForgeRouter(options: {
 
   const actions: ForgeRouterActions = {
     comment: (request, signal) =>
-      call(request.host, "comment", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "comment", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.comment(request, signal),
       ),
     edit: (request, signal) =>
-      call(request.host, "change-request.edit", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "change-request.edit", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.edit(request, signal),
       ),
     editLabels: (request, signal) =>
-      call(request.host, "labels", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "labels", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.editLabels(request, signal),
       ),
     fastForwardMergeByIdentity: (request, signal) =>
-      call(request.host, "merge.fast-forward", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "merge.fast-forward", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.fastForwardMergeByIdentity(request, signal),
       ),
     listPullRequests: (request, signal) =>
-      call(request.host, "read", UNAVAILABLE, (ports) =>
+      call(request, signal, "read", UNAVAILABLE, (ports) =>
         ports.actions.listPullRequests(request, signal),
       ),
     react: (request, signal) =>
-      call(request.host, "reactions", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "reactions", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.react(request, signal),
       ),
     readContext: (request, signal) =>
-      call(request.host, "read", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "read", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.readContext(request, signal),
       ),
     replyToReviewThread: (request, signal) =>
-      call(request.host, "comment", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "comment", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.replyToReviewThread(request, signal),
       ),
     requestReviewers: (request, signal) =>
-      call(request.host, "reviewers", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "reviewers", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.requestReviewers(request, signal),
       ),
     requiredChecks: (request, signal) =>
-      call(request.host, "read", "unknown" as const, (ports) =>
+      call(request, signal, "read", "unknown" as const, (ports) =>
         ports.actions.requiredChecks(request, signal),
       ),
     resolveReviewThread: (request, signal) =>
-      call(request.host, "thread.resolve", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "thread.resolve", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.resolveReviewThread(request, signal),
       ),
     retarget: (request, signal) =>
-      call(request.host, "change-request.retarget", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "change-request.retarget", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.retarget(request, signal),
       ),
     review: (request, signal) =>
       call(
-        request.host,
+        request,
+        signal,
         request.event === "request-changes"
           ? "review.request-changes"
           : (request.comments?.length ?? 0) > 0
@@ -822,47 +840,50 @@ export function createForgeRouter(options: {
         (ports) => ports.actions.review(request, signal),
       ),
     setDraft: (request, signal) =>
-      call(request.host, "change-request.edit", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "change-request.edit", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.setDraft(request, signal),
       ),
     setState: (request, signal) =>
-      call(request.host, "change-request.edit", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "change-request.edit", ACTION_UNAVAILABLE, (ports) =>
         ports.actions.setState(request, signal),
       ),
     summary: (request, signal) =>
-      call(request.host, "read", UNAVAILABLE, (ports) => ports.actions.summary(request, signal)),
+      call(request, signal, "read", UNAVAILABLE, (ports) => ports.actions.summary(request, signal)),
     headPushTarget: (request, signal) =>
-      call(request.host, "head-push-target", UNAVAILABLE, (ports) =>
+      call(request, signal, "head-push-target", UNAVAILABLE, (ports) =>
         ports.actions.headPushTarget(request, signal),
       ),
     defaultBranch: (request, signal) =>
-      call(request.host, "read", undefined, (ports) =>
+      call(request, signal, "read", undefined, (ports) =>
         ports.actions.defaultBranch(request, signal),
       ),
-    viewerLogin: (host, signal) =>
-      call(host, "read", undefined, (ports) => ports.actions.viewerLogin(host, signal)),
+    viewerLogin: (host, signal, projectId) =>
+      call({ host, projectId }, signal, "read", undefined, (ports) =>
+        ports.actions.viewerLogin(host, signal),
+      ),
     ownComments: (request, signal) =>
-      call(request.host, "comment", UNAVAILABLE, (ports) =>
+      call(request, signal, "comment", UNAVAILABLE, (ports) =>
         ports.actions.ownComments(request, signal),
       ),
   };
 
   const switches: ForgePullRequestSwitchPort = {
     readAutoMergeSettings: (request, signal) =>
-      call(request.host, "merge.auto", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "merge.auto", ACTION_UNAVAILABLE, (ports) =>
         ports.switches.readAutoMergeSettings(request, signal),
       ),
     enableAutoMerge: (request, signal) =>
-      call(request.host, "merge.auto", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "merge.auto", ACTION_UNAVAILABLE, (ports) =>
         ports.switches.enableAutoMerge(request, signal),
       ),
     disableAutoMerge: (request, signal) =>
-      call(request.host, "merge.auto", ACTION_UNAVAILABLE, (ports) =>
+      call(request, signal, "merge.auto", ACTION_UNAVAILABLE, (ports) =>
         ports.switches.disableAutoMerge(request, signal),
       ),
     observe: (request, signal, reads) =>
       call<ForgePullRequestSwitchObservation>(
-        request.host,
+        request,
+        signal,
         "watch",
         reads?.waitEvidence === true
           ? { status: "unavailable", waitRefusal: "unsupported-forge" }
@@ -870,34 +891,34 @@ export function createForgeRouter(options: {
         (ports) => ports.switches.observe(request, signal, reads),
       ),
     observePullRequestCondition: (request, conditionOptions, signal) =>
-      call(request.host, "watch", UNAVAILABLE, (ports) =>
+      call(request, signal, "watch", UNAVAILABLE, (ports) =>
         ports.switches.observePullRequestCondition(request, conditionOptions, signal),
       ),
     readPullRequestMerge: (request, signal) =>
-      call(request.host, "watch", UNAVAILABLE, (ports) =>
+      call(request, signal, "watch", UNAVAILABLE, (ports) =>
         ports.switches.readPullRequestMerge(request, signal),
       ),
     readCiLogs: (request, input, signal) =>
-      call(request.host, "ci.logs", UNAVAILABLE, (ports) =>
+      call(request, signal, "ci.logs", UNAVAILABLE, (ports) =>
         ports.switches.readCiLogs(request, input, signal),
       ),
     planCiRerun: (request, input, signal) =>
-      call(request.host, "ci.rerun", UNAVAILABLE, (ports) =>
+      call(request, signal, "ci.rerun", UNAVAILABLE, (ports) =>
         ports.switches.planCiRerun(request, input, signal),
       ),
     rerunCi: (request, plan, signal) =>
-      call(request.host, "ci.rerun", UNAVAILABLE, (ports) =>
+      call(request, signal, "ci.rerun", UNAVAILABLE, (ports) =>
         ports.switches.rerunCi(request, plan, signal),
       ),
   };
 
   const viewed: ForgePullRequestViewedPort = {
     read: (request, signal) =>
-      call(request.host, "viewed-files", UNAVAILABLE, (ports) =>
+      call(request, signal, "viewed-files", UNAVAILABLE, (ports) =>
         ports.viewed.read(request, signal),
       ),
     write: (request, signal) =>
-      call(request.host, "viewed-files", UNAVAILABLE, (ports) =>
+      call(request, signal, "viewed-files", UNAVAILABLE, (ports) =>
         ports.viewed.write(request, signal),
       ),
   };
@@ -1741,23 +1762,52 @@ export function createForgeRouter(options: {
         if (target === undefined) return undefined;
         return (await resolve(target.host))?.kind === "github" ? target : undefined;
       };
-      const port = ports.threadPort(routedTarget);
+      const withThread = async <T>(
+        input: {
+          readonly threadId: Parameters<DeliveryTargetResolver>[0];
+          readonly checkoutId?: Parameters<DeliveryTargetResolver>[1];
+        },
+        signal: AbortSignal,
+        run: (port: ReturnType<GithubForgeBridgePorts["threadPort"]>) => Promise<T>,
+      ): Promise<T> => {
+        const target = await routedTarget(input.threadId, input.checkoutId).catch(() => undefined);
+        const projectId = bridge.threadProject?.(input.threadId);
+        const invalid = () => run(ports.threadPort(async () => undefined));
+        if (!target || (bridge.threadProject && !projectId)) return invalid();
+        if (!bridge.withProject || !projectId) return run(ports.threadPort(async () => target));
+        const result = await bridge.withProject<T | undefined>(
+          projectId,
+          target.host,
+          signal,
+          (scoped) => run(scoped.threadPort(async () => target)),
+          undefined,
+        );
+        return result ?? invalid();
+      };
       return {
-        ensure: (input, signal) => port.ensure(input, signal),
-        update: (input, signal) => port.update(input, signal),
-        observeReview: (input, signal) => port.observeReview(input, signal),
+        ensure: (input, signal) => withThread(input, signal, (port) => port.ensure(input, signal)),
+        update: (input, signal) => withThread(input, signal, (port) => port.update(input, signal)),
+        observeReview: (input, signal) =>
+          withThread(input, signal, (port) => port.observeReview(input, signal)),
         locate: (threadId, state, signal, checkoutId) =>
-          port.locate(threadId, state, signal, checkoutId),
+          withThread({ threadId, checkoutId }, signal, (port) =>
+            port.locate(threadId, state, signal, checkoutId),
+          ),
         actions: {
           defaultBranch: async (input, signal) => {
             const target = await routedTarget(input.threadId, input.checkoutId);
+            const projectId = bridge.threadProject?.(input.threadId);
             const [owner, name, ...rest] = target?.baseRepository.split("/") ?? [];
             return target === undefined ||
+              (bridge.threadProject !== undefined && projectId === undefined) ||
               owner === undefined ||
               name === undefined ||
               rest.length > 0
               ? undefined
-              : actions.defaultBranch({ host: target.host, owner, name }, signal);
+              : actions.defaultBranch(
+                  { ...(projectId && { projectId }), host: target.host, owner, name },
+                  signal,
+                );
           },
           editLabels: actions.editLabels,
           comment: actions.comment,

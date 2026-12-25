@@ -1,5 +1,6 @@
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
+import type { CodeCheckoutId, CodeThreadId, ProjectId, GithubProfileRef } from "@octant/contracts";
 import type {
   ForgeDeliveryTarget,
   ForgePullRequestPort,
@@ -44,11 +45,24 @@ export interface GithubForgeBridge {
   /** Settles once the admitted hosts were read at least once. */
   readonly hostsSettled?: () => Promise<void>;
   readonly ports?: GithubForgeBridgePorts;
+  readonly threadProject?: (threadId: CodeThreadId) => ProjectId | undefined;
+  readonly withProject?: <T>(
+    projectId: ProjectId,
+    host: string,
+    signal: AbortSignal,
+    run: (ports: GithubForgeBridgePorts) => Promise<T>,
+    refused: T,
+  ) => Promise<T>;
 }
 
 export function createGithubForgeBridge(options: {
   /** The validated `gh` command, or the executable to validate. */
   readonly command?: GhCommandPort;
+  readonly projects?: {
+    readonly accounts: Pick<ProjectGithubAccounts, "prepare">;
+    readonly profile: (projectId: ProjectId) => GithubProfileRef | undefined;
+    readonly threadProject: (threadId: CodeThreadId) => ProjectId | undefined;
+  };
   readonly ghExecutable?: string;
   readonly admittedHosts: () => ReadonlySet<string>;
   readonly admittedHostsRead?: () => Promise<void>;
@@ -75,20 +89,41 @@ export function createGithubForgeBridge(options: {
     options.inheritedEnvironment === undefined
       ? {}
       : { inheritedEnvironment: options.inheritedEnvironment };
+  const portsFor = (command: GhCommandPort): GithubForgeBridgePorts => ({
+    pullRequests: new GhPullRequestPort({
+      command,
+      resolveTarget: async () => undefined,
+      ...environment,
+    }),
+    actions: new GhPullRequestActionPort({ command, ...environment }),
+    switches: new GhPullRequestSwitchPort({ command }),
+    viewed: new GhPullRequestViewedPort({ command }),
+    threadPort: (resolveTarget) =>
+      new GhPullRequestPort({ command, resolveTarget, ...environment }),
+  });
+  const ports = portsFor(command);
+  const projects = options.projects;
+  if (!projects) return { claims, ...settled, ports };
   return {
     claims,
     ...settled,
-    ports: {
-      pullRequests: new GhPullRequestPort({
-        command,
-        resolveTarget: async () => undefined,
-        ...environment,
-      }),
-      actions: new GhPullRequestActionPort({ command, ...environment }),
-      switches: new GhPullRequestSwitchPort({ command }),
-      viewed: new GhPullRequestViewedPort({ command }),
-      threadPort: (resolveTarget) =>
-        new GhPullRequestPort({ command, resolveTarget, ...environment }),
+    ports,
+    threadProject: projects.threadProject,
+    async withProject(projectId, host, signal, run, refused) {
+      const profile = projects.profile(projectId);
+      if (profile === undefined) return run(ports);
+      if (profile.host !== host || signal.aborted) return refused;
+      const prepared = await projects.accounts.prepare(profile, signal);
+      if (!prepared) return refused;
+      try {
+        const scoped = portsFor({
+          run: (args, options, activeSignal) =>
+            command.run(args, { ...options, environment: prepared.environment }, activeSignal),
+        });
+        return await run(scoped);
+      } finally {
+        prepared.cleanup();
+      }
     },
   };
 }

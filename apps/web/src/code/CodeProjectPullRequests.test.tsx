@@ -2445,7 +2445,8 @@ describe("CodeProjectPullRequests", () => {
         load={async () => snapshot}
         refresh={async () => snapshot}
         storage={storage}
-        viewerLogin="henrik"
+        viewerLogin="personal"
+        projectLogins={new Map([[String(projectA), "henrik"]])}
       />,
     );
 

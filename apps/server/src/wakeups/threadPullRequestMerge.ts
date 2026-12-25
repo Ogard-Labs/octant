@@ -221,6 +221,7 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     try {
       observed = decodeIntegrationPullRequestMergeFact(
         await source.read({
+          ...(mode === "code" && { projectId: current.thread.projectId }),
           // github.com stays unnamed, as sources written before hosts expect.
           ...(connected.host === "github.com" ? {} : { host: connected.host }),
           owner: connected.owner,

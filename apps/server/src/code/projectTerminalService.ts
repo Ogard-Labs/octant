@@ -1415,6 +1415,7 @@ export class ProjectTerminalService {
         }),
         // Its own shell history and state, apart from every thread's shells in
         // the same repository.
+        projectId: command.projectId,
         stateScope: `project:${String(command.projectId)}`,
         columns: command.columns,
         rows: command.rows,

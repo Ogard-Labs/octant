@@ -1,3 +1,4 @@
+import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { piPredictionSource } from "./piPromptPrediction";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -631,7 +632,7 @@ export function sanitizePiEnvironment(
     // stay as the host has them; otherwise both name Octant's managed home.
     const chosen = launchOwnChannels(false, ownChannels);
     return {
-      ...providerHostEnvironment(host),
+      ...githubLaunchEnvironment(providerHostEnvironment(host), chosen.github),
       ...(ownHome ? {} : { HOME: piHome, PI_CODING_AGENT_DIR: piHome }),
       ...guardsForOwnChannels(PI_GUARDS, PI_CHANNEL_GUARD_NAMES, chosen),
       OCTANT_PI_APPROVALS: approvals,

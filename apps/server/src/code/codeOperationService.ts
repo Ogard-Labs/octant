@@ -561,6 +561,7 @@ export interface CodeOperationTerminalPort {
     readonly shell: string;
     readonly cwd: string;
     /** Authority this shell's persisted state belongs to; see TerminalLaunchInput. */
+    readonly projectId?: ProjectId;
     readonly stateScope: string;
     readonly columns: number;
     readonly rows: number;
@@ -5675,6 +5676,7 @@ export class CodeOperationService {
           cwd: folder.cwd,
           ...(folder.extraFolders.length === 0 ? {} : { extraFolders: folder.extraFolders }),
           // The repository this checkout belongs to, not the path it sits at.
+          projectId: thread.projectId,
           stateScope: String(checkout.repositoryId),
           columns: command.columns,
           rows: command.rows,
@@ -7104,7 +7106,7 @@ export class CodeOperationService {
         const matches = await untilAborted(
           signal,
           this.#ownMatchingComments(
-            { ...step.pullRequest, host: commentHost },
+            { ...step.pullRequest, projectId: thread.projectId, host: commentHost },
             step.commentDigest,
             step.reviewThreadId,
             signal,
@@ -7144,6 +7146,7 @@ export class CodeOperationService {
     if (read === undefined) return undefined;
     const comments = await read(
       {
+        ...(target.projectId && { projectId: target.projectId }),
         host: target.host,
         owner: target.owner,
         name: target.name,
@@ -8248,7 +8251,11 @@ export class CodeOperationService {
         step.pullRequest !== undefined &&
         this.#samePullRequest(
           thread.projectId,
-          { ...step.pullRequest, host: target.host },
+          {
+            ...step.pullRequest,
+            ...(target.projectId && { projectId: target.projectId }),
+            host: target.host,
+          },
           target,
         ) &&
         step.priorMatches !== undefined
@@ -8428,10 +8435,14 @@ export class CodeOperationService {
     );
     const thread = this.#options.authority.readThread(threadId);
     const host = thread === undefined ? undefined : await this.#repositoryHost(thread.projectId);
-    if (located?.status === "found" && host !== undefined) {
+    if (located?.status === "found" && thread !== undefined && host !== undefined) {
       const target = pullRequestTargetOf(located.pullRequest, host);
       if (target !== undefined)
-        return { status: "found", pullRequest: located.pullRequest, target };
+        return {
+          status: "found",
+          pullRequest: located.pullRequest,
+          target: { ...target, projectId: thread.projectId },
+        };
     }
     return {
       status: "missing",

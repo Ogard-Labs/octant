@@ -1,4 +1,5 @@
 import { redactHostSecrets } from "./process/secretRedaction";
+import { sameGithubProfile, type ProjectGithubAccounts } from "./github/projectGithubAccounts";
 import { isRoutineHostScope } from "./routineHostScope";
 import { approvedWorkingFolderChoices } from "./approvedWorkingFolders";
 import {
@@ -22,6 +23,8 @@ import {
   type BoundProject,
   type CodeProject,
   type ConnectedGitHubRepository,
+  type GithubProfileRef,
+  type ProjectGithubLogins,
   type DesktopCredentialRef,
   type DesktopRecipe,
   type LeasableDesktopProvider,
@@ -63,6 +66,7 @@ import {
   changeCodeProjectDesktopRecipe,
   changeWorkProjectDesktopRecipe,
   changeCodeProjectNewThreadWorkspace,
+  changeCodeProjectGithubProfile,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectIssueUpdates,
   changeCodeProjectAgentMerge,
@@ -137,6 +141,10 @@ interface ProjectExecutionOptions {
 }
 
 export interface ProjectServiceApi {
+  readonly githubLogins?: (
+    projectId: ProjectId,
+    signal: AbortSignal,
+  ) => Promise<ProjectGithubLogins>;
   readonly bootstrap: (authenticatedWindowId: WindowId) => Promise<ProjectBootstrap>;
   readonly search: (query: string) => Promise<ReadonlyArray<ProjectSummary>>;
   /**
@@ -169,6 +177,7 @@ export interface CodeProjectRepositoryObservation {
 }
 
 export interface ProjectServiceOptions {
+  readonly githubAccounts?: Pick<ProjectGithubAccounts, "choices">;
   readonly persistence: PersistenceService;
   readonly bindingReceiptStore: Pick<BindingReceiptStorePort, "consume" | "issue">;
   readonly projectRootPort: Pick<ProjectRootPort, "validate">;
@@ -268,6 +277,7 @@ export class ProjectService implements ProjectServiceApi {
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #now: () => number;
+  readonly #githubAccounts: ProjectServiceOptions["githubAccounts"];
   readonly #observeCodeProjectRepository:
     | ((canonicalRoot: string) => Promise<CodeProjectRepositoryObservation | undefined>)
     | undefined;
@@ -295,6 +305,7 @@ export class ProjectService implements ProjectServiceApi {
     this.#uuid = options.uuid;
     this.#clock = options.clock;
     this.#now = options.now ?? Date.now;
+    this.#githubAccounts = options.githubAccounts;
     this.#observeCodeProjectRepository = options.observeCodeProjectRepository;
     this.#initializeGitRepository = options.initializeGitRepository ?? initializeGitRepository;
     this.#defaultFolder =
@@ -348,6 +359,39 @@ export class ProjectService implements ProjectServiceApi {
     const root = project.binding.canonicalRoot;
     const binding = await this.#roots.validate("code", root, signal).catch(() => undefined);
     return !signal.aborted && binding?.canonicalRoot === root ? root : undefined;
+  }
+
+  async githubLogins(
+    projectId: ProjectId,
+    signal: AbortSignal,
+    requested?: GithubProfileRef,
+  ): Promise<ProjectGithubLogins> {
+    this.#assertReady();
+    this.#assertModeEnabled("code");
+    const project = this.#persistence.readProject(projectId);
+    const root = await this.validatedCodeRoot(projectId, signal);
+    if (
+      project?.type !== "code" ||
+      project.origin === "scratch" ||
+      !root ||
+      !this.#githubAccounts
+    ) {
+      throw new ProjectServiceError({
+        category: "unavailable",
+        message: "This Code Project is unavailable.",
+      });
+    }
+    const repository = (await this.#observeCodeProjectRepository?.(root))?.connectedRepository;
+    if (signal.aborted || this.#persistence.readProject(projectId)?.version !== project.version)
+      throw this.#unavailable();
+    const choices = await this.#githubAccounts.choices(
+      repository,
+      project.githubProfile,
+      signal,
+      requested,
+    );
+    this.#assertExpectedVersion(this.#persistence.readProject(projectId), project.version);
+    return choices;
   }
 
   async bootstrap(_authenticatedWindowId: WindowId): Promise<ProjectBootstrap> {
@@ -1137,6 +1181,31 @@ export class ProjectService implements ProjectServiceApi {
           project = changeCodeProjectAutoReviewer(current, command.autoReviewer, timestamp);
           kind = "code-project-access-changed";
           eventName = "project.code-auto-reviewer-changed@1";
+        } else if (command.kind === "change-code-project-github-profile") {
+          if (eventActor?.kind !== "local-user" || isRoutineHostScope(authenticatedWindowId)) {
+            throw new ProjectServiceError({
+              category: "unauthorized",
+              message: "Choose a GitHub login in a local window.",
+            });
+          }
+          const profile = command.githubProfile;
+          if (profile !== null) {
+            const choices = await this.githubLogins(
+              current.id,
+              AbortSignal.timeout(20_000),
+              profile,
+            );
+            if (!choices.profiles.some((choice) => sameGithubProfile(choice, profile))) {
+              throw new ProjectServiceError({
+                category: "invalid",
+                message: "That login is signed out or cannot read this repository.",
+              });
+            }
+          }
+          checkAdmission();
+          project = changeCodeProjectGithubProfile(current, profile, timestamp);
+          kind = "code-project-github-profile-changed";
+          eventName = "project.code-github-profile-changed@1";
         } else if (command.kind === "change-code-project-new-thread-workspace") {
           // The habit lives on the Project record, not in a local named
           // view, so every window sees the same default after this event.

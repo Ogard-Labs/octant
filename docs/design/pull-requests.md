@@ -245,8 +245,9 @@ hold for every action in it:
   forgotten when the Project resolves unconnected, and an unconnected answer
   is remembered for 30 seconds. The Project's GitHub issues, the agent's issue
   writes and `octant_github` reads, `#` mentions, the issues a person links,
-  and Home's GitHub activity follow the same host, through that host's active
-  `gh` profile. A typed reference (`#12`, `OWNER/REPO#12`) is on the Project's
+  and Home's GitHub activity follow the same host. Project pull requests,
+  agent reads and linked issue writes use the Project login below when set.
+  Other reads use the host's active `gh` profile. A typed reference (`#12`, `OWNER/REPO#12`) is on the Project's
   host; a pasted full issue address (`https://HOST/OWNER/REPO/issues/12`) is
   on its own host when that host is `github.com` or connected, and is refused
   with the sign-in line otherwise. The agent's `linked` listing names each
@@ -1392,6 +1393,27 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   refuses while that host's access is revoked. It then re-reads the pull request and refuses
   `not-open`, `not-mergeable`, or `stale` (head moved), and passes
   `--match-head-commit` so GitHub also refuses a head that moves in between.
+- **Project login.** A local window can save one GitHub host and login for a
+  Code Project under **More settings → GitHub login**. Opening the picker
+  checks the live binding and delivery repository. Only HTTPS, keyring-backed
+  logins on that exact host that can read the repository qualify. Prefer the
+  active login if it qualifies. Preselection leaves the Project unchanged
+  until the person chooses **Use login**. Saving rechecks the login, access,
+  Project version and window authority. **Use CLI default** clears the choice
+  even offline. Existing Projects without a choice keep the CLI default.
+  Only the host and login enter the Project journal and its projection.
+- **Using the choice.** Resolve the login from the authorized Project or
+  thread for each GitHub pull request read, write, review, check and watch,
+  including agent calls. Keep concurrent observations separate across logins.
+  Give `gh` a private temporary `GH_CONFIG_DIR` naming only the host, HTTPS
+  protocol and user. Verify the viewer before use, even for the currently
+  active login, because a missing keyring entry can otherwise select a
+  different user. Remove the directory when the operation ends. Never run
+  `gh auth switch` or request a token. If the saved login is signed out or
+  unavailable, say so for that Project and refuse the call. Falling back
+  could post a review or merge as another person. Other Projects on the same
+  host keep their own access. The choice grants no new repository, tool,
+  approval or execution rights.
 - **Credential.** The host's installed `gh` CLI with its own stored login for
   the repository's GitHub host. Octant stores no GitHub token. The four ambient
   token variables (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and

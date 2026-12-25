@@ -67,6 +67,9 @@ import {
   type CodeProjectReviewFlowsSettings,
 } from "../code/codeProjectReviewFlows";
 
+const LazyProjectGithubLogin = lazy(() =>
+  import("./ProjectGithubLogin").then((module) => ({ default: module.ProjectGithubLogin })),
+);
 const LazyProjectLinearTargetSection = lazy(() =>
   import("./ProjectLinearTargetSection").then((module) => ({
     default: module.ProjectLinearTargetSection,
@@ -182,6 +185,10 @@ export interface ProjectOverviewProps {
   /** Connected Linear client; when present, bound Projects show Linear team/project mapping. */
   readonly linearClient?: import("@octant/client-runtime/integration-client").IntegrationClient;
   /** Absent when the host cannot accept the change; the panel then stays read-only. */
+  readonly onGithubProfileChange?: (
+    id: ProjectId,
+    profile: import("@octant/contracts").GithubProfileRef | null,
+  ) => Promise<boolean>;
   readonly onLinearTargetChange?: (
     projectId: ProjectId,
     target: import("@octant/contracts").ProjectLinearTarget | null,
@@ -820,6 +827,30 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   />
                 </ProjectOverviewInspector>
               )}
+              {props.project.type === "code" &&
+              props.projectClient?.githubLogins &&
+              props.onGithubProfileChange &&
+              (props.project.connectedRepository || props.project.githubProfile) ? (
+                <ProjectOverviewInspector
+                  key={String(props.project.id) + "-github-login"}
+                  label="GitHub login"
+                  summary={
+                    props.project.githubProfile
+                      ? "Use a saved login for this Project"
+                      : "Use the GitHub CLI default"
+                  }
+                >
+                  <Suspense fallback={null}>
+                    <LazyProjectGithubLogin
+                      projectId={props.project.id}
+                      saved={props.project.githubProfile}
+                      disabled={archived || connectionStale}
+                      read={props.projectClient.githubLogins}
+                      choose={props.onGithubProfileChange}
+                    />
+                  </Suspense>
+                </ProjectOverviewInspector>
+              ) : null}
               {props.linearClient === undefined || props.project.type === "chat" ? null : (
                 <ProjectOverviewInspector
                   key={`${String(props.project.id)}-linear-target`}

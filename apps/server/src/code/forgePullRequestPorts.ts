@@ -15,6 +15,7 @@ import type {
   CodeProjectPullRequestMergeWait,
   CodePullRequestReactionGroup,
   CodeThreadId,
+  ProjectId,
   PullRequestBabysitRules,
   PullRequestBabysitStatus,
   PullRequestCheckCounts,
@@ -28,6 +29,8 @@ import type {
  * it from the Project's remotes, never from a caller.
  */
 export interface ForgeRepository {
+  /** From the server's authorized Project or thread, never repository-name matching. */
+  readonly projectId?: ProjectId;
   readonly host: string;
   readonly owner: string;
   readonly name: string;
@@ -268,8 +271,8 @@ export type ForgeActivePullRequestListResult =
       readonly status: "unauthorized";
       /**
        * The host holds no login for the forge any more, as against one the
-       * forge refused for this repository. Only a plugin forge's listing
-       * sets it; GitHub's never does.
+       * forge refused for this repository. Also set for an unavailable
+       * Project login, which must not revoke other logins on the host.
        */
       readonly signedOut?: true;
     };
@@ -658,6 +661,7 @@ export interface ForgePullRequestPort {
    */
   listActive(
     request: {
+      readonly projectId?: ProjectId;
       readonly host: string;
       readonly owner: string;
       readonly name: string;
@@ -675,6 +679,7 @@ export interface ForgePullRequestPort {
    */
   mergeByIdentity(
     request: {
+      readonly projectId?: ProjectId;
       readonly host: string;
       readonly owner: string;
       readonly name: string;
@@ -710,6 +715,7 @@ export interface ForgePullRequestPort {
    */
   observeIssueClosure(
     request: {
+      readonly projectId?: ProjectId;
       readonly host: string;
       readonly owner: string;
       readonly name: string;
@@ -725,6 +731,7 @@ export interface ForgePullRequestPort {
    */
   observeReviewByIdentity(
     request: {
+      readonly projectId?: ProjectId;
       readonly host: string;
       readonly owner: string;
       readonly name: string;
@@ -738,7 +745,11 @@ export interface ForgePullRequestPort {
    * `undefined` when `gh` is unavailable, unauthenticated, timed out, or
    * returns an unreadable response.
    */
-  observeViewerLogin(host: string, signal: AbortSignal): Promise<string | undefined>;
+  observeViewerLogin(
+    host: string,
+    signal: AbortSignal,
+    projectId?: ProjectId,
+  ): Promise<string | undefined>;
 }
 
 /** The person's and the agent's actions on one pull request. */
@@ -789,6 +800,7 @@ export interface ForgePullRequestActionPort {
    */
   listPullRequests(
     request: {
+      readonly projectId?: ProjectId;
       readonly host: string;
       readonly owner: string;
       readonly name: string;
@@ -925,7 +937,11 @@ export interface ForgePullRequestActionPort {
    * Resolves the signed-in GitHub login for the host's active `gh` session, or
    * `undefined` when unavailable or unauthenticated.
    */
-  viewerLogin(host: string, signal: AbortSignal): Promise<string | undefined>;
+  viewerLogin(
+    host: string,
+    signal: AbortSignal,
+    projectId?: ProjectId,
+  ): Promise<string | undefined>;
 }
 
 /** Merge when ready, Auto-fix, watches and CI reads and reruns. */

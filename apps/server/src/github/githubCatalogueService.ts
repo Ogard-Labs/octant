@@ -135,6 +135,7 @@ interface CataloguePort {
  * host through that host's active `gh` profile.
  */
 export interface GithubCatalogueReadOptions {
+  readonly projectProfile?: GithubProfileRef;
   readonly host?: string | undefined;
 }
 
@@ -305,6 +306,14 @@ export class GithubCatalogueService {
         };
       }
       resolvedProfile = resolution.target;
+    } else if (options.projectProfile && readsRepositoryOnItsHost(request.kind)) {
+      const resolution = await this.#resolveProfile?.(options.projectProfile, signal);
+      if (this.#isDisabled()) return this.#disabledResponse(capability);
+      if (resolution?.status !== "ready" || resolution.target.host !== options.host) {
+        return { kind: "unavailable", capability, reason: "unauthorized" };
+      }
+      // A Project pin must remain selected even if the CLI default changes mid-read.
+      resolvedProfile = { ...resolution.target, active: false };
     } else if (
       readsRepositoryOnItsHost(request.kind) &&
       options.host !== undefined &&
@@ -338,7 +347,8 @@ export class GithubCatalogueService {
       }
     }
     const profileHost = resolvedProfile?.host.toLowerCase();
-    const isPrimaryHost = profileHost === undefined || profileHost === "github.com";
+    const isPrimaryHost =
+      profileHost === undefined || (profileHost === "github.com" && !options.projectProfile);
     // github.com's answers are dropped when its account changes (see
     // #observeSnapshot). Another host's read never passes through that check,
     // so its answers and its rate-limit hold are kept per login: after

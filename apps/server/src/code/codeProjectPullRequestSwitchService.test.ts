@@ -939,6 +939,7 @@ describe("Merge when ready", () => {
     expect(outcome.status).toBe("applied");
     expect(f.forge.enableAutoMerge).toHaveBeenCalledWith(
       {
+        projectId: target.projectId,
         host: "github.com",
         owner: "octant",
         name: "octant",
@@ -2490,12 +2491,16 @@ describe("workflow observation demand", () => {
     f.forge.observe.mockClear();
     f.observe(observed({ activity: { ...activity, checks: "passed" }, failures: [lint] }));
     await f.service.tick(signal);
-    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
-      failures: true,
-      activity: true,
-      waitEvidence: true,
-      switchActivity: true,
-    });
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(
+      { ...request, projectId: other.projectId },
+      signal,
+      {
+        failures: true,
+        activity: true,
+        waitEvidence: true,
+        switchActivity: true,
+      },
+    );
     expect(wait).toHaveBeenCalledOnce();
     expect(f.threads.startTurn.mock.calls.map(([id]) => id).sort()).toEqual(
       [threadId, bystanderThreadId].sort(),
@@ -2503,11 +2508,15 @@ describe("workflow observation demand", () => {
     active = false;
     f.forge.observe.mockClear();
     await f.service.tick(signal);
-    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
-      failures: true,
-      activity: true,
-      waitEvidence: true,
-    });
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(
+      { ...request, projectId: target.projectId },
+      signal,
+      {
+        failures: true,
+        activity: true,
+        waitEvidence: true,
+      },
+    );
     expect(wait).toHaveBeenCalledTimes(2);
     expect(f.threads.startTurn.mock.calls.filter(([id]) => id === bystanderThreadId)).toHaveLength(
       1,
@@ -2533,12 +2542,16 @@ describe("workflow observation demand", () => {
     if (blocked.status !== "observed") throw new Error("Missing observation.");
     f.observe(observed({ babysitReady: true, additionalBabysit: [blocked] }));
     await f.service.tick(signal);
-    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
-      failures: true,
-      activity: false,
-      babysit: first,
-      additionalBabysit: [second],
-    });
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(
+      { ...request, projectId: target.projectId },
+      signal,
+      {
+        failures: true,
+        activity: false,
+        babysit: first,
+        additionalBabysit: [second],
+      },
+    );
     expect(f.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
       threadId,
       expect.stringContaining("a1"),
@@ -2625,20 +2638,28 @@ describe("workflow observation demand", () => {
       onObservation,
     });
     await f.service.tick(signal);
-    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
-      failures: true,
-      activity: true,
-      waitEvidence: true,
-    });
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(
+      { ...request, projectId: target.projectId },
+      signal,
+      {
+        failures: true,
+        activity: true,
+        waitEvidence: true,
+      },
+    );
     expect(f.threads.startTurn).toHaveBeenCalledOnce();
     expect(onObservation).toHaveBeenCalledOnce();
 
     waitAuthorized = false;
     await f.service.tick(signal);
-    expect(f.forge.observe).toHaveBeenLastCalledWith(request, signal, {
-      failures: true,
-      activity: false,
-    });
+    expect(f.forge.observe).toHaveBeenLastCalledWith(
+      { ...request, projectId: target.projectId },
+      signal,
+      {
+        failures: true,
+        activity: false,
+      },
+    );
     expect(onObservation).toHaveBeenCalledOnce();
 
     f.setAuthority("not-authorized");

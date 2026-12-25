@@ -1617,6 +1617,36 @@ describe("CodeProjectPullRequestService", () => {
     expect(view.rows.map((row) => row.title)).toEqual(["Newer explicit read"]);
   });
 
+  it("a signed-out Project login quiets only that Project on a shared GitHub host", async () => {
+    const fixture = serviceFixture({
+      projects: [
+        {
+          ...codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
+          githubProfile: { host: "github.com", login: "work" },
+        },
+        codeProject({ id: projectB, name: "Other", root: "/repos/other" }),
+      ],
+      remotes: {
+        "/repos/other": [
+          {
+            name: "origin",
+            fetchUrl: "https://github.com/octant/other.git",
+            pushUrl: "https://github.com/octant/other.git",
+          },
+        ],
+      },
+      list: async ({ name }) =>
+        name === "octant"
+          ? { status: "unauthorized", signedOut: true }
+          : { status: "ok", rows: [ghRow({ url: "https://github.com/octant/other/pull/12" })] },
+    });
+    await fixture.service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    const view = await fixture.service.query(windowId, { version: 1 });
+    expect(view.rows.map((row) => row.projectId)).toEqual([projectB]);
+    expect(JSON.stringify(view)).toContain("github-signed-out");
+    expect((await fixture.service.boardSnapshot(windowId)).githubRevoked).toBe(false);
+  });
+
   it("an unauthorized cadence observation reports the full stop and revokes cached GitHub facts", async () => {
     const fixture = serviceFixture({
       list: async () => ({ status: "unauthorized" }) satisfies ForgeActivePullRequestListResult,

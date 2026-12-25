@@ -229,10 +229,6 @@ export interface PullRequestObservationDemand {
   ) => Promise<void> | void;
 }
 
-function observationKey({ host, owner, name, number }: ForgePullRequestSwitchRequest): string {
-  return JSON.stringify([host.toLowerCase(), owner.toLowerCase(), name.toLowerCase(), number]);
-}
-
 export interface PullRequestSwitchForge {
   readAutoMergeSettings(
     request: Pick<ForgePullRequestSwitchRequest, "host" | "owner" | "name">,
@@ -450,13 +446,31 @@ export class CodeProjectPullRequestSwitchService
       ? undefined
       : {
           host,
+          projectId: target.projectId,
           owner: target.repositoryOwner,
           name: target.repositoryName,
           number: target.number,
         };
   }
 
+  readonly #projectLogin:
+    | ((id: CodeProjectPullRequestForgeTarget["projectId"]) => string | undefined)
+    | undefined;
+  #observationKey({ projectId, host, owner, name, number }: ForgePullRequestSwitchRequest) {
+    const login = projectId && this.#projectLogin?.(projectId);
+    return JSON.stringify([
+      host.toLowerCase(),
+      owner.toLowerCase(),
+      name.toLowerCase(),
+      number,
+      login?.toLowerCase(),
+    ]);
+  }
+
   constructor(options: {
+    readonly projectLogin?: (
+      id: CodeProjectPullRequestForgeTarget["projectId"],
+    ) => string | undefined;
     readonly checkWaitHost?: CheckWaitHost;
     readonly localWindows?: () => ReadonlyArray<WindowId>;
     readonly authority: PullRequestSwitchAuthority;
@@ -489,6 +503,7 @@ export class CodeProjectPullRequestSwitchService
         watchDays: CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
         autoFixAttempts: CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
       }));
+    this.#projectLogin = options.projectLogin;
     this.#authority = options.authority;
     this.#localWindows = options.localWindows;
     this.#onWaitResumed = options.onWaitResumed;
@@ -1691,7 +1706,7 @@ export class CodeProjectPullRequestSwitchService
       const shared = new Map<string, SharedGitlabObservation>();
       const demands = new Map<string, PullRequestObservationDemand[]>();
       for (const demand of this.#demands.values()) {
-        const key = observationKey(demand.target);
+        const key = this.#observationKey(demand.target);
         const group = demands.get(key);
         if (group === undefined) demands.set(key, [demand]);
         else group.push(demand);
@@ -1739,7 +1754,7 @@ export class CodeProjectPullRequestSwitchService
               asciiLowerCase(checkGitlabRequest(target).path),
               target.number,
             ])
-          : observationKey(request);
+          : this.#observationKey(request);
         const checks = lab ? gitlabChecks : githubChecks;
         const group = checks.get(key) ?? [];
         group.push(check);
@@ -1882,7 +1897,7 @@ export class CodeProjectPullRequestSwitchService
           if (mayAct.autoFix) this.#markUnreachable("autoFix", resolved.key);
           continue;
         }
-        const key = observationKey(tickRequest);
+        const key = this.#observationKey(tickRequest);
         let group = switches.get(key);
         if (group === undefined) {
           group = { request: tickRequest, plans: [] };

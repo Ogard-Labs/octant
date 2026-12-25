@@ -237,6 +237,7 @@ export interface CodeProjectPullRequestsProps {
    * allowed, so the page's own first fetch waits for it too.
    */
   readonly viewerLogin?: string;
+  readonly projectLogins?: ReadonlyMap<string, string>;
   /** Injectable for tests; defaults to one for the whole window session. */
   readonly firstVisitFetch?: FirstVisitFetch;
   /**
@@ -486,7 +487,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   const searched = dock ? matchingSearch : filterByRepositories(matchingSearch, repositories);
   const visibleRows = keepStacksTogether(
     sortPullRequests(
-      filterPullRequests(searched, dock ? NO_PULL_REQUEST_FILTERS : filters, props.viewerLogin),
+      filterPullRequests(
+        searched,
+        dock ? NO_PULL_REQUEST_FILTERS : filters,
+        props.viewerLogin,
+        props.projectLogins,
+      ),
       dock ? "updated" : sort,
     ),
     stacks,
@@ -495,7 +501,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // choosing one cannot make it appear or go.
   const repositoriesSpanned = repositoryOptions(scopedRows).length;
   const repositoryChoices = repositoryOptions(
-    filterPullRequests(matchingSearch, filters, props.viewerLogin),
+    filterPullRequests(matchingSearch, filters, props.viewerLogin, props.projectLogins),
     repositories,
   );
   const watchRow =
@@ -606,6 +612,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // GitLab answers for each Project alone, so a refusal is that Project's note
   // and never GitHub's sign-in block for its address.
   const gitlabRefused: Array<CodeProjectPullRequestConnection> = [];
+  const signedOutProjects: CodeProjectPullRequestConnection[] = [];
   let staleProjects = 0;
   if (view !== undefined) {
     const hosts = new Set(
@@ -624,6 +631,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       if (project.forge !== undefined) {
         if (freshness.staleReason === "disconnected") gitlabRefused.push(project);
         else staleProjects++;
+        continue;
+      }
+      if (freshness.staleReason === "github-signed-out") {
+        signedOutProjects.push(project);
         continue;
       }
       if (freshness.staleReason !== "disconnected" || (hosts.size > 1 && result === undefined)) {
@@ -666,6 +677,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         filterByRepositories(scopedRows, repositories),
         filters,
         props.viewerLogin,
+        props.projectLogins,
       );
   const countCopy =
     view === undefined || !onGitHub || (recovering && visibleRows.length === 0)
@@ -758,8 +770,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             keyOf: projectPullRequestKey,
             stacks,
             ...(props.viewerLogin === undefined ? {} : { viewerLogin: props.viewerLogin }),
+            ...(props.projectLogins && { projectLogins: props.projectLogins }),
           }),
-    [dock, pagedRows, pinnedKeys, props.viewerLogin, showGroups, stacks],
+    [dock, pagedRows, pinnedKeys, props.viewerLogin, props.projectLogins, showGroups, stacks],
   );
   const showCategoryGroups =
     !showGroups &&
@@ -900,6 +913,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               searched,
               { ...filters, state: option.value },
               props.viewerLogin,
+              props.projectLogins,
             ).length;
             return (
               <OctantButton
@@ -1262,6 +1276,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               )}
             </>
           )}
+          {signedOutProjects.map((project) => (
+            <p className="pr-page__soft-note" key={String(project.projectId)} role="note">
+              {project.projectName} cannot use its saved GitHub login. Sign in again with gh or
+              choose another login in More settings.
+            </p>
+          ))}
           {gitlabRefused.map((project) => (
             <p className="pr-page__soft-note" key={String(project.projectId)} role="note">
               {project.projectName}: GitLab did not let Octant read this Project's merge requests.
@@ -2425,6 +2445,8 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): strin
     freshness.retryAfter === undefined
       ? ""
       : ` Retry after ${formatUpdatedAt(freshness.retryAfter)}.`;
+  if (freshness.staleReason === "github-signed-out")
+    return "The Project’s GitHub login is signed out or unavailable.";
   if (freshness.staleReason === "disconnected") {
     return `GitHub access is unavailable. Check the GitHub CLI connection, then refresh.${last}${retry}`;
   }

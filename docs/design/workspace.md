@@ -3506,6 +3506,13 @@ Code start of a computer its own person paired directly (a desktop window showin
 a browser paired to it). From a paired computer the clones run there, with that computer's `gh`
 accounts, folders and queue, and the Projects are that computer's own.
 
+For an existing Code Project, **More settings → GitHub login** offers
+[logins with repository access](pull-requests.md). The saved login applies to
+pull requests, agent tools and eligible new local sessions and terminals.
+The picker respects **Hide account identities**. A signed-out choice stays
+visible until the person signs in again, chooses another login or returns
+to **Use CLI default**. This is separate from choosing a profile to clone.
+
 Repositories come from all signed-in `gh` profiles observed on the host (`GET /api/github/profiles`,
 covering multiple `github.com` accounts and connected GitHub Enterprise hosts, switchable
 individually or merged under All profiles), or from a pasted `github.com` / connected Enterprise

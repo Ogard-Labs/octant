@@ -9,6 +9,7 @@ import {
   type MemoryCommand,
   MemoryCommandResult,
   ProjectBootstrap,
+  ProjectGithubLogins,
   type ProjectCommand,
   ProjectCommandResult,
   ProjectFailure,
@@ -61,6 +62,7 @@ export interface ProjectClientOptions {
 
 export interface ProjectClient {
   bootstrap(): Promise<ProjectBootstrap>;
+  githubLogins?(projectId: ProjectId, signal?: AbortSignal): Promise<ProjectGithubLogins>;
   search(query: string): Promise<ReadonlyArray<ProjectSummary>>;
   executeProject(command: ProjectCommand): Promise<ProjectCommandResult>;
   /** Makes a new scratch folder on this host and binds a Work or Code Project to it. */
@@ -161,6 +163,17 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
       return request(options.fetch, url.toString(), { method: "GET", headers }, decodeSummaryArray);
     },
     executeProject,
+    githubLogins(projectId, signal) {
+      return request(
+        options.fetch,
+        new URL(
+          "/api/projects/" + encodeURIComponent(projectId) + "/github-logins",
+          options.baseUrl,
+        ).toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(ProjectGithubLogins),
+      );
+    },
     async createScratchProject(input) {
       const result = await executeProject({
         kind: "create-scratch-project",
