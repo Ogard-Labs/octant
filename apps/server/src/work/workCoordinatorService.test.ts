@@ -726,6 +726,29 @@ describe("WorkCoordinatorService", () => {
     });
   });
 
+  it("rechecks the next Work worker before notifying after an asynchronous wake", async () => {
+    const worker = makeThread(ids.workerSubmitted, { coordinatorThreadId: ids.coordinator });
+    const seen: WorkThreadId[] = [];
+    const h = harness({
+      latestTurn: () => ({ id: "failed", failed: true }),
+      onWorkerNotice: async (notice) => {
+        seen.push(notice.workerThreadId);
+        h.threads.set(worker.id, { ...worker, projectId: ids.otherProject });
+      },
+    });
+    await h.designateCoordinator();
+    h.threads.set(ids.sibling, makeThread(ids.sibling, { coordinatorThreadId: ids.coordinator }));
+    h.threads.set(worker.id, worker);
+    h.threadStates.set(ids.sibling, "working");
+    h.threadStates.set(worker.id, "working");
+    await h.service.sweep();
+    h.threadStates.set(ids.sibling, "idle");
+    h.threadStates.set(worker.id, "idle");
+    await h.service.sweep();
+    expect(seen).toEqual([ids.sibling]);
+    expect(h.service.contextFor(ids.coordinator)).not.toContain(worker.id);
+  });
+
   it("drops a queued failure when the Work worker moves to another Project", async () => {
     const h = harness({ latestTurn: () => ({ id: "failed", failed: true }) });
     await h.designateCoordinator();

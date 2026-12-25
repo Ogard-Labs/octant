@@ -756,6 +756,35 @@ describe("waking for messages and worker state", () => {
 });
 
 describe("naming a coordinator's workers", () => {
+  it("keeps a linked wake when a local worker moves during refresh", async () => {
+    let move: (() => void) | undefined;
+    const h = harness(false, {
+      linkedWorkers: () => ({
+        replay: () => undefined,
+        openCount: () => 1,
+        start: async () => {
+          throw new Error("unexpected start");
+        },
+        roster: () => [],
+        refresh: async () => {
+          if (!move) return undefined;
+          move();
+          move = undefined;
+          return { threadId: NEW_WORKER, state: "idle" };
+        },
+      }),
+    });
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    h.states.set(WORKER, "idle");
+    move = () => h.threads.set(WORKER, codeThread(WORKER));
+    await h.service.sweep();
+    await h.service.sweep();
+    expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([COORDINATOR]);
+    expect(h.service.contextFor(COORDINATOR)).not.toContain(WORKER);
+  });
+
   it("drops a queued failure if a worker leaves the Project before delivery", async () => {
     const h = harness();
     h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));

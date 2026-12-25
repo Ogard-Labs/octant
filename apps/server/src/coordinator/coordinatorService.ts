@@ -1500,7 +1500,7 @@ export class CoordinatorService {
       // Workers never coordinate. Avoid a planner lookup for every past start.
       if (coordinator.coordinatorThreadId !== undefined || !this.#readsAsCoordinator(coordinator))
         continue;
-      let noticed: { readonly worker: string; readonly hop: number } | undefined;
+      const changes: PendingNotice[] = [];
       for (const worker of threads) {
         if (!isLocalWorker(worker, coordinator)) continue;
         const key = String(worker.id);
@@ -1521,29 +1521,39 @@ export class CoordinatorService {
         if (!coordinatorNoticeFor(previous, next) && !finishedUnseen) continue;
         const pending =
           this.#notices.get(String(coordinator.id)) ?? new Map<string, PendingNotice>();
-        pending.set(key, {
+        const notice: PendingNotice = {
           workerThreadId: key,
           state: next,
           at: new Date(this.#ports.now()).toISOString(),
           ...outcome,
-        });
+        };
+        pending.set(key, notice);
         this.#notices.set(String(coordinator.id), pending);
-        const hop = this.#hopFrom(key);
-        if (noticed === undefined || hop < noticed.hop) noticed = { worker: key, hop };
+        changes.push(notice);
       }
       const linked = this.#idle(coordinator)
         ? await this.#ports.linkedWorkers?.()?.refresh(String(coordinator.id))
         : undefined;
-      if (
-        linked !== undefined &&
-        noticed === undefined &&
-        this.isCoordinator(String(coordinator.id))
-      ) {
+      if (!changes.length && !linked) continue;
+      const current = this.#ports.readThread(String(coordinator.id));
+      if (!current || !this.#readsAsCoordinator(current)) continue;
+      // Refresh can take long enough for a worker to move. A stale local
+      // change must not displace a valid linked or other local wake.
+      let noticed:
+        | { readonly worker: string; readonly hop: number; readonly notice?: PendingNotice }
+        | undefined;
+      for (const notice of changes) {
+        const worker = notice.workerThreadId;
+        if (!isLocalWorker(this.#ports.readThread(worker), current)) continue;
+        const hop = this.#hopFrom(worker);
+        if (!noticed || hop < noticed.hop) noticed = { worker, hop, notice };
+      }
+      if (linked !== undefined && noticed === undefined) {
         noticed = { worker: linked.threadId, hop: this.#hopFrom(String(coordinator.id)) };
       }
       if (noticed !== undefined) {
         this.#noticeHops.set(String(coordinator.id), noticed.hop);
-        const notice = this.#notices.get(String(coordinator.id))?.get(noticed.worker);
+        const { notice } = noticed;
         await this.#maybeWake(String(coordinator.id), noticed.worker, noticed.hop, {
           kind: "notice",
           ...(notice === undefined ? {} : { notice }),

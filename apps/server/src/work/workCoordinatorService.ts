@@ -888,10 +888,15 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       const threads = this.#options.readThreads();
       for (const coordinator of threads) {
         if (!this.#readsAsCoordinator(coordinator)) continue;
-        for (const worker of threads) {
+        for (const candidate of threads) {
+          if (candidate.coordinatorThreadId !== coordinator.id) continue;
+          // A previous worker wake or linked refresh may have yielded since
+          // we listed the threads. Never dispatch a notice from that snapshot.
+          const worker = this.#options.readThread(candidate.id);
           if (
-            String(worker.coordinatorThreadId) !== String(coordinator.id) ||
-            String(worker.projectId) !== String(coordinator.projectId)
+            worker?.coordinatorThreadId !== coordinator.id ||
+            worker.projectId !== coordinator.projectId ||
+            worker.lifecycle === "deleted"
           ) {
             continue;
           }
@@ -909,6 +914,13 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
             turn !== undefined &&
             turn.id !== previousTurn;
           if (!coordinatorNoticeFor(previous, next) && !finishedUnseen) continue;
+          const current = this.#options.readThread(coordinator.id);
+          if (
+            !current ||
+            current.projectId !== worker.projectId ||
+            !this.#readsAsCoordinator(current)
+          )
+            break;
           const pending =
             this.#notices.get(String(coordinator.id)) ?? new Map<string, PendingWorkNotice>();
           const outcome = workerOutcome(turn, workDoneReason(worker));
