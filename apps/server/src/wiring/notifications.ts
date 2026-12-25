@@ -18,6 +18,7 @@ import {
   type LiveStatusRowInput,
 } from "@octant/domain/push-notification-policy";
 import { Effect } from "effect";
+import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
   LiveStatusDeliveryService,
@@ -49,6 +50,8 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
   Pick<FoundationsWiring, "workThreadProjection" | "workCoordinatorProjection"> & {
+    readonly chatService: Pick<ChatWiring["chatService"], "hasOpenQuestion">;
+    readonly codeOperationRuntime: Pick<CodeOperationRuntime, "hasOpenTurnRequest"> | undefined;
     readonly windowAuthorityStore: Pick<WindowAuthorityStore, "listDesktopWindowIds">;
     readonly shellService: Pick<ShellServiceApi, "readBootstrap">;
     readonly holdCompletion?: ThreadNotificationDeliveryOptions["holdCompletion"];
@@ -347,27 +350,32 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           // can end only its own operation, never the turn that asked.
           const operationId = stringField(event.payload, "operationId") ?? event.aggregateId;
           const owner = `code:${operationId}:`;
-          if (kind === "approval-requested") {
-            const approvalId = stringField(frame, "approvalId");
-            if (approvalId !== undefined) {
-              return addPendingAsk(
+          if (kind === "approval-requested" || kind === "input-requested") {
+            // A harness question also has its own ask and settlement events.
+            if (kind === "input-requested" && recordField(frame, "harness") === true) return;
+            const ask = kind === "approval-requested" ? "approval" : "input";
+            const requestId = stringField(frame, ask === "approval" ? "approvalId" : "requestId");
+            if (requestId === undefined) return;
+            const current = addPendingAsk(
+              threadId,
+              `${owner}${ask}:${requestId}`,
+              ask === "approval" ? "approval-needed" : "needs-input",
+              nowIso,
+            );
+            // The turn takes an answer before journaling delivery. A refused
+            // approval can reopen under this same occurrence.
+            return () =>
+              current() &&
+              deps.codeOperationRuntime?.hasOpenTurnRequest?.({
                 threadId,
-                `${owner}approval:${approvalId}`,
-                "approval-needed",
-                nowIso,
-              );
-            }
+                operationId,
+                ask,
+                requestId,
+              }) === true;
           } else if (kind === "approval-answered" || kind === "owner-approval-settled") {
             const approvalId = stringField(frame, "approvalId");
             if (approvalId !== undefined) {
               clearPendingAsk(threadId, `${owner}approval:${approvalId}`);
-            }
-          } else if (kind === "input-requested") {
-            // A harness question also has its own ask and settlement events.
-            if (recordField(frame, "harness") === true) return;
-            const requestId = stringField(frame, "requestId");
-            if (requestId !== undefined) {
-              return addPendingAsk(threadId, `${owner}input:${requestId}`, "needs-input", nowIso);
             }
           } else if (kind === "input-settled") {
             // An ask settled while its turn runs on (an answer that could not
@@ -458,8 +466,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             observedOutcomes.delete(threadId);
           } else if (outcome === "waiting") {
             recordOutcome(threadId, "needs-input", nowIso);
-            const id = stringField(recordField(attempt, "pendingQuestion"), "requestId");
-            if (id) return addPendingAsk(threadId, askKey, "needs-input", nowIso);
+            const requestId = stringField(recordField(attempt, "pendingQuestion"), "requestId");
+            if (requestId === undefined) return;
+            const current = addPendingAsk(threadId, askKey, "needs-input", nowIso);
+            // The runner opens the answer channel just after committing the ask.
+            return () =>
+              current() && deps.chatService.hasOpenQuestion({ threadId, attemptId, requestId });
           }
           return;
         }

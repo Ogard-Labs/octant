@@ -175,6 +175,8 @@ describe("wireThreadNotifications live-status precedence", () => {
               pushRateWindows: new RemotePushRateWindows(),
               pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
               chatHiddenThreadIds: () => new Set<string>(),
+              chatService: { hasOpenQuestion: () => false },
+              codeOperationRuntime: { hasOpenTurnRequest: () => true },
               workCoordinatorProjection: new WorkCoordinatorProjection(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {
@@ -428,6 +430,8 @@ it("keeps the original Work alert deadline when the provider rejects a cancellat
             pushRateWindows: new RemotePushRateWindows(),
             pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
             chatHiddenThreadIds: () => new Set(),
+            chatService: { hasOpenQuestion: () => false },
+            codeOperationRuntime: undefined,
           });
           const advance = (ms: number) =>
             Effect.promise(async () => {
@@ -529,6 +533,8 @@ it("releases only unanswered requests outside the open native conversation", asy
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
+          let openChatQuestion: string | undefined;
+          const acceptedCodeRequests = new Set<string>();
           const { threadNotifications: service, notifyWaitingAsk } = yield* wireThreadNotifications(
             {
               persistence: {
@@ -564,6 +570,16 @@ it("releases only unanswered requests outside the open native conversation", asy
               pushRateWindows: new RemotePushRateWindows(),
               pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
               chatHiddenThreadIds: () => new Set(),
+              chatService: {
+                hasOpenQuestion: ({ threadId, attemptId, requestId }) =>
+                  threadId === chat && attemptId === "attempt" && requestId === openChatQuestion,
+              },
+              codeOperationRuntime: {
+                hasOpenTurnRequest: ({ threadId, operationId, ask, requestId }) =>
+                  threadId === code &&
+                  operationId === "turn" &&
+                  !acceptedCodeRequests.has(`${ask}:${requestId}`),
+              },
             },
           );
           const commit = (eventName: string, payload: unknown, aggregateId = code) =>
@@ -574,7 +590,7 @@ it("releases only unanswered requests outside the open native conversation", asy
               { threadId: code, operationId, event },
               operationId,
             );
-          const question = (requestId: string) =>
+          const question = (requestId: string) => {
             commit("chat.attempt-updated@1", {
               attempt: {
                 threadId: chat,
@@ -583,6 +599,9 @@ it("releases only unanswered requests outside the open native conversation", asy
                 pendingQuestion: { requestId },
               },
             });
+            // Chat opens the channel after it journals the question.
+            openChatQuestion = requestId;
+          };
           const request = { threadId: work, requestId: "work-1", detail: { kind: "approval" } };
           const advance = (ms: number) =>
             Effect.promise(async () => {
@@ -590,6 +609,18 @@ it("releases only unanswered requests outside the open native conversation", asy
               vi.advanceTimersByTime(ms);
               await service.flush();
             });
+
+          // The host took these answers, but the provider has yet to acknowledge
+          // them. No settlement or turn event has reached the journal.
+          question("chat-question");
+          operation({ kind: "input-requested", requestId: "code-question" });
+          operation({ kind: "approval-requested", approvalId: "code-approval" });
+          yield* advance(2_000);
+          openChatQuestion = undefined;
+          acceptedCodeRequests.add("input:code-question");
+          acceptedCodeRequests.add("approval:code-approval");
+          yield* advance(1_000);
+          expect(sent).toEqual([]);
 
           commit("work.request-recorded@1", { kind: "requested", request });
           operation({ kind: "approval-requested", approvalId: "approval-1" });

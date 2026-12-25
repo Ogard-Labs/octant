@@ -554,6 +554,12 @@ export class ChatTurnRunner {
     this.#maxStreamedOutputBytes = options.maxStreamedOutputBytes ?? MAX_TURN_STREAMED_OUTPUT_BYTES;
   }
 
+  /** The answer channel closes before the provider acknowledges delivery. */
+  hasOpenQuestion(attemptId: string, requestId: string): boolean {
+    const question = this.#openQuestions.get(attemptId);
+    return question?.requestId === requestId && !question.signal?.aborted;
+  }
+
   /**
    * Hands a person's answer to a question a live turn asked, and resolves with
    * the attempt as the turn journalled it. `undefined` when this host is not
