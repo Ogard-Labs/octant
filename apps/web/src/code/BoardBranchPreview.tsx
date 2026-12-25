@@ -96,6 +96,17 @@ function choices(entries: Props["entries"], scope?: ConflictScope) {
   return [...projects].filter(([, rows]) => new Set(rows.map((row) => row.branch)).size >= 2);
 }
 
+export interface BranchIntegrationPlan {
+  readonly baseBranch: string;
+  readonly baseCommit: string;
+  readonly acceptanceCriteria: string;
+  readonly sources: ReadonlyArray<{
+    readonly branch: string;
+    readonly title: string;
+    readonly commit: string;
+  }>;
+}
+
 export interface BranchDialogProps extends Omit<Props, "entries"> {
   readonly projects: ReturnType<typeof choices>;
   readonly initialPair?: ConflictPair;
@@ -103,6 +114,8 @@ export interface BranchDialogProps extends Omit<Props, "entries"> {
   readonly trigger: RefObject<HTMLButtonElement | null>;
   readonly onChecked: (projectId: Choice["projectId"]) => void;
   readonly onClose: () => void;
+  /** Sends a verified branch-combination plan into the coordinator for authorized integration. */
+  readonly onIntegrateWithCoordinator?: (plan: BranchIntegrationPlan) => Promise<void> | void;
 }
 
 const BranchDialog = lazy(() => import("./BoardBranchDialog"));

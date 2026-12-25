@@ -452,6 +452,7 @@ export interface WorkspaceViewProps {
   readonly workMutationClient?: WorkMutationClient;
   readonly workThreadClient?: WorkThreadClient;
   readonly workThreads?: ReadonlyArray<WorkThread>;
+  readonly workProjectConversationIds?: ReadonlyArray<WorkThreadId>;
   readonly workNavigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
   readonly onRefreshWorkThreads?: () => void;
   readonly workTurnClient?: WorkTurnClient;
@@ -2006,7 +2007,7 @@ function projectDestinations(
   props: WorkspaceViewProps,
 ) {
   if (
-    project.type !== "code" ||
+    (project.type !== "code" && project.type !== "work") ||
     project.lifecycle !== "active" ||
     props.onOpenProjectDestination === undefined
   )
@@ -2023,7 +2024,7 @@ function projectDestinations(
 }
 
 /**
- * The Conversation and Overview switch of the Code Project a pane shows, for
+ * The Conversation and Overview switch of the Project a pane shows, for
  * the pane's header: its page, or the thread that backs its conversation.
  */
 function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
@@ -2034,6 +2035,20 @@ function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
     return project === undefined || project.type !== surface.mode
       ? null
       : projectDestinations(project, "overview", props);
+  }
+  if (
+    surface.kind === "work-thread" &&
+    props.workProjectConversationIds?.some((id) => String(id) === String(surface.threadId)) === true
+  ) {
+    const thread = props.workThreads?.find(
+      (candidate) => String(candidate.id) === String(surface.threadId),
+    );
+    const projectId = thread?.projectId ?? surface.projectId;
+    const project =
+      projectId === undefined
+        ? undefined
+        : props.projects.find((candidate) => String(candidate.id) === String(projectId));
+    return project === undefined ? null : projectDestinations(project, "conversation", props);
   }
   if (
     surface.kind !== "code-overview" ||
@@ -2160,6 +2175,16 @@ function renderCodeTab(
         {...(props.onNewCoordinatorInProject === undefined
           ? {}
           : { onNewCoordinator: () => props.onNewCoordinatorInProject?.(project.id) })}
+        {...(codeController.bootstrap?.threads === undefined
+          ? {}
+          : { codeThreads: codeController.bootstrap.threads })}
+        {...(props.octantInstructionsClient === undefined
+          ? {}
+          : { octantInstructionsClient: props.octantInstructionsClient })}
+        {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
+        {...(props.nativeHarnessClient === undefined
+          ? {}
+          : { nativeHarnessClient: props.nativeHarnessClient })}
         onSettleWorker={async (workerId) => {
           const worker = codeController.bootstrap?.threads.find(
             (candidate) => String(candidate.id) === String(workerId),
@@ -2655,6 +2680,31 @@ function renderCodeTab(
                 <CoordinatorWorkersPanelSlot
                   coordinatorThreadId={String(tab.threadId)}
                   coordinatorTitle={activeThread?.title ?? tab.title}
+                  {...(project !== undefined &&
+                  activeThread !== undefined &&
+                  codeController.bootstrap !== undefined &&
+                  codeController.client.previewBranches !== undefined
+                    ? {
+                        branchPreview: {
+                          projectId: project.id,
+                          projectName: project.name,
+                          coordinatorThread: activeThread,
+                          codeClient: codeController.client,
+                          threads: codeController.bootstrap.threads,
+                          checkouts: codeController.bootstrap.checkouts,
+                          onOpenThread: (target) => {
+                            const found = codeController.bootstrap?.threads.find(
+                              (candidate) => String(candidate.id) === String(target.threadId),
+                            );
+                            props.onOpenCodeThread(
+                              target.threadId,
+                              found?.title ?? "Worker",
+                              target.projectId,
+                            );
+                          },
+                        },
+                      }
+                    : {})}
                   {...(project === undefined || props.onOpenProjectDestination === undefined
                     ? {}
                     : {
@@ -3080,7 +3130,9 @@ function renderNonCodeTab(
     );
     const workRows = props.workNavigationRows ?? [];
     const workRow = workRows.find((row) => row.threadId === String(tab.threadId));
-    const isWorkCoordinator = workRow?.coordinator === true;
+    const isWorkCoordinator =
+      workRow?.coordinator === true ||
+      props.workProjectConversationIds?.some((id) => String(id) === String(tab.threadId)) === true;
     const workWorkerRows = isWorkCoordinator
       ? workCoordinatorWorkerRows(workRows, String(tab.threadId), (row) =>
           row.modelId === undefined || row.providerInstanceId === undefined

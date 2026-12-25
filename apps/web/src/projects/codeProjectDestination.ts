@@ -6,13 +6,16 @@ function storageKey(projectId: ProjectId): string {
   return `octant.code.project-destination.${String(projectId)}`;
 }
 
-export function rememberedProjectDestination(projectId: ProjectId): CodeProjectDestination {
+export function rememberedProjectDestination(
+  projectId: ProjectId,
+  fallback: CodeProjectDestination = "conversation",
+): CodeProjectDestination {
   try {
-    return globalThis.localStorage?.getItem(storageKey(projectId)) === "overview"
-      ? "overview"
-      : "conversation";
+    const stored = globalThis.localStorage?.getItem(storageKey(projectId));
+    if (stored === "overview" || stored === "conversation") return stored;
+    return fallback;
   } catch {
-    return "conversation";
+    return fallback;
   }
 }
 

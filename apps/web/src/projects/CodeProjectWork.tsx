@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeProjectReportPage, CodeThreadId } from "@octant/contracts/code";
+import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
+import type { ProjectClient } from "@octant/client-runtime/project-client";
+import {
+  decodeCodeOperationId,
+  decodeProviderSessionId,
+  type CodeProjectReportPage,
+  type CodeThread,
+  type CodeThreadId,
+} from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import { PullRequestChip } from "../code/PullRequestChip";
@@ -10,13 +19,90 @@ import {
 } from "../code/coordinatorWorkerPanel";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
+
+const BRIEF_SNIPPET_LIMIT = 240;
+
+function trimSnippet(value: string): string | undefined {
+  const cleaned = value.trim().replace(/\s+/g, " ");
+  if (!cleaned) return undefined;
+  return cleaned.length > BRIEF_SNIPPET_LIMIT
+    ? `${cleaned.slice(0, BRIEF_SNIPPET_LIMIT - 1)}…`
+    : cleaned;
+}
+
+async function readProjectBriefDetails(input: {
+  readonly projectId: ProjectId;
+  readonly octantInstructionsClient?: OctantInstructionsClient;
+  readonly projectClient?: ProjectClient;
+  readonly nativeHarnessClient?: NativeHarnessClient;
+}): Promise<ProjectCoordinatorBriefDetails> {
+  const [globalInst, projectInst, memoryView, routing] = await Promise.all([
+    input.octantInstructionsClient?.read().catch(() => undefined),
+    input.octantInstructionsClient?.readProject(String(input.projectId)).catch(() => undefined),
+    input.projectClient?.memory(input.projectId).catch(() => undefined),
+    input.nativeHarnessClient?.routing().catch(() => undefined),
+  ]);
+  const orchestrationInstructions =
+    globalInst?.orchestration === undefined ? undefined : trimSnippet(globalInst.orchestration);
+  const projectInstructions =
+    projectInst?.kind === "project-instructions"
+      ? trimSnippet(projectInst.instructions)
+      : undefined;
+  const memoryItems = memoryView?.active
+    .slice(0, 5)
+    .map((entry) => trimSnippet(entry.content))
+    .filter((entry): entry is string => entry !== undefined);
+  const modelRoles = routing?.configuration.slots
+    .filter((slot) => slot.candidates.length > 0)
+    .slice(0, 6)
+    .map((slot) => ({
+      role: slot.label ?? String(slot.id),
+      model: String(slot.candidates[0]?.modelId ?? ""),
+    }))
+    .filter((entry) => entry.model.length > 0);
+  return {
+    ...(orchestrationInstructions === undefined ? {} : { orchestrationInstructions }),
+    ...(projectInstructions === undefined ? {} : { projectInstructions }),
+    ...(memoryView === undefined ? {} : { memoryCount: memoryView.active.length }),
+    ...(memoryItems === undefined || memoryItems.length === 0 ? {} : { memoryItems }),
+    ...(modelRoles === undefined || modelRoles.length === 0 ? {} : { modelRoles }),
+  };
+}
+
+async function dispatchCodeTurnPrompt(
+  client: CodeClient,
+  target: Pick<CodeThread, "id" | "checkoutId">,
+  prompt: string,
+): Promise<void> {
+  const reference = await client.putEvidence(target.id, prompt);
+  await client.executeOperation({
+    kind: "start-provider-turn",
+    typedByPerson: true,
+    operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
+    threadId: target.id,
+    checkoutId: target.checkoutId,
+    sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
+    prompt: reference,
+  });
+}
 
 type ProjectReportFilter = "all" | "needs-you" | "mine" | "other";
+
+export interface ProjectCoordinatorBriefDetails {
+  readonly orchestrationInstructions?: string;
+  readonly projectInstructions?: string;
+  readonly memoryCount?: number;
+  readonly memoryItems?: ReadonlyArray<string>;
+  readonly modelRoles?: ReadonlyArray<{ readonly role: string; readonly model: string }>;
+}
 
 export interface ProjectCoordinatorBrief {
   readonly startingLabel: string;
   readonly autoReviewLabel: string;
   readonly onOpenSettings?: () => void;
+  /** Lazily loads Project instructions, memory, and active model roles when the drawer opens. */
+  readonly loadDetails?: () => Promise<ProjectCoordinatorBriefDetails>;
 }
 
 export function CodeProjectWork(props: {
@@ -31,6 +117,13 @@ export function CodeProjectWork(props: {
   readonly onOpenBeside: (id: CodeThreadId, title: string) => void;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly onSettleWorker?: (id: CodeThreadId) => Promise<void> | void;
+  readonly onSendFollowUp?: (id: CodeThreadId, message: string) => Promise<void> | void;
+  readonly onRequestReview?: (id: CodeThreadId, title: string) => Promise<void> | void;
+  /** Full thread snapshots for dispatching direct follow-ups and review requests. */
+  readonly codeThreads?: ReadonlyArray<Pick<CodeThread, "id" | "checkoutId">>;
+  readonly octantInstructionsClient?: OctantInstructionsClient;
+  readonly projectClient?: ProjectClient;
+  readonly nativeHarnessClient?: NativeHarnessClient;
   readonly onNewCoordinator?: () => void;
   readonly brief?: ProjectCoordinatorBrief;
 }) {
@@ -42,6 +135,13 @@ export function CodeProjectWork(props: {
   const [retry, setRetry] = useState(0);
   const [reportFilter, setReportFilter] = useState<ProjectReportFilter>("all");
   const [settlingId, setSettlingId] = useState<string>();
+  const [reviewingId, setReviewingId] = useState<string>();
+  const [followUpTarget, setFollowUpTarget] = useState<string>();
+  const [followUpText, setFollowUpText] = useState("");
+  const [sendingFollowUp, setSendingFollowUp] = useState(false);
+  const [briefDetails, setBriefDetails] = useState<ProjectCoordinatorBriefDetails>();
+  const [briefLoading, setBriefLoading] = useState(false);
+  const briefLoadedRef = useRef(false);
   const request = useRef<AbortController>(null);
 
   const loaded = useRef({ projectId, sequence: reportSequence, pages: 1 });
@@ -178,6 +278,49 @@ export function CodeProjectWork(props: {
       </OctantButton>
     );
   }
+  const loadBriefDetails =
+    props.brief?.loadDetails ??
+    (props.octantInstructionsClient !== undefined ||
+    props.projectClient !== undefined ||
+    props.nativeHarnessClient !== undefined
+      ? () =>
+          readProjectBriefDetails({
+            projectId: props.projectId,
+            ...(props.octantInstructionsClient === undefined
+              ? {}
+              : { octantInstructionsClient: props.octantInstructionsClient }),
+            ...(props.projectClient === undefined ? {} : { projectClient: props.projectClient }),
+            ...(props.nativeHarnessClient === undefined
+              ? {}
+              : { nativeHarnessClient: props.nativeHarnessClient }),
+          })
+      : undefined);
+  const sendFollowUp =
+    props.onSendFollowUp ??
+    (props.codeThreads !== undefined
+      ? async (workerId: CodeThreadId, message: string) => {
+          const target = props.codeThreads?.find(
+            (candidate) => String(candidate.id) === String(workerId),
+          );
+          if (target === undefined) return;
+          await dispatchCodeTurnPrompt(props.client, target, message);
+        }
+      : undefined);
+  const requestReview =
+    props.onRequestReview ??
+    (props.codeThreads !== undefined
+      ? async (workerId: CodeThreadId, title: string) => {
+          const conversation = props.codeThreads?.find(
+            (candidate) => String(candidate.id) === String(props.conversationId),
+          );
+          if (conversation === undefined) return;
+          await dispatchCodeTurnPrompt(
+            props.client,
+            conversation,
+            `Start a cross-provider review worker (task: "review", reviews: "${String(workerId)}@${String(props.projectId)}") for "${title}" and report findings back here.`,
+          );
+        }
+      : undefined);
   const links = (id: CodeThreadId, title: string) => (
     <>
       <OctantButton variant="ghost" size="sm" onClick={() => props.onOpen(id, title)}>
@@ -207,12 +350,68 @@ export function CodeProjectWork(props: {
         )}
       </div>
       {props.brief === undefined ? null : (
-        <details className="project-work__brief">
+        <details
+          className="project-work__brief"
+          onToggle={(event) => {
+            if (
+              !event.currentTarget.open ||
+              briefLoadedRef.current ||
+              loadBriefDetails === undefined
+            )
+              return;
+            briefLoadedRef.current = true;
+            setBriefLoading(true);
+            void loadBriefDetails()
+              .then((details) => setBriefDetails(details))
+              .catch(() => {
+                briefLoadedRef.current = false;
+              })
+              .finally(() => setBriefLoading(false));
+          }}
+        >
           <summary>Project brief &amp; orchestration rules</summary>
           <p className="oct-row-detail">
             Starting workers: {props.brief.startingLabel} · Automatic review:{" "}
             {props.brief.autoReviewLabel}
           </p>
+          {briefLoading ? <p className="oct-meta">Loading brief details…</p> : null}
+          {briefDetails?.modelRoles !== undefined && briefDetails.modelRoles.length > 0 ? (
+            <div className="project-work__brief-block">
+              <strong>Model roles</strong>
+              <p className="oct-row-detail">
+                {briefDetails.modelRoles
+                  .map((entry) => `${entry.role}: ${entry.model}`)
+                  .join(" · ")}
+              </p>
+            </div>
+          ) : null}
+          {briefDetails?.projectInstructions ? (
+            <div className="project-work__brief-block">
+              <strong>Project instructions</strong>
+              <p className="oct-row-detail">{briefDetails.projectInstructions}</p>
+            </div>
+          ) : null}
+          {briefDetails?.orchestrationInstructions ? (
+            <div className="project-work__brief-block">
+              <strong>Orchestration instructions</strong>
+              <p className="oct-row-detail">{briefDetails.orchestrationInstructions}</p>
+            </div>
+          ) : null}
+          {briefDetails?.memoryItems !== undefined && briefDetails.memoryItems.length > 0 ? (
+            <div className="project-work__brief-block">
+              <strong>
+                Project memory (
+                {String(briefDetails.memoryCount ?? briefDetails.memoryItems.length)})
+              </strong>
+              <ul>
+                {briefDetails.memoryItems.map((entry, idx) => (
+                  <li key={idx} className="oct-row-detail">
+                    {entry}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {props.brief.onOpenSettings === undefined ? null : (
             <OctantButton size="sm" variant="ghost" onClick={props.brief.onOpenSettings}>
               Edit Orchestration settings
@@ -285,6 +484,30 @@ export function CodeProjectWork(props: {
                 worker.markedDone !== true &&
                 worker.executing !== true &&
                 report.state === "completed";
+              const canFollowUp =
+                sendFollowUp !== undefined && worker !== undefined && worker.executing !== true;
+              const canRequestReview =
+                requestReview !== undefined &&
+                worker !== undefined &&
+                worker.executing !== true &&
+                report.state === "completed";
+              const diffParts: string[] = [];
+              if (report.evidence?.changedFiles !== undefined && report.evidence.changedFiles > 0) {
+                diffParts.push(
+                  `${String(report.evidence.changedFiles)} ${
+                    report.evidence.changedFiles === 1 ? "file" : "files"
+                  }`,
+                );
+              }
+              if (
+                report.evidence?.insertions !== undefined ||
+                report.evidence?.deletions !== undefined
+              ) {
+                diffParts.push(
+                  `+${String(report.evidence.insertions ?? 0)} −${String(report.evidence.deletions ?? 0)}`,
+                );
+              }
+              const followUpOpen = followUpTarget === String(report.operationId);
               return (
                 <article key={report.operationId} ref={index === 0 ? latestResult : undefined}>
                   <header>
@@ -292,6 +515,9 @@ export function CodeProjectWork(props: {
                     <span className="oct-meta min-w-0 max-w-full">
                       {coordinatorFor(report.workerId, "report")}
                     </span>
+                    {diffParts.length > 0 ? (
+                      <span className="oct-meta project-work__diff">{diffParts.join(" · ")}</span>
+                    ) : null}
                     {pr === undefined ? null : (
                       <PullRequestChip
                         checks={pr.checks}
@@ -302,6 +528,40 @@ export function CodeProjectWork(props: {
                           : { onOpen: () => props.onSelectPullRequest?.(pr.identity) })}
                       />
                     )}
+                    {canFollowUp ? (
+                      <OctantButton
+                        onClick={() => {
+                          if (followUpOpen) {
+                            setFollowUpTarget(undefined);
+                            setFollowUpText("");
+                          } else {
+                            setFollowUpTarget(String(report.operationId));
+                            setFollowUpText("");
+                          }
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Follow up
+                      </OctantButton>
+                    ) : null}
+                    {canRequestReview ? (
+                      <OctantButton
+                        disabled={reviewingId === String(report.workerId)}
+                        onClick={() => {
+                          setReviewingId(String(report.workerId));
+                          void Promise.resolve(
+                            requestReview?.(report.workerId, report.title),
+                          ).finally(() => setReviewingId(undefined));
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Request review
+                      </OctantButton>
+                    ) : null}
                     {canSettle ? (
                       <OctantButton
                         disabled={settlingId === String(report.workerId)}
@@ -332,6 +592,50 @@ export function CodeProjectWork(props: {
                     {worker?.awaitingInput === true ? " · Needs you" : ""}
                   </span>
                   {report.summary && <p>{report.summary}</p>}
+                  {followUpOpen ? (
+                    <form
+                      className="project-work__follow-up"
+                      noValidate
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const trimmed = followUpText.trim();
+                        if (!trimmed || sendingFollowUp) return;
+                        setSendingFollowUp(true);
+                        void Promise.resolve(sendFollowUp?.(report.workerId, trimmed))
+                          .then(() => {
+                            setFollowUpTarget(undefined);
+                            setFollowUpText("");
+                          })
+                          .finally(() => setSendingFollowUp(false));
+                      }}
+                    >
+                      <OctantInput
+                        aria-label={`Follow-up for ${report.title}`}
+                        placeholder={`Send follow-up to ${report.title}…`}
+                        value={followUpText}
+                        onChange={(event) => setFollowUpText(event.target.value)}
+                      />
+                      <OctantButton
+                        disabled={sendingFollowUp || followUpText.trim().length === 0}
+                        size="sm"
+                        type="submit"
+                        variant="secondary"
+                      >
+                        Send
+                      </OctantButton>
+                      <OctantButton
+                        onClick={() => {
+                          setFollowUpTarget(undefined);
+                          setFollowUpText("");
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Cancel
+                      </OctantButton>
+                    </form>
+                  ) : null}
                 </article>
               );
             })

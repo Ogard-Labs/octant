@@ -2692,13 +2692,28 @@ export class CoordinatorService {
     this.#autoReviewedWorkers.add(workerId);
     const reference = `${workerId}@${projectId}`;
     const title = `Review: ${worker.title}`.slice(0, 80);
+    const project = this.#ports.readProject(coordinator.projectId);
+    const projectActions =
+      project !== undefined && "actions" in project && Array.isArray(project.actions)
+        ? project.actions
+            .map((entry) =>
+              typeof entry === "object" && entry !== null && "name" in entry
+                ? String(entry.name)
+                : "",
+            )
+            .filter((name) => name.length > 0)
+        : [];
+    const checksHint =
+      projectActions.length > 0
+        ? ` Also verify relevant Project checks (${projectActions.slice(0, 4).join(", ")}) where applicable.`
+        : "";
     await this.start({
       callerThreadId: String(coordinator.id),
       windowId: this.#ports.autoReviewWindowId,
       fields: {
         operation: "start",
         title,
-        prompt: `Review the changes made by worker ${reference} (${worker.deliveryTarget.branchIntent}). Check correctness, edge cases, tests, and report clear findings back to the coordinator.`,
+        prompt: `Review the changes made by worker ${reference} (${worker.deliveryTarget.branchIntent}). Check correctness, edge cases, tests, and report clear findings back to the coordinator.${checksHint}`,
         task: "review",
         size: "normal",
         reviews: reference,

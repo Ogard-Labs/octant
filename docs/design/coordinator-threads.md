@@ -567,7 +567,10 @@ on). The person's fallback list is their consent (maintainer decision,
   overview, off by default) lets a coordinator under Start without asking
   automatically start a cross-provider `task: "review"` worker once a
   non-review worker finishes with observed file changes or an open PR, under
-  all normal open-worker, hourly, Strict, and Reviewer ask-first bounds.
+  all normal open-worker, hourly, Strict, and Reviewer ask-first bounds. When
+  the Project configures named Project actions, the auto-review prompt notes
+  their names for verification (host execution gates remain under explicit
+  Review flows / Project actions per [Review flows](review-flows.md)).
 
 ### The start setting
 

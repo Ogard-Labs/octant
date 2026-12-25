@@ -62,9 +62,11 @@ export function buildWorkThreadNavigation(
    * unread.
    */
   unreadAt?: (threadId: string, lastSequence: number) => boolean,
+  projectConversationIds: ReadonlyArray<WorkThread["id"]> = [],
 ): ReadonlyArray<ChatThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
   const coordinatorSet = new Set(coordinatorThreadIds.map(String));
+  const projectConversationSet = new Set(projectConversationIds.map(String));
   const titleByThread = new Map(
     threads.map((thread) => [String(thread.id), thread.title] as const),
   );
@@ -122,8 +124,12 @@ export function buildWorkThreadNavigation(
         ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
         ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
         ...(thread.messageWake === true ? { messageWake: true } : {}),
-        ...(coordinatorId === undefined && coordinatorSet.has(String(thread.id))
+        ...(coordinatorId === undefined &&
+        (coordinatorSet.has(String(thread.id)) || projectConversationSet.has(String(thread.id)))
           ? { coordinator: true }
+          : {}),
+        ...(coordinatorId === undefined && projectConversationSet.has(String(thread.id))
+          ? { projectConversation: true }
           : {}),
         ...(coordinatorId === undefined ? {} : { coordinatorThreadId: coordinatorId }),
         ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
@@ -388,6 +394,7 @@ export function useWorkThreadNavigation(
         }),
         bootstrap?.coordinatorThreadIds ?? [],
         unreadAt,
+        bootstrap?.projectConversationIds ?? [],
       ),
     [bootstrap, positions, unreadAt],
   );

@@ -283,4 +283,67 @@ describe("the Project report", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit Orchestration settings" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
+
+  it("shows report diff evidence, inline follow-up, request review, and lazy Project brief details", async () => {
+    const { props, worker } = await projectReportFixture();
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000031",
+          sequence: 31,
+          title: worker.title,
+          state: "completed",
+          summary: "Implemented migration and tests.",
+          updatedAt: "2026-11-10T12:10:00.000Z",
+          evidence: { changedFiles: 3, insertions: 48, deletions: 12 },
+        }),
+      ],
+    });
+    const onSendFollowUp = vi.fn();
+    const onRequestReview = vi.fn();
+    const loadDetails = vi.fn(async () => ({
+      projectInstructions: "Always run bun run test before handoff.",
+      orchestrationInstructions: "Prefer cross-provider reviewers.",
+      memoryCount: 2,
+      memoryItems: ["Uses strict Effect schemas."],
+      modelRoles: [{ role: "Reviewer", model: "claude-opus-4" }],
+    }));
+
+    render(
+      <CodeProjectWork
+        {...props}
+        brief={{
+          startingLabel: "Start without asking",
+          autoReviewLabel: "Off",
+          loadDetails,
+        }}
+        onRequestReview={onRequestReview}
+        onSendFollowUp={onSendFollowUp}
+        threads={[{ ...worker, coordinatorThreadId: props.conversationId }]}
+      />,
+    );
+
+    expect(await screen.findByText("3 files · +48 −12")).toBeVisible();
+    // Lazy brief details load only when opened.
+    expect(loadDetails).not.toHaveBeenCalled();
+    const briefSummary = screen.getByText(/Project brief & orchestration rules/);
+    fireEvent.click(briefSummary);
+    expect(await screen.findByText("Always run bun run test before handoff.")).toBeVisible();
+    expect(screen.getByText("Prefer cross-provider reviewers.")).toBeVisible();
+    expect(screen.getByText("Uses strict Effect schemas.")).toBeVisible();
+    expect(screen.getByText("Reviewer: claude-opus-4")).toBeVisible();
+
+    // Request review button dispatches for the completed worker.
+    fireEvent.click(screen.getByRole("button", { name: "Request review" }));
+    expect(onRequestReview).toHaveBeenCalledWith(worker.threadId, worker.title);
+
+    // Inline follow-up submits text directly to the worker.
+    fireEvent.click(screen.getByRole("button", { name: "Follow up" }));
+    const input = screen.getByLabelText(`Follow-up for ${worker.title}`);
+    fireEvent.change(input, { target: { value: "Also cover empty input." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSendFollowUp).toHaveBeenCalledWith(worker.threadId, "Also cover empty input.");
+  });
 });

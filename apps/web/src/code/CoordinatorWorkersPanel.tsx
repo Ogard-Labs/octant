@@ -19,6 +19,7 @@ import {
   type CoordinatorWorkerRow,
 } from "./coordinatorWorkerPanel";
 import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
+import type { CoordinatorBranchPreviewContext } from "./CoordinatorWorkersSidePanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
@@ -172,6 +173,7 @@ export function CoordinatorWorkersPanelSlot(props: {
   readonly source: CoordinatorWorkersSource;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
   readonly onPreviewBranches?: () => void;
+  readonly branchPreview?: CoordinatorBranchPreviewContext;
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? (

@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { decodeCodeThread } from "@octant/contracts/code";
 import {
   CoordinatorMenu,
   CoordinatorWorkerCards,
@@ -350,5 +351,162 @@ describe("a worker's pane header", () => {
     expect(screen.getByText("Worker of Backlog")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Back to coordinator" }));
     expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
+describe("branch combination preview from Workers panel", () => {
+  it("opens the inline branch preview dialog and sends a verified integration plan to the coordinator", async () => {
+    const projectId = "10000000-0000-4000-8000-000000000001";
+    const coordinatorId = "20000000-0000-4000-8000-000000000001";
+    const workerAId = "20000000-0000-4000-8000-000000000002";
+    const workerBId = "20000000-0000-4000-8000-000000000003";
+    const checkoutCoord = "30000000-0000-4000-8000-000000000001";
+    const checkoutA = "30000000-0000-4000-8000-000000000002";
+    const checkoutB = "30000000-0000-4000-8000-000000000003";
+    const bindingId = "40000000-0000-4000-8000-000000000001";
+    const providerId = "50000000-0000-4000-8000-000000000001";
+    const repoId = `repo_${"a".repeat(64)}`;
+    const ts = "2026-11-15T12:00:00.000Z";
+    const makeThread = (
+      id: string,
+      checkoutId: string,
+      title: string,
+      branch: string,
+      parent?: string,
+    ) =>
+      decodeCodeThread({
+        id,
+        projectId,
+        bindingRevisionId: bindingId,
+        repositoryId: repoId,
+        checkoutId,
+        title,
+        lifecycle: "active",
+        providerInstanceId: providerId,
+        modelId: "model-a",
+        executionPolicy: "approval-gated",
+        permissionPersistence: "current-session",
+        deliveryTarget: {
+          branchIntent: branch,
+          remoteName: "origin",
+          proposedBaseRepository: "origin",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: ts,
+        },
+        ...(parent === undefined ? { coordinator: true } : { coordinatorThreadId: parent }),
+        version: 1,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+
+    const coordinatorThread = makeThread(coordinatorId, checkoutCoord, "Backlog", "octant/coord");
+    const workerA = makeThread(workerAId, checkoutA, "API changes", "octant/api", coordinatorId);
+    const workerB = makeThread(workerBId, checkoutB, "UI changes", "octant/ui", coordinatorId);
+    const previewBranches = vi.fn(async () => ({
+      kind: "preview" as const,
+      revision: "rev-1",
+      base: { branch: "main", commit: "1111111111111111111111111111111111111111" },
+      sources: [
+        {
+          branch: "octant/api",
+          commit: "2222222222222222222222222222222222222222",
+          state: "clean" as const,
+          dependsOn: [],
+        },
+        {
+          branch: "octant/ui",
+          commit: "3333333333333333333333333333333333333333",
+          state: "clean" as const,
+          dependsOn: [],
+        },
+      ],
+    }));
+    const putEvidence = vi.fn(async () => ({
+      contentId: "60000000-0000-4000-8000-000000000001",
+      digest: "b".repeat(64),
+      byteLength: 120,
+    }));
+    const executeOperation = vi.fn(async () => ({
+      kind: "provider-turn-state" as const,
+      state: "running" as const,
+    }));
+
+    const user = userEvent.setup();
+    render(
+      <CoordinatorWorkersPanel
+        branchPreview={{
+          projectId: coordinatorThread.projectId,
+          projectName: "Octant",
+          coordinatorThread,
+          codeClient: { previewBranches, putEvidence, executeOperation } as never,
+          threads: [coordinatorThread, workerA, workerB],
+          checkouts: [
+            {
+              id: workerA.checkoutId,
+              repositoryId: repoId as never,
+              kind: "managed-worktree",
+              availability: "available",
+              head: {
+                kind: "branch",
+                name: "octant/api" as never,
+                oid: "2222222222222222222222222222222222222222" as never,
+              },
+              ownershipReceiptId: "70000000-0000-4000-8000-000000000001" as never,
+              observedAt: ts as never,
+            },
+            {
+              id: workerB.checkoutId,
+              repositoryId: repoId as never,
+              kind: "managed-worktree",
+              availability: "available",
+              head: {
+                kind: "branch",
+                name: "octant/ui" as never,
+                oid: "3333333333333333333333333333333333333333" as never,
+              },
+              ownershipReceiptId: "70000000-0000-4000-8000-000000000002" as never,
+              observedAt: ts as never,
+            },
+          ],
+        }}
+        coordinatorThreadId={coordinatorId}
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{
+          rows: [row(workerAId, "in-review"), row(workerBId, "in-review")],
+          onOpenWorker: vi.fn(),
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Preview branch combination" }));
+    const dialog = await screen.findByRole("dialog", { name: "Preview branches" });
+    await user.type(
+      within(dialog).getByLabelText("Acceptance criteria"),
+      "bun run test passes cleanly",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Check branches" }));
+
+    const sendPlan = await within(dialog).findByRole("button", {
+      name: "Send integration plan to coordinator",
+    });
+    await user.click(sendPlan);
+
+    await waitFor(() => expect(putEvidence).toHaveBeenCalledTimes(1));
+    expect(putEvidence).toHaveBeenCalledWith(
+      coordinatorThread.id,
+      expect.stringContaining("octant/api"),
+    );
+    expect(putEvidence).toHaveBeenCalledWith(
+      coordinatorThread.id,
+      expect.stringContaining("bun run test passes cleanly"),
+    );
+    expect(executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "start-provider-turn",
+        threadId: coordinatorThread.id,
+      }),
+    );
   });
 });

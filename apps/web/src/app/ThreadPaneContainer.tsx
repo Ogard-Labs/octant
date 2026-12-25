@@ -654,6 +654,22 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         row.coordinatorThreadId === undefined
           ? undefined
           : rows.find((thread) => thread.threadId === row.coordinatorThreadId);
+      const workProject = allProjects.find((item) => String(item.id) === row.projectId);
+      if (
+        row.coordinatorThreadId !== undefined &&
+        workProject !== undefined &&
+        workNavigation.bootstrap?.projectConversationIds?.some(
+          (id) => String(id) === row.coordinatorThreadId,
+        )
+      ) {
+        return (
+          <WorkerOfStrip
+            backLabel="Back to Project"
+            coordinatorTitle={workProject.name}
+            onBack={() => void actions.openSelectedProject(workProject, "conversation")}
+          />
+        );
+      }
       if (coordinator === undefined) return undefined;
       return (
         <WorkerOfStrip
@@ -1147,6 +1163,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       workMutationClient={workMutationClient}
                       workThreadClient={workThreadClient}
                       workThreads={workNavigation.bootstrap?.threads ?? []}
+                      {...(workNavigation.bootstrap?.projectConversationIds === undefined
+                        ? {}
+                        : {
+                            workProjectConversationIds:
+                              workNavigation.bootstrap.projectConversationIds,
+                          })}
                       workNavigationRows={navigation.workProjectThreads}
                       onRefreshWorkThreads={() => void workNavigation.refresh()}
                       onWorkThreadUpdated={workNavigation.applyThread}

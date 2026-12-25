@@ -2491,6 +2491,13 @@ export const CodeForkContextMerged = Schema.Struct({
 });
 export type CodeForkContextMerged = typeof CodeForkContextMerged.Type;
 
+export const CodeProjectReportEvidence = Schema.Struct({
+  changedFiles: Schema.optional(NonNegativeInt),
+  insertions: Schema.optional(NonNegativeInt),
+  deletions: Schema.optional(NonNegativeInt),
+});
+export type CodeProjectReportEvidence = typeof CodeProjectReportEvidence.Type;
+
 export const CodeProjectReport = Schema.Struct({
   workerId: CodeThreadId,
   operationId: CodeRuntimeWorkId,
@@ -2499,6 +2506,7 @@ export const CodeProjectReport = Schema.Struct({
   state: Schema.Literals(["completed", "interrupted", "failed", "ambiguous", "waiting"]),
   summary: Schema.String,
   updatedAt: UtcTimestamp,
+  evidence: Schema.optional(CodeProjectReportEvidence),
 });
 export type CodeProjectReport = typeof CodeProjectReport.Type;
 export const decodeCodeProjectReport = Schema.decodeUnknownSync(

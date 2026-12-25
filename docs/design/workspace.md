@@ -779,20 +779,27 @@ Work list opens in Chat
 
 ### Project conversations
 
-The pane's header names the Code Project and offers Conversation and Overview
-after the name, where a thread's title stands
+The pane's header names the Code or Work Project and offers Conversation and
+Overview after the name, where a thread's title stands
 ([Navigation and Projects](#navigation-and-projects)).
 The conversation stays outside thread lists (the Project page's Threads among
 them), status buckets, and the Board.
 Opening Conversation gets or creates the Project’s permanent coordinator on
-demand. Its pane header keeps **Workers** beside **Coordinator** (which offers
-**Watches (Done when)…** and read-only **Model routing…**). It shows an
-inspectable **Project brief & orchestration rules** summary, a **New focused
-coordinator** shortcut, worker activity, pending decisions, and filterable
-reports (_All_, _Needs you_, _This conversation_, _Other coordinators_). Each
-report links to its worker, names its coordinator, shows any linked pull
-request chip, and offers inline **Settle** for completed workers owned by this
-conversation. A report from another active
+demand (Code Projects default to Conversation; Work Projects default to
+Overview until switched). Its pane header keeps **Workers** beside
+**Coordinator** (which offers **Watches (Done when)…** and read-only **Model
+routing…** on Code). On Code it shows an inspectable **Project brief &
+orchestration rules** drawer (policies, active model roles, Project and
+orchestration instructions, and active Project memory loaded on expand), a
+**New focused coordinator** shortcut, worker activity, pending decisions, and
+filterable reports (_All_, _Needs you_, _This conversation_, _Other
+coordinators_). Each report links to its worker, names its coordinator, shows
+cached diff stats and any linked pull request chip, and offers inline
+**Follow up**, **Request review**, and **Settle** actions without leaving the
+Project conversation. From a coordinator's **Workers** panel, **Preview branch
+combination** opens the branch preview dialog directly for eligible worker
+branches and can send a verified integration plan back to the coordinator for
+explicitly authorized integration. A report from another active
 coordinator links there, one from this conversation says so, and a former or
 unavailable owner has no action. Opening a report never transfers ownership.
 Opening a worker lets the

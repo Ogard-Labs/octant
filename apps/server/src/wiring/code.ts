@@ -23,7 +23,10 @@ import {
   hasAutomaticWorktreeCleanup,
   resolveWorktreeSettingsForProject,
 } from "@octant/domain/code-worktree-cleanup-policy";
-import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
+import {
+  cachedDiffStatsFromHistory,
+  ownPullRequestsFromHistory,
+} from "../code/codeThreadMetadataService";
 import { threadDeliversPullRequest } from "../code/mergedThreadPutAway";
 import { WorktreeReclaimSweep } from "../code/worktreeReclaimSweep";
 import type { ThreadCleanupWorkOptions } from "../code/threadCleanupWork";
@@ -1676,6 +1679,29 @@ export function wireCode(deps: CodeDependencies) {
             threadOnRecord: (threadId) => hasThreadRecord(persistence.connection, threadId),
           },
           ...projectReportsReader(persistence.connection),
+          readReportEvidence: (workerIds) => {
+            if (workerIds.length === 0) return new Map();
+            try {
+              const histories = codeBoardEventStore.summariesForThreads(workerIds);
+              const evidence = new Map<
+                string,
+                {
+                  readonly changedFiles: number;
+                  readonly insertions: number;
+                  readonly deletions: number;
+                }
+              >();
+              for (const workerId of workerIds) {
+                const stats = cachedDiffStatsFromHistory(
+                  histories.get(String(workerId)) ?? codeBoardEventStore.summaryForThread(workerId),
+                );
+                if (stats !== undefined) evidence.set(String(workerId), stats);
+              }
+              return evidence;
+            } catch {
+              return new Map();
+            }
+          },
           newThreadOfferIds: deps.newThreadOfferIds,
           helperModelRolesSetUp: () =>
             helperModelRolesSetUp(deps.nativeHarnessRoutingStore.host().configuration),

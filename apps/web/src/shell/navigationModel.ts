@@ -302,6 +302,8 @@ export interface ChatThreadNavigationItem {
    * (docs/design/coordinator-threads.md). Absent on Chat rows.
    */
   readonly coordinator?: boolean;
+  /** Code and Work: the lasting conversation owned by its Project. */
+  readonly projectConversation?: boolean;
   /**
    * Code only: the coordinator is its Project's designated planner, whose
    * role follows the designation rather than Make coordinator.

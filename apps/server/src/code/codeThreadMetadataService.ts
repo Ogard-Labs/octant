@@ -129,6 +129,26 @@ type PreviousProjection =
   | readonly CodeThreadOperationalMetadata[]
   | undefined;
 
+export function cachedDiffStatsFromHistory(history: CodeThreadOperationHistory):
+  | {
+      readonly changedFiles: number;
+      readonly insertions: number;
+      readonly deletions: number;
+    }
+  | undefined {
+  const changed = cachedChangedFilesFromHistory(history);
+  if (changed === undefined || changed.changedPathCount <= 0) return undefined;
+  return {
+    changedFiles: changed.changedPathCount,
+    insertions: changed.insertions,
+    deletions: changed.deletions,
+  };
+}
+
+/**
+ * Host-fact summary of a Code thread for coordinator roster and notice lines.
+ * Synchronous: reads only cached operation-history observations (never live Git/GitHub I/O).
+ */
 export class CodeThreadMetadataService {
   readonly #history: CodeThreadOperationHistorySource;
   readonly #git: CodeGitWorktreeSource | undefined;
