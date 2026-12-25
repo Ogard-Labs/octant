@@ -40,7 +40,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Prepare the disposable namespace runner
         run: |
           sudo apt-get update
@@ -69,13 +69,30 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/octant-kernel
+          key: linux-kernel-archive-6.18-9106a4605da9e31ff17659d958782b815f9591ab308d03b0ee21aad6c7dced4b
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: linux-kernel-ccache-${{ runner.os }}-6.18-${{ hashFiles('scripts/linux-file-view/kernel_build.py', 'scripts/linux-file-view/kernel_patch.py', 'apps/server/native/linux-mediation/**') }}
+          restore-keys: |
+            linux-kernel-ccache-${{ runner.os }}-6.18-
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Prepare build tooling only in the disposable runner
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential flex bison libssl-dev libelf-dev bc qemu-system-x86 bubblewrap e2fsprogs
+          sudo apt-get install -y --no-install-recommends build-essential ccache flex bison libssl-dev libelf-dev bc qemu-system-x86 bubblewrap e2fsprogs
       - name: Build and boot the pinned networkless guest, never install its kernel
-        run: python3 scripts/linux-file-view/kernel_build.py
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: "1G"
+          OCTANT_KERNEL_ARCHIVE_CACHE: /home/runner/.cache/octant-kernel/linux-6.18.tar.xz
+        run: |
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          export OCTANT_KERNEL_ARCHIVE_CACHE="$HOME/.cache/octant-kernel/linux-6.18.tar.xz"
+          python3 scripts/linux-file-view/kernel_build.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
