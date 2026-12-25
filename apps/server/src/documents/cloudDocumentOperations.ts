@@ -553,6 +553,10 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     } catch {
       return refused;
     }
+    // A denied host check proves nothing was sent. A late adapter reply cannot prove that.
+    const { authorizeDispatch } = options;
+    if (authorizeDispatch && !(await boundedOperation(() => authorizeDispatch(operationId))))
+      return finish(change, refused);
     if (!request.authorized()) return finish(change, refused);
     const receipt = await boundedOperation((signal) =>
       adapter.write(

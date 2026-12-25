@@ -68,15 +68,21 @@ export class ConnectorAccessStore {
     }
   }
 
-  async modeFor(target: ConnectorAccessTarget): Promise<ConnectorAccessMode | undefined> {
+  async modeFor(
+    target: ConnectorAccessTarget,
+    expectedBinding?: string,
+  ): Promise<ConnectorAccessMode | undefined> {
     const choice = this.#choices.get(key(target));
-    if (choice?.mode !== "allow") return choice?.mode;
+    if (!choice?.mode || choice.mode === "off") return choice?.mode;
+    // Selected documents bind even a single-use Ask approval to one specific account.
+    if (choice.mode === "ask" && expectedBinding === undefined) return "ask";
+    if (expectedBinding !== undefined && choice.binding !== expectedBinding) return "off";
     const connection = await this.#options.readConnection(target);
     // A stale Allow must never fall back to a Full access turn or an older
     // remembered Project approval on a newly connected account.
     if (this.#choices.get(key(target)) !== choice || connection?.binding === undefined)
       return "off";
-    return choice.binding === connection.binding ? "allow" : "off";
+    return choice.binding === connection.binding ? choice.mode : "off";
   }
 
   /**
