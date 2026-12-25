@@ -289,6 +289,7 @@ function PanelItem(props: { readonly children: string; readonly onClick: () => v
 export function PermissionModePicker(props: PermissionModePickerProps) {
   const {
     side: popupMenuSide,
+    area: popupArea,
     trigger: popupTrigger,
     settle: settlePopupSide,
   } = useSideWithRoom<HTMLButtonElement>("top");
@@ -453,6 +454,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           <OctantMenuPositioner
             align="end"
             collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+            {...(popupArea === undefined ? {} : { collisionBoundary: popupArea })}
             side={popupMenuSide}
             // Above a thread's composer it stands 8px clear of the composer's
             // top edge; from the button it hid the composer's top 42px.

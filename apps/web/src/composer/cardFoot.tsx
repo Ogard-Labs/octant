@@ -14,11 +14,14 @@ import { createPortal } from "react-dom";
  * in the stack above the composer they are the card's last rows, under its
  * answers, so the foot of a thread is two blocks (the card and the composer)
  * and not four (maintainer decision, 2026-12-18). With no card they stay in
- * the composer, where they always stood.
+ * the composer, where they always stood. A request folded to its line takes the
+ * note with it, words and all, so the foot is one line; the queue is then the
+ * composer's own pill again (maintainer decision, 2026-12-25).
  */
 export interface CardFootSlots {
   readonly note: HTMLElement;
-  readonly queue: HTMLElement;
+  /** Absent while the card is folded. */
+  readonly queue?: HTMLElement;
 }
 
 const CardFootContext = createContext<CardFootSlots | undefined>(undefined);
@@ -30,13 +33,20 @@ export function InCardFoot(props: {
   readonly slot: keyof CardFootSlots;
   readonly children: ReactNode;
 }) {
-  const slots = useContext(CardFootContext);
-  return slots === undefined ? props.children : createPortal(props.children, slots[props.slot]);
+  const slot = useContext(CardFootContext)?.[props.slot];
+  return slot === undefined ? props.children : createPortal(props.children, slot);
+}
+
+/** Whether the message queue's line is the waiting card's last row now. */
+export function useQueueInCard(): boolean {
+  return useContext(CardFootContext)?.queue !== undefined;
 }
 
 interface Tail {
   readonly element: HTMLElement;
-  readonly slots: CardFootSlots;
+  /** What a card that shows takes, and what one folded to its line takes. */
+  readonly open: CardFootSlots;
+  readonly folded: CardFootSlots;
 }
 
 function makeTail(): Tail | undefined {
@@ -48,7 +58,7 @@ function makeTail(): Tail | undefined {
   const queue = document.createElement("div");
   queue.className = "ask-card__tail-queue";
   element.append(note, queue);
-  return { element, slots: { note, queue } };
+  return { element, open: { note, queue }, folded: { note } };
 }
 
 /** The card the person reads now: shown, and not a card inside another card. */
@@ -65,13 +75,14 @@ function shownCard(stack: Element): HTMLElement | undefined {
  * keeps one tail inside its shown card, moving it as the shown card changes.
  * The tail is this composer's own element, so what is drawn into it keeps its
  * state when the card it sits in changes; the card's own content never moves.
+ * While the person has the request folded, the tail stays in its hidden card.
  */
 export function useCardFoot(
   composer: RefObject<HTMLElement | null>,
   enabled: boolean,
 ): CardFootSlots | undefined {
   const [tail] = useState(makeTail);
-  const [attached, setAttached] = useState(false);
+  const [lent, setLent] = useState<CardFootSlots>();
   useLayoutEffect(() => {
     const frame = composer.current;
     if (!enabled || frame === null || tail === undefined) return;
@@ -80,19 +91,23 @@ export function useCardFoot(
     if (stack === null) return;
     const found = stack;
     const place = () => {
-      const card = shownCard(found);
-      if (card === undefined) {
+      const folded = found.matches("[data-folded]");
+      const card = folded
+        ? (tail.element.closest<HTMLElement>(".ask-stack .ask-card") ??
+          found.querySelector<HTMLElement>(".ask-card"))
+        : shownCard(found);
+      if (card === null || card === undefined) {
         tail.element.remove();
-        setAttached(false);
+        setLent(undefined);
         return;
       }
       if (tail.element.parentElement !== card) card.append(tail.element);
-      setAttached(true);
+      setLent(folded ? tail.folded : tail.open);
     };
     place();
     const observer = new MutationObserver(place);
     observer.observe(found, {
-      attributeFilter: ["hidden"],
+      attributeFilter: ["hidden", "data-folded"],
       attributes: true,
       childList: true,
       subtree: true,
@@ -100,8 +115,8 @@ export function useCardFoot(
     return () => {
       observer.disconnect();
       tail.element.remove();
-      setAttached(false);
+      setLent(undefined);
     };
   }, [composer, enabled, tail]);
-  return attached ? tail?.slots : undefined;
+  return lent;
 }

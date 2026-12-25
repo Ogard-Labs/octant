@@ -542,9 +542,12 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
         <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
         <span className="ask-fold__kind">{kind.label}</span>
         <span className="thread-pill__words">{question}</span>
+        {/* The question has the room first: these words leave the line whole
+            where both do not fit, and the button's name goes on saying them. */}
         <span className="ask-fold__waiting">
-          Waiting for you{count === undefined ? null : <span>{count}</span>}
+          <span>Waiting for you</span>
         </span>
+        {count === undefined ? null : <span className="ask-fold__count">{count}</span>}
         <ChevronUp aria-hidden="true" size={16} />
       </OctantButton>
       <span className="visually-hidden" role="status">

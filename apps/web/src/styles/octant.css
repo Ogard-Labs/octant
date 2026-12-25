@@ -5011,6 +5011,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   flex: 0 1 auto;
   min-width: var(--oct-composer-cell);
 }
+/* An offer with nothing set yet (Create from…): read whole or not at all, so
+   the places before it give way first, and in a strip short of room it is the
+   plus menu's alone. */
+.composer-row .composer-mark[data-standing="true"] {
+  flex: none;
+}
 .composer-row .composer-mark[data-failed="true"] > * {
   color: var(--oct-danger-fg);
 }
@@ -5041,20 +5047,22 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 /* Where the strip is short of room its marks are glyphs: each keeps its name
    for assistive technology and on hover. */
 @container composer-under (max-width: 600px) {
-  .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name {
+  .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name,
+  .composer-row .composer-mark[data-standing="true"] {
     display: none;
   }
 }
-/* A phone's width. A thread's strip stays one line: its place is a glyph too,
-   and the level is in the model's menu. A start screen's strip is two: where
-   the thread will run, then how. */
+/* A phone's width. A thread's strip stays one line: its place keeps its name,
+   cut at its end, with room for its first words beside a long model name, and
+   the level is in the model's menu. A start screen's strip is two: where the
+   thread will run, then how. */
 @container composer-under (max-width: 440px) {
-  .composer-row:not([data-start]) .composer-row__where .composer-mark__name,
   .composer-row:not([data-start]) .composer-model-picker__level {
     display: none;
   }
-  .composer-row:not([data-start]) .composer-row__where {
-    flex: 1 0 auto;
+  .composer-row:not([data-start])
+    .composer-row__where:has(.composer-place, .composer-mark[data-place]) {
+    min-width: 6.5rem;
   }
   .composer-row[data-start] {
     flex-wrap: wrap;

@@ -74,9 +74,10 @@ function readAhead(sources: CreateFromSources): void {
 }
 
 /**
- * "Create from…" in a start composer's plus menu. The strip carries a mark for
- * it only while the picker is open or a source is chosen; the mark opens the
- * picker again, and its remove mark lets the source go. The popup is one fixed
+ * "Create from…" on a start screen: a quiet mark after the thread's place in the
+ * strip, where the strip has room for its name, and a row of the plus menu at
+ * every width. The mark takes the name of the source once one is chosen, and
+ * its remove mark lets the source go. The popup is one fixed
  * frame: its tabs, its search and its list area stand in the same boxes whether
  * the rows have arrived or not, so nothing in it resizes, moves or jumps while
  * it loads or while a tab is chosen.
@@ -216,6 +217,7 @@ export function CreateFromControl(
               }
         }
         side="bottom"
+        standing
         title={
           showGithub || showLinear ? "Create from an issue or session" : "Create from a session"
         }

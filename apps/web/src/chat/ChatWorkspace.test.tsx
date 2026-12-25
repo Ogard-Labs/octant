@@ -706,7 +706,10 @@ describe("Chat questions", () => {
         controller={controllerFixture({ activeView: view })}
       />,
     );
-    const show = await screen.findByRole("button", { name: "Show queued messages" });
+    await waitFor(() =>
+      expect(document.querySelector(".ask-card__tail")).toHaveTextContent("1 message in queue"),
+    );
+    const show = screen.getByRole("button", { name: "Show queued messages" });
     expect(show).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("Later")).not.toBeVisible();
     await user.click(show);
@@ -944,7 +947,7 @@ describe("Chat host queue", () => {
         })}
       />,
     );
-    await screen.findByText("Second");
+    await screen.findByText("2 messages in queue");
     const composer = screen.getByLabelText("Message");
     await user.click(composer);
     await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
@@ -983,6 +986,7 @@ describe("Chat host queue", () => {
         })}
       />,
     );
+    await user.click(await screen.findByRole("button", { name: "Show queued messages" }));
     await user.click(await screen.findByRole("button", { name: "Remove queued message 1" }));
     await waitFor(() => expect(refreshOpenThread).toHaveBeenCalledOnce());
   });
@@ -1023,9 +1027,7 @@ describe("Chat host queue", () => {
     await user.type(screen.getByLabelText("Message"), "Second");
     expect(host.execute).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-    await waitFor(() =>
-      expect(screen.getAllByRole("listitem", { name: /^Queued message/ })).toHaveLength(2),
-    );
+    expect(await screen.findByText("2 messages in queue")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Complete turn" }));
     unmount();
     expect(sendTurn).not.toHaveBeenCalled();

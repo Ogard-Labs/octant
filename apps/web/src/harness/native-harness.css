@@ -65,6 +65,7 @@
 .thread-harness-steering__input {
   flex: 1 1 12rem;
   min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .native-harness-question__detail {

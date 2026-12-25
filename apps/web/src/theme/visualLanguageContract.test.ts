@@ -910,6 +910,17 @@ describe("the public-block visual language", () => {
     );
   });
 
+  it("keeps the place's name in a phone's strip, and Create from… in a start screen's strip only where it can be read", () => {
+    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    // The place is cut with an ellipsis; a bare branch glyph said nothing.
+    expect(system).not.toMatch(
+      /\.composer-row__where \.composer-mark__name[^{]*\{\s*display: none/,
+    );
+    expect(system).toMatch(
+      /@container composer-under \(max-width: 600px\) \{[^@]*\.composer-row \.composer-mark\[data-standing="true"\] \{\s*display: none;/,
+    );
+  });
+
   it("keeps each request on one opaque decision surface with a quiet edge, 24px above the composer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
@@ -1172,6 +1183,8 @@ describe("the public-block visual language", () => {
     // No answer, no cross and no status colour on the line.
     expect(line).not.toMatch(/AskAnswer|Dismiss|<X\b/);
     expect(cards).not.toMatch(/\.ask-fold[^{]*\{[^}]*(warn|warning|accent|danger)/);
+    // The question's words have the room first: the state gives way before it.
+    expect(cards).toMatch(/\.ask-fold__waiting \{[^}]*flex: 0 1000000 auto;/);
     // It keeps the pill's fill, edge and shape: its own rule sets none of them
     // but the wash under a pointer.
     expect(cards).toMatch(/\.ask-fold \{\s*font-weight: var\(--oct-weight-regular\);\s*\}/);

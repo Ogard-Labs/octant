@@ -1,6 +1,8 @@
-/* The messages the host holds for this thread, on the page above the
-   composer's box: each one a person's bubble where it will be sent, dashed
-   while it waits, with its controls inside it. */
+/* The messages the host holds for this thread. Above the composer's box they
+   are one pill (`.thread-pill`, octant.css), 8px clear of what follows it as
+   every pill is, and stand in full in its popover. While a card asks they are
+   the card's last row and open there, each as a person's bubble, dashed while
+   it waits, with its controls inside it. */
 .thread-message-queue {
   display: grid;
   min-width: 0;
@@ -20,10 +22,47 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  /* A long queue scrolls in place and never pushes the thread off the window. */
-  max-height: min(22rem, 40vh);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* Why the queue waits, or how its first message begins: quieter than the
+   count, which is the line's first words. */
+.thread-message-queue__pill.composer-notice > .thread-pill__words {
+  color: var(--octant-text-secondary);
+}
+/* The pill's popover: every message whole, one row under the other with its
+   controls at the end of its own words, as the composer's messages are. */
+.thread-message-queue__popup {
+  width: min(440px, var(--available-width));
+  max-height: min(420px, var(--available-height));
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.thread-message-queue--popup {
+  gap: 0;
+  padding: 0;
+  font-size: var(--oct-text-detail);
+}
+.thread-message-queue__said,
+.thread-message-queue__pause,
+.thread-message-queue--popup li {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+.thread-message-queue__said + ol,
+.thread-message-queue--popup li + li,
+.thread-message-queue__pause {
+  border-top: 1px solid var(--oct-hairline);
+}
+.thread-message-queue__pause {
+  display: flex;
+  justify-content: flex-end;
+  padding-block: var(--oct-space-2);
+}
+.thread-message-queue--popup ol {
+  gap: 0;
+  overflow: visible;
 }
 /* Open in the card that asks, the list keeps a height of its own: about three
    one-line messages with their Send now row (17rem), less in a short window,
@@ -146,6 +185,40 @@
 .thread-message-queue__tools:empty {
   display: none;
 }
+/* In the popover a message is a row: its words over the whole width, then what
+   it waits on and its controls on one line, always in view. */
+.thread-message-queue--popup li {
+  justify-items: stretch;
+}
+.thread-message-queue--popup .thread-message-queue__bubble {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--oct-fg);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-detail);
+}
+.thread-message-queue--popup .thread-message-queue__bubble > :first-child {
+  grid-column: 1 / -1;
+}
+.thread-message-queue--popup .thread-message-queue__bubble .thread-message-queue__actions {
+  margin-inline: calc(-1 * var(--oct-space-2)) 0;
+}
+.thread-message-queue--popup .thread-message-queue__facts {
+  flex: 1 1 auto;
+  padding-inline-start: var(--oct-space-2);
+}
+.thread-message-queue--popup .thread-message-queue__tools {
+  position: static;
+  grid-column: 2;
+  margin-inline-end: calc(-1 * var(--oct-space-1));
+}
+.thread-message-queue--popup .thread-message-queue__edit {
+  width: 100%;
+}
 .thread-message-queue__actions,
 .thread-message-queue__state {
   display: flex;
@@ -221,7 +294,7 @@
 /* The controls keep their room, so showing them moves nothing; touch, with
    no hover to show them, keeps them in view. */
 @media (hover: hover) and (pointer: fine) {
-  .thread-message-queue li:not(:hover, :focus-within) .thread-message-queue__tools {
+  .ask-card__tail .thread-message-queue li:not(:hover, :focus-within) .thread-message-queue__tools {
     opacity: 0;
   }
 }
@@ -243,13 +316,4 @@
    taken into the same turn has no such space, so it brings its own. */
 .turn-user:has(> .turn-user__steered) + :is(.turn-user, .turn-sender) {
   padding-block-start: var(--oct-space-6);
-}
-
-/* With nothing asking above it, the queue stands one turn's space under the
-   last reply: the transcript's 32px foot (20px between rows and 12px more
-   above a person's message), not that plus the composer's 24px, which left
-   56px between a stopped turn's time and the messages it held. */
-.ask-stack.thread-pending-requests:empty
-  + .composer.thread-composer:has(> .composer-frame > .thread-message-queue) {
-  margin-top: 0;
 }

@@ -81,22 +81,23 @@ describe("the rows a composer lends to the card that waits", () => {
     expect(composer).toHaveTextContent("2 messages in queue");
   });
 
-  it("gives them back to the composer while the request is folded, and lends them again when it opens", async () => {
+  it("folds the note away with the request, keeping its words, and gives the queue back to the composer", async () => {
     const user = userEvent.setup();
     render(<FoldableFoot />);
     const composer = screen.getByRole("region", { name: "Composer" });
-    const note = () => screen.getByRole("textbox", { name: "Note for the agent" });
-    await waitFor(() =>
-      expect(screen.getByRole("group", { name: "Permission" })).toContainElement(note()),
-    );
+    const card = () => screen.getByRole("group", { name: "Permission" });
+    const note = () => screen.queryByRole("textbox", { name: "Note for the agent" });
+    await waitFor(() => expect(card()).toContainElement(note()));
+    await user.type(note()!, "Skip the slow ones");
     await user.click(screen.getByRole("button", { name: "Fold this request" }));
-    await waitFor(() => expect(composer).toContainElement(note()));
-    expect(composer).toHaveTextContent("2 messages in queue");
-    expect(note()).toBeVisible();
+    await waitFor(() => expect(composer).toHaveTextContent("2 messages in queue"));
+    // One line is left of the request: nothing to write in, for the eye or the keyboard.
+    expect(note()).toBeNull();
+    expect(screen.getByLabelText("Note for the agent")).not.toBeVisible();
     await user.click(screen.getByRole("button", { name: /Waiting for you/ }));
-    await waitFor(() =>
-      expect(screen.getByRole("group", { name: "Permission" })).toContainElement(note()),
-    );
+    await waitFor(() => expect(card()).toHaveTextContent("2 messages in queue"));
+    expect(card()).toContainElement(note());
+    expect(note()).toHaveValue("Skip the slow ones");
   });
 
   it("brings them back to the composer when the card is answered", async () => {

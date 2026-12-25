@@ -117,6 +117,11 @@ const NO_PROJECT_LABEL = "No Project";
  */
 export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
   const [open, setOpen] = useState(false);
+  const place = useRef<HTMLDivElement>(null);
+  // A place chosen is a step on the way to writing, so the keyboard goes back
+  // to the prompt and not to this button. A finger keeps the button: focus in
+  // the prompt would bring up the phone's own keyboard.
+  const prompt = useRef<HTMLElement | null>(null);
   const selectionLabel =
     props.selection?.displayName ??
     (props.entries.some((entry) => entry.kind === "unfiled" || entry.kind === "scratch-folder")
@@ -124,12 +129,16 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
       : "Choose a Project");
 
   return (
-    <div className="composer-folder-selector">
+    <div className="composer-folder-selector" ref={place}>
       <OctantPopover
         align="start"
         className="composer-folder-selector__menu"
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          if (next) prompt.current = null;
+          setOpen(next);
+        }}
         open={open}
+        returnFocus={prompt}
         // Under its button, where the start screen has its room; the popover
         // turns it over only when there is none below. Preferring the top put
         // a short list over the screen's own question.
@@ -155,7 +164,19 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
         triggerVariant="ghost"
         {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}
       >
-        <ProjectMenu {...props} close={() => setOpen(false)} />
+        <ProjectMenu
+          {...props}
+          close={() => setOpen(false)}
+          onSelect={(entry) => {
+            if (window.matchMedia?.("(pointer: coarse)").matches !== true) {
+              prompt.current =
+                place.current
+                  ?.closest(".composer")
+                  ?.querySelector<HTMLElement>(".composer-input") ?? null;
+            }
+            props.onSelect(entry);
+          }}
+        />
       </OctantPopover>
     </div>
   );

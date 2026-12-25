@@ -104,6 +104,7 @@ export function OctantPopover(props: OctantPopoverProps) {
   const besideTrigger = props.side === "inline-end";
   const {
     side: roomSide,
+    area,
     trigger,
     settle,
   } = useSideWithRoom<HTMLButtonElement>(
@@ -184,6 +185,7 @@ export function OctantPopover(props: OctantPopoverProps) {
           {...(props.collisionAvoidance === undefined
             ? {}
             : { collisionAvoidance: props.collisionAvoidance })}
+          {...(area === undefined ? {} : { collisionBoundary: area })}
           side={side}
           sideOffset={props.sideOffset ?? 4}
         >

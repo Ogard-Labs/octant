@@ -512,17 +512,17 @@ requests. Nothing that asks is drawn inside the composer or in the
 conversation (maintainer decision, 2026-12-03); a server that needs a sign-in
 asks nothing and is a message in the composer's pill. The card is narrower than
 the composer, and the person may fold it to one line in its place that says the
-question and "Waiting for you" ([DESIGN.md: Cards above the
+question first and "Waiting for you" where there is room ([DESIGN.md: Cards above the
 composer](../../DESIGN.md#cards-above-the-composer)): a folded request is still
-waiting, keeps what they half wrote, and is open again when the thread is
-opened again. A card never takes focus
+waiting, keeps what they half wrote, the note under it included, and is open
+again when the thread is opened again. A card never takes focus
 when it appears. In Work, a window that may read a request but not answer it
 shows its card with no answers. Follow-up composers use one compact
 hairline message surface across Chat, Work, and Code. What the composer has to
 say is one pill 8px above the box
 ([Draft continuity and the composer's pill](#draft-continuity-and-the-composers-pill));
 with nothing to say it takes no space. A held
-message queue leads with its count and reason beside its recovery action
+message queue is a pill too, with its count and reason beside its recovery action
 ([Message queue and Stop](#message-queue-and-stop)). If a conversation link
 cannot open in Octant's Browser, the warning says the link went to the
 external browser and offers **Open in browser** again, with a cross. The access
@@ -638,7 +638,8 @@ A command's preview is set in mono, as the command itself is. A folded group sho
 two distinct filenames from recorded reads and edits, then a count of the
 remaining names. Where space allows, an icon and number per kind follow,
 most frequent first ("terminal 4, file 5, pencil 2"), at
-most four kinds and then "+n" for the rest. Its accessible name carries the
+most four kinds and then "+n" for the rest; calls of one kind show its icon
+alone, since the count is already said, and none when it is the line's own. Its accessible name carries the
 total and the words ("11 tool calls: 5 reads, 4 commands, 2 edits"). Opened,
 each call is one row of fixed height: the kind icon, the name, a one-line
 preview in the meta ink (a command's first line, a file's name, a search's
@@ -1289,8 +1290,8 @@ message stays their bubble.
   follow-up's from the routine's run, and a message steered in by the agent
   that started the thread reads "An agent on another computer".
 
-A message still held in the queue says "Message from <name>" over the sender's
-own words, and the name opens the thread's card. The line's size and colour are in
+A message still held in the queue is the same line, with the same name and the
+sender's own words. The line's size and colour are in
 [DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows).
 
 ## Subagents in a thread
@@ -2499,56 +2500,62 @@ Stop is a quiet control beside it (a filled stop beside a resting send read
 as two main buttons). The idle action
 sends normally when there are no pending messages or queue holds.
 
-Accepted messages stand above the composer in Chat, Work and Code, on the
-page and never inside the composer's box, which holds only the message being
-written (maintainer request, 2026-11-30: inside the box, three queued
-messages and their controls made it a panel five rows tall with the prompt as
-its last line). Each waiting message is drawn where it will be sent: a
-person's bubble at the trailing edge, at the sent bubble's measure and type,
-with a dashed edge and no fill while it waits, and always shown. Inside each
-bubble, under the text at its trailing edge, one quiet row says what the
-message waits on and offers **Send now** with the send arrow when the queue is
-free (Chat, Work and Code); a message with neither has no such row and is as
-tall as its text. Move up, Move down (for multiple messages), Edit and Remove
-are icon buttons with labels and tooltips, one group beside the bubble's first
-line, outside it at its leading edge, shown on hover and keyboard focus over
-room kept for them and always shown on touch. In a narrow list the bubble
-gives up that room (about 100px), so the group is never cut off by the list's
-edge. Their accessible names include the message's position. Inside the bubble they gave a one-line message a second
-line, 68px tall; under it they read as controls of the next message. Edit turns
-the bubble into a field in place with **Save message** and **Cancel edit**.
+Accepted messages are one pill above the composer in Chat, Work and Code, on
+the page and never inside the composer's box, which holds only the message
+being written ([DESIGN.md: The composer's
+pill](../../DESIGN.md#the-composers-pill)). The pill says how many wait and how
+the first begins, on one line however many there are. Its chevron, named "Show
+queued messages", opens them in a popover over the page, so the box never moves
+for them. There each message stands in full in the order it will be sent; under
+its words one line says what it waits on, offers **Send now** with the send
+arrow when the queue is free (Chat, Work and Code), and holds Move up, Move
+down (for multiple messages), Edit and Remove, icon buttons with labels and
+tooltips whose accessible names include the message's position. All of them are
+always in view, and all of them answer the keyboard: opening puts the keyboard
+on the popover, Tab goes through the messages, a message moved by the keyboard
+keeps it, and Escape goes back to the pill. Edit turns the message into a field
+in place, with the keyboard in it, **Save message** and **Cancel edit**; Escape
+there leaves the edit and not the popover. **Pause queue** ends the popover when
+several messages wait. A message somebody else wrote is there the one line it is
+in the transcript.
 
-The count precedes the bubbles and ends at their trailing edge, so the line
-and the messages under it share one edge. While a card that asks stands above
-the composer (a provider's question or a tool approval, in Code and in Chat), an unheld queue folds to that one line with **Show**,
-which opens the bubbles in place (and **Hide** folds them again), and the line
-is the card's last row, under its answers and the note field (maintainer
-decision, 2026-12-18): card, note field, queue line and composer were four
-stacked blocks at the foot of the thread, and now they are two. **Show** and
-**Hide** are one quiet button at the answers' 28px with a chevron that turns
-with the fold, named "Show queued messages" or "Hide queued messages" and
-saying whether it is expanded; **Pause queue** in that line takes the same
-28px (above the composer it keeps its 24px). Open inside the card, the bubbles scroll within
-about three one-line messages with their Send now row (17rem), less in a short
-window (60% of the window less 23rem, at least 5rem, so the card neither
-scrolls nor squeezes the request), with the scrolled edge fading, and every message and its
-**Send now** stays reachable from the keyboard (maintainer decision,
-2026-12-21: opening two messages took the card from 229px to 420px and moved
-the request up the thread). A held queue never folds. With nothing asking above it,
-the queue stands one turn's space under the last reply, as a person's message
-would: the transcript's foot alone, without the composer's own top margin,
-which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,
-then the host's reason and recovery instructions beside **Resume queue**. The
+While a card that asks stands open above the composer (a provider's question or
+a tool approval, in Code and in Chat), an unheld queue is the card's last row
+instead, under its answers and the note field (maintainer decision, 2026-12-18:
+card, note field, queue line and composer were four stacked blocks at the foot
+of the thread, and now they are two). The row is the count with **Show**, which
+opens the messages in place (and **Hide** folds them again), one quiet button at
+the answers' 28px with a chevron that turns with the fold, named "Show queued
+messages" or "Hide queued messages" and saying whether it is expanded; **Pause
+queue** in that line takes the same 28px. There each waiting message is a
+person's bubble at the trailing edge, at the sent bubble's measure and type,
+with a dashed edge and no fill while it waits. What it waits on and **Send now**
+are one quiet row inside it, under the text; a message with neither has no such
+row. Its other controls are one group beside the bubble's first line, outside it
+at its leading edge, shown on hover and keyboard focus over room kept for them
+and always shown on touch. In a narrow list the bubble gives up that room (about
+100px), so the group is never cut off by the list's edge. The bubbles scroll
+within about three one-line messages with their Send now row (17rem), less in a
+short window (60% of the window less 23rem, at least 5rem, so the card neither
+scrolls nor squeezes the request), with the scrolled edge fading, and every
+message and its **Send now** stays reachable from the keyboard (maintainer
+decision, 2026-12-21: opening two messages took the card from 229px to 420px and
+moved the request up the thread). A held queue in the card never folds. When the
+person folds the card, the queue is the composer's pill again.
+
+A held queue leads with the held count,
+then the host's reason and recovery instructions beside **Resume queue**: on the
+pill's one line, and whole at the top of its popover. The
 instructions name that button, and where resuming alone would be refused (the
 thread's settings changed since the messages were written) they say what to
 change back first.
 A queue held because the person stopped the turn is not a fault: one quiet
-line in the meta ink reads "1 message in queue", then "Nothing is sent until
-you resume.", beside one outline **Resume** at the 28px of every answer, with
+line reads "1 message in queue", then "Nothing is sent until
+you resume.", beside one outline **Resume**, with
 no danger colour, and the transcript's "You stopped this turn" says why. It
 reads so from the press on, also while the turn is still ending; the queue
 calls the last turn failed only once the turn has said that it failed. The
-count reads the same folded, open and stopped (maintainer decision, 2026-12-21:
+count reads the same in the card, in the pill and stopped (maintainer decision, 2026-12-21:
 the card's line said "in queue" and the stopped queue "waiting"
 for the same messages); only a hold that needs action says "held".
 The interruption stays in the transcript and is also announced with the
@@ -2557,9 +2564,9 @@ person can **Check queue** instead. If the host cannot read a message, the
 person can check the queue or remove the unreadable message. Resume becomes
 available once the host can read every remaining item. A hold remains visible
 even with no messages. An unheld queue offers **Pause queue** for multiple movable messages.
-The waiting messages scroll in place past about 40% of the window's height.
-The thread's waiting line and its saved-session row stand above them, and all
-of it above the composer's pill. Controls operate on the
+The popover scrolls past 420px, or the room above the pill when that is less.
+The thread's waiting line and its saved-session row stand above the queue's
+pill, and all of it above the pill with the composer's own messages. Controls operate on the
 host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without

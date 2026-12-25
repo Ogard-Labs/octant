@@ -61,10 +61,10 @@ describe("the composer's columns", () => {
     );
     const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
     const one = narrow.slice(0, narrow.indexOf("\n}\n"));
-    // A thread's strip stays one line: the place is a glyph and the level is
-    // in the model's menu. A start screen's is two lines.
-    expect(one).toContain(
-      ".composer-row:not([data-start]) .composer-row__where .composer-mark__name",
+    // A thread's strip stays one line: the place keeps room for its first words
+    // and the level is in the model's menu. A start screen's is two lines.
+    expect(one).toMatch(
+      /\.composer-row:not\(\[data-start\]\)\s+\.composer-row__where:has\([^)]*\]\) \{\s*min-width: 6\.5rem;/,
     );
     expect(one).toContain(".composer-row:not([data-start]) .composer-model-picker__level");
     expect(one).toMatch(/\.composer-row\[data-start\] \{\s*flex-wrap: wrap;/);

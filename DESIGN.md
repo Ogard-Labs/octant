@@ -336,7 +336,8 @@ settled yet on the Board and in the Inbox, whose heading says so
 ([what Finished means](docs/design/workspace.md#what-finished-means)).
 
 A run adds words a thread has no use for: Queued, Starting, Interrupted,
-Cancelled, Stopped and Skipped, and a worker adds Idle and In review, and shows
+Cancelled, Stopped and Skipped, and a worker adds Idle and In review, says Failed
+wherever it is listed when its latest turn failed, and shows
 Settled with a plain check in the neutral tone.
 A run the host paused until the person answers keeps the pause glyph in the held
 tone. A list cut into groups draws them in the domain policy's order, Needs you,
@@ -2769,7 +2770,10 @@ field with a 16px leading glyph and no border; rows (`.octant-popover-option`)
 are the 28px menu row with trailing detail in meta ink; group headings
 (`.octant-popover-group`) 12px medium meta; status lines
 `.octant-popover-empty`. A popup is capped to the room on its side and only its
-list scrolls; add actions stay pinned under the list.
+list scrolls; add actions stay pinned under the list. A popup opened from a
+composer, menus among them, stays inside the pane that composer stands in, so it
+covers neither the thread sidebar nor the other thread of a split. A pane under
+480px has no such room: the popup takes what it lacks at the pane's end first.
 The Project popup is built on the popover and is as tall as its content, with no
 reserved room (the GitHub view alone keeps a floor). Its search field appears only
 with more than seven Projects; with none it is one quiet "No Projects yet" line over
@@ -3020,10 +3024,14 @@ nothing to say in it (a subagent's).
     names the server and folder and has **Git** and **Create pull request**
     beside it. A start screen has the choices themselves: the Project, where it
     works (which names the branch), and the computer once there are several.
+    With a Project chosen, **Create from…** stands after them with nothing
+    chosen in it too, since the plus menu alone hid it; at 600px and below it is
+    in the plus menu only, until something is chosen.
   - **At the right, how it runs.** The model with its provider's mark, the
     reasoning level on a button of its own, the access level with its word, and
     the context ring once it holds a value (its rounded percentage in its
-    tooltip and name). Beside another thread a resting pane keeps the ring's
+    tooltip and name): 16px across, a glyph's size, with its whole track drawn
+    in a clear ink, so a little use never reads as something loading. Beside another thread a resting pane keeps the ring's
     place empty, since the figures are for the thread in front, and nothing in
     the strip moves when the pane is chosen. The level's button opens the model
     menu with the keyboard on the level; a model without levels has no such
@@ -3049,8 +3057,9 @@ nothing to say in it (a subagent's).
     at once, or on by asking for them, since a pool of one is none.
 - **Narrow composers.** Every rule follows the composer's own width, never the
   window's. At 600px and below the marks between the two ends are glyphs. At
-  440px and below a thread's strip is still one line: the place is a glyph and
-  the level is in the model menu. A start screen's strip is two lines there,
+  440px and below a thread's strip is still one line: the place keeps its name,
+  cut with an ellipsis where the line is full, and the level is in the model
+  menu. A start screen's strip is two lines there,
   where the thread will run and then how. The model's name gives way before
   anything else is cut. Where the pointer is a finger every target is 44px, and
   the field and the strip grow to suit.
@@ -3588,15 +3597,18 @@ pass or redesign leaves these rules intact. If the lock in
 - **Fold.** A chevron at the head's trailing edge, after the arrows, folds the
   request to one line (maintainer decision, 2026-12-23). The line is the pill
   in the card's place: the kind's glyph and name in the quiet ink, the question
-  in the strong ink cut at its end, **Waiting for you** with the place ("2 of
-  3") when more wait, and a chevron. The whole line is one button that opens the
+  in the strong ink cut at its end, **Waiting for you**, the place ("2 of
+  3") when more wait, and a chevron. The question's words have the room first:
+  where they need it, **Waiting for you** leaves the line whole, never cut, and
+  stays in the button's name. The whole line is one button that opens the
   card again on what the person had half written. Only the person folds it:
   Escape, a new request and an answer elsewhere never do. The line has no
   answer and no cross, so a folded request is still waiting, and the sidebar,
   the thread's header and Inbox keep saying Permission or Input. More requests
   change the count, which is said aloud, and the line stays folded. The card is
-  open again whenever the thread is opened again. While it is folded, the note
-  field and the queue's line are the composer's again. Folding moves the
+  open again whenever the thread is opened again. The note field folds away with
+  the card and keeps what is written in it, so one line is left, and the queue
+  is the composer's pill again. Folding moves the
   keyboard to the line, and opening moves it to the card's head, never to an
   answer.
 - **Navigation.** Start with the first card in document order. A provider's
@@ -3648,8 +3660,8 @@ pass or redesign leaves these rules intact. If the lock in
   card's last rows under the answers, 16px apart from them and 8px apart from
   each other, and leave with the card (maintainer decision, 2026-12-18: card,
   note field, queue line and composer were four blocks at the foot of a
-  thread; now there are two). The queue with no card stays above the
-  composer. Its line opens and folds the messages with one quiet (ghost)
+  thread; now there are two). The queue with no card is
+  [a pill above the composer](#the-composers-pill). In the card its line opens and folds the messages with one quiet (ghost)
   button at the answers' 28px, **Show** or **Hide** after a chevron that
   turns with the fold, named "Show queued messages" or "Hide queued
   messages" and saying whether it is expanded; **Pause queue** in that line
@@ -3772,6 +3784,16 @@ in the stack of cards, and nothing at a thread's foot is a second card.
 - **Aloud.** Each message is announced once, when it comes, as an alert or a
   status. One behind the count stays in the page for assistive technology, and
   the prompt's description names them all.
+
+- **The queue's pill.** Messages waiting for the thread's next turn are a pill
+  of their own in the same shape and width, 8px above the box and above the
+  message pill. It has a clock, how many wait in the strong ink, and how the
+  first begins. A held queue says why instead, with a warning triangle and one
+  **Resume queue**, which stays on the pill at every width; a queue the person
+  stopped keeps the clock and says **Resume**. Its chevron opens every message
+  in full with its controls in a popover over the page, so the box stands still
+  for a queue of any length
+  ([thread view](docs/design/thread-view.md#message-queue-and-stop)).
 
 Where a message goes:
 
@@ -4208,7 +4230,7 @@ strike-through, inline code and a coloured fence). The surface scenes
 settled turn with its steps opened, a markdown reply with a list, inline code
 and a code block, the files it changed and its finished receipt, then a turn
 still running a command, drawn at its top and at its end; and a stopped turn
-over a held message queue, its messages as waiting bubbles), the messages the
+over a held message queue, its pill saying why it waits), the messages the
 person did not write (one open, one sent and one refused, one steered in, an
 automation's and a mailbox's), Home's page, its outline, a quiet Home,
 Home while it is arranged and the widget gallery, each from the real page over fixed answers, and the Terminal,

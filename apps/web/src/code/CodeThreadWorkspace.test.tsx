@@ -554,9 +554,7 @@ describe("Code host queue", () => {
     await user.type(composer, "Second");
     expect(host.execute).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-    await waitFor(() =>
-      expect(screen.getAllByRole("listitem", { name: /^Queued message/ })).toHaveLength(2),
-    );
+    expect(await screen.findByText("2 messages in queue")).toBeVisible();
     rerender(
       <CodeThreadWorkspace
         messageQueueClient={host}
@@ -652,7 +650,7 @@ describe("Code host queue", () => {
       timing: "next-turn",
     });
     const queued = host.snapshot({ mode: "code", threadId }).items[0]?.messageId;
-    await screen.findByRole("button", { name: "Send queued message 1 now" });
+    await screen.findByText("1 message in queue");
 
     // With a message waiting, the same chord sends it now and keeps the draft.
     await user.type(composer, "More");

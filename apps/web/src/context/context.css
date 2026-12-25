@@ -21,10 +21,17 @@
   color: var(--octant-text-primary);
 }
 
+/* The strip's own inset at each side left the ring 10px of its button, and a
+   ring that small read as something loading. */
+.composer-row .composer-context-meter__button:not([data-variant="default"]) {
+  padding: 0;
+}
+
+/* The size of the strip's other glyphs. */
 .composer-context-meter__ring {
   display: block;
-  width: 14px;
-  height: 14px;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
   overflow: visible;
 }
 

@@ -51,22 +51,37 @@
   color: var(--oct-fg-strong);
 }
 .ask-fold__kind,
-.ask-fold__waiting {
+.ask-fold__waiting,
+.ask-fold__count {
   flex: none;
   font-size: var(--oct-text-xs);
 }
 /* Smaller than the question, on its baseline: an empty strut at the line's
    size makes both as tall, so centring them lines them up. */
 .ask-fold__kind::before,
-.ask-fold__waiting::before {
+.ask-fold__waiting > span::before,
+.ask-fold__count::before {
   font-size: var(--oct-text-detail);
   content: "";
 }
-.ask-fold__waiting {
+.ask-fold__count {
   font-variant-numeric: tabular-nums;
 }
-.ask-fold__waiting > span {
-  margin-inline-start: var(--oct-space-2);
+/* The state gives way before the question does, and as a whole: with less room
+   than its words need it wraps under this one line, which cuts it off. */
+.ask-fold__waiting {
+  display: flex;
+  flex: 0 1000000 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: calc(var(--oct-text-detail) * var(--oct-leading-body));
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ask-fold__waiting::before {
+  width: 0;
+  height: 100%;
+  content: "";
 }
 /* In a narrow pane the glyph alone says the kind, and the question keeps the
    room. The button's name still says it. */

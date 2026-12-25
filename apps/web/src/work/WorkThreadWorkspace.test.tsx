@@ -157,9 +157,7 @@ describe("Work host queue", () => {
     expect(screen.queryByAltText("first.png")).not.toBeInTheDocument();
     expect(screen.getByAltText("later.png")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-    await waitFor(() =>
-      expect(screen.getAllByRole("listitem", { name: /^Queued message/ })).toHaveLength(2),
-    );
+    expect(await screen.findByText("2 messages in queue")).toBeVisible();
     unmount();
     expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(clients.turnClient.discardAttachment).not.toHaveBeenCalled();
@@ -4395,7 +4393,7 @@ describe("WorkThreadWorkspace", () => {
 
     render(renderTurn("waiting"));
     await screen.findByRole("button", { name: "Resume now" });
-    expect(document.querySelectorAll(".thread-pill")).toHaveLength(1);
+    expect(document.querySelectorAll(".composer-notices > .thread-pill")).toHaveLength(1);
     const messages = await openNotices(user);
     expect(await within(messages).findByRole("button", { name: "Resume at reset" })).toBeVisible();
     expect(within(messages).getByRole("button", { name: "Snooze until reset" })).toBeVisible();

@@ -285,9 +285,13 @@ without a folder. Plan can inspect authorized files and cannot edit them.
    Project, where it works, the computer once there are several) and ends with
    how (the model, its reasoning level, the access level), as a thread's own
    composer does (maintainer decision, 2026-12-23; it replaces the row of
-   Project and branch that stood above the prompt). **Create from…** and
+   Project and branch that stood above the prompt). Choosing a Project puts the
+   keyboard back in the prompt, except after a finger's press, which would bring
+   up the screen keyboard; leaving the list without a choice leaves it on the
+   Project control. **Create from…** and
    **Turn tools off** are in the plus menu, and what one of them has set stands
-   in the strip. Tab goes through the message first and then the strip
+   in the strip. **Create from…** also stands there with nothing set, after the
+   place, where the composer is wider than 600px. Tab goes through the message first and then the strip
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
    What the composer has to say (a file that couldn't be attached, why Send is
    held) is one pill 8px under the strip, so the box stays where it is
