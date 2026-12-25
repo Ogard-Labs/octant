@@ -3,9 +3,10 @@ import type { ChangeNotice } from "@octant/contracts/access-activity";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ChangeNotices } from "./ChangeNotices";
 
-const raised: ChangeNotice = {
+const raised = {
   kind: "thread-level-raised",
   noticeId: "00000000-0000-4000-8000-000000000c01",
   at: "2026-11-22T20:00:00.000Z",
@@ -15,16 +16,16 @@ const raised: ChangeNotice = {
   threadTitle: "Fix login",
   from: "ask-first",
   to: "full-access",
-};
+} as const satisfies ChangeNotice;
 
-const replaced: ChangeNotice = {
+const replaced = {
   kind: "provider-key-replaced",
   noticeId: "00000000-0000-4000-8000-000000000c02",
   at: "2026-11-22T20:01:00.000Z",
   actor: { kind: "agent", grantId: "00000000-0000-4000-8000-000000000e01", name: "Build bot" },
   providerInstanceId: "00000000-0000-4000-8000-000000000f01",
   providerName: "Anthropic",
-};
+} as const satisfies ChangeNotice;
 
 function client(notices: ReadonlyArray<ChangeNotice>) {
   const acted: Array<readonly [string, string]> = [];
@@ -45,6 +46,95 @@ function client(notices: ReadonlyArray<ChangeNotice>) {
 }
 
 describe("change notices", () => {
+  it("masks row text, accessible names and an open confirmation while revoking the original device", async () => {
+    const other = {
+      ...raised,
+      noticeId: "other-notice",
+      actor: { ...raised.actor, deviceId: "other-device" },
+      threadId: "other-thread",
+      threadTitle: "Ada's phone 192.0.2.1",
+    };
+    const notices = [raised, other];
+    const before = JSON.stringify(notices);
+    const { value, acted } = client(notices);
+    const local = { revokeDevice: vi.fn(), endAgentGrant: vi.fn() };
+    const view = (enabled: boolean, revision = 0) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ChangeNotices changeRevision={revision} client={value} localActions={local} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(true));
+    const description = "Device 2 raised “Thread 2” from Ask first to Full access";
+    expect(await screen.findByText(description)).toBeVisible();
+    expect(screen.getByRole("button", { name: `Dismiss: ${description}` })).toBeVisible();
+    const privateDetails = /Ada|Fix login|192\.0|other-|00000000/;
+    expect(document.body.innerHTML).not.toMatch(privateDetails);
+    await userEvent.click(screen.getByRole("button", { name: /^Revoke Device 2/ }));
+    expect(screen.getByRole("dialog", { name: "Revoke Device 2?" })).toBeVisible();
+    mounted.rerender(view(false));
+    expect(screen.getByRole("dialog", { name: "Revoke Ada's phone?" })).toBeVisible();
+    vi.mocked(value.readNotices).mockResolvedValue({ notices: notices.toReversed() });
+    mounted.rerender(view(true, 1));
+    await waitFor(() =>
+      expect(mounted.container.querySelector("li")).toHaveTextContent(description),
+    );
+    expect(screen.getByRole("dialog", { name: "Revoke Device 2?" })).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(privateDetails);
+    expect(local.revokeDevice).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Revoke device" }));
+    expect(local.revokeDevice).toHaveBeenCalledWith(other.actor.deviceId);
+    expect(acted).toEqual([["dismiss", other.noticeId]]);
+    expect(JSON.stringify(notices)).toBe(before);
+  });
+
+  it("keeps grant and provider names private through refused Undo, dismissal and ending access", async () => {
+    const added = {
+      ...replaced,
+      kind: "provider-key-added",
+      noticeId: "added-notice",
+      actor: { ...replaced.actor, grantId: "other-grant" },
+      providerInstanceId: "other-provider",
+      keyId: "default",
+    } as const;
+    const { value, acted } = client([replaced, added]);
+    const local = {
+      undoAccessChangeNotice: vi
+        .fn()
+        .mockRejectedValue(new Error("Build bot failed on PrivateBox")),
+      endAgentGrant: vi.fn(),
+      revokeDevice: vi.fn(),
+    };
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ChangeNotices client={value} localActions={local} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(true));
+    const description = "Agent 1 replaced the key for Provider 1";
+    expect(await screen.findByText(description)).toBeVisible();
+    expect(screen.getByText("Agent 2 added a key for Provider 2")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(local.undoAccessChangeNotice).toHaveBeenCalledWith(added.noticeId);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That action could not be completed.",
+    );
+    mounted.rerender(view(false));
+    expect(screen.getByRole("alert")).toHaveTextContent("Build bot failed on PrivateBox");
+    mounted.rerender(view(true));
+    const privateDetails = /PrivateBox|Build bot|Anthropic|other-|00000000/;
+    expect(document.body.innerHTML).not.toMatch(privateDetails);
+    await userEvent.click(screen.getByRole("button", { name: `Dismiss: ${description}` }));
+    await userEvent.click(screen.getByRole("button", { name: /^End Agent 2's access/ }));
+    expect(screen.getByRole("dialog", { name: "End Agent 2's access?" })).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(privateDetails);
+    await userEvent.click(screen.getByRole("button", { name: "End access" }));
+    expect(local.endAgentGrant).toHaveBeenCalledWith(added.actor.grantId);
+    expect(acted).toEqual([
+      ["dismiss", replaced.noticeId],
+      ["dismiss", added.noticeId],
+    ]);
+  });
+
   it("names who raised a thread, offers Undo and revoking that device, and says why Undo was refused", async () => {
     const { value, acted } = client([raised]);
     render(<ChangeNotices client={value} />);

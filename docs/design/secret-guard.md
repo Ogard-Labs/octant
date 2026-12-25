@@ -458,6 +458,32 @@ preference, reveals, clipboard actions, host commands or saved data.
   number in the selected heading, connection and access notices, and provider
   sign-in prompts. A paired browser managing a single host shows “Paired
   computer”. Changing the display never changes which host receives an action.
+- In [access history](../../apps/web/src/host/AccessActivityList.tsx), give
+  each device the same number whether it made a change or was changed.
+  Number agent grants separately. Use distinct labels for history and the
+  independently loaded [change notices](../../apps/web/src/host/ChangeNotices.tsx).
+  In each mounted view, keep device, grant, thread and provider numbers
+  stable by ID through refresh and reordering. Use display names in the
+  notice title, buttons, accessible names and open confirmations. Show a
+  generic refusal because a host message can repeat private names.
+  [Window notices](../../apps/web/src/host/HostNoticeToasts.tsx) name
+  only the actor and target roles. The toast and Review read independently,
+  so only Review numbers the actors who can be revoked. Undo, dismissal and
+  revocation keep their original targets.
+- In [new-device alerts](../../apps/web/src/host/NewDeviceAlerts.tsx), number
+  alerts by ID and hide private addresses and key fingerprints. In the
+  [browser owner list](../../apps/web/src/host/BrowserOwnerDevicesSection.tsx),
+  identify the serving computer by role and each owner by a stable number.
+  Use those names for switches and results even when the scope changes
+  during an unlock. Keep passkey checks, member IDs and device actions intact.
+- For new members, keep the same member number across the
+  [alert and confirmation list](../../apps/web/src/host/HubOwnerPanels.tsx),
+  the hub roster and its removal dialog. Hide addresses, fingerprints and
+  names in action feedback. In [browser owner alerts](../../apps/web/src/host/BrowserOwnerSection.tsx),
+  use the same computer numbers for the rows, links and recovery pickers,
+  including their hidden values. Open the original computer only on request.
+  This covers computer selection only in recovery. The approval details
+  and separate owner enrollment checks still need review.
 - In [Updates](../../apps/web/src/settings/AppUpdateSettings.tsx), keep the
   same computer number in the paired picker, its hidden selection value,
   [host settings](../../apps/web/src/settings/HostUpdateManagementPanel.tsx)

@@ -69,8 +69,10 @@ export function useChangeNotices(
 }
 
 /** One line naming who changed what. */
-export function describeNotice(notice: ChangeNotice): string {
-  const who = notice.actor.kind === "agent" ? `The agent ${notice.actor.name}` : notice.actor.label;
+export function describeNotice(
+  notice: ChangeNotice,
+  who = notice.actor.kind === "agent" ? `The agent ${notice.actor.name}` : notice.actor.label,
+): string {
   if (notice.kind === "thread-level-raised") {
     const thread = notice.threadTitle === undefined ? "a thread" : `“${notice.threadTitle}”`;
     return `${who} raised ${thread} from ${PERMISSION_MODE_LABEL[notice.from]} to ${PERMISSION_MODE_LABEL[notice.to]}`;
@@ -79,4 +81,15 @@ export function describeNotice(notice: ChangeNotice): string {
   return notice.kind === "provider-key-added"
     ? `${who} added a key for ${provider}`
     : `${who} replaced the key for ${provider}`;
+}
+
+/** Only Review assigns numbers. The toast can receive notices in a different order. */
+export function describeNoticeToast(notice: ChangeNotice, masked: boolean): string {
+  if (!masked) return describeNotice(notice);
+  return describeNotice(
+    notice.kind === "thread-level-raised"
+      ? { ...notice, threadTitle: undefined }
+      : { ...notice, providerName: undefined },
+    notice.actor.kind === "agent" ? "An agent" : "A device",
+  );
 }

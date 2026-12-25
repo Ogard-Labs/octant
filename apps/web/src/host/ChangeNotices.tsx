@@ -6,7 +6,8 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { describeNotice, useChangeNotices, type ChangeNoticeAction } from "./changeNoticeState";
+import { useChangeNoticeDisplay } from "./changeNoticeDisplay";
+import { useChangeNotices, type ChangeNoticeAction } from "./changeNoticeState";
 
 /**
  * A local window's own controls for the changes the host takes from a window
@@ -54,17 +55,23 @@ export function ChangeNotices(props: ChangeNoticesProps) {
   );
   // Revoking a device or ending a grant is destructive, so it asks first, as
   // the same controls in Settings do.
-  const [confirmingRevoke, setConfirmingRevoke] = useState<ChangeNotice | undefined>(undefined);
+  const [selected, setSelected] = useState<ChangeNotice>();
   const revokeOpener = useRef<HTMLButtonElement | null>(null);
+  const display = useChangeNoticeDisplay(notices, selected);
+  const confirmingRevoke = selected === undefined ? undefined : display.project(selected);
   if (notices.length === 0) return null;
 
   return (
     <section aria-label="Access changes">
-      {refusal === undefined ? null : <OctantAlert tone="warning">{refusal}</OctantAlert>}
+      {refusal === undefined ? null : (
+        <OctantAlert tone="warning">
+          {display.enabled ? "That action could not be completed." : refusal}
+        </OctantAlert>
+      )}
       <ul className="setgroup">
-        {notices.map((notice) => (
+        {notices.map(display.project).map((notice) => (
           <li className="setrow" key={notice.noticeId}>
-            <span className="setrow-label">{describeNotice(notice)}</span>
+            <span className="setrow-label">{notice.description}</span>
             <p className="setrow-hint">
               <time dateTime={notice.at}>{relativeTimeLabel(notice.at)}</time>
               {notice.kind === "provider-key-replaced"
@@ -88,7 +95,7 @@ export function ChangeNotices(props: ChangeNoticesProps) {
                 disabled={busy}
                 onClick={(event) => {
                   revokeOpener.current = event.currentTarget;
-                  setConfirmingRevoke(notice);
+                  setSelected(notice.source);
                 }}
                 size="sm"
                 type="button"
@@ -99,7 +106,7 @@ export function ChangeNotices(props: ChangeNoticesProps) {
                   : `Revoke ${notice.actor.label}`}
               </OctantButton>
               <OctantButton
-                aria-label={`Dismiss: ${describeNotice(notice)}`}
+                aria-label={`Dismiss: ${notice.description}`}
                 disabled={busy}
                 onClick={() => void act("dismiss", notice.noticeId)}
                 size="sm"
@@ -112,16 +119,17 @@ export function ChangeNotices(props: ChangeNoticesProps) {
           </li>
         ))}
       </ul>
-      <OctantDialogPresence>
+      {/* Drop any retained exit frame when its title must be masked. */}
+      <OctantDialogPresence key={String(display.enabled)}>
         {confirmingRevoke === undefined ? null : (
           <OctantConfirmDialog
             cancelLabel="Keep it"
             destructive
             confirmLabel={confirmingRevoke.actor.kind === "agent" ? "End access" : "Revoke device"}
-            onCancel={() => setConfirmingRevoke(undefined)}
+            onCancel={() => setSelected(undefined)}
             onConfirm={() => {
               const notice = confirmingRevoke;
-              setConfirmingRevoke(undefined);
+              setSelected(undefined);
               void act("revoke", notice.noticeId);
             }}
             restoreFocus={revokeOpener}

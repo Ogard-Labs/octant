@@ -2,6 +2,7 @@ import type { AccessActivityClient } from "@octant/client-runtime/access-activit
 import type { AccessActivityEntry } from "@octant/contracts/access-activity";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { AccessActivityList } from "./AccessActivityList";
 
 const at = "2026-11-22T20:00:00.000Z";
@@ -21,6 +22,54 @@ function client(pages: ReadonlyArray<ReadonlyArray<AccessActivityEntry>>): Acces
 }
 
 describe("access activity", () => {
+  it("keeps recorded devices distinct across refresh and uses the same alias when one acts", async () => {
+    const entries: ReadonlyArray<AccessActivityEntry> = [
+      {
+        kind: "removed",
+        entryId: "entry-removed",
+        at,
+        deviceId: "tablet-id",
+        deviceLabel: phone.label,
+        reason: "revoked",
+        actor: phone,
+      },
+      {
+        kind: "added",
+        entryId: "entry-added",
+        at,
+        deviceId: phone.deviceId,
+        deviceLabel: "Old label",
+        accessLevel: "full",
+        actor: { kind: "agent", grantId: "private-grant", name: "Build bot" },
+      },
+    ];
+    const before = JSON.stringify(entries);
+    const value = client([entries, entries.toReversed()]);
+    const view = (enabled: boolean, revision: number) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <AccessActivityList changeRevision={revision} client={value} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(false, 0));
+    expect(await screen.findByText("Ada's phone removed")).toBeVisible();
+    mounted.rerender(view(true, 0));
+    const rows = () => screen.getAllByRole("listitem");
+    expect(rows()[0]).toHaveTextContent("Recorded device 1 removed");
+    expect(rows()[0]).toHaveTextContent("By Recorded device 2");
+    expect(rows()[1]).toHaveTextContent("Recorded device 2 added at Full");
+    expect(rows()[1]).toHaveTextContent("By Recorded agent 1");
+    mounted.rerender(view(true, 1));
+    await waitFor(() => expect(rows()[0]).toHaveTextContent("Recorded device 2 added at Full"));
+    expect(mounted.container.innerHTML).not.toMatch(
+      /Ada|Old label|Build bot|tablet-id|private-grant|00000000/,
+    );
+    mounted.rerender(view(false, 1));
+    expect(rows()[0]).toHaveTextContent("Old label added at Full");
+    expect(rows()[0]).toHaveTextContent("By the agent Build bot");
+    expect(JSON.stringify(entries)).toBe(before);
+    expect(value.readActivity).toHaveBeenCalledTimes(2);
+  });
+
   it("lists devices added, re-leveled and removed with who did each, and re-reads when the feed moves", async () => {
     const value = client([
       [],
