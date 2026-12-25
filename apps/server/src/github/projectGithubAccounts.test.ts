@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeProjectId, type GithubProfileList } from "@octant/contracts";
+import { decodeProjectId, type GithubProfileList, type GithubProfileRef } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { GhCommandPort, GhCommandResult } from "../code/ghPullRequestPort";
 import { createForgeRouter } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import { GhAuthenticationPort } from "./ghAuthenticationPort";
+import { GhIssueWritePort } from "./ghIssueWritePort";
 import { githubLaunchEnvironment } from "./ghProfileEnvironment";
 import { GithubCapabilityService } from "./githubCapabilityService";
 import { ProjectGithubAccounts } from "./projectGithubAccounts";
@@ -46,18 +47,21 @@ function fixture(viewer?: GhCommandResult) {
     },
   };
   const accounts = new ProjectGithubAccounts({ profiles }, command);
+  const profile = vi.fn((id: typeof first): GithubProfileRef | undefined =>
+    id === first ? personal : work,
+  );
   const router = createForgeRouter({
     github: createGithubForgeBridge({
       command,
       admittedHosts: () => new Set([host]),
       projects: {
         accounts,
-        profile: (id) => (id === first ? personal : work),
+        profile,
         threadProject: () => second,
       },
     }),
   });
-  return { accounts, calls, command, profiles, router };
+  return { accounts, calls, command, profile, profiles, router };
 }
 
 describe("Project GitHub logins", () => {
@@ -204,6 +208,51 @@ describe("Project GitHub logins", () => {
       ),
     ).toBe(false);
   });
+  it.each([personal, undefined])(
+    "refuses a comment when the Project login changes to %j during viewer verification",
+    async (next) => {
+      const { router, calls, command, profile } = fixture();
+      const run = command.run;
+      vi.spyOn(command, "run").mockImplementationOnce(async (...args) => {
+        const viewer = await run(...args);
+        profile.mockReturnValue(next);
+        return viewer;
+      });
+      const result = await router.actions.comment(
+        { ...pull, projectId: second, body: "ok" },
+        signal,
+      );
+      expect(calls.map(({ args }) => args.includes("user"))).toEqual([true]);
+      expect(result.status).toBe("unavailable");
+      expect(existsSync(calls[0]?.directory ?? "")).toBe(false);
+    },
+  );
+  it.each([work, undefined])(
+    "refuses a review reply after switching from %j between the ownership check and the post",
+    async (initial) => {
+      const { router, command, profile } = fixture();
+      profile.mockReturnValue(initial);
+      const pullRequest = { number: 7, repository: { name: "app", owner: { login: "acme" } } };
+      const run = vi.spyOn(command, "run").mockImplementation(async (args) => {
+        if (args.includes("user")) return { exitCode: 0, stdout: "work" };
+        profile.mockReturnValue(personal);
+        return { exitCode: 0, stdout: JSON.stringify({ data: { node: { pullRequest } } }) };
+      });
+      const result = await router.actions.replyToReviewThread(
+        { ...pull, projectId: second, threadNodeId: "PRRT_abc", body: "Fixed." },
+        signal,
+      );
+      const commands = run.mock.calls.filter(([args]) => !args.includes("user"));
+      expect(commands).toHaveLength(1);
+      expect(commands[0]?.[0]).toContain("thread=PRRT_abc");
+      expect(result.status).toBe("unavailable");
+      const directory = commands[0]?.[1].environment.GH_CONFIG_DIR;
+      if (initial) {
+        expect(directory).toBeDefined();
+        expect(existsSync(directory ?? "")).toBe(false);
+      }
+    },
+  );
   it("refuses a legacy keyring fallback and never substitutes the active account after sign-out", async () => {
     const { accounts, router, calls, profiles } = fixture({ exitCode: 0, stdout: "personal" });
     expect(await accounts.prepare(work, signal)).toBeUndefined();
@@ -215,6 +264,44 @@ describe("Project GitHub logins", () => {
     });
     await router.actions.comment({ ...pull, projectId: second, body: "ok" }, signal);
     expect(calls).toHaveLength(1);
+  });
+  it.each([work, undefined])(
+    "stops a linked issue write if its %j login changes after the permission check",
+    async (initial) => {
+      const { accounts, command, profile } = fixture();
+      profile.mockReturnValue(initial);
+      const run = vi.spyOn(command, "run").mockImplementation(async (args) => {
+        if (args.includes("user")) return { exitCode: 0, stdout: "work" };
+        profile.mockReturnValue(personal);
+        return { exitCode: 0, stdout: JSON.stringify({ push: true }) };
+      });
+      const issues = new GhIssueWritePort({
+        command: accounts.commandFor(initial, () => profile(second)),
+      });
+      expect(await issues.close({ ...repository, number: 7 }, signal)).toEqual({
+        status: "failed",
+        reason: "unavailable",
+      });
+      expect(run.mock.calls.filter(([args]) => !args.includes("user"))).toHaveLength(1);
+    },
+  );
+  it("releases the verified login if the Project changes while preparing an issue command", async () => {
+    const { accounts, calls, command, profile } = fixture();
+    const run = command.run;
+    vi.spyOn(command, "run").mockImplementationOnce(async (...args) => {
+      const viewer = await run(...args);
+      profile.mockReturnValue(undefined);
+      return viewer;
+    });
+    const issues = new GhIssueWritePort({
+      command: accounts.commandFor(work, () => profile(second)),
+    });
+    expect(await issues.close({ ...repository, number: 7 }, signal)).toEqual({
+      status: "failed",
+      reason: "unavailable",
+    });
+    expect(calls.map(({ args }) => args.includes("user"))).toEqual([true]);
+    expect(existsSync(calls[0]?.directory ?? "")).toBe(false);
   });
   it("passes only a temporary selector into an already filtered launch environment", async () => {
     const { accounts } = fixture();

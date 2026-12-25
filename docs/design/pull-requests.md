@@ -1405,7 +1405,10 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   Only the host and login enter the Project journal and its projection.
 - **Using the choice.** Resolve the login from the authorized Project or
   thread for each GitHub pull request read, write, review, check and watch,
-  including agent calls. Keep concurrent observations separate across logins.
+  including agent calls. Recheck the Project choice before each command,
+  including a write after a permission or ownership check. If the host, login
+  or use of the CLI default changes, stop the remaining commands.
+  Keep concurrent observations separate across logins.
   Give `gh` a private temporary `GH_CONFIG_DIR` naming only the host, HTTPS
   protocol and user. Verify the viewer before use, even for the currently
   active login, because a missing keyring entry can otherwise select a

@@ -718,12 +718,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         port: defaultTracker,
         githubPort: (threadId, host = "github.com") => {
           const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-          if (!thread) return trackerPort();
-          const profile = projectProfile(thread.projectId);
-          if (!profile) return defaultTracker;
-          return trackerPort(
-            profile.host === host ? projectGithubAccounts.commandFor(profile) : undefined,
-          );
+          if (!thread || !githubCommand) return trackerPort();
+          const readProfile = () => projectProfile(thread.projectId);
+          const profile = readProfile();
+          if (profile && profile.host !== host) return trackerPort();
+          return trackerPort(projectGithubAccounts.commandFor(profile, readProfile));
         },
       }),
       resolveLinear: (identifier: string, signal: AbortSignal, accountRef?: string) =>

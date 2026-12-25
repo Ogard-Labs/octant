@@ -1,7 +1,8 @@
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
-import type {
-  ProjectGithubAccounts,
-  ProjectGithubLoginFailure,
+import {
+  sameGithubProfile,
+  type ProjectGithubAccounts,
+  type ProjectGithubLoginFailure,
 } from "../github/projectGithubAccounts";
 import type { CodeCheckoutId, CodeThreadId, ProjectId, GithubProfileRef } from "@octant/contracts";
 import type {
@@ -114,20 +115,35 @@ export function createGithubForgeBridge(options: {
     threadProject: projects.threadProject,
     async withProject(projectId, host, signal, run, refused) {
       const profile = projects.profile(projectId);
-      if (profile === undefined) return run(ports);
-      if (profile.host !== host || signal.aborted)
-        return refused({ status: "unavailable", reason: "disconnected" });
-      const result = await projects.accounts.resolve(profile, signal);
-      if (result.status !== "ready") return refused(result);
-      const { prepared } = result;
+      const unavailable = () => refused({ status: "unavailable", reason: "disconnected" });
+      if ((profile && profile.host !== host) || signal.aborted) return unavailable();
+      const current = () =>
+        !signal.aborted && sameGithubProfile(profile, projects.profile(projectId));
+      const result = profile && (await projects.accounts.resolve(profile, signal));
+      const prepared = result?.status === "ready" ? result.prepared : undefined;
       try {
+        if (!current()) return unavailable();
+        if (result?.status === "unavailable") return refused(result);
+        // A read and its following write must use the same Project choice,
+        // including the CLI default. Block any retries once that choice changes.
+        let stale = false;
         const scoped = portsFor({
-          run: (args, options, activeSignal) =>
-            command.run(args, { ...options, environment: prepared.environment }, activeSignal),
+          run: async (args, options, activeSignal) => {
+            if (stale || !current()) {
+              stale = true;
+              return { exitCode: 1, stdout: "" };
+            }
+            return command.run(
+              args,
+              prepared ? { ...options, environment: prepared.environment } : options,
+              activeSignal,
+            );
+          },
         });
-        return await run(scoped);
+        const response = await run(scoped);
+        return stale ? unavailable() : response;
       } finally {
-        prepared.cleanup();
+        prepared?.cleanup();
       }
     },
   };

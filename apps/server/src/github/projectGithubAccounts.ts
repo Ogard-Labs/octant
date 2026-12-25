@@ -108,12 +108,19 @@ export class ProjectGithubAccounts {
 
   /** Wrap only host-authorized commands, keeping the viewer check and the
    * command in the same private configuration. */
-  commandFor(profile: GithubProfileRef): GhCommandPort {
+  commandFor(
+    profile: GithubProfileRef | undefined,
+    readProfile: () => GithubProfileRef | undefined,
+  ): GhCommandPort {
     return {
       run: async (args, options, signal) => {
+        const current = () => !signal.aborted && sameGithubProfile(profile, readProfile());
+        if (!this.#command || !current()) return { exitCode: 1, stdout: "" };
+        if (!profile) return this.#command.run(args, options, signal);
         const prepared = await this.prepare(profile, signal);
-        if (!prepared || !this.#command) return { exitCode: 1, stdout: "" };
+        if (!prepared) return { exitCode: 1, stdout: "" };
         try {
+          if (!current()) return { exitCode: 1, stdout: "" };
           return await this.#command.run(
             args,
             { ...options, environment: prepared.environment },
