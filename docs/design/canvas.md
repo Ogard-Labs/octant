@@ -5380,8 +5380,13 @@ At creation the host renders the imported page with its kept pictures and
 records up to 16,384 characters of visible text for
 [thread search](host-reads-and-commands.md). This snapshot includes labels
 created by scripts. A host without Chromium can still publish a visual.
-Replaying the journal never executes a page, and editing a visual retires
-its snapshot. Earlier replies without a snapshot retain ordinary Canvas search.
+The host records the publishing turn or Code operation on the creation
+event independently of the snapshot. The thread card uses that identity
+for placement, including a delayed publication or a jump to older turns.
+If a rewind removes that prompt, the visual stays in Artifacts. Search opens
+it directly, as it does for an earlier visual with no recorded
+turn. A files-only rewind keeps the link. Replaying the journal never
+executes a page, and editing a visual retires its snapshot.
 
 On phones the controls for an inline HTML reply sit outside its web view.
 The visual starts automatically. **Stop** cancels a pending load or closes

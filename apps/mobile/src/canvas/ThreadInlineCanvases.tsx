@@ -79,8 +79,9 @@ const InlineContext = createContext<
   | undefined
 >(undefined);
 
-/** Use the same creation-time placement as the desktop. A search result
- * names its exact turn, including when several prompts share a timestamp. */
+/** A recorded turn is authoritative. A rewound or unloaded turn never
+ * hands its visual to another turn or to the footer. Older hosts may
+ * provide a search target or only a creation time. */
 function placeInlineCards(
   turns: readonly InlineTurn[],
   cards: readonly CanvasThreadReferenceCard[],
@@ -93,10 +94,12 @@ function placeInlineCards(
   )) {
     if (card.presentation !== "inline") continue;
     const created = Date.parse(card.canvasCreatedAt ?? "");
+    if (card.visualTurnId === null) continue;
     const turnId =
-      card.canvasId === focusVisualId && focusTurnId !== undefined
+      card.visualTurnId ??
+      (card.canvasId === focusVisualId && focusTurnId !== undefined
         ? focusTurnId
-        : turns.findLast((turn) => Date.parse(turn.startedAt) <= created)?.id;
+        : turns.findLast((turn) => Date.parse(turn.startedAt) <= created)?.id);
     // A dated visual preceding the loaded turns belongs on an earlier
     // transcript page. Avoid launching all its WebViews in the footer.
     if (turnId === undefined && Number.isFinite(created) && turns.length > 0) continue;

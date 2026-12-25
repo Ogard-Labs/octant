@@ -196,8 +196,9 @@ export class ServerCodeFiles {
     /** Relative to the folder, or absolute on the server. */
     readonly path: string;
     readonly maximumBytes: number;
+    readonly signal?: AbortSignal;
   }): Promise<CodeConfinedFileRead> {
-    const opened = await this.#open(input.path, input.maximumBytes, undefined);
+    const opened = await this.#open(input.path, input.maximumBytes, input.signal);
     if (opened.kind === "refused") {
       return {
         status: "refused",
@@ -215,8 +216,12 @@ export class ServerCodeFiles {
   }
 
   /** The text of a file in the folder, or undefined for any refusal, for test discovery. */
-  async readText(path: string, maximumBytes: number): Promise<string | undefined> {
-    const opened = await this.#open(path, maximumBytes, undefined);
+  async readText(
+    path: string,
+    maximumBytes: number,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
+    const opened = await this.#open(path, maximumBytes, signal);
     return opened.kind === "file" && opened.bytes !== undefined && isUtf8(opened.bytes)
       ? opened.bytes.toString("utf8")
       : undefined;

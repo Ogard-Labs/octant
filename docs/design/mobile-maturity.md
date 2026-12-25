@@ -433,7 +433,15 @@ These rules hold for every phase and are not reopened by any slice:
   active waits. A pending pull request alone never counts as a decision.
   Count each active thread under its displayed state, with questions,
   approvals and requested changes under Needs you. Failed, Working and
-  Finished each have a count. Other active threads follow. A computer and a
+  Finished each have a count. The unread dot marks a reading position.
+  Count an unread result as Finished only when the thread is active and no
+  higher state takes precedence, such as an approval, a failure or a limit.
+  Use the same rule for List, Inbox, Overview, Activity, Next, widgets and
+  live status.
+  The provider's reset ends the Limited countdown. Only a newer host report
+  can replace the stopped turn. Leave failed and limited turns out of
+  **Settle all**, even under Idle after a reset. A person can still settle
+  one deliberately. Other active threads follow. A computer and a
   status can be selected together. Losing the selected computer never
   widens the selection. Clear filters restores the dashboard within Focus.
   The person can hide Failed, Working, Finished, Other threads and Pull
@@ -611,9 +619,11 @@ These rules hold for every phase and are not reopened by any slice:
   under its key or the phone's, a computer taken off the phone, or one that
   rejected it gets nothing back. Whether a turn runs, an ask waits or a thread
   was read is not kept, so a snooze set during a turn still running holds until
-  its wake time, and what a computer says once it answers replaces what was
-  kept. The kept session only lets a message wait; the computer checks the
-  session again when the message arrives. New threads are not started offline.
+  its wake time. A restored row can regain its unread dot from the local
+  cursor. Keep it out of Finished and Settle all until the computer reports
+  its current state. The kept session only lets a message wait. The computer
+  checks the session again when the message arrives. New threads are not
+  started offline.
 - **Unsent drafts outlive a restart** (maintainer decision, 2026-12-13). The
   words in a thread's composer, with their file mentions, and the New thread
   message with its mode, one per computer, are sealed under a key of their own

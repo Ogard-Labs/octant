@@ -56,6 +56,7 @@ import {
   decodeCanvasVersionId,
   decodeProviderInstanceId,
   CANVAS_SCHEMA_VERSION,
+  CANVAS_CARD_SCHEMA_VERSION,
   CANVAS_VISUAL_TEXT_MAX_CHARS,
   type CanvasDesignBlock,
   LOCAL_HOST_ID,
@@ -1601,13 +1602,16 @@ export class CanvasService {
    * and the thread's list of cards. Reading or replaying it runs no script.
    */
   createInlineVisual(
-    requestInput: unknown,
-    context: CanvasAuthorizationContext,
+    context: CanvasAuthorizationContext & {
+      readonly workspace: CanvasWorkspaceScope;
+      readonly originThreadId: string;
+    },
     project: CanvasProjectRecord | undefined,
     visual: {
+      readonly title: string;
       readonly block: CanvasDesignBlock;
-      readonly authoredBy: CanvasActor;
       readonly renderedText?: string | undefined;
+      readonly visualTurnId?: string | undefined;
     },
   ): CanvasCreateResult {
     const renderedText = visual.renderedText
@@ -1617,12 +1621,41 @@ export class CanvasService {
       .slice(0, CANVAS_VISUAL_TEXT_MAX_CHARS)
       .toWellFormed()
       .trimEnd();
-    return this.#open(requestInput, context, project, {
-      blocks: [visual.block],
-      authoredBy: visual.authoredBy,
-      presentation: "inline",
-      ...(renderedText ? { renderedText } : {}),
-    });
+    // The host creates the card in the live turn's scope. The document and
+    // the card have separate schemas, and the page grants no tools or access.
+    return this.#open(
+      {
+        schemaVersion: CANVAS_CARD_SCHEMA_VERSION,
+        kind: "canvas-create",
+        requestId: this.#uuid(),
+        intent: "blank",
+        hostId: LOCAL_HOST_ID,
+        mode: context.mode,
+        workspace: context.workspace,
+        originThreadId: context.originThreadId,
+        title: visual.title,
+        sourceManifest: [],
+        requestedAuthority: {
+          filesystem: false,
+          shell: false,
+          git: false,
+          network: false,
+          tools: false,
+          subagents: false,
+          executionPolicy: "plan",
+          permissionPersistence: "current-session",
+        },
+      },
+      context,
+      project,
+      {
+        blocks: [visual.block],
+        authoredBy: decodeCanvasActor({ kind: "agent", actorId: this.#uuid() }),
+        presentation: "inline",
+        ...(renderedText ? { renderedText } : {}),
+        visualTurnId: visual.visualTurnId ?? null,
+      },
+    );
   }
 
   /** Open a canvas. `blocks` is the document an author wrote, when one did. */
@@ -1816,6 +1849,7 @@ export class CanvasService {
       /** The blocks hold a page a person imported from outside Octant. */
       readonly importedPage?: true;
       readonly renderedText?: string;
+      readonly visualTurnId?: string | null;
       /** The device the journal names for the create, when one asked. */
       readonly deviceActor?: EventActor;
       readonly documentSetup?: CanvasDocumentSetup;
@@ -1940,10 +1974,11 @@ export class CanvasService {
         occurredAt: admitted.receipt.createdAt,
         ...(document.importedPage === true ? { importedPage: true } : {}),
         ...(document.renderedText === undefined ? {} : { renderedText: document.renderedText }),
+        visualTurnId: document.visualTurnId,
         ...(fromMarkedTemplate ? { fromMarkedTemplate: true as const } : {}),
         ...(document.deviceActor === undefined ? {} : { actor: document.deviceActor }),
       });
-      this.#projection.applyCreated({ canvasId, version });
+      this.#projection.applyCreated({ canvasId, version, visualTurnId: document.visualTurnId });
       // A created Canvas is a committed version like any other, and since an
       // author can write its document at creation it is no longer reliably
       // empty. Announcing only revisions would leave a first draft with no
@@ -1955,6 +1990,7 @@ export class CanvasService {
         cardId: version.versionId,
         authority: admitted.receipt.effectiveAuthority,
         workspace: request.workspace,
+        visualTurnId: document.visualTurnId,
       });
       return decodeCanvasCreateResult({
         kind: "accepted",
@@ -2810,6 +2846,7 @@ export class CanvasService {
         projectThreadReferenceCardFromVersion({
           version: entry.currentVersion,
           cardId: entry.currentVersion.versionId,
+          visualTurnId: entry.visualTurnId,
           ...(workspace?.kind === "code-worktree" &&
           workspace.verified &&
           workspace.projectId === entry.currentVersion.definition.provenance.projectId

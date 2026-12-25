@@ -90,7 +90,7 @@ describe("database recovery", () => {
     connection.close();
   });
 
-  it("returns only exceptions to the host during the full aggregate walk", () => {
+  it("keeps both full and tail aggregate checks in SQLite and returns only exceptions", () => {
     const connection = openConnection();
     try {
       const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
@@ -115,6 +115,10 @@ describe("database recovery", () => {
       };
       const input = { connection: observed, journal, projections };
       expect(verifyDatabase(input).valid).toBe(true);
+      expect(databaseStatus({ ...input, verifiedThrough: 1 })).toMatchObject({
+        state: "current",
+        aggregateCount: 1,
+      });
       expect(transferred).toBe(0);
       connection.prepare("DELETE FROM aggregate_heads").run();
       expect(verifyDatabase(input).valid).toBe(false);
@@ -198,6 +202,46 @@ describe("database recovery", () => {
       headSequence: 2,
     });
     connection.close();
+  });
+
+  it("refuses a reordered history even when the last version and stored head agree", () => {
+    const connection = openConnection();
+    try {
+      const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
+      const journal = createJournal(connection, projections);
+      appendTwo(journal);
+      journal.append({
+        aggregate: { aggregateType: "fixture", aggregateId: ids.aggregate },
+        expectedVersion: 2,
+        events: [3, 4].map((version) => ({
+          eventId: `00000000-0000-4000-8000-00000000071${version}`,
+          eventName: "fixture.recorded",
+          eventVersion: 1,
+          correlationId: ids.correlation,
+          actor: { kind: "system", actorId: ids.actor },
+          occurredAt: now,
+          payload: { value: "event" },
+        })),
+      });
+      const change = connection.prepare(
+        "UPDATE event_journal SET aggregate_version = ? WHERE global_sequence = ?",
+      );
+      change.run(5, 2);
+      change.run(2, 3);
+      change.run(3, 2);
+      for (const verifiedThrough of [0, 1]) {
+        const result = verifyDatabase({ connection, journal, projections, verifiedThrough });
+        expect(result.valid).toBe(false);
+        expect(result.issues).toContainEqual({
+          kind: "aggregate-version-gap",
+          aggregateType: "fixture",
+          expectedVersion: 2,
+          actualVersion: 3,
+        });
+      }
+    } finally {
+      connection.close();
+    }
   });
 
   it("reports aggregate-head mismatches and checkpoints ahead of the journal", () => {

@@ -3480,6 +3480,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       (row) => row.key,
       (row) => (row.kind === "message" && row.entry.role === "user" ? row.at : undefined),
       (row) => row.kind === "message" && row.entry.role === "assistant",
+      (row) => (row.kind === "message" ? row.turn.turnId : undefined),
     ),
     threadCanvases.cards,
   );

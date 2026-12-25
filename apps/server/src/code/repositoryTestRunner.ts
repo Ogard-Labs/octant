@@ -91,16 +91,19 @@ export class RepositoryTestRunner {
         placed.cwd,
         this.#options.realpath ?? nodeRealpath,
       );
-      result = await this.#options.execute(
-        {
-          argv: definition.argv,
-          cwd,
-          environment,
-          timeoutMs: definition.timeoutMs,
-          ...(input.strict === undefined ? {} : { strict: input.strict }),
-        },
-        input.signal,
-      );
+      // A stop can arrive while resolving the checkout or its working directory.
+      result = input.signal?.aborted
+        ? { ...unavailableProcessResult(), termination: "cancelled" }
+        : await this.#options.execute(
+            {
+              argv: definition.argv,
+              cwd,
+              environment,
+              timeoutMs: definition.timeoutMs,
+              ...(input.strict === undefined ? {} : { strict: input.strict }),
+            },
+            input.signal,
+          );
     } catch {
       result = unavailableProcessResult();
     }
@@ -109,11 +112,13 @@ export class RepositoryTestRunner {
       result.stderr,
       Object.values(environment).filter((value) => value.length > 0),
     );
-    const artifacts = await retainedArtifacts(
-      definition.artifactPaths,
-      placed?.root ?? input.checkoutRoot,
-      this.#options.readArtifact,
-    );
+    const artifacts = input.signal?.aborted
+      ? []
+      : await retainedArtifacts(
+          definition.artifactPaths,
+          placed?.root ?? input.checkoutRoot,
+          this.#options.readArtifact,
+        );
     const concerns = concernsFor(result, output, artifacts);
     return decodeCodeRepositoryTestRun({
       id: input.runId ?? this.#options.newId(),

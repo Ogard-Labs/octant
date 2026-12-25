@@ -1435,7 +1435,9 @@ real plan artifact), Decisions (for an existing thread), Delivery (only for a co
 children exist or explicitly invoked), Tasks (opened by the person; see
 [Thread view: Plans and task lists](thread-view.md#plans-and-task-lists)),
 Artifacts (a Work or Code thread in a Project on this host), Simulator, and
-Side chat. The Artifacts tool lists the thread's Project's artifacts, scoped by
+Side chat. Only an existing Code thread outside a server Project reads and
+follows changes to Delivery destinations, once its primary view is ready.
+The Artifacts tool lists the thread's Project's artifacts, scoped by
 the host as the Artifacts page is, and opens a Canvas by `canvasId` in the
 dock. The Artifacts table pairs type and Project with the name, caps the name
 column at 32rem and keeps sharing and edit time on fixed columns while they

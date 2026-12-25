@@ -1,13 +1,15 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ServerProjectsClient } from "@octant/client-runtime";
 import type {
   ServerProject,
   ServerPreviewView,
   ServerProjectListenerList,
 } from "@octant/contracts/server-projects";
+import { waitUntilDocumentVisible } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { SettingsFold } from "./primitives";
+import { useServerProjectTunnel } from "./useServerProjectTunnel";
 
 export type ServerProjectRelayedPreviewOpener = (
   view: ServerPreviewView,
@@ -25,62 +27,42 @@ export function ServerProjectPreviewTunnel(props: {
   const { project, client } = props;
   const id = useId();
   const [open, setOpen] = useState(false);
-  const sequence = useRef(0);
   const [remotePort, setRemotePort] = useState("5173");
   const [localPort, setLocalPort] = useState("0");
-  const [view, setView] = useState<ServerPreviewView | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const available = client.previewCommand !== undefined && client.previewRead !== undefined;
+  const { view, busy, problem, run } = useServerProjectTunnel({
+    projectId: project.id,
+    open: open && available,
+    read: client.previewRead,
+    unavailable: "Preview status is unavailable. Refresh before trying again.",
+  });
   const [serving, setServing] = useState<ServerProjectListenerList>();
-  // What the login serves from this Project's folder, read on the server once
-  // the panel opens, so a preview is one click instead of a typed port.
+  // Listing listeners runs a probe on the server. Do it once per opening,
+  // separately from the recurring status read.
   useEffect(() => {
-    if (!open || client.listeners === undefined) return;
-    let active = true;
-    void client.listeners(String(project.id)).then(
-      (listed) => {
-        if (active) setServing(listed);
-      },
-      () => {
-        if (active) setServing({ status: "unavailable", message: "The server could not be read." });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [client, project.id, open]);
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    const refresh = async () => {
-      const observed = sequence.current;
+    setServing(undefined);
+    const list = client.listeners;
+    if (!available || !open || list === undefined) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void waitUntilDocumentVisible(signal).then(async () => {
+      if (signal.aborted) return;
       try {
-        const next = await client.previewRead?.(String(project.id));
-        if (active && observed === sequence.current) {
-          setView(next ?? null);
-        }
+        const listed = await list(project.id, signal);
+        if (!signal.aborted) setServing(listed);
       } catch {
-        if (active && observed === sequence.current)
-          setProblem("Preview status is unavailable. Refresh before trying again.");
+        if (!signal.aborted)
+          setServing({ status: "unavailable", message: "The server could not be read." });
       }
-    };
-    void refresh();
-    const timer = setInterval(() => {
-      void refresh();
-    }, 2_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [client, project.id, open]);
-  if (client.previewCommand === undefined || client.previewRead === undefined) return null;
-  async function command(kind: "start" | "stop" | "reconnect", port: string = remotePort) {
-    if (client.previewCommand === undefined) return;
-    sequence.current += 1;
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      const result = await client.previewCommand(
+    });
+    return () => controller.abort();
+  }, [available, client, project.id, open]);
+  if (!available) return null;
+  function command(kind: "start" | "stop" | "reconnect", port: string = remotePort) {
+    const send = client.previewCommand;
+    if (send === undefined) return;
+    return run(async () => {
+      const result = await send(
         kind === "start"
           ? {
               kind,
@@ -91,18 +73,12 @@ export function ServerProjectPreviewTunnel(props: {
             }
           : { kind, projectId: project.id },
       );
-      sequence.current += 1;
-      if (result.kind === "tunnel") setView(result.view);
-      else
-        setProblem(
-          `Preview refused: ${result.reason}. Check the selected Project, ports, and SSH trust.`,
-        );
-    } catch {
-      setProblem("The preview request lost its reply. Check status before retrying.");
-    } finally {
-      sequence.current += 1;
-      setBusy(false);
-    }
+      return result.kind === "tunnel"
+        ? result
+        : {
+            message: `Preview refused: ${result.reason}. Check the selected Project, ports, and SSH trust.`,
+          };
+    }, "The preview request lost its reply. Check status before retrying.");
   }
   const running = view !== null && view.status !== "stopped" && view.status !== "revoked";
   // Only a window on this computer is given the listing; a paired device's
@@ -223,16 +199,12 @@ export function ServerProjectPreviewTunnel(props: {
             <OctantButton
               disabled={busy}
               onClick={() => {
-                setBusy(true);
-                setProblem(undefined);
-                void props
-                  .onOpenRelayedPreview?.(view)
-                  .then((outcome) => {
-                    if (outcome?.kind === "refused") setProblem(outcome.message);
-                    else if (outcome?.notice !== undefined) setProblem(outcome.notice);
-                  })
-                  .catch(() => setProblem("The relayed preview could not be opened."))
-                  .finally(() => setBusy(false));
+                void run(async () => {
+                  const outcome = await props.onOpenRelayedPreview?.(view);
+                  return {
+                    message: outcome?.kind === "refused" ? outcome.message : outcome?.notice,
+                  };
+                }, "The relayed preview could not be opened.");
               }}
               type="button"
               size="sm"

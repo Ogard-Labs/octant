@@ -1,5 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
+import { settleableRows } from "./threadRowActions";
+import { threadRowState } from "./threadRowState";
 import { KEPT_ROWS, keptThreadsText, restoreKeptThreads } from "./keptThreads";
 import { mobileThreadShelf, mobileThreadWoke } from "./threadArrangement";
 
@@ -76,6 +78,19 @@ describe("the thread list kept on the phone", () => {
     expect(kept?.limited).toBeUndefined();
     expect(kept?.waitingSince).toBeUndefined();
     expect(kept?.latestTurnFailed).toBe(true);
+  });
+
+  it("does not turn a restored read mark into a result before the host answers", () => {
+    const stopped = row("a", "studio", { limited: {}, lastSequence: 20 });
+    const text = keptThreadsText({ rows: [stopped], projects: [], standings: none }, [studio]);
+    const [restored] = restoreKeptThreads(text ?? null, [studio]).rows;
+    if (restored === undefined) throw new Error("The row was not restored.");
+    const marked = { ...restored, unread: true };
+    const now = new Date("2026-11-25T12:00:00Z");
+    expect(marked.limited).toBeUndefined();
+    expect(threadRowState(marked, now).kind).toBe("idle");
+    expect(settleableRows([marked], () => ({ accessLevel: "full" }), now)).toEqual([]);
+    expect(threadRowState({ ...stopped, unread: true }, now).kind).toBe("limited");
   });
 
   it("holds a kept snooze until its wake time, since only the computer knows the turn it was set during has ended", () => {

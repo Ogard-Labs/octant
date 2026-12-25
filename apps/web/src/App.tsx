@@ -1778,7 +1778,7 @@ function LaunchedShell(
       ...(hit.canvasId === undefined ? {} : { focusVisualId: hit.canvasId }),
       ...(message ? { message } : {}),
     };
-    // A measured visual opens in its turn with Find. Other Canvas hits
+    // A visual with a known turn opens there with Find. Other Canvas hits
     // open the Canvas, in its thread's mode and Project (none
     // for a Chat Canvas owned by a thread outside a Project), through the same
     // open every Canvas card uses.
@@ -4919,6 +4919,20 @@ function LaunchedShell(
     cloudScopeKey,
   ]);
   const cloud = useCloudDocuments(cloudBinding);
+  // A thread in a server Project keeps only the dock tools that act on nothing
+  // of this host; the host refuses the rest for it.
+  const dockServerCheckout =
+    activeMode === "code" &&
+    activeCodeThreadId !== undefined &&
+    serverCodeProjectFor(
+      serverCodeProjects.projects,
+      codeController.activeView !== undefined &&
+        String(codeController.activeView.thread.id) === String(activeCodeThreadId)
+        ? codeController.activeView.thread.projectId
+        : codeController.bootstrap?.threads.find(
+            (thread) => String(thread.id) === String(activeCodeThreadId),
+          )?.projectId,
+    ) !== undefined;
   const observedDockToolCapabilities = useDockToolCapabilities({
     enabled: activeMode !== "code" || activeCodeThreadDisplayReady,
     agentRunClient,
@@ -4934,7 +4948,7 @@ function LaunchedShell(
     mode: activeMode,
     planClient,
     ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
-    shipClient,
+    ...(dockServerCheckout ? {} : { shipClient }),
     ...(dockThreadId === undefined ? {} : { threadId: String(dockThreadId) }),
   });
   // A Canvas this window saw written for the thread is a document the host
@@ -4955,20 +4969,6 @@ function LaunchedShell(
     hasWrittenDocument: dockHasWrittenDocument,
   } = observedDockToolCapabilities;
   const writtenCanvasKind = writtenCanvasForDock?.kind;
-  // A thread in a server Project keeps only the dock tools that act on nothing
-  // of this host; the host refuses the rest for it.
-  const dockServerCheckout =
-    activeMode === "code" &&
-    activeCodeThreadId !== undefined &&
-    serverCodeProjectFor(
-      serverCodeProjects.projects,
-      codeController.activeView !== undefined &&
-        String(codeController.activeView.thread.id) === String(activeCodeThreadId)
-        ? codeController.activeView.thread.projectId
-        : codeController.bootstrap?.threads.find(
-            (thread) => String(thread.id) === String(activeCodeThreadId),
-          )?.projectId,
-    ) !== undefined;
   const dockServerWork =
     activeMode === "work" &&
     activeWorkThreadId !== undefined &&

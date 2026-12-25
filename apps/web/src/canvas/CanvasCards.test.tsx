@@ -1404,7 +1404,11 @@ describe("Canvas create panel and card list", () => {
           referenceCardFixture().canvasId,
         );
         expect(container.querySelector(".thread-canvas__header")).toBeNull();
-        expect(screen.getByRole("button", { name: "Stop" })).toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Stop" }));
+        expect(frame).not.toBeInTheDocument();
+        await user.click(await screen.findByRole("button", { name: "Run again" }));
+        expect(await screen.findByTitle("Interface Audit, running prototype")).not.toBe(frame);
+        expect(runDesign).toHaveBeenCalledTimes(2);
 
         // Folding to a card collapses the visual into a compact header row.
         await user.click(screen.getByRole("button", { name: "Show as card" }));

@@ -139,7 +139,6 @@ describe("CodeOperationService", () => {
         repositoryTests: {
           discover: vi.fn(async () => []),
           run: vi.fn(),
-          cancel: vi.fn(async () => false),
         },
         git: {
           observe: vi.fn(),
@@ -291,7 +290,6 @@ describe("CodeOperationService", () => {
       repositoryTests: {
         discover: vi.fn(async () => []),
         run: vi.fn(),
-        cancel: vi.fn(async () => false),
       },
       git,
       pullRequests: {
@@ -1159,7 +1157,7 @@ describe("CodeOperationService", () => {
         resize: vi.fn(),
         terminate: vi.fn(),
       },
-      repositoryTests: { run: vi.fn(), cancel: vi.fn() } as never,
+      repositoryTests: { run: vi.fn() } as never,
       git: {
         observe: vi.fn(),
         stage: vi.fn(),
@@ -1323,7 +1321,7 @@ describe("CodeOperationService", () => {
         resize: vi.fn(),
         terminate: vi.fn(),
       },
-      repositoryTests: { run: vi.fn(), cancel: vi.fn() } as never,
+      repositoryTests: { run: vi.fn() } as never,
       git: {
         observe: vi.fn(),
         stage: vi.fn(),
@@ -1474,7 +1472,7 @@ describe("CodeOperationService", () => {
         resize: vi.fn(),
         terminate: vi.fn(),
       },
-      repositoryTests: { run: vi.fn(), cancel: vi.fn() } as never,
+      repositoryTests: { run: vi.fn() } as never,
       git: {
         observe: vi.fn(),
         stage: vi.fn(),
@@ -1594,7 +1592,7 @@ describe("CodeOperationService", () => {
         resize: vi.fn(),
         terminate: vi.fn(),
       },
-      repositoryTests: { run: vi.fn(), cancel: vi.fn() } as never,
+      repositoryTests: { run: vi.fn() } as never,
       git: {
         observe: vi.fn(),
         stage: vi.fn(),
@@ -1673,7 +1671,7 @@ describe("CodeOperationService", () => {
         resize: vi.fn(),
         terminate: vi.fn(),
       } as never,
-      repositoryTests: { run: vi.fn(), cancel: vi.fn() } as never,
+      repositoryTests: { run: vi.fn() } as never,
       git: { observe: vi.fn(), stage: vi.fn(), discard, commit: vi.fn(), push: vi.fn() } as never,
       pullRequests: {
         createPullRequest: vi.fn(),
@@ -3090,7 +3088,7 @@ describe("CodeOperationService", () => {
       } as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {} as never,
-      repositoryTests: { discover: vi.fn(async () => [discovered]), run, cancel: vi.fn() } as never,
+      repositoryTests: { discover: vi.fn(async () => [discovered]), run } as never,
       git: {} as never,
       pullRequests: {} as never,
       reviewFindings: {} as never,
@@ -3793,13 +3791,12 @@ describe("CodeOperationService", () => {
       providerTurnFixture({
         remoteRoot: true,
         holdsServerThread: () => true,
-        repositoryTests: { discover: vi.fn(), run: localRun, cancel: vi.fn() } as never,
+        repositoryTests: { discover: vi.fn(), run: localRun } as never,
         serverRepositoryTests: () =>
           ({
             head: async () => "e".repeat(40),
             discover: async () => [definition],
             run: serverRun,
-            cancel: vi.fn(),
           }) as never,
         evidence: evidence as never,
         thread: decodeCodeThread({ ...thread(), executionPolicy }),

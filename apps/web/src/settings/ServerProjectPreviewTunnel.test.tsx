@@ -142,5 +142,5 @@ it("opens a host-relayed preview through the signed forwarder callback and never
   );
   expect(screen.queryByRole("link", { name: "Open preview" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Open preview" })).not.toBeInTheDocument();
-  expect(screen.getByText(/Octant's desktop app/i)).toBeInTheDocument();
+  expect(await screen.findByText(/Octant's desktop app/i)).toBeInTheDocument();
 });

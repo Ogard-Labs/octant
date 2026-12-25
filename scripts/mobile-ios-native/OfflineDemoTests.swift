@@ -428,13 +428,19 @@ final class OfflineDemoTests: XCTestCase {
         gesture("connect-address-tap", until: keyboard) { tap(address) }
         // The page once jumped up behind the bar as the keyboard opened.
         let answering = settledTop(question)
-        address.typeText("connect.example")
+        // A single burst on a hosted Simulator dropped letters before Home.
+        // Let each key settle, then verify the draft on both sides of the lock.
+        let expectedAddress = "connect.example"
+        for character in expectedAddress {
+            address.typeText(String(character))
+        }
         let evidence = XCTAttachment(screenshot: app.screenshot())
         evidence.name = "Octant Connect address above the system keyboard"
         evidence.lifetime = .keepAlways
         add(evidence)
         XCTAssertEqual(answering, atRest, accuracy: 1)
         XCTAssertLessThanOrEqual(address.frame.maxY, keyboard.frame.minY)
+        XCTAssertEqual(address.value as? String, expectedAddress, "Address entry before locking")
         // The app locks in the background, which closes every screen.
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
@@ -447,7 +453,7 @@ final class OfflineDemoTests: XCTestCase {
         // A page the lock had left alone would bring its keyboard back.
         _ = settledTop(address)
         XCTAssertFalse(keyboard.exists)
-        XCTAssertEqual(address.value as? String, "connect.example")
+        XCTAssertEqual(address.value as? String, expectedAddress, "Address restored after unlocking")
         app.terminate()
     }
 

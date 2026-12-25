@@ -625,9 +625,12 @@ of its blocks, read by field name (never an id, URL or colour); each version
 replaces the words, and a Canvas hit names its `canvasId` and `canvasTitle`
 and, when available for a published visual, the turn that hosts it.
 The visible words captured at publication are a separate indexed part of that
-document. A revision removes that part. The host derives the turn from the
-last prompt in that thread at creation. Who may read a Canvas is who may open that thread, so the listing rule above covers
-it. A title, prompt, or Work reply keeps at most its
+document. A revision removes that part and opens as a standalone Artifact.
+The creation event records the publishing Chat turn, Work turn or Code operation.
+Search returns this anchor only while its prompt remains in the same mode and
+thread. A missing anchor, including an earlier visual with no recorded turn,
+opens the saved Artifact directly. Who may read a Canvas is who may open that
+thread, so the listing rule above covers it. A title, prompt, or Work reply keeps at most its
 first 256 KB, and a turn's joined tool steps their newest 32 KB.
 The projection is derived and rebuilt from the journal; Chat and Code text is
 read from their content stores when an event applies. A turn an edit

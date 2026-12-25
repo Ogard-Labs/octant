@@ -1,11 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import {
-  threadShelf,
-  threadWoke,
-  type ThreadRestLike,
-  type ThreadRestSignals,
-  type ThreadShelf,
-} from "@octant/domain/thread-completion-policy";
+import { threadRowState } from "./threadRowState";
+import { mobileThreadShelf } from "./threadShelf";
+export { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
 
 /**
  * The desktop sidebar's two arrangements of one mode's threads
@@ -51,36 +47,46 @@ function newestFirst(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileI
  * on the person shows in the row's own word and its pull request place, not a
  * heading. A thread appears once, under the first heading that holds it.
  */
-function byStatus(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileThreadGroup> {
-  const headings: ReadonlyArray<{
-    readonly id: string;
-    readonly label: string;
-    readonly holds: (row: MobileInboxRow) => boolean;
-  }> = [
-    { id: "pinned", label: "Pinned", holds: (row) => row.pinned === true },
-    {
-      id: "needs-input",
-      label: "Needs you",
-      holds: (row) => row.live === "needs-input" || row.reviewState === "changes-requested",
-    },
-    {
-      // The id stays: a folded heading is remembered under it.
-      id: "ready-for-review",
-      label: "Finished",
-      // A running thread is not finished: the host lists it under Working.
-      holds: (row) => row.unread === true && row.live !== "working",
-    },
-    { id: "waiting", label: "Waiting", holds: (row) => row.waitingSince !== undefined },
-    { id: "idle", label: "Idle", holds: () => true },
-  ];
-  const placed = new Set<MobileInboxRow>();
-  const groups: MobileThreadGroup[] = [];
-  for (const heading of headings) {
-    const held = rows.filter((row) => !placed.has(row) && heading.holds(row));
-    for (const row of held) placed.add(row);
-    if (held.length > 0) groups.push({ id: heading.id, label: heading.label, rows: held });
+function byStatus(
+  rows: ReadonlyArray<MobileInboxRow>,
+  now: Date,
+): ReadonlyArray<MobileThreadGroup> {
+  const pinned: MobileInboxRow[] = [];
+  const needsInput: MobileInboxRow[] = [];
+  const finished: MobileInboxRow[] = [];
+  const waiting: MobileInboxRow[] = [];
+  const idle: MobileInboxRow[] = [];
+  const working: MobileInboxRow[] = [];
+  for (const row of rows) {
+    if (row.pinned === true) {
+      pinned.push(row);
+      continue;
+    }
+    switch (threadRowState(row, now, false).kind) {
+      case "asking":
+      case "input":
+      case "changes-requested":
+        needsInput.push(row);
+        break;
+      case "working":
+        working.push(row);
+        break;
+      case "finished":
+        finished.push(row);
+        break;
+      default:
+        (row.waitingSince !== undefined ? waiting : idle).push(row);
+    }
   }
-  return groups;
+  return [
+    { id: "pinned", label: "Pinned", rows: pinned },
+    { id: "needs-input", label: "Needs you", rows: needsInput },
+    // A folded heading is remembered under this id.
+    { id: "ready-for-review", label: "Finished", rows: finished },
+    { id: "waiting", label: "Waiting", rows: waiting },
+    { id: "idle", label: "Idle", rows: idle },
+    { id: "working", label: "Working", rows: working },
+  ].filter((group) => group.rows.length > 0);
 }
 
 /**
@@ -108,37 +114,6 @@ function byProject(
     .map(([key, group]) => ({ id: key === "" ? "no-project" : key, ...group }));
 }
 
-/** What the resting policy reads of a row: its rest, and whether it runs or asks. */
-function rested(row: MobileInboxRow): ThreadRestLike {
-  return {
-    ...(row.completedAt === undefined ? {} : { completedAt: row.completedAt }),
-    ...(row.snooze === undefined ? {} : { snooze: row.snooze }),
-  };
-}
-
-function restSignals(row: MobileInboxRow, now: Date): ThreadRestSignals & { readonly now: string } {
-  return {
-    executing: row.live === "working",
-    awaitingInput: row.live === "needs-input",
-    now: now.toISOString(),
-  };
-}
-
-/** Where the desktop sidebar would file the row now, from the same policy. */
-export function mobileThreadShelf(row: MobileInboxRow, now: Date): ThreadShelf {
-  return threadShelf(rested(row), restSignals(row, now));
-}
-
-/** Its snooze has ended and nobody has opened it since, from the same policy. */
-export function mobileThreadWoke(row: MobileInboxRow, now: Date): boolean {
-  return threadWoke(rested(row), restSignals(row, now));
-}
-
-/** A running thread that nothing needs the person for; a pinned one stays among the pins. */
-function runs(row: MobileInboxRow): boolean {
-  return row.live === "working" && row.pinned !== true;
-}
-
 /**
  * The chosen arrangement of the active threads, then the shelves below it, as
  * the desktop sidebar orders them: Working in Status (a running thread changes
@@ -159,16 +134,12 @@ export function arrangeMobileThreads(input: {
   const active = rows.filter((row) => shelf.get(row) === "active");
   const snoozed = rows.filter((row) => shelf.get(row) === "snoozed");
   const putAway = rows.filter((row) => shelf.get(row) === "completed");
-  const working = input.arrangement === "projects" ? [] : active.filter(runs);
-  const running = new Set(working);
-  const listed = active.filter((row) => !running.has(row));
   const arranged =
     input.arrangement === "projects"
-      ? byProject(listed, input.projectName, input.isScratchProject)
-      : byStatus(listed);
+      ? byProject(active, input.projectName, input.isScratchProject)
+      : byStatus(active, now);
   return [
     ...arranged,
-    ...(working.length > 0 ? [{ id: "working", label: "Working", rows: working }] : []),
     ...(snoozed.length > 0 ? [{ id: "snoozed", label: "Snoozed", rows: snoozed }] : []),
     ...(putAway.length > 0 ? [{ id: "settled", label: "Settled", rows: putAway }] : []),
   ];

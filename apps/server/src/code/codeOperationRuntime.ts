@@ -308,6 +308,7 @@ import {
   type ManagedCodeThreadCreationPort,
 } from "./codeService";
 import { RepositoryTestRunner } from "./repositoryTestRunner";
+import type { RepositoryTestPassedListener } from "./repositoryTestRuns";
 import { RepositoryTestDiscoveryService } from "./repositoryTestDiscoveryService";
 import { CURATED_SCAFFOLDS, curatedScaffoldTools } from "../scaffold/curatedScaffoldCatalog";
 import {
@@ -1520,14 +1521,7 @@ export interface CodeOperationRuntime {
     options?: CodeOperationExecuteOptions,
   ): Promise<CodeOperationResult>;
   /** Subscribe to repository test runs that exit 0 with verdict `passed`. */
-  readonly onRepositoryTestPassed?: (
-    listener: (input: {
-      readonly threadId: string;
-      readonly checkoutRoot: string;
-      readonly revision: string;
-      readonly runId: string;
-    }) => Promise<void> | void,
-  ) => () => void;
+  readonly onRepositoryTestPassed?: (listener: RepositoryTestPassedListener) => () => void;
   /** The host's automatic pull of a Project's own folder; see `CodeOperationService`. */
   pullProjectFolder?: CodeOperationService["pullProjectFolder"];
   readonly withOfficeSave?: CodeOperationService["withOfficeSave"];
@@ -1987,15 +1981,6 @@ export function createCodeOperationRuntime(
     now: options.clock,
     newId: options.uuid,
   });
-  const activeTests = new Map<
-    string,
-    Readonly<{
-      threadId: string;
-      checkoutId: string;
-      controller: AbortController;
-      done: Promise<void>;
-    }>
-  >();
   const testDiscovery = options.repositoryTestDiscovery ?? new RepositoryTestDiscoveryService();
   const extraFoldersOf = (projectId: string | undefined): ReadonlyArray<string> =>
     projectId === undefined
@@ -2005,73 +1990,15 @@ export function createCodeOperationRuntime(
     options.readThreadExtraFolders !== undefined
       ? await options.readThreadExtraFolders(thread)
       : extraFoldersOf(thread.projectId);
-  const repositoryTestPassedListeners = new Set<
-    (input: {
-      readonly threadId: string;
-      readonly checkoutRoot: string;
-      readonly revision: string;
-      readonly runId: string;
-    }) => Promise<void> | void
-  >();
-  const repositoryTests = {
-    discover: (input: {
-      readonly checkoutId: string;
-      readonly rootPath: string;
-      readonly projectId?: string;
-    }) => testDiscovery.discover(input),
-    run: async (input: Parameters<CodeOperationServiceOptions["repositoryTests"]["run"]>[0]) => {
-      if (activeTests.has(input.runId)) throw new Error("Repository test is already running.");
-      const controller = new AbortController();
-      let markDone!: () => void;
-      const done = new Promise<void>((resolve) => {
-        markDone = resolve;
-      });
-      activeTests.set(input.runId, {
-        threadId: input.threadId,
-        checkoutId: input.checkoutId,
-        controller,
-        done,
-      });
-      try {
-        const testThread = options.persistence.readCodeThread(input.threadId as CodeThread["id"]);
-        const testExtraFolders =
-          testThread === undefined
-            ? extraFoldersOf(input.projectId)
-            : await extraFoldersForThread(testThread);
-        const run = await testRunner.run({
-          ...input,
-          extraFolders: testExtraFolders,
-          signal: controller.signal,
-        });
-        if (run.verdict === "passed" && run.termination === "exited" && run.exitCode === 0) {
-          for (const listener of repositoryTestPassedListeners) {
-            await Promise.resolve(
-              listener({
-                threadId: String(run.threadId),
-                checkoutRoot: input.checkoutRoot,
-                revision: run.checkoutRevision,
-                runId: String(run.id),
-              }),
-            ).catch(() => undefined);
-          }
-        }
-        return run;
-      } finally {
-        activeTests.delete(input.runId);
-        markDone();
-      }
-    },
-    cancel: async (input: { testRunId: string; threadId: string; checkoutId: string }) => {
-      const active = activeTests.get(input.testRunId);
-      if (
-        active === undefined ||
-        active.threadId !== input.threadId ||
-        active.checkoutId !== input.checkoutId
-      ) {
-        return false;
-      }
-      active.controller.abort();
-      return true;
+  const repositoryTests: CodeOperationServiceOptions["repositoryTests"] = {
+    discover: (input) => testDiscovery.discover(input),
+    run: async (input) => {
+      const thread = options.persistence.readCodeThread(input.threadId);
+      const extraFolders =
+        thread === undefined
+          ? extraFoldersOf(input.projectId)
+          : await extraFoldersForThread(thread);
+      return testRunner.run({ ...input, extraFolders });
     },
   };
   const scaffoldProcess = options.scaffoldProcess;
@@ -3009,12 +2936,7 @@ export function createCodeOperationRuntime(
   };
   const runtime: CodeOperationRuntime = {
     ownerApprovals: () => turns.ownerApprovals(),
-    onRepositoryTestPassed: (listener) => {
-      repositoryTestPassedListeners.add(listener);
-      return () => {
-        repositoryTestPassedListeners.delete(listener);
-      };
-    },
+    onRepositoryTestPassed: (listener) => service.onRepositoryTestPassed(listener),
     terminals: terminal,
     providerFileReview,
     prepareApproval: async (windowId, rawRequest) => {
@@ -3999,10 +3921,7 @@ export function createCodeOperationRuntime(
       }
     },
     close: async () => {
-      const pendingTests = service.cancelPendingRepositoryTests();
-      const tests = [...activeTests.values()];
-      for (const test of tests) test.controller.abort();
-      await Promise.allSettled([pendingTests, ...tests.map((test) => test.done)]);
+      await service.closeRepositoryTests();
       await turns.closeAll();
       await terminal.closeAll();
     },
