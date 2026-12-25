@@ -4552,6 +4552,7 @@ function LaunchedShell(
     readRemoteProjects ? hostFederationTransports : undefined,
     federationRevision,
     todosOpen && todoList.read.status !== "loading" ? todoList.read.view?.todos : undefined,
+    todosOpen ? undefined : placementPreferences.projectHosts,
   );
   const remoteTodoProjects = remoteTodoData.projects;
   const placement = useThreadPlacement(
@@ -6011,8 +6012,10 @@ function LaunchedShell(
     else setNavigatorOpen(false);
     showNavigatorThread(open.mode, open.threadId);
   };
-  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) =>
-    showForNavigator.current(open),
+  const navigatorAsks = useNavigatorAsks(
+    navigatorAssistantClient,
+    (open) => showForNavigator.current(open),
+    machineChanges.toolApprovals,
   );
   // A thread Navigator asked to show that this window's list does not hold
   // yet, such as one it has just started: the request is already taken, so it

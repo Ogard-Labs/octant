@@ -932,8 +932,10 @@ and memory measurements and locally observed availability. A manual choice
 wins. Explain the chosen computer or ask for a destination if none qualify.
 Keep the draft bound to that computer and Project. A lost session or missing
 Project cannot redirect a send. Existing threads never move automatically.
-While visible, sample ready, stale and unavailable connections on a
-30-second interval. Skip intermediate connection and permission states.
+While visible, refresh remote Project lists only for computers with linked
+Projects. Opening the link picker or To-dos also requests unlinked computers
+so a person can choose a new Project. Sample ready, stale and unavailable
+connections on a 30-second interval. Skip intermediate connection and permission states.
 Recent observations count more. Show unknown history without penalizing it.
 Restored links wait for the first interval before requesting load. A person
 editing a link can refresh load immediately without affecting the estimate.

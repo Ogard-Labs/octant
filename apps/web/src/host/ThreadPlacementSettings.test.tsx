@@ -88,15 +88,25 @@ it("learns availability locally from visible connection checks without making st
   );
   const resources = { read: vi.fn(async () => ({ status: "unavailable" as const })) };
   const transport = vi.spyOn(transports, "get");
-  function Settings() {
-    const placement = useThreadPlacement(stack, resources, [local], [], usePlacementPreferences());
+  let projectHosts: ReadonlySet<string> | undefined;
+  function Settings({ open = true }: { readonly open?: boolean }) {
+    const preferences = usePlacementPreferences();
+    projectHosts = preferences.projectHosts;
+    const placement = useThreadPlacement(stack, resources, [local], [], preferences);
+    if (!open) return null;
     return (
       <ThreadPlacementContext.Provider value={placement}>
         <ThreadPlacementSettings />
       </ThreadPlacementContext.Provider>
     );
   }
-  const view = render(<Settings />);
+  const view = render(<Settings open={false} />);
+  expect(projectHosts).toEqual(new Set([studio]));
+  view.rerender(<Settings />);
+  expect(projectHosts).toBeUndefined();
+  view.rerender(<Settings open={false} />);
+  expect(projectHosts).toEqual(new Set([studio]));
+  view.rerender(<Settings />);
   expect(resources.read).not.toHaveBeenCalled();
   expect(transport).not.toHaveBeenCalled();
   expect(screen.getByText(/observed on this device/)).toBeInTheDocument();
