@@ -124,6 +124,7 @@
     "./turn-outcome-words": "./src/turnOutcomeWords.ts",
     "./tool-kinds": "./src/toolKinds.ts",
     "./child-result-delivery": "./src/childResultDelivery.ts",
+    "./agent-thread-message": "./src/agentThreadMessage.ts",
     "./subagent-words": "./src/subagentWords.ts",
     "./readable-model-id": "./src/readableModelId.ts",
     "./short-age": "./src/shortAge.ts",

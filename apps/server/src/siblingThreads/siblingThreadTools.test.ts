@@ -147,6 +147,7 @@ interface HarnessOptions {
   readonly helper?: boolean;
   /** The turn runs for a device paired below the person's own grant. */
   readonly deviceRestricted?: boolean;
+  readonly messaging?: Parameters<typeof createThreadsTools>[0]["messaging"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -279,6 +280,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
       ...(options.callerAccess === undefined ? {} : { callerAccess: options.callerAccess }),
       ...(options.helper === undefined ? {} : { helper: options.helper }),
+      ...(options.messaging === undefined ? {} : { messaging: options.messaging }),
       ...(options.deviceRestricted === undefined
         ? {}
         : { deviceRestricted: options.deviceRestricted }),
@@ -1243,6 +1245,24 @@ describe("the sibling threads tool", () => {
       status: "refused",
       reason: "policy",
     });
+  });
+
+  it("tells a turn that may message and settle threads how to take over another's work", async () => {
+    const actions = { lifecycle: {} as never, messaging: {} as never };
+    for (const mode of ["work", "code"] as const) {
+      const read = async (options: HarnessOptions) => {
+        const { tools, call } = harness({ mode, ...options });
+        const answer = (await call({ operation: "help" })).result as { readonly help: string };
+        return { description: tools.definitions[0]?.description, help: answer.help };
+      };
+      const offered = await read(actions);
+      expect(offered.description).toContain("before taking over another thread's work");
+      expect(offered.help).toContain("To take over another thread's work");
+      expect(offered.help.includes("merge its committed branch")).toBe(mode === "code");
+      const restricted = await read({ ...actions, deviceRestricted: true });
+      expect(restricted.description).not.toContain("taking over");
+      expect(restricted.help).not.toContain("To take over");
+    }
   });
 
   it("answers help with the usage of exactly the operations this turn is offered", async () => {

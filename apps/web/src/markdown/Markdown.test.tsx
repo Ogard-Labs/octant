@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
+import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
 import { Markdown, settledMarkdownBlocks } from "./Markdown";
 import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
 
@@ -104,6 +106,24 @@ describe("Markdown", () => {
     // A refused link keeps its text; it just stops being a link.
     expect(screen.getByText(/unsafe/)).toBeInTheDocument();
     expect(screen.getByText(/file/)).toBeInTheDocument();
+  });
+
+  it("draws a thread a reply names as its reference, and as its words where the window lists none", async () => {
+    const id = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+    const body = `Closed [the release](octant:thread/${id}) and [a plan](octant:canvas/${id}).`;
+    const listed = render(
+      <ThreadReferencesContext.Provider
+        value={listsOf({ code: [{ threadId: id, title: "Release", projectId: "project-1" }] })}
+      >
+        <Markdown body={body} />
+      </ThreadReferencesContext.Provider>,
+    );
+    expect(await screen.findByRole("button", { name: /^Thread: the release/ })).toBeInTheDocument();
+    listed.unmount();
+    const { container } = render(<Markdown body={body} />);
+    await vi.waitFor(() => expect(container).toHaveTextContent("Closed the release and a plan."));
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(container.querySelector("a")).toBeNull();
   });
 
   it("opens a file the reply links or names in code through the surface's file opener", () => {

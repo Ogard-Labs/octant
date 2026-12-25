@@ -412,8 +412,10 @@ worker thread under the rules in
   decision, 2026-12-08); a Work thread takes neither. A routine's run
   launches into another Code Project as any turn does: Code's rule that a
   routine's window starts no thread yields to a launch the host decided,
-  and every other check holds (maintainer decision, 2026-12-08). Text sent
-  there names the sending thread and Project in its frame.
+  and every other check holds (maintainer decision, 2026-12-08). Text an
+  action sends names the sending thread as `<thread id>@<project id>`, in its
+  own Project and in another alike, so the agent that reads it holds the
+  reference a reply takes.
   Agent messages (`send` with `recipients`) keep their per-Project mailbox. Code has `launch` (1 to 20 threads, each with an optional first
   message, workspace strategy, model, level, and output schema), a direct
   `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
@@ -481,6 +483,29 @@ worker thread under the rules in
     Settle, under the same refusals
     ([Thread visibility and completion](workspace.md#thread-visibility-and-completion)),
     and no action marks a thread Done or answers an approval.
+  - **How the person sees it.** A message an action sends, a launch's first
+    message included, is not the person's, so no surface draws it as theirs.
+    The transcript, a message steered into a running turn and the queue name
+    the thread it came from and leave out the host's sentence to the agent
+    ([Transcript](thread-view.md#transcript)). The turn's text stays the
+    record: one shared parser (`@octant/domain/agent-thread-message`), which
+    also holds the host's wording, reads it back, so no journal field was added
+    and messages from earlier hosts are attributed too. The reading decides
+    only how a turn looks. It grants nothing, and text it cannot read is shown
+    as it stands.
+  - **Taking over another thread's work.** The person can ask one thread to take
+    over or merge what others hold. There is no merge command: the agent reads
+    each thread, tells it what it takes over, waits for its answer, continues
+    the work and settles what is empty, each step one of the actions above
+    under its own rules. `help` carries that order for a turn that may both
+    send and organize, and names what is easy to lose: in Code the other
+    thread's uncommitted changes and its pull request watch, which one thread
+    holds at a time. The other agent reads the message as data and may decline.
+    The files themselves are reached only as the turn's level allows: a
+    committed branch merges in the Project's shared repository, and another
+    thread's worktree is open only at Full access. Rationale: an operation that
+    moved work between threads would need a rule for every half-finished state,
+    while the agents involved can say what is unfinished.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
   read-only operations, which change nothing outside the caller's own record,

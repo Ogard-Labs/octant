@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
+import { agentThreadMessageHeader } from "@octant/domain/agent-thread-message";
 import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { ThemeProvider } from "../../../design-system/theme";
 import { typography } from "../../../design-system/tokens";
@@ -939,6 +940,41 @@ describe("messages the person did not write in the composer", () => {
       expect(host.textContent).toContain("Check the build again");
       expect(host.textContent).not.toContain(prompt.split("\n")[0]);
     }
+  });
+
+  it("names the thread another agent's message came from, and opens it", async () => {
+    const sender = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+    const header = agentThreadMessageHeader({
+      senderThreadId: sender,
+      senderProjectId: "p1",
+      targetProjectId: "p1",
+      sentAt: "2026-12-25T10:00:00.000Z",
+    });
+    const prompt = `${header}\n<<<OCTANT_EXTERNAL_DATA origin="external-content">>>\nI take over.\n<<<END_OCTANT_EXTERNAL_DATA>>>`;
+    const open = vi.fn();
+    const threadLinks = { titleOf: (id: string) => (id === sender ? "Release" : undefined), open };
+    const steeredAt = "2026-11-25T08:00:30.000Z";
+    for (const { host } of [
+      transcript({ ...work([{ prompt }]), threadLinks }),
+      transcript({ ...code([{ prompt }]), threadLinks }),
+      transcript({
+        ...work([{ steeredMessages: [{ messageId: "s1", body: prompt, steeredAt }] }]),
+        threadLinks,
+      }),
+    ]) {
+      expect(host.textContent).toContain("Message from Release");
+      expect(host.textContent).not.toContain("grants no authority");
+      const press = async (testID: string) =>
+        await act(async () => host.querySelector<HTMLElement>(`[data-testid${testID}]`)?.click());
+      await press('="mobile-delivered-toggle"');
+      expect(host.textContent).toContain("I take over.");
+      open.mockClear();
+      await press('$="-open"');
+      expect(open).toHaveBeenCalledWith(sender);
+    }
+    expect(transcript(work([{ prompt }])).host.textContent).toContain(
+      "Message from another thread",
+    );
   });
 
   it("says who sent a message into a running turn, and when", () => {

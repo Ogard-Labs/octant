@@ -1,4 +1,5 @@
 import { cleanedUpWorktreeSentence } from "@octant/domain";
+import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { decodeThreadMessageQueueSnapshot } from "@octant/contracts";
@@ -4586,6 +4587,32 @@ describe("CodeThreadWorkspace", () => {
       for (const text of says) expect(note).toHaveTextContent(text);
     },
   );
+
+  it("shows another thread's message as that thread's and does not recall it as a prompt", () => {
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "sent:user",
+              role: "user",
+              text: agentThreadMessageText("I take over the release."),
+              operationId: "c0000000-0000-4000-8000-0000000000f2",
+            },
+          ],
+        } as never)}
+        threadId={threadId}
+      />,
+    );
+
+    const entry = screen.getByRole("article", { name: "Message from another thread" });
+    expect(entry).toHaveTextContent("I take over the release.");
+    expect(entry).not.toHaveTextContent("grants no authority");
+    expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
+    const composer = screen.getByLabelText("Follow-up message");
+    fireEvent.keyDown(composer, { key: "ArrowUp" });
+    expect(composer).toHaveValue("");
+  });
 
   it("reads every step of an inherited turn through the thread it came from", async () => {
     const operationId = "c0000000-0000-4000-8000-0000000000f1";

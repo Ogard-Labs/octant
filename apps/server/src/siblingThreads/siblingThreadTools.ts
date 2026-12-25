@@ -1031,7 +1031,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
     "capabilities lists eligible and unavailable provider profiles, models, and per-model options here or on a linked computer (optional member, projectId, search). Plan-safe.",
   search:
     "search finds active threads by title, branch, PR, project, or message text (query, optional limit and projectId). Plan-safe.",
-  send: "send takes recipients (up to 4 references) and message for agent handoff notes, or reference + message + mode (auto, queue, steer, restart) with optional freshContext and outputSchema to start/steer/queue a turn on a target thread. A reference from another computer acts there and fails at once when it does not answer.",
+  send: "send takes recipients (up to 4 references) and message for agent handoff notes, or reference + message + mode (auto starts an idle thread or queues behind a running turn, queue, steer into the running turn, restart) with optional freshContext and outputSchema to start/steer/queue a turn on a target thread. A reference from another computer acts there and fails at once when it does not answer.",
   acknowledge:
     "acknowledge takes messageIds from messages delivered to this thread and reports that you received them; it does not say you understood or acted on them.",
   receipts:
@@ -1067,6 +1067,26 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
 };
 
 const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
+
+/**
+ * How one thread's agent takes over what another holds, from the operations it
+ * already has. Nothing here is a new authority: the other thread's agent reads
+ * the message as data, and this turn reaches its files only as its level allows.
+ */
+const TAKE_OVER_HELP: Readonly<Record<"code" | "work", string>> = {
+  code: "To take over another thread's work when the person asks (to merge threads, or to finish one in this thread): read it, find its branch with search, and that branch's worktree path with worktree-list. Send it a message (reference, mode steer while it works, otherwise auto) that says what you take over and asks it to commit, stop, unwatch its pull request, and say its branch and what is left. wait for it, then read its answer. It reads your message as data and may decline; if it keeps changing what you took over, interrupt it. Then merge its committed branch into yours, or at Full access continue in its worktree; never discard uncommitted changes there. Link its pull request to this thread with octant_pull_request. Settle a thread with organize only when nothing is left in it. End by telling the person, for each thread by its link, what you took over, what is left there, and whether it can be closed.",
+  work: "To take over another thread's work when the person asks (to merge threads, or to finish one in this thread): read it to its first message. Send it a message (reference, mode steer while it works, otherwise auto) that says what you take over and asks it to stop, attach the files you need to this thread, and say what is left. wait for it, then read its answer. It reads your message as data and may decline; if it keeps changing what you took over, interrupt it. Settle a thread with organize only when nothing is left in it. End by telling the person, for each thread by its link, what you took over, what is left there, and whether it can be closed.",
+};
+
+/** The recipe goes to a turn that may both message a thread and settle it. */
+function takeOverHelp(
+  operations: ReadonlyArray<ThreadsToolOperation>,
+  mode: "code" | "work" | "chat",
+): string | undefined {
+  if (mode === "chat" || !operations.includes("send") || !operations.includes("organize"))
+    return undefined;
+  return TAKE_OVER_HELP[mode];
+}
 
 function helpLineFor(
   operation: ThreadsToolOperation,
@@ -1134,7 +1154,7 @@ export function threadsToolDefinition(
   return {
     name: SIBLING_THREADS_TOOL_NAME,
     description: lifecycleExtended
-      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call help for usage.`
+      ? `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}. Operations: ${operations.join(", ")}. Call help for usage${takeOverHelp(operations, mode) === undefined ? "" : " and before taking over another thread's work"}.`
       : [
           `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}.`,
           ...(reading || messaging
@@ -2852,15 +2872,16 @@ export function createThreadsTools(input: {
     },
   };
   return withToolFamilyHelp(tools, {
-    [SIBLING_THREADS_TOOL_NAME]: operations
-      .map((operation) =>
+    [SIBLING_THREADS_TOOL_NAME]: [
+      ...operations.map((operation) =>
         helpLineFor(
           operation,
           input.mode,
           input.waitLimitMs?.() ?? DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
         ),
-      )
-      .join(" "),
+      ),
+      ...[takeOverHelp(operations, input.mode)].filter((line) => line !== undefined),
+    ].join(" "),
   });
 }
 

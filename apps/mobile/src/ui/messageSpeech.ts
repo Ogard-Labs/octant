@@ -1,7 +1,7 @@
 import type { AccessibilityActionEvent } from "react-native";
 import { findTrackerMentionSpans } from "@octant/domain/tracker-mention-policy";
 import type { MessageActionItem } from "./MessageActions";
-import { replySegments, sentSegments } from "./replyMarkdown";
+import { replySegments, sentSegments, type ReplyLinks } from "./replyMarkdown";
 
 const FENCE = /^\s*(```|~~~)/;
 const HEADING = /^\s{0,3}#{1,6}\s+/;
@@ -40,10 +40,10 @@ export function spokenMessage(text: string): string {
 /**
  * Whether a reply holds something a screen reader must reach inside it: a code
  * block's Copy code button, or a link. Heard as one element, those would be out
- * of reach. Read from what the reply draws, so a cited file counts only where
- * its view can open it.
+ * of reach. Read from what the reply draws, so a cited file or a thread counts
+ * only where its view can open it.
  */
-export function replyHoldsControls(text: string, options: { readonly citedFiles: boolean }) {
+export function replyHoldsControls(text: string, options: ReplyLinks) {
   return replySegments(text, options).some(
     (segment) =>
       segment.kind === "code" ||
