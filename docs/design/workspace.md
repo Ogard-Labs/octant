@@ -2449,15 +2449,21 @@ separator without changing the deck. Keep notes out of quotes and legacy
 Markdown exports. Compare the complete notes to the current slide in the
 preview. Refuse clipped input or output. Slide text and notes together must
 fit the 256 KiB slide limit and the host’s cumulative render limit. Optional
-table ranges can be dropped to keep the text.
+table ranges can be dropped to keep the text. When the slide has more than
+128 projected title and body lines, offer only **Speaker notes** in the editor.
 
 Follow presentation order and the selected slide’s internal notes relationship.
 Edit only the standalone body placeholder. Keep slide images, numbers, dates,
 footers, other shapes and the slide itself unchanged. Keep existing paragraphs,
-runs and their formatting. Clear text in place and insert new paragraphs as
-needed. Each nonempty line represents one paragraph. Do not infer blank lines
-that the preview omits. Refuse ambiguous or shared notes, locked text, fields,
-links, embedded breaks and changes spanning different styles.
+runs and their formatting. Match unchanged paragraphs in order, including
+those between edits. Refuse reordered matches or a change in the number of
+identical cues when a matching cue remains, since the editor cannot tell
+which formatting to retain. Edit the intervening text by position. Clear text
+in place and reuse cleared runs and empty paragraphs before adding new ones.
+Each nonempty line represents one paragraph. Do not infer blank lines that
+the preview omits. Refuse ambiguous or shared notes, locked text, fields,
+links on the shape or its text, embedded breaks and changes spanning
+different styles.
 
 If the slide has no notes part, allocate an unused part name and relationship
 ID. Add the notes part, its slide backlink, a link to the existing notes master

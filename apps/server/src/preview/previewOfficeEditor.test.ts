@@ -1010,3 +1010,108 @@ it("does not attach a second notes page when an orphan still links back to the s
   expect((await send({ revision, text: deckText })).kind).toBe("unsupported");
   expect(readFileSync(path)).toEqual(Buffer.from(bytes));
 });
+
+it("keeps the bold interior paragraph when inserting a cue and revising the last line", async () => {
+  const parts = speakerNotesParts();
+  const { open, send, path } = file("pptx", parts);
+  const { revision } = await open();
+  const text = deckText.replace("> Discuss\n> Revenue", "> Start\n> Discuss\n> Revenue!");
+  expect((await send({ revision, text })).kind).toBe("saved");
+  substitute(
+    parts,
+    notesPath,
+    '<a:p><a:r><a:rPr b="1"/>',
+    '<a:p><a:r><a:t>Start</a:t></a:r></a:p><a:p><a:r><a:rPr b="1"/>',
+  );
+  substitute(parts, notesPath, ">Revenue<", ">Revenue!<");
+  expect(
+    Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+  ).toBe(0);
+});
+
+it("refuses to move notes text across styles when the unchanged paragraphs reverse order", async () => {
+  const { open, send, path, bytes } = file("pptx", speakerNotesParts());
+  const { revision } = await open();
+  const text = deckText.replace("> Discuss\n> Revenue", "> Revenue\n> Discuss");
+  expect((await send({ revision, text })).kind).toBe("unsupported");
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("reuses every formatted paragraph when clearing and restoring notes repeatedly", async () => {
+  const parts = speakerNotesParts();
+  substitute(parts, notesPath, "<a:r><a:t>Revenue", '<a:r><a:rPr i="1"/><a:t>Revenue');
+  substitute(parts, notesPath, '<a:p><a:r><a:rPr b="1"/>', '<a:p/><a:p><a:r><a:rPr b="1"/>');
+  const { open, send, path } = file("pptx", parts);
+  for (let i = 0; i < 3; i++) {
+    const before = await open();
+    const text = deckText.replace("\n> Discuss\n> Revenue", "");
+    expect((await send({ revision: before.revision, text })).kind).toBe("saved");
+    const cleared = await open();
+    expect(cleared.text).toBe(text);
+    expect((await send({ revision: cleared.revision, text: deckText })).kind).toBe("saved");
+    expect(
+      Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+    ).toBe(0);
+  }
+});
+
+it.each(["hlinkClick", "hlinkHover", "hlinkMouseOver"])(
+  "refuses a notes shape with an internal %s link",
+  async (link) => {
+    const parts = speakerNotesParts();
+    substitute(
+      parts,
+      notesPath,
+      'name="body"/>',
+      `name="body"><a:${link} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></p:cNvPr>`,
+    );
+    const { open, send, path, bytes } = file("pptx", parts);
+    const { revision } = await open();
+    expect((await send({ revision, text: deckText.replace("Discuss", "Introduce") })).kind).toBe(
+      "unsupported",
+    );
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  },
+);
+
+it.each([true, false])(
+  "fills a styled self-closing run in place with another paragraph present = %s",
+  async (other) => {
+    const parts = speakerNotesParts();
+    if (!other) substitute(parts, notesPath, "<a:p><a:r><a:t>Revenue</a:t></a:r></a:p>", "");
+    substitute(parts, notesPath, "<a:t>Discuss</a:t>", "<a:t/>");
+    const { open, send, path } = file("pptx", parts);
+    const { revision } = await open();
+    const text = (other ? deckText : deckText.replace("\n> Revenue", "")).replace(
+      "Discuss",
+      "A & B",
+    );
+    expect((await send({ revision, text })).kind).toBe("saved");
+    substitute(parts, notesPath, "<a:t/>", "<a:t>A &amp; B</a:t>");
+    expect(
+      Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+    ).toBe(0);
+  },
+);
+
+it("retains repeated cues in order and refuses an ambiguous deletion", async () => {
+  const parts = speakerNotesParts();
+  substitute(parts, notesPath, ">Revenue<", ">Discuss<");
+  const { open, send, path, bytes } = file("pptx", parts);
+  const { revision, text } = await open();
+  expect((await send({ revision, text: text.replace("\n> Discuss", "") })).kind).toBe(
+    "unsupported",
+  );
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  const next = text.replace("\n> Discuss", "\n> Discuss\n> New cue");
+  expect((await send({ revision, text: next })).kind).toBe("saved");
+  substitute(
+    parts,
+    notesPath,
+    "<a:p><a:r><a:t>Discuss",
+    "<a:p><a:r><a:t>New cue</a:t></a:r></a:p><a:p><a:r><a:t>Discuss",
+  );
+  expect(
+    Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+  ).toBe(0);
+});

@@ -774,3 +774,20 @@ it("refuses a notes source that does not match the selected slide’s preview", 
   expect(button("Save")).toBeDisabled();
   expect(text).toHaveBeenCalledTimes(1);
 });
+
+it("keeps notes editable when the current slide exceeds the slide text field limit", async () => {
+  const { user, text, manifest } = notesEditor("My cue");
+  const body = "# Plan" + "\n- Detail".repeat(128);
+  text
+    .mockResolvedValueOnce({ ...ready, text: body + "\n> My cue\n---\n# Plan\n> My cue" })
+    .mockResolvedValueOnce(saved);
+  await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
+  expect(await edit()).toHaveValue("My cue");
+  expect(screen.getByRole("combobox", { name: "Slide text" })).toHaveTextContent("Speaker notes");
+  await user.type(await edit(), " revised");
+  await user.click(button("Save"));
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: body + "\n> My cue revised\n---\n# Plan\n> My cue" },
+  });
+});

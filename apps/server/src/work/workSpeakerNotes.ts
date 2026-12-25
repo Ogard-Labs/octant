@@ -38,6 +38,8 @@ function placeholder(root: OfficeNode, type: "body" | "sldImg") {
   const properties = officeChild(officeChild(shape, "p:nvSpPr"), "p:nvPr");
   requireOffice(officeChild(properties, "p:ph") === ph);
   if (type === "body") {
+    for (const link of ["a:hlinkClick", "a:hlinkHover", "a:hlinkMouseOver"])
+      requireOffice(officeDescendants(shape, link).next().done);
     for (const lock of officeDescendants(shape, "a:spLocks"))
       requireOffice(["0", "false"].includes(lock.attributes.get("noTextEdit") ?? "0"));
   }
@@ -54,6 +56,32 @@ function fillParagraph(paragraph: OfficeNode, line: string): OfficeEdit {
   const at =
     paragraph.children.find((node) => node.name === "a:endParaRPr")?.start ?? paragraph.closeStart;
   return { start: at, end: at, replacement: run };
+}
+
+// Match unchanged paragraphs in order, including interior lines. Each
+// occurrence is visited once, even when thousands of cues have the same text.
+function* matchingParagraphs(previous: readonly string[], lines: readonly string[]) {
+  const positions = new Map<string, { indexes: number[]; used: number }>();
+  for (const [i, text] of previous.entries()) {
+    if (!text) continue;
+    const match = positions.get(text);
+    if (match) match.indexes.push(i);
+    else positions.set(text, { indexes: [i], used: 0 });
+  }
+  let last = -1;
+  for (const [i, text] of lines.entries()) {
+    const match = positions.get(text);
+    if (!match) continue;
+    const index = match.indexes[match.used++];
+    requireOffice(index !== undefined && index > last);
+    last = index;
+    yield [index, i] as const;
+  }
+  // A change in the number of identical cues cannot identify which
+  // differently formatted occurrence to keep.
+  for (const { indexes, used } of positions.values())
+    requireOffice(!used || used === indexes.length);
+  yield [previous.length, lines.length] as const;
 }
 
 function changeBody(file: OfficePackage, name: string, original: string, lines: readonly string[]) {
@@ -73,41 +101,47 @@ function changeBody(file: OfficePackage, name: string, original: string, lines: 
   requireOffice(
     officeDescendants(body, "a:br").next().done && officeDescendants(body, "a:fld").next().done,
   );
-  const paragraphs = body.children.filter((node) => node.name === "a:p");
-  const visible = paragraphs.filter((paragraph) =>
-    [...officeDescendants(paragraph, "a:t")].some((node) => officeText(node).length),
-  );
-  const previous = visible.map((paragraph) =>
-    [...officeDescendants(paragraph, "a:t")].map(officeText).join(""),
-  );
-  requireOffice(previous.join("\n") === original && previous.every((line) => !/[\r\n]/.test(line)));
+  const paragraphs = body.children
+    .filter((node) => node.name === "a:p")
+    .map((node) => {
+      const runs = [...officeDescendants(node, "a:t")];
+      const text = runs.map(officeText).join("");
+      requireOffice(!/[\r\n]/.test(text));
+      return { node, text, hasRun: runs.length > 0 };
+    });
+  const previous = paragraphs.map((paragraph) => paragraph.text);
+  requireOffice(previous.filter(Boolean).join("\n") === original);
   const edits: OfficeEdit[] = [];
-  // A new first line must not take the formatting of an unchanged suffix.
-  let prefix = 0;
-  while (prefix < previous.length && previous[prefix] === lines[prefix]) prefix++;
-  let suffix = 0;
-  while (
-    suffix < Math.min(previous.length, lines.length) - prefix &&
-    previous.at(-1 - suffix) === lines.at(-1 - suffix)
-  )
-    suffix++;
-  const keepFrom = visible.length - suffix;
-  const nextEnd = lines.length - suffix;
-  for (let i = prefix; i < keepFrom; i++) {
-    const paragraph = visible[i];
-    requireOffice(paragraph);
-    editParagraph(paragraph, i < nextEnd ? (lines[i] ?? "") : "", edits);
-  }
-  let used = keepFrom;
-  const first = paragraphs[0];
-  if (!visible.length && first && lines[0]) {
-    if (officeDescendants(first, "a:r").next().done) edits.push(fillParagraph(first, lines[0]));
-    else editParagraph(first, lines[0], edits);
-    used++;
-  }
-  if (nextEnd > used) {
-    const at = visible[keepFrom]?.start ?? body.closeStart;
-    edits.push({ start: at, end: at, replacement: noteParagraphs(lines.slice(used, nextEnd)) });
+  let start = 0;
+  let next = 0;
+  for (const [end, nextEnd] of matchingParagraphs(previous, lines)) {
+    // Preserve empty spacing when replacing visible text. When adding text,
+    // reuse cleared runs before empty placeholders or new paragraphs.
+    const gap = paragraphs.slice(start, end);
+    let available = nextEnd - next;
+    let cleared = 0;
+    for (const { text, hasRun } of gap) {
+      if (text) available--;
+      else if (hasRun) cleared++;
+    }
+    const slots = { run: Math.min(available, cleared), paragraph: available - cleared };
+    for (const { node, text, hasRun } of gap) {
+      if (!text) {
+        const kind = hasRun ? "run" : "paragraph";
+        if (slots[kind] <= 0) continue;
+        slots[kind]--;
+      }
+      const line = next < nextEnd ? lines[next++] : "";
+      requireOffice(line !== undefined);
+      if (hasRun) editParagraph(node, line, edits);
+      else edits.push(fillParagraph(node, line));
+    }
+    if (next < nextEnd) {
+      const at = paragraphs[end]?.node.start ?? body.closeStart;
+      edits.push({ start: at, end: at, replacement: noteParagraphs(lines.slice(next, nextEnd)) });
+    }
+    start = end + 1;
+    next = nextEnd + 1;
   }
   file.edit(name, edits);
 }

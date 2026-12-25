@@ -53,6 +53,7 @@ function cell(source: string, selection: Extract<OfficeSelection, { kind: "workb
   return [];
 }
 
+const maxSlideLines = 128;
 const notePrefix = "\n> ";
 
 function slideFields(source: string, slide: number): Field[] {
@@ -71,9 +72,10 @@ function slideFields(source: string, slide: number): Field[] {
   const fields: Field[] = [];
   let bullet = 0;
   let offset = start;
-  if (body) {
-    for (const line of body.split("\n")) {
-      if (fields.length >= 128 || !/^[#-] /.test(line)) return [];
+  const lines = body.split("\n", maxSlideLines + 1);
+  if (body && lines.length <= maxSlideLines) {
+    for (const line of lines) {
+      if (!/^[#-] /.test(line)) return [];
       const label = line.startsWith("# ") ? "Title" : "Line " + ++bullet;
       fields.push({ label, start: offset + 2, end: offset + line.length, value: line.slice(2) });
       offset += line.length + 1;
