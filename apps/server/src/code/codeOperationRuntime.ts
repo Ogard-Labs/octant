@@ -1530,6 +1530,7 @@ export interface CodeOperationRuntime {
   ) => () => void;
   /** The host's automatic pull of a Project's own folder; see `CodeOperationService`. */
   pullProjectFolder?: CodeOperationService["pullProjectFolder"];
+  readonly withOfficeSave?: CodeOperationService["withOfficeSave"];
   inspectTerminal(
     windowId: WindowId,
     input: import("@octant/contracts").CodeTerminalInspectionRequest,
@@ -3256,6 +3257,7 @@ export function createCodeOperationRuntime(
     },
     revokeApprovals: (windowId) => approvalStore?.revokeWindow(windowId),
     pullProjectFolder: (input, signal) => service.pullProjectFolder(input, signal),
+    withOfficeSave: (root, save) => service.withOfficeSave(root, save),
     execute: async (windowId, rawCommand, executeOptions) => {
       const command = decodeCodeOperationCommand(rawCommand);
       if (command.kind !== "start-provider-turn") {

@@ -603,6 +603,8 @@ export function useCodeController(options: CodeControllerOptions) {
   // True while the transcript held is the kept one, or one read onto it.
   const keptTranscript = useRef(kept !== undefined);
   const [status, setStatus] = useState<CodeControllerStatus>("loading");
+  const officeOpen = useRef(false);
+  const [recoveringTranscript, setRecoveringTranscript] = useState<CodeThreadId>();
   const [bootstrap, setBootstrap] = useState<CodeBootstrap>();
   const bootstrapRef = useRef(bootstrap);
   bootstrapRef.current = bootstrap;
@@ -1945,6 +1947,7 @@ export function useCodeController(options: CodeControllerOptions) {
           conversationIncomplete = hydrated?.incomplete === true;
           conversationOperationId = hydrated?.activeOperationId;
           conversationCursor = hydrated?.nextCursor ?? 0;
+          if (hydrated) setRecoveringTranscript(undefined);
           setConversationHistory("loaded");
           // A retried activation that succeeds must also take its own error
           // banner down. Only that message: a first-turn failure noted just
@@ -2507,6 +2510,9 @@ export function useCodeController(options: CodeControllerOptions) {
          * after a gap mean nothing without the state they continue from.
          */
         const resume = async (): Promise<"stop" | "again"> => {
+          // Installing a view sets the controller to ready. An idle thread
+          // may have no further event to refresh the turn behind an Office edit.
+          if (officeOpen.current) setRecoveringTranscript(threadId);
           for (;;) {
             try {
               const recovered = await client.thread(threadId, controller.signal);
@@ -2515,6 +2521,12 @@ export function useCodeController(options: CodeControllerOptions) {
               }
               installView(recovered);
               cursor = Number(recovered.lastSequence);
+              if (officeOpen.current && !(await followTurn())) {
+                throw new Error(HISTORY_UNREFRESHED_MESSAGE);
+              }
+              if (!isActive(request, threadGeneration, mounted) || controller.signal.aborted)
+                return "stop";
+              setRecoveringTranscript(undefined);
               reconnectBackoffMs = MIN_CODE_RECONNECT_BACKOFF_MS;
               if (reconnectFailed) {
                 reconnectFailed = false;
@@ -2612,7 +2624,10 @@ export function useCodeController(options: CodeControllerOptions) {
               }
               cursor = Number(refreshed.lastSequence);
             }
-            if (!snapshotRequired) {
+            if (
+              !snapshotRequired &&
+              (framesRead > 0 || client.threadEvents === "poll" || !officeOpen.current)
+            ) {
               await waitForReconnect(controller.signal, nextReadDelayMs(framesRead));
               continue;
             }
@@ -5010,6 +5025,9 @@ export function useCodeController(options: CodeControllerOptions) {
     // re-activates a tab that is already open.
     retry,
     conversationHistory,
+    officeOpen,
+    recoveringTranscript:
+      recoveringTranscript !== undefined && recoveringTranscript === options.activeThreadId,
     keepThread,
     sendFollowUp,
     sendPullRequestLineNotes,
@@ -5035,8 +5053,15 @@ export function useCodeController(options: CodeControllerOptions) {
 type CodeControllerResult = ReturnType<typeof useCodeController>;
 export type CodeController = Omit<
   CodeControllerResult,
-  "keepThread" | "writePendingDraftFor" | "declineProviderApproval" | "editorDraftSlot"
+  | "keepThread"
+  | "writePendingDraftFor"
+  | "declineProviderApproval"
+  | "editorDraftSlot"
+  | "officeOpen"
+  | "recoveringTranscript"
 > & {
+  readonly officeOpen?: CodeControllerResult["officeOpen"];
+  readonly recoveringTranscript?: boolean;
   /** Optional for injected fixtures, which offer no decline reason on their asks. */
   readonly declineProviderApproval?: CodeControllerResult["declineProviderApproval"];
   /** Optional for injected fixtures, which have no transcript to come back to. */

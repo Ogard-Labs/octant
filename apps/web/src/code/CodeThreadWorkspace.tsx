@@ -1358,9 +1358,22 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     input: textareaRef,
     projectId: view?.thread.projectId,
     checkoutId: view?.checkout.id,
+    ...(props.controller.officeOpen && { officeOpen: props.controller.officeOpen }),
+    reconnecting:
+      props.controller.status !== "ready" ||
+      !displayReady ||
+      props.controller.recoveringTranscript === true,
+    canEditOffice:
+      view?.checkout.availability === "available" &&
+      view.thread.checkoutId === view.checkout.id &&
+      view.thread.markedDoneAt === undefined &&
+      view.thread.executionPolicy !== "plan" &&
+      !(
+        (props.controller.turnStatus === "running" || props.controller.turnStatus === "waiting") &&
+        conversation.findLast((message) => message.role === "user")?.executionPolicy === "plan"
+      ),
     enabled:
       !readOnly &&
-      !connectionLost &&
       !anotherComputer &&
       !serverCheckout &&
       view?.thread.lifecycle === "active" &&
