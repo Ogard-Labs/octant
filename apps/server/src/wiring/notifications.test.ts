@@ -8,16 +8,48 @@ import {
   decodePaneId,
   decodeStableHostId,
   decodeWindowId,
+  decodeWorkRequestFrame,
   type UtcTimestamp,
+  type WorkRequest,
+  type WorkRequestFrame,
 } from "@octant/contracts";
 import { defaultWindowWorkspace } from "@octant/domain";
 import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
+import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import { WorkCoordinatorProjection } from "../work/workCoordinatorProjection";
 import { wireThreadNotifications } from "./notifications";
 import type { LiveTurnFacts } from "../liveTurn/liveTurnRegistry";
+
+function workRequestEvents(
+  threadId: string,
+  projectId: string,
+  requestId: string,
+  detail: WorkRequest["detail"],
+) {
+  const request = {
+    threadId,
+    projectId,
+    requestId,
+    providerInstanceId: "88888888-8888-4888-8888-888888888888",
+    providerSessionId: "99999999-9999-4999-8999-999999999999",
+    providerRequestId: requestId,
+    detail,
+    requestedAt: new Date().toISOString(),
+    status: "pending",
+  };
+  let version = 0;
+  return (kind: WorkRequestFrame["kind"], fields: Partial<WorkRequest> = {}) => ({
+    eventName: "work.request-recorded@1",
+    aggregateId: requestId,
+    payload: decodeWorkRequestFrame({
+      kind,
+      request: { ...request, ...fields, version: ++version },
+    }),
+  });
+}
 
 describe("wireThreadNotifications live-status precedence", () => {
   it("reports pending asks on Work and Code threads ahead of an active LiveTurnRegistry entry and restores working once settled", async () => {
@@ -155,22 +187,17 @@ describe("wireThreadNotifications live-status precedence", () => {
               aggregateId: "turn",
               payload: { threadId: codeThreadId, operationId: "turn", event },
             });
+            const approval = workRequestEvents(
+              workThreadId,
+              projectId,
+              "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              { kind: "approval", action: "run-terminal-command", description: "Run tests" },
+            );
 
             // 1. Both Work and Code turns are live and paused on pending asks.
             committedListener?.({
               events: [
-                {
-                  eventName: "work.request-recorded@1",
-                  aggregateId: "req-1",
-                  payload: {
-                    kind: "requested",
-                    request: {
-                      requestId: "req-1",
-                      threadId: workThreadId,
-                      detail: { kind: "approval" },
-                    },
-                  },
-                },
+                approval("requested"),
                 codeEvent({ kind: "input-requested", requestId: "q-1" }),
               ],
             });
@@ -222,21 +249,27 @@ describe("wireThreadNotifications live-status precedence", () => {
                 await notifications.liveStatusNotifications.flush();
                 return lastLive();
               });
+            committedListener?.({
+              events: [approval("delivery-requested", { delivery: { kind: "cancel" } })],
+            });
+            expect((yield* redraw()).counts.needsYou).toBe(0);
+            committedListener?.({ events: [approval("delivery-released")] });
+            expect((yield* redraw()).rows).toContainEqual(
+              expect.objectContaining({ threadId: workThreadId, status: "approval-needed" }),
+            );
             // 2. Both asks settle while the turns remain registered in LiveTurnRegistry.
+            const resolution = { kind: "approval", approved: true } as const;
             committedListener?.({
               events: [
-                {
-                  eventName: "work.request-recorded@1",
-                  aggregateId: "req-1",
-                  payload: {
-                    kind: "resolved",
-                    request: {
-                      requestId: "req-1",
-                      threadId: workThreadId,
-                      detail: { kind: "approval" },
-                    },
-                  },
-                },
+                approval("delivery-requested", { delivery: { kind: "resolve", resolution } }),
+                approval("delivery-confirmed", {
+                  delivery: { kind: "resolve", resolution, confirmed: true },
+                }),
+                approval("resolved", {
+                  status: "resolved",
+                  resolution,
+                  settledAt: new Date().toISOString() as UtcTimestamp,
+                }),
                 codeEvent({ kind: "input-requested", requestId: "q-2" }),
                 codeEvent({ kind: "operation-state", state: "running" }),
               ],
@@ -328,15 +361,9 @@ describe("wireThreadNotifications live-status precedence", () => {
   });
 });
 
-it("releases only unanswered requests outside the open native conversation", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "octant-notify-requests-"));
+function registeredPhone(dir: string) {
   const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
   const deviceId = "22222222-2222-4222-8222-222222222222";
-  const work = "33333333-3333-4333-8333-333333333333";
-  const code = "44444444-4444-4444-8444-444444444444";
-  const chat = "55555555-5555-4555-8555-555555555555";
-  const windowId = decodeWindowId("66666666-6666-4666-8666-666666666666");
-  const workspace = defaultWindowWorkspace(windowId);
   const store = createPushNotificationTokenStore({
     dataDirectory: dir,
     journal: {
@@ -363,6 +390,114 @@ it("releases only unanswered requests outside the open native conversation", asy
     },
     now: new Date().toISOString(),
   });
+  return store;
+}
+
+it("keeps the original Work alert deadline when the provider rejects a cancellation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "octant-notify-work-"));
+  const threadId = "33333333-3333-4333-8333-333333333333";
+  const projectId = "44444444-4444-4444-8444-444444444444";
+  const transport = createRecordingPushDeliveryTransport();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { threadNotifications } = yield* wireThreadNotifications({
+            persistence: {
+              readShellSettings: () => undefined,
+              readProjects: () => [],
+              readChatThread: () => undefined,
+              journal: {
+                subscribeCommitted: () => () => {},
+                append: () => ({ globalSequences: [1], aggregateVersion: 1 }),
+                replayAggregate: () => [],
+              },
+            } as never,
+            workThreadProjection: {
+              read: () => ({ id: threadId, projectId, title: "Work task", lifecycle: "active" }),
+            } as never,
+            workCoordinatorProjection: new WorkCoordinatorProjection(),
+            windowAuthorityStore: { listDesktopWindowIds: () => [] },
+            shellService: { readBootstrap: () => undefined },
+            hasPushStanding: () => true,
+            heldSecretValues: { read: async () => ({ status: "ready", values: [] }) } as never,
+            pushComputerLabel: () => "Studio Mac",
+            pushDeliveryTransport: transport,
+            pushNotificationTokenStore: registeredPhone(dir),
+            pushRateWindows: new RemotePushRateWindows(),
+            pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
+            chatHiddenThreadIds: () => new Set(),
+          });
+          const advance = (ms: number) =>
+            Effect.promise(async () => {
+              await threadNotifications.flush();
+              vi.advanceTimersByTime(ms);
+              await threadNotifications.flush();
+            });
+          const ask = (requestId: string, detail: WorkRequest["detail"]) =>
+            workRequestEvents(threadId, projectId, requestId, detail);
+          const approval = ask("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", {
+            kind: "approval",
+            action: "run-terminal-command",
+            description: "Run tests",
+          });
+          const question = { kind: "user-input", prompt: "Which branch?", options: [] } as const;
+          const answering = ask("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", question);
+          const confirmed = ask("cccccccc-cccc-4ccc-8ccc-cccccccccccc", question);
+          const expired = ask("dddddddd-dddd-4ddd-8ddd-dddddddddddd", question);
+          threadNotifications.onCommittedAppend({
+            events: [approval, answering, confirmed, expired].map((event) => event("requested")),
+          });
+          yield* advance(1_000);
+          const answer = {
+            kind: "resolve",
+            resolution: { kind: "user-input", answer: "main" },
+          } as const;
+          threadNotifications.onCommittedAppend({
+            events: [
+              approval("delivery-requested", { delivery: { kind: "cancel" } }),
+              answering("delivery-requested", { delivery: answer }),
+              confirmed("delivery-requested", { delivery: answer }),
+            ],
+          });
+          yield* advance(1_000);
+          threadNotifications.onCommittedAppend({
+            events: [
+              approval("delivery-released"),
+              confirmed("delivery-confirmed", { delivery: { ...answer, confirmed: true } }),
+              expired("expired", {
+                status: "expired",
+                settledAt: new Date().toISOString() as UtcTimestamp,
+              }),
+            ],
+          });
+          yield* advance(999);
+          expect(transport.sent).toEqual([]);
+          yield* advance(1);
+          expect(transport.sent).toMatchObject([
+            { message: { alert: { threadId, kind: "approval-needed" } } },
+          ]);
+          threadNotifications.onCommittedAppend({ events: [answering("delivery-released")] });
+          yield* advance(3_000);
+          expect(transport.sent).toHaveLength(1);
+        }),
+      ),
+    );
+  } finally {
+    vi.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("releases only unanswered requests outside the open native conversation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "octant-notify-requests-"));
+  const work = "33333333-3333-4333-8333-333333333333";
+  const code = "44444444-4444-4444-8444-444444444444";
+  const chat = "55555555-5555-4555-8555-555555555555";
+  const windowId = decodeWindowId("66666666-6666-4666-8666-666666666666");
+  const workspace = defaultWindowWorkspace(windowId);
+  const store = registeredPhone(dir);
   const sent: Array<CheckedPushMessageV2> = [];
   let native = false;
   const otherPane = decodePaneId("77777777-7777-4777-8777-777777777777");

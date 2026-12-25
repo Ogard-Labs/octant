@@ -198,6 +198,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       readonly status: PendingAskKind;
       readonly updatedAt: UtcTimestamp;
       readonly isPending?: () => boolean;
+      deliveryHeld?: boolean;
     }
     const pendingAsksByThread = new Map<string, Map<string, PendingAskEntry>>();
 
@@ -213,14 +214,14 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         asks = new Map();
         pendingAsksByThread.set(threadId, asks);
       }
-      const entry = {
+      const entry: PendingAskEntry = {
         status,
         updatedAt: updatedAt as UtcTimestamp,
         ...(isPending ? { isPending } : {}),
       };
       asks.set(askKey, entry);
       // A provider may reuse an id. Only this occurrence can release its alert.
-      return () => pendingAsksByThread.get(threadId)?.get(askKey) === entry;
+      return () => !entry.deliveryHeld && pendingAsksByThread.get(threadId)?.get(askKey) === entry;
     };
 
     const clearPendingAsk = (threadId: string, askKey: string) => {
@@ -262,7 +263,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (asks === undefined || asks.size === 0) return undefined;
       let fallback: PendingAskEntry | undefined;
       for (const entry of asks.values()) {
-        if (entry.isPending?.() === false) continue;
+        if (entry.deliveryHeld || entry.isPending?.() === false) continue;
         if (entry.status === "approval-needed") return entry;
         fallback ??= entry;
       }
@@ -305,15 +306,21 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const threadId = stringField(request, "threadId");
           const requestId = stringField(request, "requestId");
           if (threadId === undefined || requestId === undefined) return;
+          const askKey = `work:${requestId}`;
           if (kind === "requested") {
             const detailKind = stringField(recordField(request, "detail"), "kind");
             if (detailKind === "approval") {
-              return addPendingAsk(threadId, `work:${requestId}`, "approval-needed", nowIso);
+              return addPendingAsk(threadId, askKey, "approval-needed", nowIso);
             } else if (detailKind === "user-input") {
-              return addPendingAsk(threadId, `work:${requestId}`, "needs-input", nowIso);
+              return addPendingAsk(threadId, askKey, "needs-input", nowIso);
             }
+          } else if (stringField(request, "status") === "pending") {
+            // A rejected answer or cancellation releases the same request.
+            // Keep its original deadline while the provider holds the response.
+            const entry = pendingAsksByThread.get(threadId)?.get(askKey);
+            if (entry) entry.deliveryHeld = recordField(request, "delivery") !== undefined;
           } else if (kind !== undefined) {
-            clearPendingAsk(threadId, `work:${requestId}`);
+            clearPendingAsk(threadId, askKey);
           }
           return;
         }
