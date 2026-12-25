@@ -1080,6 +1080,10 @@ contract's union so a word cannot be added without a rank. A thread row, a
 Project heading, a filter, and a sort all resolve through that policy, so they
 cannot rank the same facts differently.
 
+- A failure or a usage limit can be unread. The row's accessible name says
+  **Unread** in that case. The row, its hover card, the Finished group and
+  filter, and notifications all exclude the stop from **Finished**. A reset
+  clears the limit countdown. Only a later turn can supply a finished reply.
 - **Limited** says a provider usage limit holds the thread's latest turn
   (maintainer decision, 2026-11-26). The row draws the alert mark in the
   warning tone with the time until the reset ("2h", its tooltip "Limited 2h")
