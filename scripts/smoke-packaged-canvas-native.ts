@@ -68,6 +68,24 @@ export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: strin
 
 // OCR reads the trigger's em dash as a hyphen at the 13px interface size
 // ("sharehtml.org - Ready" on the hosted runner).
+/**
+ * The approval card previews the file that will be sent. Vision can break one
+ * line of it into two rows at any space, so read the rows as running text.
+ */
+const runningText = (rows: ReadonlyArray<{ readonly text: string }>) =>
+  rows.map(({ text }) => text.trim()).join(" ");
+
+export function showsPublicShareKind(rows: ReadonlyArray<{ readonly text: string }>): boolean {
+  return /"kind"\s*:\s*"canvas-public-share-document"/.test(runningText(rows));
+}
+
+export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: string }>): boolean {
+  return (
+    showsPublicShareKind(rows) &&
+    /\btitle["']\s*:\s*["']Weekly signups brief["']/.test(runningText(rows))
+  );
+}
+
 export function readyShareTrigger(
   rows: ReadonlyArray<{ readonly text: string }>,
 ): string | undefined {
@@ -519,18 +537,6 @@ const timer = setInterval(() => {
           (row.text.includes("Approve export") && row.text.trim().endsWith(` ${account}`)),
       );
     };
-    const hasOwnedStaticPayload = (snapshot: typeof Snapshot.Type) => {
-      const rows = snapshot.texts.map((row) => row.text.trim());
-      const titleKey = rows.findIndex((row) => /^["']?title["']\s*:\s*$/.test(row));
-      const title =
-        rows.some((row) => /^["']?title["']\s*:\s*["']Weekly signups brief["'][,.]?$/.test(row)) ||
-        (titleKey >= 0 && /^["']Weekly signups brief["'][,.]?$/.test(rows[titleKey + 1] ?? ""));
-      return hasPublicShareKind(snapshot) && title;
-    };
-    const hasPublicShareKind = (snapshot: typeof Snapshot.Type) =>
-      snapshot.texts.some((row) =>
-        /"kind"\s*:\s*"canvas-public-share-document"/.test(row.text.trim()),
-      );
     const observeUntil = async (
       stage: string,
       accept: (snapshot: typeof Snapshot.Type) => boolean,
@@ -822,9 +828,9 @@ const timer = setInterval(() => {
         (snapshot) =>
           snapshot.windowId === card.windowId &&
           hasOwnedCardAccount(snapshot) &&
-          hasPublicShareKind(snapshot) &&
+          showsPublicShareKind(snapshot.texts) &&
           (stage === "owned-publish-card"
-            ? hasOwnedStaticPayload(card) || hasOwnedStaticPayload(snapshot)
+            ? showsOwnedSharePayload(card.texts) || showsOwnedSharePayload(snapshot.texts)
             : hasText(snapshot, "Updates")) &&
           hasText(snapshot, "Approve export"),
         "observe-detail",
