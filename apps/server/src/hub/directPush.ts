@@ -192,13 +192,15 @@ export function createDirectPush(
     } catch {
       held = { status: "unavailable" };
     }
-    if (!peer.current() || !local.enabled()) return denied();
+    const requestCurrent = () => peer.current() && local.enabled();
+    if (!requestCurrent()) return denied();
     // A sender always uses its own platform connection. Its chosen sender, if
     // any, has no role in this other computer's notification.
     const outcome = await options.sender.send({
       platform: delivery.platform,
       token: delivery.token,
       message: recheckHubPushMessage(delivery.message, held),
+      requestCurrent,
     });
     if (outcome === "accepted") peer.used();
     return response({ status: "forwarded", outcome });

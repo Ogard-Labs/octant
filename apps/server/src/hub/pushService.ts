@@ -215,6 +215,12 @@ export class PushService {
       platform: handoff.platform,
       token: handoff.token,
       message: checkedMessage,
+      requestCurrent: () => {
+        // Both the platform sender and forwarding can be turned off during lookup.
+        if (!this.#options.direct.enabled()) return false;
+        const current = this.#book();
+        return typeof current !== "string" && current.kind === book.kind;
+      },
     });
     const bytes = rawBytes ?? Buffer.byteLength(JSON.stringify(handoff.message), "utf8");
     this.#note(book, memberId, outcome === "accepted" ? "forwarded" : "failed");
@@ -378,7 +384,8 @@ export class PushService {
     if (book.kind !== "hub") return;
     const state = this.#options.state.load();
     const hub = state.hub;
-    if (hub?.push === undefined) return;
+    // Turning forwarding off clears the counts, even with a send in flight.
+    if (hub?.push?.enabled !== true) return;
     const previous = hub.push.spokes.find((spoke) => String(spoke.memberId) === String(memberId));
     const next: PushSpokeRecord = {
       memberId,

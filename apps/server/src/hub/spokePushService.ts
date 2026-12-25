@@ -1,11 +1,6 @@
-// Push through the hub from a spoke's side. A spoke whose hub grant ticks Push
-// hands the hub each sealed delivery request it has already signed with its own
-// host key, instead of calling the push gateway itself. It follows the roster it
-// holds to find who to hand it to: the hub, or a standby that stands in only
-// where the person ticked Standby too and only while the hub cannot be reached.
-// When the hub is unreachable or refuses, the caller falls back to the gateway
-// itself. The hub or a standby asks the spoke, before it forwards anything,
-// whether the grant still stands; the spoke is the only one who knows.
+// A spoke can hand a checked notification to its hub or a standing-in standby.
+// The sender checks the grant with the spoke before forwarding. A failed dial
+// or an explicit refusal permits local fallback. An uncertain send never does.
 
 import {
   decodeHubPushAnswer,
@@ -16,6 +11,7 @@ import {
   type HubPushHandoffV2,
   type HubPushReason,
 } from "@octant/contracts";
+import { Schema } from "effect";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
 import type { HubHostIdentity } from "./hubService";
@@ -24,6 +20,14 @@ import { memberOrigin } from "./memberOrigin";
 import type { HubTransport } from "./pinnedHubTransport";
 import { handoffTimeoutMs } from "./pushService";
 import type { SpokeLinkService } from "./spokeLinkService";
+
+const decodePushRefusal = Schema.decodeUnknownSync(
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    kind: Schema.Trimmed.check(Schema.isNonEmpty()),
+  }),
+  { onExcessProperty: "error" },
+);
 
 export interface SpokePushOptions {
   readonly state: HubStatePort;
@@ -134,14 +138,19 @@ export class SpokePushService {
       timeoutMs: handoffTimeoutMs(this.#options.linkTimeoutMs),
     });
     if (answer.status === "unreachable") return missingReply;
-    if (!answer.response.ok) {
-      return { status: "declined", kind: await declinedKind(answer.response) };
-    }
+    const { response } = answer;
     try {
-      return { status: "forwarded", answer: decodeHubPushAnswer(await answer.response.json()) };
+      if (response.ok)
+        return { status: "forwarded", answer: decodeHubPushAnswer(await response.json()) };
+      // The hub can return a server error while saving its count after sending.
+      if (response.status >= 400 && response.status < 500) {
+        const { kind } = decodePushRefusal(await response.json());
+        return { status: "declined", kind };
+      }
     } catch {
-      return { status: "unconfirmed" };
+      // A malformed reply cannot establish whether the hub sent.
     }
+    return { status: "unconfirmed" };
   }
 
   /**
@@ -211,14 +220,4 @@ function coordinator(link: HubLinkState):
     origin: link.hubOrigin,
     pin: link.hubListenerPin,
   };
-}
-
-async function declinedKind(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (typeof body === "object" && body !== null && "kind" in body) return String(body.kind);
-  } catch {
-    // An answer that is not JSON is a refusal without a kind.
-  }
-  return "refused";
 }
