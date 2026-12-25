@@ -9,10 +9,11 @@ import type {
 import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
 import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
 import type { CodeFileMetadata } from "../code/codeFileService";
+import type { CodeFileRootResolution } from "../code/codeService";
 import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
 
-interface CheckoutFile {
+interface CheckoutFile extends Pick<CodeFileRootResolution, "publication"> {
   readonly checkout: CodeCheckoutIdentity;
   readonly current: () => boolean;
   readonly inspect: () => Promise<CodeFileMetadata | undefined>;
@@ -106,6 +107,8 @@ export class CodeFilePreviews {
       const confinedRead = Buffer.from(result.bytes);
       if (
         !edit ||
+        (edit.checkout.kind !== "plain-folder" && !edit.publication) ||
+        (edit.checkout.kind === "managed-worktree" && !edit.publication?.withReceipt) ||
         edit.checkout.id !== record.choice.checkoutId ||
         record.choice.relativePath.startsWith("/") ||
         placed.relativePath !== record.choice.relativePath

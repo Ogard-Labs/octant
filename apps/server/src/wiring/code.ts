@@ -176,6 +176,10 @@ import {
 } from "../code/managedWorktreeService";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import {
+  RESTORE_WAIT_MS,
+  type ManagedWorktreeReclaimService,
+} from "../code/managedWorktreeReclaim";
+import {
   readyWorktreeSet,
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
@@ -225,6 +229,7 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
   readonly readProject: PersistenceService["readProject"];
   readonly repository: ManagedWorktreeRepositoryPort;
   readonly managedReceipts?: Pick<ManagedWorktreeReceiptStore, "load">;
+  readonly managedWorktreeReclaim?: Pick<ManagedWorktreeReclaimService, "exclusiveWithin">;
   readonly managedSetReceipts?: Pick<ManagedWorktreeSetReceiptStore, "loadSetForThread">;
   readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "load">;
   readonly currentIdentity?: (
@@ -453,21 +458,23 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
         };
       }
       const { managedReceipts, managedSetReceipts, externalLinkedWorktrees } = options;
-      const resolved = await resolveCodeCheckoutRoot({
-        thread,
-        checkout,
-        project,
-        ...(managedReceipts === undefined
-          ? {}
-          : { loadManagedReceipt: (id) => managedReceipts.load(id) }),
-        ...(managedSetReceipts === undefined
-          ? {}
-          : { loadManagedSetForThread: (id) => managedSetReceipts.loadSetForThread(id) }),
-        ...(externalLinkedWorktrees === undefined
-          ? {}
-          : { loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id) }),
-        skipRepositoryObservation: true,
-      });
+      const resolveOwnership = () =>
+        resolveCodeCheckoutRoot({
+          thread,
+          checkout,
+          project,
+          ...(managedReceipts === undefined
+            ? {}
+            : { loadManagedReceipt: (id) => managedReceipts.load(id) }),
+          ...(managedSetReceipts === undefined
+            ? {}
+            : { loadManagedSetForThread: (id) => managedSetReceipts.loadSetForThread(id) }),
+          ...(externalLinkedWorktrees === undefined
+            ? {}
+            : { loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id) }),
+          skipRepositoryObservation: true,
+        });
+      const resolved = await resolveOwnership();
       if (resolved === undefined || abandoned()) return undefined;
       if (resolved.kind === "plain-folder") {
         const rootIdentity = await options.statIdentity(resolved.rootPath);
@@ -483,41 +490,67 @@ export function createExistingWorktreeCodeFileRootAuthority(options: {
       const observedRepositoryRoot = resolved.observedRepositoryRoot;
       const owningExtraFolder =
         resolved.kind === "managed-worktree" ? resolved.owningExtraFolder : undefined;
-      let observation: RepositoryIdentityObservation;
-      try {
-        observation = await options.repository.observe(
-          observedRepositoryRoot,
-          signal ?? new AbortController().signal,
+      const matchesCheckout = async () => {
+        let observation: RepositoryIdentityObservation;
+        try {
+          observation = await options.repository.observe(
+            observedRepositoryRoot,
+            signal ?? new AbortController().signal,
+          );
+        } catch (error) {
+          if (abandoned()) return false;
+          throw error;
+        }
+        return (
+          !abandoned() &&
+          observation.status === "available" &&
+          observation.repositoryId === thread.repositoryId &&
+          findObservedPresentWorktree(observation, {
+            repositoryId: String(checkout.repositoryId),
+            observedRepositoryRoot,
+            rootPath,
+            ...(resolved.kind === "external-linked-worktree"
+              ? { requiredSiblingRoot: resolved.mainRepositoryRoot }
+              : {}),
+            head: checkout.head,
+          }) !== undefined
         );
-      } catch (error) {
-        // An aborted probe's Git is killed and its read rejects; that is the
-        // probe stopping, not a failure to report.
-        if (abandoned()) return undefined;
-        throw error;
-      }
-      if (abandoned()) return undefined;
-      const observedCheckout = findObservedPresentWorktree(observation, {
-        repositoryId: String(checkout.repositoryId),
-        observedRepositoryRoot,
-        rootPath,
-        ...(resolved.kind === "external-linked-worktree"
-          ? { requiredSiblingRoot: resolved.mainRepositoryRoot }
-          : {}),
-        head: checkout.head,
-      });
-      if (observation.status !== "available" || observation.repositoryId !== thread.repositoryId) {
-        return undefined;
-      }
-      if (observedCheckout === undefined) {
-        return undefined;
-      }
+      };
+      if (!(await matchesCheckout()) || abandoned()) return undefined;
       const rootIdentity = await options.statIdentity(rootPath);
       if (abandoned() || !bindingCurrent()) return undefined;
       const baseProof = currentProof(rootPath, rootIdentity);
+      const reclaim = options.managedWorktreeReclaim;
       return {
         fileId: stableCodeFileId(thread.id, checkout.id, relativePath),
         rootPath,
         rootIdentity,
+        publication: {
+          // A branch can switch while statIdentity is pending. Check Git
+          // after the last directory probe, then re-read any ownership record.
+          confirm: async () => {
+            if (!baseProof() || !(await matchesCheckout())) return false;
+            if (resolved.kind === "project-main") return baseProof();
+            const latest = await resolveOwnership();
+            return (
+              latest?.kind === resolved.kind &&
+              latest.rootPath === rootPath &&
+              latest.observedRepositoryRoot === observedRepositoryRoot &&
+              baseProof()
+            );
+          },
+          ...(checkout.kind === "managed-worktree" &&
+            reclaim && {
+              withReceipt: async <T>(run: () => Promise<T>) => {
+                const held = await reclaim.exclusiveWithin(
+                  checkout.ownershipReceiptId,
+                  RESTORE_WAIT_MS,
+                  run,
+                );
+                return held.status === "ran" ? held.value : undefined;
+              },
+            }),
+        },
         current:
           owningExtraFolder === undefined
             ? baseProof
@@ -1318,6 +1351,7 @@ export function wireCode(deps: CodeDependencies) {
       readProject: persistence.readProject,
       repository,
       managedReceipts: managedWorktreeReceipts,
+      managedWorktreeReclaim,
       managedSetReceipts: managedWorktreeSetReceipts,
       externalLinkedWorktrees,
       currentIdentity: (path) => {

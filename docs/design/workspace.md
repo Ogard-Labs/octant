@@ -2449,10 +2449,17 @@ and apply the person's normal Code edit policy, including the current turn.
 After any queued save, check the confined bytes against the desktop file
 helper's inspection of the file identity and digest. Repeat the inspection
 after staging, immediately before publication. Recheck live checkout
-ownership after each inspection, since a branch switch or a pending
-worktree cleanup can leave the directory and journal unchanged. Refuse editing
-if the helper or checkout proof is unavailable. This keeps Code's device and link
-checks while using the same guarded package replacement as Work.
+ownership after each inspection. Refuse editing if the helper or checkout
+proof is unavailable. This keeps Code's device and link checks while using
+the same guarded package replacement as Work.
+
+For a managed worktree, take the same receipt lock as cleanup and restore
+after reaching the front of the file queue. Refuse a save if the wait times
+out. Recheck ownership under the lock and hold it through publication and
+staging cleanup. For every Git checkout, check the branch or detached head
+again after the final directory probe, then confirm any ownership record.
+Other Git clients can still switch branches between that observation and
+the filesystem replacement because they do not use Octant's receipt lock.
 
 Use the [structural checks below](#legacy-work-office-revisions) even for a
 simple file. Never rebuild an ordinary file from plain text. Preserve the

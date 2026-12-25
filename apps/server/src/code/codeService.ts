@@ -891,6 +891,11 @@ export interface ManagedCodeThreadCreationPort {
 export interface CodeFileRootResolution {
   /** Host-only retained binding/physical proof; never a renderer assertion. */
   readonly current?: () => boolean;
+  /** Late checks for guarded replacements in the thread's own Git checkout. */
+  readonly publication?: {
+    readonly confirm: () => Promise<boolean>;
+    readonly withReceipt?: <T>(run: () => Promise<T>) => Promise<T | undefined>;
+  };
   readonly fileId: CodeFileId;
   readonly rootPath: string;
   readonly rootIdentity: FileIdentity;
@@ -6825,6 +6830,7 @@ export class CodeService {
       !input.relativePath.split("/").some((part) => part.toLowerCase() === ".git")
         ? {
             checkout: authorized.checkout,
+            ...(root.publication && { publication: root.publication }),
             inspect: () =>
               inspect({
                 rootPath: root.rootPath,

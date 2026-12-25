@@ -48,11 +48,21 @@ export async function editPreviewOffice(input: OfficeEditInput): Promise<Preview
       const current = () =>
         input.scope() === scope && physicalDirectoryIdentity(root) === directory;
       if (!current()) return { kind: "unauthorized" };
-      return await editCurrent(
-        input,
-        JSON.stringify([scope, root, directory, relativePath, input.request.target]),
-        current,
-      );
+      const binding = JSON.stringify([scope, root, directory, relativePath, input.request.target]);
+      const code = input.code;
+      if (input.request.change && code?.checkout.kind === "managed-worktree") {
+        // Take the receipt once, after the file queue. Revalidation inside
+        // the save only reads ownership and never tries to take it again.
+        const result = await code.publication?.withReceipt?.(
+          async (): Promise<PreviewTextReply> => {
+            if (!current() || !(await input.current()) || !(await code.revalidate()) || !current())
+              return { kind: "unauthorized" };
+            return editCurrent(input, binding, current);
+          },
+        );
+        return result ?? { kind: "unavailable" };
+      }
+      return await editCurrent(input, binding, current);
     } finally {
       next.resolve();
       if (operations.get(path) === next.promise) operations.delete(path);
@@ -167,6 +177,8 @@ async function editCurrent(
         const latest = await code.inspect();
         if (!latest || !(await authorized())) refusal = "unauthorized";
         else if (!matches(latest)) refusal = "conflict";
+        else if (code.checkout.kind !== "plain-folder" && !(await code.publication?.confirm()))
+          refusal = "unauthorized";
         return !refusal;
       },
     }),

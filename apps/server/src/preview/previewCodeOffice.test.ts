@@ -28,10 +28,12 @@ import { decodePreviewSourceVersion, type PreviewTextRequest } from "@octant/con
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
-import {
-  observedCheckoutHeadMatches,
-  resolveCodeCheckoutRoot,
-} from "../code/codeCheckoutRootResolver";
+import { CodeContentStore } from "../code/codeContentStore";
+import { CodeService, type CodePersistencePort } from "../code/codeService";
+import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
+import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
+import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
+import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
 import {
   documentTask,
   now,
@@ -57,7 +59,11 @@ afterEach(() => vi.restoreAllMocks());
 async function fixture(
   name = "Draft.docx",
   bytes = packageBytes(wordParts()),
-  options: { readonly maxRenderBytes?: number; readonly managed?: boolean } = {},
+  options: {
+    readonly maxRenderBytes?: number;
+    readonly managed?: boolean;
+    readonly withoutLock?: boolean;
+  } = {},
 ) {
   const { maxRenderBytes = 4_194_304, managed = false } = options;
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "code-office-")));
@@ -103,31 +109,110 @@ async function fixture(
       modifiedNanoseconds: String(stat.mtimeNs),
     };
   });
-  const resolve = async (_id: WindowId, request: PreviewCodeFileRequest) => {
-    if (!state.canRead) return;
-    if (checkout.kind === "managed-worktree") {
-      const placement = await resolveCodeCheckoutRoot({
-        thread: code,
-        checkout,
-        project: owner,
-        loadManagedReceipt: async (receiptId) => ({
+  const probes = { git: vi.fn<() => void>(), directory: vi.fn<() => void>() };
+  const load = async (receiptId: string): Promise<ManagedWorktreeReceipt | undefined> =>
+    checkout.kind !== "managed-worktree" || receiptId !== checkout.ownershipReceiptId
+      ? undefined
+      : {
+          version: 1,
           receiptId,
           repositoryId: code.repositoryId,
           checkoutId: checkout.id,
           threadId: code.id,
           canonicalRepositoryPath: folder,
           canonicalWorktreePath: root,
+          branchIntent: "feature",
+          refIntent: "refs/heads/main",
+          expectedHead: "a".repeat(40),
           state: state.cleanup ? "cleanup-pending" : "ready",
-        }),
-      });
-      const observed = {
-        detached: false,
-        head: "a".repeat(40),
-        branch: "refs/heads/" + state.branch,
-      };
-      if (placement?.rootPath !== root || !observedCheckoutHeadMatches(observed, checkout.head))
-        return;
-    }
+          createdAt: now,
+          updatedAt: now,
+        };
+  const reclaim = new ManagedWorktreeReclaimService({
+    ...createManagedWorktreeNodePorts(),
+    receipts: {
+      load,
+      transition: vi.fn(),
+      beginReclaim: vi.fn(),
+      markRemovalStarted: vi.fn(),
+      abortReclaim: vi.fn(),
+    },
+    authority: { observeCleanupEligibility: vi.fn() },
+  });
+  const identity = (path: string) => {
+    const stat = statSync(path, { bigint: true });
+    return { device: String(stat.dev), inode: String(stat.ino) };
+  };
+  if (owner.type !== "code") throw new Error("Expected a Code project");
+  const roots = createExistingWorktreeCodeFileRootAuthority({
+    projects: {
+      bootstrap: async () => ({
+        active: [{ ...owner, bindingRevisionId: code.bindingRevisionId }],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+    },
+    readProject: () => owner,
+    managedReceipts: { load },
+    ...(!options.withoutLock && { managedWorktreeReclaim: reclaim }),
+    repository: {
+      observe: async () => {
+        const main = {
+          status: "present" as const,
+          canonicalPath: folder,
+          reportedPath: folder,
+          head: "a".repeat(40),
+          detached: false,
+          branch: "refs/heads/main",
+        };
+        const observed = {
+          status: "available" as const,
+          repositoryId: String(code.repositoryId) as `repo_${string}`,
+          repositoryRoot: folder,
+          commonDirectory: join(folder, ".git"),
+          objectDirectory: join(folder, ".git/objects"),
+          checkout: main,
+          worktrees: [
+            main,
+            {
+              ...main,
+              canonicalPath: root,
+              reportedPath: root,
+              branch: "refs/heads/" + state.branch,
+            },
+          ],
+        };
+        probes.git();
+        return observed;
+      },
+    },
+    statIdentity: async (path) => {
+      probes.directory();
+      return identity(path);
+    },
+    currentIdentity: (path) => ({ canonicalPath: realpathSync(path), ...identity(path) }),
+  });
+  const persistence: Partial<CodePersistencePort> = {
+    readCodeThread: () => state.thread,
+    readCodeCheckout: () => checkout,
+    readCodeFileReference: () => undefined,
+  };
+  const codeService = new CodeService({
+    roots,
+    access: { canAccessProject: () => state.canRead, canBrowseProject: () => true },
+    persistence: persistence as CodePersistencePort,
+    checkouts: { observe: vi.fn() },
+    workingDirectories: { resolve: vi.fn() },
+    files: { inspect, open: vi.fn(), save: vi.fn() },
+    onWorkingDirectoryChanged: vi.fn(),
+    content: new CodeContentStore(),
+    uuid: randomUUID,
+    clock: () => now,
+  });
+  const resolve = async (id: WindowId, request: PreviewCodeFileRequest) => {
+    if (managed) return codeService.resolvePreviewFile(id, request);
+    if (!state.canRead) return;
     return {
       port: liveCodeTestSourcePort,
       folder: root,
@@ -186,6 +271,9 @@ async function fixture(
   }
   return {
     root,
+    checkout,
+    reclaim,
+    probes,
     state,
     code,
     work,
@@ -201,6 +289,114 @@ async function fixture(
     open,
   };
 }
+
+it.each(["git", "directory"] as const)(
+  "refuses lost ownership during the final production %s probe",
+  async (probe) => {
+    const { state, probes, inspect, open, send, bytes, path, root } = await fixture(
+      "Draft.docx",
+      undefined,
+      { managed: true },
+    );
+    const { revision, text } = await open();
+    inspect.mockClear();
+    probes[probe].mockImplementation(() => {
+      if (inspect.mock.calls.length < 2) return;
+      if (probe === "git") state.cleanup = true;
+      else state.branch = "other";
+    });
+    const publish = vi.spyOn(liveWorkFilesystem, "publishFile");
+    const result = await send({ revision, text: text.replace("Draft", "Final") });
+    expect(await send()).toEqual({ kind: "unavailable" });
+    expect(result).toEqual({ kind: "unauthorized" });
+    expect(publish).not.toHaveBeenCalled();
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+    expect(readdirSync(root)).toEqual(["Draft.docx"]);
+  },
+);
+
+it("queues cleanup on the managed receipt until publication finishes without re-entering the lock", async () => {
+  const { state, checkout, reclaim, probes, inspect, open, send } = await fixture(
+    "Draft.docx",
+    undefined,
+    { managed: true },
+  );
+  if (checkout.kind !== "managed-worktree") throw new Error("Expected a managed checkout");
+  const { revision, text } = await open();
+  inspect.mockClear();
+  const order: string[] = [];
+  let cleanup: Promise<void> | undefined;
+  probes.git.mockImplementation(() => {
+    if (inspect.mock.calls.length < 2 || cleanup) return;
+    cleanup = reclaim.exclusive(checkout.ownershipReceiptId, async () => {
+      order.push("cleanup");
+      state.cleanup = true;
+    });
+  });
+  const publish = liveWorkFilesystem.publishFile;
+  if (!publish) throw new Error("Expected guarded publication");
+  vi.spyOn(liveWorkFilesystem, "publishFile").mockImplementation(async (input) => {
+    await publish(input);
+    order.push("published");
+  });
+  const hold = vi.spyOn(reclaim, "exclusiveWithin");
+  const result = await send({ revision, text: text.replace("Draft", "Final") });
+  await cleanup;
+  expect(order).toEqual(["published", "cleanup"]);
+  expect(result.kind).toBe("saved");
+  expect(hold).toHaveBeenCalledExactlyOnceWith(
+    checkout.ownershipReceiptId,
+    expect.any(Number),
+    expect.any(Function),
+  );
+  expect(await send()).toEqual({ kind: "unavailable" });
+});
+
+it("rechecks ownership after waiting for cleanup to release the receipt", async () => {
+  const { state, checkout, reclaim, inspect, open, send, bytes, path } = await fixture(
+    "Draft.docx",
+    undefined,
+    { managed: true },
+  );
+  if (checkout.kind !== "managed-worktree") throw new Error("Expected a managed checkout");
+  const { revision, text } = await open();
+  inspect.mockClear();
+  const hold = vi.spyOn(reclaim, "exclusiveWithin");
+  const release = Promise.withResolvers<void>();
+  const cleanup = reclaim.exclusive(checkout.ownershipReceiptId, async () => {
+    await release.promise;
+    state.cleanup = true;
+  });
+  const pending = send({ revision, text: text.replace("Draft", "Final") });
+  try {
+    await vi.waitFor(() => expect(hold).toHaveBeenCalledTimes(1));
+    expect(inspect).not.toHaveBeenCalled();
+  } finally {
+    release.resolve();
+    await cleanup;
+  }
+  expect(await pending).toEqual({ kind: "unauthorized" });
+  expect(inspect).not.toHaveBeenCalled();
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
+it("leaves a managed file untouched when the receipt lock is busy or missing", async () => {
+  const { reclaim, inspect, open, send, bytes, path } = await fixture("Draft.docx", undefined, {
+    managed: true,
+  });
+  const { revision, text } = await open();
+  inspect.mockClear();
+  vi.spyOn(reclaim, "exclusiveWithin").mockResolvedValueOnce({ status: "busy" });
+  expect(await send({ revision, text: text.replace("Draft", "Final") })).toEqual({
+    kind: "unavailable",
+  });
+  expect(inspect).not.toHaveBeenCalled();
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+
+  const missing = await fixture("Draft.docx", undefined, { managed: true, withoutLock: true });
+  expect(await missing.send()).toEqual({ kind: "unavailable" });
+  expect(missing.inspect).not.toHaveBeenCalled();
+});
 
 it.each(["Reports/draft.docx", "reports/Draft.docx"])(
   "protects a recorded Work artifact also chosen through the Code alias %s",
