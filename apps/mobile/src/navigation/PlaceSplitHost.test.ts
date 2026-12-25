@@ -145,7 +145,7 @@ describe("PlaceSplitHost", () => {
 
     const dockedOverBg = renderWith({ backgroundVisible: true, sidebarOverlays: false });
     expect(dockedOverBg.sidebarBg).toMatch(/^rgba\(/);
-    expect(dockedOverBg.stageBg).toBe("rgba(0, 0, 0, 0)");
+    expect(dockedOverBg.stageBg).toMatch(/^rgba\(/);
 
     const reducedOverBg = renderWith({
       backgroundVisible: true,
@@ -154,6 +154,8 @@ describe("PlaceSplitHost", () => {
     });
     expect(reducedOverBg.sidebarBg).toMatch(/^rgba\(/);
     expect(reducedOverBg.sidebarBg).not.toBe(dockedOverBg.sidebarBg);
+    expect(reducedOverBg.stageBg).toMatch(/^rgba\(/);
+    expect(reducedOverBg.stageBg).not.toBe(dockedOverBg.stageBg);
 
     // An overlaid drawer over a stage stays opaque so underlying text never bleeds through.
     const overlaidOverBg = renderWith({ backgroundVisible: true, sidebarOverlays: true });

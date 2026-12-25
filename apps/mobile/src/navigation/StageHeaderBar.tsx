@@ -101,15 +101,11 @@ function actionsSignature(actions: ReadonlyArray<ScreenHeaderAction>): string {
  * of that colour above it.
  */
 export function UnderBarFade(props: { readonly top: 0 | "100%" }) {
-  const { backgroundActive, colors, reduceTransparency } = useTheme();
+  const { backgroundActive, colors, surfaceStyle } = useTheme();
   return (
     <LinearGradient
       colors={[
-        backgroundActive
-          ? reduceTransparency
-            ? colors.stageVeilDense
-            : withAlpha(colors.canvas, 0.72)
-          : colors.canvas,
+        backgroundActive && surfaceStyle !== "flat" ? colors.stageVeilDense : colors.canvas,
         withAlpha(colors.canvas, 0),
       ]}
       pointerEvents="none"
@@ -141,7 +137,7 @@ export function StageHeaderBar(props: {
   /** Since last visit, at the bar's foot whether or not the bar is folded. */
   readonly catchUp?: ReactNode;
 }) {
-  const { backgroundActive: hasPicture, colors, reduceTransparency } = useTheme();
+  const { backgroundActive: hasPicture, colors, surfaceStyle } = useTheme();
   const topInset = props.controls.topInset ?? 0;
   const focused = useIsFocused();
   const actions = props.actions ?? [];
@@ -171,15 +167,16 @@ export function StageHeaderBar(props: {
           gap: space.sm + 4,
         },
         floating: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 5 },
-        // The toggle alone over the transcript hid a table's first column
-        // heading. Over a picture keep a translucent reading tint so the
-        // ground flows behind the bar without a hard opaque band.
+        // Floating thread headers sit directly over scrolling transcript lines,
+        // so keep a dense veil (or solid canvas in Flat mode) to prevent text
+        // from bleeding behind the title while non-floating headers let the
+        // stage column's unified veil flow through seamlessly.
         solid: {
           backgroundColor: hasPicture
             ? floating
-              ? reduceTransparency
-                ? colors.stageVeilDense
-                : withAlpha(colors.canvas, 0.72)
+              ? surfaceStyle === "flat"
+                ? colors.canvas
+                : colors.stageVeilDense
               : "transparent"
             : colors.canvas,
         },
@@ -188,7 +185,7 @@ export function StageHeaderBar(props: {
         title: { ...typography.pageTitle, color: colors.textStrong },
         subtitle: { ...typography.meta, color: colors.textSecondary },
       }),
-    [colors, floating, hasPicture, reading, reduceTransparency, topInset],
+    [colors, floating, hasPicture, reading, surfaceStyle, topInset],
   );
   return (
     <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>

@@ -846,32 +846,28 @@ const PAD_STAGE_EDGES: ReadonlyArray<Edge> = Platform.OS === "android" ? [] : ["
 
 function PadStageStack() {
   const appearance = useAppearance();
-  const { colors, increasedContrast, reduceTransparency } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   const hasPicture = hasActiveGroundPicture({
     picture: appearance.preferences.picture,
     customImageUri: appearance.preferences.customImageUri,
     increasedContrast,
   });
-  const stageVeil = reduceTransparency ? colors.stageVeilDense : colors.stageVeil;
   return (
     <PadStage.Navigator
       initialRouteName="stageRoot"
       screenLayout={({ children }) => (
-        <View style={[styles.fill, hasPicture ? { backgroundColor: stageVeil } : null]}>
-          <SafeAreaView edges={[...PAD_STAGE_EDGES]} style={styles.fill}>
-            {children}
-          </SafeAreaView>
-        </View>
+        <SafeAreaView edges={[...PAD_STAGE_EDGES]} style={styles.fill}>
+          {children}
+        </SafeAreaView>
       )}
       screenOptions={{
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
         contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
+        // PlaceSplitHost paints one unbroken stageVeil across the entire stage
+        // column including behind the native navigation bar, so the header
+        // stays clear when a picture is active with zero top-edge seam.
         headerStyle: {
-          backgroundColor: hasLiquidGlass()
-            ? "transparent"
-            : hasPicture
-              ? stageVeil
-              : colors.canvas,
+          backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
         },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
         headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
@@ -1386,7 +1382,7 @@ function MobileNavigator(
   props: RootNavigatorProps & { readonly initialStack: PhoneStack | undefined },
 ) {
   const openProjects = useOpenGoTo("projects");
-  const { colors, scheme } = useTheme();
+  const { backgroundActive, colors, scheme } = useTheme();
   const { width } = useWindowDimensions();
   const wide = showsColumns(width);
   const [navigation] = useState(() => createNavigationContainerRef<ParamListBase>());
@@ -1891,18 +1887,22 @@ function MobileNavigator(
   );
   const theme = useMemo(() => {
     const base = scheme === "dark" ? DarkTheme : DefaultTheme;
+    // On wide screens with an active background picture, one outer ScreenCanvas
+    // sits behind the entire workbench; keep the native stack container clear so
+    // the background flows across sidebar, stage, and controls without a slab.
+    const transparentWorkbench = wide && backgroundActive;
     return {
       ...base,
       colors: {
         ...base.colors,
         primary: colors.accent,
-        background: colors.canvas,
+        background: transparentWorkbench ? "transparent" : colors.canvas,
         // The bar is the page's own colour, so nothing shows through a title.
-        card: colors.canvas,
+        card: transparentWorkbench ? "transparent" : colors.canvas,
         text: colors.textPrimary,
       },
     };
-  }, [colors, scheme]);
+  }, [backgroundActive, colors, scheme, wide]);
 
   return (
     <View style={styles.fill} testID="octant-mobile-shell">

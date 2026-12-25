@@ -63,6 +63,11 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
       ? colors.sidebarVeilDense
       : colors.sidebarVeil
     : colors.sidebar;
+  const stageFill = transparentGround
+    ? reduceTransparency
+      ? colors.stageVeilDense
+      : colors.stageVeil
+    : colors.canvas;
   const stageInset = props.stageInsetLeft ?? 0;
   const dockedShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
   const overlayShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
@@ -152,7 +157,7 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
         style={[
           styles.fill,
           {
-            backgroundColor: transparentGround ? "transparent" : colors.canvas,
+            backgroundColor: stageFill,
             paddingLeft: overlays
               ? stageInset
               : dockedShown.interpolate({ inputRange: [0, 1], outputRange: [stageInset, 0] }),

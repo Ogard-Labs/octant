@@ -123,8 +123,17 @@ export function UsageScreen() {
         note: {
           color: colors.textSecondary,
           fontSize: mobileTypography.detail.fontSize,
+          paddingHorizontal: mobileSpacing.md,
+          paddingVertical: 12,
+        },
+        emptyNote: {
+          color: colors.textSecondary,
+          fontSize: mobileTypography.detail.fontSize,
           paddingHorizontal: mobileSpacing.md + mobileSpacing.md,
           paddingVertical: mobileSpacing.sm,
+          width: "100%",
+          maxWidth: 720,
+          alignSelf: "center",
         },
         account: {
           paddingHorizontal: mobileSpacing.md,
@@ -269,7 +278,7 @@ export function UsageScreen() {
         }
       >
         {hosts.length === 0 ? (
-          <Text style={styles.note} testID="mobile-usage-no-computer">
+          <Text style={styles.emptyNote} testID="mobile-usage-no-computer">
             {MOBILE_COPY.usageNoComputer}
           </Text>
         ) : (

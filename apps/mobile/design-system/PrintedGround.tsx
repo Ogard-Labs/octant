@@ -283,6 +283,7 @@ export function PrintedGround(props: PrintedGroundProps) {
   const [contextFailed, setContextFailed] = useState(false);
   const [pictureFailed, setPictureFailed] = useState(false);
   const [picture, setPicture] = useState<LoadedPicture | undefined>();
+  const [snapshotUri, setSnapshotUri] = useState<string | undefined>();
   const filter = effect.kind === "none" ? "linear" : "nearest";
 
   const failContext = useCallback((cause: unknown) => {
@@ -304,6 +305,7 @@ export function PrintedGround(props: PrintedGroundProps) {
     releaseRenderer();
     setRenderer(undefined);
     setPicture(undefined);
+    setSnapshotUri(undefined);
   }, [needsShader, releaseRenderer]);
 
   const onContextCreate = useCallback(
@@ -332,6 +334,7 @@ export function PrintedGround(props: PrintedGroundProps) {
     let current = true;
     const { gl } = renderer;
     setPictureFailed(false);
+    setSnapshotUri(undefined);
     void uploadPicture(
       renderer,
       source,
@@ -356,11 +359,31 @@ export function PrintedGround(props: PrintedGroundProps) {
   const { kind, cell, levels } = effect;
   useEffect(() => {
     if (renderer === undefined || picture === undefined) return;
+    if (Platform.OS !== "web" && (layout.width <= 0 || layout.height <= 0)) return;
+    let current = true;
     try {
       draw(renderer, picture, { kind, cell, levels }, layout.width);
     } catch (cause) {
       failContext(cause);
+      return;
     }
+    // Native `CAEAGLLayer` uses non-retained backing, so CoreAnimation pops
+    // and native glass recomposites can discard a one-shot GL frame. Capture a
+    // static snapshot into a standard Image layer so the printed ground stays
+    // crisp across transitions and feeds native Liquid Glass cleanly. High-quality
+    // JPEG avoids multi-second CPU PNG encoding on full-screen dither bitmaps.
+    if (Platform.OS !== "web" && typeof GLView.takeSnapshotAsync === "function") {
+      void GLView.takeSnapshotAsync(renderer.gl, { format: "jpeg", compress: 0.95 })
+        .then((shot) => {
+          if (!current) return;
+          const uri = typeof shot.uri === "string" ? shot.uri : shot.localUri;
+          if (typeof uri === "string" && uri.length > 0) setSnapshotUri(uri);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      current = false;
+    };
     // The buffer follows the view's height too, so a height-only change redraws.
   }, [renderer, picture, kind, cell, levels, layout.width, layout.height, failContext]);
 
@@ -400,7 +423,27 @@ export function PrintedGround(props: PrintedGroundProps) {
       style={StyleSheet.absoluteFill}
       {...(props.testID === undefined ? {} : { testID: props.testID })}
     >
-      <GLView onContextCreate={onContextCreate} style={StyleSheet.absoluteFill} />
+      {/* Keep the source picture underneath while the one-shot shader warms up
+          so switching effects never flashes a blank canvas. */}
+      <Image
+        accessibilityIgnoresInvertColors
+        resizeMode="cover"
+        source={source}
+        style={StyleSheet.absoluteFill}
+      />
+      <GLView
+        msaaSamples={0}
+        onContextCreate={onContextCreate}
+        style={[StyleSheet.absoluteFill, snapshotUri !== undefined ? { opacity: 0 } : null]}
+      />
+      {snapshotUri !== undefined && !pictureFailed ? (
+        <Image
+          accessibilityIgnoresInvertColors
+          resizeMode="cover"
+          source={{ uri: snapshotUri }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       {pictureFailed ? (
         <Image
           accessibilityIgnoresInvertColors
