@@ -2088,6 +2088,7 @@ export class Journal {
     batchSize = 100,
     verifiedThrough = 0,
     onProgress?: (decodedThrough: number, journalHead: number) => void,
+    onDecoded?: (event: EventEnvelope) => void,
   ): JournalCompatibility {
     const limit = compatibilityBatchSize(batchSize);
     const journalHead = this.headSequence();
@@ -2095,7 +2096,7 @@ export class Journal {
       Number.isSafeInteger(verifiedThrough) && verifiedThrough > 0 ? verifiedThrough : 0;
 
     while (afterSequence < journalHead) {
-      const step = this.#inspectCompatibilityBatch(afterSequence, limit, journalHead);
+      const step = this.#inspectCompatibilityBatch(afterSequence, limit, journalHead, onDecoded);
       if (step.kind === "incompatible") return step.compatibility;
       if (step.kind === "end") break;
       afterSequence = step.afterSequence;
@@ -2134,6 +2135,7 @@ export class Journal {
     afterSequence: number,
     limit: number,
     journalHead: number,
+    onDecoded?: (event: EventEnvelope) => void,
   ):
     | { readonly kind: "incompatible"; readonly compatibility: JournalCompatibility }
     | { readonly kind: "next"; readonly afterSequence: number }
@@ -2145,7 +2147,9 @@ export class Journal {
       const rows = this.#replayRows.all(afterSequence, limit) as ReadonlyArray<JournalRow>;
       for (const row of rows) {
         if (row.global_sequence > journalHead) break;
-        through = this.#decodeRow(row).globalSequence;
+        const event = this.#decodeRow(row);
+        through = event.globalSequence;
+        onDecoded?.(event);
       }
     } catch (error) {
       if (error instanceof ReplayEventInvalid) {
