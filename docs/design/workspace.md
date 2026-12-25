@@ -3231,8 +3231,9 @@ window still omits them. The [phone app](mobile-maturity.md) requests
 GitLab alongside GitHub. The first-visit fetch runs once per window session,
 never in the dock. When every listed connected
 Project is unchecked (no cached check and no successful refresh) and there is a
-GitHub login, or the page is GitLab-only, it runs Refresh all (asking for
-GitLab when the page shows it). Otherwise, when the host included GitLab and
+default GitHub viewer, or the page is GitLab-only, it runs Refresh all (asking for
+GitLab when the page shows it). A saved Project login alone does not trigger
+this fetch. Otherwise, when the host included GitLab and
 some listed Projects already have a check, each unchecked connected GitLab
 Project is refreshed alone, one at a time; GitHub Projects with a cached check
 and GitLab Projects already checked (fresh, or stale such as refused) are left
@@ -3328,10 +3329,12 @@ beside each pull request's last update, read in the same list read. A row
 without that time (a snapshot from before it was recorded, or a pull request
 known only from a thread) goes last under both, in update order. Filter offers
 Status (any, open, draft), Involvement (anyone, involving me, review requested,
-authored by me; only when the signed-in GitHub login is known, and answered from
-the row's author and requested reviewers), Review (needs review, changes
-requested, approved) and Checks (passing, failing, pending). "Mine", the pull
-requests whose author is the signed-in GitHub account, is the Involvement
+authored by me), Review (needs review, changes requested, approved) and
+Checks (passing, failing, pending). Involvement is available when a connected
+GitHub Project has a saved login or the default viewer is known. Grouping and
+Involvement compare each row's author and requested reviewers with its Project's
+saved login, using the default viewer only for Projects without a choice.
+"Mine", the pull requests authored by that account, is the Involvement
 filter's **Authored by me** (maintainer request, 2026-11-12; maintainer
 decision, 2026-11-21). Sort, grouping, the status choice and the
 repositories are remembered in this window's local storage; Involvement, Review

@@ -550,6 +550,11 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // The host names GitLab in the view only when it read GitLab for this window.
   const gitlabShown = view?.query.forges?.includes("gitlab") === true;
   const githubConnected = connectedProjects.filter((project) => project.forge === undefined);
+  // A saved Project login identifies rows even when the default viewer is
+  // unavailable. It does not establish permission for a first-visit refresh.
+  const hasViewerLogin =
+    Boolean(props.viewerLogin) ||
+    githubConnected.some((project) => props.projectLogins?.has(String(project.projectId)));
   // A GitLab address that holds no sign-in gets its own sign-in group, not
   // the "not on GitHub" note.
   const signedOutGitlab = new Map<string, Array<CodeProjectPullRequestConnection>>();
@@ -1336,7 +1341,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           onChange={chooseFilters}
           onClearRepositories={() => chooseRepositories([])}
           repositoryCount={repositories.length}
-          viewerLogin={props.viewerLogin}
+          hasViewerLogin={hasViewerLogin}
         />
         <WorkListSortMenu
           grouped={grouped}
@@ -1521,11 +1526,9 @@ function FilterMenu(props: {
   readonly onChange: (filters: PullRequestFilters) => void;
   readonly repositoryCount: number;
   readonly onClearRepositories: () => void;
-  /** Involvement is about the signed-in login; without one it is not offered. */
-  readonly viewerLogin: string | undefined;
+  readonly hasViewerLogin: boolean;
 }) {
   const count = activeFilterCount(props.filters) + (props.repositoryCount === 0 ? 0 : 1);
-  const involvement = props.viewerLogin !== undefined && props.viewerLogin !== "";
   return (
     <OctantMenuRoot>
       <WorkListMenuTrigger
@@ -1548,7 +1551,7 @@ function FilterMenu(props: {
               options={PULL_REQUEST_STATE_OPTIONS}
               value={props.filters.state}
             />
-            {involvement ? (
+            {props.hasViewerLogin ? (
               <>
                 <OctantMenuSeparator />
                 <FilterGroup<PullRequestInvolvementFilter>

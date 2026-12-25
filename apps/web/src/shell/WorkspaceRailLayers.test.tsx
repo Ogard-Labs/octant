@@ -12,6 +12,8 @@ import {
   client,
   codeShellBootstrap,
   codes,
+  projectBootstrap,
+  projectId,
   projectWindowCapability,
   projects,
   providers,
@@ -22,7 +24,7 @@ import {
   workShellBootstrap,
   workThreadId,
 } from "../App.test-fixtures";
-import { decodeWorkThread } from "@octant/contracts";
+import { decodeCodeProjectPullRequestView, decodeWorkThread } from "@octant/contracts";
 import {
   automationCodeDraftFixture,
   automationDefinitionFixture,
@@ -96,12 +98,77 @@ describe("WorkspaceRailLayers", () => {
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
     expect(await sidebar.findByRole("button", { name: "Pull requests" })).toBeVisible();
     await user.click(sidebar.getByRole("button", { name: "Pull requests" }));
+    await act(() => vi.dynamicImportSettled());
     expect(await screen.findByRole("region", { name: "Pull requests" })).toBeVisible();
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
     // LazyRailSurface exposes the region before CodeProjectPullRequests's effect runs load.
     await waitFor(() => {
       expect(codeApi.queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 });
     });
+    expect(codeApi.refreshProjectPullRequests).not.toHaveBeenCalled();
+  });
+
+  it("groups by the Project login without a default GitHub viewer", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const bootstrap = projectBootstrap();
+    const githubProfile = { host: "code.example.com", login: "work" };
+    const repository = {
+      projectId,
+      projectName: "Octant",
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+    };
+    const generatedAt = "2026-09-08T00:00:00.000Z";
+    vi.mocked(codeApi.queryProjectPullRequests).mockResolvedValue(
+      decodeCodeProjectPullRequestView({
+        version: 1,
+        query: { version: 1 },
+        projects: [{ kind: "connected", ...repository, host: githubProfile.host }],
+        rows: ["work", "teammate"].map((author, index) => ({
+          ...repository,
+          author,
+          number: index + 1,
+          title: `Change by ${author}`,
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          baseBranch: "main",
+          headBranch: `feature/${author}`,
+          updatedAt: generatedAt,
+          checks: "passing",
+          review: "pending",
+          ...(index === 1 && { reviewRequestedFrom: ["work"] }),
+          linkedThreads: [],
+        })),
+        repositoriesTruncated: false,
+        pullRequestsTruncated: false,
+        freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+        generatedAt,
+      }),
+    );
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({
+          ...bootstrap,
+          active: bootstrap.active.map((project) =>
+            project.id === projectId ? { ...project, githubProfile } : project,
+          ),
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: "Pull requests" }));
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByText("Change by teammate")).toBeVisible();
+    expect(screen.getByText("Needs your review")).toBeVisible();
+    expect(screen.getByText("Your pull requests")).toBeVisible();
     expect(codeApi.refreshProjectPullRequests).not.toHaveBeenCalled();
   });
 
@@ -289,6 +356,7 @@ describe("WorkspaceRailLayers", () => {
     expect(await screen.findByRole("region", { name: "Thread conversation" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     await user.click(await screen.findByRole("menuitem", { name: "Automations" }));
+    await act(() => vi.dynamicImportSettled());
 
     expect(await screen.findByRole("heading", { name: "Automations" })).toBeVisible();
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");

@@ -1031,6 +1031,28 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("No pull requests match these filters")).toBeNull();
   });
 
+  it("filters by each Project login when the default GitHub viewer is unavailable", async () => {
+    const user = userEvent.setup();
+    const snapshot = threeRepositoryView();
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        storage={memoryStorage()}
+        projectLogins={
+          new Map([
+            [projectA, "octocat"],
+            [projectB, "other"],
+          ])
+        }
+      />,
+    );
+    await screen.findByText("Middle in aurora");
+    await openMenu(user, "Filter pull requests");
+    await user.click(await screen.findByRole("menuitemradio", { name: "Authored by me" }));
+    expect(titlesInOrder()).toEqual(["Newest in octant", "Oldest in octant"]);
+  });
+
   describe("saved views", () => {
     function reviewRequestedView() {
       const rows = threeRepositoryView().rows.map((row) => ({

@@ -1019,7 +1019,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         threadBoardOpen={threadBoardOpen}
         threadBoardAvailable={threadBoardAvailable}
         codePullRequestsOpen={codePullRequestsOpen}
-        {...(githubViewerLogin === undefined ? {} : { githubViewerLogin, githubProjectLogins })}
+        githubProjectLogins={githubProjectLogins}
+        {...(githubViewerLogin === undefined ? {} : { githubViewerLogin })}
         {...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests })}
         renderProjectPullRequestDetail={renderProjectPullRequestDetail}
         linearIssuesOpen={linearIssuesOpen}
