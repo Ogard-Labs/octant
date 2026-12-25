@@ -10,6 +10,7 @@ import {
   type PreviewContentBounds,
   type PreviewSourceVersion,
   type PreviewTargetId,
+  type PreviewWorkbookCell,
   type WorkbookCellValue,
   type WorkbookCellDetail,
   type WorkbookFrozenPane,
@@ -60,6 +61,7 @@ export interface ProduceWorkbookChunksInput {
 
 export interface WorkbookWorksheet {
   readonly name: string;
+  readonly sheetId?: number;
   readonly frozenPane?: WorkbookFrozenPane;
   readonly mergedCells?: WorkbookMergedCells;
   readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
@@ -89,7 +91,7 @@ function parseSharedStrings(bytes: Uint8Array): string[] {
 
 function resolveWorksheets(entries: ReadonlyMap<string, Uint8Array>, limit: number) {
   const workbook = entries.get("xl/workbook.xml");
-  const sheets: Array<{ name: string; path: string }> = [];
+  const sheets: Array<{ name: string; path: string; sheetId?: number }> = [];
   if (workbook === undefined) {
     for (const path of entries.keys()) {
       const match = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(path);
@@ -117,7 +119,16 @@ function resolveWorksheets(entries: ReadonlyMap<string, Uint8Array>, limit: numb
       if (!name || seen.has(path) || sheets.some((sheet) => sheet.name === name))
         throw new Error("Invalid worksheet");
       seen.add(path);
-      sheets.push({ name, path });
+      const id = attrs.get("sheetId") ?? "";
+      const visible = (attrs.get("state") ?? "visible") === "visible";
+      const identified =
+        visible &&
+        name === attrs.get("name") &&
+        name.length <= 255 &&
+        /^\d+$/.test(id) &&
+        Number(id) > 0 &&
+        Number(id) <= 0xffffffff;
+      sheets.push({ name, path, ...(identified && { sheetId: Number(id) }) });
     },
   });
   return { sheets, system: system ?? 1900 } as const;
@@ -189,12 +200,14 @@ function decodeWorksheet(
   let inSheetView = false;
   let viewCount = 0;
   let unsupportedView = false;
+  let readOnly = false;
   let frozenPane: WorkbookFrozenPane | undefined;
   let inMerges = false;
   let mergeCount: string | undefined;
   let mergedCells: WorkbookMergedRange[] | "unsupported" | undefined;
   visitOfficeXml(bytes, "x:worksheet", {
     open(name, attrs, parent, depth) {
+      if (name === "x:sheetProtection" || name === "x:tableParts") readOnly = true;
       if (document && depth === 1 && name === "x:mergeCells") {
         inMerges = true;
         mergeCount = attrs.get("count");
@@ -336,7 +349,7 @@ function decodeWorksheet(
     )
       mergedCells = "unsupported";
   }
-  return { rows, details, truncated, frozenPane, mergedCells };
+  return { rows, details, truncated, frozenPane, mergedCells, readOnly };
 }
 
 /** Decode stored values and formula text only. Never calculate or follow links. */
@@ -360,6 +373,7 @@ export function parseWorkbook(
       const decoded = decodeWorksheet(data, strings, budget, system, document);
       worksheets.push({
         name: spec.name,
+        ...(document && spec.sheetId && !decoded.readOnly && { sheetId: spec.sheetId }),
         rows: decoded.rows,
         details: decoded.details,
         ...(decoded.frozenPane ? { frozenPane: decoded.frozenPane } : {}),
@@ -445,6 +459,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
 export function visibleWorkbookRows(
   bytes: Uint8Array,
   maxRenderBytes: number,
+  cell?: PreviewWorkbookCell,
 ): readonly number[] | undefined {
   const budget = { ...DEFAULT_WORKBOOK_BUDGET, maxRenderBytes };
   const parsed = parseWorkbook(bytes, budget, "document");
@@ -453,6 +468,23 @@ export function visibleWorkbookRows(
   for (const { descriptor, payload } of workbookWindows(parsed, budget, true)) {
     // The descriptor names row 1 even for a worksheet with no rows.
     rows[descriptor.worksheet - 1] = payload.rows.length ? descriptor.endRow : 0;
+  }
+  if (cell) {
+    const index = cell.worksheet - 1;
+    const sheet = parsed.worksheets[index];
+    const value = sheet?.rows[cell.row - 1]?.[cell.column - 1];
+    if (
+      !sheet ||
+      sheet.sheetId !== cell.sheetId ||
+      sheet.name !== cell.worksheetName ||
+      cell.row > (rows[index] ?? 0) ||
+      value === undefined ||
+      value === null ||
+      value === "" ||
+      sheet.mergedCells === "unsupported" ||
+      sheet.details.get(cell.row)?.some((detail) => detail.column === cell.column)
+    )
+      return undefined;
   }
   return rows;
 }
@@ -546,6 +578,7 @@ function* workbookWindows(
         payload: {
           kind: "workbook",
           worksheetName: sheet.name,
+          ...(layout?.sheetId && { sheetId: layout.sheetId }),
           rows: window,
           ...(cellDetails.length ? { cellDetails } : {}),
           ...(frozenPane ? { frozenPane } : {}),

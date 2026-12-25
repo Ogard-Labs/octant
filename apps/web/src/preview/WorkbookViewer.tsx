@@ -156,7 +156,7 @@ export function WorkbookViewer(props: {
             This sheet's merged cells are shown separately.
           </span>
         )}
-        {sheet?.number === 1 &&
+        {sheet?.sheetId !== undefined &&
           selection.hasCells &&
           !selectedDetail &&
           !range &&
@@ -164,7 +164,17 @@ export function WorkbookViewer(props: {
           selectedValue !== "" && (
             <OfficeEditButton
               manifest={props.manifest}
-              selection={{ kind: "workbook", row, column, address }}
+              selection={{
+                kind: "workbook",
+                address,
+                workbookCell: {
+                  worksheet: sheet.number,
+                  sheetId: sheet.sheetId,
+                  worksheetName: sheet.name,
+                  row,
+                  column,
+                },
+              }}
             />
           )}
         {sheet && selection.hasCells ? (

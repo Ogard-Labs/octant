@@ -281,6 +281,7 @@ inBothModes("%s edits a quoted cell beside multiline text and protects formulas"
       payload: {
         kind: "workbook",
         worksheetName: "Costs",
+        sheetId: 7,
         rows: [
           ["one\ntwo", 4],
           ["a,b", "a,b"],
@@ -303,10 +304,106 @@ inBothModes("%s edits a quoted cell beside multiline text and protects formulas"
   await user.click(button("Save"));
   expect(text).toHaveBeenLastCalledWith({
     target: manifest.target,
+    workbookCell: { worksheet: 1, sheetId: 7, worksheetName: "Costs", row: 2, column: 2 },
     change: { revision: ready.revision, text: '"one\ntwo",4\n"a,b","=""hi"""' },
   });
   expect(await edit()).toHaveValue('="hi"');
   expect(await screen.findByText(/preserve/)).toBeVisible();
+});
+
+function workbookEditor(mode: "work" | "code") {
+  const manifest = forMode(
+    mode,
+    buildManifest({
+      kind: "workbook",
+      displayName: "Costs.xlsx",
+      bounds: { worksheets: 3, rows: 1, columns: 2 },
+    }),
+  );
+  const chunks = ["Costs", "Fees & tax", "Hidden"].map((worksheetName, index) =>
+    buildChunk({
+      kind: "workbook",
+      sequence: index,
+      isFinal: index === 2,
+      descriptor: {
+        kind: "workbook",
+        worksheet: index + 1,
+        startRow: 1,
+        endRow: 1,
+        startColumn: 1,
+        endColumn: 2,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName,
+        ...(index < 2 && { sheetId: 11 + index }),
+        rows: [["Total", 4]],
+      },
+    }),
+  );
+  const workbookCell = {
+    worksheet: 2,
+    sheetId: 12,
+    worksheetName: "Fees & tax",
+    row: 1,
+    column: 2,
+  };
+  return { ...fixture(manifest, chunks), request: { target: manifest.target, workbookCell } };
+}
+
+inBothModes(
+  "%s keeps the selected sheet and cell through a keyboard save and refresh",
+  async (mode) => {
+    const { user, text, client, request } = workbookEditor(mode);
+    text.mockResolvedValueOnce({ ...ready, text: "Total,4" }).mockResolvedValueOnce(saved);
+    (await screen.findByRole("tab", { name: "Costs" })).focus();
+    await user.keyboard("{ArrowRight}");
+    await user.click(screen.getByRole("gridcell", { name: "Total" }));
+    await user.keyboard("{ArrowRight}");
+    await user.click(button("Edit B1"));
+    expect(await screen.findByRole("dialog", { name: "Edit B1 on sheet 2" })).toBeVisible();
+    const field = await edit();
+    expect(field).toHaveValue("4");
+    expect(text).toHaveBeenCalledWith(request);
+    await user.clear(field);
+    await user.type(field, "17");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(text).toHaveBeenLastCalledWith({
+      ...request,
+      change: { revision: ready.revision, text: "Total,17" },
+    });
+    await waitFor(() => expect(client.readChunks).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("tab", { name: "Fees & tax" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(button("Edit B1")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Hidden" }));
+    expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
+  },
+);
+
+it("ignores a cancelled sheet read and compares conflicts only on the reviewed worksheet", async () => {
+  const { user, text, request } = workbookEditor("work");
+  const first = Promise.withResolvers<PreviewTextReply>();
+  text
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce({ ...ready, text: "Total,4" })
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValueOnce({ ...ready, text: "Total,12" });
+  await user.click(await screen.findByRole("button", { name: "Edit A1" }));
+  await user.click(button("Cancel"));
+  await user.click(screen.getByRole("tab", { name: "Fees & tax" }));
+  await user.click(screen.getByRole("gridcell", { name: "4" }));
+  await user.click(button("Edit B1"));
+  await user.type(await edit(), "0");
+  await act(async () => first.resolve({ ...ready, text: "Total,8" }));
+  await user.click(button("Save"));
+  expect(await screen.findByText("12")).toBeVisible();
+  expect(await edit()).toHaveValue("40");
+  expect(button("Save")).toBeDisabled();
+  expect(text).toHaveBeenNthCalledWith(2, request);
+  expect(text).toHaveBeenNthCalledWith(4, request);
 });
 
 inBothModes("%s edits one PowerPoint line and preserves the title and notes", async (mode) => {
@@ -414,7 +511,7 @@ it("offers no edit for the empty padding between existing cells", async () => {
         startColumn: 1,
         endColumn: 3,
       },
-      payload: { kind: "workbook", worksheetName: "Costs", rows: [["A", "", "C"]] },
+      payload: { kind: "workbook", worksheetName: "Costs", sheetId: 1, rows: [["A", "", "C"]] },
     }),
   ]);
   await user.click(await screen.findByRole("gridcell", { name: "A" }));

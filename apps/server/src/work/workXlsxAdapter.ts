@@ -263,7 +263,7 @@ function parseSharedStringsXml(xml: string): string[] {
 }
 
 /**
- * Decode a `xl/worksheets/sheet1.xml` part back into a CSV string by parsing
+ * Decode a worksheet part back into a CSV string by parsing
  * `<row>` and `<c>` elements. Inline strings (`<t>`) are preferred; otherwise
  * stored values (`<v>`) are used for numbers and formula cached results, with
  * `t="b"` boolean cells interpreted as `TRUE`/`FALSE` and `t="s"` shared-string
@@ -316,6 +316,17 @@ function decodeWorksheetXml(xml: string, sharedStrings: readonly string[]): stri
   return rows.map((cells) => cells.map(quoteCsvField).join(",")).join("\n");
 }
 
+export function decodeWorkbookWorksheet(entries: ReadonlyMap<string, Uint8Array>, path: string) {
+  const worksheet = entries.get(path);
+  if (worksheet === undefined) return undefined;
+  const sharedStringsXml = entries.get("xl/sharedStrings.xml");
+  const sharedStrings =
+    sharedStringsXml !== undefined
+      ? parseSharedStringsXml(textDecoder.decode(sharedStringsXml))
+      : [];
+  return decodeWorksheetXml(textDecoder.decode(worksheet), sharedStrings);
+}
+
 const xlsxAdapter: WorkFormatAdapter = {
   format: "xlsx",
   encode(content: string): Uint8Array {
@@ -331,16 +342,7 @@ const xlsxAdapter: WorkFormatAdapter = {
   },
   decode(bytes: Uint8Array): string | undefined {
     try {
-      const entries = readWorkZip(bytes);
-      const worksheet = entries.get("xl/worksheets/sheet1.xml");
-      if (worksheet === undefined) return undefined;
-      const sharedStringsXml = entries.get("xl/sharedStrings.xml");
-      const sharedStrings =
-        sharedStringsXml !== undefined
-          ? parseSharedStringsXml(textDecoder.decode(sharedStringsXml))
-          : [];
-      const xml = textDecoder.decode(worksheet);
-      return decodeWorksheetXml(xml, sharedStrings);
+      return decodeWorkbookWorksheet(readWorkZip(bytes), "xl/worksheets/sheet1.xml");
     } catch (error) {
       if (error instanceof WorkAdapterBudgetError) throw error;
       return undefined;

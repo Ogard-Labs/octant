@@ -30,6 +30,7 @@ export interface WorkbookViewModel {
   readonly worksheets: ReadonlyArray<{
     readonly number: number;
     readonly name: string;
+    readonly sheetId: number | undefined;
     readonly frozenPane: WorkbookFrozenPane | undefined;
     readonly mergedCells: WorkbookMergedCells | undefined;
     readonly details: ReadonlyMap<string, WorkbookCellDetail>;
@@ -138,6 +139,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
     {
       number: number;
       name: string;
+      sheetId: number | undefined;
       frozenPane: WorkbookFrozenPane | undefined;
       mergedCells: WorkbookMergedCells | undefined;
       rows: Array<readonly WorkbookCellValue[]>;
@@ -153,6 +155,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       entry = {
         number: index,
         name: chunk.payload.worksheetName,
+        sheetId: chunk.payload.sheetId,
         frozenPane: chunk.payload.frozenPane,
         mergedCells: chunk.payload.mergedCells,
         rows: [],
@@ -160,14 +163,20 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       };
       worksheets.set(index, entry);
     }
-    // A gap or repeated window makes absolute merge coordinates ambiguous.
+    // Never address an edit by a shifted row or another sheet's identity.
     if (
-      entry.mergedCells &&
-      (chunk.descriptor.startRow !== entry.rows.length + 1 ||
-        chunk.descriptor.startColumn !== 1 ||
-        chunk.descriptor.endRow !== entry.rows.length + chunk.payload.rows.length)
+      entry.name !== chunk.payload.worksheetName ||
+      (chunk.payload.sheetId !== undefined && chunk.payload.sheetId !== entry.sheetId)
     )
-      entry.mergedCells = "unsupported";
+      entry.sheetId = undefined;
+    if (
+      chunk.descriptor.startRow !== entry.rows.length + 1 ||
+      chunk.descriptor.startColumn !== 1 ||
+      chunk.descriptor.endRow !== entry.rows.length + chunk.payload.rows.length
+    ) {
+      entry.sheetId = undefined;
+      if (entry.mergedCells) entry.mergedCells = "unsupported";
+    }
     for (const row of chunk.payload.rows) entry.rows.push(row);
     for (const detail of chunk.payload.cellDetails ?? []) {
       entry.details.set(`${detail.row - 1}:${detail.column - 1}`, detail);

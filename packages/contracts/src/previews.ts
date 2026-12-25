@@ -76,10 +76,26 @@ export const decodePreviewCodeFileRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** Complete source text only; preview chunks may be truncated or normalized. */
+export const MAX_PREVIEW_WORKBOOK_ROWS = 100_000;
+export const MAX_PREVIEW_WORKBOOK_COLUMNS = 1_000;
+export const MAX_PREVIEW_WORKBOOK_WORKSHEETS = 256;
+const SheetId = PositiveInt.check(Schema.isLessThanOrEqualTo(0xffffffff));
+// Worksheet order and sheetId are independent. Bind both to the displayed
+// name and one-based cell so a later request cannot retarget an open edit.
+const PreviewWorkbookCell = Schema.Struct({
+  worksheet: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PREVIEW_WORKBOOK_WORKSHEETS)),
+  sheetId: SheetId,
+  worksheetName: NonEmptyTrimmedString.check(Schema.isMaxLength(255)),
+  row: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PREVIEW_WORKBOOK_ROWS)),
+  column: PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PREVIEW_WORKBOOK_COLUMNS)),
+});
+export type PreviewWorkbookCell = typeof PreviewWorkbookCell.Type;
+
+/** Complete source text (the selected sheet's CSV for Excel). Preview chunks may be truncated or normalized. */
 export const MAX_PREVIEW_EDITOR_BYTES = 5 * 1024 * 1024;
 export const PreviewTextRequest = Schema.Struct({
   target: PreviewTarget,
+  workbookCell: Schema.optional(PreviewWorkbookCell),
   change: Schema.optional(
     Schema.Struct({
       revision: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
@@ -352,8 +368,6 @@ export type WorkbookCellDetail = typeof WorkbookCellDetail.Type;
 
 // Share the worksheet decoder's existing ceilings. Counts describe a prefix
 // of the grid, never a request to allocate more rows or columns.
-export const MAX_PREVIEW_WORKBOOK_ROWS = 100_000;
-export const MAX_PREVIEW_WORKBOOK_COLUMNS = 1_000;
 const WorkbookFrozenPane = Schema.Union([
   Schema.Literal("unsupported"),
   Schema.Struct({
@@ -388,6 +402,8 @@ export type WorkbookMergedCells = typeof WorkbookMergedCells.Type;
 const WorkbookPayload = Schema.Struct({
   kind: Schema.Literal("workbook"),
   worksheetName: NonEmptyTrimmedString,
+  /** Only the first local window of a visible worksheet offers an edit identity. */
+  sheetId: Schema.optional(SheetId),
   rows: Schema.Array(Schema.Array(WorkbookCellValue)),
   cellDetails: Schema.optional(Schema.Array(WorkbookCellDetail)),
   frozenPane: Schema.optional(WorkbookFrozenPane),

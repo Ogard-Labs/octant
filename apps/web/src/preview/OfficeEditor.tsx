@@ -39,6 +39,13 @@ const unconfirmed = warning(
 const EditContext = createContext<((edit: Edit) => void) | undefined>(undefined);
 const extensions = { document: /\.docx$/i, workbook: /\.xlsx$/i, slides: /\.pptx$/i };
 
+function sourceRequest(target: PreviewManifest["target"], selection: OfficeSelection) {
+  return {
+    target,
+    ...(selection.kind === "workbook" && { workbookCell: selection.workbookCell }),
+  };
+}
+
 export function OfficeEditButton({ manifest, selection }: Edit) {
   const open = useContext(EditContext);
   if (!open || !extensions[selection.kind].test(manifest.target.displayName)) return null;
@@ -49,7 +56,7 @@ export function OfficeEditButton({ manifest, selection }: Edit) {
       size="sm"
       onClick={() => open({ manifest, selection })}
     >
-      Edit {selectionLabel(selection)}
+      Edit {selection.kind === "workbook" ? selection.address : selectionLabel(selection)}
     </OctantButton>
   );
 }
@@ -95,7 +102,7 @@ export function OfficeEditorScope(props: {
     setEdit(entry);
     setNotice(undefined);
     try {
-      const reply = await text({ target: entry.manifest.target });
+      const reply = await text(sourceRequest(entry.manifest.target, entry.selection));
       if (request !== operation.current) return;
       if (reply.kind !== "ready") {
         setNotice(
@@ -253,11 +260,12 @@ function ReviewOfficeEdit({
     setNotice(undefined);
     const target = manifest.target;
     try {
+      const request = sourceRequest(target, selection);
       const change = {
         revision: source.revision,
         text: replaceOfficeField(source.text, selection, field, draft),
       };
-      const answer = await text({ target, change });
+      const answer = await text({ ...request, change });
       if (!live.current) return;
       if (answer.kind === "saved") {
         saved();
@@ -265,7 +273,7 @@ function ReviewOfficeEdit({
       }
       if (answer.kind === "conflict") {
         setConflict(true);
-        const current = await text({ target }).catch(() => undefined);
+        const current = await text(request).catch(() => undefined);
         if (live.current && current?.kind === "ready")
           setLatest(
             officeFields(current.text, selection).find((item) => item.label === field.label)?.value,
