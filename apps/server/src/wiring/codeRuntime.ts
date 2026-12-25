@@ -4159,6 +4159,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const coordinatorService = new CoordinatorService({
       stagedStarts: coordinatorStagedStarts,
       autoReviewWindowId: ROUTINE_HOST_SCOPE_ID,
+      hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
       sendEscalationMessage: async ({ fromThreadId, toThreadId, text }) => {
         await agentMessageService.send({
           senderThreadId: fromThreadId as never,

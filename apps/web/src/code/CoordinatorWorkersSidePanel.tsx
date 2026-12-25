@@ -257,15 +257,23 @@ export default function CoordinatorWorkersPanel(props: {
                 context.coordinatorThread.id,
                 prompt,
               );
-              await context.codeClient.executeOperation({
+              const outcome = await context.codeClient.executeOperation({
                 kind: "start-provider-turn",
-                typedByPerson: true,
                 operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
                 threadId: context.coordinatorThread.id,
                 checkoutId: context.coordinatorThread.checkoutId,
                 sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
                 prompt: reference,
               });
+              if (outcome.kind === "operation-failed") {
+                throw new Error(outcome.failure.message || "Could not send integration plan.");
+              }
+              if (outcome.kind !== "provider-turn-state" || outcome.state !== "running") {
+                throw new Error(
+                  (outcome.kind === "provider-turn-state" ? outcome.failure?.message : undefined) ||
+                    "Could not start coordinator turn.",
+                );
+              }
             }}
             onOpenThread={props.branchPreview.onOpenThread}
             preview={previewFn}

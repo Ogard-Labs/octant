@@ -100,7 +100,11 @@ interface Harness {
   readonly marked: Set<string>;
   /** Threads the host resolves as outside Strict; every other thread is Strict. */
   readonly outsideStrict: Set<string>;
-  readonly executed: Array<{ readonly command: CodeCommand; readonly context: unknown }>;
+  readonly executed: Array<{
+    readonly windowId?: WindowId;
+    readonly command: CodeCommand;
+    readonly context: unknown;
+  }>;
   readonly hostTurns: Array<{ readonly threadId: string; readonly prompt: string }>;
   readonly planners: Set<string>;
   readonly proposals: Array<{
@@ -162,8 +166,8 @@ function harness(
         (hostTurns.findLast((turn) => turn.threadId === id) && { id: `turn-${id}`, failed: false }),
     }),
     providerKnown: (id) => id === "60000000-0000-4000-8000-000000000009",
-    executeCode: async (_window, command, context) => {
-      executed.push({ command, context });
+    executeCode: async (callerWindow, command, context) => {
+      executed.push({ windowId: callerWindow, command, context });
       if (command.kind === "prepare-code-project-checkout") {
         return {
           kind: "checkout-prepared",
@@ -2121,5 +2125,39 @@ describe("coordinator playbook runs", () => {
         entry.command.title === "Crash-safe worker",
     );
     expect(createdWorkers.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("dispatches staged starts under hostDispatchWindowId instead of the stale originating window", async () => {
+    const hostWindow = decodeWindowId("00000000-0000-4000-8000-000000000999");
+    const h = harness(false, { hostDispatchWindowId: hostWindow });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Host-admitted worker",
+        prompt: "Dispatch even after originating window switched Projects.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    const created = h.executed.find(
+      (entry) =>
+        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.title === "Host-admitted worker",
+    );
+    expect(created?.windowId).toBe(hostWindow);
   });
 });

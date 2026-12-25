@@ -1019,7 +1019,7 @@ describe("WorkCoordinatorService", () => {
     const manualCoordId = decodeWorkThreadId("20000000-0000-4000-8000-000000000088");
     const h = harness({
       coordinatorAccess: "full-access",
-      coordinatorStarting: "start-without-asking",
+      settings: { coordinatorStarting: "start-without-asking" },
       markedThreadIds: new Set([String(ids.coordinator)]),
     });
     h.threads.set(

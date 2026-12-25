@@ -427,10 +427,17 @@ describe("branch combination preview from Workers panel", () => {
       digest: "b".repeat(64),
       byteLength: 120,
     }));
-    const executeOperation = vi.fn(async () => ({
-      kind: "provider-turn-state" as const,
-      state: "running" as const,
-    }));
+    const executeOperation = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: "operation-failed" as const,
+        operationId: "70000000-0000-4000-8000-000000000091",
+        failure: { category: "unavailable", message: "Coordinator turn refused." },
+      })
+      .mockResolvedValueOnce({
+        kind: "provider-turn-state" as const,
+        state: "running" as const,
+      });
 
     const user = userEvent.setup();
     render(
@@ -491,9 +498,17 @@ describe("branch combination preview from Workers panel", () => {
     const sendPlan = await within(dialog).findByRole("button", {
       name: "Send integration plan to coordinator",
     });
+    // First attempt returns operation-failed: dialog stays open and shows the failure.
     await user.click(sendPlan);
+    expect(await within(dialog).findByText("Coordinator turn refused.")).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Preview branches" })).toBeVisible();
 
-    await waitFor(() => expect(putEvidence).toHaveBeenCalledTimes(1));
+    // Second attempt succeeds: dialog closes and generated prompt omits typedByPerson.
+    await user.click(sendPlan);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Preview branches" })).toBeNull(),
+    );
+    expect(putEvidence).toHaveBeenCalledTimes(2);
     expect(putEvidence).toHaveBeenCalledWith(
       coordinatorThread.id,
       expect.stringContaining("octant/api"),
@@ -502,11 +517,12 @@ describe("branch combination preview from Workers panel", () => {
       coordinatorThread.id,
       expect.stringContaining("bun run test passes cleanly"),
     );
-    expect(executeOperation).toHaveBeenCalledWith(
+    expect(executeOperation).toHaveBeenLastCalledWith(
       expect.objectContaining({
         kind: "start-provider-turn",
         threadId: coordinatorThread.id,
       }),
     );
+    expect(executeOperation.mock.calls[1]?.[0]).not.toHaveProperty("typedByPerson");
   });
 });

@@ -264,6 +264,11 @@ export interface CoordinatorServicePorts {
   }) => Promise<void> | void;
   /** Window scope used when opt-in automatic cross-provider review dispatches a Reviewer worker. */
   readonly autoReviewWindowId?: WindowId;
+  /**
+   * Project-scoped host admission window used when durably queued staged starts
+   * dispatch later (after the originating window may have switched Projects).
+   */
+  readonly hostDispatchWindowId?: WindowId;
   readonly uuid: () => string;
   readonly now: () => number;
   /** Settings' message-wake bounds for a thread no coordinator bounded, read at each wake. */
@@ -2831,6 +2836,7 @@ export class CoordinatorService {
       if (
         coordinator === undefined ||
         coordinator.lifecycle !== "active" ||
+        String(coordinator.projectId) !== item.projectId ||
         !this.#readsAsCoordinator(coordinator)
       ) {
         this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
@@ -2858,11 +2864,16 @@ export class CoordinatorService {
         // Dispatch with a stable assignmentId BEFORE appending terminal
         // settlement. If the host stops mid-dispatch, replay re-runs with the
         // same assignmentId, finding any already-created worker idempotently
-        // instead of silently dropping the queued start.
+        // instead of silently dropping the queued start. Use Project-scoped
+        // host admission rather than depending on the originating window's
+        // later workspace layout.
         const answer = await this.#dispatchStaged(
           {
             callerThreadId: item.coordinatorThreadId,
-            windowId: item.windowId as WindowId,
+            windowId:
+              this.#ports.hostDispatchWindowId ??
+              this.#ports.autoReviewWindowId ??
+              (item.windowId as WindowId),
             fields: { ...item.call },
             profileAllowsStart: item.profileAllowsStart,
             assignmentId: item.assignmentId ?? item.stagedStartId,

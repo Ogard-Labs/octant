@@ -70,17 +70,27 @@ async function dispatchCodeTurnPrompt(
   client: CodeClient,
   target: Pick<CodeThread, "id" | "checkoutId">,
   prompt: string,
+  options?: { readonly typedByPerson?: boolean },
 ): Promise<void> {
   const reference = await client.putEvidence(target.id, prompt);
-  await client.executeOperation({
+  const outcome = await client.executeOperation({
     kind: "start-provider-turn",
-    typedByPerson: true,
+    ...(options?.typedByPerson === true ? { typedByPerson: true } : {}),
     operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
     threadId: target.id,
     checkoutId: target.checkoutId,
     sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
     prompt: reference,
   });
+  if (outcome.kind === "operation-failed") {
+    throw new Error(outcome.failure.message || "Could not send message.");
+  }
+  if (outcome.kind !== "provider-turn-state" || outcome.state !== "running") {
+    throw new Error(
+      (outcome.kind === "provider-turn-state" ? outcome.failure?.message : undefined) ||
+        "Could not start the turn.",
+    );
+  }
 }
 
 type ProjectReportFilter = "all" | "needs-you" | "mine" | "other";
@@ -135,6 +145,7 @@ export function CodeProjectWork(props: {
   const [followUpTarget, setFollowUpTarget] = useState<string>();
   const [followUpText, setFollowUpText] = useState("");
   const [sendingFollowUp, setSendingFollowUp] = useState(false);
+  const [actionError, setActionError] = useState<string>();
   const [briefDetails, setBriefDetails] = useState<ProjectCoordinatorBriefDetails>();
   const [briefLoading, setBriefLoading] = useState(false);
   const briefLoadedRef = useRef(false);
@@ -299,7 +310,7 @@ export function CodeProjectWork(props: {
             (candidate) => String(candidate.id) === String(workerId),
           );
           if (target === undefined) return;
-          await dispatchCodeTurnPrompt(props.client, target, message);
+          await dispatchCodeTurnPrompt(props.client, target, message, { typedByPerson: true });
         }
       : undefined);
   const requestReview =
@@ -547,9 +558,16 @@ export function CodeProjectWork(props: {
                         disabled={reviewingId === String(report.workerId)}
                         onClick={() => {
                           setReviewingId(String(report.workerId));
-                          void Promise.resolve(
-                            requestReview?.(report.workerId, report.title),
-                          ).finally(() => setReviewingId(undefined));
+                          setActionError(undefined);
+                          void Promise.resolve(requestReview?.(report.workerId, report.title))
+                            .catch((error: unknown) => {
+                              setActionError(
+                                error instanceof Error && error.message.length > 0
+                                  ? error.message
+                                  : "Could not request review.",
+                              );
+                            })
+                            .finally(() => setReviewingId(undefined));
                         }}
                         size="sm"
                         type="button"
@@ -597,10 +615,18 @@ export function CodeProjectWork(props: {
                         const trimmed = followUpText.trim();
                         if (!trimmed || sendingFollowUp) return;
                         setSendingFollowUp(true);
+                        setActionError(undefined);
                         void Promise.resolve(sendFollowUp?.(report.workerId, trimmed))
                           .then(() => {
                             setFollowUpTarget(undefined);
                             setFollowUpText("");
+                          })
+                          .catch((error: unknown) => {
+                            setActionError(
+                              error instanceof Error && error.message.length > 0
+                                ? error.message
+                                : "Could not send follow-up.",
+                            );
                           })
                           .finally(() => setSendingFollowUp(false));
                       }}
@@ -643,6 +669,7 @@ export function CodeProjectWork(props: {
           )}
         </section>
       )}
+      {actionError && <p role="status">{actionError}</p>}
       {failure && (
         <p role="status">
           {failure}{" "}

@@ -346,4 +346,66 @@ describe("the Project report", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(onSendFollowUp).toHaveBeenCalledWith(worker.threadId, "Also cover empty input.");
   });
+
+  it("omits typedByPerson on generated review requests and retains follow-up text when a turn fails", async () => {
+    const { props, worker } = await projectReportFixture();
+    const { threads } = await props.client.bootstrap();
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000032",
+          sequence: 32,
+          title: worker.title,
+          state: "completed",
+          summary: "Ready for verification.",
+          updatedAt: "2026-11-10T12:12:00.000Z",
+        }),
+      ],
+    });
+    const putEvidence = vi.fn(async () => ({
+      contentId: "60000000-0000-4000-8000-000000000011" as never,
+      digest: "c".repeat(64) as never,
+      byteLength: 80,
+    }));
+    const executeOperation = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: "provider-turn-state",
+        operationId: "70000000-0000-4000-8000-000000000011",
+        state: "running",
+      })
+      .mockResolvedValueOnce({
+        kind: "operation-failed",
+        operationId: "70000000-0000-4000-8000-000000000012",
+        failure: { category: "unavailable", message: "Provider is busy." },
+      });
+    const client = { ...props.client, putEvidence, executeOperation } as typeof props.client;
+
+    render(
+      <CodeProjectWork
+        {...props}
+        client={client}
+        codeThreads={threads}
+        threads={[{ ...worker, coordinatorThreadId: props.conversationId }]}
+      />,
+    );
+
+    expect(await screen.findByText("Ready for verification.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Request review" }));
+    await waitFor(() => expect(executeOperation).toHaveBeenCalledTimes(1));
+    expect(executeOperation.mock.calls[0]?.[0]).not.toHaveProperty("typedByPerson");
+
+    fireEvent.click(screen.getByRole("button", { name: "Follow up" }));
+    const input = screen.getByLabelText(`Follow-up for ${worker.title}`);
+    fireEvent.change(input, { target: { value: "Keep this draft on refusal." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("Provider is busy.")).toBeVisible();
+    expect(executeOperation.mock.calls[1]?.[0]).toMatchObject({ typedByPerson: true });
+    expect(screen.getByLabelText(`Follow-up for ${worker.title}`)).toHaveValue(
+      "Keep this draft on refusal.",
+    );
+  });
 });
