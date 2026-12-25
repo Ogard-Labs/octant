@@ -200,7 +200,7 @@ cards and controls need and draws a selected row's meta in the secondary ink, an
 export sets small text that can sit on a fill (a mind map's note, a sequence
 message's label) in the secondary ink, and the terminal UI keeps its dimmed hints
 in the secondary ink, which the terminal's dim takes a step down. The phone keeps
-its own type weights; the steps change only its inks. A plugin theme or a stored override of the reading ink made
+its own type weights; the steps change only its inks. A stored override of the reading ink made
 before the strong step colours titles too, as it did.
 
 _Why light secondary is `#52525b`._ Secondary (`#646468`) and meta (`#6e6e72`) were 10 units apart in light, so an idle thread title and its meta line read as one step (maintainer decision, 2026-12-10). Secondary now sits between the reading ink (`#27272a`) and meta (`#6b6b74`), at 6.71:1 on the sidebar's ground and 7.53:1 on the page.
@@ -393,10 +393,7 @@ mode's page writes a mode-only override with a silver for that mode. Accent
 swatches and their per-mode fills are in
 [Settings: Appearance](docs/design/settings.md). The editor and terminal draw
 from the same roles through `packages/theme/src/editorColors.ts` and
-`terminalColors.ts`. A plugin may contribute themes as data only, listed beside the built-in
-presets while the plugin is installed, trusted and enabled
-([Architecture: Themes as plugin contributions](docs/design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction));
-a stored choice whose plugin is off draws the default theme and comes back with the plugin.
+`terminalColors.ts`. A saved theme that is no longer available falls back to the default preset.
 
 ### Translucency
 

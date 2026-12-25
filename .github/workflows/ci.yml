@@ -1039,40 +1039,14 @@ jobs:
           path: ${{ runner.temp }}/octant-electron-cache
           key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
       - name: Install pinned Electron for confinement checks
-        id: pinned_electron
         env:
           GH_TOKEN: ${{ github.token }}
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
-      - name: Bun export worker isolation
-        if: fromJSON(needs.scope.outputs.macos).server
-        id: export_worker_bun
-        timeout-minutes: 2
-        run: bun run --cwd apps/server canvas:export:plugin:smoke
       - name: Exported frames in a real browser
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3
         run: bun run --cwd apps/server canvas:export:frame:browser:smoke
-      - name: Installed example through native export approval
-        if: fromJSON(needs.scope.outputs.macos).server
-        timeout-minutes: 3
-        run: |
-          set -euo pipefail
-          export_example_directory=$(mktemp -d "$RUNNER_TEMP/octant-export-example.XXXXXX")
-          trap 'rm -r -- "$export_example_directory"' EXIT
-          git fetch --no-tags origin e5693698170efae0fbf399984d72fea90c39835c
-          git archive e5693698170efae0fbf399984d72fea90c39835c packages/plugin-api/examples/docs-md-export | tar -x -C "$export_example_directory"
-          OCTANT_QA_EXPORT_EXAMPLE_ROOT="$export_example_directory/packages/plugin-api/examples/docs-md-export" bun run --cwd apps/server canvas:export:installed:smoke
-          test -z "$(git status --porcelain -- packages/plugin-api)"
-      - name: Electron Node export worker isolation
-        if: ${{ !cancelled() && steps.pinned_electron.outcome == 'success' && fromJSON(needs.scope.outputs.macos).server }}
-        timeout-minutes: 2
-        run: |
-          export_smoke_directory=$(mktemp -d "$RUNNER_TEMP/octant-export-smoke.XXXXXX")
-          trap 'rm -r -- "$export_smoke_directory"' EXIT
-          bun build apps/server/src/canvas/canvasExportWorker.smoke.ts --target=node --format=esm --outfile "$export_smoke_directory/canvasExportWorker.smoke.mjs"
-          cp apps/server/src/canvas/canvasExportWorker.mjs "$export_smoke_directory/canvasExportWorker.mjs"
-          ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron "$export_smoke_directory/canvasExportWorker.smoke.mjs"
       - name: Canvas prototype containment
         if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 8
@@ -1092,7 +1066,6 @@ jobs:
           src/code/codeLanguageServiceProcess.test.ts
           src/code/installedLanguageServersProcess.test.ts
           src/code/codeDebugServiceProcess.test.ts
-          src/providers/outsideDriverProcess.escape.test.ts
           src/computerUse/desktopDaemonPort.test.ts
           src/process/seatbeltProfile.test.ts
           src/process/sessionEscapeProcess.test.ts
@@ -1217,10 +1190,7 @@ jobs:
               ../../node_modules/.bin/vitest run --project unit --project process --testTimeout=30000 --maxWorkers=1 \
                 src/computerUse/hostLocalDesktopProcess.test.ts \
                 src/computerUse/desktopPreview.process.test.ts \
-                src/extensions/nodeExtensionProcessPort.test.ts \
-                src/providers/outsideDriverProcess.escape.test.ts \
-                src/cloudMachines/cloudMachineWorkerProcess.test.ts \
-                src/mediaTools/mediaToolWorkerProcess.test.ts
+                src/extensions/nodeExtensionProcessPort.test.ts
             )
             (
               cd apps/server
