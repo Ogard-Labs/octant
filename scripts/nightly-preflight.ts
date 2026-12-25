@@ -20,7 +20,7 @@
  * so the workflow cannot pass a partial preflight.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -275,17 +275,33 @@ export async function fetchPublishedReleases(
 function runScript(
   script: string,
   env: Readonly<Record<string, string>> = {},
-): { readonly status: number; readonly stdout: string } {
-  const ran = spawnSync(process.execPath, [join(root, "scripts", script)], {
-    cwd: root,
-    env: { ...process.env, ...env },
-    stdio: ["ignore", "pipe", "inherit"],
-    encoding: "utf8",
-    maxBuffer: 256 * 1024 * 1024,
-    timeout: 3_600_000,
+): Promise<{ readonly status: number; readonly stdout: string }> {
+  return new Promise((resolvePromise) => {
+    const child = spawn(process.execPath, [join(root, "scripts", script)], {
+      cwd: root,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    const timer = setTimeout(() => child.kill("SIGTERM"), 3_600_000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
+      if (stdout !== "") process.stdout.write(stdout);
+      if (stderr !== "") process.stderr.write(stderr);
+      resolvePromise({ status: code ?? 1, stdout });
+    });
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      const message = `${error.message}\n`;
+      process.stderr.write(message);
+      resolvePromise({ status: 1, stdout: "" });
+    });
   });
-  process.stdout.write(ran.stdout ?? "");
-  return { status: ran.status ?? 1, stdout: ran.stdout ?? "" };
 }
 
 /**
@@ -297,8 +313,11 @@ export function refusalVerified(smokeOutput: string): boolean {
   return !/^unverified\s+2\. /m.test(smokeOutput);
 }
 
-async function clientSmoke(): Promise<PreflightResult> {
-  const { status } = runScript("smoke-nightly-client.ts");
+async function clientSmoke(prebuilt: boolean): Promise<PreflightResult> {
+  const { status } = await runScript(
+    "smoke-nightly-client.ts",
+    prebuilt ? { OCTANT_NIGHTLY_SMOKE_SKIP_WEB_BUILD: "1" } : {},
+  );
   return status === 0
     ? { status: "passed", detail: "scripts/smoke-nightly-client.ts passed" }
     : { status: "failed", reasons: [`scripts/smoke-nightly-client.ts exited ${status}.`] };
@@ -311,14 +330,15 @@ async function clientSmoke(): Promise<PreflightResult> {
  * test-data host. The bundle it keeps is then checked as a release would be,
  * apart from the Developer ID, and removed.
  */
-async function packagedSmoke(): Promise<PreflightResult> {
+async function packagedSmoke(prebuilt: boolean): Promise<PreflightResult> {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     return { status: "failed", reasons: ["The packaged Nightly check needs Apple Silicon macOS."] };
   const out = join(root, "out");
   const before = new Set(existsSync(out) ? readdirSync(out) : []);
   try {
-    const { status, stdout } = runScript("smoke-packaged-nightly-unsigned.ts", {
+    const { status, stdout } = await runScript("smoke-packaged-nightly-unsigned.ts", {
       OCTANT_NIGHTLY_PACKAGED_SMOKE_KEEP: "1",
+      ...(prebuilt ? { OCTANT_PACKAGE_SKIP_BUILD: "1" } : {}),
     });
     if (status !== 0)
       return {
@@ -402,26 +422,40 @@ export function parsePreflightCommand(
 
 if (import.meta.main) {
   const command = parsePreflightCommand(process.argv.slice(2), process.env);
-  const results: Array<readonly [PreflightCheck, PreflightResult]> = [];
-  for (const check of command.checks) {
+  const prebuilt = process.env.OCTANT_PREFLIGHT_PREBUILT === "1";
+  const runCheck = async (
+    check: PreflightCheck,
+  ): Promise<readonly [PreflightCheck, PreflightResult]> => {
     console.log(`\n== Nightly preflight: ${check}`);
-    let result: PreflightResult;
     try {
-      result =
+      const result =
         check === "channels"
           ? checkChannelTable()
           : check === "client-smoke"
-            ? await clientSmoke()
+            ? await clientSmoke(prebuilt)
             : check === "packaged"
-              ? await packagedSmoke()
+              ? await packagedSmoke(prebuilt)
               : await compatibility(command.fixture);
+      return [check, result];
     } catch (error) {
-      result = {
-        status: "failed",
-        reasons: [error instanceof Error ? error.message : String(error)],
-      };
+      return [
+        check,
+        {
+          status: "failed",
+          reasons: [error instanceof Error ? error.message : String(error)],
+        },
+      ];
     }
-    results.push([check, result]);
+  };
+  // When `apps/*/dist` was prebuilt by the caller, neither `client-smoke` nor
+  // `packaged` mutates `dist/`, so all four checks execute concurrently.
+  const results: Array<readonly [PreflightCheck, PreflightResult]> = [];
+  if (prebuilt) {
+    results.push(...(await Promise.all(command.checks.map((check) => runCheck(check)))));
+  } else {
+    for (const check of command.checks) {
+      results.push(await runCheck(check));
+    }
   }
   console.log("\nNightly preflight");
   for (const [check, result] of results) {

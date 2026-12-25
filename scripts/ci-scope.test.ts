@@ -342,62 +342,65 @@ describe("suites split across machines", () => {
     if (!body) throw new Error(`No ${name} job in ci.yml`);
     return body;
   };
-  const parts = (body: string) =>
-    body
-      .match(/^ +part: \[(.+)\]$/m)?.[1]
+  const shards = (name: string) =>
+    job(name)
+      .match(/^ +shard: \[(.+)\]$/m)?.[1]
       ?.split(",")
-      .map((part) => part.trim()) ?? [];
+      .map(Number) ?? [];
 
-  it.each(["web", "server", "server-process", "node-compatibility"])(
-    "gives every share of %s to one machine",
-    (name) => {
-      const shares = parts(job(name)).filter((part) => part !== "app");
-      expect(shares.length).toBeGreaterThan(1);
-      expect(shares).toEqual(shares.map((_, index) => `${index + 1}/${shares.length}`));
-    },
-  );
-
-  it("runs the App tests on their own machine and everything outside their project in the shares", () => {
-    for (const name of ["web", "node-compatibility"]) {
-      const body = job(name);
-      expect(parts(body)).toContain("app");
-      expect(body).toMatch(/matrix\.part == 'app'\n +run: .+ -- --project=web-app\n/);
-      expect(body).toMatch(
-        /matrix\.part != 'app'\n +run: .+ -- '--project=!web-app' --shard=\$\{\{ matrix\.part \}\}\n/,
-      );
-    }
+  it.each([
+    ["web", 1],
+    ["server", 1],
+    ["server-process", 1],
+    ["node-compatibility", 2],
+  ])("gives every share of %s to one machine", (name, suites) => {
+    const count = shards(name).length;
+    expect(count).toBeGreaterThan(1);
+    expect(shards(name)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+    // The command divides by as many shares as there are machines.
+    const divisors = job(name).match(/--shard=\$\{\{ matrix\.shard \}\}\/\d+/g) ?? [];
+    expect(divisors).toEqual(
+      Array.from({ length: suites }, () => `--shard=\${{ matrix.shard }}/${count}`),
+    );
+    expect(job(name)).toContain(`\${{ matrix.shard }}/${count})\n`);
   });
 
-  it("gives every macOS check to one of the two Macs", () => {
-    const body = job("desktop");
-    expect(parts(body)).toEqual(["app", "host"]);
-    // From the first check on, only the Electron install belongs to both.
-    const steps = body
-      .slice(body.indexOf("steps:"))
-      .split(/\n {6}- /)
-      .filter((step) => /(^|\n +)run: /.test(step));
-    const shared = steps.filter((step) => !/if: .*matrix\.part == '(app|host)'/.test(step));
-    expect(shared.map((step) => step.split("\n")[0])).toEqual([
-      "run: bun install --frozen-lockfile",
-      "name: Read the pinned Electron version",
-      "name: Install pinned Electron for native process checks",
-    ]);
+  it("deals the packages out to as many machines as it starts", () => {
+    const body = job("packages");
+    const count = shards("packages").length;
+    expect(shards("packages")).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+    expect(body).toContain(`for ((i = SHARD - 1; i < \${#all[@]}; i += ${count})); do`);
+    expect(body).toContain(`const total = ${count};`);
+    expect(body).toContain(`/${count})\n`);
+  });
+
+  it("repeats both suites on the second Node", () => {
+    const body = job("node-compatibility");
+    expect(body).toContain("suite: [web, server]\n");
+    expect(body).toMatch(/if: matrix\.suite == 'web'\n +run: bun run --cwd apps\/web test /);
+    expect(body).toMatch(
+      /if: matrix\.suite == 'server'\n[^]*?run: bun run --cwd apps\/server test:unit /,
+    );
   });
 
   it.each([
-    ["checks", "Format, lint, typecheck, test, build"],
-    ["desktop-result", "Desktop and scripts (macOS)"],
-  ])("reports %s under the name the branch rules require, even after a failure", (id, name) => {
+    ["checks", "Format, lint, typecheck, test, build", "if: always() && "],
+    ["desktop", "Desktop and scripts (macOS)", "!cancelled() &&"],
+  ])("reports %s under the name the branch rules require", (id, name, evenAfterFailure) => {
     expect(job(id)).toContain(`name: ${name}\n`);
-    expect(job(id)).toContain("if: always() && ");
+    expect(job(id)).toContain(evenAfterFailure);
   });
 
-  it("compares both Macs with the plan before reporting them", () => {
-    const body = job("desktop-result");
-    expect(body).toContain("needs: [scope, desktop]\n");
-    expect(body).toContain('.scope.result == "success" and');
-    expect(body).toContain(
-      '.desktop.result == (if ($jobs | index("desktop")) then "success" else "skipped" end)',
-    );
+  it("holds every split suite and every Mac to the plan", () => {
+    const needs = job("checks").match(/needs:\s+\[([^\]]+)\]/)?.[1];
+    for (const name of ["packages", "web", "server", "server-process", "node-compatibility"]) {
+      expect(needs, name).toContain(` ${name},`);
+    }
+    const macs = [...workflow.matchAll(/^ {2}(desktop-[a-z]+):$/gm)]
+      .map((match) => match[1] ?? "")
+      .filter((name) => job(name).includes("runs-on: macos-"));
+    expect(macs).toEqual(["desktop-app", "desktop-client", "desktop-confinement"]);
+    expect(job("desktop")).toContain(`needs: [scope, ${macs.join(", ")}]\n`);
+    for (const name of macs) expect(job("desktop")).toContain(`needs.${name}.result`);
   });
 });

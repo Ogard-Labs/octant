@@ -958,10 +958,10 @@ merge queue and manual CI runs repeat the web and server unit suites on
 a pinned Node 26 release. A pull request leaves that to the queue, which
 runs it on the commit that lands.
 
-The long suites are split across machines so that no job takes much longer
-than the others, since the slowest one decides how long a merge takes.
-`App.test.tsx` is one long file and has a machine of its own. When a suite
-outgrows its shares, add shares.
+The long suites are split into shares across machines so that no job takes
+much longer than the others, since the slowest one decides how long a merge
+takes. When a suite outgrows its shares, add shares, and count them against
+the machines the account may run at once.
 
 On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs
 the static checks, typechecks and build. It checks commit identities in a
@@ -989,16 +989,17 @@ Settings screens the check walks through, runs Canvas alone.
 Canvas always drives Settings through the native controller. Manual runs
 can select either check or both. Work confinement retains its own workflow.
 
-The macOS checks run on two Macs, one for the desktop app and one for the
-server's native boundaries and the scripts suite. The required check compares
-both with the plan. Whenever they run, they exercise the Nightly client and
-the scripts suite across workspace boundaries. Desktop changes add the
-desktop typecheck, tests and native Browser checks. Server changes add the
-upload, export and macOS server probes. Either runs Canvas containment.
-Changes under `apps/desktop/native/` run both groups because the server
-uses desktop helpers for confinement. They can restore the Bun dependency
-cache in the merge queue, but only save it on pull requests and manual runs.
-A cache saved on a temporary queue ref cannot warm the next group.
+The macOS checks run on up to three Macs: the desktop app and Browser
+checks, the scripts suite with the Nightly client, and the confinement and
+export probes. The required check compares all three with the plan. Whenever
+they run, they exercise the Nightly client and the scripts suite across
+workspace boundaries. Desktop changes add the desktop typecheck, tests and
+native Browser checks. Server changes add the upload, export and macOS
+server probes. Either runs Canvas containment. Changes under
+`apps/desktop/native/` run both groups because the server uses desktop
+helpers for confinement. They can restore the Bun dependency cache in the
+merge queue, but only save it on pull requests and manual runs. A cache
+saved on a temporary queue ref cannot warm the next group.
 
 ```sh
 bun install --frozen-lockfile
