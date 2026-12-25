@@ -22,7 +22,7 @@ import {
   PAST_THREADS_TOOL_DEFINITION,
   REMEMBER_PERSON_TOOL_DEFINITION,
 } from "@octant/contracts/person-memory";
-import type { MediaToolHostPort } from "@octant/plugin-api/media-tools";
+import type { MediaToolHostPort } from "@octant/plugin-host/ports/media-tools";
 import {
   CREATE_IMAGE_MEDIA_TOOL_PLUGIN,
   CREATE_VIDEO_MEDIA_TOOL_PLUGIN,

@@ -11,7 +11,7 @@ import {
 import type {
   IntegrationEventSource,
   IntegrationEventSourceProvider,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 import type { AutomationProjection } from "./automationProjection";
 import type { AutomationSchedulerService } from "./automationSchedulerService";
 import {

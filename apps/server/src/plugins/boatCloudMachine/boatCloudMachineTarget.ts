@@ -1,12 +1,12 @@
 /**
  * Boat.dev cloud machine target plugin.
  *
- * Implements `@octant/plugin-api/cloud-machine-target` for creating, describing,
+ * Implements `@octant/plugin-host/ports/cloud-machine-target` for creating, describing,
  * suspending, resuming, and destroying Ubuntu cloud computers in the person's
  * own Boat.dev account, binding each as a server Project with a per-machine
  * `octant-key` SSH identity and Boat's API-reported SSH host key pinned.
  *
- * Plugin-shaped boundary: imports only `@octant/plugin-api/cloud-machine-target`,
+ * Plugin-shaped boundary: imports only `@octant/plugin-host/ports/cloud-machine-target`,
  * calls `https` (never `fetch` or Node I/O), and never sees any raw secret.
  */
 import {
@@ -21,7 +21,7 @@ import {
   type CloudMachineState,
   type CloudMachineTarget,
   type CloudMachineTargetRefusal,
-} from "@octant/plugin-api/cloud-machine-target";
+} from "@octant/plugin-host/ports/cloud-machine-target";
 
 export const BOAT_CLOUD_MACHINE_TARGET_ID = "octant.boat/cloud-machine" as const;
 export const BOAT_CLOUD_MACHINE_DISPLAY_NAME = "Boat.dev" as const;

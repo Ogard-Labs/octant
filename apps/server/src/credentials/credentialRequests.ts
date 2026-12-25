@@ -7,7 +7,7 @@ import type {
   CredentialRequestCard,
   CredentialRequestView,
 } from "@octant/contracts/credential-request";
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 
 type State = CredentialRequestCard["state"];
 type Result = { readonly status: Exclude<State, "pending" | "using"> };

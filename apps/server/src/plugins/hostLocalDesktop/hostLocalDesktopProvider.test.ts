@@ -14,13 +14,13 @@ import type {
   DesktopLaunchPort,
   DesktopProvider,
   DesktopScreen,
-} from "@octant/plugin-api/desktop-provider";
-import { runDesktopProviderConformance } from "@octant/plugin-api/desktop-provider-conformance";
+} from "@octant/plugin-host/ports/desktop-provider";
+import { runDesktopProviderConformance } from "@octant/plugin-host/ports/desktop-provider-conformance";
 import {
   decodeComputerControlCommand,
   type ComputerControlResult,
 } from "@octant/contracts/computer-use-plugin";
-import { x11Keysym } from "@octant/plugin-api/desktop-provider";
+import { x11Keysym } from "@octant/plugin-host/ports/desktop-provider";
 import {
   createHostLocalDesktopProvider,
   HOST_LOCAL_DESKTOP_PROGRAMS,
@@ -238,7 +238,7 @@ describe("host-local desktop provider", () => {
             [
               "@octant/contracts",
               "@octant/contracts/computer-use-plugin",
-              "@octant/plugin-api/desktop-provider",
+              "@octant/plugin-host/ports/desktop-provider",
             ].includes(specifier),
           `${file} imports ${specifier}`,
         ).toBe(true);

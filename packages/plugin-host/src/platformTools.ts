@@ -1,6 +1,6 @@
 /**
  * Host-side bridge, activation, registration, and built-in platform tool
- * plugins over the public `@octant/plugin-api/platform-tools` port.
+ * plugins over the public `@octant/plugin-host/ports/platform-tools` port.
  *
  * Every built-in platform tool (`octant_projects`, `octant_environment`,
  * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`,
@@ -41,7 +41,7 @@ import {
   type PlatformToolPluginDefinition,
   type PlatformToolResult,
   type PlatformToolSet,
-} from "@octant/plugin-api/platform-tools";
+} from "./ports/platformTools";
 import { SELECTED_DOCUMENT_TOOL_NAME } from "./selectedDocumentTool";
 export {
   builtinSelectedDocumentToolPlugin,

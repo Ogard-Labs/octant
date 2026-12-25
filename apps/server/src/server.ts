@@ -14,7 +14,7 @@ import {
   isToolAllowedByAllowlist,
 } from "@octant/domain";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
-import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
+import type { PlatformToolHostPort } from "@octant/plugin-host/ports/platform-tools";
 import {
   composeBuiltinPlatformToolSet,
   platformToolResultTaintsThread,

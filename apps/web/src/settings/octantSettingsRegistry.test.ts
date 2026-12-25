@@ -15,9 +15,12 @@ const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: tr
 
 describe("octantSettingsRegistry", () => {
   it.each(["Google Drive", "Outlook mail", "OneDrive", "Cloud documents"])(
-    "finds %s in Skills & Extensions only when document setup is available",
+    "finds %s in MCP & Connectors only when document setup is available",
     (query) => {
-      const match = expect.objectContaining({ sectionId: "skills", settingId: "cloud-documents" });
+      const match = expect.objectContaining({
+        sectionId: "connectors",
+        settingId: "cloud-documents",
+      });
       const sections = listAvailableSections(octantSettingsRegistry, capabilities);
       expect(searchSettings(sections, capabilities, query)).not.toContainEqual(match);
       expect(
@@ -204,6 +207,7 @@ describe("octantSettingsRegistry", () => {
       "compaction",
       "worktrees",
       "editor",
+      "connectors",
       "skills",
       "integrations",
       "browser",
@@ -335,13 +339,18 @@ describe("octantSettingsRegistry", () => {
     expect(ids("text")).toHaveLength(13);
   });
 
-  it("registers Integrations as a host-scoped page of web search and the rows each plugin contributes", () => {
+  it("registers Integrations as a host-scoped page of built-in toggles, web search, and contributed rows", () => {
     const integrations = octantSettingsRegistry.sections.find((s) => s.id === "integrations");
     expect(integrations?.label).toBe("Integrations");
     expect(integrations?.scope).toBe("host");
     expect(
       integrations?.settings.map((setting) => [setting.id, setting.contributedSection]),
     ).toEqual([
+      ["feature-github", undefined],
+      ["feature-gitlab", undefined],
+      ["feature-git-branch-delivery", undefined],
+      ["feature-pr-reviewer", undefined],
+      ["feature-pr-guide", undefined],
       ["web-search-policy", undefined],
       ["web-search-provider-search", undefined],
       ["web-search-add", undefined],
@@ -354,28 +363,37 @@ describe("octantSettingsRegistry", () => {
     ]);
   });
 
-  it("offers no row of a plugin that is switched off, and keeps web search when both are", () => {
+  it("offers no contributed row of an integration that is switched off, while keeping built-in switches and web search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     const rowsWithout = (...off: ReadonlyArray<string>) =>
       withoutAbsentContributions(sections, (section) => !off.includes(section))
         .find((section) => section.id === "integrations")
         ?.settings.map((setting) => setting.id);
-    const webSearch = ["web-search-policy", "web-search-provider-search", "web-search-add"];
+    const alwaysPresent = [
+      "feature-github",
+      "feature-gitlab",
+      "feature-git-branch-delivery",
+      "feature-pr-reviewer",
+      "feature-pr-guide",
+      "web-search-policy",
+      "web-search-provider-search",
+      "web-search-add",
+    ];
     expect(rowsWithout("github")).toEqual([
-      ...webSearch,
+      ...alwaysPresent,
       "gitlab-connection",
       "linear-connection",
       "linear-projects",
       "linear-disconnect",
     ]);
     expect(rowsWithout("linear")).toEqual([
-      ...webSearch,
+      ...alwaysPresent,
       "github-connection",
       "github-logout",
       "gitlab-connection",
     ]);
     expect(rowsWithout("gitlab")).not.toContain("gitlab-connection");
-    expect(rowsWithout("github", "gitlab", "linear")).toEqual(webSearch);
+    expect(rowsWithout("github", "gitlab", "linear")).toEqual(alwaysPresent);
     const found = (query: string, ...off: ReadonlyArray<string>) =>
       searchSettings(
         withoutAbsentContributions(sections, (section) => !off.includes(section)),
@@ -632,11 +650,13 @@ describe("octantSettingsRegistry", () => {
     expect(page?.keywords).toMatch(/posture/);
   });
 
-  it("keeps the editor, the diff layout and the terminal on Editor & terminal", () => {
+  it("keeps the editor, language servers, debug adapters, diff layout and terminal on Editor & terminal", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "editor");
     expect(page?.label).toBe("Editor & terminal");
     expect(page?.settings.map((setting) => setting.id)).toEqual([
       "code-language-services",
+      "code-toolchains-language-servers",
+      "code-toolchains-debug-adapters",
       "code-editor-executable",
       "code-editor-arguments",
       "open-in-applications",
@@ -697,16 +717,27 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it("registers marketplace fetches with the Skills & Extensions it governs", () => {
+  it("splits MCP & Connectors and Skills into two focused host-scoped Settings pages", () => {
+    const connectors = octantSettingsRegistry.sections.find((s) => s.id === "connectors");
+    expect(connectors?.label).toBe("MCP & Connectors");
+    expect(connectors?.scope).toBe("host");
+    expect(connectors?.settings.map((s) => s.id)).toEqual([
+      "connectors-catalog",
+      "mcp-servers",
+      "discovered-mcp-servers",
+      "cloud-documents",
+      "provider-tooling-account",
+      "provider-tooling-configured",
+    ]);
     const skills = octantSettingsRegistry.sections.find((s) => s.id === "skills");
-    const marketplace = skills?.settings.find((s) => s.id === "marketplace-fetches");
-    expect(marketplace).toEqual({
-      id: "marketplace-fetches",
-      label: "Marketplace fetches",
-      scope: "host",
-      keywords:
-        "marketplace fetches skills npm github registry catalog search inspect install privacy off",
-    });
+    expect(skills?.label).toBe("Skills");
+    expect(skills?.scope).toBe("host");
+    expect(skills?.settings.map((s) => s.id)).toEqual([
+      "skills-discovered",
+      "skill-folder-claude",
+      "skill-folder-codex",
+      "skill-folders-added",
+    ]);
   });
 
   it("keeps keyboard shortcuts in their own Settings destination", () => {
@@ -747,12 +778,11 @@ describe("octantSettingsRegistry", () => {
     ).toBe(false);
   });
 
-  it("registers the Skills & Extensions section with marketplace/installed keywords", () => {
+  it("registers the Skills section for folder-native SKILL.md discovery", () => {
     const skills = octantSettingsRegistry.sections.find((s) => s.id === "skills");
-    expect(skills?.label).toBe("Skills & Extensions");
+    expect(skills?.label).toBe("Skills");
     expect(skills?.scope).toBe("host");
-    expect(skills?.keywords).toMatch(/marketplace/);
-    expect(skills?.keywords).toMatch(/installed/);
+    expect(skills?.keywords).toMatch(/skill\.md/);
   });
 
   it("titles the provider section Providers & Models", () => {
@@ -1111,7 +1141,7 @@ describe("octantSettingsRegistry", () => {
       searchSettings(available, capabilities, "connector")
         .slice(0, 4)
         .map((result) => result.sectionId),
-    ).toContain("skills");
+    ).toContain("connectors");
     expect(first("sign out github")).toBe("integrations/github-logout");
     expect(first("hide account emails")).toBe("general/hide-account-identities");
     expect(first("to-do")).toBe("data/todo-list-host");

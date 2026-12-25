@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IntegrationActivitySource } from "@octant/plugin-api/integration";
+import type { IntegrationActivitySource } from "@octant/plugin-host/ports/integration";
 import { createIntegrationHostPort, integrationActivitySourceSlot } from "./integrationHostPort";
 
 const source = (label: string): IntegrationActivitySource => ({

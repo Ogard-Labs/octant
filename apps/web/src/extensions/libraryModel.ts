@@ -1,7 +1,6 @@
 import type {
   DiscoveredAgentToolingListing,
   DiscoveredAgentToolingOrigin,
-  ExtensionCatalogEntry,
   ExtensionSnapshot,
   McpServerConnection,
 } from "@octant/contracts/extension-rpc";
@@ -17,7 +16,7 @@ import {
 } from "@octant/domain";
 import { providerFit } from "./providerFit";
 
-export type LibraryKind = "connector" | "plugin" | "skill" | "mcp-server";
+export type LibraryKind = "connector" | "mcp-server";
 
 /**
  * Where a person stands with one item. `available` means nothing is installed
@@ -42,8 +41,8 @@ export interface LibraryAuthority {
   readonly lines: ReadonlyArray<string>;
 }
 
-/** The place an item's own flow lives, when the Library cannot finish it. */
-export type LibraryHandoff = "connectors" | "marketplace" | "installed";
+/** The place an item's own flow lives, when the catalog view cannot finish it. */
+export type LibraryHandoff = "connectors" | "installed";
 
 export interface LibraryItem {
   readonly id: string;
@@ -90,8 +89,6 @@ export interface LibraryItem {
    * server most in need of attention when the package has several.
    */
   readonly connection?: Pick<McpServerConnection, "state" | "reason" | "catalogSetupChanged">;
-  /** The Marketplace entry this item is, so it can be reviewed and installed here. */
-  readonly marketplaceExtensionId?: string;
   readonly address?: string;
   /** The vendor's page on connecting to this service. */
   readonly docsUrl?: string;
@@ -100,8 +97,6 @@ export interface LibraryItem {
 
 export interface LibrarySources {
   readonly snapshot: ExtensionSnapshot | undefined;
-  /** Entries a person already searched for in Marketplace; never fetched here. */
-  readonly marketplace?: ReadonlyArray<ExtensionCatalogEntry>;
   readonly discovered?: DiscoveredAgentToolingListing | undefined;
   readonly connectors?: ReadonlyArray<ConnectorCatalogEntry>;
   /** The host's connection listing, already read; never fetched here. */
@@ -223,13 +218,11 @@ const LEVEL_ORDER: Readonly<Record<AuthorityLevel, number>> = {
 
 export const LIBRARY_KIND_LABEL: Readonly<Record<LibraryKind, string>> = {
   connector: "Connectors",
-  plugin: "Plugins",
-  skill: "Skills",
   "mcp-server": "MCP servers",
 };
 
 export const LIBRARY_STATE_LABEL: Readonly<Record<LibraryState, string>> = {
-  available: "Not installed",
+  available: "Not connected",
   "needs-trust": "Needs trust",
   off: "Off",
   on: "On",
@@ -237,7 +230,6 @@ export const LIBRARY_STATE_LABEL: Readonly<Record<LibraryState, string>> = {
 };
 
 type InstalledPackage = ExtensionSnapshot["packages"][number];
-type StandaloneSkill = NonNullable<ExtensionSnapshot["skills"]>[number];
 
 export function authorityFor(capabilities: ReadonlyArray<Capability>): LibraryAuthority {
   const facts = [...new Set(capabilities)]
@@ -291,12 +283,7 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
   );
   const server = components.find((component) => component.kind === "mcp-server");
   const paper = pkg.addedInSettings === true && pkg.localSetupId === "paper";
-  const kind: LibraryKind =
-    connector !== undefined
-      ? "connector"
-      : pkg.addedInSettings === true || (server !== undefined && components.length === 1)
-        ? "mcp-server"
-        : "plugin";
+  const kind: LibraryKind = connector !== undefined ? "connector" : "mcp-server";
   const trusted = pkg.activation.trusted;
   const desired = pkg.activation.pluginDesired;
   const anyEffective = pkg.components.some((entry) => entry.effectiveState.kind === "effective");
@@ -388,61 +375,6 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
   return item;
 }
 
-/**
- * A discovered skill reaches the client with its document text but no
- * `description`; the host admits only one-line `key: value` frontmatter for
- * it, so the description is that one line. Nothing is read from disk here.
- */
-function skillDescription(skill: StandaloneSkill): string | undefined {
-  if (skill.description !== undefined) return skill.description;
-  const text = skill.instructions;
-  if (text === undefined || !text.startsWith("---\n")) return undefined;
-  const closing = text.indexOf("\n---", 4);
-  if (closing < 0) return undefined;
-  for (const line of text.slice(4, closing).split("\n")) {
-    const match = /^description\s*:\s*(\S.*)$/.exec(line);
-    if (match === null) continue;
-    const value = (match[1] ?? "")
-      .trim()
-      .replace(/^(["'])(.*)\1$/, "$2")
-      .trim();
-    return value === "" || /^[>|][+-]?$/.test(value) ? undefined : value;
-  }
-  return undefined;
-}
-
-function skillItem(skill: StandaloneSkill): LibraryItem {
-  const description = skillDescription(skill);
-  const on = skill.desiredEnabled && skill.effectiveState.kind === "effective";
-  const state: LibraryState = !skill.reviewed
-    ? "needs-trust"
-    : !skill.desiredEnabled
-      ? "off"
-      : on
-        ? "on"
-        : "blocked";
-  return {
-    id: `skill:${skill.skill.qualifiedId}`,
-    kind: "skill",
-    name: skill.displayName,
-    ...(description === undefined ? {} : { summary: description }),
-    source: packageSource(skill.source),
-    provider: EVERY_PROVIDER,
-    providers: [EVERY_PROVIDER],
-    featured: false,
-    state,
-    stateLabel: LIBRARY_STATE_LABEL[state],
-    ...(state === "blocked" && skill.effectiveState.kind === "blocked"
-      ? { stateNote: `Blocked: ${skill.effectiveState.reason.replaceAll("-", " ")}.` }
-      : {}),
-    steps: stepsFor(true, skill.reviewed, on),
-    abilities: [CAPABILITY_FACTS.instructions.ability],
-    authority: authorityFor(["instructions"]),
-    handoff: "installed",
-    ...(skill.version === undefined ? {} : { version: String(skill.version) }),
-  };
-}
-
 function connectorItem(entry: ConnectorCatalogEntry): LibraryItem {
   const host =
     entry.auth.kind === "command" ? (entry.egress ?? []).join(", ") : new URL(entry.url).host;
@@ -477,27 +409,6 @@ function connectorItem(entry: ConnectorCatalogEntry): LibraryItem {
     address: entry.url,
     docsUrl: entry.docs,
     ...(entry.keywords === undefined ? {} : { keywords: entry.keywords }),
-  };
-}
-
-function marketplaceItem(entry: ExtensionCatalogEntry): LibraryItem {
-  return {
-    id: `marketplace:${entry.extensionId}`,
-    kind: "plugin",
-    name: entry.displayName,
-    summary: "Found in Marketplace. Review shows exactly what it holds before anything installs.",
-    source: packageSource(entry.source),
-    provider: EVERY_PROVIDER,
-    providers: [EVERY_PROVIDER],
-    featured: false,
-    state: "available",
-    stateLabel: LIBRARY_STATE_LABEL.available,
-    steps: stepsFor(false, false, false),
-    abilities: ["Review lists its parts before you install"],
-    authority: { level: "none", lines: ["Unknown until you review it"] },
-    handoff: "marketplace",
-    marketplaceExtensionId: String(entry.extensionId),
-    version: String(entry.version),
   };
 }
 
@@ -546,7 +457,7 @@ function discoveredSourceNames(server: {
 }
 
 function discoveredItems(listing: DiscoveredAgentToolingListing): ReadonlyArray<LibraryItem> {
-  const servers = listing.servers.map<LibraryItem>((server) => {
+  return listing.servers.map<LibraryItem>((server) => {
     const logo = ORIGIN_LOGO[server.origin];
     return {
       id: `found-server:${server.id}`,
@@ -572,39 +483,15 @@ function discoveredItems(listing: DiscoveredAgentToolingListing): ReadonlyArray<
       handoff: "installed",
     };
   });
-  const plugins = listing.plugins.map<LibraryItem>((plugin) => {
-    const logo = ORIGIN_LOGO[plugin.origin];
-    return {
-      id: `found-plugin:${plugin.id}`,
-      kind: "plugin",
-      name: plugin.name,
-      summary: `Installed in ${ORIGIN_NAME[plugin.origin]}${plugin.enabledThere ? "" : " (off there)"}.`,
-      source: `Found in ${ORIGIN_NAME[plugin.origin]}`,
-      provider: ORIGIN_NAME[plugin.origin],
-      providers: [ORIGIN_NAME[plugin.origin]],
-      ...(logo === undefined ? {} : { providerLogo: logo }),
-      featured: false,
-      state: "available",
-      stateLabel: LIBRARY_STATE_LABEL.available,
-      steps: stepsFor(false, false, false),
-      abilities: ["Review lists its parts before you add it"],
-      authority: { level: "none", lines: ["Unknown until you review it"] },
-      handoff: "installed",
-      ...(plugin.version === undefined ? {} : { version: plugin.version }),
-    };
-  });
-  return [...servers, ...plugins];
 }
 
 /**
- * Every item the Library can show, from what is already in hand: the bundled
- * connector list, the installed set, and what a person already searched for
- * or scanned. Nothing here reads the network.
+ * Connectors and MCP servers from what is already in hand: the curated
+ * connector catalog, connected MCP servers, and servers found in other tools on
+ * this computer. Nothing here reads the network.
  */
 export function buildLibrary(sources: LibrarySources): ReadonlyArray<LibraryItem> {
   const connectors = sources.connectors ?? connectorCatalog();
-  // A plugin built into Octant has only its switch, under Installed; it is not
-  // something to find, review, or install.
   const packages = (sources.snapshot?.packages ?? []).filter(
     (pkg) => pkg.activation.installed && pkg.source.kind !== "bundled",
   );
@@ -614,15 +501,10 @@ export function buildLibrary(sources: LibrarySources): ReadonlyArray<LibraryItem
   const connected = new Set(
     installed.flatMap((item) => (item.connectorId ? [item.connectorId] : [])),
   );
-  const installedIds = new Set(packages.map((pkg) => String(pkg.extensionId)));
   const items: LibraryItem[] = [
     ...installed,
-    ...(sources.snapshot?.skills ?? []).map(skillItem),
     ...connectors.filter((entry) => !connected.has(entry.id)).map(connectorItem),
     ...(installed.some((item) => item.localSetupId === "paper") ? [] : [paperSetupItem()]),
-    ...(sources.marketplace ?? [])
-      .filter((entry) => !installedIds.has(String(entry.extensionId)))
-      .map(marketplaceItem),
     ...(sources.discovered === undefined ? [] : discoveredItems(sources.discovered)),
   ];
   return items;
@@ -729,8 +611,6 @@ export function libraryCounts(
 ): Readonly<Record<LibraryKind, number>> {
   const counts: Record<LibraryKind, number> = {
     connector: 0,
-    plugin: 0,
-    skill: 0,
     "mcp-server": 0,
   };
   for (const item of items) counts[item.kind] += 1;
@@ -777,7 +657,6 @@ const CATEGORY_ORDER = ["Popular", "Developer tools", "Business"] as const;
 function availableGroupTitle(item: LibraryItem): string {
   if (item.category !== undefined) return item.category;
   if (item.id.startsWith("found-")) return "Found on this computer";
-  if (item.id.startsWith("marketplace:")) return "From Marketplace";
   return "More";
 }
 

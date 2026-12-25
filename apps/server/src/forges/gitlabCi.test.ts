@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ForgeAdapter } from "@octant/plugin-api/forge";
-import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import type { ForgeAdapter } from "@octant/plugin-host/ports/forge";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-host/ports/integration";
 import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
 import { holdSecretValue, redactHostSecrets } from "../process/secretRedaction";
 import { createForgeRouter } from "./forgeRouter";

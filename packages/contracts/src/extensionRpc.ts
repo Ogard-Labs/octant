@@ -943,10 +943,29 @@ export const ProjectSkillInUse = Schema.Struct({
 });
 export type ProjectSkillInUse = typeof ProjectSkillInUse.Type;
 
+export const BundledFeatureSwitchState = Schema.Struct({
+  extensionId: ToolExtensionId,
+  slug: ExtensionSlug,
+  displayName: boundedText(128),
+  componentId: ExtensionComponentId,
+  desired: Schema.Boolean,
+  stateVersion: AggregateVersion,
+});
+export type BundledFeatureSwitchState = typeof BundledFeatureSwitchState.Type;
+
 export const ExtensionSnapshot = Schema.Struct({
   sequence: GlobalSequence,
   snapshotAt: UtcTimestamp,
   packages: Schema.Array(ExtensionPackageState).check(Schema.isMaxLength(4096)),
+  /**
+   * Host-owned switches for built-in Octant features (GitHub, GitLab, Board,
+   * Zen, PR review, Boat.dev, Git branch delivery). Backed by the existing
+   * `extension.bundled-plugin-switched@1` journal events rather than synthetic
+   * rows in `packages`.
+   */
+  bundledFeatureSwitches: Schema.optional(
+    Schema.Array(BundledFeatureSwitchState).check(Schema.isMaxLength(64)),
+  ),
   skills: Schema.optional(Schema.Array(StandaloneSkillRecord).check(Schema.isMaxLength(4096))),
   skillRoots: Schema.optional(Schema.Array(SkillRootStatus).check(Schema.isMaxLength(34))),
   collisions: Schema.Array(ExtensionSkillCollision).check(Schema.isMaxLength(4096)),

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import { IntegrationCredentialOperations } from "./integrationCredentialOperations";
 import type {
   IntegrationAccount,
@@ -16,7 +16,10 @@ import {
   decodeIntegrationExecutionResult,
 } from "@octant/contracts/integration";
 import { LINEAR_ISSUE_LIST_OPERATION } from "@octant/contracts/linear-issues";
-import type { IntegrationHostPort, IntegrationRuntime } from "@octant/plugin-api/integration";
+import type {
+  IntegrationHostPort,
+  IntegrationRuntime,
+} from "@octant/plugin-host/ports/integration";
 import { createIntegrationHostPort } from "./integrationHostPort";
 import { constructIntegrationRuntime } from "./integrationLoader";
 import {

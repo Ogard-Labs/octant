@@ -175,12 +175,11 @@ export function createExtensionRouteHandler(options: {
     forThread?(request: ThreadMcpSignInRequest): Promise<McpServerConnectionListing>;
     reconnect(extensionId: string, componentId: string): Promise<McpServerReconnectResult>;
   };
-  /** Lists what other agent tools on this computer know, for the person to add. */
+  /** Lists MCP servers other agent tools on this computer know, for the person to add. */
   readonly agentToolingDiscovery?: {
     list(): Promise<DiscoveredAgentToolingListing>;
     server(id: string): UserAddedMcpServerRequest | undefined;
     refusal(id: string): DiscoveredServerRefusal | undefined;
-    pluginPath(id: string): string | undefined;
     compactionDefaults(): Promise<RuntimeCompactionDefaults>;
   };
   /**
@@ -1112,31 +1111,14 @@ export function createExtensionRouteHandler(options: {
           actor,
         );
       }
-      const path = options.agentToolingDiscovery.pluginPath(discovered.id);
-      if (path === undefined || options.localPluginFolderRegistry === undefined) {
-        return response(
-          failure("stale", "That plugin is no longer listed. Look again."),
-          404,
-          origin,
-        );
-      }
-      try {
-        const registered = await options.localPluginFolderRegistry.register(path);
-        const inspected = await options.service.execute(
-          { kind: "inspect-package", source: registered.source },
-          request.signal,
-        );
-        return response(withLoaderNotes(inspected, registered.notes), 200, origin);
-      } catch (error) {
-        if (error instanceof AgentPluginsError) {
-          return response(failure("invalid", error.message), 400, origin);
-        }
-        return response(
-          failure("invalid", "The plugin folder could not be imported."),
-          400,
-          origin,
-        );
-      }
+      return response(
+        failure(
+          "invalid",
+          "Importing plugin folders from other tools is no longer supported; use Skills or MCP servers instead.",
+        ),
+        400,
+        origin,
+      );
     }
     if (
       url.pathname !== "/api/extensions/inspect" &&

@@ -27,7 +27,7 @@ import {
 import type {
   PlatformPlaybookOutcome,
   PlatformPlaybooksHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import type { JournalPlaybookStore, PlaybookLimitsState } from "./journalPlaybookStore";
 
 /** How often waiting questions are checked against their journaled deadlines. */

@@ -1,5 +1,5 @@
 import { decodeCodeThread, type CodeThread } from "@octant/contracts";
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import { describe, expect, it } from "vitest";
 import { CredentialRequests } from "./credentialRequests";
 import { registeredCredentialOperations } from "./credentialRequestTools";

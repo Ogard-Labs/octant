@@ -12,7 +12,7 @@ import {
   MEDIA_TOOL_CONTRIBUTION_KIND,
   type MediaToolHostPort,
   type MediaToolPluginDefinition,
-} from "@octant/plugin-api/media-tools";
+} from "./ports/mediaTools";
 import { describe, expect, it, vi } from "vitest";
 import {
   BUILTIN_MEDIA_TOOL_NAMES,

@@ -41,7 +41,7 @@ import {
   type ReplicaStoreSettingsView,
 } from "@octant/contracts/replica-store-settings";
 import type { CredentialStore } from "@octant/host-runtime";
-import type { ReplicaStore } from "@octant/plugin-api/replica-store";
+import type { ReplicaStore } from "@octant/plugin-host/ports/replica-store";
 import { Schema } from "effect";
 import { isInsideHomeDirectory } from "../canvas/artifactMirrorFilePort";
 import type { Journal } from "../persistence/journal";

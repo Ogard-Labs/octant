@@ -6,7 +6,7 @@ import type {
   ScriptedWorkflowTriggerView,
 } from "@octant/contracts/scripted-workflow-triggers";
 import type { ScriptedWorkflowBindings } from "./scriptedWorkflowBindings";
-import type { PlatformToolConfirmOutcome } from "@octant/plugin-api/platform-tools";
+import type { PlatformToolConfirmOutcome } from "@octant/plugin-host/ports/platform-tools";
 import { publicScriptedWorkflowCommandRequest } from "./scriptedWorkflowCommandRequest";
 import type { UtcTimestamp, WorkflowQuestionPendingRequest } from "@octant/contracts";
 import type {

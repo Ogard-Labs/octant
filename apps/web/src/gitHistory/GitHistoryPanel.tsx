@@ -1,7 +1,7 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import type { GitHistoryReader } from "@octant/plugin-api/git-history";
+import type { GitHistoryReader } from "@octant/plugin-host/ports/git-history";
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
 import type { GitHistoryPage, GitHistoryQuery } from "@octant/contracts/git-history";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";

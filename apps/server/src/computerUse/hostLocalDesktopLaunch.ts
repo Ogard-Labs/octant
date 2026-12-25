@@ -22,7 +22,7 @@ import type {
   DesktopLaunchResult,
   DesktopReleaseResult,
   DesktopVerifyGoneResult,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import { DEFAULT_BWRAP_PATH, requireLinuxConfinement } from "../process/linuxConfinement";
 import {
   persistProcessReceipt,

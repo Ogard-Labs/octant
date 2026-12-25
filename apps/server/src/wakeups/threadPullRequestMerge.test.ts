@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeProject, decodeWorkThread, decodeCodeThread } from "@octant/contracts";
 import { createThreadPullRequestMergeObserver } from "./threadPullRequestMerge";
-import type { IntegrationPullRequestMergeSource } from "@octant/plugin-api/integration";
+import type { IntegrationPullRequestMergeSource } from "@octant/plugin-host/ports/integration";
 import {
   createIntegrationHostPort,
   integrationSourceSlot,

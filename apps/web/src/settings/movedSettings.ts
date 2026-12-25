@@ -53,6 +53,7 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["harness-computer", "orchestration-computer"],
   ["hub-public-funnel", "hub-public-entrance"],
   ["hub-public-standby", "hub-public-entrance"],
+  ["marketplace-fetches", "connectors-catalog"],
   ["provider-claude-code-mode", "claude-code-mode"],
   ["provider-cloud-sessions", "model-endpoints"],
   ["provider-deployment-ids", "provider-manual-model-ids"],

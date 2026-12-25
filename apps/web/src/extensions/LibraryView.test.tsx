@@ -64,7 +64,6 @@ beforeEach(() => {
 function libraryProps(overrides: Partial<React.ComponentProps<typeof LibraryView>>) {
   return {
     items: buildLibrary({ snapshot }),
-    marketplaceFetchesEnabled: true,
     disabled: false,
     onOpen: vi.fn(),
     onTrust: vi.fn(),
@@ -100,7 +99,7 @@ describe("the library view", () => {
       { items: buildLibrary({ snapshot, connectors: [] }) },
       false,
     );
-    const search = screen.getByLabelText("Search the library");
+    const search = screen.getByLabelText("Search connectors and MCP servers");
     await user.type(search, "Build Helper");
     setMask(true);
     expect(search).toHaveValue("");
@@ -147,7 +146,7 @@ describe("the library view", () => {
       "start-tool --profile Juniper",
     );
     setMask(true);
-    await user.click(screen.getByRole("button", { name: "Open in Installed" }));
+    await user.click(screen.getByRole("button", { name: "Manage server" }));
     expect(onOpen).toHaveBeenCalledWith("installed", expect.objectContaining({ name: "Cedar" }));
   });
 
@@ -401,7 +400,6 @@ describe("the library view", () => {
       connectClient: { addUserMcpServer, mcpServerSignIn } as never,
       localHost: true,
       disabled: false,
-      marketplaceFetchesEnabled: false,
       onOpen: vi.fn(),
       onTrust: vi.fn(),
       onPluginDesired: vi.fn(),
@@ -521,7 +519,7 @@ describe("the library view", () => {
   it("narrows by search and says plainly when nothing matches, with a way back", async () => {
     const user = userEvent.setup();
     renderLibrary();
-    await user.type(screen.getByLabelText("Search the library"), "zzzzqq");
+    await user.type(screen.getByLabelText("Search connectors and MCP servers"), "zzzzqq");
     expect(screen.getByText(/^No tools match\./)).toHaveTextContent("No tools match. Clear search");
     expect(screen.queryByRole("heading", { name: "Nothing matches" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear search" }));
@@ -667,112 +665,15 @@ describe("the library view", () => {
     expect(addUserMcpServer).not.toHaveBeenCalled();
   });
 
-  it("reviews a Marketplace plugin and installs it without trusting or turning it on", async () => {
-    const user = userEvent.setup();
-    const found = {
-      extensionId: "ext-9",
-      packageId: "pkg-9",
-      displayName: "Lint Pack",
-      version: "0.3.0",
-      digest: "sha256:y",
-      source: { kind: "catalog", catalogId: "octant", entryId: "l" },
-    } as never;
-    const onInspect = vi.fn();
-    const onInstall = vi.fn();
-    const props = renderLibrary({
-      items: buildLibrary({ snapshot, marketplace: [found] }),
-      onInspect,
-      onInstall,
-    });
-    await user.click(screen.getByRole("button", { name: "Review Lint Pack" }));
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).queryByRole("button", { name: /^Install/ })).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "Review before installing" }));
-    expect(onInspect).toHaveBeenCalledWith(expect.objectContaining({ name: "Lint Pack" }));
-    expect(props.onTrust).not.toHaveBeenCalled();
-    expect(props.onPluginDesired).not.toHaveBeenCalled();
-  });
-
-  it("installs, trusts and turns on a reviewed plugin with one confirmation, and keeps Install only as its own step", async () => {
-    const user = userEvent.setup();
-    const found = {
-      extensionId: "ext-9",
-      packageId: "pkg-9",
-      displayName: "Lint Pack",
-      version: "0.3.0",
-      digest: "sha256:y",
-      source: { kind: "catalog", catalogId: "octant", entryId: "l" },
-    } as never;
-    const onInstall = vi.fn();
-    const items = buildLibrary({ snapshot, marketplace: [found] });
-    const id = items.find((item) => item.name === "Lint Pack")?.id ?? "";
-    const props = renderLibrary({
-      items,
-      onInstall,
-      inspection: {
-        itemId: id,
-        status: "ready",
-        preview: {
-          entry: found,
-          review: {
-            declaredCapabilities: ["instructions"],
-            components: [{ id: "c1", kind: "skill", displayName: "Lint rules" }],
-            provenance: { reviewed: true },
-          },
-          diagnostics: [],
-        } as never,
-      },
-    });
-    await user.click(screen.getByRole("button", { name: "Review Lint Pack" }));
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("Lint rules")).toBeTruthy();
-    expect(within(dialog).getByText(/does all three after this one confirmation/)).toBeTruthy();
-    expect(within(dialog).getByText(/you trust it and turn it on as separate steps/)).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Install, trust and turn on" }));
-    expect(onInstall).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "Lint Pack" }),
-      "turn-on",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Install only" }));
-    expect(onInstall).toHaveBeenLastCalledWith(
-      expect.objectContaining({ name: "Lint Pack" }),
-      "install",
-    );
-    expect(props.onTrust).not.toHaveBeenCalled();
-    expect(props.onPluginDesired).not.toHaveBeenCalled();
-  });
-
-  it("will not read a Marketplace plugin while Marketplace fetches are off", async () => {
-    const user = userEvent.setup();
-    const found = {
-      extensionId: "ext-9",
-      packageId: "pkg-9",
-      displayName: "Lint Pack",
-      version: "0.3.0",
-      digest: "sha256:y",
-      source: { kind: "catalog", catalogId: "octant", entryId: "l" },
-    } as never;
-    renderLibrary({
-      items: buildLibrary({ snapshot, marketplace: [found] }),
-      marketplaceFetchesEnabled: false,
-      onInspect: vi.fn(),
-    });
-    await user.click(screen.getByRole("button", { name: "Review Lint Pack" }));
-    expect(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Review before installing" }),
-    ).toHaveProperty("disabled", true);
-  });
-
-  it("says the Marketplace is off when fetches are off, and draws loading placeholders", () => {
-    renderLibrary({ marketplaceFetchesEnabled: false, loading: true });
-    expect(screen.getByText(/Marketplace fetches are off/)).toBeTruthy();
+  it("draws loading placeholders while loading", () => {
+    renderLibrary({ loading: true });
     expect(screen.getByLabelText("Loading the library")).toBeTruthy();
   });
 
   describe("a long list", () => {
     const make = (name: string, state: LibraryItem["state"]): LibraryItem => ({
       id: `package:${name}`,
-      kind: "skill",
+      kind: "mcp-server",
       name,
       summary: `${name} does one thing.`,
       source: "Installed",
@@ -781,7 +682,7 @@ describe("the library view", () => {
       featured: false,
       state,
       stateLabel: {
-        available: "Not installed",
+        available: "Not connected",
         "needs-trust": "Needs trust",
         off: "Off",
         on: "On",

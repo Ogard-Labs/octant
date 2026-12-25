@@ -16,7 +16,7 @@ import {
 } from "@octant/contracts";
 import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
 import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
-import type { ForgeObservation } from "@octant/plugin-api/forge";
+import type { ForgeObservation } from "@octant/plugin-host/ports/forge";
 import type { ForgeRequestCredential } from "../forges/forgeHostPort";
 import {
   createForgeRouter,

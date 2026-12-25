@@ -60,7 +60,7 @@ import {
 import { createFileConnectionStore } from "../integration/integrationConnectionStore";
 import { createFileLinearAccountIndexStore } from "../integration/linearAccountIndexStore";
 import { createAzureIntegration } from "../plugins/azure/azureIntegration";
-import type { IntegrationPullRequestMergeSource } from "@octant/plugin-api/integration";
+import type { IntegrationPullRequestMergeSource } from "@octant/plugin-host/ports/integration";
 import { contributeGithubPullRequestMerges } from "../plugins/github/githubPullRequestMergeIntegration";
 import type { ForgePullRequestSwitchPort } from "../code/forgePullRequestPorts";
 import { ForgeAdapterRegistry } from "../forges/forgeAdapterRegistry";

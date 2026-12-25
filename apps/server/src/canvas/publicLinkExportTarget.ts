@@ -7,7 +7,7 @@ import {
   type CanvasExportRefusal,
 } from "@octant/contracts/canvas-export";
 import { decodeCanvasPublicShareDocument } from "@octant/contracts/canvas-public-share";
-import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
+import type { CanvasExportTarget } from "@octant/plugin-host/ports/canvas-export";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { CanvasPublicShareService } from "./canvasPublicShareService";
 

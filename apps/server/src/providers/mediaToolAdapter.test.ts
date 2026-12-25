@@ -4,7 +4,7 @@ import {
   MEDIA_TOOL_CONTRIBUTION_KIND,
   type MediaToolHostPort,
   type MediaToolPluginDefinition,
-} from "@octant/plugin-api/media-tools";
+} from "@octant/plugin-host/ports/media-tools";
 import {
   contributedMediaToolName,
   createContributedMediaTool,

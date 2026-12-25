@@ -6,7 +6,7 @@ import {
   type IntegrationPkceBeginResult,
   type IntegrationPkceRefreshResult,
   type IntegrationRevokeResult,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 import type { IntegrationSecretVault } from "./integrationCredentialVault";
 
 const PENDING_TTL_MS = 10 * 60 * 1_000;

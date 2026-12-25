@@ -45,7 +45,7 @@ import {
   gitlabRemoteLocation,
   isRecognisedGitlabHost,
 } from "@octant/domain/gitlab-remote-identity";
-import type { ForgeHost } from "@octant/plugin-api/forge";
+import type { ForgeHost } from "@octant/plugin-host/ports/forge";
 import { Schema } from "effect";
 import type { GitlabRemoteRepository } from "../forges/gitlabSignIn";
 import { mapConcurrentOrdered } from "./boundedReads";

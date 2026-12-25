@@ -1,4 +1,4 @@
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 
 /** Each admitted integration owns its registrations; discovery never grants use. */
 export class IntegrationCredentialOperations {

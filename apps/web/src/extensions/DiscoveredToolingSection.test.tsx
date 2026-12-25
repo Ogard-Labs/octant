@@ -33,21 +33,12 @@ const listing: DiscoveredAgentToolingListing = {
       alsoFound: [{ origin: "grok", scope: "user" }],
     },
   ],
-  plugins: [
-    {
-      id: "codex-00000000000000000000000000000002" as never,
-      origin: "codex",
-      name: "github@openai-curated",
-      version: "1.1.0",
-      format: "codex-plugin",
-      enabledThere: false,
-    },
-  ],
+  plugins: [],
   notes: ["legacy (Claude Code): its sse transport is not one Octant connects to."],
 };
 
 describe("Found on the host's computer", () => {
-  it("lists what the other tools know and adds a server with one click", async () => {
+  it("lists MCP servers the other tools know and adds a server with one click", async () => {
     const user = userEvent.setup();
     const applyDiscoveredTooling = vi.fn(
       async () => ({ kind: "extension-state-updated" }) as never,
@@ -57,7 +48,6 @@ describe("Found on the host's computer", () => {
       <DiscoveredToolingSection
         client={{ listDiscoveredTooling: async () => listing, applyDiscoveredTooling }}
         disabled={false}
-        onPluginInspected={vi.fn()}
         onServerAdded={onServerAdded}
         revision={0}
       />,
@@ -74,10 +64,6 @@ describe("Found on the host's computer", () => {
     expect(within(servers).getByRole("note")).toHaveTextContent("Uses API_HOST");
     const buttons = within(servers).getAllByRole("button", { name: "Add to Octant" });
     expect(buttons[1]).toBeDisabled();
-    const plugins = screen.getByRole("list", { name: "Plugins found on this computer" });
-    expect(
-      within(plugins).getByText(/Codex · Codex plugin · v1.1.0 · off there/),
-    ).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Left out" })).toHaveTextContent(
       "legacy (Claude Code)",
     );
@@ -108,7 +94,6 @@ describe("Found on the host's computer", () => {
         <DiscoveredToolingSection
           client={client}
           disabled={false}
-          onPluginInspected={vi.fn()}
           onServerAdded={vi.fn()}
           revision={revision}
         />
@@ -139,37 +124,6 @@ describe("Found on the host's computer", () => {
     expect(screen.getByRole("list", { name: "Left out" })).toHaveTextContent("legacy");
   });
 
-  it("hands a found plugin's preview to the page, and shows a refusal in its own words beside it", async () => {
-    const user = userEvent.setup();
-    const preview = { entry: { displayName: "github" } };
-    const applyDiscoveredTooling = vi
-      .fn()
-      .mockResolvedValueOnce({ kind: "package-inspected", preview })
-      .mockResolvedValueOnce({
-        kind: "extension-command-failed",
-        failure: { category: "stale", message: "That plugin is no longer listed. Look again." },
-      });
-    const onPluginInspected = vi.fn();
-    render(
-      <DiscoveredToolingSection
-        client={{ listDiscoveredTooling: async () => listing, applyDiscoveredTooling }}
-        disabled={false}
-        onPluginInspected={onPluginInspected}
-        onServerAdded={vi.fn()}
-        revision={0}
-      />,
-    );
-    const plugins = await screen.findByRole("list", { name: "Plugins found on this computer" });
-    await user.click(within(plugins).getByRole("button", { name: "Review and import" }));
-    await waitFor(() => expect(onPluginInspected).toHaveBeenCalledWith(preview));
-    await user.click(within(plugins).getByRole("button", { name: "Review and import" }));
-    // The refusal sits in the clicked row: below a long list it was out of
-    // sight, and the click looked like it did nothing.
-    expect(await within(plugins).findByRole("alert")).toHaveTextContent(
-      "That plugin is no longer listed. Look again.",
-    );
-  });
-
   it("shows nothing when the other tools know nothing", async () => {
     const { container } = render(
       <DiscoveredToolingSection
@@ -178,7 +132,6 @@ describe("Found on the host's computer", () => {
           applyDiscoveredTooling: vi.fn(),
         }}
         disabled={false}
-        onPluginInspected={vi.fn()}
         onServerAdded={vi.fn()}
         revision={0}
       />,
@@ -195,7 +148,6 @@ describe("Found on the host's computer", () => {
         <DiscoveredToolingSection
           client={{ listDiscoveredTooling: async () => listing, applyDiscoveredTooling: vi.fn() }}
           disabled={false}
-          onPluginInspected={vi.fn()}
           onServerAdded={vi.fn()}
           revision={0}
         />
@@ -215,7 +167,6 @@ describe("Found on the host's computer", () => {
       render(<HostPlatformContext.Provider value="darwin">{section}</HostPlatformContext.Provider>);
       expect(await screen.findByRole("heading", { name: "Found on this Mac" })).toBeInTheDocument();
       expect(screen.getByRole("list", { name: "Servers found on this Mac" })).toBeVisible();
-      expect(screen.getByRole("list", { name: "Plugins found on this Mac" })).toBeVisible();
     } finally {
       Reflect.deleteProperty(window.navigator, "platform");
     }

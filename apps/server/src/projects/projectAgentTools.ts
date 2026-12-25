@@ -21,7 +21,7 @@ import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/d
 import type {
   PlatformProjectsHostPort,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   PROJECTS_TOOL_DEFINITION,
   PROJECTS_TOOL_NAME,

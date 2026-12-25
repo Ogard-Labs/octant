@@ -1,7 +1,7 @@
 import type { CodeThread } from "@octant/contracts";
 import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
 import { isToolAllowedByAllowlist } from "@octant/domain";
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import type { CredentialToolSource } from "./credentialTool";
 import type { CredentialRequests } from "./credentialRequests";
 

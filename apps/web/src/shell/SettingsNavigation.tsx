@@ -2,6 +2,7 @@ import type { SettingsSectionId } from "@octant/contracts";
 import {
   Activity,
   Bell,
+  BookOpen,
   Globe,
   Puzzle,
   Brain,
@@ -90,7 +91,8 @@ const SETTINGS_PAGE_PLACES = {
   compaction: { group: "Threads", icon: ChevronsDownUp },
   worktrees: { group: "Threads", icon: Worktree },
   editor: { group: "Threads", icon: Terminal },
-  skills: { group: "Tools", icon: Puzzle },
+  connectors: { group: "Tools", icon: Puzzle },
+  skills: { group: "Tools", icon: BookOpen },
   integrations: { group: "Tools", icon: Link },
   browser: { group: "Tools", icon: Globe },
   "computer-use": { group: "Tools", icon: MousePointerClick },

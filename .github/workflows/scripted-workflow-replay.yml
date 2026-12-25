@@ -11,7 +11,7 @@ on:
       - apps/server/src/process/**
       - apps/server/src/extensions/**
       - apps/server/src/persistence/**
-      - apps/server/src/providers/outsideDriverProcess.ts
+      - apps/server/src/process/hostJsRuntime.ts
       - apps/server/native/sandbox-launch/**
       - apps/server/vitest.config.ts
       - apps/server/package.json

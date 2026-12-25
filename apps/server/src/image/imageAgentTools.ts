@@ -29,7 +29,7 @@ import type {
   MediaImageSaveOutcome,
   MediaImageSaveRequest,
   MediaToolHostPort,
-} from "@octant/plugin-api/media-tools";
+} from "@octant/plugin-host/ports/media-tools";
 import {
   CREATE_IMAGE_MEDIA_TOOL_PLUGIN,
   CREATE_IMAGE_TOOL_NAME,

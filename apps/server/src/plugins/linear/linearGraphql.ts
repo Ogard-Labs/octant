@@ -1,7 +1,7 @@
 import {
   INTEGRATION_CREDENTIAL_REF_HEADER,
   type IntegrationHostPort,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 import { LINEAR_GRAPHQL_URL, LINEAR_RECONNECT_REASON } from "./linearConstants";
 
 export const LINEAR_ISSUE_UNAVAILABLE = "Linear is unavailable.";

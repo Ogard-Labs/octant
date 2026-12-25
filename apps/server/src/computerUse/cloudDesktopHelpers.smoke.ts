@@ -17,7 +17,7 @@ import type {
   DesktopDaemonPort,
   DesktopHttpsPort,
   DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import type { DesktopLeaseProjection } from "./desktopLeaseProjection";
 import type {
   DesktopLeaseCaller,

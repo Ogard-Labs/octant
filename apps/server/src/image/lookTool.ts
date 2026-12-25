@@ -9,7 +9,7 @@ import type {
   MediaImageDescriptionHostPort,
   MediaImageDescriptionOutcome,
   MediaToolHostPort,
-} from "@octant/plugin-api/media-tools";
+} from "@octant/plugin-host/ports/media-tools";
 import {
   LOOK_MEDIA_TOOL_PLUGIN,
   LOOK_TOOL_NAME,

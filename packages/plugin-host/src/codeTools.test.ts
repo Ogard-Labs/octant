@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCredentialCodeTool } from "./codeTools";
-import type { CodeToolHostPort } from "@octant/plugin-api/code-tools";
+import type { CodeToolHostPort } from "./ports/codeTools";
 
 describe("createCredentialCodeTool", () => {
   it("lists admitted host operations and routes request calls without exposing secrets", async () => {

@@ -11,8 +11,8 @@ import {
   decodeUtcTimestamp,
   type DesktopRecipe,
 } from "@octant/contracts";
-import type { DesktopProvider } from "@octant/plugin-api/desktop-provider";
-import { createFakeDesktopProvider } from "../../../../packages/plugin-api/src/fakeDesktopProvider";
+import type { DesktopProvider } from "@octant/plugin-host/ports/desktop-provider";
+import { createFakeDesktopProvider } from "../../../../packages/plugin-host/src/ports/fakeDesktopProvider";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { catchUpProjection } from "../persistence/projection";

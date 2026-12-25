@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createExtensionClient } from "@octant/client-runtime/extension-client";
@@ -13,7 +12,6 @@ import {
 import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import { LibraryView } from "./LibraryView";
 import { buildLibrary } from "./libraryModel";
-import { ConnectorsView } from "./ConnectorsView";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 
 describe.each(["slack", "github-oauth", "github-repositories"] as const)(
@@ -132,30 +130,16 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
     }
 
     function Journey({
-      kind,
       setup,
       localHost,
     }: {
-      readonly kind: "library" | "connectors";
       readonly setup: ReturnType<typeof fixture>;
       readonly localHost: boolean;
     }) {
-      const [opened, setOpened] = useState<string>();
       const items = buildLibrary({ snapshot: undefined });
-      if (kind === "connectors" && opened === undefined) {
-        return (
-          <ConnectorsView
-            disabled={false}
-            items={items}
-            onOpenConnector={(item) => setOpened(item.id)}
-          />
-        );
-      }
       return (
         <LibraryView
           items={items}
-          {...(opened === undefined ? {} : { initialDetailId: opened })}
-          marketplaceFetchesEnabled={false}
           disabled={false}
           localHost={localHost}
           connectClient={setup.client}
@@ -166,46 +150,30 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
       );
     }
 
-    function surface(
-      kind: "library" | "connectors",
-      setup: ReturnType<typeof fixture>,
-      localHost = true,
-    ) {
-      return <Journey kind={kind} setup={setup} localHost={localHost} />;
+    function surface(setup: ReturnType<typeof fixture>, localHost = true) {
+      return <Journey setup={setup} localHost={localHost} />;
     }
 
-    async function openConnector(
-      kind: "library" | "connectors",
-      user: ReturnType<typeof userEvent.setup>,
-    ) {
-      const label = kind === "library" ? `Connect… ${displayName}` : `Connect ${displayName}`;
-      if (kind === "library") {
-        for (const more of screen.queryAllByRole("button", { name: /^Show all/ })) {
-          await user.click(more);
-        }
+    async function openConnector(user: ReturnType<typeof userEvent.setup>) {
+      for (const more of screen.queryAllByRole("button", { name: /^Show all/ })) {
+        await user.click(more);
       }
-      await user.click(screen.getByRole("button", { name: label }));
+      await user.click(screen.getByRole("button", { name: `Connect… ${displayName}` }));
       return within(screen.getByRole("dialog")).getByRole("button", { name: "Connect" });
     }
 
-    async function connect(
-      kind: "library" | "connectors",
-      user: ReturnType<typeof userEvent.setup>,
-    ) {
-      await user.click(await openConnector(kind, user));
+    async function connect(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(await openConnector(user));
     }
 
-    it.each(["library", "connectors"] as const)(
-      "refuses remote Connect before package or setup requests (%s)",
-      async (kind) => {
-        const setup = fixture();
-        const user = userEvent.setup();
-        render(surface(kind, setup, false));
-        expect(await openConnector(kind, user)).toBeDisabled();
-        expect(setup.adds).toEqual([]);
-        expect(setup.requests).toEqual([]);
-      },
-    );
+    it("refuses remote Connect before package or setup requests", async () => {
+      const setup = fixture();
+      const user = userEvent.setup();
+      render(surface(setup, false));
+      expect(await openConnector(user)).toBeDisabled();
+      expect(setup.adds).toEqual([]);
+      expect(setup.requests).toEqual([]);
+    });
 
     it.each([
       "account-changed",
@@ -246,78 +214,75 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
       },
     );
 
-    it.each(["library", "connectors"] as const)(
-      "prepares app setup on explicit Connect, saves without consent and requires explicit Sign in (%s)",
-      async (kind) => {
-        const user = userEvent.setup();
-        const setup = fixture();
-        render(
-          <SecretStoresClientContext.Provider value={setup.secrets}>
-            {surface(kind, setup)}
-          </SecretStoresClientContext.Provider>,
-        );
-        expect(setup.requests).toEqual([]);
-        expect(setup.adds).toEqual([]);
-        await connect(kind, user);
-        const dialog = await screen.findByRole("dialog", { name: "Client setup" });
-        expect(within(dialog).getByLabelText("Callback address")).toHaveValue(callback);
-        for (const step of setupSteps) {
-          expect(screen.getAllByText(step).length).toBeGreaterThan(0);
-        }
-        if (connectorId === "github-repositories")
-          expect(
-            within(dialog).getByText(
-              /allows read and write access to public and private repositories/i,
-            ),
-          ).toBeInTheDocument();
-        expect(setup.requests.map((request) => request.kind)).toEqual(["status", "prepare-client"]);
-        expect(setup.adds).toEqual([
-          {
-            name: entry.displayName,
-            connectorId,
-            server: { type: "streamable-http", url: entry.url, headers: [] },
-          },
-        ]);
-        await user.type(within(dialog).getByLabelText("Client ID"), "owned-fixture-client");
-        await user.type(
-          within(dialog).getByLabelText("Client secret item reference"),
-          "op://Private/Slack/client secret",
-        );
-        await user.click(within(dialog).getByRole("button", { name: "Save client setup" }));
-        await screen.findByRole("button", { name: "Sign in" });
-        const saved = setup.requests.find((request) => request.kind === "save-client");
+    it("prepares app setup on explicit Connect, saves without consent and requires explicit Sign in", async () => {
+      const user = userEvent.setup();
+      const setup = fixture();
+      render(
+        <SecretStoresClientContext.Provider value={setup.secrets}>
+          {surface(setup)}
+        </SecretStoresClientContext.Provider>,
+      );
+      expect(setup.requests).toEqual([]);
+      expect(setup.adds).toEqual([]);
+      await connect(user);
+      const dialog = await screen.findByRole("dialog", { name: "Client setup" });
+      expect(within(dialog).getByLabelText("Callback address")).toHaveValue(callback);
+      for (const step of setupSteps) {
+        expect(screen.getAllByText(step).length).toBeGreaterThan(0);
+      }
+      if (connectorId === "github-repositories")
+        expect(
+          within(dialog).getByText(
+            /allows read and write access to public and private repositories/i,
+          ),
+        ).toBeInTheDocument();
+      expect(setup.requests.map((request) => request.kind)).toEqual(["status", "prepare-client"]);
+      expect(setup.adds).toEqual([
+        {
+          name: entry.displayName,
+          connectorId,
+          server: { type: "streamable-http", url: entry.url, headers: [] },
+        },
+      ]);
+      await user.type(within(dialog).getByLabelText("Client ID"), "owned-fixture-client");
+      await user.type(
+        within(dialog).getByLabelText("Client secret item reference"),
+        "op://Private/Slack/client secret",
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Save client setup" }));
+      await screen.findByRole("button", { name: "Sign in" });
+      const saved = setup.requests.find((request) => request.kind === "save-client");
+      expect(saved).toMatchObject({
+        setup: {
+          binding: { resource, issuer, tokenEndpoint, callback },
+          authentication: "client_secret_post",
+          clientId: "owned-fixture-client",
+          secret: { store: "onepassword", reference: "op://Private/Slack/client secret" },
+        },
+      });
+      if (connectorId === "github-repositories") {
         expect(saved).toMatchObject({
-          setup: {
-            binding: { resource, issuer, tokenEndpoint, callback },
-            authentication: "client_secret_post",
-            clientId: "owned-fixture-client",
-            secret: { store: "onepassword", reference: "op://Private/Slack/client secret" },
-          },
+          setup: { binding: { mcpPermissionProfile: "github-repositories-read-write" } },
         });
-        if (connectorId === "github-repositories") {
-          expect(saved).toMatchObject({
-            setup: { binding: { mcpPermissionProfile: "github-repositories-read-write" } },
-          });
-          expect(
-            screen.getByText(/allows read and write access to public and private repositories/i),
-          ).toBeInTheDocument();
-        }
-        expect(setup.requests.some((request) => request.kind === "begin")).toBe(false);
-        await user.click(screen.getByRole("button", { name: "Sign in" }));
-        await screen.findByRole("link", { name: "Open the sign-in page" });
-        expect(setup.requests.filter((request) => request.kind === "begin")).toHaveLength(1);
-      },
-    );
+        expect(
+          screen.getByText(/allows read and write access to public and private repositories/i),
+        ).toBeInTheDocument();
+      }
+      expect(setup.requests.some((request) => request.kind === "begin")).toBe(false);
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+      await screen.findByRole("link", { name: "Open the sign-in page" });
+      expect(setup.requests.filter((request) => request.kind === "begin")).toHaveLength(1);
+    });
 
     it("does not retry setup or start sign-in after cancelling client setup", async () => {
       const user = userEvent.setup();
       const setup = fixture();
       render(
         <SecretStoresClientContext.Provider value={setup.secrets}>
-          {surface("connectors", setup)}
+          {surface(setup)}
         </SecretStoresClientContext.Provider>,
       );
-      await connect("connectors", user);
+      await connect(user);
       const dialog = await screen.findByRole("dialog", { name: "Client setup" });
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(await screen.findByRole("button", { name: "Client setup" })).toBeEnabled();

@@ -16,7 +16,7 @@ import {
   type PullRequestReviewSummaryCommentResult,
   type PullRequestReviewTurnInput,
   type PullRequestReviewTurnResult,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 
 const encoder = new TextEncoder();
 

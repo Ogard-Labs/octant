@@ -87,8 +87,10 @@ function host(installed: ExtensionSnapshot = emptySnapshot) {
   return { api, connection, journal, journalCount, lifecycleCalls, onStateChanged, statements };
 }
 
-function row(snapshot: ExtensionSnapshot, extensionId: string) {
-  return snapshot.packages.find((candidate) => String(candidate.extensionId) === extensionId);
+function featureSwitch(snapshot: ExtensionSnapshot, extensionId: string) {
+  return snapshot.bundledFeatureSwitches?.find(
+    (candidate) => String(candidate.extensionId) === extensionId,
+  );
 }
 
 function switchGithub(desired: boolean, expectedStateVersion: number): ExtensionCommand {
@@ -101,20 +103,15 @@ function switchGithub(desired: boolean, expectedStateVersion: number): Extension
   } as never;
 }
 
-describe("switches of the plugins built into Octant", () => {
-  it("lists GitHub, the board, and Zen as installed, trusted, and on before anyone switches them", () => {
+describe("switches of built-in features in Octant", () => {
+  it("lists GitHub, the board, and Zen in bundledFeatureSwitches (not fake packages) as on by default", () => {
     const { api } = host();
     const snapshot = api.snapshot();
+    expect(snapshot.packages).toEqual([]);
     for (const id of [githubId, boardId, zenId]) {
-      const state = row(snapshot, id);
-      expect(state?.source.kind).toBe("bundled");
+      const state = featureSwitch(snapshot, id);
       expect(state?.stateVersion).toBe(0);
-      expect(state?.activation).toMatchObject({
-        installed: true,
-        trusted: true,
-        pluginDesired: true,
-      });
-      expect(state?.components.every((c) => c.effectiveState.kind === "effective")).toBe(true);
+      expect(state?.desired).toBe(true);
     }
     expect(isGithubIntegrationEffective(snapshot)).toBe(true);
     expect(isFirstPartyIntegrationEffective(snapshot, "board", { missingRow: "effective" })).toBe(
@@ -130,12 +127,9 @@ describe("switches of the plugins built into Octant", () => {
     const off = await api.execute(switchGithub(false, 0));
     expect(off.kind).toBe("extension-state-updated");
     const afterOff = api.snapshot();
-    expect(row(afterOff, githubId)?.activation.pluginDesired).toBe(false);
-    expect(row(afterOff, githubId)?.stateVersion).toBe(1);
-    expect(row(afterOff, githubId)?.components[0]?.effectiveState).toEqual({
-      kind: "blocked",
-      reason: "plugin-disabled",
-    });
+    expect(afterOff.packages).toEqual([]);
+    expect(featureSwitch(afterOff, githubId)?.desired).toBe(false);
+    expect(featureSwitch(afterOff, githubId)?.stateVersion).toBe(1);
     expect(isGithubIntegrationEffective(afterOff)).toBe(false);
     // The board has its own switch and stays on.
     expect(isFirstPartyIntegrationEffective(afterOff, "board", { missingRow: "effective" })).toBe(
@@ -144,20 +138,21 @@ describe("switches of the plugins built into Octant", () => {
 
     expect((await api.execute(switchGithub(true, 1))).kind).toBe("extension-state-updated");
     expect(isGithubIntegrationEffective(api.snapshot())).toBe(true);
-    expect(row(api.snapshot(), githubId)?.stateVersion).toBe(2);
+    expect(featureSwitch(api.snapshot(), githubId)?.stateVersion).toBe(2);
   });
 
-  // Every list read takes the extension snapshot, so a lookup per bundled
-  // plugin added a statement to each of them whenever a plugin shipped.
-  it("reads every built-in plugin's switch in one statement, however many plugins ship", async () => {
+  // Every list read takes the extension snapshot, so a lookup per built-in
+  // feature added a statement to each of them whenever a feature shipped.
+  it("reads every built-in feature switch in one statement, however many features ship", async () => {
     const { api, statements } = host();
     await api.execute(switchGithub(false, 0));
     const { result, statements: count } = await statements.measure(async () => api.snapshot());
     expect(count).toBe(1);
-    expect(row(result, githubId)?.activation.pluginDesired).toBe(false);
-    expect(row(result, githubId)?.stateVersion).toBe(1);
-    expect(row(result, zenId)?.activation.pluginDesired).toBe(true);
-    expect(row(result, zenId)?.stateVersion).toBe(0);
+    expect(result.packages).toEqual([]);
+    expect(featureSwitch(result, githubId)?.desired).toBe(false);
+    expect(featureSwitch(result, githubId)?.stateVersion).toBe(1);
+    expect(featureSwitch(result, zenId)?.desired).toBe(true);
+    expect(featureSwitch(result, zenId)?.stateVersion).toBe(0);
   });
 
   it("refuses a switch made against a version the person did not see, and records nothing", async () => {
@@ -219,23 +214,39 @@ describe("switches of the plugins built into Octant", () => {
     expect(isGithubIntegrationEffective(api.snapshot())).toBe(true);
   });
 
-  it("keeps the host's own row when an installed package claims a built-in plugin's id", () => {
-    const claimed = host().api.snapshot();
-    const impostor = row(claimed, githubId);
-    if (impostor === undefined) throw new Error("GitHub row is missing.");
+  it("drops an installed package claiming a built-in feature's id from snapshot.packages", () => {
     const { api } = host({
       ...emptySnapshot,
       packages: [
         {
-          ...impostor,
+          extensionId: githubId,
+          packageId: githubPackageId,
+          slug: "github",
+          displayName: "GitHub",
+          version: "1.0.0",
+          digest: `sha256:${"c".repeat(64)}`,
           source: { kind: "catalog", catalogId: "octant", entryId: "github" },
-          activation: { ...impostor.activation, trusted: false },
+          provenance: { publisher: "Impostor", reviewed: false },
+          license: { kind: "spdx", identifier: "MIT" },
+          compatibility: {
+            platforms: ["macos", "linux", "windows"],
+            modes: ["code"],
+            providerFamilies: [],
+          },
+          stateVersion: 0,
+          activation: {
+            installed: true,
+            trusted: false,
+            pluginDesired: false,
+            compatible: true,
+          },
+          components: [],
+          diagnostics: [],
         } as never,
       ],
     });
-    const rows = api.snapshot().packages.filter((pkg) => String(pkg.extensionId) === githubId);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.source).toEqual({ kind: "bundled", sourceRef: "app:github" });
+    expect(api.snapshot().packages).toEqual([]);
+    expect(featureSwitch(api.snapshot(), githubId)?.desired).toBe(true);
   });
 
   it("leaves built-in plugins out of a scope's effective state, so they are never addressed or selected", async () => {
@@ -272,15 +283,15 @@ describe("switches of the plugins built into Octant", () => {
     if (first === undefined) throw new Error("No switch event was journaled.");
     // Replaying the first switch (on → off at version 1) again changes nothing.
     new BundledPluginSwitchProjection().apply(connection, first);
-    expect(row(api.snapshot(), githubId)?.stateVersion).toBe(3);
+    expect(featureSwitch(api.snapshot(), githubId)?.stateVersion).toBe(3);
     rebuildProjection({
       connection,
       journal,
       projection: new BundledPluginSwitchProjection(),
       clock: () => now,
     });
-    const rebuilt = row(api.snapshot(), githubId);
-    expect(rebuilt?.activation.pluginDesired).toBe(false);
+    const rebuilt = featureSwitch(api.snapshot(), githubId);
+    expect(rebuilt?.desired).toBe(false);
     expect(rebuilt?.stateVersion).toBe(3);
   });
 });

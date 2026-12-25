@@ -1,4 +1,7 @@
-import type { IntegrationHostPort, IntegrationRuntime } from "@octant/plugin-api/integration";
+import type {
+  IntegrationHostPort,
+  IntegrationRuntime,
+} from "@octant/plugin-host/ports/integration";
 
 export type IntegrationLoaderFailureCode =
   | "module-missing"

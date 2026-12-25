@@ -3,7 +3,7 @@ import type {
   PullRequestReviewOutcome,
   PullRequestReviewRequest,
   PullRequestReviewer,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 
 /**
  * In-memory pull request reviewer for tests only. Records every request and

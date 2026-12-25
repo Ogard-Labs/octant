@@ -14,10 +14,10 @@ import {
 import {
   DESKTOP_CREDENTIAL_REJECTED,
   type DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakeDesktopProvider } from "../../../../packages/plugin-api/src/fakeDesktopProvider";
+import { createFakeDesktopProvider } from "../../../../packages/plugin-host/src/ports/fakeDesktopProvider";
 import {
   Persistence,
   makePersistenceLive,

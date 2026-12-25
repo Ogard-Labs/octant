@@ -363,7 +363,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
           </SettingRow>
           {showAddLsp ? (
             <div className="setgroup">
-              <SettingRow label="Name" scope="host" settingId="code-toolchains-lsp-name">
+              <SettingRow label="Name" scope="host" settingId="code-toolchains-language-servers">
                 <OctantInput
                   aria-label="Language server name"
                   className="settings-view__text-input"
@@ -377,7 +377,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="An absolute path."
                 label="Executable path"
                 scope="host"
-                settingId="code-toolchains-lsp-executable"
+                settingId="code-toolchains-language-servers"
               >
                 <OctantInput
                   aria-label="Language server executable"
@@ -392,7 +392,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="Optional space-separated flags."
                 label="Arguments"
                 scope="host"
-                settingId="code-toolchains-lsp-args"
+                settingId="code-toolchains-language-servers"
               >
                 <OctantInput
                   aria-label="Language server arguments"
@@ -407,7 +407,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="Comma-separated LSP language ids."
                 label="Languages"
                 scope="host"
-                settingId="code-toolchains-lsp-languages"
+                settingId="code-toolchains-language-servers"
               >
                 <OctantInput
                   aria-label="Language server languages"
@@ -421,7 +421,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
               <SettingRow
                 label="Confinement class"
                 scope="host"
-                settingId="code-toolchains-lsp-class"
+                settingId="code-toolchains-language-servers"
               >
                 <OctantSelectField
                   aria-label="Language server class"
@@ -433,7 +433,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                   value={lspClass}
                 />
               </SettingRow>
-              <SettingRow label="" scope="host" settingId="code-toolchains-lsp-save">
+              <SettingRow label="" scope="host" settingId="code-toolchains-language-servers">
                 <OctantButton disabled={saving} onClick={() => void addCustomLanguageServer()}>
                   Save language server
                 </OctantButton>
@@ -507,7 +507,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
           </SettingRow>
           {showAddDap ? (
             <div className="setgroup">
-              <SettingRow label="Name" scope="host" settingId="code-toolchains-dap-name">
+              <SettingRow label="Name" scope="host" settingId="code-toolchains-debug-adapters">
                 <OctantInput
                   aria-label="Debug adapter name"
                   className="settings-view__text-input"
@@ -521,7 +521,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="An absolute path."
                 label="Executable path"
                 scope="host"
-                settingId="code-toolchains-dap-executable"
+                settingId="code-toolchains-debug-adapters"
               >
                 <OctantInput
                   aria-label="Debug adapter executable"
@@ -536,7 +536,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="Optional space-separated flags."
                 label="Arguments"
                 scope="host"
-                settingId="code-toolchains-dap-args"
+                settingId="code-toolchains-debug-adapters"
               >
                 <OctantInput
                   aria-label="Debug adapter arguments"
@@ -551,7 +551,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="Comma-separated runtime labels."
                 label="Runtimes"
                 scope="host"
-                settingId="code-toolchains-dap-runtimes"
+                settingId="code-toolchains-debug-adapters"
               >
                 <OctantInput
                   aria-label="Debug adapter runtimes"
@@ -566,7 +566,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="launch.json types matched when importing configurations."
                 label="Import types"
                 scope="host"
-                settingId="code-toolchains-dap-import-types"
+                settingId="code-toolchains-debug-adapters"
               >
                 <OctantInput
                   aria-label="Debug adapter import types"
@@ -581,7 +581,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 description="DAP launch request JSON containing {{program}}."
                 label="Launch template JSON"
                 scope="host"
-                settingId="code-toolchains-dap-launch-json"
+                settingId="code-toolchains-debug-adapters"
               >
                 <OctantTextarea
                   aria-label="Debug adapter launch JSON"
@@ -590,7 +590,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                   value={dapLaunchJson}
                 />
               </SettingRow>
-              <SettingRow label="" scope="host" settingId="code-toolchains-dap-save">
+              <SettingRow label="" scope="host" settingId="code-toolchains-debug-adapters">
                 <OctantButton disabled={saving} onClick={() => void addCustomDebugAdapter()}>
                   Save debug adapter
                 </OctantButton>

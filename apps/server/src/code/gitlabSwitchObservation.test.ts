@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ForgeObservation } from "@octant/plugin-api/forge";
+import type { ForgeObservation } from "@octant/plugin-host/ports/forge";
 import { gitlabSwitchObservation } from "./gitlabSwitchObservation";
 
 const reads = {

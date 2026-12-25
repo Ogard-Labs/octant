@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PULL_REQUEST_GUIDE_WRITER_CONTRIBUTION_KIND,
   type PullRequestGuideWriter,
-} from "@octant/plugin-api/pull-request-guide-writer";
+} from "./ports/pullRequestGuideWriter";
 import {
   offerPullRequestGuideWriter,
   offeredPullRequestGuideWriters,

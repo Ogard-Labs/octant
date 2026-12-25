@@ -1,6 +1,6 @@
 /**
  * Host-side bridge, validation, registration, and built-in media tool plugins
- * over the public `@octant/plugin-api/media-tools` port.
+ * over the public `@octant/plugin-host/ports/media-tools` port.
  *
  * Every built-in media tool (`octant_transcribe`, `octant_narrate`,
  * `octant_look`, `octant_create_image`) and any third-party media tool plugin
@@ -49,7 +49,7 @@ import {
   type MediaToolSet,
   type MediaVideoGenerateRequest,
   type MediaVideoSaveRequest,
-} from "@octant/plugin-api/media-tools";
+} from "./ports/mediaTools";
 
 export const TRANSCRIBE_TOOL_NAME = "octant_transcribe" as const;
 export const NARRATE_TOOL_NAME = "octant_narrate" as const;

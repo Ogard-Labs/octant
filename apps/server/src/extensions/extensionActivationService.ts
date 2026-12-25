@@ -16,7 +16,7 @@ import {
   isExtensionComponentModeSafe,
   resolveExtensionActivation,
 } from "@octant/plugin-host/activation";
-import { switchableFirstPartyPlugin } from "@octant/plugin-host/first-party-plugins";
+import { switchableFirstPartyFeature } from "@octant/plugin-host/first-party-plugins";
 
 export interface ExtensionActivationPolicyPort {
   resolve(input: {
@@ -175,7 +175,7 @@ export class ExtensionActivationService {
 function isScopeActivated(packageState: ExtensionPackageState): boolean {
   return !(
     packageState.source.kind === "bundled" &&
-    switchableFirstPartyPlugin(String(packageState.extensionId)) !== undefined
+    switchableFirstPartyFeature(String(packageState.extensionId)) !== undefined
   );
 }
 

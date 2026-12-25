@@ -1018,71 +1018,6 @@ describe("bounded authenticated extension routes", () => {
     ).toBe(400);
   });
 
-  it("refuses the inspection of an outside provider driver folder to a hub-introduced device, and admits a device the host's own person paired", async () => {
-    const execute = vi.fn(
-      async (): Promise<ExtensionCommandResult> => ({
-        kind: "extension-command-failed",
-        failure: { category: "unavailable", message: "Extension source is unavailable." },
-      }),
-    );
-    const windowAuthorityStore = new WindowAuthorityStore();
-    windowAuthorityStore.register({ windowId: windowId as never, capability, now });
-    const formats: Readonly<Record<string, string>> = {
-      "local-driver": "outside-provider-driver",
-      "local-plugin": "agent-plugins",
-    };
-    const handler = createExtensionRouteHandler({
-      service: { snapshot: setupSnapshot, execute },
-      windowAuthorityStore,
-      localPluginFolderRegistry: {
-        get: (sourceRef: string) =>
-          formats[sourceRef] === undefined ? undefined : { format: formats[sourceRef] },
-      } as never,
-      now: () => now,
-    });
-    const driver = { kind: "local-folder", sourceRef: "local-driver" };
-    for (const [path, kind] of [
-      ["/api/extensions/inspect", "inspect-package"],
-      ["/api/extensions/preview", "preview-package"],
-    ] as const) {
-      const denied = await handler(pairedDeviceRequest(path, { kind, source: driver }));
-      expect(denied?.status).toBe(401);
-    }
-    expect(execute).not.toHaveBeenCalled();
-    // A paired device may still read a plugin folder's review, and a local
-    // window may still inspect the driver.
-    const plugin = { kind: "local-folder", sourceRef: "local-plugin" };
-    expect(
-      (
-        await handler(
-          pairedDeviceRequest("/api/extensions/inspect", {
-            kind: "inspect-package",
-            source: plugin,
-          }),
-        )
-      )?.status,
-    ).toBe(200);
-    expect(
-      (
-        await handler(
-          request("/api/extensions/inspect", { kind: "inspect-package", source: driver }),
-        )
-      )?.status,
-    ).toBe(200);
-    expect(
-      (
-        await handler(
-          pairedDeviceRequest(
-            "/api/extensions/inspect",
-            { kind: "inspect-package", source: driver },
-            "host-person",
-          ),
-        )
-      )?.status,
-    ).toBe(200);
-    expect(execute).toHaveBeenCalledTimes(3);
-  });
-
   it("rejects local-folder import from a remote device before reading the host path", async () => {
     const register = vi.fn();
     const handler = createExtensionRouteHandler({
@@ -1638,11 +1573,6 @@ describe("servers and plugins found on this computer", () => {
         : undefined,
     ),
     refusal: vi.fn((): unknown => undefined),
-    pluginPath: vi.fn((id: string) =>
-      id === listing.plugins[0]?.id
-        ? "/Users/ada/.codex/plugins/cache/openai-curated/github/1.1.0"
-        : undefined,
-    ),
   };
 
   it("lists for a local window only, and never names a path", async () => {
@@ -1731,15 +1661,9 @@ describe("servers and plugins found on this computer", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("shows what the loader left out of a found plugin in the review's diagnostics", async () => {
-    const register = vi.fn(async () => ({
-      source: { kind: "local-folder", sourceRef: "local-github" },
-      notes: ["api: needs values Claude Code asks for (user_config); left out."],
-    }));
-    const execute = vi.fn(async () => ({
-      kind: "package-inspected",
-      preview: { diagnostics: [{ code: "existing", message: "Already there." }] },
-    }));
+  it("refuses importing a plugin folder from another tool with 400", async () => {
+    const register = vi.fn();
+    const execute = vi.fn();
     const handler = createExtensionRouteHandler({
       service: { snapshot: setupSnapshot, execute } as never,
       windowAuthorityStore: registeredWindowStore(),
@@ -1750,44 +1674,13 @@ describe("servers and plugins found on this computer", () => {
     const answered = await handler(
       request("/api/extensions/discovered", { kind: "import-plugin", id: listing.plugins[0]?.id }),
     );
+    expect(answered?.status).toBe(400);
     expect(await answered?.json()).toMatchObject({
-      kind: "package-inspected",
-      preview: {
-        diagnostics: [
-          { code: "existing" },
-          { message: "api: needs values Claude Code asks for (user_config); left out." },
-        ],
-      },
-    });
-  });
-
-  it("imports a found plugin for review through the folder registry", async () => {
-    const register = vi.fn(async () => ({
-      source: { kind: "local-folder", sourceRef: "local-github" },
-      notes: [],
-    }));
-    const execute = vi.fn(async () => ({
       kind: "extension-command-failed",
-      failure: { category: "blocked", message: "Fixture inspection." },
-    }));
-    const handler = createExtensionRouteHandler({
-      service: { snapshot: setupSnapshot, execute } as never,
-      windowAuthorityStore: registeredWindowStore(),
-      agentToolingDiscovery: found as never,
-      localPluginFolderRegistry: { register } as never,
-      now: () => now,
+      failure: { category: "invalid" },
     });
-    const answered = await handler(
-      request("/api/extensions/discovered", { kind: "import-plugin", id: listing.plugins[0]?.id }),
-    );
-    expect(answered?.status).toBe(200);
-    expect(register).toHaveBeenCalledWith(
-      "/Users/ada/.codex/plugins/cache/openai-curated/github/1.1.0",
-    );
-    expect(execute).toHaveBeenCalledWith(
-      { kind: "inspect-package", source: { kind: "local-folder", sourceRef: "local-github" } },
-      expect.anything(),
-    );
+    expect(register).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
   });
 });
 

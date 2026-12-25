@@ -31,7 +31,7 @@ import {
   cloudMachineHostDeclared,
   type CloudMachineHttpsPort,
   type CloudMachineTarget,
-} from "@octant/plugin-api/cloud-machine-target";
+} from "@octant/plugin-host/ports/cloud-machine-target";
 import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
 import { decodeEventActor, decodeProjectId, decodeWindowId } from "@octant/contracts";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";

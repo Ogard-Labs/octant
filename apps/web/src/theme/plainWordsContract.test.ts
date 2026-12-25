@@ -211,10 +211,13 @@ const MACHINE_NOT_OCTANT_COMPUTER: ReadonlyArray<{
   readonly text: RegExp;
 }> = [
   {
-    where: /^settings\/(CloudMachinesSettings|ExperimentalSettings)\.tsx:/,
+    where: /^settings\/(BuiltInFeatureSwitches|CloudMachinesSettings|ExperimentalSettings)\.tsx:/,
     text: /\bmachines?\b/i,
   },
-  { where: /^settings\/octantSettingsRegistry\.ts:/, text: /^Cloud machine provisioning$/ },
+  {
+    where: /^settings\/octantSettingsRegistry\.ts:/,
+    text: /^(Cloud machine provisioning|Boat\.dev cloud machines)$/,
+  },
   { where: /^settings\/ServerProjectsSettings\.tsx:/, text: /\bmachine\b/i },
   {
     where: /^canvas\/blocks\/KindDiagrams\.tsx:/,
@@ -244,7 +247,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     },
     {
       where:
-        /^settings\/(CloudMachinesSettings|ExperimentalSettings|FleetUpdateDialog|MemberInstallSheet|MemberUpkeepSheets|RemoteSetupChecks|RemoteSetupGuide|ServerProjectPortForward|ServerProjectPreviewTunnel|ServerProjectsSettings|ServerWorkProjectTerminal|ShieldServersSettings)\.tsx:/,
+        /^settings\/(BuiltInFeatureSwitches|CloudMachinesSettings|ExperimentalSettings|FleetUpdateDialog|MemberInstallSheet|MemberUpkeepSheets|RemoteSetupChecks|RemoteSetupGuide|ServerProjectPortForward|ServerProjectPreviewTunnel|ServerProjectsSettings|ServerWorkProjectTerminal|ShieldServersSettings)\.tsx:/,
       text: /\bservers?\b/i,
     },
     { where: /^settings\/(fleetUpdateEngine|octantSettingsRegistry)\.ts:/, text: /\bservers?\b/i },
@@ -266,11 +269,12 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^host\/ComputersSettings\.tsx:/, text: /\bservers?\b/i },
     {
       where: /^shell\/SettingsView\.tsx:/,
-      text: /^Your computers, phones and servers, and how they reach this computer\.$/,
+      text: /^(Your computers, phones and servers, and how they reach this computer\.|Connect services and MCP servers, and choose which tools agents can use\.)$/,
     },
     { where: /^settings\/NightlyOctantImportRow\.tsx:/, text: /\bdevelopment server\b/i },
     // MCP, tool, and OAuth authorization servers.
     { where: /^extensions\//, text: /\bservers?\b/i },
+    { where: /^settings\/octantSettingsNavigation\.ts:/, text: /^MCP servers$/ },
     { where: /^palette\/buildOctantCommands\.ts:/, text: /^MCP server/ },
     {
       where:
@@ -280,7 +284,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Language servers and the bundled TypeScript server.
     {
       where:
-        /^(code\/(CodeEditPreviews|CodeReferences|CodeSettingsView|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
+        /^(code\/(CodeEditPreviews|CodeReferences|CodeSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
       text: /\bservers?\b/i,
     },
     // External OpenCode runs its own server, distinct from the computer running Octant.

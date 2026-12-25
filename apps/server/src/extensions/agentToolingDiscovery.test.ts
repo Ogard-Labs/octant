@@ -235,22 +235,15 @@ describe("servers and plugins other agent tools know on this computer", () => {
     ]);
   });
 
-  it("lists installed plugins from both tools by format, with whether they are on there", async () => {
+  it("leaves Claude Code and Codex plugin folders unimported while keeping MCP server discovery intact", async () => {
     const found = discovery(
       {
         [`${HOME}/.claude/settings.json`]: JSON.stringify({
           enabledPlugins: { "notes@team": false },
         }),
         [`${HOME}/.claude/plugins/cache/team/notes/1.2.0/.claude-plugin/plugin.json`]: "{}",
-        [`${HOME}/.claude/plugins/cache/team/deploy/0.3.0/.mcp.json`]: "{}",
-        [`${HOME}/.codex/plugins/cache/openai-curated/github/1.0.0/.codex-plugin/plugin.json`]:
-          "{}",
         [`${HOME}/.codex/plugins/cache/openai-curated/github/1.1.0/.codex-plugin/plugin.json`]:
           "{}",
-        [`${HOME}/.codex/plugins/cache/local/tools/0.1.0/plugin.json`]: JSON.stringify({
-          $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-          name: "tools",
-        }),
         [`${HOME}/.codex/config.toml`]: "read by the injected parser",
       },
       {
@@ -258,23 +251,7 @@ describe("servers and plugins other agent tools know on this computer", () => {
       },
     );
     const listing = await found.list();
-    expect(
-      listing.plugins.map((plugin) => [
-        plugin.name,
-        plugin.origin,
-        plugin.format,
-        plugin.version,
-        plugin.enabledThere,
-      ]),
-    ).toEqual([
-      ["deploy@team", "claude-code", "claude-plugin", "0.3.0", true],
-      ["notes@team", "claude-code", "claude-plugin", "1.2.0", false],
-      ["tools@local", "codex", "agent-plugins", "0.1.0", false],
-      ["github@openai-curated", "codex", "codex-plugin", "1.1.0", true],
-    ]);
-    expect(found.pluginPath(listing.plugins[3]?.id ?? "")).toBe(
-      `${HOME}/.codex/plugins/cache/openai-curated/github/1.1.0`,
-    );
+    expect(listing.plugins).toEqual([]);
     expect(JSON.stringify(listing)).not.toContain(HOME);
   });
 

@@ -643,12 +643,6 @@ jobs:
         if: fromJSON(needs.scope.outputs.macos).desktop
         timeout-minutes: 3
         run: bun run smoke:browser-find-zoom
-      # Prove the protocol workers' native boundary before the broader suites.
-      - name: Bun export worker isolation
-        if: fromJSON(needs.scope.outputs.macos).server
-        id: export_worker_bun
-        timeout-minutes: 2
-        run: bun run --cwd apps/server canvas:export:plugin:smoke
       # In the runner's own Chrome: an exported hostile prototype reaches
       # nothing, and a PDF of a design frame keeps its words as text.
       - name: Exported frames in a real browser
@@ -665,28 +659,6 @@ jobs:
         if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording
         timeout-minutes: 3
         run: bun run smoke:tab-recording
-      - name: Installed example through native export approval
-        if: fromJSON(needs.scope.outputs.macos).server
-        timeout-minutes: 3
-        run: |
-          set -euo pipefail
-          export_example_directory=$(mktemp -d "$RUNNER_TEMP/octant-export-example.XXXXXX")
-          trap 'rm -r -- "$export_example_directory"' EXIT
-          # The reference package is an independent first-party change. Pin its
-          # source while validating the loader without duplicating its diff.
-          git fetch --no-tags origin e5693698170efae0fbf399984d72fea90c39835c
-          git archive e5693698170efae0fbf399984d72fea90c39835c packages/plugin-api/examples/docs-md-export | tar -x -C "$export_example_directory"
-          OCTANT_QA_EXPORT_EXAMPLE_ROOT="$export_example_directory/packages/plugin-api/examples/docs-md-export" bun run --cwd apps/server canvas:export:installed:smoke
-          test -z "$(git status --porcelain -- packages/plugin-api)"
-      - name: Electron Node export worker isolation
-        if: ${{ !cancelled() && steps.pinned_electron.outcome == 'success' && fromJSON(needs.scope.outputs.macos).server }}
-        timeout-minutes: 2
-        run: |
-          export_smoke_directory=$(mktemp -d "$RUNNER_TEMP/octant-export-smoke.XXXXXX")
-          trap 'rm -r -- "$export_smoke_directory"' EXIT
-          bun build apps/server/src/canvas/canvasExportWorker.smoke.ts --target=node --format=esm --outfile "$export_smoke_directory/canvasExportWorker.smoke.mjs"
-          cp apps/server/src/canvas/canvasExportWorker.mjs "$export_smoke_directory/canvasExportWorker.mjs"
-          ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron "$export_smoke_directory/canvasExportWorker.smoke.mjs"
       - if: fromJSON(needs.scope.outputs.macos).desktop
         run: bun run --cwd apps/desktop typecheck
       - if: fromJSON(needs.scope.outputs.macos).desktop
@@ -727,10 +699,9 @@ jobs:
       #   Bubblewrap assertions when `/usr/bin/bwrap` is present):
       #     codeLanguageServiceProcess, installedLanguageServersProcess,
       #     codeDebugServiceProcess.
-      # - Outside provider drivers run under their own Seatbelt profile (Linux
-      #   refuses them), and Cua's daemon port resolves home via `/usr/bin/id -P`
-      #   on macOS vs `getent` on Linux:
-      #     outsideDriverProcess.escape, desktopDaemonPort.
+      # - Cua's daemon port resolves home via `/usr/bin/id -P` on macOS vs
+      #   `getent` on Linux:
+      #     desktopDaemonPort.
       # - Seatbelt escape probes (darwin-gated on Linux shards): Seatbelt write,
       #   Keychain, home and egress denials, session escape cleanup, secret guard
       #   and confined credential commands. The wrapped runtime proxy runs in
@@ -752,7 +723,6 @@ jobs:
           src/code/codeLanguageServiceProcess.test.ts
           src/code/installedLanguageServersProcess.test.ts
           src/code/codeDebugServiceProcess.test.ts
-          src/providers/outsideDriverProcess.escape.test.ts
           src/computerUse/desktopDaemonPort.test.ts
           src/process/seatbeltProfile.test.ts
           src/process/sessionEscapeProcess.test.ts
@@ -830,9 +800,7 @@ jobs:
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
       # Extension process Bubblewrap confinement probes: MCP servers (offline
-      # and Unix-socket allow-list proxy), outside provider drivers (Bun and
-      # Electron's Node), stored cloud-machine target workers, and stored
-      # third-party media-tool workers under real Bubblewrap + process-deny
+      # and Unix-socket allow-list proxy) under real Bubblewrap + process-deny
       # seccomp. Required here so missing bwrap fails.
       - name: Linux extension Bubblewrap confinement probes
         env:
@@ -840,9 +808,6 @@ jobs:
         run: >-
           bun run --cwd apps/server test --
           src/extensions/nodeExtensionProcessPort.test.ts
-          src/providers/outsideDriverProcess.escape.test.ts
-          src/cloudMachines/cloudMachineWorkerProcess.test.ts
-          src/mediaTools/mediaToolWorkerProcess.test.ts
       - run: bun run --cwd apps/desktop test -- --exclude=src/browserSurfaceHost.realPage.test.ts
       # Nightly's test data and Octant's credentials in one real unlocked
       # keyring: neither reads, replaces nor clears the other.

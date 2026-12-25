@@ -44,7 +44,7 @@ import {
 } from "@octant/contracts";
 import { validateCanvasDefinition } from "@octant/domain";
 import { replicaArtifactHeads, replicaArtifactStanding } from "@octant/domain/replica-entry-policy";
-import type { ReplicaStore, ReplicaStorePutResult } from "@octant/plugin-api/replica-store";
+import type { ReplicaStore, ReplicaStorePutResult } from "@octant/plugin-host/ports/replica-store";
 import { readArtifactBundle } from "../canvas/artifactBundle";
 import {
   CanvasChoiceAnswerService,

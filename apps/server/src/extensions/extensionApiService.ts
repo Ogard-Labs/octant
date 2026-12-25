@@ -62,7 +62,7 @@ export class ExtensionApiService {
   readonly #skills: StandaloneSkillService | undefined;
   readonly #activation: ExtensionActivationServicePort | undefined;
   readonly #bundledPlugins:
-    | Pick<BundledPluginSwitchStore, "holds" | "packageStates" | "setDesired">
+    | Pick<BundledPluginSwitchStore, "holds" | "featureSwitches" | "setDesired">
     | undefined;
   readonly #onStateChanged:
     | ((snapshot: ExtensionSnapshot, command: ExtensionCommand) => void | Promise<void>)
@@ -83,13 +83,13 @@ export class ExtensionApiService {
     readonly skills?: StandaloneSkillService;
     readonly activation?: ExtensionActivationServicePort;
     /**
-     * The switches of the plugins built into Octant. Each appears in the
-     * snapshot as an installed, trusted package whose only command is
-     * `set-plugin-desired`.
+     * The switches of built-in Octant features (GitHub, GitLab, Board, Zen,
+     * PR review, Boat.dev, Git branch delivery). Reported on
+     * `snapshot.bundledFeatureSwitches` rather than as synthetic `packages` rows.
      */
     readonly bundledPlugins?: Pick<
       BundledPluginSwitchStore,
-      "holds" | "packageStates" | "setDesired"
+      "holds" | "featureSwitches" | "setDesired"
     >;
     /** Told which command changed the state, so its consequences can follow it. */
     readonly onStateChanged?: (
@@ -121,21 +121,19 @@ export class ExtensionApiService {
   }
 
   /**
-   * Puts the bundled plugins' rows first, ahead of installed packages, and
-   * drops any installed row that claims a bundled plugin's id, so a reader
-   * that looks a first-party component up by id finds the host's own row.
+   * Attaches host-owned built-in feature switches on `bundledFeatureSwitches`
+   * and drops any installed package row claiming a built-in feature's id so
+   * `packages` contains only real installed extensions/MCP servers.
    */
   #withBundledPlugins(snapshot: ExtensionSnapshot): ExtensionSnapshot {
     const bundled = this.#bundledPlugins;
     if (bundled === undefined) return snapshot;
     return {
       ...snapshot,
-      packages: [
-        ...bundled.packageStates(),
-        ...snapshot.packages.filter(
-          (packageState) => !bundled.holds(String(packageState.extensionId)),
-        ),
-      ],
+      packages: snapshot.packages.filter(
+        (packageState) => !bundled.holds(String(packageState.extensionId)),
+      ),
+      bundledFeatureSwitches: bundled.featureSwitches(),
     };
   }
 

@@ -23,8 +23,8 @@ import {
   DESKTOP_SESSION_READABLE,
   desktopDaemonMethodDeclared,
   type DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
-import { runDesktopProviderConformance } from "@octant/plugin-api/desktop-provider-conformance";
+} from "@octant/plugin-host/ports/desktop-provider";
+import { runDesktopProviderConformance } from "@octant/plugin-host/ports/desktop-provider-conformance";
 import { createDesktopLeaseService } from "../../computerUse/desktopLeaseService";
 import { Journal } from "../../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../../persistence/migrations";
@@ -998,7 +998,7 @@ describe("Cua desktop provider", () => {
           specifier.startsWith("./") ||
           specifier === "@octant/contracts" ||
           specifier.startsWith("@octant/contracts/") ||
-          specifier === "@octant/plugin-api/desktop-provider";
+          specifier === "@octant/plugin-host/ports/desktop-provider";
         expect(allowed, `${file} imports ${specifier}`).toBe(true);
       }
       expect(source, `${file} reaches the network itself`).not.toMatch(/\bfetch\s*\(/);

@@ -27,7 +27,26 @@
     "./code-tools": "./src/codeTools.ts",
     "./media-tools": "./src/mediaTools.ts",
     "./platform-tools": "./src/platformTools.ts",
-    "./octant-home-widgets": "./src/octantHomeWidgets.ts"
+    "./octant-home-widgets": "./src/octantHomeWidgets.ts",
+    "./ports": "./src/ports/index.ts",
+    "./ports/manifest": "./src/ports/manifest.ts",
+    "./ports/contributions": "./src/ports/contributions.ts",
+    "./ports/integration": "./src/ports/integration.ts",
+    "./ports/forge": "./src/ports/forge.ts",
+    "./ports/git-history": "./src/ports/gitHistory.ts",
+    "./ports/computer-use": "./src/ports/computerUse.ts",
+    "./ports/canvas-export": "./src/ports/canvasExport.ts",
+    "./ports/replica-store": "./src/ports/replicaStore.ts",
+    "./ports/cloud-machine-target": "./src/ports/cloudMachineTarget.ts",
+    "./ports/desktop-provider": "./src/ports/desktopProvider.ts",
+    "./ports/desktop-provider-conformance": "./src/ports/desktopProviderConformance.ts",
+    "./ports/provider-driver-catalog": "./src/ports/providerDriverCatalog.ts",
+    "./ports/credential-request": "./src/ports/credentialRequest.ts",
+    "./ports/code-tools": "./src/ports/codeTools.ts",
+    "./ports/media-tools": "./src/ports/mediaTools.ts",
+    "./ports/platform-tools": "./src/ports/platformTools.ts",
+    "./ports/pull-request-reviewer": "./src/ports/pullRequestReviewer.ts",
+    "./ports/pull-request-guide-writer": "./src/ports/pullRequestGuideWriter.ts"
   },
   "scripts": {
     "fmt": "oxfmt",
@@ -37,7 +56,6 @@
   },
   "dependencies": {
     "@octant/contracts": "workspace:*",
-    "@octant/plugin-api": "workspace:*",
     "@octant/theme": "workspace:*",
     "yaml": "catalog:"
   },
