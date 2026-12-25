@@ -124,21 +124,22 @@ jobs:
           src/scriptedWorkflows/scriptedWorkflowExample.test.ts
           src/scriptedWorkflows/writingWorkflowsSkill.process.test.ts
 
-  # One machine ran every step below in a row and took about 28 minutes, 25 of
-  # them in the web and server suites. The jobs now run side by side, and the
-  # two long suites are split across machines with vitest's `--shard`.
+  # Static checks, TypeScript compilation, and the workspace build run on
+  # separate runners so the 3-minute typecheck never waits behind 90 seconds of
+  # repository gates or a full-history blob clone.
   static:
-    name: Format, lint, typecheck, build
+    name: Format, lint, repository gates
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          # `decisions:check` asks what a decision number held before this
-          # branch. The default depth-1 checkout has no such history, so the
-          # history half of that gate would skip on every run.
+          # `decisions:check` reads commit history; a blobless clone keeps full
+          # commit/tree ancestry while cutting checkout from ~47s to ~7s.
           fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
       - name: Keep guide source in octant-site
         run: |
           if git ls-files --error-unmatch -- apps/docs/ >/dev/null 2>&1; then
@@ -148,44 +149,101 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run fmt:check
-      - run: bun run lint
-      - name: Check test selection and the Linux verification queue
-        run: bun run --cwd scripts test ci-scope.test.ts ci-native-scope.test.ts ci-visual-scope.test.ts share-image-context.test.ts run-verification.test.ts
-      # A case-only path collision is invisible on this runner's
-      # case-sensitive filesystem; the gate reads git, not the checkout.
-      - run: bun run paths:check
-      - run: bun run wiring:check
-      # The component-boundary and stylesheet gates. These are the rules a
-      # recipe change is most likely to break, so they belong on the PR and
-      # not only in a local `bun run verify`.
-      - run: bun run ui:check
-      # The portable tokens are generated from the stylesheets; a stylesheet
-      # edit that leaves them stale fails here with the regenerate command.
-      - run: bun run tokens:check
-      - run: bun run --cwd apps/server browser:uploads:smoke
-      - run: bun run style:check
-      - run: bun run decisions:check
-      # The instructions and tool definitions Octant gives each runtime, against
-      # the recorded budget.
-      - run: bun run prompt-size:check
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run formatting, lint, and repository gates concurrently
+        run: |
+          set -euo pipefail
+          log_dir=$(mktemp -d)
+          trap 'rm -rf "$log_dir"' EXIT
+          pids=()
+          names=()
+          launch() {
+            local idx="${#pids[@]}"
+            names+=("$1")
+            shift
+            ( "$@" ) >"$log_dir/$idx.log" 2>&1 &
+            pids+=("$!")
+          }
+
+          # Group the 11 read-only gates into 4 workers matching the 4-vCPU runner.
+          launch "Format and lint" bash -ec '
+            bun run fmt:check
+            bun run lint
+          '
+          launch "CI scope, path collisions, and module wiring" bash -ec '
+            bun run --cwd scripts test ci-scope.test.ts ci-native-scope.test.ts ci-visual-scope.test.ts share-image-context.test.ts run-verification.test.ts
+            bun run paths:check
+            bun run wiring:check
+          '
+          launch "UI boundaries, portable tokens, and code style" bash -ec '
+            bun run ui:check
+            bun run tokens:check
+            bun run style:check
+          '
+          launch "Decisions, prompt budget, and browser upload smoke" bash -ec '
+            bun run decisions:check
+            bun run prompt-size:check
+            bun run --cwd apps/server browser:uploads:smoke
+          '
+
+          failed=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${names[$i]} (exit $status)"
+            cat "$log_dir/$i.log"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::${names[$i]} failed (exit $status)."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+  typecheck:
+    name: Typecheck
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
       # Cap Turbo concurrency so parallel TypeScript 7.0 compilers do not OOM
       # the 16 GB ubuntu-24.04 runner now that `typecheck` no longer serializes behind `^build`.
       - run: bun run typecheck --concurrency=3 --filter=!@octant/desktop --filter=!@octant/scripts
+
+  build:
+    name: Build and renderer budget
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
       # Resolves the phone's Expo configuration for each release profile with
       # every config plugin applied, so a broken plugin or manifest change
-      # fails on the PR rather than in a maintainer's EAS build. The release
-      # rules themselves are asserted by the mobile release-config test.
+      # fails on the PR rather than in a maintainer's EAS build.
       - name: Resolve the mobile release Expo configurations
         working-directory: apps/mobile
         run: |
           set -euo pipefail
-          for profile in production android-internal; do
-            EAS_BUILD_PROFILE="$profile" bunx expo config --type introspect --json >/dev/null
-          done
-          # The same, with the push capability on, so its config plugin runs.
-          OCTANT_MOBILE_PUSH=1 EAS_BUILD_PROFILE=production bunx expo config --type introspect --json >/dev/null
+          EAS_BUILD_PROFILE=production bunx expo config --type introspect --json >/dev/null &
+          p1=$!
+          EAS_BUILD_PROFILE=android-internal bunx expo config --type introspect --json >/dev/null &
+          p2=$!
+          OCTANT_MOBILE_PUSH=1 EAS_BUILD_PROFILE=production bunx expo config --type introspect --json >/dev/null &
+          p3=$!
+          wait "$p1" && wait "$p2" && wait "$p3"
       - run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
       # Fails a change that grows the renderer's first load past the fixed
       # ceiling in scripts/initial-renderer-budget.json (main entry, initial CSS
@@ -243,27 +301,52 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   packages:
-    name: Package tests
+    name: Package tests (${{ matrix.shard }}/3)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'packages')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Select package filters for this shard
+        id: slice
+        env:
+          FILTERS: ${{ needs.scope.outputs.filters }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          read -ra all <<< "$FILTERS"
+          test "${#all[@]}" -gt 0
+          selected=()
+          for ((i = SHARD - 1; i < ${#all[@]}; i += 3)); do
+            selected+=("${all[$i]}")
+          done
+          echo "count=${#selected[@]}" >> "$GITHUB_OUTPUT"
+          echo "filters=${selected[*]}" >> "$GITHUB_OUTPUT"
+      - if: steps.slice.outputs.count != '0'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: steps.slice.outputs.count != '0'
+        uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      - uses: oven-sh/setup-bun@v2
+      - if: steps.slice.outputs.count != '0'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - if: steps.slice.outputs.count != '0'
+        run: bun install --frozen-lockfile --ignore-scripts
       # scripts tests build the Swift helpers and package the app; they run on the macOS job.
       # The web and server suites have their own sharded jobs below.
       # Cap Turbo concurrency so Vitest pools do not oversubscribe the 4-vCPU runner.
-      - env:
-          FILTERS: ${{ needs.scope.outputs.filters }}
+      - if: steps.slice.outputs.count != '0'
+        env:
+          SHARD_FILTERS: ${{ steps.slice.outputs.filters }}
         run: |
-          read -ra filters <<< "$FILTERS"
+          read -ra filters <<< "$SHARD_FILTERS"
           test "${#filters[@]}" -gt 0
           bun run test --concurrency=2 "${filters[@]}"
 
@@ -275,7 +358,7 @@ jobs:
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'packages-windows') && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       # Keep fixtures byte-identical to the Linux checkout.
       - run: git config --global core.autocrlf false
@@ -286,12 +369,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-cache-${{ runner.os }}-
-      - run: bun install --frozen-lockfile
+      # Avoid `actions/cache` on `~/.bun/install/cache` on Windows NTFS (~110s
+      # tar extraction + ~145s save) and install only the root runner plus the
+      # two pure packages under test.
+      - run: bun install --frozen-lockfile --ignore-scripts --filter @octant/monorepo --filter @octant/domain --filter @octant/contracts
       - run: bun run test --concurrency=2 --filter=@octant/domain --filter=@octant/contracts
 
   # Work and Code on Windows against real Windows processes: the process-tree
@@ -314,25 +395,21 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Compile the fake provider runtimes into Windows programs
         shell: pwsh
         run: |
-          bun build --compile apps/server/src/providers/fixtures/fakeCodexCli.ts --outfile "$env:RUNNER_TEMP/fake-codex/codex.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'The fake Codex did not compile' }
-          bun build --compile apps/server/src/providers/fixtures/fakeClaudeCli.ts --outfile "$env:RUNNER_TEMP/fake-claude/claude.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'The fake Claude did not compile' }
-          bun build --compile apps/server/src/providers/fixtures/fakeOpenCodeCli.ts --outfile "$env:RUNNER_TEMP/fake-opencode/opencode.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'The fake OpenCode did not compile' }
-          bun build --compile apps/server/src/providers/fixtures/fakePiCli.ts --outfile "$env:RUNNER_TEMP/fake-pi/pi.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'The fake Pi did not compile' }
-          bun build --compile apps/server/src/providers/fixtures/fakeKiloAcpAgent.ts --outfile "$env:RUNNER_TEMP/fake-kilo/kilo.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'The fake Kilo ACP agent did not compile' }
+          $targets = @(
+            @{ Source = 'apps/server/src/providers/fixtures/fakeCodexCli.ts'; Out = "$env:RUNNER_TEMP/fake-codex/codex.exe"; Label = 'fake Codex' },
+            @{ Source = 'apps/server/src/providers/fixtures/fakeClaudeCli.ts'; Out = "$env:RUNNER_TEMP/fake-claude/claude.exe"; Label = 'fake Claude' },
+            @{ Source = 'apps/server/src/providers/fixtures/fakeOpenCodeCli.ts'; Out = "$env:RUNNER_TEMP/fake-opencode/opencode.exe"; Label = 'fake OpenCode' },
+            @{ Source = 'apps/server/src/providers/fixtures/fakePiCli.ts'; Out = "$env:RUNNER_TEMP/fake-pi/pi.exe"; Label = 'fake Pi' },
+            @{ Source = 'apps/server/src/providers/fixtures/fakeKiloAcpAgent.ts'; Out = "$env:RUNNER_TEMP/fake-kilo/kilo.exe"; Label = 'fake Kilo ACP agent' }
+          )
+          $targets | ForEach-Object -Parallel {
+            & bun build --compile $_.Source --outfile $_.Out
+            if ($LASTEXITCODE -ne 0) { throw "The $($_.Label) did not compile" }
+          } -ThrottleLimit 4
           cmake -S apps/desktop/native/windows-confine -B "$env:RUNNER_TEMP/confine-build" -A x64
           if ($LASTEXITCODE -ne 0) { throw 'The Windows confinement launcher did not configure' }
           cmake --build "$env:RUNNER_TEMP/confine-build" --config Release
@@ -409,39 +486,43 @@ jobs:
           FIRST_EMAIL: someone@example.com
 
   web:
-    name: Web tests (${{ matrix.shard }}/5)
+    name: Web tests (${{ matrix.shard }}/12)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'web')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       # A failing shard must not hide what the other shards would report.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/5
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/12
 
   server:
-    name: Server unit tests (${{ matrix.shard }}/4)
+    name: Server unit tests (${{ matrix.shard }}/10)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -455,22 +536,24 @@ jobs:
           # runs the phone's Android TLS exchange on a JVM. Required here so an
           # image without them fails the shard instead of skipping it.
           OCTANT_REQUIRE_KOTLINC: "1"
-        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/4
+        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/10
 
   # Run the selected suites in parallel so a web shard never waits for a server shard.
   node-compatibility:
-    name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/4)
+    name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/10)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'node-compatibility')
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON(needs.scope.outputs.node_suites) }}
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 26.14.0
@@ -480,28 +563,30 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Web tests
         if: matrix.suite == 'web'
-        run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/4
+        run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/10
       - name: Server unit tests
         if: matrix.suite == 'server'
         env:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
           OCTANT_REQUIRE_KOTLINC: "1"
-        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/4
+        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/10
 
   # Process and smoke suites run serially (`maxWorkers: 1`), so keeping them on
   # dedicated shards prevents a slow serial smoke from skewing parallel unit shards.
   server-process:
-    name: Server process tests (${{ matrix.shard }}/2)
+    name: Server process tests (${{ matrix.shard }}/6)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server-process')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -513,7 +598,7 @@ jobs:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
           OCTANT_REQUIRE_KOTLINC: "1"
         # Process-spawning and browser-realm suites need a macOS host or a real network; run them locally.
-        run: bun run --cwd apps/server test:process -- --exclude=src/providers/acpProcess.test.ts --exclude=src/remote/remoteExitEvidenceA.smoke.test.ts --shard=${{ matrix.shard }}/2
+        run: bun run --cwd apps/server test:process -- --exclude=src/providers/acpProcess.test.ts --exclude=src/remote/remoteExitEvidenceA.smoke.test.ts --shard=${{ matrix.shard }}/6
 
   checks:
     # Branch rules require this exact name. A skipped check counts as passed,
@@ -523,7 +608,18 @@ jobs:
     # marking it ready runs this again before the merge queue runs it once more.
     if: always() && github.event.pull_request.draft != true
     needs:
-      [scope, static, packages, web, server, server-process, sandbox-native, node-compatibility]
+      [
+        scope,
+        static,
+        typecheck,
+        build,
+        packages,
+        web,
+        server,
+        server-process,
+        sandbox-native,
+        node-compatibility,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -537,7 +633,7 @@ jobs:
             ($jobs | type == "array") and
             all(to_entries[];
               .key as $job |
-              .value.result == (if $job == "scope" or $job == "static" or ($jobs | index($job))
+              .value.result == (if $job == "scope" or $job == "static" or $job == "typecheck" or $job == "build" or ($jobs | index($job))
                 then "success" else "skipped" end))
           ' <<< "$NEEDS"
 
