@@ -7,6 +7,7 @@ import {
   type CodeThread,
   type EventEnvelope,
   type Project,
+  type WindowId,
 } from "@octant/contracts";
 import {
   COORDINATOR_DONE_WHEN_INITIAL_DELAY_MS,
