@@ -74,6 +74,8 @@ function healthKind(state: RemoteSessionBridgeState): MobileHostHealthKind {
 }
 
 export interface MobileHostSessionHub {
+  /** Only the live provider can open the hub again when its effects restart. */
+  readonly openSession: () => void;
   readonly syncRegistrations: (registrations: ReadonlyArray<MobileHostRegistration>) => void;
   readonly slots: () => ReadonlyArray<MobileHostSessionSlot>;
   readonly health: () => ReadonlyArray<MobileHostHealth>;
@@ -125,6 +127,7 @@ export function createMobileHostSessionHub(input: {
   const registrations = new Map<string, MobileHostRegistration>();
   const listeners = new Set<() => void>();
   const unreachable = new WeakSet<RemoteSessionBridgeState>();
+  let closed = false;
 
   const emit = () => {
     for (const listener of listeners) listener();
@@ -216,7 +219,13 @@ export function createMobileHostSessionHub(input: {
   };
 
   return {
+    openSession() {
+      closed = false;
+    },
     syncRegistrations(next) {
+      // A host removal can finish reading the registry after lock. Its old
+      // snapshot must neither open a connection nor prune the next vault's refusals.
+      if (closed) return;
       const pairings = new Set(next.map(pairingId));
       for (const pairing of refusals.keys()) {
         if (!pairings.has(pairing)) refusals.delete(pairing);
@@ -296,6 +305,7 @@ export function createMobileHostSessionHub(input: {
       return supervisors.get(origin);
     },
     disconnectAll() {
+      closed = true;
       for (const origin of unsubscribers.keys()) removeBridge(origin);
       registrations.clear();
       emit();

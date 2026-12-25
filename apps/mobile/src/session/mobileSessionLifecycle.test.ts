@@ -181,6 +181,58 @@ describe("live mobile session lifecycle", () => {
     expect(hub.syncRegistrations).toHaveBeenCalledExactlyOnceWith(hosts);
   });
 
+  it("finishes a delayed removal without reviving the locked hub or clearing a newer pairing's refusal", async () => {
+    const config = { revoked: false, incompatibleProtocol: false };
+    const { host, registry, unlock, pairHost, refusals, server } = await pairedPhone(config);
+    const old = await unlock();
+    await vi.waitFor(() => expect(old.hub.health()[0]?.kind).toBe("ready"));
+    const oldSupervisor = old.hub.supervisorForOrigin(ORIGIN);
+    const other = {
+      ...host,
+      hostId: "another-host",
+      origin: "https://other.example",
+      keyId: "other-key",
+    };
+    await registry.upsert(other);
+    const reading = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const removeKey = vi.fn(async () => undefined);
+    const remove = createMobileHostRemover({
+      registry: {
+        ...registry,
+        list: async () => {
+          const snapshot = await registry.list();
+          reading.resolve();
+          await resume.promise;
+          return snapshot;
+        },
+      },
+      hub: old.hub,
+      deviceKeyStore: { remove: removeKey },
+      entrances: { forget: async () => undefined },
+    });
+    const removing = remove(other.hostId);
+    await reading.promise;
+    disconnectLiveMobileSession(old);
+    expect(old.hub.slots()).toEqual([]);
+
+    await pairHost();
+    config.revoked = true;
+    const current = await unlock();
+    await vi.waitFor(() => expect(current.hub.health()[0]?.kind).toBe("unauthorized"));
+    vi.mocked(server.fetch).mockClear();
+    resume.resolve();
+    await expect(removing).resolves.toEqual({ localCredentialRemoved: true });
+    expect(removeKey).toHaveBeenCalledExactlyOnceWith(other.keyId);
+    expect(await registry.get(other.hostId)).toBeUndefined();
+    oldSupervisor?.wake();
+    current.hub.supervisorForOrigin(ORIGIN)?.wake();
+    expect(old.hub.slots()).toEqual([]);
+    expect(refusals.size).toBe(1);
+    expect(server.fetch).not.toHaveBeenCalled();
+    disconnectLiveMobileSession(current);
+  });
+
   it("keeps live sessions when the stored host list cannot be read", async () => {
     const hub = { syncRegistrations: vi.fn() };
     const read = await refreshLiveMobileSession({

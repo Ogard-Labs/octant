@@ -217,6 +217,7 @@ function LiveMobileSessionProvider(props: {
   useEffect(() => {
     const current = new AbortController();
     lifetime.current = current;
+    hub.openSession();
     return () => {
       // A pending secure-storage read must not reconnect hosts after vault teardown.
       current.abort();
@@ -372,6 +373,7 @@ function LiveMobileSessionProvider(props: {
 
   const resumeHost = useCallback(
     (origin: string) => {
+      if (lifetime.current.signal.aborted) return;
       const supervisor = hub.supervisorForOrigin(origin);
       if (supervisor) supervisor.retryNow();
       else bridge.resume(origin);
