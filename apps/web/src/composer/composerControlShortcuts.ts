@@ -68,19 +68,62 @@ function composerHolding(element: Element | null): ComposerEntry | undefined {
 }
 
 /**
- * The composer a chord acts on: the one that holds focus; else, unless the
- * workspace is covered, the one that held focus last and is still mounted;
- * else, unless covered, the only mounted one. Otherwise none.
+ * A key reaches the focused composer. With the workspace uncovered it
+ * can also reach the last focused composer still available, or the only
+ * available one. Otherwise there is no clear destination.
  */
-function targetComposer(covered: boolean): ComposerEntry | undefined {
+function targetComposer(covered: boolean, available = mounted): ComposerEntry | undefined {
   const focused = composerHolding(document.activeElement);
-  if (focused !== undefined) return mounted(focused) ? focused : undefined;
+  if (focused !== undefined) return available(focused) ? focused : undefined;
   if (covered) return undefined;
-  if (focusedLast !== undefined && composers.has(focusedLast) && mounted(focusedLast)) {
+  if (focusedLast !== undefined && composers.has(focusedLast) && available(focusedLast)) {
     return focusedLast;
   }
-  const shown = [...composers].filter(mounted);
+  const shown = [...composers].filter(available);
   return shown.length === 1 ? shown[0] : undefined;
+}
+
+// A click on blank space can leave focus on the pane or transcript itself
+// (both tabindex=-1). Their descendants, like every other control, keep keys.
+function isBackground(element: Element | null): boolean {
+  return (
+    element === null ||
+    element === document.body ||
+    element === document.documentElement ||
+    element.matches('.workspace-pane[data-active="true"], [data-transcript-window]')
+  );
+}
+
+function startsTyping(event: KeyboardEvent, target: Element | null): boolean {
+  return (
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    event.keyCode !== 229 &&
+    /^[^\p{C}]$/u.test(event.key) &&
+    isBackground(target) &&
+    isBackground(document.activeElement) &&
+    document.getSelection()?.isCollapsed !== false &&
+    document.querySelector(
+      ':is(dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"]):not([hidden], [hidden] *, [inert] *, [data-closed])',
+    ) === null
+  );
+}
+
+// A pane can become active without focusing its composer. A transcript
+// (including Side Chat) can only start a draft in its own conversation.
+function availableForTyping(entry: ComposerEntry): boolean {
+  const root = entry.root.current;
+  const surface = document.activeElement?.closest(
+    ".chat-workspace, .work-thread-workspace, .code-thread-workspace, .workspace-pane",
+  );
+  return (
+    root !== null &&
+    mounted(entry) &&
+    (surface == null || surface.contains(root)) &&
+    root.closest('.workspace-pane[data-active="false"], [aria-hidden="true"]') === null &&
+    root.checkVisibility?.({ checkVisibilityCSS: true }) !== false
+  );
 }
 
 let keybindingsNow: OctantKeybindings | undefined;
@@ -104,11 +147,15 @@ function onKeyDown(event: KeyboardEvent): void {
   if (target?.closest(`.monaco-editor, [${TERMINAL_SURFACE_ATTRIBUTE}]`) != null) return;
   if (elsewhereTakesKeys(target) || elsewhereTakesKeys(document.activeElement)) return;
   const actionId = matchKeybinding(keybindingsNow, event, isApplePlatform());
-  const control = actionId === undefined ? undefined : CONTROL_OF[actionId];
+  const control = startsTyping(event, target) ? "type" : actionId && CONTROL_OF[actionId];
   if (control === undefined) return;
-  const actions = targetComposer(isWorkspaceCovered())?.controls.get(control);
+  const composer = targetComposer(
+    isWorkspaceCovered(),
+    control === "type" ? availableForTyping : mounted,
+  );
+  const actions = composer?.controls.get(control);
   for (const action of actions ?? []) {
-    if (action()) {
+    if (action(event.key)) {
       event.preventDefault();
       return;
     }

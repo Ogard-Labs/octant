@@ -1419,6 +1419,19 @@ describe("Tools off conversations", () => {
     expect(controller.execute).not.toHaveBeenCalled();
   });
 
+  it("starts typing at the saved caret in a Tools off draft without sending", () => {
+    const controller = restrictedController({
+      pendingDraft: "ab",
+      pendingDraftCaret: 1,
+      sendToolsOffTurn: vi.fn(async () => true),
+    });
+    render(<ChatWorkspace controller={controller} />);
+    expect(fireEvent.keyDown(document.body, { key: "!" })).toBe(false);
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    expect(controller.setPendingDraft).toHaveBeenCalledWith("a!b", 2);
+    expect(controller.sendToolsOffTurn).not.toHaveBeenCalled();
+  });
+
   it("keeps the draft after uncertain delivery and reloads without resending", async () => {
     const sendToolsOffTurn = vi.fn(async () => false);
     const controller = restrictedController({
