@@ -2434,6 +2434,15 @@ can shift paragraph positions even when both positions have identical text.
 Refuse any mismatch or truncation. The preview allows 256 KiB of UTF-8 text
 per paragraph and 4 MiB across all paragraphs. The total excludes the line
 separators added by the editor and optional structure metadata.
+
+In Excel, compare the rows Document can show on each sheet before and after
+the proposed change, with formula caches cleared in the proposed file.
+Each row must fit in a 256 KiB chunk to be shown. All sheets share the
+4 MiB render limit. Use the same accounting as Document, including formatted
+dates, formula details and frozen panes. A partial preview can still be
+edited. Refuse a save that would hide a previously visible row, even on
+another sheet. A change in chunk boundaries alone is safe.
+
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
 including a running Plan turn, Done and recorded artifacts. Code, expanded

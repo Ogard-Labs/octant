@@ -426,10 +426,45 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
     if (parsed === undefined) return;
   }
 
-  const renderCap = input.budget.maxRenderBytes;
-  let mergeBytesLeft = input.includeCellDetails ? mergeAllowance(parsed, renderCap) : 0;
-  let renderedBytes = 0;
   let sequence = 0;
+  for (const window of workbookWindows(parsed, input.budget, input.includeCellDetails)) {
+    yield decodePreviewChunk({
+      chunkId: input.chunkId,
+      targetId: input.targetId,
+      sourceVersion: input.sourceVersion,
+      kind: "workbook",
+      sequence: decodeSequence(sequence),
+      ...window,
+    });
+    sequence += 1;
+  }
+}
+
+/** Last row delivered on each sheet in Document. A window can end at a
+ * budget boundary even when the parser decoded the entire workbook. */
+export function visibleWorkbookRows(
+  bytes: Uint8Array,
+  maxRenderBytes: number,
+): readonly number[] | undefined {
+  const budget = { ...DEFAULT_WORKBOOK_BUDGET, maxRenderBytes };
+  const parsed = parseWorkbook(bytes, budget, "document");
+  if (!parsed) return undefined;
+  const rows: number[] = [];
+  for (const { descriptor, payload } of workbookWindows(parsed, budget, true)) {
+    // The descriptor names row 1 even for a worksheet with no rows.
+    rows[descriptor.worksheet - 1] = payload.rows.length ? descriptor.endRow : 0;
+  }
+  return rows;
+}
+
+function* workbookWindows(
+  parsed: ParsedWorkbook,
+  budget: WorkbookChunkBudget,
+  includeCellDetails = false,
+) {
+  const renderCap = budget.maxRenderBytes;
+  let mergeBytesLeft = includeCellDetails ? mergeAllowance(parsed, renderCap) : 0;
+  let renderedBytes = 0;
   let hitCap = false;
 
   for (let sheetIndex = 0; sheetIndex < parsed.worksheets.length && !hitCap; sheetIndex += 1) {
@@ -448,10 +483,10 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
       const cellDetails: WorkbookCellDetail[] = [];
       let windowBytes = 0;
       let endColumn = startColumn;
-      while (rowIndex < sheet.rows.length && window.length < input.budget.maxRowsPerChunk) {
+      while (rowIndex < sheet.rows.length && window.length < budget.maxRowsPerChunk) {
         const row = sheet.rows[rowIndex];
         if (row === undefined) break;
-        const details = input.includeCellDetails ? sheet.details.get(rowIndex + 1) : undefined;
+        const details = includeCellDetails ? sheet.details.get(rowIndex + 1) : undefined;
         const rowBytes = estimateRowBytes(row, details);
         if (window.length > 0 && windowBytes + rowBytes > MAX_PREVIEW_CHUNK_TEXT_BYTES) break;
         if (
@@ -476,7 +511,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
       const isLastSheet = sheetIndex === parsed.worksheets.length - 1;
       const isFinal =
         (hitCap || (rowIndex >= sheet.rows.length && isLastSheet)) && !parsed.truncated;
-      const layout = input.includeCellDetails && startRow === 1 ? sheet : undefined;
+      const layout = includeCellDetails && startRow === 1 ? sheet : undefined;
       let frozenPane = layout?.frozenPane;
       if (frozenPane) {
         const bytes = Buffer.byteLength(JSON.stringify({ frozenPane }));
@@ -499,12 +534,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
         if (bytes <= available) mergeBytesLeft -= bytes;
         else mergedCells = undefined;
       }
-      const chunk = decodePreviewChunk({
-        chunkId: input.chunkId,
-        targetId: input.targetId,
-        sourceVersion: input.sourceVersion,
-        kind: "workbook",
-        sequence: decodeSequence(sequence),
+      yield {
         descriptor: {
           kind: "workbook",
           worksheet: worksheetNumber,
@@ -522,9 +552,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
           ...(mergedCells ? { mergedCells } : {}),
         },
         isFinal,
-      });
-      yield chunk;
-      sequence += 1;
+      };
       if (hitCap) break;
     } while (rowIndex < sheet.rows.length);
   }
