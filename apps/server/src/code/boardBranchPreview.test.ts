@@ -571,6 +571,27 @@ describe("Board branch preview", () => {
     expect(observeIntegrationSource).not.toHaveBeenCalled();
   });
 
+  it("rechecks a managed source alongside two existing worktrees after restart", async () => {
+    const restart = () => fixture(threads, { formatter: 51 }).access;
+    const preview = decodeCodeBranchPreview(await previewBoardBranches(query, restart()));
+    if (preview.kind !== "preview") throw new Error(preview.message);
+    const fresh = await reviewBoardBranches(
+      { ...query, expectedRevision: preview.revision },
+      restart(),
+    );
+    const head = preview.base.commit;
+    expect(assessBranchIntegrationProgress(fresh, progressAt(preview, head, []))).toEqual({
+      kind: "remaining",
+      step: 1,
+      head,
+    });
+    const reused = progressAt(preview, head, [], decodeWorktreeReceiptId(id(51)));
+    expect(assessBranchIntegrationProgress(fresh, reused)).toEqual({
+      kind: "refused",
+      reason: "destination",
+    });
+  });
+
   it("invalidates the reviewed selection if a worktree is replaced between requests", async () => {
     const { access, resolve, previewBranchOrder } = fixture();
     const managed = (receipt: number) => ({
