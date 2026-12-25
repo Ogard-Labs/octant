@@ -893,6 +893,8 @@ export type CodeCheckpoint = typeof CodeCheckpoint.Type;
  */
 export const CodeTurnChangedFile = Schema.Struct({
   path: CodeRelativePath,
+  /** Host comparison at this turn's matching file-change event. The claim alone is not proof. */
+  confirmedAt: Schema.optional(CodeCheckpointTrees),
   insertions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   deletions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** Git counts no lines in a binary file; both counts are then zero. */

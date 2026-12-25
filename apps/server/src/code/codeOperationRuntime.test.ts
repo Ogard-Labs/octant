@@ -1613,7 +1613,7 @@ describe("CodeOperationRuntime", () => {
      * A writing turn on the thread under test, held in credential resolution:
      * its checkpoint is captured and the runtime has not yet taken it on.
      */
-    async function preparingTurn(restoringProjectId?: string) {
+    async function preparingTurn(restoringProjectId?: string, viaExtraFolder = false) {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const connection = providerConnection(queue);
       const entered = Promise.withResolvers<void>();
@@ -1622,6 +1622,19 @@ describe("CodeOperationRuntime", () => {
         provider: providerDriver(connection),
         gitObservation: readyGitObservation([]),
         gitTreeChanges: [],
+        ...(viaExtraFolder
+          ? {
+              readProjectExtraFolders: (project) =>
+                project === thread().projectId ? ["/private/exact/src"] : [],
+              resolveCheckoutRoot: async (_window, current) => ({
+                checkoutRoot:
+                  current.id === restoringThreadId ? "/private/exact" : "/private/other",
+                shell: "/bin/zsh",
+                credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+                environment: {},
+              }),
+            }
+          : {}),
         credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
         credentialResolver: {
           resolve: () => {
@@ -1712,6 +1725,28 @@ describe("CodeOperationRuntime", () => {
         fixture.close();
       },
     );
+
+    it("blocks a restore through another Project’s extra folder while its turn starts and runs", async () => {
+      const { fixture, starting, credential, restore } = await preparingTurn(
+        "abababab-abab-4bab-8bab-abababababab",
+        true,
+      );
+      const conflict = {
+        kind: "operation-failed",
+        failure: { category: "conflict", message: expect.stringContaining("another Project") },
+      };
+      try {
+        await expect(restore(32)).resolves.toMatchObject(conflict);
+        credential.resolve("secret");
+        await expect(starting).resolves.toMatchObject({ state: "running" });
+        await expect(restore(35)).resolves.toMatchObject(conflict);
+        expect(fixture.restoredTrees()).toBe(0);
+      } finally {
+        credential.resolve("secret");
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    });
 
     it("releases the checkout when a turn is stopped while its preparation never returns", async () => {
       const { fixture, connection, starting, credential, restore } = await preparingTurn();

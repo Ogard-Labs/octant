@@ -51,7 +51,7 @@ import { conversationInputReceiptBlock } from "../attachments/conversationInputs
 import type { ProviderAttachmentInput, ProviderInstance } from "@octant/contracts";
 import { type Questionnaire } from "@octant/contracts";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
-import { checkoutWriters, CodeTurnOwnership } from "./codeTurnOwnership";
+import { checkoutWriters, CodeTurnOwnership, turnFoldersOverlap } from "./codeTurnOwnership";
 import { CodeTurnReviewCaptureScheduler } from "./codeTurnReviewCaptureScheduler";
 import { boundReviewText } from "./codeReviewComparison";
 import type { ExternalLinkedWorktreeDiscoveryResult } from "./externalLinkedWorktreeDiscovery";
@@ -109,6 +109,9 @@ import {
   type CodeOperationFailure,
   type CodeConversationPage,
   type CodeTurnReviewCapture,
+  type CodeTurnChangedFiles,
+  type CodeRelativePath,
+  MAX_CODE_TURN_CHANGED_PATHS,
   type CodeTurnReviewPreview,
   type CodeConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
@@ -4735,6 +4738,8 @@ interface ActiveTurn {
   reviewFinalCaptured?: boolean;
   reviewTreesUnchanged?: boolean;
   exclusiveCheckpoint?: boolean;
+  rewindReports?: number;
+  rewindChanges?: Map<CodeRelativePath, { readonly worktree: string; readonly index: string }>;
   settledTrees?: { readonly index: string; readonly worktree: string };
   reviewCaptureGuard?: (() => boolean) | undefined;
   /** Current-attempt failure receipt; no new evidence or journal authority. */
@@ -5775,6 +5780,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           : []),
       ]),
     ].filter((folder) => folder !== providerRoot);
+    if (
+      mayWriteToRepository(input.thread.executionPolicy) &&
+      input.foldersHeld?.(extraFolders) === false
+    ) {
+      await input.extensionTools?.close?.().catch(() => undefined);
+      await serverTools?.close?.().catch(() => undefined);
+      return failStart(
+        "This thread’s folders changed while the turn was starting. Send the message again.",
+      );
+    }
     // The terms a kept session is held to come from the Project as it stood
     // when the turn took its folders, in the same step: a folder removed
     // while the turn starts is still in the session, and terms read later
@@ -6084,7 +6099,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (mayWriteToRepository(active.thread.executionPolicy)) {
       for (const other of this.#ownership.active.values()) {
         if (
-          other.checkoutRoot !== active.checkoutRoot ||
+          !turnFoldersOverlap(active, other) ||
           !mayWriteToRepository(other.thread.executionPolicy)
         )
           continue;
@@ -9959,6 +9974,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 if (this.#captureIdentityCurrent(active, false))
                   this.#reviewScheduler(active).request();
                 const observation = await this.#git.observe(active.checkoutRoot);
+                if (
+                  claim.kind === "file-change" &&
+                  !claim.synthesized &&
+                  observation.status === "ready" &&
+                  observation.changedPaths.includes(claim.path)
+                )
+                  await this.#confirmRewindChange(active, decodeCodeRelativePath(claim.path)).catch(
+                    () => {},
+                  );
                 return observation.status === "ready"
                   ? { status: "confirmed" as const, summary: "Checkout observation completed." }
                   : { status: "waiting" as const, summary: "Checkout observation unavailable." };
@@ -11033,6 +11057,60 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     return snapshots;
   }
 
+  /**
+   * A reported path is a hint, not proof. Require an independent snapshot
+   * since this turn started, while it still owns this checkout. Keep the
+   * exact version so a later save during this same turn is protected.
+   */
+  async #confirmRewindChange(active: ActiveTurn, path: CodeRelativePath): Promise<void> {
+    if (!active.exclusiveCheckpoint || active.providerRoot !== active.checkoutRoot) return;
+    active.rewindChanges?.delete(path);
+    if ((active.rewindReports ?? 0) >= MAX_CODE_TURN_CHANGED_PATHS) return;
+    active.rewindReports = (active.rewindReports ?? 0) + 1;
+    const source = this.#reviewSource(active.thread.id, active.operationId);
+    if (source?.checkoutId !== active.thread.checkoutId || !source.checkpoint) return;
+    const current = () =>
+      active.exclusiveCheckpoint === true && this.#captureIdentityCurrent(active, false);
+    const result = await this.#git.changesSince(
+      {
+        checkoutId: active.thread.checkoutId,
+        checkoutRoot: active.checkoutRoot,
+        from: source.checkpoint.worktree,
+        includeSnapshot: true,
+        captureCurrent: async () => (await this.#captureRootCurrent(active, current))?.() === true,
+        resolveExecutionPolicy: () =>
+          this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ?? "plan",
+      },
+      active.abort.signal,
+    );
+    if (
+      !current() ||
+      result.status !== "ready" ||
+      !result.snapshot ||
+      !result.changes.some((change) => change.path === path)
+    )
+      return;
+    const { worktree, index } = result.snapshot;
+    active.rewindChanges ??= new Map();
+    active.rewindChanges.set(path, { worktree, index });
+  }
+
+  #rewindEvidence(
+    active: ActiveTurn,
+    changedFiles: CodeTurnChangedFiles,
+    settled: ActiveTurn["settledTrees"],
+  ): CodeTurnChangedFiles {
+    if (!active.exclusiveCheckpoint || !settled || changedFiles.truncated) return changedFiles;
+    return {
+      ...changedFiles,
+      settled: { worktree: settled.worktree, index: settled.index },
+      files: changedFiles.files.map((file) => {
+        const confirmedAt = active.rewindChanges?.get(file.path);
+        return confirmedAt ? { ...file, confirmedAt } : file;
+      }),
+    };
+  }
+
   async #recordChangedFiles(active: ActiveTurn): Promise<void> {
     if (active.changedFilesRecording !== undefined) return active.changedFilesRecording;
     active.changedFilesRecording = (async () => {
@@ -11118,10 +11196,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           const frame = this.#appendTurnEvent(active, {
             event: {
               kind: "conversation-turn-changed-files",
-              changedFiles:
-                active.exclusiveCheckpoint && active.settledTrees
-                  ? { ...changedFiles, settled: active.settledTrees }
-                  : changedFiles,
+              changedFiles: this.#rewindEvidence(active, changedFiles, active.settledTrees),
             },
           });
           active.cursor = frame.cursor;
@@ -11167,13 +11242,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         const frame = this.#appendTurnEvent(active, {
           event: {
             kind: "conversation-turn-changed-files",
-            changedFiles:
-              active.exclusiveCheckpoint && result.snapshot && !result.incoming
-                ? {
-                    ...changedFiles,
-                    settled: { index: result.snapshot.index, worktree: result.snapshot.worktree },
-                  }
-                : changedFiles,
+            changedFiles: this.#rewindEvidence(
+              active,
+              changedFiles,
+              result.incoming ? undefined : result.snapshot,
+            ),
           },
         });
         active.cursor = frame.cursor;

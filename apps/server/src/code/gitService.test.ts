@@ -646,6 +646,52 @@ describe("GitService", () => {
     await held;
   });
 
+  it("refuses a queued rewind after its host authority expires even when the trees match", async () => {
+    const observation = readyObservation();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const mutation = mutationPort();
+    mutation.stage.mockImplementationOnce(async () => {
+      entered.resolve();
+      await release.promise;
+      return { status: "applied" as const };
+    });
+    const service = new GitService({ observe: async () => observation }, mutation);
+    const base = { checkoutId: "checkout-1", checkoutRoot: "/repo" };
+    const held = service.stage({
+      ...base,
+      paths: ["file.txt"],
+      expectedStateToken: observation.stateToken,
+    });
+    await entered.promise;
+    let authorized = true;
+    const restore = () =>
+      service.restoreCheckpoint({
+        ...base,
+        current: () => authorized,
+        snapshot: { worktree: "f".repeat(40), index: "0".repeat(40) },
+        rewind: { current: () => true, paths: "folder" },
+      });
+    const pending = restore();
+    authorized = false;
+    release.resolve();
+    await held;
+    const stale = { status: "rejected", reason: "stale-state" };
+    await expect(pending).resolves.toEqual(stale);
+    expect(mutation.snapshotWorkingTree).not.toHaveBeenCalled();
+
+    authorized = true;
+    const capture = mutation.snapshotWorkingTree.getMockImplementation()!;
+    mutation.snapshotWorkingTree.mockImplementationOnce(async () => {
+      const result = await capture();
+      authorized = false;
+      return result;
+    });
+    await expect(restore()).resolves.toEqual(stale);
+    expect(mutation.releaseCheckpoint).toHaveBeenCalledOnce();
+    expect(mutation.restoreWorkingTree).not.toHaveBeenCalled();
+  });
+
   it("hands back the undo point when a restore fails part-way, but not when it is refused", async () => {
     const observation = readyObservation();
     const undo = { worktree: "d".repeat(40), index: "e".repeat(40), head: "a".repeat(40) };

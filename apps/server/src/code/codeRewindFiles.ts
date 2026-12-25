@@ -11,6 +11,7 @@ import type { GitService } from "./gitService";
 import { turnChangedFiles } from "./codeTurnChangedFiles";
 
 type Trees = Pick<GitTreeSnapshot, "worktree" | "index">;
+type PathSupport = { readonly unsupportedPaths?: ReadonlySet<string> };
 type Preview = Extract<CodeOperationResult, { kind: "rewind-preview" }>["files"];
 
 export function rewindStateToken(
@@ -45,19 +46,24 @@ export async function previewRewindFiles(input: {
   readonly checkoutId: CodeCheckoutId;
   readonly checkpoint: CodeCheckpoint;
   readonly removed: ReadonlyArray<CodeConversationTurn>;
-  readonly current: Awaited<ReturnType<GitService["changesSince"]>>;
+  readonly current: Awaited<ReturnType<GitService["changesSince"]>> & PathSupport;
   readonly compare: GitService["readTreeChanges"];
 }): Promise<Preview> {
   const { current, checkpoint, checkoutId, removed } = input;
   const unavailable = { kind: "unavailable", reason: "unreadable" } as const;
   if (current.status !== "ready" || !current.snapshot) return unavailable;
   const now = current.snapshot;
-  const compare = (from: string, to: string) =>
+  const compare = (
+    from: string,
+    to: string,
+  ): Promise<Awaited<ReturnType<GitService["readTreeChanges"]>> & PathSupport> =>
     input.compare({ checkoutRoot: input.checkoutRoot, from, to });
+  const excluded = new Set(current.unsupportedPaths);
   const changes = new Map(current.changes.map((change) => [change.path, change]));
   if (checkpoint.index !== now.index) {
     const index = await compare(checkpoint.index, now.index);
     if (index.status !== "ready") return unavailable;
+    for (const path of index.unsupportedPaths ?? []) excluded.add(path);
     for (const change of index.changes)
       if (!changes.has(change.path)) changes.set(change.path, change);
   }
@@ -65,7 +71,6 @@ export async function previewRewindFiles(input: {
   if (!record) return { kind: "unchanged" };
 
   const candidates = new Map<CodeRelativePath, Trees>();
-  const excluded = new Set<CodeRelativePath>();
   const listed = new Set(record.files.map((file) => file.path));
   const gaps = new Map<string, Set<CodeRelativePath>>();
   const checkGap = (path: CodeRelativePath, left: Trees, right: Trees) => {
@@ -85,6 +90,7 @@ export async function previewRewindFiles(input: {
       if (!listed.has(path)) continue;
       if (
         !observed.settled ||
+        !file.confirmedAt ||
         !turn.checkpoint ||
         turn.checkoutId !== checkoutId ||
         turn.executionPolicy === "plan" ||
@@ -97,6 +103,9 @@ export async function previewRewindFiles(input: {
         continue;
       }
       checkGap(path, candidates.get(path) ?? checkpoint, turn.checkpoint);
+      // A personal save after the reported edit but before the turn
+      // finished is outside the provider's confirmed version too.
+      checkGap(path, file.confirmedAt, observed.settled);
       candidates.set(path, observed.settled);
     }
   }

@@ -816,6 +816,8 @@ export class GitService {
       readonly checkoutRoot: string;
       readonly snapshot: CodeCheckpoint;
       readonly rewind?: GitRewindCheck;
+      /** Recheck live host authority and the admitted turn range while holding the Git queue. */
+      readonly current?: () => boolean;
       readonly executionPolicy?: ProviderExecutionPolicy;
     },
     signal?: AbortSignal,
@@ -823,6 +825,7 @@ export class GitService {
     return this.#serialized(input.checkoutId, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       const undo = await this.#mutation.snapshotWorkingTree(
         {
           checkoutRoot: current.checkoutRoot,
@@ -834,7 +837,7 @@ export class GitService {
       if (undo.status !== "captured") return { status: "unavailable" };
       let keepUndo = false;
       try {
-        if (input.rewind && !input.rewind.current(undo.snapshot))
+        if (input.current?.() === false || (input.rewind && !input.rewind.current(undo.snapshot)))
           return { status: "rejected", reason: "stale-state" };
         const paths = input.rewind?.paths ?? input.snapshot.selection?.paths;
         const selected = paths === "folder" ? undefined : paths;
@@ -844,6 +847,7 @@ export class GitService {
               checkoutRoot: current.checkoutRoot,
               snapshot: input.snapshot,
               ...(paths === undefined ? {} : { expected: undo.snapshot }),
+              ...(input.current === undefined ? {} : { current: input.current }),
               ...(selected === undefined ? {} : { paths: selected }),
               ...mutationPolicy(input.executionPolicy),
             },

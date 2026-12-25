@@ -524,7 +524,12 @@ describe("Rewinding a Code thread on a real checkout", () => {
       acquire: () => Effect.succeed(connection),
     };
     let fixture = makeRuntime(journal, root, head, { provider, other });
-    const turn = async (id: number, thread: typeof threadId, change: () => void) => {
+    const turn = async (
+      id: number,
+      thread: typeof threadId,
+      reports: readonly string[],
+      change: () => void,
+    ) => {
       const sessionId =
         thread === threadId
           ? "91000000-0000-4000-8000-000000000560"
@@ -541,19 +546,48 @@ describe("Rewinding a Code thread on a real checkout", () => {
       expect(started).toMatchObject({ kind: "provider-turn-state", state: "running" });
       await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
       change();
+      const event = (sequence: number, fields: object) =>
+        decodeProviderRuntimeEvent({
+          ...fields,
+          sequence,
+          occurredAt: now,
+          sessionId,
+          instanceId: "91000000-0000-4000-8000-000000000022",
+          correlationId: operationId(id),
+        });
       await Effect.runPromise(
-        Queue.offer(
+        Queue.offerAll(
           queue,
-          decodeProviderRuntimeEvent({
-            kind: "completed",
-            sequence: 1,
-            occurredAt: now,
-            sessionId,
-            instanceId: "91000000-0000-4000-8000-000000000022",
-            correlationId: operationId(id),
-          }),
+          reports.map((path, i) =>
+            event(i + 1, {
+              kind: "file-change",
+              path,
+              change: path === "new[1]" ? "created" : path === "removed" ? "deleted" : "modified",
+            }),
+          ),
         ),
       );
+      if (id === 60) {
+        // The host has already confirmed this version. A save even before
+        // the provider finishes must not ride along on that earlier event.
+        await vi.waitFor(
+          async () => {
+            const frames = await fixture.runtime.subscribe(
+              windowId,
+              thread,
+              operationId(id),
+              0,
+              100,
+            );
+            expect(
+              frames.some(({ event }) => event.kind === "file-change" && event.path === "midturn"),
+            ).toBe(true);
+          },
+          { timeout: 20000 },
+        );
+        write("midturn", "person after report");
+      }
+      await Effect.runPromise(Queue.offer(queue, event(reports.length + 1, { kind: "completed" })));
       await vi.waitFor(
         async () => {
           const page = await fixture.runtime.conversation(windowId, thread, 0, 50);
@@ -584,24 +618,31 @@ describe("Rewinding a Code thread on a real checkout", () => {
         previewOperationId: operationId(previewId),
       }) as const;
     try {
-      await turn(60, threadId, () => {
-        write("mine", "during staged");
-        git("add", "mine");
-        write("mine", "during working");
-        write("later", "during");
-        write("staged", "during");
-        write("shared", "during");
-        write("new[1]", "during");
-        git("rm", "removed");
-      });
-      await turn(61, other, () => {
+      await turn(
+        60,
+        threadId,
+        ["mine", "later", "staged", "shared", "new[1]", "removed", "midturn"],
+        () => {
+          write("personal", "saved in an editor during this turn");
+          write("midturn", "provider version");
+          write("mine", "during staged");
+          git("add", "mine");
+          write("mine", "during working");
+          write("later", "during");
+          write("staged", "during");
+          write("shared", "during");
+          write("new[1]", "during");
+          git("rm", "removed");
+        },
+      );
+      await turn(61, other, ["other", "shared"], () => {
         write("other", "other thread");
         write("shared", "other thread");
         git("add", "other");
       });
       // This thread editing the same file again must not erase the
       // intervening thread's contribution. A continuous edit is still safe.
-      await turn(69, threadId, () => {
+      await turn(69, threadId, ["mine", "shared"], () => {
         write("shared", "other thread and mine");
         write("mine", "second turn");
       });
@@ -609,16 +650,34 @@ describe("Rewinding a Code thread on a real checkout", () => {
       write("new1", "person");
       git("add", "staged");
       await fixture.runtime.close();
-      fixture = makeRuntime(journal, root, head, { other });
+      let plan = false;
+      let revokeAtQueue = false;
+      fixture = makeRuntime(journal, root, head, {
+        other,
+        plan: () => plan,
+        onObserve: () => {
+          if (revokeAtQueue) plan = true;
+        },
+      });
       const result = await preview(62);
       expect(result).toMatchObject({
         kind: "rewind-preview",
         files: {
           kind: "changes",
-          changes: { total: 8 },
+          changes: { total: 10 },
           selection: { threadPaths: ["mine", "new[1]", "removed"] },
         },
       });
+      revokeAtQueue = true;
+      expect(await fixture.runtime.execute(windowId, rewind(71, 62))).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "conflict" },
+      });
+      expect(plan).toBe(true);
+      revokeAtQueue = false;
+      plan = false;
+      expect(read("mine")).toBe("second turn");
+      expect((await fixture.runtime.conversation(windowId, threadId, 0, 50)).turns).toHaveLength(2);
       write("later", "newer");
       expect(await fixture.runtime.execute(windowId, rewind(63, 62))).toMatchObject({
         kind: "operation-failed",
@@ -644,6 +703,8 @@ describe("Rewinding a Code thread on a real checkout", () => {
       expect(existsSync(join(root, "new[1]"))).toBe(false);
       expect(read("removed")).toBe("initial");
       expect(read("later")).toBe("newer");
+      expect(read("personal")).toBe("saved in an editor during this turn");
+      expect(read("midturn")).toBe("person after report");
       expect(read("new1")).toBe("person");
       expect(read("shared")).toBe("other thread and mine");
       expect(git("show", ":other")).toBe("other thread");
@@ -686,6 +747,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
         state: "completed",
       });
       expect(read("other")).toBe("after rewind");
+      expect(read("personal")).toBe("saved in an editor during this turn");
       expect(read("mine")).toBe("second turn");
       expect(git("show", ":mine")).toBe("during staged");
       expect(read("new[1]")).toBe("during");
@@ -694,7 +756,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       await fixture.runtime.close();
       journal.connection.close();
     }
-  });
+  }, 90000);
 
   it("allows conversation-only rewind and refuses file rewind on a multi-repository worktree-set thread", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-code-rewind-set-"));
@@ -813,6 +875,8 @@ function makeRuntime(
     readonly worktreeSet?: boolean;
     readonly provider?: ProviderDriver;
     readonly other?: typeof threadId;
+    readonly plan?: () => boolean;
+    readonly onObserve?: () => void;
   } = {},
 ) {
   const thread = decodeCodeThread({
@@ -890,7 +954,13 @@ function makeRuntime(
         readCodeRuntimeWorkAggregateVersion(connection, id),
       readCodeRuntimeWorks: () => [],
       readCodeThread: (id) =>
-        id === threadId ? thread : id === options.other ? { ...thread, id } : undefined,
+        id === threadId
+          ? options.plan?.()
+            ? { ...thread, executionPolicy: "plan" }
+            : thread
+          : id === options.other
+            ? { ...thread, id }
+            : undefined,
       readCodeCheckout: (id) => (id === checkoutId ? checkout : undefined),
       readReviewFinding: () => undefined,
       readReviewFindings: () => [],
@@ -902,6 +972,7 @@ function makeRuntime(
     },
     resolveCheckoutRoot: async () => ({
       checkoutRoot,
+      rootCurrent: () => true,
       shell: "/bin/zsh",
       credentialReferences: [],
       environment: {},
@@ -969,6 +1040,7 @@ function makeRuntime(
             readTreeChanges: port.readTreeChanges.bind(port),
             readTreeDiff: port.readTreeDiff.bind(port),
             observe: async (root: string, signal?: AbortSignal) => {
+              options.onObserve?.();
               const observation = await port.observe(root, signal);
               return observation.status === "ready"
                 ? {

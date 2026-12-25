@@ -77,6 +77,7 @@ import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
 import { chooseThreadTerminalFolder } from "./codeTerminalFolder";
 import { previewRewindFiles, rewindStateToken } from "./codeRewindFiles";
+import { sameCheckpoint } from "./codeRestorePoint";
 import { chooseCodeRewindFilePoint } from "./codeForkPoint";
 import { turnChangedFiles } from "./codeTurnChangedFiles";
 import { createHash, randomUUID } from "node:crypto";
@@ -142,7 +143,12 @@ import {
   type CodeTurnSentContext,
   type ComposedCodeProfileContext,
 } from "./codeTurnContext";
-import { checkoutWriters } from "./codeTurnOwnership";
+import {
+  checkoutWriters,
+  rootsOverlap,
+  turnFolders,
+  turnFoldersOverlap,
+} from "./codeTurnOwnership";
 import type { CodeProfileSkillResolver } from "./codeProfileSkillResolver";
 import {
   authorizeCodeOperation,
@@ -1019,6 +1025,7 @@ export interface CodeOperationGitPort {
     readonly checkoutRoot: string;
     readonly snapshot: CodeCheckpoint;
     readonly rewind?: GitRewindCheck;
+    readonly current?: () => boolean;
     readonly executionPolicy: CodeThread["executionPolicy"];
   }) => Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }>;
   /**
@@ -1310,6 +1317,8 @@ export interface CodeOperationTurnPort {
   readonly start: (input: {
     /** Only a fresh capture with no overlapping writer can identify Rewind paths. */
     readonly exclusiveCheckpoint?: () => boolean;
+    /** A provider may not acquire a folder that was not held during admission. */
+    readonly foldersHeld?: (folders: ReadonlyArray<string>) => boolean;
     /** Options must come from this admitted request, even during concurrent retries. */
     readonly command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
     readonly windowId: WindowId;
@@ -2081,6 +2090,8 @@ interface StartingTurn {
   readonly thread: CodeThread;
   readonly operationId: CodeOperationId;
   readonly checkoutRoot: string;
+  readonly extraFolders: ReadonlyArray<string>;
+  readonly providerRoot?: string;
   freshCheckpoint?: true;
   overlappingWriter?: true;
   /** What the start's operation reads as once it was stopped. */
@@ -2782,7 +2793,7 @@ export class CodeOperationService {
                 ? this.#holdStartingTurn(
                     turnThread,
                     command.operationId,
-                    root.checkoutRoot,
+                    root,
                     deliveredResult(
                       this.#providerResult(command.operationId, { state: "interrupted" }),
                     ),
@@ -2804,7 +2815,9 @@ export class CodeOperationService {
               // Held first, so no restore starts after this; one already
               // overwriting the files finishes before the checkpoint is taken.
               const restoring =
-                startingTurn === undefined ? undefined : this.#overwriteInFlight(root.checkoutRoot);
+                startingTurn === undefined
+                  ? undefined
+                  : this.#overwriteInFlight(root.checkoutRoot, turnFolders(startingTurn));
               if (restoring !== undefined) await restoring;
               let turnRefusal =
                 command.kind === "start-provider-turn"
@@ -3293,14 +3306,9 @@ export class CodeOperationService {
         ),
         turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames) === false),
       );
-      const held = this.#holdStartingTurn(
-        turnThread,
-        command.operationId,
-        root.checkoutRoot,
-        stopped,
-      );
+      const held = this.#holdStartingTurn(turnThread, command.operationId, root, stopped);
       startingTurn = held;
-      const restoring = this.#overwriteInFlight(root.checkoutRoot);
+      const restoring = this.#overwriteInFlight(root.checkoutRoot, turnFolders(held));
       if (restoring !== undefined) await restoring;
       const recovered = await this.#providerTurn(
         command,
@@ -3350,13 +3358,17 @@ export class CodeOperationService {
   #holdStartingTurn(
     thread: CodeThread,
     operationId: CodeOperationId,
-    checkoutRoot: string,
+    root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     stopped: CodeOperationResult,
   ): StartingTurn {
     const turn: StartingTurn = {
       thread,
       operationId,
-      checkoutRoot,
+      checkoutRoot: root.checkoutRoot,
+      extraFolders: [...(root.extraFolders ?? [])],
+      ...(thread.workingFolderId && root.workingDirectory
+        ? { providerRoot: root.workingDirectory }
+        : {}),
       stopped,
       cancelled: false,
       stopRequestedBy: undefined,
@@ -3364,9 +3376,10 @@ export class CodeOperationService {
       journaled: false,
     };
     if (mayWriteToRepository(thread.executionPolicy)) {
-      if (this.#threadsWritingIn(checkoutRoot, thread.id).length > 0) turn.overlappingWriter = true;
+      if (turnFolders(turn).some((folder) => this.#threadsWritingIn(folder, thread.id).length > 0))
+        turn.overlappingWriter = true;
       for (const other of this.#startingTurns) {
-        if (other.checkoutRoot === checkoutRoot && other.thread.id !== thread.id)
+        if (turnFoldersOverlap(turn, other) && other.thread.id !== thread.id)
           other.overlappingWriter = true;
       }
     }
@@ -6202,7 +6215,21 @@ export class CodeOperationService {
           command.operationId,
           command.gitOperationId,
           "restore-checkpoint",
-          await this.#restoreInPlace(thread, checkout, root.checkoutRoot, command.checkpoint),
+          await this.#restoreInPlace(
+            thread,
+            checkout,
+            root.checkoutRoot,
+            command.checkpoint,
+            command.checkpoint.selection
+              ? this.#checkoutCurrent(
+                  windowId,
+                  thread,
+                  checkout,
+                  root,
+                  admissionCurrent ?? (() => true),
+                )
+              : undefined,
+          ),
           checkout.id,
         );
       }
@@ -6286,7 +6313,13 @@ export class CodeOperationService {
           thread.workingFolderId === undefined ? undefined : root.workingDirectory,
         );
       case "rewind-code-thread":
-        return await this.#rewind(command, thread, checkout, root.checkoutRoot);
+        return await this.#rewind(
+          command,
+          thread,
+          checkout,
+          root.checkoutRoot,
+          this.#checkoutCurrent(windowId, thread, checkout, root, admissionCurrent ?? (() => true)),
+        );
       case "create-pull-request":
         return this.#pullRequest(command, thread, root.checkoutRoot, git, initiator, {
           windowId,
@@ -7533,8 +7566,8 @@ export class CodeOperationService {
         ),
       ];
     }
-    // Git queues per checkout id, so two Projects on one folder would
-    // otherwise overwrite it at the same time.
+    // Hold overlapping folders against non-Git writers and reject a
+    // second overwrite before it can queue behind the first.
     if (this.#overwriteInFlight(checkoutRoot) !== undefined) {
       return [
         "conflict",
@@ -7550,6 +7583,7 @@ export class CodeOperationService {
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
     checkpoint: CodeCheckpoint,
+    current?: () => boolean,
     rewind?: GitRewindCheck,
   ): Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }> {
     const restore = this.#options.git.restoreCheckpoint;
@@ -7561,6 +7595,7 @@ export class CodeOperationService {
         checkoutRoot,
         snapshot: checkpoint,
         ...(rewind === undefined ? {} : { rewind }),
+        ...(current === undefined ? {} : { current }),
         executionPolicy: thread.executionPolicy,
       }),
     );
@@ -7723,6 +7758,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
+    checkoutCurrent: () => boolean,
   ): Promise<CodeOperationResult> {
     const turns = this.#rewindTurns(command.operationId, thread, command.fromOperationId);
     if (turns.status === "refused") return turns.result;
@@ -7803,11 +7839,36 @@ export class CodeOperationService {
         } else {
           const refusal = this.#checkoutOverwriteRefusal(thread, checkoutRoot);
           if (refusal !== undefined) return this.#failed(command.operationId, ...refusal);
+          // The checkout can sit in Git's queue after approval. Rebuild
+          // the range and point from the live journal under that queue.
+          const current = () => {
+            if (!checkoutCurrent()) return false;
+            const live = this.#rewindTurns(command.operationId, thread, command.fromOperationId);
+            if (
+              live.status !== "ok" ||
+              live.removed.length !== turns.removed.length ||
+              live.removed.some((turn, i) => turn.operationId !== turns.removed[i]?.operationId) ||
+              live.kept.length !== turns.kept.length ||
+              live.kept.some((turn, i) => turn.operationId !== turns.kept[i]?.operationId)
+            )
+              return false;
+            const target = this.#rewindFilePoint(
+              thread,
+              checkout,
+              live.all,
+              command.fromOperationId,
+            );
+            return (
+              target.kind === "checkpoint" &&
+              sameCheckpoint(point.checkpoint, target.checkpoint) &&
+              checkoutCurrent()
+            );
+          };
           restored = this.#gitMutation(
             command.filesOperationId,
             command.gitOperationId,
             "restore-checkpoint",
-            await this.#restoreInPlace(thread, checkout, checkoutRoot, point.checkpoint, {
+            await this.#restoreInPlace(thread, checkout, checkoutRoot, point.checkpoint, current, {
               paths: command.fileScope === "folder" ? "folder" : selection.threadPaths,
               current: (now) =>
                 rewindStateToken(checkout.id, point.checkpoint, turns.removed, now) ===
@@ -7854,9 +7915,12 @@ export class CodeOperationService {
   }
 
   /** Settles once every overwrite of this checkout root has; none, nothing to wait on. */
-  #overwriteInFlight(checkoutRoot: string): Promise<unknown> | undefined {
+  #overwriteInFlight(
+    checkoutRoot: string,
+    roots: ReadonlyArray<string> = [checkoutRoot],
+  ): Promise<unknown> | undefined {
     const restoring = [...this.#overwritesInFlight]
-      .filter((restore) => restore.checkoutRoot === checkoutRoot)
+      .filter((restore) => roots.some((root) => rootsOverlap(root, restore.checkoutRoot)))
       .map((restore) => restore.settled);
     return restoring.length === 0 ? undefined : Promise.allSettled(restoring);
   }
@@ -9249,14 +9313,12 @@ export class CodeOperationService {
           mode: "code",
           threadId: String(command.threadId),
         });
+    const start = [...this.#startingTurns].find((item) => item.operationId === command.operationId);
     const turn = await this.#options.turns.start({
       command,
-      exclusiveCheckpoint: () => {
-        const start = [...this.#startingTurns].find(
-          (item) => item.operationId === command.operationId,
-        );
-        return start?.freshCheckpoint === true && !start.overlappingWriter;
-      },
+      foldersHeld: (folders) =>
+        start !== undefined && folders.every((folder) => turnFolders(start).includes(folder)),
+      exclusiveCheckpoint: () => start?.freshCheckpoint === true && !start.overlappingWriter,
       ...(command.expectedFirstTurn
         ? {
             recheckMovedCheckout: async () => {
