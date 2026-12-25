@@ -10,6 +10,7 @@ import {
 } from "@octant/client-runtime";
 import { SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OwnerComputerLink, OwnerComputerPicker } from "./OwnerComputerControls";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OwnerThreadWakeControls } from "./OwnerThreadWakeControls";
 
@@ -77,16 +78,13 @@ export function OwnerPostureSection({ spokes }: { readonly spokes: ReadonlyArray
         Change a Work or Code thread's level, or a Code Project's remembered Full access. Full
         access asks for a fresh unlock for this choice. Running turns keep their current level.
       </p>
-      <label>
-        Computer
-        <OctantSelectField
-          aria-label="Recovery computer"
-          disabled={busy}
-          value={host?.memberId ?? ""}
-          options={spokes.map((spoke) => ({ id: spoke.memberId, label: spoke.name }))}
-          onValueChange={setHostId}
-        />
-      </label>
+      <OwnerComputerPicker
+        label="Recovery computer"
+        computers={spokes}
+        current={host}
+        disabled={busy}
+        onSelect={setHostId}
+      />
       {host?.openAt === undefined ? (
         <>
           <OctantButton
@@ -159,9 +157,7 @@ export function OwnerPostureSection({ spokes }: { readonly spokes: ReadonlyArray
           )}
         </>
       ) : (
-        <a href={host.openAt} target="_blank" rel="noopener noreferrer">
-          Open {host.name} to change access levels
-        </a>
+        <OwnerComputerLink url={host.openAt} label={`Open ${host.name} to change access levels`} />
       )}
       {message === "" ? null : <SettingsState kind="empty">{message}</SettingsState>}
       {busy ? <p role="status">Waiting for that computer and your unlock…</p> : null}

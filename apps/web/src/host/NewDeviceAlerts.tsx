@@ -74,9 +74,12 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
               : `${display.text(alert.privateAddress, "host")} · `}
             {alert.kind === "hub-member" ? alert.role : "paired device"} · device key{" "}
             <code className="oct-meta--mono">
-              {alert.kind === "hub-member"
-                ? alert.identityKeyFingerprint
-                : alert.deviceKeyFingerprint}
+              {display.text(
+                alert.kind === "hub-member"
+                  ? alert.identityKeyFingerprint
+                  : alert.deviceKeyFingerprint,
+                "secret",
+              )}
             </code>
             {list.removesHere
               ? ". If you did not add it, choose Remove."

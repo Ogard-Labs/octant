@@ -342,7 +342,6 @@ function makeProductionHarness(options: {
       run: async () => {
         throw new Error("unused");
       },
-      cancel: async () => false,
     },
     git: {
       observe: async () => ({

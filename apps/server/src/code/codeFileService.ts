@@ -177,6 +177,14 @@ export class CodeFileService {
     return await this.#listing.list(request);
   }
 
+  /** Inspect an existing binary without creating an editor buffer or content reference. */
+  async inspect(input: CodeFileLocation): Promise<CodeFileMetadata | undefined> {
+    const prepared = prepareLocation(input);
+    if ("failure" in prepared) return;
+    const result = await this.#inspect(prepared.location);
+    return result.status === "available" ? result.value : undefined;
+  }
+
   async open(
     input: CodeFileLocation & Readonly<{ signal?: AbortSignal; maximumBytes?: number }>,
   ): Promise<CodeFileOpenResult> {

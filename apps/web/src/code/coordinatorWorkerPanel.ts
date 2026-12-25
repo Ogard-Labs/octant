@@ -1,7 +1,7 @@
 import type { ThreadBoardPullRequestSummary } from "@octant/contracts";
+import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
 import type { WorkerPresentationState } from "@octant/theme/work-presentation";
 import { coordinatorChoiceNote, workerStanding } from "../agents/coordinatorWorkers";
-import { hasTurnStop } from "../shell/navigationModel";
 import { codeThreadActivity } from "../shell/shellModeRouting";
 import type { CodeThreadNavigationItem } from "./useCodeController";
 

@@ -525,7 +525,7 @@ describe("mobile fork and rewind", () => {
   });
 
   it("returns no message to the composer where somebody else wrote it", () => {
-    const sender = { kind: "thread", threadId: uuid(9) };
+    const sender = { kind: "thread", threadId: uuid(9) } as const;
     const work = [
       { requestId: uuid(1), prompt: "first" },
       { requestId: uuid(2), prompt: "second", sender },

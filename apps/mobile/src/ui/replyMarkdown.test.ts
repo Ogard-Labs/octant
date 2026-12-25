@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { citedFilePathFromReplyLink, replySegments, sentSegments } from "./replyMarkdown";
+import {
+  citedFilePathFromReplyLink,
+  replySegments,
+  sentSegments,
+  threadIdFromReplyLink,
+} from "./replyMarkdown";
 
 describe("a reply's Markdown", () => {
   it("keeps code apart from prose, with its language", () => {
@@ -152,6 +157,35 @@ describe("a person's message", () => {
       { kind: "prose", markdown: "\nthen" },
       { kind: "code", code: "a" },
     ]);
+  });
+});
+
+describe("the threads a reply names", () => {
+  const listed = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+  const other = "8a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+  const prose = (text: string) => {
+    const [segment] = replySegments(text, { listsThread: (id) => id === listed });
+    return segment?.kind === "prose" ? segment.markdown : "";
+  };
+
+  it("links a listed thread, whatever its title holds, and leaves any other as its words", () => {
+    const markdown = prose(
+      `Took over [[WIP] Release](octant:thread/${listed}); [Docs](octant:thread/${other}) can close.`,
+    );
+    expect(markdown).toBe(`Took over [[WIP] Release](#octant-thread-${listed}); Docs can close.`);
+    expect(threadIdFromReplyLink(`#octant-thread-${listed}`)).toBe(listed);
+    expect(threadIdFromReplyLink("https://example.com")).toBeUndefined();
+  });
+
+  it("makes no link of one written as code", () => {
+    expect(prose(`\`[Docs](octant:thread/${listed})\``)).not.toContain("#octant-thread-");
+  });
+
+  it("reads a long reply of unfinished links quickly", () => {
+    const started = performance.now();
+    prose("[[a] ".repeat(40_000));
+    prose("[a](octant:thread/".repeat(20_000));
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });
 

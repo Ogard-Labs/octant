@@ -3,6 +3,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import type { KeptThreadPage } from "../inbox/keptPages";
 import { buildMobileThreadDeepLink } from "../notifications/deepLinks";
@@ -60,10 +61,12 @@ export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<s
         )
       : page.mode === "work"
         ? page.turns.flatMap((turn) =>
-            turn.delivery || turn.externalInput || turn.sender ? [] : [turn.prompt],
+            turn.delivery || turn.externalInput || messageSenderOf(turn.sender, turn.prompt)
+              ? []
+              : [turn.prompt],
           )
         : page.conversation.turns.flatMap((turn) =>
-            turn.delivery || turn.sender ? [] : [turn.prompt],
+            turn.delivery || messageSenderOf(turn.sender, turn.prompt) ? [] : [turn.prompt],
           );
   const recent = new Set<string>();
   for (const prompt of prompts.reverse()) {

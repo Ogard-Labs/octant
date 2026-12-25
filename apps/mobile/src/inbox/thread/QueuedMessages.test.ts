@@ -112,7 +112,7 @@ describe("QueuedMessages", () => {
       ],
     });
     const host = renderQueue({ actsAsHostPerson: true, accessLevel: "full" }, queue);
-    expect(host.textContent).toContain("From Budget numbersUse the totals.");
+    expect(host.textContent).toContain("Message from Budget numbersUse the totals.");
     expect(host.textContent).not.toContain("Message from another thread");
   });
 

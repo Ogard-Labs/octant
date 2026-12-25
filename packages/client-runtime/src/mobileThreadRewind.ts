@@ -16,7 +16,9 @@ import {
   type WorkThread,
   type WorkTurnState,
 } from "@octant/contracts";
+import type { MessageSender } from "@octant/contracts/message-sender";
 import { activeChatTurns, decidesCodeEffectsByApproval } from "@octant/domain";
+import { messageSenderOf } from "./messageSenderWords";
 import { rewindFileChanges, type RewindFileChanges, type RewindFileScope } from "./rewindFiles";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
 import {
@@ -155,7 +157,9 @@ export function mobileChatMessages(view: ChatThreadView): ReadonlyArray<MobileCh
     targetsFor.set(userId, {
       ...(previous === undefined ? {} : { forkThroughId: String(previous.id) }),
       rewindFromId: String(turn.id),
-      ...(turn.delivery === undefined && turn.sender === undefined && byId.has(userId)
+      ...(turn.delivery === undefined &&
+      messageSenderOf(turn.sender, byId.get(userId)?.body) === undefined &&
+      byId.has(userId)
         ? { rewindPrompt: byId.get(userId)?.body ?? "" }
         : {}),
       removedTurns: active.length - index,
@@ -171,7 +175,7 @@ export function mobileChatMessages(view: ChatThreadView): ReadonlyArray<MobileCh
         ...(next === undefined ? {} : { rewindFromId: String(next.id) }),
         ...(next === undefined ||
         next.delivery !== undefined ||
-        next.sender !== undefined ||
+        messageSenderOf(next.sender, nextUser?.body) !== undefined ||
         nextUser === undefined
           ? {}
           : { rewindPrompt: nextUser.body }),
@@ -354,7 +358,9 @@ export function mobileWorkTurnTargets(
     return {
       ...(previous === undefined ? {} : { forkThroughId: String(previous.requestId) }),
       rewindFromId: String(turn.requestId),
-      ...(turn.sender === undefined ? { rewindPrompt: turn.prompt } : {}),
+      ...(messageSenderOf(turn.sender, turn.prompt) === undefined
+        ? { rewindPrompt: turn.prompt }
+        : {}),
       removedTurns: turns.length - index,
     };
   }
@@ -364,7 +370,9 @@ export function mobileWorkTurnTargets(
       ? {}
       : {
           rewindFromId: String(next.requestId),
-          ...(next.sender === undefined ? { rewindPrompt: next.prompt } : {}),
+          ...(messageSenderOf(next.sender, next.prompt) === undefined
+            ? { rewindPrompt: next.prompt }
+            : {}),
         }),
     removedTurns: turns.length - index - 1,
   };
@@ -380,7 +388,7 @@ export function mobileCodeTurnTargets(
     readonly operationId: string;
     readonly status: string;
     readonly prompt: string;
-    readonly sender?: unknown;
+    readonly sender?: MessageSender | undefined;
   }>,
   index: number,
   role: "user" | "assistant",
@@ -393,7 +401,7 @@ export function mobileCodeTurnTargets(
     return {
       ...(previous?.status === "completed" ? { forkThroughId: previous.operationId } : {}),
       rewindFromId: turn.operationId,
-      ...(turn.prompt.length === 0 || turn.sender !== undefined
+      ...(turn.prompt.length === 0 || messageSenderOf(turn.sender, turn.prompt) !== undefined
         ? {}
         : { rewindPrompt: turn.prompt }),
       removedTurns: turns.length - index,
@@ -405,7 +413,7 @@ export function mobileCodeTurnTargets(
       ? {}
       : {
           rewindFromId: next.operationId,
-          ...(next.prompt.length === 0 || next.sender !== undefined
+          ...(next.prompt.length === 0 || messageSenderOf(next.sender, next.prompt) !== undefined
             ? {}
             : { rewindPrompt: next.prompt }),
         }),

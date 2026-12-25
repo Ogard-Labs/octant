@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodeContentStore } from "../code/codeContentStore";
 import { ServerCodeFiles } from "./serverCodeFiles";
 import { ServerConnection } from "./serverConnection";
-import { createServerRepositoryTests } from "./serverTests";
+import { createServerRepositoryTests, discoverServerTests } from "./serverTests";
 import {
   canRunThrowawaySshd,
   startThrowawaySshd,
@@ -15,6 +15,24 @@ import {
 
 const threadId = decodeCodeThreadId("1a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
 const checkoutId = decodeCodeCheckoutId("6a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
+
+it("propagates cancellation to the current server read and skips further discovery", async () => {
+  const controller = new AbortController();
+  let reads = 0;
+  await discoverServerTests(
+    {
+      readText: async (_path, _limit, signal) => {
+        reads++;
+        expect(signal).toBe(controller.signal);
+        controller.abort();
+        return undefined;
+      },
+    },
+    String(checkoutId),
+    controller.signal,
+  );
+  expect(reads).toBe(1);
+});
 
 describe.skipIf(!canRunThrowawaySshd)("a server Project's Tests panel", () => {
   let sshd: ThrowawaySshd;
@@ -106,6 +124,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's Tests panel", () => {
     if (passes === undefined || fails === undefined || head === undefined) return;
     const run = (definition: typeof passes) =>
       panel.run({
+        signal: new AbortController().signal,
         runId: "8a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
         definition,
         threadId,

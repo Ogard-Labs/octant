@@ -1,4 +1,5 @@
 import type { CodePlannerCommand, ProjectId } from "@octant/contracts";
+import { declineCoordinatorProposalBatch } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -169,6 +170,39 @@ export function CodeProjectPlannerSection({
       {proposals.length > 0 ? (
         <header className="code-project-overview__section-header">
           <Heading>Proposals</Heading>
+          {(() => {
+            const pendingEligible = proposals.filter(
+              (entry) =>
+                entry.proposal.status === "pending" && readPlannerAttempt(entry).status === "none",
+            );
+            return pendingEligible.length >= 2 && client.executePlannerProposal !== undefined ? (
+              <OctantButton
+                disabled={disabled}
+                onClick={() =>
+                  void mutate(async () => {
+                    if (client.executePlannerProposal === undefined) {
+                      return { status: "refused", message: "Proposal decisions are unavailable." };
+                    }
+                    const outcome = await declineCoordinatorProposalBatch({
+                      port: { executePlannerProposal: client.executePlannerProposal },
+                      entries: pendingEligible,
+                    });
+                    return outcome.failure !== undefined
+                      ? {
+                          status: "refused",
+                          message: `Declined ${String(outcome.declined)} of ${String(pendingEligible.length)}: ${outcome.failure}`,
+                        }
+                      : { status: "declined" };
+                  })
+                }
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {`Decline all (${String(pendingEligible.length)})`}
+              </OctantButton>
+            ) : null;
+          })()}
         </header>
       ) : null}
       <ul className="code-project-planner__proposals">

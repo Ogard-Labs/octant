@@ -73,7 +73,7 @@ export function buildChatMarkdownExport(input: ChatMarkdownExportInput): ChatMar
 
   for (const turn of turns) {
     const userContent = contentById.get(String(turn.userMessageRef.contentId));
-    const sender = input.senderOf(view.thread, turn);
+    const sender = input.senderOf(view.thread, turn, userContent?.body);
     lines.push(`## ${sender === undefined ? "You" : MESSAGE_SENDER_KIND_LABELS[sender.kind]}`, "");
     if (userContent === undefined) {
       unreadable += 1;

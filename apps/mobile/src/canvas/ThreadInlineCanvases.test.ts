@@ -24,6 +24,7 @@ const clientState = vi.hoisted(() => ({
   queuedMessages: [] as Array<unknown>,
   queueResult: { status: "queued", snapshot: {} } as unknown,
   canvasVersion: undefined as unknown,
+  visualTurnId: undefined as string | null | undefined,
   revisedCommands: [] as Array<unknown>,
   reviseImpl: undefined as ((command: unknown) => Promise<unknown>) | undefined,
   loadAnswersImpl: undefined as (() => Promise<unknown>) | undefined,
@@ -78,6 +79,7 @@ vi.mock("@octant/client-runtime", async () => {
             canvasId: CANVAS_ID,
             title: "Second turn visual",
             canvasCreatedAt: "2026-12-12T10:12:00.000Z",
+            visualTurnId: clientState.visualTurnId,
             presentation: "inline",
           },
         ],
@@ -176,6 +178,7 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     clientState.queuedMessages = [];
     clientState.queueResult = { status: "queued", snapshot: {} };
     clientState.canvasVersion = undefined;
+    clientState.visualTurnId = undefined;
     clientState.revisedCommands = [];
     clientState.reviseImpl = undefined;
     clientState.loadAnswersImpl = undefined;
@@ -279,6 +282,49 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     );
     expect(container.querySelector("#b")?.textContent).toBe("Second reply");
     expect(clientState.calls).toBe(2);
+    await act(async () => root.unmount());
+  });
+
+  it("keeps a saved visual at its actual turn and off earlier turns after rewind", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    clientState.calls = 1;
+    clientState.visualTurnId = "b";
+    const draw = (ids: string[]) =>
+      act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(
+              ThreadInlineCanvases,
+              {
+                transport,
+                origin: "https://computer.test",
+                mode: "code",
+                threadId: THREAD_ID,
+                projectId: PROJECT_ID,
+                canMutate: true,
+                onOpenCanvases: () => undefined,
+                turns: ids.map((id) => ({ id, startedAt: "2026-12-12T10:00:00.000Z" })),
+              },
+              ...ids.map((id) =>
+                createElement(
+                  "section",
+                  { key: id, id },
+                  createElement(ThreadCanvasSlot, { turnId: id }),
+                ),
+              ),
+              createElement("aside", null, createElement(ThreadCanvasSlot)),
+            ),
+          }),
+        );
+      });
+    await draw(["a", "b", "c"]);
+    expect(container.querySelector("#b")?.textContent).toBe("Second turn visual");
+    expect(container.querySelector("#c")?.textContent).toBe("");
+    await draw(["a"]);
+    expect(container.textContent).toBe("");
     await act(async () => root.unmount());
   });
 

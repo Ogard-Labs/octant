@@ -129,6 +129,26 @@ type PreviousProjection =
   | readonly CodeThreadOperationalMetadata[]
   | undefined;
 
+export function cachedDiffStatsFromHistory(history: CodeThreadOperationHistory):
+  | {
+      readonly changedFiles: number;
+      readonly insertions: number;
+      readonly deletions: number;
+    }
+  | undefined {
+  const changed = cachedChangedFilesFromHistory(history);
+  if (changed === undefined || changed.changedPathCount <= 0) return undefined;
+  return {
+    changedFiles: changed.changedPathCount,
+    insertions: changed.insertions,
+    deletions: changed.deletions,
+  };
+}
+
+/**
+ * Host-fact summary of a Code thread for coordinator roster and notice lines.
+ * Synchronous: reads only cached operation-history observations (never live Git/GitHub I/O).
+ */
 export class CodeThreadMetadataService {
   readonly #history: CodeThreadOperationHistorySource;
   readonly #git: CodeGitWorktreeSource | undefined;
@@ -183,6 +203,67 @@ export class CodeThreadMetadataService {
       { status: "unavailable" },
       cachedGithubObservationFromHistory(history),
     );
+  }
+
+  /**
+   * Closed-set host facts for a coordinator's roster and state notices,
+   * derived synchronously from already-batched operation history without any
+   * live Git or forge call. Carries no titles, paths, or agent-written text.
+   */
+  coordinatorEvidence(
+    thread: CodeThread,
+    read: (id: CodeThreadId) => CodeThreadOperationHistory,
+  ):
+    | {
+        readonly pullRequest?: {
+          readonly number: number;
+          readonly state: "open" | "merged" | "closed" | "draft";
+          readonly checks?: "passing" | "pending" | "failing" | "unknown";
+        };
+        readonly changedFiles?: number;
+        readonly insertions?: number;
+        readonly deletions?: number;
+        readonly committedChanges?: true;
+      }
+    | undefined {
+    let history: CodeThreadOperationHistory;
+    try {
+      history = read(thread.id);
+    } catch {
+      return undefined;
+    }
+    const github = cachedGithubObservationFromHistory(history);
+    const linked = buildLinkedPullRequest(
+      github,
+      thread.deliveryTarget,
+      undefined,
+      thread.projectId,
+      this.#pullRequestLinks,
+    );
+    const checks = buildCheckState(github, undefined);
+    const changed = cachedChangedFilesFromHistory(history);
+    const hasCommitted = cachedCommittedChangesFromHistory(history);
+    const pullRequest =
+      linked.kind === "linked"
+        ? {
+            number: linked.number,
+            state: linked.state,
+            ...(checks.state === "unknown" ? {} : { checks: checks.state }),
+          }
+        : undefined;
+    const hasChanged = changed !== undefined && changed.changedPathCount > 0;
+    if (pullRequest === undefined && !hasChanged && !hasCommitted) return undefined;
+    return {
+      ...(pullRequest === undefined ? {} : { pullRequest }),
+      ...(hasChanged
+        ? {
+            changedFiles: changed.changedPathCount,
+            insertions: changed.insertions,
+            deletions: changed.deletions,
+          }
+        : {}),
+      ...(hasCommitted ? { committedChanges: true as const } : {}),
+    };
   }
 
   async #observations(thread: CodeThread, previous?: CodeThreadOperationalMetadata) {
@@ -949,4 +1030,30 @@ function cachedChangedFilesFromHistory(
     insertions: latest.insertions,
     deletions: latest.deletions,
   };
+}
+
+function cachedCommittedChangesFromHistory(history: CodeThreadOperationHistory): boolean {
+  if (history.status !== "ok") return false;
+  let firstObservedOid: string | undefined;
+  let latestObservedOid: string | undefined;
+  for (const frame of history.frames) {
+    if (frame.event.kind !== "operation-result") continue;
+    const result = frame.event.result;
+    if (
+      result.kind === "git-mutation-state" &&
+      result.mutation === "commit" &&
+      result.state === "completed"
+    ) {
+      return true;
+    }
+    if (result.kind === "git-observed" && result.head.kind !== "unborn") {
+      if (firstObservedOid === undefined) firstObservedOid = result.head.oid;
+      latestObservedOid = result.head.oid;
+    }
+  }
+  return (
+    firstObservedOid !== undefined &&
+    latestObservedOid !== undefined &&
+    firstObservedOid !== latestObservedOid
+  );
 }

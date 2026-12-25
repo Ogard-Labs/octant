@@ -1,6 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { collectionRows, memberView, type ThreadCollection } from "../inbox/threadCollections";
 import { matchesSavedThread } from "../inbox/threadFilters";
+import { activeThreadState } from "../inbox/threadRowState";
 import type {
   MobileThreadViews,
   LiveStatusCountsV1,
@@ -50,23 +51,29 @@ function checkedShortLabel(value: string | undefined, maxBytes: number): string 
 }
 
 /** Maps a mobile inbox row's live state onto the closed live-status row vocabulary. */
-export function liveStatusStateForInboxRow(row: MobileInboxRow): LiveStatusRowState | undefined {
+export function liveStatusStateForInboxRow(
+  row: MobileInboxRow,
+  now: Date = new Date(),
+): LiveStatusRowState | undefined {
+  const state = activeThreadState(row, now);
+  if (state === undefined) return undefined;
   if (row.status === "waiting-approval") return "approval-needed";
   if (row.waitingAsk !== undefined)
     return row.waitingAsk.question || row.waitingAsk.decision ? "needs-input" : "approval-needed";
   if (row.live === "needs-input" && row.awaitingKind === "approval") return "approval-needed";
   if (
-    row.live === "needs-input" ||
+    state === "asking" ||
+    state === "changes-requested" ||
     row.status === "needs-input" ||
     row.status === "follow-up-required"
   )
     return "needs-input";
-  if (row.completedAt !== undefined) return undefined;
-  if (row.status === "failed") return "failed";
-  if (row.status === "running" || row.live === "working") return "working";
-  if (row.latestTurnFailed === true) return "failed";
-  if (row.unread === true) return "done";
-  return undefined;
+  if (row.status === "running" || state === "working") return "working";
+  // Older live-status rows can name the outcome directly. A limit has no
+  // equivalent in the closed live-status vocabulary and stays off the card.
+  if (state === "limited") return undefined;
+  if (row.status === "failed" || state === "failed") return "failed";
+  return state === "finished" ? "done" : undefined;
 }
 
 export interface MobileLiveStatusRowPayload {
@@ -162,8 +169,9 @@ export function buildMobileLiveStatusPayload(input: {
     readonly project?: string | undefined;
   }> = [];
 
+  const now = new Date(input.nowMs);
   for (const row of hostRows) {
-    const status = liveStatusStateForInboxRow(row);
+    const status = liveStatusStateForInboxRow(row, now);
     if (status === undefined) continue;
     if (status === "approval-needed" || status === "needs-input") needsYou += 1;
     else if (status === "failed") failed += 1;
@@ -216,7 +224,7 @@ export function buildMobileLiveStatusPayload(input: {
       };
     });
 
-  const occurredAt = new Date(input.nowMs).toISOString();
+  const occurredAt = now.toISOString();
   const staleAt = new Date(input.nowMs + LIVE_STATUS_LIMITS.staleAfterMs).toISOString();
   const urgent = rows.some(
     (row) =>

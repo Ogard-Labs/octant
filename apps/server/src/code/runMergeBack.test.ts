@@ -142,7 +142,7 @@ function harness(
     pullRequests: { ensure: vi.fn(), observe: vi.fn() },
     reviewFindings: { record: vi.fn() },
     terminals: { start: vi.fn(), write: vi.fn(), resize: vi.fn(), stop: vi.fn() },
-    repositoryTests: { run: vi.fn(), cancel: vi.fn() },
+    repositoryTests: { run: vi.fn() },
     turns: { start: vi.fn() },
     events: {
       append: vi.fn((input: Parameters<CodeOperationServiceOptions["events"]["append"]>[0]) => {
@@ -311,6 +311,32 @@ describe("reviewing what a run produced", () => {
 });
 
 describe("bringing a run home", () => {
+  it("refuses a merge while an Office save holds the base checkout", async () => {
+    const { service, mergeRun } = harness();
+    const result = await service.withOfficeSave(baseRoot, () =>
+      service.execute(ids.window as never, mergeCommand),
+    );
+    expect(result).toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
+    expect(mergeRun).not.toHaveBeenCalled();
+  });
+
+  it("holds only the destination checkout against Office saves while merging", async () => {
+    const { service, mergeRun } = harness();
+    const saveBase = vi.fn(async () => true);
+    const saveRun = vi.fn(async () => true);
+    mergeRun.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      await service.withOfficeSave(baseRoot, saveBase);
+      await service.withOfficeSave(runRoot, saveRun);
+      return { status: "applied", oid: "c".repeat(40) };
+    });
+    const result = await service.execute(ids.window as never, mergeCommand);
+    expect(result).toMatchObject({ kind: "git-mutation-state", state: "completed" });
+    expect(saveBase).not.toHaveBeenCalled();
+    expect(saveRun).toHaveBeenCalledOnce();
+    expect(await service.withOfficeSave(baseRoot, saveBase)).toBe(true);
+  });
+
   it("merges the run's branch in the Project's own checkout", async () => {
     const { service, mergeRun } = harness();
 

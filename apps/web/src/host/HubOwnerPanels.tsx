@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { SettingRow, SettingsFactList, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -281,6 +282,7 @@ export function OwnerApprovalAnswerUnlockSwitch(props: {
 /** Unsettled new-member alerts shown in a hub or spoke window, with Remove and Dismiss. */
 export function NewMemberAlertsList(props: {
   readonly alerts: ReadonlyArray<NewMemberAlertRow>;
+  readonly memberName: (member: Pick<NewMemberAlertRow, "memberId" | "name">) => string;
   readonly scope: "hub" | "spoke";
   readonly awaitingIds?: ReadonlySet<string>;
   readonly busy: boolean;
@@ -288,15 +290,19 @@ export function NewMemberAlertsList(props: {
   readonly onDismiss: (alert: NewMemberAlertRow) => void;
   readonly onRemove: (alert: NewMemberAlertRow) => void;
 }) {
+  const display = useSettingsDisplay();
   if (props.alerts.length === 0) return null;
   return (
     <ul aria-label="New member alerts" className="setgroup">
       {props.alerts.map((alert) => (
         <li className="setrow" key={alert.alertId}>
-          <span className="setrow-label">{alert.name} joined the hub</span>
+          <span className="setrow-label">{props.memberName(alert)} joined the hub</span>
           <p className="setrow-hint">
-            {alert.privateAddress === undefined ? null : `${alert.privateAddress} · `}
-            {alert.role} · device key {fingerprint(alert.identityKeyFingerprint)}.{" "}
+            {alert.privateAddress === undefined
+              ? null
+              : `${display.text(alert.privateAddress, "host")} · `}
+            {alert.role} · device key{" "}
+            {fingerprint(display.text(alert.identityKeyFingerprint, "secret"))}.{" "}
             {props.scope === "hub"
               ? "If you did not add it, choose Remove."
               : "If you did not add it, choose Remove, then check the hub."}
@@ -305,8 +311,8 @@ export function NewMemberAlertsList(props: {
             <OctantButton
               aria-label={
                 props.scope === "hub"
-                  ? `Remove ${alert.name} from this hub`
-                  : `Remove ${alert.name} from this computer`
+                  ? `Remove ${props.memberName(alert)} from this hub`
+                  : `Remove ${props.memberName(alert)} from this computer`
               }
               disabled={props.busy}
               onClick={() => props.onRemove(alert)}
@@ -318,7 +324,7 @@ export function NewMemberAlertsList(props: {
             </OctantButton>
             {props.onConfirm !== undefined && props.awaitingIds?.has(alert.memberId) ? (
               <OctantButton
-                aria-label={`Confirm ${alert.name} from the alert`}
+                aria-label={`Confirm ${props.memberName(alert)} from the alert`}
                 disabled={props.busy}
                 onClick={() => props.onConfirm?.(alert.memberId, alert.name)}
                 size="sm"
@@ -329,7 +335,7 @@ export function NewMemberAlertsList(props: {
               </OctantButton>
             ) : null}
             <OctantButton
-              aria-label={`Dismiss the alert about ${alert.name}`}
+              aria-label={`Dismiss the alert about ${props.memberName(alert)}`}
               disabled={props.busy}
               onClick={() => props.onDismiss(alert)}
               size="sm"
@@ -351,12 +357,14 @@ export function NewMemberChecks(props: {
   /** The members this host holds under Confirm new members; Confirm shows for these and no others. */
   readonly awaiting: ReadonlyArray<HeldMemberRow>;
   readonly alerts: ReadonlyArray<NewMemberAlertRow>;
+  readonly memberName: (member: Pick<NewMemberAlertRow, "memberId" | "name">) => string;
   readonly busy: boolean;
   readonly onSetConfirmNewMembers: (enabled: boolean) => void;
   readonly onConfirm: (memberId: string, name: string) => void;
   readonly onDismiss: (alert: NewMemberAlertRow) => void;
   readonly onRemove: (alert: NewMemberAlertRow) => void;
 }) {
+  const display = useSettingsDisplay();
   const awaitingIds = new Set(props.awaiting.map((member) => member.memberId));
   return (
     <div className="settings-panel__stack">
@@ -380,13 +388,14 @@ export function NewMemberChecks(props: {
         <ul aria-label="Members waiting for confirmation" className="setgroup">
           {props.awaiting.map((member) => (
             <li className="setrow" key={member.memberId}>
-              <span className="setrow-label">{member.name}</span>
+              <span className="setrow-label">{props.memberName(member)}</span>
               <p className="setrow-hint">
-                Waiting for confirmation · device key {fingerprint(member.identityKeyFingerprint)}
+                Waiting for confirmation · device key{" "}
+                {fingerprint(display.text(member.identityKeyFingerprint, "secret"))}
               </p>
               <div className="setrow-control">
                 <OctantButton
-                  aria-label={`Confirm ${member.name}`}
+                  aria-label={`Confirm ${props.memberName(member)}`}
                   disabled={props.busy}
                   onClick={() => props.onConfirm(member.memberId, member.name)}
                   size="sm"
@@ -403,6 +412,7 @@ export function NewMemberChecks(props: {
       <NewMemberAlertsList
         alerts={props.alerts}
         awaitingIds={awaitingIds}
+        memberName={props.memberName}
         busy={props.busy}
         onConfirm={props.onConfirm}
         onDismiss={props.onDismiss}

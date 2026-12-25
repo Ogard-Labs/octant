@@ -631,7 +631,6 @@ describe("plain-folder binding, checkout reachability, and per-repository Git is
         run: async () => {
           throw new Error("unused");
         },
-        cancel: async () => true,
       },
       git: gitPort,
       reviewFindings: { create: vi.fn(), changeState: vi.fn() },

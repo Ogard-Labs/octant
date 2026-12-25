@@ -1442,7 +1442,9 @@ real plan artifact), Decisions (for an existing thread), Delivery (only for a co
 children exist or explicitly invoked), Tasks (opened by the person; see
 [Thread view: Plans and task lists](thread-view.md#plans-and-task-lists)),
 Artifacts (a Work or Code thread in a Project on this host), Simulator, and
-Side chat. The Artifacts tool lists the thread's Project's artifacts, scoped by
+Side chat. Only an existing Code thread outside a server Project reads and
+follows changes to Delivery destinations, once its primary view is ready.
+The Artifacts tool lists the thread's Project's artifacts, scoped by
 the host as the Artifacts page is, and opens a Canvas by `canvasId` in the
 dock. The Artifacts table pairs type and Project with the name, caps the name
 column at 32rem and keeps sharing and edit time on fixed columns while they
@@ -1459,8 +1461,10 @@ renders Markdown with the preview's own viewer.
 
 In a local Work or Code thread, choosing an existing Office or PDF file in
 Files opens Document beside the conversation. Show its name, folder and
-read-only status. A compact picker switches among the last eight explicit
-choices in this pane and thread. Keep those choices for up to eight pane and
+read-only preview. Offer [Edit](workspace.md#editing-local-office-files) for
+supported selections in an authorized local Office file. A compact picker
+switches among the last eight explicit choices in this pane and thread.
+Keep those choices for up to eight pane and
 thread combinations in this window. A later choice supersedes a pending
 citation or file lookup. While Document replaces Files in an unsplit dock,
 suspend Files and preserve its editor tabs and drafts until the person

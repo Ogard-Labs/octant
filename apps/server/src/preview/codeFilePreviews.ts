@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import type {
+  CodeCheckoutIdentity,
   CodeRelativePath,
   PreviewCodeFileRequest,
   PreviewTarget,
@@ -7,8 +8,22 @@ import type {
 } from "@octant/contracts";
 import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
 import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
+import type { CodeFileMetadata } from "../code/codeFileService";
+import type { CodeOperationService } from "../code/codeOperationService";
+import type { CodeFileRootResolution } from "../code/codeService";
 import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
+
+interface CheckoutFile extends Pick<CodeFileRootResolution, "publication"> {
+  readonly checkout: CodeCheckoutIdentity;
+  readonly current: () => boolean;
+  readonly inspect: () => Promise<CodeFileMetadata | undefined>;
+}
+
+export interface CodeOfficeEdit extends CheckoutFile {
+  readonly withCheckout: <T>(save: () => Promise<T>) => Promise<T | undefined>;
+  readonly revalidate: () => Promise<boolean>;
+}
 
 type ResolveFile = (
   windowId: WindowId,
@@ -20,6 +35,7 @@ type ResolveFile = (
       readonly relativePath: CodeRelativePath;
       readonly identity: string;
       readonly current: () => boolean;
+      readonly codeEdit?: CheckoutFile;
     }
   | undefined
 >;
@@ -28,15 +44,22 @@ type ResolveFile = (
  * Keep just its identity. Each delivery gets fresh bytes through Code's confined reader. */
 export class CodeFilePreviews {
   readonly #resolve: ResolveFile;
+  readonly #withOfficeSave: CodeOperationService["withOfficeSave"] | undefined;
   readonly #refs: FilePreviewRefs<{
     readonly windowId: WindowId;
     readonly choice: PreviewCodeFileRequest;
     readonly identity: string;
   }>;
 
-  constructor(options: FilePreviewRefsOptions & { readonly resolve: ResolveFile }) {
+  constructor(
+    options: FilePreviewRefsOptions & {
+      readonly resolve: ResolveFile;
+      readonly withOfficeSave?: CodeOperationService["withOfficeSave"] | undefined;
+    },
+  ) {
     this.#refs = new FilePreviewRefs(options);
     this.#resolve = options.resolve;
+    this.#withOfficeSave = options.withOfficeSave;
   }
 
   async mint(
@@ -86,9 +109,51 @@ export class CodeFilePreviews {
       folder: placed.folder,
       relativePath: placed.relativePath,
       displayName: target.displayName,
-      current: placed.current,
+      current: () => this.#refs.lookup(target) === record && placed.current(),
     };
-    if (result.status === "read") return { ...source, confinedRead: Buffer.from(result.bytes) };
+    if (result.status === "read") {
+      const edit = placed.codeEdit;
+      const withOfficeSave = this.#withOfficeSave;
+      const confinedRead = Buffer.from(result.bytes);
+      if (
+        !edit ||
+        !withOfficeSave ||
+        (edit.checkout.kind !== "plain-folder" && !edit.publication) ||
+        (edit.checkout.kind === "managed-worktree" && !edit.publication?.withReceipt) ||
+        edit.checkout.id !== record.choice.checkoutId ||
+        record.choice.relativePath.startsWith("/") ||
+        placed.relativePath !== record.choice.relativePath
+      )
+        return { ...source, confinedRead };
+      // Directory identity and the journal can stay unchanged while Git
+      // switches branches or a managed worktree enters cleanup.
+      const resolveEdit = async () => {
+        const live = await this.#resolve(windowId, record.choice);
+        if (
+          !live?.codeEdit ||
+          live.identity !== record.identity ||
+          live.folder !== placed.folder ||
+          live.relativePath !== placed.relativePath ||
+          live.codeEdit.checkout.id !== edit.checkout.id ||
+          !live.current() ||
+          !live.codeEdit.current() ||
+          !source.current() ||
+          !edit.current()
+        )
+          return undefined;
+        return live.codeEdit;
+      };
+      return {
+        ...source,
+        confinedRead,
+        codeEdit: {
+          ...edit,
+          withCheckout: <T>(save: () => Promise<T>) => withOfficeSave(placed.folder, save),
+          inspect: async () => (await resolveEdit())?.inspect(),
+          revalidate: async () => (await resolveEdit()) !== undefined,
+        },
+      };
+    }
     if (result.reason !== "too-large") return undefined;
     // The confined reader refuses oversized files without reading any bytes.
     // Measure the same choice again for the limit notice, never an unbounded read.

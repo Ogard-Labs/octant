@@ -101,7 +101,7 @@ export function OfficeEditorScope(props: {
         setNotice(
           warning(
             reply.kind === "unauthorized"
-              ? "Editing requires an active local Work thread outside Plan."
+              ? "Editing requires an active local Work or Code thread outside Plan."
               : "Octant can't safely edit this file. Open it in its original app.",
           ),
         );

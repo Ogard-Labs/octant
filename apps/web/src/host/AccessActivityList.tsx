@@ -8,6 +8,7 @@ import { DEVICE_ACCESS_LEVEL_LABELS } from "@octant/contracts/remote-access";
 import { useCallback, useEffect, useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { useNumberedNames } from "../privacy/displayMask";
 import { SettingsState } from "../settings/primitives";
 
 /** A fallback for a surface without the change feed; the feed refreshes it at once. */
@@ -44,6 +45,20 @@ export function AccessActivityList(props: AccessActivityListProps) {
   }, [refresh, changeRevision]);
   useEffect(() => scheduleVisibleInterval(() => void refresh(), REFRESH_MS), [refresh]);
 
+  // This history and the actionable notices above it load independently.
+  // Give history its own labels so two different devices never look the same.
+  const entries = list?.entries ?? [];
+  const deviceName = useNumberedNames(
+    entries.flatMap(({ deviceId, actor }) =>
+      actor.kind === "device" ? [deviceId, actor.deviceId] : [deviceId],
+    ),
+    (number) => `Recorded device ${number}`,
+  );
+  const agentName = useNumberedNames(
+    entries.flatMap(({ actor }) => (actor.kind === "agent" ? [actor.grantId] : [])),
+    (number) => `Recorded agent ${number}`,
+  );
+
   if (list === undefined) {
     return failed ? (
       <SettingsState kind="error">Access activity could not be read.</SettingsState>
@@ -51,16 +66,18 @@ export function AccessActivityList(props: AccessActivityListProps) {
       <SettingsState kind="loading">Reading access activity…</SettingsState>
     );
   }
-  if (list.entries.length === 0) {
+  if (entries.length === 0) {
     return <SettingsState kind="empty">No devices added, removed or re-leveled yet.</SettingsState>;
   }
   return (
     <ul aria-label="Access activity" className="setgroup">
-      {list.entries.map((entry) => (
+      {entries.map((entry) => (
         <li className="setrow" key={entry.entryId}>
-          <span className="setrow-label">{describeEntry(entry)}</span>
+          <span className="setrow-label">
+            {describeEntry(entry, deviceName(entry.deviceId, entry.deviceLabel))}
+          </span>
           <p className="setrow-hint">
-            {actorPhrase(entry.actor)} ·{" "}
+            {actorPhrase(entry.actor, deviceName, agentName)} ·{" "}
             <time dateTime={entry.at}>{relativeTimeLabel(entry.at)}</time>
           </p>
         </li>
@@ -69,14 +86,14 @@ export function AccessActivityList(props: AccessActivityListProps) {
   );
 }
 
-function describeEntry(entry: AccessActivityEntry): string {
+function describeEntry(entry: AccessActivityEntry, device: string): string {
   switch (entry.kind) {
     case "added":
-      return `${entry.deviceLabel} added at ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
+      return `${device} added at ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
     case "relevelled":
-      return `${entry.deviceLabel} changed from ${DEVICE_ACCESS_LEVEL_LABELS[entry.previousLevel]} to ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
+      return `${device} changed from ${DEVICE_ACCESS_LEVEL_LABELS[entry.previousLevel]} to ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
     case "removed":
-      return `${entry.deviceLabel} ${REMOVAL_WORDS[entry.reason]}`;
+      return `${device} ${REMOVAL_WORDS[entry.reason]}`;
   }
 }
 
@@ -92,7 +109,11 @@ const REMOVAL_WORDS: Readonly<
 };
 
 /** Who made a change, in the words a row's meta line uses. */
-export function actorPhrase(actor: AccessChangeActor): string {
+function actorPhrase(
+  actor: AccessChangeActor,
+  deviceName: ReturnType<typeof useNumberedNames>,
+  agentName: ReturnType<typeof useNumberedNames>,
+): string {
   switch (actor.kind) {
     case "local-person":
       return "By you on this computer";
@@ -101,8 +122,8 @@ export function actorPhrase(actor: AccessChangeActor): string {
     case "owner-device":
       return "By an owner device";
     case "device":
-      return `By ${actor.label}`;
+      return `By ${deviceName(actor.deviceId, actor.label)}`;
     case "agent":
-      return `By the agent ${actor.name}`;
+      return `By ${agentName(actor.grantId, `the agent ${actor.name}`)}`;
   }
 }

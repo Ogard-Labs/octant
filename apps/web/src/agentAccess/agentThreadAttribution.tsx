@@ -1,4 +1,5 @@
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
+import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
 import type { MessageSender } from "@octant/contracts/message-sender";
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
@@ -83,7 +84,8 @@ function sameNames(left: ReadonlyMap<string, string>, right: ReadonlyMap<string,
 /**
  * Who sent a turn when it was not the person: the sender its record keeps, with
  * an outside agent named as its grant is now. A turn from before turns kept a
- * sender has the grant list's word alone. The list knows a turn by its thread
+ * sender has the grant list's word, else what the host wrote round its
+ * `prompt`. The list knows a turn by its thread
  * and the id the turn's record keeps (a Code operation id, a Chat submission
  * id, a Work turn id). Read once in a transcript and used for every turn in it;
  * a fork's inherited turns are looked up under the thread that ran them.
@@ -97,19 +99,24 @@ export function useTurnSenders(): (
   recorded: MessageSender | undefined,
   threadId: string | undefined,
   turnKey: string | undefined,
+  prompt: string | undefined,
   copied?: boolean,
 ) => MessageSender | undefined {
   const names = useContext(AgentThreadNamesContext);
   return useCallback(
-    (recorded, threadId, turnKey, copied = false) => {
-      if (turnKey === undefined || (recorded !== undefined && recorded.kind !== "outside-agent"))
-        return recorded;
-      const name = copied
-        ? names.turnKeys.get(turnKey)
-        : threadId === undefined
+    (recorded, threadId, turnKey, prompt, copied = false) => {
+      if (recorded !== undefined && recorded.kind !== "outside-agent") return recorded;
+      const name =
+        turnKey === undefined
           ? undefined
-          : names.turns.get(turnName(threadId, turnKey));
-      return name === undefined ? recorded : { ...recorded, kind: "outside-agent", name };
+          : copied
+            ? names.turnKeys.get(turnKey)
+            : threadId === undefined
+              ? undefined
+              : names.turns.get(turnName(threadId, turnKey));
+      return name === undefined
+        ? messageSenderOf(recorded, prompt)
+        : { ...recorded, kind: "outside-agent", name };
     },
     [names],
   );

@@ -8,6 +8,7 @@ import {
   type EventEnvelope,
   type MessageSender,
   type Project,
+  type WindowId,
 } from "@octant/contracts";
 import {
   COORDINATOR_DONE_WHEN_INITIAL_DELAY_MS,
@@ -21,6 +22,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
+import type { QueuedCoordinatorStart } from "./coordinatorStagedJournal";
 import type { PlaybookRun } from "@octant/contracts/playbook";
 import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
 import type { CoordinatorTurn } from "./workerOutcome";
@@ -100,7 +102,11 @@ interface Harness {
   readonly marked: Set<string>;
   /** Threads the host resolves as outside Strict; every other thread is Strict. */
   readonly outsideStrict: Set<string>;
-  readonly executed: Array<{ readonly command: CodeCommand; readonly context: unknown }>;
+  readonly executed: Array<{
+    readonly windowId?: WindowId;
+    readonly command: CodeCommand;
+    readonly context: unknown;
+  }>;
   readonly hostTurns: Array<{
     readonly threadId: string;
     readonly prompt: string;
@@ -166,8 +172,8 @@ function harness(
         (hostTurns.findLast((turn) => turn.threadId === id) && { id: `turn-${id}`, failed: false }),
     }),
     providerKnown: (id) => id === "60000000-0000-4000-8000-000000000009",
-    executeCode: async (_window, command, context) => {
-      executed.push({ command, context });
+    executeCode: async (callerWindow, command, context) => {
+      executed.push({ windowId: callerWindow, command, context });
       if (command.kind === "prepare-code-project-checkout") {
         return {
           kind: "checkout-prepared",
@@ -1684,5 +1690,956 @@ describe("coordinator playbook runs", () => {
       modelId: String(coordinator?.modelId),
       modelOptionValues: { thought_level: "high" },
     });
+  });
+
+  it("includes Project-wide host-fact work and PR evidence in the Project conversation roster without titles", () => {
+    const OTHER_COORD = "20000000-0000-4000-8000-000000000010";
+    const OTHER_WORKER = "20000000-0000-4000-8000-000000000011";
+    const STANDALONE_WORKING = "20000000-0000-4000-8000-000000000012";
+    const STANDALONE_IDLE = "20000000-0000-4000-8000-000000000013";
+    const STANDALONE_WITH_PR = "20000000-0000-4000-8000-000000000014";
+    const evidence = new Map([
+      [
+        WORKER,
+        {
+          pullRequest: { number: 42, state: "open" as const, checks: "passing" as const },
+          changedFiles: 3,
+          insertions: 48,
+          deletions: 12,
+        },
+      ],
+      [
+        OTHER_WORKER,
+        {
+          pullRequest: { number: 43, state: "open" as const, checks: "failing" as const },
+        },
+      ],
+      [
+        STANDALONE_WITH_PR,
+        {
+          pullRequest: { number: 44, state: "draft" as const },
+        },
+      ],
+    ]);
+    const h = harness(true, {
+      isProjectConversation: (thread) => String(thread.id) === COORDINATOR,
+      threadEvidence: () => evidence,
+    });
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        title: "Secret own worker title",
+        updatedAt: "2026-11-10T12:05:00.000Z",
+      }),
+    );
+    h.threads.set(
+      OTHER_COORD,
+      codeThread(OTHER_COORD, {
+        coordinator: true,
+        title: "Secret other coordinator title",
+        updatedAt: "2026-11-10T12:01:00.000Z",
+      }),
+    );
+    h.threads.set(
+      OTHER_WORKER,
+      codeThread(OTHER_WORKER, {
+        coordinatorThreadId: OTHER_COORD,
+        title: "Secret other worker title",
+        updatedAt: "2026-11-10T12:04:00.000Z",
+      }),
+    );
+    h.threads.set(
+      STANDALONE_WORKING,
+      codeThread(STANDALONE_WORKING, {
+        title: "Secret standalone title",
+        updatedAt: "2026-11-10T12:03:00.000Z",
+      }),
+    );
+    h.threads.set(
+      STANDALONE_IDLE,
+      codeThread(STANDALONE_IDLE, {
+        title: "Idle standalone title",
+        updatedAt: "2026-11-10T12:02:00.000Z",
+      }),
+    );
+    h.threads.set(
+      STANDALONE_WITH_PR,
+      codeThread(STANDALONE_WITH_PR, {
+        title: "Standalone PR title",
+        updatedAt: "2026-11-10T12:01:30.000Z",
+      }),
+    );
+    h.states.set(WORKER, "working");
+    h.states.set(OTHER_WORKER, "waiting-for-person");
+    h.states.set(STANDALONE_WORKING, "working");
+    h.states.set(STANDALONE_IDLE, "idle");
+    h.states.set(STANDALONE_WITH_PR, "idle");
+
+    const roster = h.service.contextFor(COORDINATOR);
+    expect(roster).toContain(
+      `- ${WORKER}@${PROJECT}: working, PR #42 open checks:passing, 3 files +48/-12 (updated 2026-11-10T12:05:00.000Z)`,
+    );
+    expect(roster).toContain(
+      "Other active Project work (read-only; cannot direct other coordinators' workers):",
+    );
+    expect(roster).toContain(
+      `- ${OTHER_WORKER}@${PROJECT}: waiting-for-person, coordinator ${OTHER_COORD}@${PROJECT}, PR #43 open checks:failing (updated 2026-11-10T12:04:00.000Z)`,
+    );
+    expect(roster).toContain(
+      `- ${STANDALONE_WORKING}@${PROJECT}: working, standalone (updated 2026-11-10T12:03:00.000Z)`,
+    );
+    expect(roster).toContain(
+      `- ${STANDALONE_WITH_PR}@${PROJECT}: idle, standalone, PR #44 draft (updated 2026-11-10T12:01:30.000Z)`,
+    );
+    // Quiet idle standalone threads with no active PR are omitted to keep the roster focused.
+    expect(roster).not.toContain(STANDALONE_IDLE);
+    // No agent-written titles ever leak into the host-fact roster.
+    expect(roster).not.toContain("Secret");
+
+    // A named coordinator (not the Project conversation) stays scoped to its own workers.
+    const namedRoster = h.service.contextFor(OTHER_COORD);
+    expect(namedRoster).toContain(`${OTHER_WORKER}@${PROJECT}: waiting-for-person`);
+    expect(namedRoster).not.toContain("Other active Project work");
+    expect(namedRoster).not.toContain(WORKER);
+  });
+
+  it("queues a staged worker behind after dependencies and dispatches it from the dependency branch once settled", async () => {
+    const h = harness();
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        deliveryTarget: {
+          branchIntent: "octant/worker-one",
+          remoteName: "origin",
+          proposedBaseRepository: "octant/octant",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: now,
+        },
+      }),
+    );
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Follow-on worker",
+        prompt: "Build on worker one.",
+        after: [`${WORKER}@${PROJECT}`],
+        baseFromDependency: true,
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({
+      status: "queued",
+      waitingFor: [`${WORKER}@${PROJECT}`],
+    });
+    expect(h.executed).toHaveLength(0);
+    expect(h.service.contextFor(COORDINATOR)).toContain(
+      "Queued staged starts (waiting on after dependencies):",
+    );
+
+    // Settling WORKER causes the next sweep to dispatch the queued worker from WORKER's branch.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        completedAt: "2026-11-10T12:10:00.000Z",
+        deliveryTarget: {
+          branchIntent: "octant/worker-one",
+          remoteName: "origin",
+          proposedBaseRepository: "octant/octant",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: now,
+        },
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    expect(created).toBeDefined();
+    if (created?.command.kind === "create-managed-code-thread") {
+      expect(created.command.sourceBranch).toBe("octant/worker-one");
+      expect(created.command.title).toBe("Follow-on worker");
+    }
+  });
+
+  it("blocks a queued staged start and wakes the coordinator if its dependency is archived without settling", async () => {
+    const h = harness();
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+    const queued = await h.service.start(
+      startCall({
+        title: "Dependent worker",
+        prompt: "Needs worker one.",
+        after: [WORKER],
+      }),
+    );
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, lifecycle: "archived" }),
+    );
+    await h.service.sweep();
+
+    expect(h.executed).toHaveLength(0);
+    expect(h.hostTurns.some((turn) => turn.threadId === COORDINATOR)).toBe(true);
+    expect(h.service.contextFor(COORDINATOR)).toContain("blocked:");
+  });
+
+  it("lets a worker escalate back to its coordinator without leaking summary text into the untainted roster", async () => {
+    const delivered: Array<{ fromThreadId: string; toThreadId: string; text: string }> = [];
+    const h = harness(false, {
+      sendEscalationMessage: (message) => {
+        delivered.push(message);
+      },
+      threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 20, deletions: 4 }]]),
+    });
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    expect(h.service.isWorkerOfCoordinator(WORKER)).toBe(true);
+    expect(h.service.isWorkerOfCoordinator(COORDINATOR)).toBe(false);
+
+    const answer = await h.service.escalate({
+      callerThreadId: WORKER,
+      fields: {
+        operation: "escalate",
+        kind: "needs-decision",
+        summary: "API contract conflict between v1 and v2 schema.",
+        options: ["Keep v1 backward compatible", "Bump to v2"],
+      },
+    });
+    expect(answer.isError).toBe(false);
+    expect(answer.result).toMatchObject({
+      status: "escalated",
+      coordinatorReference: `${COORDINATOR}@${PROJECT}`,
+      kind: "needs-decision",
+    });
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.text).toContain("API contract conflict");
+    expect(delivered[0]?.text).toContain("1. Keep v1 backward compatible");
+    // Wakes the coordinator and carries closed-set notice + host evidence without agent summary text.
+    expect(h.hostTurns.some((turn) => turn.threadId === COORDINATOR)).toBe(true);
+    const roster = h.service.contextFor(COORDINATOR);
+    expect(roster).toContain(
+      `- ${WORKER}@${PROJECT} escalated (needs-decision), 2 files +20/-4 at ${now}`,
+    );
+    expect(roster).not.toContain("API contract conflict");
+  });
+
+  it("refuses escalate from non-worker threads", async () => {
+    const h = harness();
+    const answer = await h.service.escalate({
+      callerThreadId: COORDINATOR,
+      fields: {
+        operation: "escalate",
+        kind: "blocked",
+        summary: "Cannot escalate self.",
+      },
+    });
+    expect(answer.isError).toBe(true);
+    expect(answer.result).toMatchObject({ status: "refused", reason: "unauthorized" });
+  });
+
+  it("propagates escalation delivery refusal without waking the coordinator", async () => {
+    const h = harness(false, {
+      sendEscalationMessage: () => ({
+        status: "refused" as const,
+        reason: "rate-limited",
+        message: "This worker already has eight in-flight messages.",
+      }),
+    });
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    const answer = await h.service.escalate({
+      callerThreadId: WORKER,
+      fields: {
+        operation: "escalate",
+        kind: "blocked",
+        summary: "Waiting on schema decision.",
+      },
+    });
+    expect(answer.isError).toBe(true);
+    expect(answer.result).toMatchObject({
+      status: "refused",
+      reason: "rate-limited",
+      message: "This worker already has eight in-flight messages.",
+    });
+    expect(h.hostTurns).toHaveLength(0);
+    expect(h.service.contextFor(COORDINATOR)).not.toContain("escalated");
+  });
+
+  it("automatically starts a cross-provider review worker when enabled, skips same-provider setups, and retries after capacity frees up", async () => {
+    const reviewerProvider = "60000000-0000-4000-8000-000000000010";
+    // Without configured cross-provider Reviewer roles, auto-review never falls back to same-provider.
+    const unconfigured = harness(false, {
+      autoReviewWindowId: windowId,
+      threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 15, deletions: 3 }]]),
+    });
+    unconfigured.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+    } as unknown as CodeSettings;
+    unconfigured.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    unconfigured.states.set(WORKER, "working");
+    await unconfigured.service.sweep();
+    unconfigured.states.set(WORKER, "idle");
+    await unconfigured.service.sweep();
+    expect(unconfigured.executed).toHaveLength(0);
+
+    // With cross-provider Reviewer roles configured, auto-review retries after open-worker capacity frees up.
+    const h = harness(false, {
+      autoReviewWindowId: windowId,
+      providerKnown: () => true,
+      threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 15, deletions: 3 }]]),
+      readRoles: () => ({
+        host: {
+          slots: [
+            {
+              id: "default",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: "60000000-0000-4000-8000-000000000009",
+                  modelId: "builder-model",
+                },
+              ],
+            },
+            {
+              id: "slow",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: reviewerProvider,
+                  modelId: "reviewer-model",
+                },
+              ],
+            },
+          ] as never,
+          jobSlots: [],
+        },
+      }),
+      candidateFacts: (_project, model) => ({
+        label: String(model.modelId),
+        providerKind:
+          String(model.providerInstanceId) === reviewerProvider ? "codex" : "claude-code",
+        providerName:
+          String(model.providerInstanceId) === reviewerProvider ? "OpenAI" : "Anthropic",
+        allowed: true,
+        toolsVerified: true,
+        readsImages: true,
+        contextTokens: 200_000,
+      }),
+    });
+    // Start at open-worker capacity (1) so the first auto-review attempt is refused.
+    h.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+      coordinatorOpenWorkerLimit: 1,
+    } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    expect(h.executed).toHaveLength(0);
+
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    // Refused because open-worker limit (1) is reached by WORKER itself.
+    expect(h.executed).toHaveLength(0);
+
+    // If the worker begins a follow-up turn or awaits input before capacity frees up,
+    // keep the retry pending instead of reviewing unfinished work.
+    h.states.set(WORKER, "working");
+    h.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+      coordinatorOpenWorkerLimit: 4,
+    } as unknown as CodeSettings;
+    await h.service.sweep();
+    expect(h.executed).toHaveLength(0);
+
+    h.states.set(WORKER, "waiting-for-person");
+    await h.service.sweep();
+    expect(h.executed).toHaveLength(0);
+
+    // Once the follow-up finishes and capacity is available, retry and start the cross-provider review worker.
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    expect(created).toBeDefined();
+    if (created?.command.kind === "create-managed-code-thread") {
+      expect(created.command.title).toMatch(/^Review:/);
+      expect(String(created.command.providerInstanceId)).toBe(reviewerProvider);
+    }
+
+    // Never auto-reviews the same worker a second time once started.
+    const countAfterFirst = h.executed.length;
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    expect(h.executed.length).toBe(countAfterFirst);
+
+    // A worker with a clean working tree and no PR still triggers auto-review when
+    // branch-relative committed changes exist.
+    const committedWorker = "20000000-0000-4000-8000-0000000000cc";
+    const committedHarness = harness(false, {
+      autoReviewWindowId: windowId,
+      providerKnown: () => true,
+      threadEvidence: () => new Map(),
+      workerCommittedAhead: async (thread) => (String(thread.id) === committedWorker ? 2 : 0),
+      readRoles: () => ({
+        host: {
+          slots: [
+            {
+              id: "default",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: "60000000-0000-4000-8000-000000000009",
+                  modelId: "builder-model",
+                },
+              ],
+            },
+            {
+              id: "slow",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: reviewerProvider,
+                  modelId: "reviewer-model",
+                },
+              ],
+            },
+          ] as never,
+          jobSlots: [],
+        },
+      }),
+      candidateFacts: (_project, model) => ({
+        label: String(model.modelId),
+        providerKind:
+          String(model.providerInstanceId) === reviewerProvider ? "codex" : "claude-code",
+        providerName:
+          String(model.providerInstanceId) === reviewerProvider ? "OpenAI" : "Anthropic",
+        allowed: true,
+        toolsVerified: true,
+        readsImages: true,
+        contextTokens: 200_000,
+      }),
+    });
+    committedHarness.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+    } as unknown as CodeSettings;
+    committedHarness.threads.set(
+      committedWorker,
+      codeThread(committedWorker, { coordinatorThreadId: COORDINATOR }),
+    );
+    committedHarness.states.set(committedWorker, "working");
+    await committedHarness.service.sweep();
+    committedHarness.states.set(committedWorker, "idle");
+    await committedHarness.service.sweep();
+    const committedReview = committedHarness.executed.find(
+      (entry) => entry.command.kind === "create-managed-code-thread",
+    );
+    expect(committedReview).toBeDefined();
+    if (committedReview?.command.kind === "create-managed-code-thread") {
+      expect(String(committedReview.command.providerInstanceId)).toBe(reviewerProvider);
+    }
+  });
+
+  it("charges a staged start only once against the hourly start bound and blocks extra starts while queued", async () => {
+    const h = harness();
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, {
+        coordinator: true,
+        coordinatorBounds: { startsPerHour: 1 },
+      }),
+    );
+    // Prerequisite started more than an hour ago, leaving exactly 1 start in the current hour.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        createdAt: "2026-11-10T09:00:00.000Z",
+      }),
+    );
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Staged follow-on",
+        prompt: "Run after first worker.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    // While the single hourly slot is held by the queued start, another start is refused.
+    const second = await h.service.start(
+      startCall({
+        title: "Extra worker",
+        prompt: "Should exceed startsPerHour.",
+      }),
+    );
+    expect(second.isError).toBe(true);
+    expect(second.result).toMatchObject({ status: "refused", reason: "rate-limited" });
+
+    // Once the prerequisite settles, dispatch succeeds and consumes that single hourly start.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        createdAt: "2026-11-10T09:00:00.000Z",
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+    expect(
+      h.executed.some(
+        (entry) =>
+          entry.command.kind === "create-managed-code-thread" &&
+          entry.command.title === "Staged follow-on",
+      ),
+    ).toBe(true);
+  });
+
+  it("reuses the existing queued staged start when replayed with the same deterministic assignmentId", async () => {
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const replayAssignmentId = "90000000-0000-4000-8000-000000000099";
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+    });
+    h.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorOpenWorkerLimit: 2,
+    } as unknown as CodeSettings;
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, {
+        coordinator: true,
+        coordinatorBounds: { startsPerHour: 1 },
+      }),
+    );
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        createdAt: "2026-11-10T09:00:00.000Z",
+      }),
+    );
+    h.states.set(WORKER, "working");
+
+    const call = {
+      ...startCall({
+        title: "Staged replay worker",
+        prompt: "Wait for prerequisite.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+      assignmentId: replayAssignmentId,
+    };
+    const first = await h.service.start(call);
+    expect(first.isError).toBe(false);
+    expect(first.result).toMatchObject({ status: "queued" });
+    expect(openStaged.size).toBe(1);
+
+    // Replaying the same assignmentId while the single hourly and open-worker slots are
+    // already held reuses the original queued start instead of duplicating or refusing it.
+    const replayed = await h.service.start(call);
+    expect(replayed.isError).toBe(false);
+    expect(replayed.result).toEqual(first.result);
+    expect(openStaged.size).toBe(1);
+  });
+
+  it("cancels queued staged starts when the coordinator is marked Done", async () => {
+    const settledEvents: Array<{ readonly outcome: string; readonly reason?: string }> = [];
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          settledEvents.push({
+            outcome: settled.outcome,
+            ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+          });
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "After Done worker",
+        prompt: "Must not start once coordinator is Done.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    // Mark the coordinator Done before the prerequisite settles.
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, { coordinator: true, completedAt: now, markedDoneAt: now }),
+    );
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    expect(h.executed).toHaveLength(0);
+    expect(openStaged.size).toBe(0);
+    expect(settledEvents).toEqual([
+      { outcome: "cancelled", reason: "Coordinator is marked Done." },
+    ]);
+  });
+
+  it("reports and wakes the coordinator when a dispatched staged worker's first turn is refused", async () => {
+    const settledEvents: Array<{
+      readonly outcome: string;
+      readonly workerThreadId?: string;
+      readonly reason?: string;
+    }> = [];
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          settledEvents.push({
+            outcome: settled.outcome,
+            ...(settled.workerThreadId === undefined
+              ? {}
+              : { workerThreadId: settled.workerThreadId }),
+            ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+          });
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+      startHostTurn: async (threadId) => {
+        if (String(threadId) !== COORDINATOR) {
+          return { status: "refused", message: "Provider is busy." };
+        }
+        return { status: "started", operationId: "op-wake-not-started" };
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Staged turn refusal worker",
+        prompt: "Wait then try to start.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+    );
+    h.states.set(WORKER, "idle");
+    h.states.set(COORDINATOR, "idle");
+    await h.service.sweep();
+
+    expect(settledEvents).toHaveLength(1);
+    expect(settledEvents[0]).toMatchObject({
+      outcome: "blocked",
+      reason: expect.stringContaining("Provider is busy."),
+    });
+    expect(settledEvents[0]?.workerThreadId).toBeDefined();
+    const context = h.service.contextFor(COORDINATOR) ?? "";
+    expect(context).toContain("first turn did not start");
+    expect(context).toContain("Provider is busy.");
+  });
+
+  it("blocks a staged start when its prerequisite worker is moved to another Project", async () => {
+    const settledEvents: Array<{ readonly outcome: string; readonly reason?: string }> = [];
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const otherProject = "40000000-0000-4000-8000-000000000099";
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          settledEvents.push({
+            outcome: settled.outcome,
+            ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+          });
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Stacked follow-on",
+        prompt: "Branch from prerequisite once settled.",
+        after: [`${WORKER}@${PROJECT}`],
+        baseFromDependency: true,
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    // Move prerequisite worker to another Project (preserving coordinatorThreadId, as CodeService.#moveThread does)
+    // and settle it there: it must NOT satisfy or supply a base branch for the former Project's staged start.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        projectId: otherProject,
+        coordinatorThreadId: COORDINATOR,
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    expect(h.executed).toHaveLength(0);
+    expect(openStaged.size).toBe(0);
+    expect(settledEvents).toEqual([expect.objectContaining({ outcome: "blocked" })]);
+  });
+
+  it("retains a staged start in durable storage until worker creation finishes and recovers idempotently after restart", async () => {
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    let releaseFirstCreate: (() => void) | undefined;
+    let firstCreateStarted: (() => void) | undefined;
+    const createStartedPromise = new Promise<void>((resolve) => {
+      firstCreateStarted = resolve;
+    });
+    let pauseFirst = true;
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+      executeCode: async (_window, command, context) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: "70000000-0000-4000-8000-000000000001",
+          } as never;
+        }
+        if (command.kind === "create-managed-code-thread") {
+          if (pauseFirst) {
+            pauseFirst = false;
+            firstCreateStarted?.();
+            await new Promise<void>((resolve) => {
+              releaseFirstCreate = resolve;
+            });
+          }
+          const created = codeThread(String(command.threadId), {
+            title: command.title,
+            coordinatorThreadId: COORDINATOR,
+          });
+          h.threads.set(String(command.threadId), created);
+          h.executed.push({ command, context });
+          return { kind: "managed-thread-created", thread: created } as never;
+        }
+        if (command.kind === "list-code-worktree-branch-names") {
+          return { kind: "worktree-branch-names-listed", names: [] } as never;
+        }
+        throw new Error("unexpected command");
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Crash-safe worker",
+        prompt: "Must survive mid-dispatch restart.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(openStaged.size).toBe(1);
+    const stagedItem = [...openStaged.values()][0];
+    expect(stagedItem?.assignmentId).toBe(stagedItem?.stagedStartId);
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+
+    // Start dispatch and pause mid-creation: staged start MUST remain open in durable storage.
+    const inFlightSweep = h.service.sweep();
+    await createStartedPromise;
+    expect(openStaged.size).toBe(1);
+
+    // Simulate a restarted host reading the same durable queue while the prior process died.
+    const restarted = h.restart();
+    await restarted.sweep();
+    expect(openStaged.size).toBe(0);
+
+    // Unblock the original paused promise cleanly.
+    releaseFirstCreate?.();
+    await inFlightSweep;
+    const createdWorkers = h.executed.filter(
+      (entry) =>
+        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.title === "Crash-safe worker",
+    );
+    expect(createdWorkers.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("dispatches staged starts under hostDispatchWindowId instead of the stale originating window", async () => {
+    const hostWindow = decodeWindowId("00000000-0000-4000-8000-000000000999");
+    const h = harness(false, { hostDispatchWindowId: hostWindow });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Host-admitted worker",
+        prompt: "Dispatch even after originating window switched Projects.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        completedAt: now,
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    const created = h.executed.find(
+      (entry) =>
+        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.title === "Host-admitted worker",
+    );
+    expect(created?.windowId).toBe(hostWindow);
   });
 });

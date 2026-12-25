@@ -6,6 +6,8 @@ import { useTurnSenders } from "../agentAccess/agentThreadAttribution";
 export type ChatTurnSender = (
   thread: ChatThreadView["thread"],
   turn: ChatThreadView["turns"][number],
+  /** The text the turn stored, which names the sender of a turn that kept none. */
+  prompt: string | undefined,
 ) => MessageSender | undefined;
 
 /**
@@ -16,13 +18,14 @@ export type ChatTurnSender = (
 export function useChatTurnSender(): ChatTurnSender {
   const senderOf = useTurnSenders();
   return useCallback(
-    (thread, turn) =>
+    (thread, turn, prompt) =>
       turn.delivery !== undefined
         ? undefined
         : senderOf(
             turn.sender,
             String(thread.id),
             turn.submissionId === undefined ? undefined : String(turn.submissionId),
+            prompt,
             turn.sequence <= (thread.branchedFrom?.carriedTurnCount ?? 0),
           ),
     [senderOf],

@@ -220,6 +220,35 @@ it("opens a file a Code reply cites when its link is pressed, and leaves web lin
   act(() => root.unmount());
 });
 
+it("opens a thread the phone lists when a reply's link to it is pressed", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const { MessageBlocks } = await import("./MessageBlocks.native");
+  const { ThreadLinksContext } = await import("./threadLinks");
+  const listed = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+  const open = vi.fn();
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      createElement(
+        ThemeProvider,
+        null,
+        createElement(
+          ThreadLinksContext.Provider,
+          { value: { titleOf: (id) => (id === listed ? "Release" : undefined), open } },
+          createElement(MessageBlocks, {
+            text: `Closed [the release](octant:thread/${listed}).`,
+            tone: "assistant",
+          }),
+        ),
+      ),
+    ),
+  );
+  const url = /\]\(([^)]+)\)/.exec(drawn.at(-1)?.markdown ?? "")?.[1] ?? "";
+  act(() => drawn.at(-1)?.onLinkPress({ url }));
+  expect(open).toHaveBeenCalledWith(listed);
+  act(() => root.unmount());
+});
+
 it("withholds the native menu, text selection and links on a held reply", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const { MessageBlocks } = await import("./MessageBlocks.native");

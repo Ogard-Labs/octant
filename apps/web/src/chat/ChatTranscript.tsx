@@ -340,12 +340,6 @@ export function ChatTranscript(props: ChatTranscriptProps) {
     }
     return map;
   }, [turns]);
-  const chatTurnSender = useChatTurnSender();
-  const chatThread = props.view.thread;
-  const turnSender = useCallback(
-    (turn: ChatThreadView["turns"][number]) => chatTurnSender(chatThread, turn),
-    [chatThread, chatTurnSender],
-  );
   const chatReplyInFlight = turns.some((turn) =>
     turn.attempts.some(
       (attempt) => attempt.outcome === "queued" || attempt.outcome === "streaming",
@@ -361,6 +355,17 @@ export function ChatTranscript(props: ChatTranscriptProps) {
   const contentById = useMemo(
     () => new Map(shown.contents.map((content) => [String(content.contentId), content])),
     [shown.contents],
+  );
+  const chatTurnSender = useChatTurnSender();
+  const chatThread = props.view.thread;
+  const turnSender = useCallback(
+    (turn: ChatThreadView["turns"][number]) =>
+      chatTurnSender(
+        chatThread,
+        turn,
+        resolvedContent(contentById, turn.userMessageRef, "user")?.body,
+      ),
+    [chatThread, chatTurnSender, contentById],
   );
   const attachmentById = useMemo(
     () => new Map(shown.attachments.map((attachment) => [String(attachment.id), attachment])),

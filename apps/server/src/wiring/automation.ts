@@ -1865,7 +1865,13 @@ export function wireAutomation(deps: AutomationDependencies) {
       },
       {
         mode: "work" as const,
-        threads: () => workThreadProjection.list(),
+        threads: () =>
+          workThreadProjection
+            .list()
+            .filter(
+              (thread) =>
+                workThreadProjection.projectConversationId(thread.projectId) !== thread.id,
+            ),
         archive: (threadId: string, input: CompletedThreadArchiveInput) =>
           workThreadService.archiveCompletedThread(decodeWorkThreadId(threadId), input),
       },
@@ -1927,7 +1933,13 @@ export function wireAutomation(deps: AutomationDependencies) {
       },
       {
         mode: "work" as const,
-        threads: () => workThreadProjection.list(),
+        threads: () =>
+          workThreadProjection
+            .list()
+            .filter(
+              (thread) =>
+                workThreadProjection.projectConversationId(thread.projectId) !== thread.id,
+            ),
         lastActivity: () => {
           const latest = new Map<string, string>();
           for (const thread of workThreadProjection.list()) {

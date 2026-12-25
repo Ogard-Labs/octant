@@ -24,6 +24,7 @@ import {
   type MobileTurnTargets,
 } from "@octant/client-runtime";
 import {
+  messageSenderOf,
   sameMessageSender,
   steeredMessageSender,
 } from "@octant/client-runtime/message-sender-words";
@@ -59,6 +60,7 @@ import {
   type MobileTranscriptHandoffEntry,
 } from "../../ui/transcriptHandoffPresentation";
 import { MessageActionsDisabledContext } from "../../ui/MessageActionsDisabledContext";
+import { ThreadLinksContext, type ThreadLinks } from "../../ui/threadLinks";
 import type { MessageActionItem } from "../../ui/MessageActions";
 import { messageTime } from "../../ui/turnTime";
 import {
@@ -105,6 +107,8 @@ export interface ThreadTranscriptProps {
   readonly onOpenReview?: (() => void) | undefined;
   /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
   readonly onOpenCitedFile?: ((path: string) => void) | undefined;
+  /** The threads a reply's links are named and opened by. */
+  readonly threadLinks?: ThreadLinks | undefined;
   /** A held transcript exposes no message actions, including local copy and speech. */
   readonly awaitingLiveRead?: boolean;
   readonly allowProductMutations: boolean;
@@ -274,12 +278,16 @@ const chatAttachment = (attachment: ChatAttachment): SentAttachment => ({
 /** What a Work or Code turn's message was sent with, under that message. */
 function SentWithTurn(props: {
   readonly shared: TranscriptShared;
-  readonly attachments: WorkTurnState["attachments"] | MobileCodeConversationTurn["attachments"];
+  readonly turn: Pick<
+    WorkTurnState | MobileCodeConversationTurn,
+    "attachments" | "prompt" | "sender"
+  >;
 }) {
-  if (props.attachments === undefined || props.attachments.length === 0) return null;
+  const { attachments, prompt, sender } = props.turn;
+  if (attachments === undefined || attachments.length === 0) return null;
   return (
     <SentAttachments
-      attachments={props.attachments.map((attachment) => ({
+      attachments={attachments.map((attachment) => ({
         id: String(attachment.attachmentId),
         displayName: attachment.displayName,
         mediaType: attachment.mediaType,
@@ -287,7 +295,7 @@ function SentWithTurn(props: {
         digest: attachment.digest,
       }))}
       source={props.shared.attachmentSource}
-      user
+      user={messageSenderOf(sender, prompt) === undefined}
     />
   );
 }
@@ -300,7 +308,8 @@ function OpeningMessage(
     readonly testID: string;
   },
 ) {
-  const { shared, sender, ...bubble } = props;
+  const { shared, sender: recorded, ...bubble } = props;
+  const sender = messageSenderOf(recorded, bubble.body);
   return sender === undefined ? (
     <MessageBubble
       agentLabels={shared.agentLabels}
@@ -475,7 +484,7 @@ const WorkTurnRow = memo(function WorkTurnRow(
           text={turn.prompt}
         />
       )}
-      <SentWithTurn attachments={turn.attachments} shared={shared} />
+      <SentWithTurn shared={shared} turn={turn} />
       <TurnActivityView
         activity={activity}
         connectorApps={appsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
@@ -584,7 +593,7 @@ const CodeTurnRow = memo(function CodeTurnRow(
           {MOBILE_COPY.promptMissing}
         </Text>
       ) : null}
-      <SentWithTurn attachments={turn.attachments} shared={shared} />
+      <SentWithTurn shared={shared} turn={turn} />
       <TurnActivityView
         activity={activity}
         connectorApps={appsFor(shared, "code", shared.appThreadId, id)}
@@ -1238,6 +1247,7 @@ export function useThreadTranscriptRows(
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString());
   const { awaitingLiveRead = false, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
+  const { threadLinks } = props;
   const { activeAttempt, retryableAttempt } = chat;
   const canRetry = !awaitingLiveRead && props.allowProductMutations && activeAttempt === undefined;
   const { agentLabels } = props;
@@ -1289,7 +1299,11 @@ export function useThreadTranscriptRows(
         focused,
         node: (
           <MessageActionsDisabledContext.Provider value={awaitingLiveRead}>
-            {node}
+            {threadLinks === undefined ? (
+              node
+            ) : (
+              <ThreadLinksContext.Provider value={threadLinks}>{node}</ThreadLinksContext.Provider>
+            )}
           </MessageActionsDisabledContext.Provider>
         ),
         ...(mark === undefined ? {} : { mark }),
@@ -1628,6 +1642,7 @@ export function useThreadTranscriptRows(
     view,
     workHandoffs,
     workTurns,
+    threadLinks,
   ]);
 }
 

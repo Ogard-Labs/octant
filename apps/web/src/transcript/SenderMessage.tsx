@@ -28,7 +28,7 @@ export interface SenderMessageProps {
 
 /**
  * One message somebody else wrote, as a line in the pill shape at the
- * transcript's right edge, which opens to its text. It loads with the first
+ * transcript's left edge, which opens to its text. It loads with the first
  * transcript that holds one. Until then the same height says who wrote it, and
  * while Find is open the words too, because Find reads a row only once.
  */
@@ -66,12 +66,15 @@ export const SentMessageLines = lazyOr<SentMessageLinesProps>(
     const mask = useTranscriptDisplayMask();
     return props.receipts.map(({ key, receipt }) => {
       const line = [
-        sentMessageTitle(receipt, senderPlace(references, receipt.threadId, undefined)),
+        sentMessageTitle(
+          receipt,
+          senderPlace(references, { kind: "thread", threadId: receipt.threadId }, undefined),
+        ),
         sentMessageState(receipt),
         receipt.reason ?? receipt.firstWords ?? "",
       ].join(" · ");
       return (
-        <p className="turn-sender__loading" data-sent="true" key={key}>
+        <p className="turn-sender__loading" key={key}>
           {mask?.(line) ?? line}
         </p>
       );

@@ -1,4 +1,5 @@
 import {
+  messageHostNote,
   messageSenderFirstWords,
   messageSenderIsAgent,
   messageSenderLabel,
@@ -18,6 +19,8 @@ import type {
   ThreadSentMessageReceipt,
 } from "@octant/contracts/message-sender";
 import { useContext, useId, useState, type ReactNode } from "react";
+import { ResultDisclosure } from "../agents/AgentRunResults";
+import { ChatRichText } from "../chat/ChatRichText";
 import { ProjectMark } from "../projects/ProjectMark";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { useThreadReferences } from "../threadReferences/useThreadReferences";
@@ -36,11 +39,18 @@ import {
   type IconComponent,
 } from "../ui/icons";
 import { useTranscriptDisplayMask } from "./displayMask";
-import { ReadingThreadContext, senderPlace, useMessageSenderTitle } from "./messageSenders";
+import {
+  listedMessageThread,
+  ReadingThreadContext,
+  senderPlace,
+  useMessageSenderTitle,
+  type MessageThread,
+} from "./messageSenders";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import type { SenderMessageProps, SentMessageLinesProps } from "./SenderMessage";
 import { copyText } from "./TurnActionMenu";
 import { turnTimeLabel } from "./TurnHeader";
+import "../agents/agent-hierarchy.css";
 import "./sender-line.css";
 
 /** A sender that is a thread with a Project wears the Project's mark instead. */
@@ -56,31 +66,22 @@ const KIND_ICONS: Readonly<Record<MessageSenderKind, IconComponent<16>>> = {
 };
 
 /** The mark at the start of a line: the thread's Project, else the kind's glyph. */
-function LineMark(props: {
-  readonly threadId: string | undefined;
-  readonly icon: IconComponent<16>;
-}) {
-  const references = useThreadReferences();
-  const reference = props.threadId === undefined ? undefined : references.find(props.threadId);
-  if (reference?.projectName !== undefined && reference.thread.projectId !== undefined) {
-    return <ProjectMark name={reference.projectName} projectId={reference.thread.projectId} />;
+function LineMark(props: { readonly from: MessageThread; readonly icon: IconComponent<16> }) {
+  const thread = listedMessageThread(useThreadReferences(), props.from)?.thread;
+  if (thread?.projectName !== undefined && thread.projectId !== undefined) {
+    return <ProjectMark name={thread.projectName} projectId={thread.projectId} />;
   }
   return <props.icon aria-hidden="true" className="sender-line__glyph" size={16} />;
 }
 
 /** The thread's own Open control, only while this window can open it and is not reading it. */
-function OpenThread(props: { readonly threadId: string | undefined }) {
-  const references = useThreadReferences();
+function OpenThread(props: { readonly from: MessageThread }) {
+  const listed = listedMessageThread(useThreadReferences(), props.from);
   const reading = useContext(ReadingThreadContext);
-  const reference =
-    props.threadId === undefined || props.threadId === reading
-      ? undefined
-      : references.find(props.threadId);
-  const open = references.open;
-  if (reference === undefined || open === undefined) return null;
+  if (listed?.open === undefined || props.from.threadId === reading) return null;
   return (
-    <OctantButton onClick={() => open(reference)} size="sm" type="button" variant="ghost">
-      Open thread
+    <OctantButton onClick={listed.open.run} size="sm" type="button" variant="ghost">
+      {listed.open.label}
     </OctantButton>
   );
 }
@@ -138,11 +139,16 @@ function Line(props: {
   );
 }
 
+/** The thread a received message came from; a routine, an outside agent and Navigator are none. */
+function senderThread(sender: MessageSender): MessageThread {
+  return { kind: sender.kind, threadId: messageSenderThreadId(sender) };
+}
+
 /** What stands under an opened message: who wrote it and when, Copy, and Open thread. */
 function Foot(props: {
   readonly meta: string;
   readonly copy: string | undefined;
-  readonly threadId: string | undefined;
+  readonly from: MessageThread;
 }) {
   const { copy } = props;
   return (
@@ -154,12 +160,16 @@ function Foot(props: {
           Copy
         </OctantButton>
       )}
-      <OpenThread threadId={props.threadId} />
+      <OpenThread from={props.from} />
     </div>
   );
 }
 
-/** A message this thread received from a thread, an agent or Octant itself. */
+/**
+ * A message this thread received from a thread, an agent or Octant itself. An
+ * agent's words are Markdown, as in any reply; a routine's are what the person
+ * typed and stay as they typed them.
+ */
 export function SenderLine(props: SenderMessageProps) {
   const { sender } = props;
   const title = useMessageSenderTitle()(sender);
@@ -168,12 +178,13 @@ export function SenderLine(props: SenderMessageProps) {
   const written = messageSenderText(sender, props.prompt);
   const text = written === undefined ? undefined : (mask?.(written) ?? written);
   const words = messageSenderFirstWords(sender, text);
+  const note = messageHostNote(sender, props.prompt);
   const label = messageSenderLabel(sender, title, words);
   const meta = messageSenderMeta(sender, turnTimeLabel(props.at, timestampFormat));
   return (
     <Line
       label={props.arrived === undefined ? label : `${label} Sent ${props.arrived}.`}
-      mark={<LineMark icon={KIND_ICONS[sender.kind]} threadId={messageSenderThreadId(sender)} />}
+      mark={<LineMark from={senderThread(sender)} icon={KIND_ICONS[sender.kind]} />}
       name={title}
       outside={messageSenderIsAgent(sender)}
       words={words}
@@ -186,14 +197,25 @@ export function SenderLine(props: SenderMessageProps) {
               ? "Message content is unavailable."
               : "Sent without words."}
         </p>
+      ) : messageSenderIsAgent(sender) ? (
+        <div className="sender-line__reply">
+          <ChatRichText body={text} />
+        </div>
       ) : (
         <p className="sender-line__text">{text}</p>
       )}
       {props.children}
+      {note === undefined ? null : (
+        <div className="sender-line__note">
+          <ResultDisclosure label="Added by Octant">
+            <p className="sender-line__text">{note}</p>
+          </ResultDisclosure>
+        </div>
+      )}
       <Foot
         copy={text}
         meta={props.arrived === undefined ? meta : `${meta} · Sent ${props.arrived}`}
-        threadId={messageSenderThreadId(sender)}
+        from={senderThread(sender)}
       />
     </Line>
   );
@@ -213,7 +235,7 @@ export function SenderRun(props: {
   return (
     <Line
       label={outside ? `${name}, written by an agent. Outside content.` : name}
-      mark={<LineMark icon={KIND_ICONS[sender.kind]} threadId={messageSenderThreadId(sender)} />}
+      mark={<LineMark from={senderThread(sender)} icon={KIND_ICONS[sender.kind]} />}
       name={name}
       outside={outside}
       words={undefined}
@@ -237,15 +259,18 @@ function SentLine(props: { readonly receipt: ThreadSentMessageReceipt }) {
   const reading = useContext(ReadingThreadContext);
   const mask = useTranscriptDisplayMask();
   const shown = (text: string) => mask?.(text) ?? text;
-  const threadId = receipt.computer === undefined ? receipt.threadId : undefined;
-  const title = shown(sentMessageTitle(receipt, senderPlace(references, threadId, reading)));
+  const to: MessageThread = {
+    kind: "thread",
+    threadId: receipt.computer === undefined ? receipt.threadId : undefined,
+  };
+  const title = shown(sentMessageTitle(receipt, senderPlace(references, to, reading)));
   const state = sentMessageState(receipt);
   const words = receipt.firstWords === undefined ? undefined : shown(receipt.firstWords);
   const reason = receipt.reason === undefined ? undefined : shown(receipt.reason);
   return (
     <Line
       label={[`${title}.`, `${state}.`, reason, words].filter(Boolean).join(" ")}
-      mark={<LineMark icon={MessagesSquare} threadId={threadId} />}
+      mark={<LineMark from={to} icon={MessagesSquare} />}
       name={title}
       state={{ text: state, refused: receipt.state === "refused" }}
       words={reason ?? words}
@@ -256,7 +281,7 @@ function SentLine(props: { readonly receipt: ThreadSentMessageReceipt }) {
       ) : (
         <p className="sender-line__text">{words}</p>
       )}
-      <Foot copy={words} meta={`${state} · Written by this thread's agent`} threadId={threadId} />
+      <Foot copy={words} from={to} meta={`${state} · Written by this thread's agent`} />
     </Line>
   );
 }

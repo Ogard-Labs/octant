@@ -359,6 +359,7 @@ export function projectThreadReferenceCardFromVersion(input: {
   readonly workspace?: CanvasWorkspaceScope;
   /** When the Canvas's first version was written, when the caller holds its history. */
   readonly canvasCreatedAt?: UtcTimestamp;
+  readonly visualTurnId?: string | null | undefined;
 }): CanvasThreadReferenceCard {
   const version = decodeCanvasVersion(input.version);
   const provenance = version.definition.provenance;
@@ -405,6 +406,7 @@ export function projectThreadReferenceCardFromVersion(input: {
     actionCount: 0,
     presentation: effectiveCanvasPresentation(version.definition),
     ...(input.canvasCreatedAt === undefined ? {} : { canvasCreatedAt: input.canvasCreatedAt }),
+    ...(input.visualTurnId === undefined ? {} : { visualTurnId: input.visualTurnId }),
   };
   return validateCanvasThreadReferenceCard(card);
 }

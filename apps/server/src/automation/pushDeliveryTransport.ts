@@ -33,6 +33,8 @@ export interface PushDeliveryTransport {
   readonly send: (input: {
     readonly destination: PushDeliveryDestination;
     readonly message: CheckedPushMessageV2;
+    /** Locally tracked approval or question. The wire kind alone can also mean a parked run. */
+    readonly pendingRequest?: true;
     /** Recheck local consent after waiting for a peer, before handing over data or falling back. */
     readonly current?: () => boolean;
   }) => Promise<PushDeliverySendResult>;

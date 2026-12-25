@@ -1746,9 +1746,9 @@ same breadcrumb in the stage's top row, at the text size (14px): the Project's m
 its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. A pane that shows a
 Project's own page or its conversation keeps the mark and the name in that
-place and puts no slash or title after them; on a Code Project the
-Conversation and Overview switch (two 20px buttons on the 4% fill, the current
-one in the secondary paint) stands where the title would. The active thread's header
+place and puts no slash or title after them; on a Code or Work Project the
+Conversation and Overview switch (a 28px tray of 24px segments on the 4% fill,
+the chosen one in a tray's chosen wash) stands where the title would. The active thread's header
 goes on with the Project's actions, after the breadcrumb and the thread's
 own controls; a pane at rest in a split has none.
 
@@ -3897,8 +3897,8 @@ of its rows is here.
   view](docs/design/thread-view.md#messages-from-another-thread-or-agent)) is
   one line in the pill shape, 36px high: the card's fill, one solid hairline,
   no shadow. It is as wide as its words up to `min(100%, 50% + 240px)` of the
-  column and stands at the right edge; one this thread's agent sent stands at
-  the left. A 16px mark, the name at 13px and weight 500 in the strong ink,
+  column and stands at the left edge, as a reply does; one this thread's agent
+  sent stands there too. A 16px mark, the name at 13px and weight 500 in the strong ink,
   the first words in the muted ink, a 16px outside-content glyph and a 16px
   chevron. Opened, the text follows at the transcript size over a 1px rule in
   the strong border at its leading edge, with no box. On a narrow or touch

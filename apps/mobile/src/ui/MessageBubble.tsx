@@ -6,6 +6,7 @@ import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
 import { agentMentionDraft } from "./agentMentionDraft";
 import { radii, useTheme } from "../../design-system";
 import { MessageActionsDisabledContext } from "./MessageActionsDisabledContext";
+import { ThreadLinksContext } from "./threadLinks";
 import { MessageActions, type MessageActionItem } from "./MessageActions";
 import { MessageBlocks } from "./MessageBlocks";
 import { MessageMenu } from "./MessageMenu";
@@ -117,14 +118,20 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
     [props.body, props.parts, props.role],
   );
   const citedFiles = props.onOpenCitedFile !== undefined;
+  const threads = useContext(ThreadLinksContext);
   const holdsControls = useMemo(
     () =>
       user
         ? []
         : parts.map(
-            (part) => part.kind === "markdown" && replyHoldsControls(part.text, { citedFiles }),
+            (part) =>
+              part.kind === "markdown" &&
+              replyHoldsControls(part.text, {
+                citedFiles,
+                listsThread: (threadId) => threads.titleOf(threadId) !== undefined,
+              }),
           ),
-    [citedFiles, parts, user],
+    [citedFiles, parts, threads, user],
   );
   // A reply is copied and spoken as it is shown: without its thinking, its tool
   // calls and the blocks meant for the computer.

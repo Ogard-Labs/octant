@@ -415,8 +415,10 @@ worker thread under the rules in
   decision, 2026-12-08); a Work thread takes neither. A routine's run
   launches into another Code Project as any turn does: Code's rule that a
   routine's window starts no thread yields to a launch the host decided,
-  and every other check holds (maintainer decision, 2026-12-08). Text sent
-  there names the sending thread and Project in its frame.
+  and every other check holds (maintainer decision, 2026-12-08). Text an
+  action sends names the sending thread as `<thread id>@<project id>`, in its
+  own Project and in another alike, so the agent that reads it holds the
+  reference a reply takes.
   Agent messages (`send` with `recipients`) keep their per-Project mailbox. Code has `launch` (1 to 20 threads, each with an optional first
   message, workspace strategy, model, level, and output schema), a direct
   `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
@@ -484,6 +486,40 @@ worker thread under the rules in
     Settle, under the same refusals
     ([Thread visibility and completion](workspace.md#thread-visibility-and-completion)),
     and no action marks a thread Done or answers an approval.
+  - **How the person sees it.** A message an action sends, a launch's first
+    message included, is not the person's, so no surface draws it as theirs.
+    The transcript, a message steered into a running turn and the queue name
+    the thread it came from and leave out the host's sentence to the agent
+    ([Messages from another thread or agent](thread-view.md#messages-from-another-thread-or-agent)).
+    The host records the sender beside the message
+    ([Who sent a message](#who-sent-a-message)). A message from before that
+    record is read back by one shared parser
+    (`@octant/domain/agent-thread-message`), which also holds the host's
+    wording, so messages from earlier hosts are attributed too. The reading
+    decides only how a turn looks. It grants nothing, and text it cannot read
+    is shown as it stands.
+  - **Taking over another thread's work.** The person can ask one thread to take
+    over or merge what others hold. There is no merge command: the agent reads
+    each thread, tells it what it takes over, waits for its answer, continues
+    the work and settles what is empty, each step one of the actions above
+    under its own rules. `help` carries that order for a turn that may both
+    send and organize, and names what is easy to lose: in Code the other
+    thread's uncommitted changes and its pull request watch, which one thread
+    holds at a time. The other agent reads the message as data and may decline.
+    The files themselves are reached only as the turn's level allows: a
+    committed branch merges in the Project's shared repository, and another
+    thread's worktree is open only at Full access. Rationale: an operation that
+    moved work between threads would need a rule for every half-finished state,
+    while the agents involved can say what is unfinished.
+    A thread on another of the person's computers is taken over the same way,
+    with the [actions a linked computer allows](hub-and-spokes.md#messaging-between-members).
+    `help` adds what differs only for a turn that may reach one. The other
+    computer decides what may change there, so below a Full access link only
+    threads this computer's agents started there can be taken over, and an
+    agent that is refused tells the person. Its files are out of reach. Code
+    crosses as a branch its own agent pushes, as when the person
+    [continues Code work on another computer](hub-and-spokes.md#moving-a-thread-to-another-member).
+    A Work thread's files stay there, and its agent answers with what is needed.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
   read-only operations, which change nothing outside the caller's own record,
@@ -717,8 +753,8 @@ maintainer decision, 2026-12-23). The transcript draws it
 - **Only the host writes it**, from what it already knows about the caller: the
   thread whose tool call sent the message, the coordinator record, the
   automation run, the member link, the agent grant. No command carries it, so
-  no client, agent or other computer can claim or change one, and it is never
-  read out of the text.
+  no client, agent or other computer can claim or change one, and the host
+  never reads one out of the text.
 - **What it holds.** The kind; the sending thread's id and Project id; the
   other computer's name; the name of a routine or an outside agent, which are
   no threads here; whether the person confirmed this very message, on a card
@@ -748,9 +784,13 @@ maintainer decision, 2026-12-23). The transcript draws it
   is sent: "Octant could not record who sent this message, so nothing was sent.
   Try again." Sent without it, the message would read as the person's own.
 - **Older events and clients.** The field is optional in the journal and in
-  every answer. An event without one replays as it did, and nothing is guessed
-  from its text; only a routine's older turns get a sender, from the run that
-  sent them. The host keeps a routine's newest 256 runs, so an older turn
+  every answer. An event without one replays as it did, and the host adds no
+  sender from its text; only a routine's older turns get one, from the run that
+  sent them. Web and phone draw an older message from another thread by the
+  words the host wrote round it, and only when they are exactly the host's
+  (`messageSenderOf`). A person who pastes those exact words sees their message
+  drawn that way, which changes its look and nothing else. A routine's heading
+  is one line anyone can type, so it names no sender by itself. The host keeps a routine's newest 256 runs, so an older turn
   whose run it no longer keeps shows its stored text, heading included. Phones
   and browsers read answers with a decoder that drops fields it does not know,
   so an older one shows the message as before. An older phone reads a running

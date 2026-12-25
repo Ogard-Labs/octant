@@ -56,6 +56,7 @@ const MODES: ReadonlySet<unknown> = new Set(["chat", "work", "code"]);
 function lasting(row: MobileInboxRow): MobileInboxRow {
   const {
     unread: _unread,
+    restored: _restored,
     live,
     turnStartedAt: _turnStartedAt,
     turnProgress: _turnProgress,
@@ -172,8 +173,12 @@ export function restoreKeptThreads(
     if (host.fingerprint !== hostKeyFingerprint || host.keyId !== keyId) continue;
     const standing = asStanding(host.standing);
     if (standing !== undefined) standings.set(hostId, standing);
-    if (Array.isArray(host.rows))
-      rows.push(...host.rows.filter((row) => isRow(row, hostId)).slice(0, KEPT_ROWS));
+    if (Array.isArray(host.rows)) {
+      for (const row of host.rows.filter((row) => isRow(row, hostId)).slice(0, KEPT_ROWS)) {
+        // A read mark can return before the dropped runtime facts do.
+        rows.push({ ...row, restored: true });
+      }
+    }
     if (Array.isArray(host.projects))
       projects.push(
         ...host.projects.filter(isProject).map(({ projectId, name, origin }) => ({

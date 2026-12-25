@@ -480,6 +480,7 @@ export function wireChat(deps: ChatDependencies) {
     type ChatToolContributor = (
       windowId: WindowId,
       thread: ChatThread,
+      turnId?: string,
     ) => AppManagedToolSet | undefined;
     const chatToolContributors: Array<ChatToolContributor> = [];
     const chatHostAnsweredToolContributors: Array<ChatToolContributor> = [];
@@ -837,7 +838,9 @@ export function wireChat(deps: ChatDependencies) {
                 sideChat,
                 tools: () =>
                   combineAppManagedToolSets(
-                    ...chatToolContributors.map((contribute) => contribute(windowId, thread)),
+                    ...chatToolContributors.map((contribute) =>
+                      contribute(windowId, thread, turnId),
+                    ),
                     browserAutomationService === undefined ||
                       browserAuthority === undefined ||
                       browserModelBindings === undefined
@@ -890,7 +893,7 @@ export function wireChat(deps: ChatDependencies) {
                     externalContentIngestionStore.record(input),
                 }),
                 ...chatHostAnsweredToolContributors.map((contribute) =>
-                  contribute(windowId, thread),
+                  contribute(windowId, thread, turnId),
                 ),
                 // Outside the taint wrapper: a Canvas marks its reader only
                 // when a read or preview returns content from a Canvas that

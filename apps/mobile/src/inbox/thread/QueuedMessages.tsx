@@ -1,5 +1,10 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import { messageSenderTitle } from "@octant/client-runtime/message-sender-words";
+import {
+  messageSenderFrom,
+  messageSenderOf,
+  messageSenderText,
+  messageSenderTitle,
+} from "@octant/client-runtime/message-sender-words";
 import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
 import { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -183,25 +188,30 @@ export function QueuedMessages(props: {
               </View>
             );
           }
+          const prompt = item.payload?.prompt;
+          const sender = messageSenderOf(item.sender, prompt);
           return (
             <View key={messageId}>
               <View style={styles.bubble}>
-                {item.sender === undefined ? null : (
+                {sender === undefined ? null : (
                   <Text style={styles.state}>
-                    {MOBILE_COPY.queueFrom(
-                      messageSenderTitle(item.sender, props.senderPlace(item.sender.threadId)),
+                    {messageSenderFrom(
+                      sender,
+                      messageSenderTitle(sender, props.senderPlace(sender)),
                     )}
                   </Text>
                 )}
-                <Text numberOfLines={3} style={styles.text}>
-                  {
-                    agentMentionDraft(
-                      item.sender?.text ?? item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
-                      props.agentLabels,
-                      props.providerDirectory,
-                    ).shown
-                  }
-                </Text>
+                {sender?.textNotKept === true ? null : (
+                  <Text numberOfLines={3} style={styles.text}>
+                    {sender === undefined
+                      ? agentMentionDraft(
+                          prompt ?? MOBILE_COPY.queueUnreadable,
+                          props.agentLabels,
+                          props.providerDirectory,
+                        ).shown
+                      : (messageSenderText(sender, prompt) ?? MOBILE_COPY.queueUnreadable)}
+                  </Text>
+                )}
               </View>
               <View style={styles.line}>
                 <Text style={styles.state}>

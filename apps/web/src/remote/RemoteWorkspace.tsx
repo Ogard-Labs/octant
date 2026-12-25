@@ -100,6 +100,7 @@ import { ThreadNoticesWithoutWindow } from "../shell/threadNotices";
 import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteHarnessQuestions = lazy(() => import("./RemoteHarnessQuestions"));
+const RemoteCoordinatorPlaybooksPanel = lazy(() => import("../code/CoordinatorPlaybooksPanel"));
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -956,6 +957,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly browserAutomation?: RemoteProductClients["browserAutomation"];
     /** Absent where the Files panel is not offered (a desktop window's paired computer). */
     readonly codeFileListing?: RemoteProductClients["codeFileListing"];
+    readonly playbooks?: RemoteProductClients["playbooks"];
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
     readonly serverProjects?: RemoteProductClients["serverProjects"];
@@ -1257,6 +1259,7 @@ function RemoteCodeConversation(
     : undefined;
   const canOpenTerminal = props.actsAsHostPerson && !threadReadOnly;
   const [tool, setTool] = useState<RemoteThreadTool>();
+  const [playbooksOpen, setPlaybooksOpen] = useState(false);
   const activeTool =
     (!showGit && (tool === "review" || tool === "pull-request")) ||
     (tool === "vitals" && serverResources === undefined) ||
@@ -1430,8 +1433,37 @@ function RemoteCodeConversation(
                 </OctantButton>
               ) : null,
             )}
+            {activeThread.coordinator === true &&
+            props.actsAsHostPerson &&
+            !threadReadOnly &&
+            props.clients.playbooks !== undefined ? (
+              <OctantButton
+                aria-haspopup="dialog"
+                onClick={() => setPlaybooksOpen(true)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Playbooks
+              </OctantButton>
+            ) : null}
           </div>
         )}
+        {playbooksOpen &&
+        activeThread?.coordinator === true &&
+        props.actsAsHostPerson &&
+        !threadReadOnly &&
+        props.clients.playbooks !== undefined ? (
+          <Suspense fallback={null}>
+            <RemoteCoordinatorPlaybooksPanel
+              client={props.clients.playbooks}
+              coordinatorThreadId={String(activeThread.id)}
+              onClose={() => setPlaybooksOpen(false)}
+              serverUrl=""
+              windowCapability=""
+            />
+          </Suspense>
+        ) : null}
         <div
           className="remote-code-thread"
           data-tool={activeTool === undefined ? "closed" : "open"}

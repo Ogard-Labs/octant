@@ -94,7 +94,7 @@ function harness(options: { readonly scaffolds?: unknown } = {}) {
     pullRequests: { ensure: vi.fn(), observe: vi.fn() },
     reviewFindings: { record: vi.fn() },
     terminals: { start: vi.fn(), write: vi.fn(), resize: vi.fn(), stop: vi.fn() },
-    repositoryTests: { run: vi.fn(), cancel: vi.fn() },
+    repositoryTests: { run: vi.fn() },
     ...(options.scaffolds === null ? {} : { scaffolds: options.scaffolds ?? scaffolds }),
     turns: { start: vi.fn() },
     events: {

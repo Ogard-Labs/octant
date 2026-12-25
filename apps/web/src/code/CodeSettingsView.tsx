@@ -65,6 +65,10 @@ export interface CodeSettingsUpdate {
   /** Absent keeps the stored overrides; a present map replaces them. */
   readonly coordinatorStartingByProject?: CoordinatorStartingByProject;
   /** Absent keeps the stored choice. */
+  readonly coordinatorAutoReview?: boolean;
+  /** Absent keeps the stored overrides; a present map replaces them. */
+  readonly coordinatorAutoReviewByProject?: Readonly<Record<string, boolean>>;
+  /** Absent keeps the stored choice. */
   readonly coordinatorWorkerListing?: CoordinatorWorkerListing;
   /** Absent keeps the stored overrides; a present map replaces them. */
   readonly coordinatorWorkerListingByProject?: CoordinatorWorkerListingByProject;
@@ -302,6 +306,9 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
   const [coordinatorStarting, setCoordinatorStarting] = useState<CoordinatorStartingChoice>(
     props.settings.coordinatorStarting ?? "start-without-asking",
   );
+  const [coordinatorAutoReview, setCoordinatorAutoReview] = useState(
+    props.settings.coordinatorAutoReview === true,
+  );
   const [workerListing, setWorkerListing] = useState<CoordinatorWorkerListing>(
     props.settings.coordinatorWorkerListing ?? WORKERS_UNLISTED,
   );
@@ -323,6 +330,11 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
     setCoordinatorStarting((current) =>
       current === (previousSettings.coordinatorStarting ?? "start-without-asking")
         ? (props.settings.coordinatorStarting ?? "start-without-asking")
+        : current,
+    );
+    setCoordinatorAutoReview((current) =>
+      current === (previousSettings.coordinatorAutoReview === true)
+        ? props.settings.coordinatorAutoReview === true
         : current,
     );
     setWorkerListing((current) =>
@@ -404,6 +416,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       readonly autoReviewer?: AutoReviewer;
       readonly strictPreference?: boolean;
       readonly coordinatorStarting?: CoordinatorStartingChoice;
+      readonly coordinatorAutoReview?: boolean;
       readonly coordinatorWorkerListing?: CoordinatorWorkerListing;
       readonly coordinatorOpenWorkerLimit?: CoordinatorOpenWorkerLimit;
       readonly windowsTerminalShell?: WindowsTerminalShell;
@@ -412,6 +425,9 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
     const host = hostSettings.current;
     if (change.coordinatorStarting !== undefined) {
       setCoordinatorStarting(host.coordinatorStarting ?? "start-without-asking");
+    }
+    if (change.coordinatorAutoReview !== undefined) {
+      setCoordinatorAutoReview(host.coordinatorAutoReview === true);
     }
     if (change.coordinatorWorkerListing !== undefined) {
       setWorkerListing(host.coordinatorWorkerListing ?? WORKERS_UNLISTED);
@@ -464,6 +480,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       readonly autoReviewer?: AutoReviewer;
       readonly strictPreference?: boolean;
       readonly coordinatorStarting?: CoordinatorStartingChoice;
+      readonly coordinatorAutoReview?: boolean;
       readonly coordinatorWorkerListing?: CoordinatorWorkerListing;
       readonly coordinatorOpenWorkerLimit?: CoordinatorOpenWorkerLimit;
       readonly windowsTerminalShell?: WindowsTerminalShell;
@@ -528,6 +545,9 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         ...(change.coordinatorStarting === undefined
           ? {}
           : { coordinatorStarting: change.coordinatorStarting }),
+        ...(change.coordinatorAutoReview === undefined
+          ? {}
+          : { coordinatorAutoReview: change.coordinatorAutoReview }),
         ...(change.coordinatorWorkerListing === undefined
           ? {}
           : { coordinatorWorkerListing: change.coordinatorWorkerListing }),
@@ -583,7 +603,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         >
           <div className="setgroup">
             <SettingRow
-              description="Projects can choose their own, for this and for Show workers."
+              description="Projects can choose their own, for this, automatic review and Show workers."
               focused={props.focusedSetting === "code-coordinator-starting"}
               label="Starting workers"
               scope="mode"
@@ -602,6 +622,22 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
                 }}
                 options={COORDINATOR_STARTING_OPTIONS}
                 value={coordinatorStarting}
+              />
+            </SettingRow>
+            <SettingRow
+              description="When a worker finishes with changes, a Reviewer on another provider checks them, if workers start without asking."
+              focused={props.focusedSetting === "code-coordinator-auto-review"}
+              label="Automatic worker review"
+              scope="mode"
+              settingId="code-coordinator-auto-review"
+            >
+              <OctantSwitch
+                checked={coordinatorAutoReview}
+                label="Automatic worker review"
+                onCheckedChange={(checked) => {
+                  setCoordinatorAutoReview(checked);
+                  void commit("coordinators", { coordinatorAutoReview: checked });
+                }}
               />
             </SettingRow>
             <SettingRow

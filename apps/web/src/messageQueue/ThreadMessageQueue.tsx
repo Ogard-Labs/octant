@@ -1,10 +1,19 @@
+import {
+  messageSenderFrom,
+  messageSenderOf,
+  messageSenderText,
+  messageSenderThreadId,
+} from "@octant/client-runtime/message-sender-words";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { ArrowUp, ChevronDown, ChevronRight, ChevronUp, Pencil, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
+import type { MessageSender } from "@octant/contracts/message-sender";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { useMessageSenderTitle } from "../transcript/messageSenders";
+import { LazyThreadReferenceChip } from "../threadReferences/LazyThreadReferenceChip";
+import { useThreadReferences } from "../threadReferences/useThreadReferences";
+import { listedMessageThread, useMessageSenderTitle } from "../transcript/messageSenders";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
 import { InCardFoot } from "../composer/cardFoot";
@@ -39,6 +48,28 @@ function queueControlsDisabled(queue: QueueState, connectionLost: boolean): bool
 
 function isEditable(item: QueueItem): boolean {
   return item.status === "queued" && item.steering !== true && item.payload !== undefined;
+}
+
+/**
+ * Who sent a waiting message that is not the person's, over its words. The
+ * name opens the thread it came from, where this window lists it.
+ */
+function QueuedFrom(props: { readonly sender: MessageSender }) {
+  const { sender } = props;
+  const title = useMessageSenderTitle()(sender);
+  const threadId = messageSenderThreadId(sender);
+  const references = useThreadReferences();
+  const listed = listedMessageThread(references, { kind: sender.kind, threadId });
+  // An agent on another computer names its own thread, so that id never opens one here.
+  const claimed =
+    sender.kind === "computer" && threadId !== undefined && references.find(threadId) !== undefined;
+  if (sender.kind === "wake" || threadId === undefined || listed === undefined || claimed)
+    return <p className="oct-meta">{messageSenderFrom(sender, title)}</p>;
+  return (
+    <p className="oct-meta">
+      Message from <LazyThreadReferenceChip look="link" threadId={threadId} title={title} />
+    </p>
+  );
 }
 
 /**
@@ -99,7 +130,6 @@ export function ThreadMessageQueue({
     readonly itemRevision: number;
   }>();
   const [unfolded, setUnfolded] = useState(false);
-  const senderTitle = useMessageSenderTitle();
   useEffect(() => {
     if (!foldUnderCard) setUnfolded(false);
   }, [foldUnderCard]);
@@ -297,6 +327,9 @@ export function ThreadMessageQueue({
               edit !== undefined && (!editable || edit.itemRevision !== item.revision);
             const editScope = `queue-edit:${item.messageId}`;
             const attachments = item.payload?.attachmentIds?.length ?? 0;
+            const prompt = item.payload?.prompt;
+            const sender = messageSenderOf(item.sender, prompt);
+            const words = sender === undefined ? prompt : messageSenderText(sender, prompt);
             const move = (offset: number) => {
               const ids = movable.map((entry) => entry.messageId);
               const other = ids[position + offset];
@@ -397,14 +430,10 @@ export function ThreadMessageQueue({
                   </div>
                 ) : (
                   <div className="thread-message-queue__bubble">
-                    {item.sender === undefined ? null : (
-                      <p className="oct-meta">From {senderTitle(item.sender)}</p>
+                    {sender === undefined ? null : <QueuedFrom sender={sender} />}
+                    {sender?.textNotKept === true ? null : (
+                      <p>{words ?? "Message content is unavailable."}</p>
                     )}
-                    <p>
-                      {item.sender?.text ??
-                        item.payload?.prompt ??
-                        "Message content is unavailable."}
-                    </p>
                     {/* A row under the text only when it has words to say: what
                         the message waits on, and Send now. */}
                     {!hasFacts(item, attachments) && (held || item.steering === true) ? null : (

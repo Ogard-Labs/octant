@@ -3252,11 +3252,10 @@ function chatPromptsNewestFirst(
     ),
   );
   return sentPromptsNewestFirst(activeChatTurns(view.turns), (turn) => {
-    const body =
-      turn.delivery === undefined && senderOf(view.thread, turn) === undefined
-        ? bodies.get(String(turn.userMessageRef.contentId))
-        : undefined;
-    return body === undefined
+    const body = bodies.get(String(turn.userMessageRef.contentId));
+    return body === undefined ||
+      turn.delivery !== undefined ||
+      senderOf(view.thread, turn, body) !== undefined
       ? undefined
       : { id: String(turn.submissionId ?? turn.id), text: body };
   });

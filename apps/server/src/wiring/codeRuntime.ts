@@ -21,6 +21,7 @@ import {
   composerThreadProjectId,
   createComposerPromptAdmission,
 } from "../composer/composerPromptAdmission";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
@@ -236,6 +237,7 @@ import { CoordinatorService } from "../coordinator/coordinatorService";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
+import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorStagedJournal";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
@@ -546,10 +548,7 @@ import { createServerGitService } from "../serverProjects/serverGit";
 import { transferServerAttachments } from "../serverProjects/serverAttachments";
 import { serverTerminalLogin } from "../serverProjects/serverTerminal";
 import { ServerCodeFiles } from "../serverProjects/serverCodeFiles";
-import {
-  createServerRepositoryTests,
-  type ServerRepositoryTests,
-} from "../serverProjects/serverTests";
+import { createServerRepositoryTests } from "../serverProjects/serverTests";
 import { serverPullRequestTarget } from "../serverProjects/serverWorktrees";
 import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
@@ -1640,7 +1639,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       // falls back to. Read it per call: the profile is editable while the
       // server runs, and a restart is too high a price for a name.
       const serverGitServices = new Map<string, GitService>();
-      const serverTestServices = new Map<string, ServerRepositoryTests>();
+
       // A run whose host id cannot be read still records its programs, under
       // a tag of its own: its sweeps then reach only what this run started.
       const unnamedRunHostId = randomUUID();
@@ -2634,36 +2633,29 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const project = place.project;
           const projectId = String(project.id);
           if (serverProjectStore.addressOf(projectId).kind !== "address") return undefined;
-          // One per folder, so a run can be cancelled from any request.
-          const key = `${projectId}\0${place.folder}`;
-          let tests = serverTestServices.get(key);
-          if (tests === undefined) {
-            const server = () => {
-              const address = serverProjectStore.addressOf(projectId);
-              return address.kind === "address" ? address.server : undefined;
-            };
-            tests = createServerRepositoryTests({
+          const server = () => {
+            const address = serverProjectStore.addressOf(projectId);
+            return address.kind === "address" ? address.server : undefined;
+          };
+          return createServerRepositoryTests({
+            connection: serverConnection,
+            server: () => {
+              const address = server();
+              return address === undefined
+                ? undefined
+                : { ...address, serverId: String(project.serverId) };
+            },
+            root: place.folder,
+            files: new ServerCodeFiles({
               connection: serverConnection,
-              server: () => {
-                const address = server();
-                return address === undefined
-                  ? undefined
-                  : { ...address, serverId: String(project.serverId) };
-              },
+              server,
               root: place.folder,
-              files: new ServerCodeFiles({
-                connection: serverConnection,
-                server,
-                root: place.folder,
-                clock: () => new Date().toISOString(),
-              }),
-              record: (record) => shieldServerStore.recordServerCommand(record),
-              now: () => new Date().toISOString(),
-              newId: randomUUID,
-            });
-            serverTestServices.set(key, tests);
-          }
-          return tests;
+              clock: () => new Date().toISOString(),
+            }),
+            record: (record) => shieldServerStore.recordServerCommand(record),
+            now: () => new Date().toISOString(),
+            newId: randomUUID,
+          });
         },
         serverCodeTurn: (input) =>
           serverProjectOf(serverProjectStore, input.thread) === undefined
@@ -4157,7 +4149,31 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       connection: persistence.connection,
       clock: () => new Date().toISOString(),
     });
+    const coordinatorStagedStarts = createCoordinatorStagedStartJournal({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      clock: () => new Date().toISOString(),
+      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
+    });
     const coordinatorService = new CoordinatorService({
+      stagedStarts: coordinatorStagedStarts,
+      autoReviewWindowId: ROUTINE_HOST_SCOPE_ID,
+      hostDispatchWindowId: ROUTINE_HOST_SCOPE_ID,
+      sendEscalationMessage: async ({ fromThreadId, toThreadId, text }) => {
+        const outcomes = await agentMessageService.send({
+          senderThreadId: fromThreadId as never,
+          recipients: [{ threadId: toThreadId as never }],
+          body: text,
+        });
+        const first = outcomes[0];
+        if (first?.status === "sent") return { status: "sent" as const };
+        return {
+          status: "refused" as const,
+          ...(first?.status === "refused" ? { reason: first.reason } : {}),
+          message:
+            first?.message ?? "The escalation message could not be delivered to the coordinator.",
+        };
+      },
       linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
       isProjectConversation: (thread) =>
         projectConversationId(persistence.journal, thread.projectId) === thread.id,
@@ -4167,6 +4183,83 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
       readThreads: persistence.readCodeCoordinatorThreads,
+      readProjectThreads: (projectId) =>
+        persistence
+          .readCodeThreads()
+          .filter(
+            (thread) =>
+              String(thread.projectId) === String(projectId) && thread.lifecycle !== "archived",
+          ),
+      threadEvidence: (threads) => {
+        const ids = threads.map((thread) => thread.id);
+        let summaries: ReturnType<typeof codeBoardEventStore.summariesForThreads> | undefined;
+        try {
+          summaries = codeBoardEventStore.summariesForThreads(ids);
+        } catch {
+          return new Map();
+        }
+        const facts = new Map<
+          string,
+          NonNullable<ReturnType<typeof codeThreadMetadataService.coordinatorEvidence>>
+        >();
+        for (const thread of threads) {
+          const item = codeThreadMetadataService.coordinatorEvidence(
+            thread,
+            (id) => summaries.get(String(id)) ?? codeBoardEventStore.summaryForThread(id),
+          );
+          if (item !== undefined) facts.set(String(thread.id), item);
+        }
+        return facts;
+      },
+      workerCommittedAhead: async (worker) => {
+        try {
+          const checkout = persistence.readCodeCheckout(worker.checkoutId);
+          if (
+            checkout === undefined ||
+            checkout.availability !== "available" ||
+            checkout.kind === "plain-folder"
+          ) {
+            return undefined;
+          }
+          const resolved = await roots.resolve(
+            ROUTINE_HOST_SCOPE_ID,
+            worker,
+            checkout,
+            decodeCodeRelativePath("package.json"),
+          );
+          if (resolved === undefined) return undefined;
+          const baseCandidates: string[] = [];
+          if (checkout.kind === "managed-worktree") {
+            const receipt = await deps.managedWorktreeReceipts
+              .load(String(checkout.ownershipReceiptId))
+              .catch(() => undefined);
+            if (receipt?.expectedHead !== undefined) {
+              baseCandidates.push(receipt.expectedHead);
+            }
+          }
+          const remote = worker.deliveryTarget.remoteName;
+          const baseBranch = worker.deliveryTarget.proposedBaseBranch;
+          if (remote !== undefined && baseBranch !== undefined) {
+            baseCandidates.push(`refs/remotes/${remote}/${baseBranch}`);
+          }
+          if (baseBranch !== undefined) {
+            baseCandidates.push(`refs/heads/${baseBranch}`);
+          }
+          for (const baseRef of baseCandidates) {
+            const comparison = await gitObservationPort.compareBranch({
+              checkoutRoot: resolved.rootPath,
+              baseRef,
+              headRef: "HEAD",
+            });
+            if (comparison.status === "ready" && comparison.base !== undefined) {
+              return comparison.ahead;
+            }
+          }
+          return undefined;
+        } catch {
+          return undefined;
+        }
+      },
       readProject: (projectId) => persistence.readProject(projectId),
       readSettings: () => persistence.readCodeSettings()?.settings,
       readReviewFlows: () => reviewFlows.document(),
@@ -4462,7 +4555,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       const fallback = codeSiblingThreadSource(codeEvidenceForThreads, windowId);
       const coordinatorToolPort: CoordinatorToolPort = {
         levelOf: (threadId) => coordinatorService.levelOf(threadId),
+        isWorkerOfCoordinator: (threadId) => coordinatorService.isWorkerOfCoordinator(threadId),
         start: (input) => coordinatorService.start(input),
+        escalate: (input) => coordinatorService.escalate(input),
       };
       const source =
         deps.hostSiblingThreadsSlot === undefined

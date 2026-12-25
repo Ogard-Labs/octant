@@ -158,8 +158,6 @@ export const MOBILE_COPY = {
   queueWaiting: "Queued",
   queueSending: "Sending",
   queueSteering: "Sending into the running turn",
-  /** Over a waiting message somebody else wrote, which the person may still edit or remove. */
-  queueFrom: (title: string): string => `From ${title}`,
   queueWaitsForNextTurn: "Waits for the next turn",
   queueRemove: "Remove from queue",
   queueKeepsThreadModel:

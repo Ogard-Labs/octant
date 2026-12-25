@@ -1,16 +1,20 @@
 import type { SenderPlace } from "@octant/client-runtime/message-sender-words";
+import type { MessageSender } from "@octant/contracts/message-sender";
 import { createContext, forwardRef, useContext } from "react";
 import { TranscriptList } from "./TranscriptList";
 import type { TranscriptListProps, TranscriptListRef } from "./transcriptListShape";
 
-/** The threads this phone lists on the computer the transcript is from. */
+/** The thread at the other end of a message: its id, and whose word that id is. */
+export type MessageThread = Pick<MessageSender, "kind" | "threadId">;
+
+/** The threads this phone lists, on the computer the transcript is from and on the person's others. */
 export interface SenderThreads {
   /** The thread as it is listed now, with the Project the reader is in; no thread once it is gone. */
-  readonly place: (threadId: string | undefined) => SenderPlace;
+  readonly place: (thread: MessageThread) => SenderPlace;
   /** The thread being read, which its own messages offer no way to open. */
   readonly reading?: string | undefined;
   /** Opens a listed thread; absent where nothing can be opened from this page. */
-  readonly open?: ((threadId: string) => void) | undefined;
+  readonly open?: ((thread: MessageThread) => void) | undefined;
 }
 
 /** Outside a thread's page nothing is listed, so a sender goes by its kind alone. */

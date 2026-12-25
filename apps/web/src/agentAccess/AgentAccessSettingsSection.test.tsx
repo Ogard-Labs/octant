@@ -593,7 +593,13 @@ describe("the sender of a turn an outside agent sent", () => {
     readonly copied?: boolean;
     readonly recorded?: MessageSender;
   }) {
-    const sender = useTurnSenders()(props.recorded, props.threadId, props.turnKey, props.copied);
+    const sender = useTurnSenders()(
+      props.recorded,
+      props.threadId,
+      props.turnKey,
+      undefined,
+      props.copied,
+    );
     return sender === undefined ? null : <p>{`${sender.kind}: ${String(sender.name)}`}</p>;
   }
 

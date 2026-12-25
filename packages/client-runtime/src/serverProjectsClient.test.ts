@@ -58,6 +58,28 @@ it("authenticates preview requests and returns a refused start without retrying"
     }),
   );
 });
+it("propagates cancellation to port forward, preview and listener reads", async () => {
+  const fetch = vi
+    .fn(async () => Response.json({ view: null }))
+    .mockResolvedValueOnce(Response.json({ status: "listed", listeners: [] }));
+  const client = createServerProjectsClient({
+    baseUrl: "http://127.0.0.1:1234",
+    windowCapability: "window",
+    fetch,
+  });
+  const { signal } = new AbortController();
+  await client.listeners?.(projectId, signal);
+  await client.previewRead?.(projectId, signal);
+  await client.forwardRead?.(projectId, signal);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  for (const path of ["listeners", "preview", "forward"]) {
+    expect(fetch).toHaveBeenCalledWith(
+      `http://127.0.0.1:1234/api/server-project-${path}?projectId=${projectId}`,
+      expect.objectContaining({ method: "GET", signal }),
+    );
+  }
+});
+
 it("rejects a malformed preview status instead of treating an unsafe endpoint as ready", async () => {
   const client = createServerProjectsClient({
     baseUrl: "http://127.0.0.1:1234",

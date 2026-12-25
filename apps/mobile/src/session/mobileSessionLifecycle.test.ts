@@ -3,9 +3,19 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import {
   createExpoSecureDeviceKeyStore,
   createInMemoryExpoSecureStringStorage,
+  createRemoteSessionBridge,
   PLATFORM_LISTENER_TRUST,
 } from "@octant/client-runtime";
 import { describe, expect, it, vi } from "vitest";
+import {
+  createFakeRemoteServer,
+  fingerprintFromPem,
+  HOST_ID,
+  HOST_KEY_FINGERPRINT,
+  ORIGIN,
+  WEB_BUILD_VERSION,
+} from "../../../../packages/client-runtime/src/remoteConnectionFixtures";
+import { createMobileHostSessionHub } from "./MobileHostSessionHub";
 import {
   createInMemoryMobileHostRegistryStorage,
   createMobileHostRegistry,
@@ -19,7 +29,124 @@ import {
   finishLiveMobilePairing,
 } from "./mobileSessionLifecycle";
 
+async function pairedPhone(config: { revoked: boolean; incompatibleProtocol: boolean }) {
+  const server = createFakeRemoteServer(config);
+  const storage = createInMemoryExpoSecureStringStorage();
+  const registry = createMobileHostRegistry(createInMemoryMobileHostRegistryStorage());
+  const deviceKeyStore = createExpoSecureDeviceKeyStore({ storage });
+  const pairHost = async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const key = Buffer.from(await crypto.subtle.exportKey("spki", pair.publicKey));
+    const publicKeyPem = `-----BEGIN PUBLIC KEY-----\n${key.toString("base64")}\n-----END PUBLIC KEY-----`;
+    const deviceId = "22222222-2222-4222-8222-222222222222";
+    server.registerDevice({
+      deviceId,
+      publicKeyPem,
+      fingerprint: fingerprintFromPem(publicKeyPem),
+    });
+    const keyId = await deviceKeyStore.set(pair, {
+      deviceId,
+      origin: ORIGIN,
+      hostId: decodeStableHostId(HOST_ID),
+    });
+    await deviceKeyStore.updateMetadata(keyId, {
+      deviceId,
+      credentialGeneration: 1,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    const host = {
+      keyId,
+      origin: ORIGIN,
+      hostId: HOST_ID,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      credentialGeneration: 1,
+      label: "Studio",
+    };
+    await deviceKeyStore.removeOtherApprovedForOrigin(ORIGIN, keyId);
+    await registry.upsert(host);
+    return host;
+  };
+  const host = await pairHost();
+  const refusals = new Map<string, "unauthorized" | "incompatible">();
+  const unlock = async () => {
+    const options = {
+      deviceKeyStore: createExpoSecureDeviceKeyStore({ storage }),
+      fetch: server.fetch,
+      webBuildVersion: WEB_BUILD_VERSION,
+    };
+    const hub = createMobileHostSessionHub({ ...options, refusals });
+    const bridge = createRemoteSessionBridge(options);
+    await refreshLiveMobileSession({ registry, hub, signal: new AbortController().signal });
+    return { hub, bridge };
+  };
+  return { server, host, registry, unlock, pairHost, refusals };
+}
+
 describe("live mobile session lifecycle", () => {
+  it.each(["unauthorized", "incompatible"] as const)(
+    "keeps an %s pairing blocked when the vault reopens after a failed manual retry",
+    async (kind) => {
+      const config = {
+        revoked: kind === "unauthorized",
+        incompatibleProtocol: kind === "incompatible",
+      };
+      const { server, host, registry, unlock } = await pairedPhone(config);
+      const first = await unlock();
+      await vi.waitFor(() => expect(first.hub.health()[0]?.kind).toBe(kind));
+      vi.mocked(server.fetch).mockRejectedValueOnce(new TypeError("Offline"));
+      first.hub.supervisorForOrigin(ORIGIN)?.retryNow();
+      await vi.waitFor(() => expect(first.hub.health()[0]?.kind).toBe("unavailable"));
+      expect(first.hub.supervisorForOrigin(ORIGIN)?.status().kind).toBe("blocked");
+      disconnectLiveMobileSession(first);
+      expect(first.hub.slots()).toEqual([]);
+
+      await registry.upsert({ ...host, label: "Renamed" });
+      vi.mocked(server.fetch).mockClear();
+      const second = await unlock();
+      const supervisor = second.hub.supervisorForOrigin(ORIGIN);
+      supervisor?.wake();
+      expect(supervisor?.status().kind).toBe("blocked");
+      expect(second.hub.health()[0]?.kind).toBe(kind);
+      expect(server.fetch).not.toHaveBeenCalled();
+      config.revoked = false;
+      config.incompatibleProtocol = false;
+      supervisor?.retryNow();
+      await vi.waitFor(() => expect(supervisor?.status().kind).toBe("connected"));
+      const live = second.hub.bridgeForOrigin(ORIGIN);
+      disconnectLiveMobileSession(second);
+      expect(live?.connection()).toBeUndefined();
+
+      const third = await unlock();
+      await vi.waitFor(() => expect(third.hub.health()[0]?.kind).toBe("ready"));
+      disconnectLiveMobileSession(third);
+    },
+  );
+
+  it.each(["removed", "replaced"] as const)(
+    "forgets the refusal when a pairing is %s while locked",
+    async (change) => {
+      const config = { revoked: true, incompatibleProtocol: false };
+      const { registry, unlock, pairHost, refusals } = await pairedPhone(config);
+      const first = await unlock();
+      await vi.waitFor(() => expect(first.hub.health()[0]?.kind).toBe("unauthorized"));
+      disconnectLiveMobileSession(first);
+      expect(refusals.size).toBe(1);
+
+      config.revoked = false;
+      if (change === "removed") await registry.remove(HOST_ID);
+      else await pairHost();
+      const second = await unlock();
+      expect(refusals.size).toBe(0);
+      if (change === "removed") expect(second.hub.slots()).toEqual([]);
+      else await vi.waitFor(() => expect(second.hub.health()[0]?.kind).toBe("ready"));
+      disconnectLiveMobileSession(second);
+    },
+  );
+
   it("does not reconnect when a saved-host read completes after the vault closes", async () => {
     const hosts = [
       {
@@ -52,6 +179,58 @@ describe("live mobile session lifecycle", () => {
     });
     expect(reopened).toEqual({ kind: "ok", hosts });
     expect(hub.syncRegistrations).toHaveBeenCalledExactlyOnceWith(hosts);
+  });
+
+  it("finishes a delayed removal without reviving the locked hub or clearing a newer pairing's refusal", async () => {
+    const config = { revoked: false, incompatibleProtocol: false };
+    const { host, registry, unlock, pairHost, refusals, server } = await pairedPhone(config);
+    const old = await unlock();
+    await vi.waitFor(() => expect(old.hub.health()[0]?.kind).toBe("ready"));
+    const oldSupervisor = old.hub.supervisorForOrigin(ORIGIN);
+    const other = {
+      ...host,
+      hostId: "another-host",
+      origin: "https://other.example",
+      keyId: "other-key",
+    };
+    await registry.upsert(other);
+    const reading = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const removeKey = vi.fn(async () => undefined);
+    const remove = createMobileHostRemover({
+      registry: {
+        ...registry,
+        list: async () => {
+          const snapshot = await registry.list();
+          reading.resolve();
+          await resume.promise;
+          return snapshot;
+        },
+      },
+      hub: old.hub,
+      deviceKeyStore: { remove: removeKey },
+      entrances: { forget: async () => undefined },
+    });
+    const removing = remove(other.hostId);
+    await reading.promise;
+    disconnectLiveMobileSession(old);
+    expect(old.hub.slots()).toEqual([]);
+
+    await pairHost();
+    config.revoked = true;
+    const current = await unlock();
+    await vi.waitFor(() => expect(current.hub.health()[0]?.kind).toBe("unauthorized"));
+    vi.mocked(server.fetch).mockClear();
+    resume.resolve();
+    await expect(removing).resolves.toEqual({ localCredentialRemoved: true });
+    expect(removeKey).toHaveBeenCalledExactlyOnceWith(other.keyId);
+    expect(await registry.get(other.hostId)).toBeUndefined();
+    oldSupervisor?.wake();
+    current.hub.supervisorForOrigin(ORIGIN)?.wake();
+    expect(old.hub.slots()).toEqual([]);
+    expect(refusals.size).toBe(1);
+    expect(server.fetch).not.toHaveBeenCalled();
+    disconnectLiveMobileSession(current);
   });
 
   it("keeps live sessions when the stored host list cannot be read", async () => {

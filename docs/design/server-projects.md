@@ -1258,6 +1258,12 @@ The effective local URL and remote port are visible. Where a paired Octant
 host already owns the dev server, use its existing paired-host preview. An SSH
 alias is not evidence of a paired-host identity.
 
+The preview and port-forward panels read status only while open in a visible
+window. Each reads on opening or returning and every two seconds while visible.
+At most one status read runs per panel. A command takes precedence over earlier
+reads, and a reply for a previous Project cannot change the new Project's panel.
+Hiding or folding the panel leaves the actual listener running.
+
 The panel lists what the SSH login serves from the Project's folder: the
 login's own listening TCP sockets, read on the server with `lsof` or `ss` over
 the pinned connection, kept when the process works inside the folder, with only
@@ -1414,7 +1420,8 @@ listed in the host data map as an unused leftover; Octant never deletes it. An
 export written before the removal still assembles: its `ssh-targets` page is
 read and dropped.
 
-An authorized repository test remains cancellable while the host rediscovers its
-command definition. Cancellation during discovery prevents process launch; runtime
-shutdown also cancels pending discovery and waits for it to settle. Thread and
-checkout authority checks still precede both run and cancellation.
+Each authorized repository test has a single owner from revision lookup through
+discovery, execution and cleanup. Cancellation during lookup or discovery prevents
+launch. Only the matching thread and checkout may cancel a run. Shutdown stops
+new runs, cancels local and server tests and waits for cleanup. Only a local
+pass for the requested revision can notify a local delivery check.

@@ -1,8 +1,8 @@
 /*
  * A message the person did not write: one line in the pill shape, the card's
- * fill with one hairline, as wide as its words. What the thread received
- * stands at the transcript's right edge, where the person's own messages do;
- * what its agent sent stands at the left. Opened, the text reads under the
+ * fill with one hairline, as wide as its words. What the thread received and
+ * what its agent sent both stand at the transcript's left edge, since only the
+ * person's own messages stand at the right. Opened, the text reads under the
  * line behind a rule, as Thinking's does. A dashed edge means waiting here, so
  * the line's is solid.
  */
@@ -10,7 +10,7 @@
   display: grid;
   min-width: 0;
   max-width: var(--oct-foot-width);
-  justify-items: end;
+  justify-items: start;
 }
 
 /* A turn's menu has already given the line its share of the column. */
@@ -99,10 +99,20 @@
 
 .sender-line__body > .sender-line {
   max-width: 100%;
-  justify-self: end;
 }
 
-/* As it was written, line breaks and all: never read as Markdown. */
+.sender-line__reply {
+  min-width: 0;
+}
+
+/* The disclosure carries its own padding; pulling it back puts its words on
+   the text's edge. */
+.sender-line__note {
+  margin-inline-start: calc(var(--oct-space-2) * -1);
+  font-family: var(--oct-font-display);
+}
+
+/* As it was written, line breaks and all: not read as Markdown. */
 .sender-line__text,
 .sender-line__missing {
   min-width: 0;
@@ -137,10 +147,6 @@
   padding: 0;
   margin: var(--oct-space-2) 0 0;
   list-style: none;
-}
-
-.sender-line-list .sender-line {
-  justify-items: start;
 }
 
 /* 44px to touch round a 36px line. */

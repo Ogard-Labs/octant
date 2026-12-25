@@ -111,11 +111,18 @@ export async function verifySavedVisualReply(
   instanceId: ProviderInstanceId,
   projectRoot: string,
   mode: OctantMode,
+  executable?: string,
 ) {
   const block = await reopenSavedVisual(mode, "Seatmeter", (publish) =>
     runVisualTurn(driver, instanceId, projectRoot, mode, publish),
   );
-  // Inspect the saved markup as data. Only the isolated browser runs scripts.
+  // Use the isolated browser for the opt-in live check. The ordinary scripted
+  // provider tests do not depend on Chromium.
+  if (executable) {
+    const { exerciseSavedSlider } = await import("../canvas/savedVisualInteraction.test-support");
+    await exerciseSavedSlider(block, executable);
+  }
+
   expect(
     block.frames.some(
       (frame) => /type\s*=\s*["']?range/i.test(frame.html) && /input/i.test(frame.html),

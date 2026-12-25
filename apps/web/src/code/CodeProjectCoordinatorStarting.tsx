@@ -1,20 +1,37 @@
 import type { CoordinatorStartingChoice, ProjectId } from "@octant/contracts";
 import { useState } from "react";
-import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 import { COORDINATOR_STARTING_OPTIONS } from "./CodeSettingsView";
 import type { CodeController } from "./useCodeController";
 
 const STARTING_RULE =
   "How coordinators start workers in this Project. A coordinator designated to survey the board always needs your approval.";
 
+const REVIEW_RULE =
+  "When a worker finishes with changes, a Reviewer on another provider checks them. This runs only where workers start without asking.";
+
 type ProjectStartingChoice = CoordinatorStartingChoice | "use-settings";
+type ProjectReviewChoice = "use-settings" | "on" | "off";
+type ProjectChoice = "starting" | "review";
+
+/** The overrides with this Project's entry set, or taken out where Settings applies again. */
+function projectOverrides<Value>(
+  overrides: Readonly<Record<string, Value>>,
+  projectId: ProjectId,
+  value: Value | undefined,
+): Readonly<Record<string, Value>> {
+  const others = Object.fromEntries(
+    Object.entries(overrides).filter(([id]) => id !== String(projectId)),
+  );
+  return value === undefined ? others : { ...others, [projectId]: value };
+}
 
 /**
- * A Code Project's own Starting workers choice, beside its board survey
- * (docs/design/coordinator-threads.md#the-start-setting). Use Settings removes
- * the Project's entry, so the Settings choice applies again; any other value
- * wins over Settings. The whole override map is sent because the host replaces
- * the stored one with what it receives.
+ * A Code Project's own Starting workers and Automatic worker review choices,
+ * beside its board survey (docs/design/coordinator-threads.md#the-start-setting).
+ * Use Settings removes the Project's entry, so the Settings choice applies
+ * again; any other value wins over Settings. The whole override map is sent
+ * because the host replaces the stored one with what it receives.
  */
 export function CodeProjectCoordinatorStarting(props: {
   readonly controller: Pick<CodeController, "bootstrap" | "status" | "updateSettings">;
@@ -22,26 +39,30 @@ export function CodeProjectCoordinatorStarting(props: {
   /** Under the Project page's Coordinator and workers row, a level 4. */
   readonly headingLevel?: 4;
 }) {
-  const Heading = props.headingLevel === 4 ? "h4" : "h2";
   const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<ProjectChoice>();
   const settings = props.controller.bootstrap?.settings;
   if (settings === undefined) return null;
-  const overrides = settings.coordinatorStartingByProject ?? {};
-  const stored = overrides[props.projectId];
-  const value: ProjectStartingChoice = stored ?? "use-settings";
-  const settingsLabel =
+  const starting: ProjectStartingChoice =
+    settings.coordinatorStartingByProject?.[props.projectId] ?? "use-settings";
+  const settingsStarting =
     COORDINATOR_STARTING_OPTIONS.find(
       (option) => option.id === (settings.coordinatorStarting ?? "start-without-asking"),
     )?.label ?? "Start without asking";
+  const storedReview = settings.coordinatorAutoReviewByProject?.[props.projectId];
+  const review: ProjectReviewChoice =
+    storedReview === undefined ? "use-settings" : storedReview ? "on" : "off";
 
-  async function choose(next: ProjectStartingChoice) {
-    if (settings === undefined || next === value) return;
-    const others = Object.fromEntries(
-      Object.entries(overrides).filter(([projectId]) => projectId !== String(props.projectId)),
-    );
+  async function save(
+    choice: ProjectChoice,
+    change: Pick<
+      Parameters<CodeController["updateSettings"]>[0],
+      "coordinatorStartingByProject" | "coordinatorAutoReviewByProject"
+    >,
+  ) {
+    if (settings === undefined) return;
     setSaving(true);
-    setRefused(false);
+    setRefused(undefined);
     let saved = false;
     try {
       saved = await props.controller.updateSettings({
@@ -52,55 +73,116 @@ export function CodeProjectCoordinatorStarting(props: {
         ...(settings.externalEditor === undefined
           ? {}
           : { externalEditor: settings.externalEditor }),
-        coordinatorStartingByProject:
-          next === "use-settings" ? others : { ...others, [props.projectId]: next },
+        ...change,
       });
     } catch {
       saved = false;
     }
     setSaving(false);
-    setRefused(!saved);
+    setRefused(saved ? undefined : choice);
   }
 
+  const shared = {
+    disabled: saving || props.controller.status !== "ready",
+    headingLevel: props.headingLevel,
+  };
   return (
-    <section aria-label="Starting workers" className="code-project-planner">
+    <>
+      <ProjectChoiceSection<ProjectStartingChoice>
+        {...shared}
+        help="Choose whether coordinators ask before starting workers."
+        label="Starting workers"
+        onChoose={(next) =>
+          void save("starting", {
+            coordinatorStartingByProject: projectOverrides(
+              settings.coordinatorStartingByProject ?? {},
+              props.projectId,
+              next === "use-settings" ? undefined : next,
+            ),
+          })
+        }
+        options={[
+          { id: "use-settings", label: `Use Settings (${settingsStarting})` },
+          ...COORDINATOR_STARTING_OPTIONS,
+        ]}
+        refused={refused === "starting"}
+        rule={STARTING_RULE}
+        value={starting}
+      />
+      <ProjectChoiceSection<ProjectReviewChoice>
+        {...shared}
+        help="Choose whether a Reviewer checks what workers changed."
+        label="Automatic worker review"
+        onChoose={(next) =>
+          void save("review", {
+            coordinatorAutoReviewByProject: projectOverrides(
+              settings.coordinatorAutoReviewByProject ?? {},
+              props.projectId,
+              next === "use-settings" ? undefined : next === "on",
+            ),
+          })
+        }
+        options={[
+          {
+            id: "use-settings",
+            label: `Use Settings (${settings.coordinatorAutoReview === true ? "On" : "Off"})`,
+          },
+          { id: "on", label: "On" },
+          { id: "off", label: "Off" },
+        ]}
+        refused={refused === "review"}
+        rule={REVIEW_RULE}
+        value={review}
+      />
+    </>
+  );
+}
+
+/** One of the Project's choices: its name, one line of help and the select. */
+function ProjectChoiceSection<Value extends string>(props: {
+  readonly disabled: boolean;
+  readonly headingLevel: 4 | undefined;
+  readonly help: string;
+  readonly label: string;
+  readonly onChoose: (next: Value) => void;
+  readonly options: ReadonlyArray<OctantSelectOption & { readonly id: Value }>;
+  readonly refused: boolean;
+  readonly rule: string;
+  readonly value: Value;
+}) {
+  const Heading = props.headingLevel === 4 ? "h4" : "h2";
+  return (
+    <section aria-label={props.label} className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <Heading>Starting workers</Heading>
+        <Heading>{props.label}</Heading>
       </header>
       {/* A refusal takes the help line's place, so the card never grows; a
           blank line kept for it sat under the select as a gap. */}
       <p
         aria-live="polite"
         className="oct-row-detail code-project-planner__help"
-        data-refused={refused ? "true" : undefined}
-        title={STARTING_RULE}
+        data-refused={props.refused ? "true" : undefined}
+        title={props.rule}
       >
-        {refused ? (
+        {props.refused ? (
           "This choice could not be saved."
         ) : (
           <>
-            Choose whether coordinators ask before starting workers.
-            <span className="sr-only"> {STARTING_RULE}</span>
+            {props.help}
+            <span className="sr-only"> {props.rule}</span>
           </>
         )}
       </p>
       <div className="code-project-planner__controls">
         <OctantSelectField
-          aria-label="Starting workers in this Project"
-          disabled={saving || props.controller.status !== "ready"}
+          aria-label={`${props.label} in this Project`}
+          disabled={props.disabled}
           onValueChange={(next) => {
-            if (next === "use-settings") {
-              void choose(next);
-              return;
-            }
-            const option = COORDINATOR_STARTING_OPTIONS.find((candidate) => candidate.id === next);
-            if (option !== undefined) void choose(option.id);
+            const option = props.options.find((candidate) => candidate.id === next);
+            if (option !== undefined && option.id !== props.value) props.onChoose(option.id);
           }}
-          options={[
-            { id: "use-settings", label: `Use Settings (${settingsLabel})` },
-            ...COORDINATOR_STARTING_OPTIONS,
-          ]}
-          value={value}
+          options={props.options}
+          value={props.value}
         />
       </div>
     </section>

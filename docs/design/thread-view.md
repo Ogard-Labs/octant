@@ -1213,43 +1213,50 @@ report), stays text.
 
 A message the person did not write never shows as their right-aligned bubble
 and is never named "Your message" (maintainer decision, 2026-12-23). It is one
-line in the pill shape at the transcript's right edge, in Chat, Work and Code
-and on the phone. The host records who sent it
-([Who sent a message](thread-messaging.md#who-sent-a-message)); the transcript
-reads that record and never the text, because a person can type the same words.
-Text a person typed that looks like such a message stays their bubble.
+line in the pill shape at the transcript's left edge, where every reply starts
+(maintainer decision, 2026-12-25), in Chat, Work and Code and on the phone.
+Every message from another thread or agent has this one look. The host records
+who sent it ([Who sent a message](thread-messaging.md#who-sent-a-message)), and
+that record always wins. Text a person typed that only looks like such a
+message stays their bubble.
 
 - **The closed line** holds the sender's mark (the sending thread's Project
   mark, else a glyph for the kind), its name, how the message begins, the
   outside-content glyph when an agent wrote it, and a chevron. The first words
   give way first, then the name. The mark, the glyph and the chevron never do,
-  at any width and at any Reply detail. More actions stands before the line.
+  at any width and at any Reply detail. More actions stands after the line.
 - **The name** is the sending thread's title as the window's own thread list
   has it now, so a renamed thread reads by its new title. It carries the
   thread's Project where that differs from the reader's. A thread that is gone
-  or that this window may not open reads "A thread you cannot open here", and
-  its title is not shown. An agent can name its own thread, so a title that
-  would read as one of the names below ("Navigator", or any with their dot)
-  stands in quotation marks. Another computer's agent is never named by a
-  thread, since the id it sends is its own word.
+  or that this window does not list reads "Another thread". An agent can name
+  its own thread, so a title that would read as one of the names below
+  ("Navigator", or any with their dot) stands in quotation marks. The id an
+  agent on another computer sends is its own word, so it is looked up among the
+  threads the person's other computers list and never names one of this
+  computer's.
 
-| Sender                                | Name on the line                                   |
-| ------------------------------------- | -------------------------------------------------- |
-| A thread                              | its title                                          |
-| The thread's coordinator              | "Coordinator · <title>"                            |
-| A worker                              | "Worker · <title>"                                 |
-| Navigator, after the person's Confirm | "Navigator · you confirmed this"                   |
-| A routine or scheduled follow-up      | "Automation · <name>"                              |
-| An agent on another computer          | "An agent on <computer>"                           |
-| An outside agent                      | "<agent name> · outside agent"                     |
-| A mailbox message that woke it        | "Octant woke this thread · <title> left a message" |
-| A wake-up it asked for                | "Octant woke this thread · it asked to be woken"   |
+| Sender                                | Name on the line                                       |
+| ------------------------------------- | ------------------------------------------------------ |
+| A thread                              | its title                                              |
+| The thread's coordinator              | "Coordinator · <title>"                                |
+| A worker                              | "Worker · <title>"                                     |
+| Navigator, after the person's Confirm | "Navigator · you confirmed this"                       |
+| A routine or scheduled follow-up      | "Automation · <name>"                                  |
+| A thread on another computer          | "<title> on <computer>", else "A thread on <computer>" |
+| An agent on another computer          | "An agent on <computer>"                               |
+| An outside agent                      | "<agent name> · outside agent"                         |
+| A mailbox message that woke it        | "Octant woke this thread · <title> left a message"     |
+| A wake-up it asked for                | "Octant woke this thread · it asked to be woken"       |
 
-- **Opened**, in place, it shows the whole message as it was written, never
-  read as Markdown, behind a rule at its leading edge. Under it stand "Written
-  by an agent, not by you · Outside content" with the time, **Copy**, and
-  **Open thread** where this window can open the sending thread and is not
-  already reading it. A message the person confirmed says "Written by an agent,
+- **Opened**, in place, it shows the whole message behind a rule at its leading
+  edge. An agent's words are read as Markdown, as in any reply; a routine's are
+  what the person typed and stay as they typed them. What the host asked for
+  after the message, such as a structured result, sits behind an **Added by
+  Octant** disclosure. Under it stand "Written by an agent, not by you ·
+  Outside content" with the time, **Copy**, and **Open thread** where this
+  window can open the sending thread and is not already reading it, or **Open
+  on <computer>** for one another of the person's computers lists. A message
+  the person confirmed says "Written by an agent,
   and you confirmed it". An automation's says "Sent by an automation, not by
   you" and Octant's own "Sent by Octant, not by you": neither is outside
   content. The text is the sender's own words. The frame the host put round
@@ -1273,14 +1280,17 @@ Text a person typed that looks like such a message stays their bubble.
   recall them, and Rewind to here removes one without putting it in the
   composer to edit. The turn rail's preview names the sender, a Markdown
   export the kind of sender. Copy copies the sender's words.
-- **A message from before the record** keeps the look it had: a thread's
-  message shows as the text its turn stored. An outside agent's turn takes its
-  name from the grant list ([Agent access](agent-access.md)), a scheduled
+- **A message from before the record** has the same line. A thread's message is
+  read out of the words the host wrote round it, by the one shared parser the
+  web and the phone use ([How the person sees
+  it](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)); a frame it
+  cannot read shows as the text the turn stored. An outside agent's turn takes
+  its name from the grant list ([Agent access](agent-access.md)), a scheduled
   follow-up's from the routine's run, and a message steered in by the agent
   that started the thread reads "An agent on another computer".
 
-A message still held in the queue says "From <name>" over the sender's own
-words. The line's size and colour are in
+A message still held in the queue says "Message from <name>" over the sender's
+own words, and the name opens the thread's card. The line's size and colour are in
 [DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows).
 
 ## Subagents in a thread
@@ -1355,6 +1365,15 @@ behind Details. The title is the task's first paragraph when that is one line
 of at most 80 characters, which is the offer's title wherever the title and
 prompt fit the task together. A task sent as the prompt alone reads after the
 same label, a short first line of its own standing where the title would.
+
+A message another thread's agent sent is no such card: it is the one line
+described in
+[Messages from another thread or agent](#messages-from-another-thread-or-agent).
+
+A reply names a thread with a link to `octant:thread/<thread id>`, which agents
+with `octant_threads` are told. It is drawn as the thread's reference where the
+window lists that thread, here or on another of the person's computers, and as
+its words anywhere else, as in a Canvas document. Every other `octant:` link in a reply is its words.
 
 Subagents the provider runtime started itself are rows in the same card,
 counted and previewed by the same rules as managed runs, finished ones

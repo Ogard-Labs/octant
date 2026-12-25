@@ -1101,6 +1101,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "coordinator coordinators workers start without asking propose for approval planner proposals",
         },
         {
+          id: settingId("code-coordinator-auto-review"),
+          label: "Automatic worker review",
+          scope: "mode",
+          keywords:
+            "coordinator coordinators workers automatic auto review reviewer cross-provider another provider verification",
+        },
+        {
           id: settingId("code-coordinator-show-workers"),
           label: "Show workers",
           scope: "mode",

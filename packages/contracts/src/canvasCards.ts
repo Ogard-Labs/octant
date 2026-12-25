@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
 import { CanvasPresentation, CanvasSourceManifest } from "./canvasCardFields";
 import { CanvasId, CanvasLibraryTemplateId, CanvasVersionId } from "./canvasIdentity";
@@ -211,6 +211,8 @@ export const CanvasThreadReferenceCard = Schema.Struct({
   presentation: Schema.optional(CanvasPresentation),
   /** When the Canvas's first version was written, so a thread can place it in the turn that made it. */
   canvasCreatedAt: Schema.optional(UtcTimestamp),
+  /** A visual belongs only to this turn. Null keeps an unanchored visual in Artifacts. */
+  visualTurnId: Schema.optional(Schema.NullOr(GuidString)),
 });
 export type CanvasThreadReferenceCard = typeof CanvasThreadReferenceCard.Type;
 

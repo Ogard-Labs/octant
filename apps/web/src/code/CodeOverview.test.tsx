@@ -1368,6 +1368,103 @@ describe("CoordinatorProposalCards", () => {
     await waitFor(() => expect(value.client.readPlanner).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("surfaces created workers whose batch-approved first turns did not start after proposals refresh away", async () => {
+    const onOpenThread = vi.fn();
+    let pendingProposals: ReadonlyArray<ReturnType<typeof proposal>> = [
+      proposal("01", {}),
+      proposal("02", {}),
+    ];
+    let turnAttempt = 0;
+    const createdIds: string[] = [];
+    const value = controller();
+    const coordinatorThread = value.activeView!.thread;
+    value.bootstrap = {
+      ...value.bootstrap!,
+      threads: [coordinatorThread],
+    };
+    value.client = {
+      ...value.client,
+      readPlanner: vi.fn(async () => ({
+        designation: { kind: "none", projectId: ids.project, updatedAt: "2026-11-10T00:00:00Z" },
+        designationVersion: 0,
+        proposals: pendingProposals,
+      })),
+      execute: vi.fn(async (command: { readonly kind: string; readonly projectId?: string }) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            projectId: command.projectId ?? ids.project,
+            bindingRevisionId: coordinatorThread.bindingRevisionId,
+            branches: ["development"],
+          };
+        }
+        return { kind: "branches-listed", branches: ["development"] };
+      }),
+      executePlannerProposal: vi.fn(
+        async (command: {
+          readonly kind: string;
+          readonly proposalId?: string;
+          readonly creation?: { readonly threadId: string; readonly title: string };
+        }) => {
+          if (command.kind === "confirm-planner-work-proposal" && command.creation !== undefined) {
+            createdIds.push(command.creation.threadId);
+            pendingProposals = pendingProposals.filter(
+              (entry) => String(entry.proposal.id) !== String(command.proposalId),
+            );
+            return {
+              status: "confirmed",
+              creation: {
+                kind: "managed-thread-created",
+                thread: {
+                  ...coordinatorThread,
+                  id: command.creation.threadId,
+                  title: command.creation.title,
+                  coordinatorThreadId: ids.thread,
+                },
+              },
+            };
+          }
+          return { status: "declined" };
+        },
+      ),
+      putEvidence: vi.fn(async () => ({
+        contentId: "40000000-0000-4000-8000-000000000001",
+        digest: "a".repeat(64),
+        byteLength: 12,
+      })),
+      executeOperation: vi.fn(async () => {
+        turnAttempt += 1;
+        return turnAttempt === 1
+          ? { kind: "provider-turn-state", state: "running" }
+          : {
+              kind: "provider-turn-state",
+              state: "failed",
+              failure: { code: "provider-unavailable", message: "Provider is busy." },
+            };
+      }),
+    } as never;
+
+    render(
+      <CoordinatorProposalCards
+        controller={value}
+        coordinatorThreadId={ids.thread as never}
+        onOpenThread={onOpenThread}
+        projectId={ids.project as never}
+      />,
+    );
+
+    const approveAll = await screen.findByRole("button", { name: "Approve all (2)" });
+    await waitFor(() => expect(approveAll).toBeEnabled());
+    fireEvent.click(approveAll);
+
+    const openWorker = await screen.findByRole("button", { name: "Open Worker 02" });
+    expect(
+      screen.getByText(/1 approved worker was created, but its first turn did not start/i),
+    ).toBeVisible();
+    fireEvent.click(openWorker);
+    expect(onOpenThread).toHaveBeenCalledWith(createdIds[1]);
+  });
 });
 
 const ids = {

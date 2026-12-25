@@ -148,13 +148,6 @@ interface QuarantineCountRow {
   readonly count: number;
 }
 
-interface AggregateEventRow {
-  readonly aggregate_type: string;
-  readonly aggregate_id: string;
-  readonly aggregate_version: number;
-  readonly global_sequence: number;
-}
-
 export function databaseStatus(input: RecoveryInput): DatabaseStatus {
   return inspectDatabase(input).status;
 }
@@ -184,14 +177,12 @@ function inspectDatabase(input: RecoveryInput): {
       .get(),
   );
   const verifiedThrough = input.verifiedThrough ?? 0;
-  const verifiedAggregateCount =
-    verifiedThrough > 0 ? verifiedTailAggregateCount(input.connection, verifiedThrough) : undefined;
-  // A clean start of an already-verified build skips SQLite's integrity check:
-  // on a 32,000-row journal it and the full row walk below held startup for
-  // 0.9 to 1.7 s on every boot. The first start of every build, a fresh
-  // diagnostic, and any start whose unverified tail looks wrong run both.
+  const verifiedAggregateCount = checkedAggregateCount(input.connection, verifiedThrough);
+  // Only a clean start of an already-verified build can skip SQLite's
+  // integrity check. A new build, a fresh diagnostic or a suspect tail
+  // still requires the check even if the aggregate probe succeeds.
   const integrityOk =
-    verifiedAggregateCount !== undefined ||
+    (verifiedThrough > 0 && verifiedAggregateCount !== undefined) ||
     input.sqliteIntegrity === "ok" ||
     (input.sqliteIntegrity === undefined &&
       input.connection.pragma(
@@ -208,7 +199,9 @@ function inspectDatabase(input: RecoveryInput): {
   }
 
   const aggregateCount =
-    verifiedAggregateCount ?? inspectAggregateHistory(input.connection, issues);
+    integrityOk && verifiedAggregateCount !== undefined
+      ? verifiedAggregateCount
+      : inspectAggregateHistory(input.connection, issues);
 
   const quarantineRows = input.connection
     .prepare(
@@ -387,68 +380,33 @@ function inspectAggregateHistory(
 }
 
 /**
- * Checks the journal rows above an earlier verified watermark the way the full
- * walk checks every row: each aggregate continues without a version gap from
- * its last verified row, and its stored head names its newest row. Every
- * stored head must also name a journal row that exists. Returns the aggregate
- * count when all of that holds, or undefined so the caller runs the full
- * inspection, which classifies whatever is wrong. Rows at or below the
- * watermark were walked by an earlier start of this build, and any rewrite or
- * delete of a journal row clears the watermark.
+ * The unique (type, id, version) key makes each predecessor unambiguous.
+ * Every version above one must have its immediate predecessor earlier in
+ * commit order. This also checks the first new row against the trusted prefix.
+ * A failed probe falls back to the full walk for exact damage diagnostics.
  */
-function verifiedTailAggregateCount(
+function checkedAggregateCount(
   connection: SqliteConnection,
   verifiedThrough: number,
 ): number | undefined {
-  const tail = connection
+  // On a full walk let SQLite scan the covering index. On a later start seek
+  // directly to the tail, without copying or sorting it in host memory.
+  const tail = verifiedThrough > 0;
+  const gap = connection
     .prepare(`
-      SELECT aggregate_type, aggregate_id, aggregate_version, global_sequence
-      FROM event_journal
-      WHERE global_sequence > ?
-      ORDER BY aggregate_type, aggregate_id, global_sequence
+      SELECT 1 FROM event_journal AS event
+      WHERE ${tail ? "event.global_sequence > ? AND" : ""}
+        event.aggregate_version <> 1 AND NOT EXISTS (
+          SELECT 1 FROM event_journal AS prior
+          WHERE prior.aggregate_type = event.aggregate_type
+            AND prior.aggregate_id = event.aggregate_id
+            AND prior.aggregate_version = event.aggregate_version - 1
+            AND prior.global_sequence < event.global_sequence
+        )
+      LIMIT 1
     `)
-    .all(verifiedThrough) as ReadonlyArray<AggregateEventRow>;
-  const lastVerifiedVersion = connection.prepare(`
-    SELECT aggregate_version FROM event_journal
-    WHERE aggregate_type = ? AND aggregate_id = ? AND global_sequence <= ?
-    ORDER BY global_sequence DESC LIMIT 1
-  `);
-  const storedHead = connection.prepare(`
-    SELECT aggregate_version, last_sequence FROM aggregate_heads
-    WHERE aggregate_type = ? AND aggregate_id = ?
-  `);
-  for (let index = 0; index < tail.length;) {
-    const first = tail[index];
-    if (first === undefined) break;
-    const prior = lastVerifiedVersion.get(
-      first.aggregate_type,
-      first.aggregate_id,
-      verifiedThrough,
-    ) as { readonly aggregate_version: number } | undefined;
-    let expectedVersion = (prior?.aggregate_version ?? 0) + 1;
-    let newest = first;
-    for (; index < tail.length; index += 1) {
-      const event = tail[index];
-      if (
-        event === undefined ||
-        event.aggregate_type !== first.aggregate_type ||
-        event.aggregate_id !== first.aggregate_id
-      )
-        break;
-      if (event.aggregate_version !== expectedVersion) return undefined;
-      expectedVersion += 1;
-      newest = event;
-    }
-    const head = storedHead.get(first.aggregate_type, first.aggregate_id) as
-      | { readonly aggregate_version: number; readonly last_sequence: number }
-      | undefined;
-    if (
-      head === undefined ||
-      head.aggregate_version !== newest.aggregate_version ||
-      head.last_sequence !== newest.global_sequence
-    )
-      return undefined;
-  }
+    .get(...(tail ? [verifiedThrough] : []));
+  if (gap !== undefined) return undefined;
   const unanchoredHead = connection
     .prepare(`
       SELECT 1 FROM aggregate_heads AS head
@@ -463,8 +421,7 @@ function verifiedTailAggregateCount(
     `)
     .get();
   if (unanchoredHead !== undefined) return undefined;
-  // The tail walk only visits aggregates with rows above the watermark, and
-  // the watermark's triggers watch the journal, not aggregate_heads. A head
+  // The watermark watches journal writes only. Always check every head. A head
   // that went missing, or fell back to an older row, for an aggregate whose
   // rows are all verified would otherwise pass. Both reads below use the
   // journal's unique (type, id, version) index and decode no rows.

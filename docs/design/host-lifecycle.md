@@ -507,6 +507,13 @@ must not interrupt either cleanup step. Systemd can still kill processes in the
 control group after the supervisor exits or the stop times out. Unexpected
 failures retain their exit status and the existing restart policy.
 
+The CLI waits up to 95 seconds for `systemctl --user stop` or
+`disable --now`. This covers the default 90-second stop window and allows
+time for systemd to return the result. The five-second limit on other
+manager commands can interrupt a healthy stop if applied during an upgrade,
+leaving the new version selected with its service offline. A failed stop
+still blocks the next start.
+
 When the managed host refuses to start and prints its refusal record, the
 desktop opens a recovery window
 instead of an error dialog and quit. The window is a static page with no

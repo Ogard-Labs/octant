@@ -93,6 +93,30 @@ export interface SidebarThreadStatusInput {
   readonly unread: boolean;
 }
 
+/** A reset clears the Limited countdown. Only the host can replace the stopped turn. */
+export function hasTurnStop(thread: {
+  readonly latestTurnFailed?: boolean | undefined;
+  readonly limited?: { readonly resetsAt?: string | undefined } | undefined;
+}): boolean {
+  return thread.latestTurnFailed === true || thread.limited !== undefined;
+}
+
+/**
+ * Whether a row still says Limited. The host reports the stop; the row drops
+ * it once the reset the host named has passed on this clock, and a snoozed or
+ * settled thread says where it rests instead.
+ */
+export function threadLimitHolds(
+  row: {
+    readonly limited?: { readonly resetsAt?: string | undefined } | undefined;
+    readonly shelf?: "snoozed" | "completed" | undefined;
+  },
+  now: number,
+): boolean {
+  if (row.limited === undefined || row.shelf !== undefined) return false;
+  return row.limited.resetsAt === undefined || Date.parse(row.limited.resetsAt) > now;
+}
+
 /**
  * Where a status sits in the order, lower being stronger.
  *

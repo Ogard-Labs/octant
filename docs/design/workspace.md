@@ -345,7 +345,7 @@ object URLs; a late answer cannot retain a blob after that lifetime ends.
 A Project's page stands in a pane under that pane's header, as a thread does.
 The header names the Project where a thread's header names it (the mark, then
 the name, at the same inset, size and ink) with no slash or title after it, and
-on a Code Project the **Conversation** and **Overview** switch (a 28px tray of
+on a Code or Work Project the **Conversation** and **Overview** switch (a 28px tray of
 24px segments) stands after the name, where a thread's title is; with content tabs open it follows the tabs. So
 the row keeps one shape from a thread to its Project and back. Until 2026-12-07
 a lone Project page had no pane header and drew a 40px bar of its own instead
@@ -423,14 +423,15 @@ card, so a Code Project's page was five boxes in two columns (maintainer
 request). The Repository card is the page's one card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
 Project's **Coordinator and workers** row comes first under More settings.
-It holds **Board survey**, **Starting workers** and **Show workers**. The
+It holds **Board survey**, **Starting workers**, **Automatic worker review**
+and **Show workers**. The
 survey heading ends in a refresh control. The row names the designated
 coordinator and says it always proposes. Hosts without board surveys show
-**Workers** with just the two worker settings. A proposal waits on the person's decision, so while one waits
+**Workers** with just the three worker settings. A proposal waits on the person's decision, so while one waits
 the line says how many do and the row stands open without a press. A refused
-Starting workers or Show workers choice says so in place of that part's
+choice of the three says so in place of that part's
 one-line description, so the panel neither grows nor keeps a blank line for
-it. Until 2026-12-08 the three were one card in the side column, as tall as
+it. Until 2026-12-08 they were one card in the side column, as tall as
 the thread list beside it, and before December 2026 three cards of their own
 whose descriptions ended in an ellipsis at the side column's width (maintainer
 requests). The Repository card
@@ -804,14 +805,39 @@ Work list opens in Chat
 
 ### Project conversations
 
-The pane's header names the Code Project and offers Conversation and Overview
-after the name, where a thread's title stands
+The pane's header names the Code or Work Project and offers Conversation and
+Overview after the name, where a thread's title stands
 ([Navigation and Projects](#navigation-and-projects)).
 The conversation stays outside thread lists (the Project page's Threads among
 them), status buckets, and the Board.
 Opening Conversation gets or creates the Project’s permanent coordinator on
-demand. It shows worker activity, pending decisions and reports. Each report
-links to its worker and names its coordinator. A report from another active
+demand (Code Projects default to Conversation; Work Projects default to
+Overview until switched). Its pane header keeps **Workers** beside
+**Coordinator** (on Code **Limits and Done when…** and read-only **Model
+routing…**). In a narrow pane Workers drops its word and keeps its icon and
+count, so the Project's name stays; narrower still, the switch offers only the
+view that is not open, and the Workers panel lies over the conversation. On
+Code it shows **New coordinator**, worker activity, pending decisions, the Project's reports, and a folded
+**Project brief**. The brief's
+closed line says how workers start and whether they are reviewed on their own;
+opening it loads the model roles in use by name, the Project's and the
+orchestration instructions, and the Project's memory, with **Edit in
+Settings** after them.
+
+A report reads from top to bottom: the worker with **Open beside** and its
+coordinator; the outcome in the shared run words, with Needs you while the
+worker waits, the files and lines it changed and any linked pull request chip;
+what the worker said; then **Follow up**, **Request review** and **Settle**
+where each applies. A follow-up is written in place and keeps its words when
+it is refused, and a refused action says so under its own report. Two or more
+reports can be filtered (_All_, _Needs you_, _This conversation_, _Other
+coordinators_), and a filter that matches none offers **Show all**.
+
+From a coordinator's **Workers** panel, **Preview branches** opens the
+[branch preview](#boards-and-integrations) on its workers' branches. Once the
+order is checked, **Send integration plan to coordinator** is the dialog's
+step, and it starts an ordinary turn that the coordinator's own approvals
+govern. A report from another active
 coordinator links there, one from this conversation says so, and a former or
 unavailable owner has no action. Opening a report never transfers ownership.
 Opening a worker lets the
@@ -925,10 +951,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
-  Builder. Settings › Orchestration › Coordinators holds **Starting workers**, **Show workers**
+  Builder. Settings › Orchestration › Coordinators holds **Starting workers**,
+  **Automatic worker review**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
-  for approval) and its own **Show workers** choice under **Coordinator and
+  for approval), **Automatic worker review** choice
+  ([Coordinator threads](coordinator-threads.md#starting-workers)) and **Show
+  workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
   Under **Models** the same overview holds the Project's **Review flows**
   choice, **Use Settings** or **Off**, drawn as the roles above it are and
@@ -1947,7 +1976,8 @@ In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 authorized folders opens **Document** beside the conversation. **Open in tab**
 uses the same opaque target in a read-only workspace preview. Both views
 use the existing bounded viewers, fidelity notices and permitted native
-handoffs. The Work dock also offers [local Office edits](#editing-local-office-files).
+handoffs. The dock also offers [local Office edits](#editing-local-office-files)
+in Work and in the active Code checkout.
 The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
@@ -2343,7 +2373,7 @@ the preceding operation completes; concurrent stale saves return a conflict.
 It never creates a missing source. Saves flush the descriptor;
 an I/O failure can leave a partial write and its outcome is never retried
 implicitly. This is a human file save, not a new artifact version or a multi-file
-transaction. Code retains its existing file-helper save path.
+transaction. Code retains its existing file-helper save path for text.
 
 Both editors share Commands, Find, Replace, Format, Go to line and Editor
 settings. Preferences cover wrapping, indentation, spaces or tabs, visible
@@ -2485,7 +2515,7 @@ file. Save remains the explicit disk write.
 
 ### Editing local Office files
 
-In **Document** beside the active local Work thread, choose **Edit** for the
+In **Document** beside the active local Work or Code thread, choose **Edit** for the
 selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
 current PowerPoint slide. For a slide, choose a title, a body line or
 **Speaker notes**. A slide without editable text still offers notes. Review
@@ -2502,7 +2532,7 @@ access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
 
-The existing Work source route reads the complete editable text separately
+The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by
 position, including repeated text. Limit both the file and its text to 5 MiB.
 In Word, compare every projected line with the complete body preview for
@@ -2511,10 +2541,45 @@ can shift paragraph positions even when both positions have identical text.
 Refuse any mismatch or truncation. The preview allows 256 KiB of UTF-8 text
 per paragraph and 4 MiB across all paragraphs. The total excludes the line
 separators added by the editor and optional structure metadata.
+
+In Excel, compare the rows Document can show on each sheet before and after
+the proposed change, with formula caches cleared in the proposed file.
+Each row must fit in a 256 KiB chunk to be shown. All sheets share the
+4 MiB render limit. Use the same accounting as Document, including formatted
+dates, formula details and frozen panes. A partial preview can still be
+edited. Refuse a save that would hide a previously visible row, even on
+another sheet. A change in chunk boundaries alone is safe.
+
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
-including a running Plan turn, Done and recorded artifacts. Code, expanded
-tabs and paired devices have no such editor.
+including a running Plan turn, Done and recorded artifacts. Check the
+physical file for a recorded artifact even when the selected folder or
+filename differs in case. Expanded tabs and paired devices have no such editor.
+
+In Code, use only a checkout-relative file chosen in this window for the
+active thread. Extra folders, Git metadata and server checkouts stay outside
+this editor. Resolve the opaque target through Code on every open and save.
+Require the same live checkout, repository, binding and worktree ownership,
+and apply the person's normal Code edit policy, including the current turn.
+After any queued save, check the confined bytes against the desktop file
+helper's inspection of the file identity and digest. Repeat the inspection
+after staging, immediately before publication. Recheck live checkout
+ownership after each inspection. Refuse editing if the helper or checkout
+proof is unavailable. This keeps Code's device and link checks while using
+the same guarded package replacement as Work.
+
+When saving in Code, wait for the file queue first. In managed worktrees,
+then take the receipt lock shared with cleanup and restore. Refuse if that
+wait times out. For every checkout, reserve the resolved root in the same
+registry as branch switches, pulls, restores and discards. Refuse immediately
+if another overwrite holds the root, even through a different Project.
+Recheck authority under these locks and hold them through publication and
+staging cleanup. This keeps Octant from switching branches during a save.
+
+For every Git checkout, check the branch or detached head again after the
+final directory probe, then confirm any ownership record. External Git
+clients do not use Octant's registry and can still switch branches between
+that observation and the filesystem replacement.
 
 Use the [structural checks below](#legacy-work-office-revisions) even for a
 simple file. Never rebuild an ordinary file from plain text. Preserve the
@@ -4559,7 +4624,7 @@ a local window or a paired device (maintainer decision, 2026-11-12; not built ye
 today the route is local-window only). Full source, physical identity and revision are checked
 independently of preview chunks; no agent or remote write authority is added.
 Draft recovery remains on the client. Code keeps its authoritative file-helper
-save path. [Workspace: File editing](#file-editing) owns
+save path for text. [Workspace: File editing](#file-editing) owns
 source restrictions, recovery, conflict comparison, reviewed workspace
 replacements and selection-to-agent proposals.
 

@@ -1,18 +1,59 @@
 // What a person reads where a message was not theirs: who sent it, and that an
 // agent wrote it. The window and the phone say it in the same words.
 
+import type { ThreadMessageSteeredIntoTurn } from "@octant/contracts";
 import type {
   MessageSender,
   MessageSenderKind,
   ThreadSentMessageReceipt,
 } from "@octant/contracts/message-sender";
+import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
 import {
   messageFirstWords,
   messageSenderIsAgent,
-  steeredMessageSender,
+  steeredMessageSender as recordedSteeredSender,
 } from "@octant/domain/message-sender-policy";
 
-export { messageSenderIsAgent, steeredMessageSender };
+export { messageSenderIsAgent };
+
+/**
+ * Who sent a message: the host's record, which always wins, else what the
+ * host's own words round a message say. Those words stand in the prompt of
+ * every message another thread sent before the host kept senders. A prompt
+ * that is not exactly in the host's form has no sender here and reads as what
+ * was typed. A routine's heading is one line anyone can type, so it names no
+ * sender: the host matches an older follow-up to the run that started it.
+ */
+export function messageSenderOf(
+  recorded: MessageSender | undefined,
+  prompt: string | undefined,
+): MessageSender | undefined {
+  if (recorded !== undefined || prompt === undefined) return recorded;
+  const message = parseAgentThreadMessage(prompt);
+  if (message === undefined) return undefined;
+  const { senderThreadId: threadId } = message;
+  if (message.kind === "wake") return { kind: "wake", threadId, textNotKept: true };
+  return message.fromComputer === undefined
+    ? { kind: "thread", threadId, text: message.text }
+    : { kind: "computer", threadId, computer: message.fromComputer, text: message.text };
+}
+
+/** Who a message taken into a running turn is from, read as messageSenderOf reads one. */
+export function steeredMessageSender(
+  entry: Pick<ThreadMessageSteeredIntoTurn, "body" | "sender" | "sentBy">,
+): MessageSender | undefined {
+  return messageSenderOf(entry.sender, entry.body) ?? recordedSteeredSender(entry);
+}
+
+/** What the host asked the agent for after the sender's words, such as a structured result. */
+export function messageHostNote(
+  sender: MessageSender,
+  prompt: string | undefined,
+): string | undefined {
+  if (prompt === undefined || !messageSenderIsAgent(sender)) return undefined;
+  const message = parseAgentThreadMessage(prompt);
+  return message?.kind === "message" ? message.hostNote : undefined;
+}
 
 /** A thread as this client lists it now; a renamed thread reads by its new title. */
 export interface SenderThread {
@@ -23,7 +64,11 @@ export interface SenderThread {
 
 /** What a sender's name is read against: the thread that wrote, and the one being read. */
 export interface SenderPlace {
-  /** The sending thread; absent when this client cannot open it, or it is gone. */
+  /**
+   * The sending thread; absent when this client does not list it. An agent on
+   * another computer sends its thread's id as its own word, so for one this is
+   * only ever a thread that another computer lists, never one of this one's.
+   */
   readonly thread?: SenderThread | undefined;
   /** The Project of the thread the message is in, which its own Project's threads do not repeat. */
   readonly projectId?: string | undefined;
@@ -33,11 +78,11 @@ export interface SenderPlace {
 export const OUTSIDE_CONTENT_SENTENCE = "Outside content: written by an agent, not by you";
 /** What the opened line says of a mailbox message, whose text goes at delivery. */
 export const SENDER_TEXT_NOT_KEPT = "The agent received this text. Octant no longer keeps it.";
-export const SENDER_THREAD_UNAVAILABLE = "A thread you cannot open here";
+export const SENDER_THREAD_UNLISTED = "Another thread";
 
 /** The words the names below are made of, and the dot that parts them. */
 const READS_AS_OCTANTS_OWN =
-  /[·•‧∙⋅]|you confirmed|^\s*(?:(?:navigator|octant woke|an (?:outside )?agent|a thread you cannot)\b|(?:coordinator|worker|automation)\s*$)/iu;
+  /[·•‧∙⋅]|you confirmed|^\s*(?:(?:navigator|octant woke|an (?:outside )?agent|another thread|a thread on)\b|(?:coordinator|worker|automation)\s*$)/iu;
 
 /**
  * The sending thread's title, with its Project where that differs from the
@@ -62,7 +107,7 @@ export function messageSenderTitle(sender: MessageSender, place: SenderPlace): s
   const thread = threadName(place);
   switch (sender.kind) {
     case "thread":
-      return thread ?? SENDER_THREAD_UNAVAILABLE;
+      return thread ?? SENDER_THREAD_UNLISTED;
     case "coordinator":
       return after("Coordinator", thread);
     case "worker":
@@ -72,11 +117,9 @@ export function messageSenderTitle(sender: MessageSender, place: SenderPlace): s
     case "automation":
       return after("Automation", sender.name);
     case "computer":
-      // The thread id is the other computer's own word for its thread, so it
-      // never names a thread of this one.
-      return sender.computer === undefined
-        ? "An agent on another computer"
-        : `An agent on ${sender.computer}`;
+      if (sender.computer === undefined) return "An agent on another computer";
+      if (sender.threadId === undefined) return `An agent on ${sender.computer}`;
+      return `${thread ?? "A thread"} on ${sender.computer}`;
     case "outside-agent":
       return sender.name === undefined ? "An outside agent" : `${sender.name} · outside agent`;
     case "wake":
@@ -109,9 +152,14 @@ export function messageSenderMeta(sender: MessageSender, time?: string | undefin
   return parts.join(" · ");
 }
 
+/** The article one of Octant's own names starts with, which inside a sentence is no capital. */
+const OWN_NAME_ARTICLE = /^(?:An?|Another) (?=(?:outside )?(?:agent|thread)\b)/u;
+
 /** The message, named by who sent it. A wake's title already says what happened. */
 export function messageSenderFrom(sender: MessageSender, title: string): string {
-  return sender.kind === "wake" ? title : `Message from ${title}`;
+  return sender.kind === "wake"
+    ? title
+    : `Message from ${title.replace(OWN_NAME_ARTICLE, (article) => article.toLowerCase())}`;
 }
 
 /** What a screen reader hears for the closed line: who, that an agent wrote it, then how it begins. */
@@ -135,12 +183,16 @@ export function messageSenderFirstWords(
   return sender.textNotKept === true || text === undefined ? undefined : messageFirstWords(text);
 }
 
-/** The words the sender wrote: apart from any frame when the host gave them, else the whole prompt. */
+/**
+ * The words the sender wrote: as the host gave them, else read out of the
+ * frame the host put round them, else the whole prompt.
+ */
 export function messageSenderText(
   sender: MessageSender,
   prompt: string | undefined,
 ): string | undefined {
-  return sender.textNotKept === true ? undefined : (sender.text ?? prompt);
+  if (sender.textNotKept === true) return undefined;
+  return sender.text ?? messageSenderOf(undefined, prompt)?.text ?? prompt;
 }
 
 /**
@@ -157,9 +209,15 @@ export function sameMessageSender(left: MessageSender, right: MessageSender): bo
   );
 }
 
-/** The thread here that wrote the message, for its mark and Open thread; another computer's has none. */
+/** The thread that wrote the message, or whose message a wake is about: the one to open from it. */
 export function messageSenderThreadId(sender: MessageSender): string | undefined {
-  const opens: ReadonlyArray<MessageSenderKind> = ["thread", "coordinator", "worker", "wake"];
+  const opens: ReadonlyArray<MessageSenderKind> = [
+    "thread",
+    "coordinator",
+    "worker",
+    "computer",
+    "wake",
+  ];
   return opens.includes(sender.kind) ? sender.threadId : undefined;
 }
 

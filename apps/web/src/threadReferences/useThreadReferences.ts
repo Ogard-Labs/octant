@@ -12,6 +12,14 @@ export interface ThreadReference {
   readonly lineageParentTitle?: string;
 }
 
+/** A thread another of the person's computers lists to this window; only that computer shows it. */
+export interface ThreadElsewhere {
+  readonly mode: OctantMode;
+  readonly title: string;
+  readonly computer: string;
+  readonly open?: () => void;
+}
+
 /**
  * The threads the host already lists to this window, by id, a worker the
  * sidebar leaves out included, as Needs you and search include it. A name in a
@@ -21,9 +29,10 @@ export interface ThreadReference {
 export interface ThreadReferences {
   readonly find: (threadId: string) => ThreadReference | undefined;
   readonly open?: (reference: ThreadReference) => void;
+  readonly findElsewhere: (threadId: string) => ThreadElsewhere | undefined;
 }
 
-const NONE: ThreadReferences = { find: () => undefined };
+const NONE: ThreadReferences = { find: () => undefined, findElsewhere: () => undefined };
 
 // Every chip on screen reads the same lists, so they are indexed once for all.
 const directories = new WeakMap<ThreadReferenceLists, ThreadReferences>();
@@ -48,7 +57,19 @@ function threadReferenceDirectory(lists: ThreadReferenceLists): ThreadReferences
   for (const mode of ["chat", "work", "code"] as const) {
     for (const thread of lists[mode]) rows.set(thread.threadId, { mode, thread });
   }
+  const elsewhere = new Map(lists.elsewhere?.map((item) => [item.payload.threadId, item]));
   return {
+    findElsewhere: (threadId) => {
+      const item = elsewhere.get(threadId);
+      if (item === undefined) return undefined;
+      const open = lists.onOpenElsewhere;
+      return {
+        mode: item.payload.mode,
+        title: item.title,
+        computer: item.hostDisplayName,
+        ...(open === undefined ? {} : { open: () => open(String(item.ref.hostId), threadId) }),
+      };
+    },
     find: (threadId) => {
       const row = rows.get(threadId);
       if (row === undefined) return undefined;

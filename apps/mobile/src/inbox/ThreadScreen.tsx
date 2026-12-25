@@ -161,7 +161,12 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
-import { ThreadTranscriptList, type SenderThreads } from "./thread/senderThreads";
+import {
+  ThreadTranscriptList,
+  type MessageThread,
+  type SenderThreads,
+} from "./thread/senderThreads";
+import { useThreadLinks } from "../ui/threadLinks";
 import { useKeptThreadPage } from "./thread/useKeptThreadPage";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
@@ -1789,7 +1794,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
       })) ?? []
     );
   }, [mode, offlineDemo, transport, shownChat?.turns, work.turns, code.conversation?.turns]);
+  const threadLinks = useThreadLinks(allThreadRows, hostId, props.onOpenThread);
   const transcriptRows = useThreadTranscriptRows({
+    threadLinks,
     agentLabels: historyOnly ? undefined : library?.agentLabels,
     toolsOff,
     awaitingLiveRead,
@@ -1959,6 +1966,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
     props.focusDiff,
     props.onScreen,
   ]);
+  // A saved visual can outlive its prompt. Open that search hit directly
+  // in Artifacts, once per request, using the ordinary paired read.
+  const openedArtifact = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (
+      props.focusVisualId === undefined ||
+      props.focusTurnId !== undefined ||
+      props.onScreen === false
+    )
+      return;
+    const key = `${identity}:${props.focusVisualId}:${props.focusNonce ?? 0}`;
+    if (openedArtifact.current === key) return;
+    openedArtifact.current = key;
+    setOpeningCanvas({ canvasId: props.focusVisualId });
+    setCanvasesOpen(true);
+  }, [identity, props.focusVisualId, props.focusTurnId, props.focusNonce, props.onScreen]);
   // A design sent from the computer opens its Canvas in the sheet at that
   // design; the sheet reads it through this pairing, as if the person had
   // chosen it there.
@@ -2270,15 +2293,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     (changes.length > 0 || question || failingPull !== undefined);
   const onOpenThread = props.onOpenThread;
   const senderThreads = useMemo<SenderThreads>(() => {
-    const find = (id: string | undefined) =>
+    const listed = (id: string | undefined, onShownComputer: boolean) =>
       id === undefined
         ? undefined
-        : allThreadRows.find((row) => row.hostId === hostId && String(row.threadId) === id);
-    const readerProjectId = find(threadId)?.projectId;
+        : allThreadRows.find(
+            (row) => (row.hostId === hostId) === onShownComputer && String(row.threadId) === id,
+          );
+    // An agent on another computer sends its thread's id as its own word, so
+    // that id never names a thread of the computer the transcript is from.
+    const find = ({ kind, threadId: id }: MessageThread) =>
+      (kind === "computer" ? undefined : listed(id, true)) ?? listed(id, false);
+    const readerProjectId = listed(threadId, true)?.projectId;
     return {
       reading: threadId,
-      place: (id) => {
-        const row = find(id);
+      place: (from) => {
+        const row = find(from);
         return {
           projectId: readerProjectId,
           ...(row === undefined
@@ -2286,14 +2315,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
             : {
                 thread: {
                   title: row.title,
-                  projectId: row.projectId,
-                  projectName: projectName(row),
+                  ...(row.hostId === hostId
+                    ? { projectId: row.projectId, projectName: projectName(row) }
+                    : {}),
                 },
               }),
         };
       },
-      open: (id) => {
-        const row = find(id);
+      open: (from) => {
+        const row = find(from);
         if (row !== undefined) onOpenThread(row);
       },
     };

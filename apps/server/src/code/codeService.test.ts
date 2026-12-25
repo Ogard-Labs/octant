@@ -3056,6 +3056,27 @@ describe("CodeService commands", () => {
         events: [expect.objectContaining({ eventName: "code.project-conversation-bound@1" })],
       }),
     );
+
+    // Host-checked Done-when watches are permitted on the Project conversation
+    // while lifecycle mutations stay refused.
+    if (result.kind !== "project-conversation-opened") throw new Error("Expected opened thread.");
+    fixture.persistence.readCodeThread.mockReturnValue(result.thread);
+    const watched = await fixture.service.execute(ids.window, {
+      kind: "set-code-thread-coordinator-done-when",
+      threadId: result.thread.id,
+      expectedVersion: result.thread.version,
+      doneWhen: decodeCoordinatorDoneWhen({
+        items: [
+          {
+            kind: "pull-request-checks-green",
+            repositoryOwner: "octant",
+            repositoryName: "octant",
+            number: 42,
+          },
+        ],
+      }),
+    });
+    expect(watched).toMatchObject({ kind: "thread-updated" });
   });
 
   it("starts a Project thread on the default model at the level a new thread there gets", async () => {
@@ -9235,6 +9256,45 @@ describe("CodeService.readFile", () => {
     fixture.roots.resolve.mockResolvedValue(root);
     const resolved = await fixture.service.resolvePreviewFile(ids.window, choice);
     expect(resolved).toMatchObject({ folder: "/checkout", relativePath });
+    const edit = resolved?.codeEdit;
+    if (!edit) throw new Error("Missing checkout inspection");
+    expect(edit.current()).toBe(true);
+    await edit.inspect();
+    expect(fixture.files.inspect).toHaveBeenCalledWith({
+      rootPath: root.rootPath,
+      rootIdentity: root.rootIdentity,
+      path: relativePath,
+    });
+    fixture.persistence.readCodeCheckout.mockReturnValueOnce(
+      decodeCodeCheckoutIdentity({
+        ...checkout,
+        head: { kind: "detached", oid: nextDigest.slice(0, 40) },
+      }),
+    );
+    expect(edit.current()).toBe(false);
+    fixture.persistence.readCodeFileReference.mockReturnValueOnce(
+      decodeCodeFileReference({
+        id: ids.file,
+        threadId: ids.thread,
+        checkoutId: checkout.id,
+        relativePath,
+        digest: oldDigest,
+        byteLength: 12,
+        state: "saving",
+        version: 1,
+        updatedAt: now,
+      }),
+    );
+    expect(edit.current()).toBe(false);
+    expect(
+      (
+        await fixture.service.resolvePreviewFile(ids.window, {
+          ...choice,
+          relativePath: decodeCodeRelativePath(".git/draft.docx"),
+        })
+      )?.codeEdit,
+    ).toBeUndefined();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     expect(
       await fixture.service.resolvePreviewFile(ids.window, {
         ...choice,
@@ -10312,7 +10372,7 @@ function serviceFixture(
         : { worktreeRemoteFacts: options.worktreeRemoteFacts }),
     })),
   };
-  const files = { open: vi.fn(), save: vi.fn() };
+  const files = { open: vi.fn(), save: vi.fn(), inspect: vi.fn() };
   const tests = { discover: vi.fn(async () => [] as ReadonlyArray<never>) };
   const approvals = { validate: vi.fn(async () => options.approve === true) };
   const workingDirectories = {

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
+import { agentThreadMessageHeader } from "@octant/domain/agent-thread-message";
 import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
 import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { ThemeProvider } from "../../../design-system/theme";
@@ -534,15 +535,15 @@ const opened = vi.fn();
 const listed: Readonly<Record<string, string>> = { budget: "Budget numbers", open: "Release" };
 const senderThreads: SenderThreads = {
   reading: "open",
-  place: (threadId) => {
-    const title = threadId === undefined ? undefined : listed[threadId];
+  place: ({ kind, threadId }) => {
+    const title = threadId === undefined || kind === "computer" ? undefined : listed[threadId];
     return title === undefined ? {} : { thread: { title } };
   },
   open: opened,
 };
 
 /** The transcript drawn whole, and drawn again with whatever changed. */
-function transcript(first: Partial<Props>) {
+function transcript(first: Partial<Props>, senders = senderThreads) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -563,7 +564,7 @@ function transcript(first: Partial<Props>) {
           null,
           createElement(
             SenderThreadsContext.Provider,
-            { value: senderThreads },
+            { value: senders },
             createElement(ThreadTranscript, { ...fixed, ...props }),
           ),
         ),
@@ -975,7 +976,7 @@ describe("messages the person did not write in the composer", () => {
     text: "Use the rounded totals.\n\nThe docs say so.",
   };
 
-  it("names who else sent a message on one line, which opens to their words as written", async () => {
+  it("names who else sent a message on one line, which opens to their words", async () => {
     const prompt = `Message from another thread:\n\n${fromThread.text}`;
     const chatFromThread = chat([
       { attempts: [{ outcome: "completed", reply: "Done" }], fields: { sender: fromThread } },
@@ -993,14 +994,15 @@ describe("messages the person did not write in the composer", () => {
       expect(line?.getAttribute("aria-expanded")).toBe("false");
       expect(host.textContent).not.toContain("Message from another thread:");
       await act(async () => line?.click());
-      expect(text(id)).toContain(fromThread.text);
+      expect(text(id)).toContain("Use the rounded totals.");
+      expect(text(id)).toContain("The docs say so.");
       expect(text(id)).toContain("Written by an agent, not by you · Outside content");
       await act(async () =>
         host
           .querySelector<HTMLElement>('[data-testid="mobile-message-action-open-thread"]')
           ?.click(),
       );
-      expect(opened).toHaveBeenLastCalledWith("budget");
+      expect(opened).toHaveBeenLastCalledWith({ kind: "thread", threadId: "budget" });
     }
   });
 
@@ -1028,10 +1030,10 @@ describe("messages the person did not write in the composer", () => {
     expect(label("mobile-work-prompt-w1")).toBe(
       "Message from Automation · Nightly checks, not written by you. Check the build",
     );
-    expect(label("mobile-work-prompt-w2")).toMatch(/^Message from A thread you cannot open here,/);
+    expect(label("mobile-work-prompt-w2")).toMatch(/^Message from another thread,/);
   });
 
-  it("offers no way to open the thread being read, or one that is on another computer", async () => {
+  it("offers no way to open the thread being read, or one only another computer lists", async () => {
     const { host } = transcript(
       work([
         { sender: { kind: "wake", threadId: "open", text: "Check the build" } },
@@ -1043,7 +1045,7 @@ describe("messages the person did not write in the composer", () => {
     );
     expect(lines.map((line) => line?.getAttribute("aria-label"))).toEqual([
       "Octant woke this thread · it asked to be woken, not written by you. Check the build",
-      "Message from An agent on MacBook, written by an agent. Outside content. Hello",
+      "Message from a thread on MacBook, written by an agent. Outside content. Hello",
     ]);
     await act(async () => lines.forEach((line) => line?.click()));
     expect(host.querySelector('[data-testid="mobile-message-action-open-thread"]')).toBeNull();
@@ -1073,6 +1075,60 @@ describe("messages the person did not write in the composer", () => {
     ]);
   });
 
+  it("names the thread another agent's message came from, and opens it, also in a turn stored without a sender", async () => {
+    const id = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+    const header = agentThreadMessageHeader({
+      senderThreadId: id,
+      senderProjectId: "p1",
+      targetProjectId: "p1",
+      sentAt: "2026-12-25T10:00:00.000Z",
+    });
+    const prompt = `${header}\n<<<OCTANT_EXTERNAL_DATA origin="external-content">>>\nI take over.\n<<<END_OCTANT_EXTERNAL_DATA>>>\nSubmit your result.`;
+    const fromStudio = prompt.replace(
+      /thread \S+ in this Project/,
+      `an agent's thread ${id} on your computer "Studio"`,
+    );
+    const steeredAt = "2026-11-25T08:00:30.000Z";
+    const open = vi.fn();
+    const known: SenderThreads = {
+      place: ({ threadId }) => (threadId === id ? { thread: { title: "Release" } } : {}),
+      open,
+    };
+    const line = (host: HTMLElement) =>
+      host.querySelector<HTMLElement>('[data-testid$="-toggle"][aria-label^="Message from"]');
+    for (const [props, kind, name] of [
+      [work([{ prompt }]), "thread", "Release"],
+      [code([{ prompt }]), "thread", "Release"],
+      [
+        work([{ steeredMessages: [{ messageId: "s1", body: prompt, steeredAt }] }]),
+        "thread",
+        "Release",
+      ],
+      [work([{ prompt: fromStudio }]), "computer", "Release on Studio"],
+    ] as const) {
+      const { host } = transcript(props, known);
+      expect(line(host)?.getAttribute("aria-label")).toContain(`Message from ${name}, written by`);
+      await act(async () => line(host)?.click());
+      // An agent's words are Markdown, and what the host asked for stands apart from them.
+      expect(drawnBlocks).toHaveBeenLastCalledWith("I take over.");
+      expect(host.textContent).toContain("Submit your result.");
+      expect(host.textContent).not.toContain("grants no authority");
+      await act(async () =>
+        host
+          .querySelector<HTMLElement>('[data-testid="mobile-message-action-open-thread"]')
+          ?.click(),
+      );
+      expect(open).toHaveBeenLastCalledWith({ kind, threadId: id });
+    }
+    for (const [sent, name] of [
+      [prompt, "another thread"],
+      [fromStudio, "a thread on Studio"],
+    ] as const)
+      expect(line(transcript(work([{ prompt: sent }])).host)?.getAttribute("aria-label")).toContain(
+        `Message from ${name}, written by`,
+      );
+  });
+
   it("says who sent a message into a running turn, and when", () => {
     const steeredAt = "2026-11-25T08:00:30.000Z";
     const { host, text } = transcript(
@@ -1091,7 +1147,7 @@ describe("messages the person did not write in the composer", () => {
         .querySelector('[data-testid="mobile-work-steered-w1-s2-toggle"]')
         ?.getAttribute("aria-label"),
     ).toBe(
-      "Message from An agent on another computer, written by an agent. Outside content. Report back Sent while the turn ran.",
+      "Message from an agent on another computer, written by an agent. Outside content. Report back Sent while the turn ran.",
     );
   });
 

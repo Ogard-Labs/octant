@@ -42,8 +42,7 @@ export function useDockToolCapabilities(
   const [canvas, setCanvas] = useState<ThreadFlag>(UNKNOWN_FLAG);
   const [childRuns, setChildRuns] = useState<ThreadFlag>(UNKNOWN_FLAG);
   const enabled = options.enabled !== false;
-  const { agentRunClient, canvasClient, mode, planClient, projectId, shipClient, threadId } =
-    options;
+  const { agentRunClient, canvasClient, mode, planClient, projectId, threadId } = options;
   // Only Work and Code threads carry a plan; the host refuses the read for a
   // Chat thread, which showed as a 403 in the console on every Chat open.
   const planless = mode === "chat";
@@ -81,54 +80,41 @@ export function useDockToolCapabilities(
     };
   }, [enabled, planClient, planless, threadId]);
 
-  const [deliveryState, setDeliveryState] = useState<{
-    readonly client: typeof shipClient;
-    readonly value: boolean | "unknown";
-  }>(() => ({ client: shipClient, value: "unknown" }));
+  // Delivery belongs to existing Code threads. Its destinations belong to
+  // the host client, so switching between those threads needs no second read.
+  const shipClient =
+    enabled && mode === "code" && threadId !== undefined ? options.shipClient : undefined;
+  const [delivery, setDelivery] = useState<{
+    readonly client: ShipClient;
+    readonly value: boolean;
+  }>();
   useEffect(() => {
-    let alive = true;
-    if (!enabled) {
-      setDeliveryState({ client: shipClient, value: "unknown" });
-      return;
-    }
     if (shipClient === undefined) {
-      setDeliveryState({ client: undefined, value: false });
+      setDelivery(undefined);
       return;
     }
-    // `shipClient.targets()` is host/project-scoped, not per-thread; avoid
-    // re-fetching on every thread switch once loaded for this client.
-    setDeliveryState((current) =>
-      current.client === shipClient && current.value !== "unknown"
-        ? current
-        : { client: shipClient, value: "unknown" },
-    );
+    const controller = new AbortController();
+    let updated = false;
     const unsubscribe = shipClient.subscribeTargetsChanged?.((targets) => {
-      if (alive) {
-        setDeliveryState({ client: shipClient, value: hasActionableDelivery({ targets }) });
-      }
+      if (controller.signal.aborted) return;
+      updated = true;
+      setDelivery({ client: shipClient, value: hasActionableDelivery({ targets }) });
     });
     void shipClient
-      .targets()
+      .targets(controller.signal)
       .then((targets) => {
-        if (alive)
-          setDeliveryState({ client: shipClient, value: hasActionableDelivery({ targets }) });
+        if (!controller.signal.aborted && !updated)
+          setDelivery({ client: shipClient, value: hasActionableDelivery({ targets }) });
       })
       .catch(() => {
-        if (alive) setDeliveryState({ client: shipClient, value: false });
+        if (!controller.signal.aborted && !updated)
+          setDelivery({ client: shipClient, value: false });
       });
     return () => {
-      alive = false;
+      controller.abort();
       unsubscribe?.();
     };
-  }, [enabled, shipClient]);
-  const delivery: ThreadFlag = !enabled
-    ? { ...(threadId === undefined ? {} : { threadId }), value: "unknown" }
-    : threadId === undefined || shipClient === undefined
-      ? { ...(threadId === undefined ? {} : { threadId }), value: false }
-      : {
-          threadId,
-          value: deliveryState.client === shipClient ? deliveryState.value : "unknown",
-        };
+  }, [shipClient]);
 
   useEffect(() => {
     if (!enabled || threadId === undefined || canvasClient === undefined) {
@@ -196,7 +182,13 @@ export function useDockToolCapabilities(
   }
   return {
     hasPlanArtifact: plan.threadId === threadId ? plan.value : "unknown",
-    hasDelivery: delivery.threadId === threadId ? delivery.value : "unknown",
+    hasDelivery: !enabled
+      ? "unknown"
+      : shipClient === undefined
+        ? false
+        : delivery?.client === shipClient
+          ? delivery.value
+          : "unknown",
     hasCanvasDocument: canvas.threadId === threadId ? canvas.value : "unknown",
     hasWrittenDocument: options.hasWrittenDocument,
     hasAppleSimulator: options.hasAppleSimulator,

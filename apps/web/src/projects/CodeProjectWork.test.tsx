@@ -185,4 +185,376 @@ describe("the Project report", () => {
     );
     expect(onRead.mock.calls).toEqual([[worker.coordinatorThreadId, newest.sequence]]);
   });
+
+  it("filters reports and lets the person settle a completed Project conversation worker inline", async () => {
+    const { props, worker } = await projectReportFixture();
+    const otherOwnerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000893");
+    const otherWorkerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000021",
+          sequence: 21,
+          title: worker.title,
+          state: "completed",
+          summary: "Own worker finished cleanly.",
+          updatedAt: "2026-11-10T12:05:00.000Z",
+        }),
+        decodeCodeProjectReport({
+          workerId: otherWorkerId,
+          operationId: "00000000-0000-4000-8000-000000000020",
+          sequence: 20,
+          title: "Other coordinator worker",
+          state: "completed",
+          summary: "Owned by release coordinator.",
+          updatedAt: "2026-11-10T12:04:00.000Z",
+        }),
+      ],
+    });
+    const onSettleWorker = vi.fn();
+    render(
+      <CodeProjectWork
+        {...props}
+        onSettleWorker={onSettleWorker}
+        threads={[
+          { ...worker, coordinatorThreadId: props.conversationId },
+          {
+            ...worker,
+            threadId: otherOwnerId,
+            title: "Release coordinator",
+            coordinator: true as const,
+          },
+          {
+            ...worker,
+            threadId: otherWorkerId,
+            title: "Other coordinator worker",
+            coordinatorThreadId: otherOwnerId,
+          },
+        ]}
+      />,
+    );
+    expect(await screen.findByText("Own worker finished cleanly.")).toBeVisible();
+    expect(screen.getByText("Owned by release coordinator.")).toBeVisible();
+
+    // Only the Project conversation's own unsettled completed worker gets an inline Settle button.
+    const settleButtons = screen.getAllByRole("button", { name: "Settle" });
+    expect(settleButtons).toHaveLength(1);
+    const [settleButton] = settleButtons;
+    if (settleButton === undefined) throw new Error("Expected Settle button.");
+    fireEvent.click(settleButton);
+    expect(onSettleWorker).toHaveBeenCalledWith(worker.threadId);
+
+    // Filter down to other coordinators' reports.
+    fireEvent.click(screen.getByRole("button", { name: "Other coordinators" }));
+    expect(screen.queryByText("Own worker finished cleanly.")).toBeNull();
+    expect(screen.getByText("Owned by release coordinator.")).toBeVisible();
+
+    // A filter nothing matches offers its way back.
+    fireEvent.click(screen.getByRole("button", { name: "Needs you" }));
+    expect(screen.queryByRole("article")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+  });
+
+  it("names the brief's model roles and models as the rest of the app does", async () => {
+    const { props } = await projectReportFixture();
+    vi.mocked(props.client.execute).mockResolvedValue({ kind: "project-report-page", reports: [] });
+    const nativeHarnessClient = {
+      routing: vi.fn(async () => ({
+        configuration: {
+          slots: [
+            { id: "smol", candidates: [{ providerInstanceId: "one", modelId: "small-1" }] },
+            {
+              id: "release-notes",
+              label: "Release notes",
+              candidates: [{ providerInstanceId: "one", modelId: "large-1" }],
+            },
+          ],
+        },
+      })),
+    };
+    render(
+      <CodeProjectWork
+        {...props}
+        brief={{ startingLabel: "Start without asking", autoReviewLabel: "Off" }}
+        modelName={(model) => (model.modelId === "small-1" ? "Small One" : "Large One")}
+        nativeHarnessClient={nativeHarnessClient as never}
+        reportCount={0}
+        reportSequence={0}
+        threads={[]}
+      />,
+    );
+    fireEvent.click(screen.getByText("Project brief"));
+    expect(
+      await screen.findByText("Small jobs: Small One · Release notes: Large One"),
+    ).toBeVisible();
+  });
+
+  it("says how workers start and are reviewed on the closed Project brief and starts a coordinator", async () => {
+    const { props } = await projectReportFixture();
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [],
+    });
+    const onNewCoordinator = vi.fn();
+    const onOpenSettings = vi.fn();
+    render(
+      <CodeProjectWork
+        {...props}
+        brief={{
+          startingLabel: "Start without asking",
+          autoReviewLabel: "On",
+          onOpenSettings,
+        }}
+        onNewCoordinator={onNewCoordinator}
+        reportCount={0}
+        reportSequence={0}
+        threads={[]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New coordinator" }));
+    expect(onNewCoordinator).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Project brief")).toBeVisible();
+    expect(
+      screen.getByText("Starting workers: Start without asking · Automatic worker review: On"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByText("Edit in Settings"));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows report diff evidence, inline follow-up, request review, and lazy Project brief details", async () => {
+    const { props, worker } = await projectReportFixture();
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000031",
+          sequence: 31,
+          title: worker.title,
+          state: "completed",
+          summary: "Implemented migration and tests.",
+          updatedAt: "2026-11-10T12:10:00.000Z",
+          evidence: { changedFiles: 3, insertions: 48, deletions: 12 },
+        }),
+      ],
+    });
+    const onSendFollowUp = vi.fn();
+    const onRequestReview = vi.fn();
+    const loadDetails = vi.fn(async () => ({
+      projectInstructions: "Always run bun run test before handoff.",
+      orchestrationInstructions: "Prefer cross-provider reviewers.",
+      memoryCount: 2,
+      memoryItems: ["Uses strict Effect schemas."],
+      modelRoles: [{ role: "Reviewer", model: "claude-opus-4" }],
+    }));
+
+    render(
+      <CodeProjectWork
+        {...props}
+        brief={{
+          startingLabel: "Start without asking",
+          autoReviewLabel: "Off",
+          loadDetails,
+        }}
+        onRequestReview={onRequestReview}
+        onSendFollowUp={onSendFollowUp}
+        threads={[{ ...worker, coordinatorThreadId: props.conversationId }]}
+      />,
+    );
+
+    const changes = await screen.findByText("3 files ·");
+    expect(changes).toHaveTextContent("3 files · +48 −12");
+    expect(within(changes).getByText("+48")).toHaveAttribute("data-diff-kind", "addition");
+    expect(within(changes).getByText("−12")).toHaveAttribute("data-diff-kind", "deletion");
+    // Lazy brief details load only when opened.
+    expect(loadDetails).not.toHaveBeenCalled();
+    const briefSummary = screen.getByText("Project brief");
+    fireEvent.click(briefSummary);
+    expect(await screen.findByText("Always run bun run test before handoff.")).toBeVisible();
+    expect(screen.getByText("Prefer cross-provider reviewers.")).toBeVisible();
+    expect(screen.getByText("Uses strict Effect schemas.")).toBeVisible();
+    expect(screen.getByText("Reviewer: claude-opus-4")).toBeVisible();
+
+    // Request review button dispatches for the completed worker.
+    fireEvent.click(screen.getByRole("button", { name: "Request review" }));
+    expect(onRequestReview).toHaveBeenCalledWith(worker.threadId, worker.title);
+
+    // Inline follow-up submits text directly to the worker.
+    fireEvent.click(screen.getByRole("button", { name: "Follow up" }));
+    const input = screen.getByLabelText(`Follow-up for ${worker.title}`);
+    fireEvent.change(input, { target: { value: "Also cover empty input." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSendFollowUp).toHaveBeenCalledWith(worker.threadId, "Also cover empty input.");
+  });
+
+  it("omits typedByPerson on generated review requests and retains follow-up text when a turn fails", async () => {
+    const { props, worker } = await projectReportFixture();
+    const { threads } = await props.client.bootstrap();
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000032",
+          sequence: 32,
+          title: worker.title,
+          state: "completed",
+          summary: "Ready for verification.",
+          updatedAt: "2026-11-10T12:12:00.000Z",
+        }),
+      ],
+    });
+    const putEvidence = vi.fn(async () => ({
+      contentId: "60000000-0000-4000-8000-000000000011" as never,
+      digest: "c".repeat(64) as never,
+      byteLength: 80,
+    }));
+    const executeOperation = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: "provider-turn-state",
+        operationId: "70000000-0000-4000-8000-000000000011",
+        state: "running",
+      })
+      .mockResolvedValueOnce({
+        kind: "operation-failed",
+        operationId: "70000000-0000-4000-8000-000000000012",
+        failure: { category: "unavailable", message: "Provider is busy." },
+      });
+    const client = { ...props.client, putEvidence, executeOperation } as typeof props.client;
+
+    render(
+      <CodeProjectWork
+        {...props}
+        client={client}
+        codeThreads={threads}
+        threads={[{ ...worker, coordinatorThreadId: props.conversationId }]}
+      />,
+    );
+
+    expect(await screen.findByText("Ready for verification.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Request review" }));
+    await waitFor(() => expect(executeOperation).toHaveBeenCalledTimes(1));
+    expect(executeOperation.mock.calls[0]?.[0]).not.toHaveProperty("typedByPerson");
+
+    fireEvent.click(screen.getByRole("button", { name: "Follow up" }));
+    const input = screen.getByLabelText(`Follow-up for ${worker.title}`);
+    fireEvent.change(input, { target: { value: "Keep this draft on refusal." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    const failure = await screen.findByText("Couldn't send the follow-up. Provider is busy.");
+    expect(screen.getByRole("article")).toContainElement(failure);
+    expect(executeOperation.mock.calls[1]?.[0]).toMatchObject({ typedByPerson: true });
+    expect(screen.getByLabelText(`Follow-up for ${worker.title}`)).toHaveValue(
+      "Keep this draft on refusal.",
+    );
+  });
+
+  it("routes review requests to the worker's owning coordinator and hides review for former coordinators", async () => {
+    const { props, worker } = await projectReportFixture();
+    const { threads } = await props.client.bootstrap();
+    const otherCoordinatorId =
+      "10000000-0000-4000-8000-000000000088" as typeof props.conversationId;
+    const formerCoordinatorId =
+      "10000000-0000-4000-8000-000000000089" as typeof props.conversationId;
+    const formerWorkerId = "10000000-0000-4000-8000-000000000090" as typeof worker.threadId;
+    const baseThread = threads[0]!;
+    const codeThreads = [
+      ...threads,
+      {
+        ...baseThread,
+        id: otherCoordinatorId,
+        title: "Focused coordinator",
+        coordinator: true as const,
+      },
+      {
+        ...baseThread,
+        id: formerCoordinatorId,
+        title: "Former coordinator",
+      },
+      {
+        ...baseThread,
+        id: formerWorkerId,
+        title: "Former worker",
+        coordinatorThreadId: formerCoordinatorId,
+      },
+    ];
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000041",
+          sequence: 41,
+          updatedAt: "2026-11-10T00:05:00.000Z",
+          title: worker.title,
+          state: "completed",
+          summary: "Finished under focused coordinator.",
+        }),
+        decodeCodeProjectReport({
+          workerId: formerWorkerId,
+          operationId: "00000000-0000-4000-8000-000000000042",
+          sequence: 42,
+          updatedAt: "2026-11-10T00:04:00.000Z",
+          title: "Former worker",
+          state: "completed",
+          summary: "Finished under former coordinator.",
+        }),
+      ],
+    });
+    const putEvidence = vi.fn().mockResolvedValue({
+      contentId: "60000000-0000-4000-8000-000000000041",
+      digest: "a".repeat(64),
+      byteLength: 42,
+    });
+    const executeOperation = vi.fn().mockResolvedValue({
+      kind: "provider-turn-state",
+      operationId: "70000000-0000-4000-8000-000000000041",
+      state: "running",
+    });
+    const client = { ...props.client, putEvidence, executeOperation } as typeof props.client;
+
+    render(
+      <CodeProjectWork
+        {...props}
+        client={client}
+        codeThreads={codeThreads}
+        threads={[
+          {
+            ...worker,
+            threadId: otherCoordinatorId,
+            title: "Focused coordinator",
+            coordinator: true,
+          },
+          {
+            ...worker,
+            threadId: formerCoordinatorId,
+            title: "Former coordinator",
+          },
+          { ...worker, coordinatorThreadId: otherCoordinatorId },
+          {
+            ...worker,
+            threadId: formerWorkerId,
+            title: "Former worker",
+            coordinatorThreadId: formerCoordinatorId,
+          },
+        ]}
+      />,
+    );
+
+    expect(await screen.findByText("Finished under focused coordinator.")).toBeVisible();
+    const reviewButtons = screen.getAllByRole("button", { name: "Request review" });
+    // Only the report under the active owning coordinator offers Request review.
+    expect(reviewButtons).toHaveLength(1);
+    fireEvent.click(reviewButtons[0]!);
+    await waitFor(() => expect(executeOperation).toHaveBeenCalledTimes(1));
+    expect(executeOperation.mock.calls[0]?.[0]).toMatchObject({
+      kind: "start-provider-turn",
+      threadId: otherCoordinatorId,
+    });
+    expect(putEvidence).toHaveBeenCalledWith(otherCoordinatorId, expect.any(String));
+  });
 });

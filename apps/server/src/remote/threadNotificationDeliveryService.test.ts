@@ -16,6 +16,7 @@ import { REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushDeliverySendResult } from "../automation/pushDeliveryTransport";
 import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
+import { createHubPushDeliveryTransport } from "../hub/hubPushTransport";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -106,6 +107,11 @@ function host(overrides: Partial<ThreadNotificationDeliveryOptions> = {}) {
     journal,
     registrations,
     transport,
+    observeCommittedEvent: () => () => true,
+    openOnDesktop: () => false,
+    schedule: (run, delay) => {
+      if (delay === 3_000) run();
+    },
     hasStanding: () => true,
     readThread: (threadId) => {
       const mode = modes[threadId];
@@ -161,6 +167,13 @@ function committed(
   return { events: [{ eventName, aggregateId, payload }] };
 }
 
+async function flushRequests(service: ThreadNotificationDeliveryService) {
+  // The fixture runs the timer immediately. It queues dispatch behind the
+  // commit-order check, so wait for both passes.
+  await service.flush();
+  await service.flush();
+}
+
 type Shape<T> =
   T extends Brand.Brand<string>
     ? string
@@ -171,6 +184,19 @@ type Shape<T> =
         : { readonly [Key in keyof T]?: Shape<T[Key]> };
 
 const facts = {
+  chatQuestion: (requestId: string, questionIndex?: number) =>
+    committed("chat.attempt-updated@1", {
+      kind: "attempt-updated",
+      attempt: {
+        id: "a0000000-0000-4000-8000-000000000001",
+        threadId: chatThread,
+        outcome: "waiting",
+        pendingQuestion: {
+          requestId,
+          ...(questionIndex === undefined ? {} : { questionIndex, questionCount: 2 }),
+        },
+      },
+    } satisfies Shape<ChatAttemptUpdated>),
   chatCompleted: (attemptId = "a0000000-0000-4000-8000-000000000001", threadId = chatThread) =>
     committed("chat.attempt-updated@1", {
       kind: "attempt-updated",
@@ -226,16 +252,432 @@ const facts = {
       cursor: 4,
       event: { kind: "approval-requested", approvalId },
     } satisfies Shape<CodeOperationEventFrame>),
-  codeQuestion: (requestId: string) =>
+  codeQuestion: (
+    requestId: string,
+    operationId = "e1000000-0000-4000-8000-000000000001",
+    cursor = 5,
+  ) =>
     committed("code.operation-event-recorded@1", {
       threadId: codeThread,
-      operationId: "e1000000-0000-4000-8000-000000000001",
-      cursor: 5,
+      operationId,
+      cursor,
       event: { kind: "input-requested", requestId },
     } satisfies Shape<CodeOperationEventFrame>),
 };
 
 describe("ordinary-thread notifications", () => {
+  it.each(["secrets", "provider-unavailable", "destination-without-standing"])(
+    "keeps the urgent budget for real sends after withdrawing requests during %s checks",
+    async (stage) => {
+      const limit = REMOTE_PUSH_RATE_LIMITS.urgent.maximum;
+      let withdrawn = 0;
+      let pending = true;
+      const transport = createRecordingPushDeliveryTransport({
+        send: async ({ current }) => {
+          if (withdrawn === limit) return { kind: "delivered" };
+          pending = false;
+          if (current?.() === false) withdrawn++;
+          return { kind: "failed", category: stage, retryable: false };
+        },
+      });
+      const { register, service, receipts } = host({
+        transport,
+        observeCommittedEvent: () => () => pending,
+        readHeldSecrets: async () => {
+          if (stage === "secrets" && withdrawn < limit) {
+            pending = false;
+            withdrawn++;
+          }
+          return { status: "ready", values: [] };
+        },
+      });
+      register(phone);
+      for (let i = 0; i < limit * 2 + 1; i++) {
+        pending = true;
+        service.onCommittedAppend(facts.codeQuestion(`question-${i}`));
+        await flushRequests(service);
+      }
+      expect(withdrawn).toBe(limit);
+      expect(receipts().map((row) => row.outcome)).toEqual([
+        ...Array.from({ length: limit }, () => "delivered"),
+        "rate-limited",
+      ]);
+    },
+  );
+
+  it("preserves concurrent and unconfirmed sends when a request is withdrawn", async () => {
+    const rateWindows = new RemotePushRateWindows();
+    const key = `${hostId}\0${phone}`;
+    const at = Date.parse(now);
+    let pending = true;
+    let category = "provider-unavailable";
+    const transport = createRecordingPushDeliveryTransport({
+      send: async ({ current }) => {
+        // Automation can use the same window while the sender loads credentials.
+        if (category === "provider-unavailable") rateWindows.admit(key, "waiting", at);
+        pending = false;
+        current?.();
+        return { kind: "failed", category, retryable: false };
+      },
+    });
+    const { register, service, receipts } = host({
+      transport,
+      rateWindows,
+      observeCommittedEvent: () => () => pending,
+    });
+    register(phone);
+    for (let i = 2; i < REMOTE_PUSH_RATE_LIMITS.urgent.maximum; i++)
+      rateWindows.admit(key, "waiting", at);
+    service.onCommittedAppend(facts.codeQuestion("withdrawn"));
+    await flushRequests(service);
+    expect(rateWindows.wouldAdmit(key, "waiting", at)).toBe(true);
+    category = "delivery-unconfirmed";
+    pending = true;
+    service.onCommittedAppend(facts.codeApproval());
+    await flushRequests(service);
+    expect(rateWindows.wouldAdmit(key, "waiting", at)).toBe(false);
+    expect(receipts()).toMatchObject([
+      { outcome: "failed", failureCategory: "delivery-unconfirmed" },
+    ]);
+  });
+
+  it("counts handoffs with lost replies when the question settles after dispatch", async () => {
+    const direct = createRecordingPushDeliveryTransport();
+    let pending = true;
+    let handed = 0;
+    const transport = createHubPushDeliveryTransport({
+      audience: { mode: "on", pilotRequired: false },
+      direct,
+      handoff: () => ({
+        granted: () => true,
+        async hand() {
+          handed++;
+          pending = false;
+          return { status: "unreachable" };
+        },
+      }),
+    });
+    const { register, service, receipts } = host({
+      transport,
+      observeCommittedEvent: () => () => pending,
+    });
+    register(phone);
+    const limit = REMOTE_PUSH_RATE_LIMITS.urgent.maximum;
+    for (let i = 0; i <= limit; i++) {
+      pending = true;
+      service.onCommittedAppend(facts.codeQuestion(`question-${i}`));
+      await flushRequests(service);
+    }
+    expect(handed).toBe(limit);
+    expect(direct.sent).toHaveLength(0);
+    expect(receipts().map((row) => row.outcome)).toEqual([
+      ...Array.from({ length: limit }, () => "failed"),
+      "rate-limited",
+    ]);
+  });
+
+  it.each([2_000, 4_000])(
+    "honors arrival settings and the request deadline after %i ms in the queue",
+    async (elapsed) => {
+      let at = new Date("2026-10-26T06:59:59").valueOf();
+      const filterId = "10000000-0000-4000-8000-000000000001";
+      const scheduled: Array<{ run: () => void; delay: number }> = [];
+      const blocked = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      const transport = createRecordingPushDeliveryTransport({
+        send: async () => {
+          started.resolve();
+          await blocked.promise;
+          return { kind: "delivered" };
+        },
+      });
+      const { register, registrations, service, receipts } = host({
+        transport,
+        clock: () => new Date(at).toISOString(),
+        schedule: (run, delay) => scheduled.push({ run, delay }),
+        readThread: (id) => ({
+          mode: id === codeThread ? "code" : "work",
+          title: "Title",
+          filters: [{ id: filterId, name: "View", mode: "code", projectIds: [] }],
+        }),
+      });
+      const device = { hostId, deviceId: phone };
+      registrations.register({
+        ...device,
+        platform: "ios",
+        token: "phone-token",
+        now,
+        preferences: allKinds,
+        viewProfiles: [
+          {
+            filterId,
+            profile: {
+              completions: "immediate",
+              quietHours: { start: "22:00", end: "07:00", immediateDecisions: false },
+            },
+          },
+        ],
+      });
+      registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+      service.onCommittedAppend(facts.workFailed());
+      await started.promise;
+      register(tablet, { ...allKinds, waiting: false });
+      service.onCommittedAppend(facts.codeQuestion("suppressed"));
+      service.notifyWaitingAsk({ threadId: workThread, askId: "eligible" }, () => true);
+      at += elapsed;
+      register(tablet);
+      blocked.resolve();
+      await service.flush();
+      expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+      expect(scheduled.map(({ delay }) => delay)).toEqual(elapsed < 3_000 ? [1_000, 1_000] : []);
+      at += Math.max(0, 3_000 - elapsed);
+      for (const { run } of scheduled) run();
+      await service.flush();
+      expect(receipts().map((row) => row.kind)).toEqual([
+        "failure",
+        "approval-needed",
+        "approval-needed",
+      ]);
+    },
+  );
+
+  it("consumes each new Chat question follow once while deduplicating the attempt's completion", async () => {
+    const { register, registrations, service, receipts, options } = host();
+    const device = { hostId, deviceId: phone };
+    register(phone);
+    service.onCommittedAppend(facts.chatQuestion("first"));
+    await flushRequests(service);
+    const restarted = new ThreadNotificationDeliveryService(options);
+    registrations.setTaskFollow(device, chatThread, { kind: "input" }, now);
+    restarted.onCommittedAppend(facts.chatQuestion("first"));
+    await restarted.flush();
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+    restarted.onCommittedAppend(facts.chatQuestion("set", 1));
+    await flushRequests(restarted);
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    restarted.onCommittedAppend(facts.chatQuestion("set", 1));
+    restarted.onCommittedAppend(facts.chatQuestion("set", 2));
+    await flushRequests(restarted);
+    restarted.onCommittedAppend(facts.chatCompleted());
+    restarted.onCommittedAppend(facts.chatCompleted());
+    await restarted.flush();
+    expect(receipts().map((row) => row.kind)).toEqual([
+      "waiting",
+      "waiting",
+      "waiting",
+      "completion",
+    ]);
+  });
+
+  it("delivers each Code question occurrence once even when the provider reuses its id", async () => {
+    const { register, registrations, service, receipts, options } = host();
+    const device = { hostId, deviceId: phone };
+    register(phone);
+    const first = facts.codeQuestion("reused");
+    service.onCommittedAppend(first);
+    await flushRequests(service);
+    expect(receipts()).toHaveLength(1);
+
+    const restarted = new ThreadNotificationDeliveryService(options);
+    const anotherTurn = "e1000000-0000-4000-8000-000000000002";
+    const second = facts.codeQuestion("reused", anotherTurn, 5);
+    const third = facts.codeQuestion("reused", anotherTurn, 8);
+    for (const [previous, next] of [
+      [first, second],
+      [second, third],
+    ] as const) {
+      registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+      restarted.onCommittedAppend(previous);
+      await flushRequests(restarted);
+      expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+      restarted.onCommittedAppend(next);
+      await flushRequests(restarted);
+      expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    }
+    restarted.onCommittedAppend(third);
+    await flushRequests(restarted);
+    expect(receipts().map((row) => row.kind)).toEqual(["waiting", "waiting", "waiting"]);
+    expect(JSON.stringify(receipts())).not.toContain("reused");
+  });
+
+  it("keeps a replacement follow through replay until the last phone finishes its delay", async () => {
+    const pending: Array<() => void> = [];
+    // Observing a second ask normally replaces the first one's pending check.
+    let observed = 0;
+    const { register, registrations, service, receipts } = host({
+      schedule: (run) => pending.push(run),
+      observeCommittedEvent: () => {
+        const occurrence = ++observed;
+        return () => observed === occurrence;
+      },
+    });
+    register(phone);
+    register(tablet);
+    const device = { hostId, deviceId: tablet };
+    const first = facts.codeQuestion("reused");
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    service.onCommittedAppend(first);
+    await service.flush();
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    service.onCommittedAppend(first);
+    await service.flush();
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+    expect(pending).toHaveLength(2);
+    pending.shift()?.();
+    await service.flush();
+    service.onCommittedAppend(first);
+    await service.flush();
+    expect(observed).toBe(1);
+    pending.shift()?.();
+    await service.flush();
+    expect(receipts()).toMatchObject([{ deviceId: phone }]);
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+
+    service.onCommittedAppend(facts.codeQuestion("reused", undefined, 6));
+    await service.flush();
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    for (const run of pending) run();
+    await service.flush();
+    expect(receipts()).toHaveLength(3);
+  });
+
+  it("waits off the delivery queue, consumes the matching follow and leaves its replacement alone", async () => {
+    const pending: Array<() => void> = [];
+    const { register, registrations, service, receipts } = host({
+      schedule: (run, delay) => {
+        expect(delay).toBe(3_000);
+        pending.push(run);
+      },
+    });
+    register(phone);
+    const device = { hostId, deviceId: phone };
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    service.onCommittedAppend(facts.codeQuestion("question-1"));
+    service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(receipts().at(-1)?.kind).toBe("completion"));
+    expect(receipts()).toHaveLength(1);
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    expect(pending).toHaveLength(1);
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    pending[0]?.();
+    service.onCommittedAppend(facts.workFailed());
+    await vi.waitFor(() => expect(receipts().at(-1)?.kind).toBe("failure"));
+    expect(receipts()).toHaveLength(2);
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+  });
+
+  it("checks the same request again after reading secrets and when a sender rechecks consent", async () => {
+    let current = true;
+    const scheduled: Array<() => void> = [];
+    const admission: Array<boolean | undefined> = [];
+    const transport = createRecordingPushDeliveryTransport({
+      send: async (input) => {
+        admission.push(input.current?.());
+        current = false;
+        admission.push(input.current?.());
+        return { kind: "failed", retryable: false, category: "destination-without-standing" };
+      },
+    });
+    let reads = 0;
+    const { register, service, receipts } = host({
+      transport,
+      schedule: (run) => scheduled.push(run),
+      observeCommittedEvent: () => () => current,
+      readHeldSecrets: async () => {
+        if (++reads === 1) current = false;
+        return { status: "ready", values: [] };
+      },
+    });
+    register(phone);
+    service.onCommittedAppend(facts.codeApproval());
+    await service.flush();
+    scheduled.shift()?.();
+    await service.flush();
+    expect(reads).toBe(1);
+    expect(transport.sent).toHaveLength(0);
+    current = true;
+    service.onCommittedAppend(facts.codeQuestion("question-2"));
+    await service.flush();
+    scheduled.shift()?.();
+    await service.flush();
+    expect(admission).toEqual([true, false]);
+    expect(receipts()).toEqual([]);
+  });
+
+  it("checks quiet hours before and after the delay, respecting the decision exception", async () => {
+    let time = "21:59";
+    const scheduled: Array<() => void> = [];
+    const filterId = "10000000-0000-4000-8000-000000000001";
+    const { service, registrations, receipts } = host({
+      clock: () => new Date(`2026-10-26T${time}:59`).toISOString(),
+      readThread: () => ({
+        mode: "code",
+        title: "Title",
+        filters: [{ id: filterId, name: "View", mode: "code", projectIds: [] }],
+      }),
+      schedule: (run) => scheduled.push(run),
+    });
+    const register = (immediateDecisions: boolean) =>
+      registrations.register({
+        hostId,
+        deviceId: phone,
+        platform: "ios",
+        token: "phone-token",
+        now,
+        preferences: allKinds,
+        viewProfiles: [
+          {
+            filterId,
+            profile: {
+              completions: "immediate",
+              quietHours: { start: "22:00", end: "07:00", immediateDecisions },
+            },
+          },
+        ],
+      });
+    register(false);
+    service.onCommittedAppend(facts.codeApproval());
+    await service.flush();
+    expect(scheduled).toHaveLength(1);
+    time = "22:00";
+    scheduled[0]?.();
+    service.onCommittedAppend(facts.codeQuestion("during-quiet"));
+    await service.flush();
+    expect(receipts()).toEqual([]);
+    expect(scheduled).toHaveLength(1);
+    register(true);
+    service.onCommittedAppend(facts.codeQuestion("allowed"));
+    await service.flush();
+    expect(scheduled).toHaveLength(2);
+    scheduled[1]?.();
+    await vi.waitFor(() => expect(receipts()).toMatchObject([{ kind: "waiting" }]));
+  });
+
+  it("rechecks standing and phone switches per device before spending the request budget", async () => {
+    const scheduled: Array<() => void> = [];
+    const rateWindows = new RemotePushRateWindows();
+    const admit = vi.spyOn(rateWindows, "admit");
+    let revoked = false;
+    const { register, service, receipts, transport } = host({
+      schedule: (run) => scheduled.push(run),
+      hasStanding: (_, deviceId) => !(revoked && deviceId === tablet),
+      rateWindows,
+    });
+    register(phone);
+    register(tablet);
+    service.onCommittedAppend(facts.workApproval());
+    await service.flush();
+    expect(scheduled).toHaveLength(2);
+    register(phone, { ...allKinds, approvalNeeded: false });
+    revoked = true;
+    for (const run of scheduled) run();
+    await service.flush();
+    expect(admit).not.toHaveBeenCalled();
+    expect(transport?.sent).toEqual([]);
+    expect(receipts()).toEqual([]);
+  });
+
   it.each(["grouped", "rate-limited"])(
     "does not describe a %s elapsed alert as a finished thread",
     async (reason) => {
@@ -391,7 +833,7 @@ describe("ordinary-thread notifications", () => {
     service.onCommittedAppend(facts.workApproval());
     service.onCommittedAppend(facts.workFailed());
     await vi.waitFor(() =>
-      expect(receipts().map((row) => row.kind)).toEqual(["approval-needed", "failure"]),
+      expect(receipts().map((row) => row.kind)).toEqual(["failure", "approval-needed"]),
     );
     expect(held).toHaveLength(1);
     held[0]?.();
@@ -420,7 +862,7 @@ describe("ordinary-thread notifications", () => {
       receipts()
         .filter((r) => r.deviceId === phone)
         .map((r) => r.kind),
-    ).toEqual(["failure", "approval-needed", "completion"]);
+    ).toEqual(["failure", "completion", "approval-needed"]);
   });
 
   it("stops on a match even when a device setting suppresses the alert", async () => {
@@ -488,10 +930,10 @@ describe("ordinary-thread notifications", () => {
     });
     expect(alerts.map(({ kind, mode, threadId }) => ({ kind, mode, threadId }))).toEqual([
       { kind: "completion", mode: "chat", threadId: chatThread },
-      { kind: "approval-needed", mode: "chat", threadId: chatThread },
       { kind: "failure", mode: "work", threadId: workThread },
-      { kind: "approval-needed", mode: "work", threadId: workThread },
       { kind: "waiting", mode: "code", threadId: codeThread },
+      { kind: "approval-needed", mode: "chat", threadId: chatThread },
+      { kind: "approval-needed", mode: "work", threadId: workThread },
     ]);
     for (const alert of alerts) {
       expect(alert.version).toBe(2);
@@ -599,8 +1041,8 @@ describe("ordinary-thread notifications", () => {
     service.onCommittedAppend(facts.codeQuestion("provider-question-2"));
     service.onCommittedAppend(facts.codeApproval());
     const ask = { threadId: workThread, askId: "f1000000-0000-4000-8000-000000000001" };
-    service.notifyWaitingAsk(ask);
-    service.notifyWaitingAsk(ask);
+    service.notifyWaitingAsk(ask, () => true);
+    service.notifyWaitingAsk(ask, () => true);
     await vi.waitFor(() => expect(receipts()).toHaveLength(5));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(transport?.sent).toHaveLength(5);
@@ -651,7 +1093,7 @@ describe("ordinary-thread notifications", () => {
     let visible = true;
     const { registrations, register, service, transport } = host({
       clock: () => new Date(at).toISOString(),
-      schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
+      schedule: (run, delayMs) => (delayMs === 3_000 ? run() : scheduled.push({ run, delayMs })),
       readThread: (id) =>
         visible && id === chatThread
           ? { mode: "chat", title: "Private title", filters }

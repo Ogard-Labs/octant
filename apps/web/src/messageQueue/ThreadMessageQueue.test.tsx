@@ -7,6 +7,7 @@ import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueSnapshot,
 } from "@octant/contracts";
+import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { ThreadMessageQueue } from "./ThreadMessageQueue";
 import { useQueueComposerKeys } from "./useQueueComposerKeys";
 import { useThreadMessageQueue } from "./useThreadMessageQueue";
@@ -75,6 +76,31 @@ describe("message queue controls", () => {
       );
     },
   );
+
+  it("says which thread a waiting message came from, without the host's words around it", async () => {
+    const host = queueTestHost();
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: { mode: "chat", threadId },
+        requestId: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        expectedVersion: 0,
+        payload: { mode: "chat", prompt: agentThreadMessageText("Stop after the commit.") },
+      }),
+    );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    expect(await screen.findByText("Stop after the commit.")).toBeVisible();
+    expect(screen.getByText("Message from another thread")).toBeVisible();
+    expect(document.body).not.toHaveTextContent("grants no authority");
+  });
 
   it("shows each waiting message with keyboard-operable edits, ordering, removal and pause", async () => {
     const user = userEvent.setup();
@@ -253,11 +279,11 @@ describe("message queue controls", () => {
       );
     }
     render(<Harness />);
-    expect(await screen.findByText("From Release bot · outside agent")).toBeVisible();
+    expect(await screen.findByText("Message from Release bot · outside agent")).toBeVisible();
     expect(screen.getByText("Check the notes.")).toBeVisible();
     // The person can type the same frame; what they typed is shown as they typed it.
     expect(screen.getAllByText(/^Message from another agent:/)).toHaveLength(1);
-    expect(screen.getAllByText(/^From /)).toHaveLength(1);
+    expect(document.querySelectorAll(".thread-message-queue__bubble > .oct-meta")).toHaveLength(1);
   });
 
   it("offers no edit, move or removal for a message the running turn is still taking", async () => {

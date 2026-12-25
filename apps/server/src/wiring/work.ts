@@ -480,6 +480,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     /** Inline HTML visual preview and render tool for one Work turn. */
     readonly htmlVisualToolsFor?: (input: {
       readonly windowId: WindowId;
+      readonly turnId: string;
       readonly threadId: string;
       readonly projectId: string;
       readonly workspaceRoot?: string;
@@ -1901,6 +1902,7 @@ export function wireWork(deps: WorkDependencies) {
           ? undefined
           : deps.htmlVisualToolsFor?.({
               windowId: input.windowId,
+              turnId: String(input.turnId),
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
               ...(input.projectRoot.length > 0 ? { workspaceRoot: input.projectRoot } : {}),
@@ -4309,6 +4311,13 @@ export function wireWork(deps: WorkDependencies) {
         return false;
       }
       if (thread === undefined) return false;
+      if (
+        thread.lifecycle === "active" &&
+        thread.coordinatorThreadId === undefined &&
+        workThreadProjection.projectConversationId(thread.projectId) === thread.id
+      ) {
+        return true;
+      }
       return readsAsWorkCoordinator({
         thread: {
           id: thread.id,
@@ -4403,6 +4412,9 @@ export function wireWork(deps: WorkDependencies) {
     });
     const workCoordinatorService = new WorkCoordinatorService({
       linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
+      isProjectConversation: (thread) =>
+        workThreadProjection.projectConversationId(thread.projectId) === thread.id,
+      hasProjectConversations: () => workThreadProjection.hasProjectConversations(),
       journal: persistence.journal,
       projection: workCoordinatorProjection,
       readProject: (projectId) => persistence.readProject(projectId),

@@ -121,6 +121,43 @@ describe("CanvasProjection", () => {
     ).toHaveLength(1);
   });
 
+  it.each([undefined, "Measured label"])(
+    "retains a legacy visual without guessing its turn on replay (%s)",
+    (renderedText) => {
+      const projection = new CanvasProjection();
+      const first = version({
+        definition: {
+          ...definition,
+          presentation: "inline",
+          blocks: [
+            {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              blockId: "inline-visual",
+              kind: "design",
+              size: "document",
+              title: "Growth",
+              frames: [{ frameId: "page", title: "Chart", html: "<p>Chart</p>" }],
+            },
+          ],
+        },
+      });
+      const event = envelope(CANVAS_CREATED, 1, {
+        canvasId,
+        version: first,
+        ...(renderedText === undefined ? {} : { renderedText }),
+      });
+      projection.apply({} as never, event);
+      projection.reset({} as never);
+      projection.apply({} as never, event);
+      const entries = projection.byThread({
+        mode: "chat",
+        threadId: ids.thread,
+        projectId: ids.project as never,
+      });
+      expect(entries).toMatchObject([{ canvasId, visualTurnId: null, currentVersion: first }]);
+    },
+  );
+
   it("advances current state when a later version is appended", () => {
     const projection = new CanvasProjection();
     const v1 = version();

@@ -1,3 +1,5 @@
+import type { FederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
+import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ConnectedGitHubRepository, ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import { createContext, useMemo, useRef } from "react";
 import type { CommandThread } from "../palette/buildOctantCommands";
@@ -25,6 +27,9 @@ export interface ThreadReferenceLists {
     readonly connectedRepository?: ConnectedGitHubRepository | undefined;
   }>;
   readonly onOpen: (thread: CommandThread) => void;
+  /** The Code threads this window lists from the person's other computers, each opened there. */
+  readonly elsewhere?: ReadonlyArray<FederatedReadItem<PairedComputerThreadPayload>> | undefined;
+  readonly onOpenElsewhere?: ((hostId: string, threadId: string) => void) | undefined;
   /**
    * Opens Octant's pane on a pull request a text names, in a Project this window
    * holds. Absent while the window has no such pane to show it in.
@@ -55,6 +60,8 @@ export function useThreadReferenceLists(input: ThreadReferenceLists): ThreadRefe
       input.code,
       input.withProviderMark,
       input.projects,
+      input.elsewhere,
+      input.onOpenElsewhere,
       !input.onOpenPullRequest,
     ],
   );

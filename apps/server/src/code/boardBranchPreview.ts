@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
-import type { CodeCheckoutIdentity, CodeThread, WindowId } from "@octant/contracts";
+import type {
+  CodeCheckoutId,
+  CodeCheckoutIdentity,
+  CodeThread,
+  WindowId,
+  WorktreeReceiptId,
+} from "@octant/contracts";
 import type {
   CodeBranchPreview,
   CodeBranchPreviewQuery,
@@ -144,7 +150,7 @@ interface ResolutionReview {
   readonly favor: GitConflictResolution["favor"];
 }
 
-/** Keep the verified trees with the host recheck, outside the Board response. */
+/** Keep verified trees and ownership evidence on the host, outside the Board response. */
 export async function reviewBoardBranches(
   query: CodeBranchPreviewQuery,
   access: BoardBranchAccess,
@@ -162,10 +168,11 @@ export async function reviewBoardBranches(
   if (!access.current() || !access.canAccessProject() || signal.aborted)
     return refused(unavailable);
   const entries: BoardBranchEntry[] = [];
+  const sourceReceipts = new Map<CodeCheckoutId, WorktreeReceiptId | null>();
   for (const [index, source] of sources.entries()) {
     const entry = boardBranchEntry(projectId, source, listed.get(source.threadId), access);
     if (!entry) return refused(unavailable, index + 1);
-    const { thread } = entry;
+    const { thread, checkout } = entry;
     const first = entries[0]?.thread;
     if (
       first &&
@@ -174,17 +181,20 @@ export async function reviewBoardBranches(
     ) {
       return refused("Choose branches in one repository and Project binding.", index + 1);
     }
+    const receipt = checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : null;
     if (
       source.branch === baseBranch ||
-      entries.some(
-        (entry) => entry.branch === source.branch || entry.checkout.id === source.checkoutId,
-      )
+      sourceReceipts.has(checkout.id) ||
+      (checkout.kind === "managed-worktree" &&
+        (!receipt || [...sourceReceipts.values()].includes(receipt))) ||
+      entries.some((prior) => prior.branch === source.branch)
     ) {
       return refused(
         "Choose distinct source branches and worktrees, separate from the base.",
         index + 1,
       );
     }
+    sourceReceipts.set(checkout.id, receipt);
     entries.push(entry);
   }
   const first = entries[0]?.thread;
@@ -290,7 +300,7 @@ export async function reviewBoardBranches(
       roots[index]?.rootIdentity.device,
       roots[index]?.rootIdentity.inode,
       checkout.kind,
-      checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : null,
+      sourceReceipts.get(checkout.id),
     ]),
     ...(resolution
       ? [[resolutionStep, resolution.parent, resolution.attempt, resolution.favor]]
@@ -360,6 +370,7 @@ export async function reviewBoardBranches(
   return {
     kind: "checked",
     trees,
+    sourceReceipts,
     preview: {
       kind: "preview",
       revision,

@@ -4857,6 +4857,56 @@ describe("Code planner routes", () => {
     expect(executePlannerProposal).not.toHaveBeenCalled();
   });
 
+  it("refuses planner commands and proposal decisions from an agent-grant session", async () => {
+    const executePlanner = vi.fn();
+    const executePlannerProposal = vi.fn();
+    const route = routeFixture({ executePlanner, executePlannerProposal });
+    const deviceId = "00000000-0000-4000-8000-000000000919";
+    const asAgentGrant = (path: string, body: unknown) => {
+      const req = new Request(`http://127.0.0.1${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      bindPrincipalRouteContext(req, {
+        principal: {
+          kind: "remote-device",
+          hostId: "local",
+          deviceId,
+          credentialGeneration: 1,
+          origin: "octant-agent-access",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000920",
+          admittedBy: "host-person",
+        } as never,
+        scopeId: deviceId as never,
+      });
+      return req;
+    };
+
+    const designation = await route(
+      asAgentGrant("/api/code/planner/commands", {
+        kind: "designate-code-planner-thread",
+        projectId,
+        threadId,
+        expectedVersion: 0,
+      }),
+    );
+    const resolution = await route(
+      asAgentGrant("/api/code/planner/proposals/commands", {
+        kind: "decline-planner-work-proposal",
+        proposalId: "00000000-0000-4000-8000-000000000910",
+        expectedVersion: 1,
+      }),
+    );
+
+    expect(designation?.status).toBe(401);
+    expect(resolution?.status).toBe(401);
+    expect(executePlanner).not.toHaveBeenCalled();
+    expect(executePlannerProposal).not.toHaveBeenCalled();
+  });
+
   it("reports the planner unavailable on a host without the planner capability", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });

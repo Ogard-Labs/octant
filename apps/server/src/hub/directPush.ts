@@ -66,7 +66,7 @@ export function createDirectPush(
     granted: () => !!links.pushSender() || legacy.granted(),
     async hand(delivery, current = () => true) {
       const peer = selected();
-      if (!peer) return legacy.hand(delivery);
+      if (!peer) return legacy.hand(delivery, current);
       if (
         hostOf(delivery) !== String(options.identity().hostId) ||
         Buffer.byteLength(JSON.stringify(delivery)) > HUB_PUSH_BODY_MAX_BYTES
@@ -192,13 +192,15 @@ export function createDirectPush(
     } catch {
       held = { status: "unavailable" };
     }
-    if (!peer.current() || !local.enabled()) return denied();
+    const requestCurrent = () => peer.current() && local.enabled();
+    if (!requestCurrent()) return denied();
     // A sender always uses its own platform connection. Its chosen sender, if
     // any, has no role in this other computer's notification.
     const outcome = await options.sender.send({
       platform: delivery.platform,
       token: delivery.token,
       message: recheckHubPushMessage(delivery.message, held),
+      requestCurrent,
     });
     if (outcome === "accepted") peer.used();
     return response({ status: "forwarded", outcome });

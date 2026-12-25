@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeProjectId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -74,5 +74,47 @@ describe("CodeProjectCoordinatorStarting", () => {
     expect(updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ coordinatorStartingByProject: {} }),
     );
+  });
+
+  it("gives this Project its own Automatic worker review and goes back to Settings", async () => {
+    const { controller: code, updateSettings } = controller({
+      coordinatorAutoReview: true,
+      coordinatorAutoReviewByProject: { [otherProjectId]: true, [projectId]: false },
+    });
+    render(<CodeProjectCoordinatorStarting controller={code} projectId={projectId} />);
+    const section = screen.getByRole("region", { name: "Automatic worker review" });
+    const choice = within(section).getByRole("combobox", {
+      name: "Automatic worker review in this Project",
+    });
+    expect(choice).toHaveTextContent("Off");
+
+    const user = userEvent.setup();
+    await chooseSelectFieldOption(user, choice, "On");
+    expect(updateSettings).toHaveBeenLastCalledWith({
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      coordinatorAutoReviewByProject: { [otherProjectId]: true, [projectId]: true },
+    });
+
+    await chooseSelectFieldOption(user, choice, "Use Settings (On)");
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ coordinatorAutoReviewByProject: { [otherProjectId]: true } }),
+    );
+  });
+
+  it("says a refused choice under the choice it was made in", async () => {
+    const { controller: code, updateSettings } = controller({});
+    updateSettings.mockResolvedValue(false);
+    render(<CodeProjectCoordinatorStarting controller={code} projectId={projectId} />);
+    const review = screen.getByRole("region", { name: "Automatic worker review" });
+
+    await chooseSelectFieldOption(userEvent.setup(), within(review).getByRole("combobox"), "On");
+
+    expect(await within(review).findByText("This choice could not be saved.")).toBeVisible();
+    expect(
+      within(screen.getByRole("region", { name: "Starting workers" })).getByText(
+        "Choose whether coordinators ask before starting workers.",
+      ),
+    ).toBeVisible();
   });
 });

@@ -1,14 +1,22 @@
+import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import type { MessageSender } from "@octant/contracts/message-sender";
+import {
+  agentThreadMessageHeader,
+  agentThreadMessageWakePrompt,
+} from "@octant/domain/agent-thread-message";
 import { describe, expect, it } from "vitest";
 import {
+  messageHostNote,
   messageSenderFirstWords,
+  messageSenderFrom,
   messageSenderLabel,
   messageSenderMeta,
+  messageSenderOf,
   messageSenderText,
   messageSenderThreadId,
   messageSenderTitle,
   sameMessageSender,
-  SENDER_THREAD_UNAVAILABLE,
+  SENDER_THREAD_UNLISTED,
   sentMessageState,
   sentMessageTitle,
   steeredMessageSender,
@@ -30,8 +38,8 @@ describe("who a message is from, in words", () => {
     [{ kind: "navigator" }, "Navigator"],
     [{ kind: "navigator", confirmedByPerson: true }, "Navigator · you confirmed this"],
     [{ kind: "automation", name: "Nightly checks" }, "Automation · Nightly checks"],
-    // Another computer sends its own thread's id, which may be one of this one's.
-    [{ kind: "computer", threadId, computer: "MacBook" }, "An agent on MacBook"],
+    [{ kind: "computer", threadId, computer: "MacBook" }, "Budget numbers on MacBook"],
+    [{ kind: "computer", computer: "MacBook" }, "An agent on MacBook"],
     [{ kind: "computer" }, "An agent on another computer"],
     [{ kind: "outside-agent", name: "Release bot" }, "Release bot · outside agent"],
     [{ kind: "outside-agent" }, "An outside agent"],
@@ -51,8 +59,11 @@ describe("who a message is from, in words", () => {
       messageSenderTitle(sender, { ...here, thread: { title: "Budget 2027", projectId: "web" } }),
     ).toBe("Budget 2027");
     expect(messageSenderTitle(sender, elsewhere)).toBe("Budget numbers · Website");
-    expect(messageSenderTitle(sender, {})).toBe(SENDER_THREAD_UNAVAILABLE);
+    expect(messageSenderTitle(sender, {})).toBe(SENDER_THREAD_UNLISTED);
     expect(messageSenderTitle({ kind: "coordinator", threadId }, {})).toBe("Coordinator");
+    expect(messageSenderTitle({ kind: "computer", threadId, computer: "MacBook" }, {})).toBe(
+      "A thread on MacBook",
+    );
   });
 
   it.each([
@@ -60,6 +71,8 @@ describe("who a message is from, in words", () => {
     "Automation • Nightly checks",
     "Release bot · outside agent",
     "An agent on MacBook",
+    "A thread on MacBook",
+    "Another thread",
     "Octant woke this thread",
     "navigator: you confirmed this",
     "Worker",
@@ -102,18 +115,72 @@ describe("who a message is from, in words", () => {
     expect(messageSenderFirstWords(mailbox, framed)).toBeUndefined();
   });
 
-  it("reads the mark on an older steered message as an agent on another computer", () => {
-    expect(steeredMessageSender({ sentBy: "peer-agent" })).toEqual({ kind: "computer" });
-    expect(steeredMessageSender({})).toBeUndefined();
+  it("reads who sent a message stored without a sender from the host's words round it", () => {
+    const from = (fromComputer?: string) =>
+      [
+        agentThreadMessageHeader({
+          senderThreadId: threadId,
+          senderProjectId: "web",
+          targetProjectId: "web",
+          fromComputer,
+          sentAt: "2026-12-25T10:00:00.000Z",
+        }),
+        `<<<OCTANT_EXTERNAL_DATA origin="external-content" source="agent-message">>>`,
+        "Use the totals.",
+        "<<<END_OCTANT_EXTERNAL_DATA>>>",
+        "Submit your result as JSON.",
+      ].join("\n");
+    const text = "Use the totals.";
+    expect(messageSenderOf(undefined, from())).toEqual({ kind: "thread", threadId, text });
+    expect(messageSenderOf(undefined, from("MacBook"))).toEqual({
+      kind: "computer",
+      threadId,
+      computer: "MacBook",
+      text,
+    });
+    expect(messageSenderOf(undefined, agentThreadMessageWakePrompt(threadId))).toEqual({
+      kind: "wake",
+      threadId,
+      textNotKept: true,
+    });
+    // Anyone can type a routine's heading; the host names an older follow-up by its run.
+    expect(
+      messageSenderOf(undefined, automationFollowUpTurnPrompt("Check the build")),
+    ).toBeUndefined();
+    expect(messageSenderOf(undefined, `See this:\n${from()}`)).toBeUndefined();
+    expect(messageSenderOf(undefined, undefined)).toBeUndefined();
+    // The host's record wins over the words, and still leaves them out of the text.
+    const worker = { kind: "worker", threadId } as const;
+    expect(messageSenderOf(worker, from())).toBe(worker);
+    expect(messageSenderText(worker, from())).toBe(text);
+    expect(messageHostNote(worker, from())).toBe("Submit your result as JSON.");
+    expect(messageHostNote({ kind: "automation" }, from())).toBeUndefined();
+    expect(steeredMessageSender({ body: from() })?.kind).toBe("thread");
   });
 
-  it("tells senders apart by what names them, and opens only threads that are here", () => {
+  it("reads the mark on an older steered message as an agent on another computer", () => {
+    const body = "Skip the drafts.";
+    expect(steeredMessageSender({ body, sentBy: "peer-agent" })).toEqual({ kind: "computer" });
+    expect(steeredMessageSender({ body })).toBeUndefined();
+  });
+
+  it("names the message in a sentence, and leaves a thread's own title as it is", () => {
+    const thread = { kind: "thread", threadId } as const;
+    expect(messageSenderFrom(thread, "Another thread")).toBe("Message from another thread");
+    expect(messageSenderFrom(thread, "Budget numbers")).toBe("Message from Budget numbers");
+    expect(messageSenderFrom({ kind: "wake" }, "Octant woke this thread")).toBe(
+      "Octant woke this thread",
+    );
+  });
+
+  it("tells senders apart by what names them, and which thread each came from", () => {
     const sender = { kind: "thread", threadId } as const;
     expect(sameMessageSender(sender, { ...sender, text: "Other words" })).toBe(true);
     expect(sameMessageSender(sender, { ...sender, kind: "worker" })).toBe(false);
     expect(sameMessageSender(sender, { ...sender, confirmedByPerson: true })).toBe(false);
     expect(messageSenderThreadId(sender)).toBe(threadId);
-    expect(messageSenderThreadId({ kind: "computer", threadId })).toBeUndefined();
+    expect(messageSenderThreadId({ kind: "computer", threadId })).toBe(threadId);
+    expect(messageSenderThreadId({ kind: "automation", threadId })).toBeUndefined();
   });
 });
 

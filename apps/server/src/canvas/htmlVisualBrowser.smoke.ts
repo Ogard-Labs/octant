@@ -2,17 +2,17 @@
 // Only local fixtures are used, including the approved preview asset.
 import { strict as assert } from "node:assert";
 import { importCanvasHtmlPage } from "@octant/domain";
-import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/hostChromium";
+import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES, createHostChromium } from "../browser/hostChromium";
 import { CanvasNetworkProxy } from "./canvasNetworkProxy";
 import { createPlaywrightCanvasPreviewRenderer } from "./canvasPreviewRenderer";
+import { exerciseSavedSlider } from "./savedVisualInteraction.test-support";
 import { reopenSavedVisual } from "./savedVisual.test-support";
 import { previewHtmlForThread, publishedVisualText } from "./htmlVisualPreview";
 
-const renderer = createPlaywrightCanvasPreviewRenderer({
-  webAssetsPath: ".",
-  executableCandidates: DEFAULT_BROWSER_EXECUTABLE_CANDIDATES,
-});
-assert.ok(await renderer.available(), "Set OCTANT_BROWSER_EXECUTABLE to a Chromium executable.");
+const chromium = createHostChromium({ candidates: DEFAULT_BROWSER_EXECUTABLE_CANDIDATES });
+const renderer = createPlaywrightCanvasPreviewRenderer({ webAssetsPath: ".", chromium });
+const executable = await chromium.resolve();
+assert.ok(executable, "Set OCTANT_BROWSER_EXECUTABLE to a Chromium executable.");
 const chart = "https://cdn.example.org/chart.js";
 const html = `<div>Chart</div><script src="${chart}"></script>
   <script src="https://other.example.org/other.js"></script>
@@ -63,7 +63,10 @@ assert.deepEqual(requests, ["ask", "ask", "cdn.example.org", chart]);
 
 const source = importCanvasHtmlPage(
   '<h2>Budget</h2><div hidden>Private draft</div><output id="total"></output>' +
-    '<script>document.querySelector("#total").textContent = "Monthly " + (15 * 4)</script>',
+    '<input id="seats" type="range" min="1" max="20" value="4">' +
+    '<script>const seats = document.querySelector("#seats");' +
+    'seats.oninput = () => document.querySelector("#total").textContent = "Monthly " + (15 * seats.value);' +
+    "seats.oninput();</script>",
   { blockId: "inline-visual", theme: "workspace" },
 );
 assert.equal(source.status, "imported");
@@ -77,6 +80,7 @@ const reopened = await reopenSavedVisual("chat", "Monthly 60", async (publish) =
   publish("Budget", source.block, text);
 });
 assert.match((await publishedVisualText(renderer, reopened)) ?? "", /Monthly 60/);
+await exerciseSavedSlider(reopened, executable);
 console.log(
-  "Passed viewport and theme, asset refusal and approval, offline isolation and visible text at publication.",
+  "Passed saved slider interaction, viewport and theme, asset refusal and approval, offline isolation and visible text at publication.",
 );

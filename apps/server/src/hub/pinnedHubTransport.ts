@@ -39,6 +39,8 @@ export interface HubTransportTarget {
   /** Used only to verify an offered route before the owner saves it. */
   readonly proveSsh?: ComputerSshRoute;
   readonly current?: () => boolean;
+  /** Called after the final consent check, just before the request can leave this host. */
+  readonly onDispatch?: () => void;
 }
 
 export type HubTransport = (target: HubTransportTarget) => HubFetch;
@@ -328,6 +330,7 @@ export function createPinnedHubTransport(network: HubNetwork = SYSTEM_NETWORK): 
         };
         init.signal?.addEventListener("abort", abort, { once: true });
         outgoing.once("error", reject);
+        target.onDispatch?.();
         outgoing.end(body);
       }).finally(() => secure.destroy());
     };

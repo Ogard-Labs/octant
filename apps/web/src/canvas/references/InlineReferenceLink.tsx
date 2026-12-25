@@ -78,7 +78,11 @@ function ThreadInlineReference(props: {
   readonly children: ReactNode;
 }) {
   const references = useThreadReferences();
-  if (references.find(props.threadId) === undefined) return <>{props.children}</>;
+  if (
+    references.find(props.threadId) === undefined &&
+    references.findElsewhere(props.threadId) === undefined
+  )
+    return <>{props.children}</>;
   return <ThreadReferenceChip look="reference" threadId={props.threadId} title={props.name} />;
 }
 

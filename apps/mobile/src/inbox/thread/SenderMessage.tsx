@@ -1,4 +1,5 @@
 import {
+  messageHostNote,
   messageSenderFirstWords,
   messageSenderIsAgent,
   messageSenderLabel,
@@ -22,12 +23,13 @@ import { radii, space, typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
 import { Icon } from "../../ui/Icon";
 import { MessageActions, type MessageActionItem } from "../../ui/MessageActions";
+import { MessageBlocks } from "../../ui/MessageBlocks";
 import { MessageActionsDisabledContext } from "../../ui/MessageActionsDisabledContext";
 import { Text } from "../../ui/Text";
 import type { MobileIconName } from "../../ui/symbols";
 import { pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
 import { messageTime } from "../../ui/turnTime";
-import { useSenderThreads } from "./senderThreads";
+import { useSenderThreads, type MessageThread } from "./senderThreads";
 import { TurnNote } from "./TurnNotes";
 
 const KIND_ICONS: Readonly<Record<MessageSenderKind, MobileIconName>> = {
@@ -46,8 +48,8 @@ const NO_ACTIONS: ReadonlyArray<MessageActionItem> = [];
 /**
  * A message the person did not write, on one line in the pill shape: who sent
  * it, how it begins, and the mark for outside content where an agent wrote it.
- * Pressed, it opens in place to the text as it was written. One this thread
- * received stands at the trailing edge, one its agent sent at the leading.
+ * Pressed, it opens in place to its text. One this thread received and one its
+ * agent sent both stand at the leading edge, as every reply does.
  */
 function Line(props: {
   readonly label: string;
@@ -56,7 +58,6 @@ function Line(props: {
   readonly words: string | undefined;
   readonly outside?: boolean;
   readonly state?: { readonly text: string; readonly refused: boolean };
-  readonly leading?: boolean;
   readonly testID: string;
   readonly children: ReactNode;
 }) {
@@ -65,7 +66,7 @@ function Line(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        row: { width: "100%", alignItems: props.leading === true ? "flex-start" : "flex-end" },
+        row: { width: "100%", alignItems: "flex-start" },
         target: { maxWidth: "100%", minHeight: transcriptTarget, justifyContent: "center" },
         pill: {
           maxWidth: "100%",
@@ -102,7 +103,7 @@ function Line(props: {
           borderStartWidth: 1,
         },
       }),
-    [colors, props.leading],
+    [colors],
   );
   return (
     <View style={styles.row} testID={props.testID}>
@@ -152,14 +153,16 @@ function AsWritten(props: { readonly children: string }) {
 /** Copy and Open thread, then what the turn itself offers. */
 function LineActions(props: {
   readonly copy: string | undefined;
-  readonly threadId: string | undefined;
+  readonly thread: MessageThread;
   readonly turnActions?: ReadonlyArray<MessageActionItem>;
 }) {
-  const { copy, threadId } = props;
+  const { copy, thread } = props;
   const disabled = useContext(MessageActionsDisabledContext);
   const { place, open, reading } = useSenderThreads();
   const opens =
-    threadId !== undefined && threadId !== reading && place(threadId).thread !== undefined;
+    thread.threadId !== undefined &&
+    thread.threadId !== reading &&
+    place(thread).thread !== undefined;
   if (disabled) return null;
   return (
     <MessageActions
@@ -182,7 +185,7 @@ function LineActions(props: {
                 id: "open-thread",
                 label: MOBILE_COPY.senderOpenThread,
                 icon: "open-outline" as const,
-                onPress: () => open(threadId),
+                onPress: () => open(thread),
               },
             ]
           : []),
@@ -192,7 +195,11 @@ function LineActions(props: {
   );
 }
 
-/** A message this thread received from another thread, an agent or Octant itself. */
+/**
+ * A message this thread received from another thread, an agent or Octant
+ * itself. An agent's words are Markdown, as in any reply; a routine's are what
+ * the person typed and stay as they typed them.
+ */
 export function SenderMessage(props: {
   readonly sender: MessageSender;
   /** The stored prompt, read where the record gives no words of its own. */
@@ -206,9 +213,10 @@ export function SenderMessage(props: {
 }) {
   const { sender } = props;
   const { place } = useSenderThreads();
-  const title = messageSenderTitle(sender, place(sender.threadId));
+  const title = messageSenderTitle(sender, place(sender));
   const text = messageSenderText(sender, props.prompt);
   const words = messageSenderFirstWords(sender, text);
+  const note = messageHostNote(sender, props.prompt);
   const time = props.at === undefined ? undefined : messageTime(props.at, new Date());
   const meta = messageSenderMeta(sender, time);
   const label = messageSenderLabel(sender, title, words);
@@ -225,15 +233,18 @@ export function SenderMessage(props: {
         <TurnNote>
           {sender.textNotKept === true ? SENDER_TEXT_NOT_KEPT : MOBILE_COPY.promptMissing}
         </TurnNote>
+      ) : messageSenderIsAgent(sender) ? (
+        <MessageBlocks text={text} tone="assistant" />
       ) : (
         <AsWritten>{text}</AsWritten>
       )}
+      {note === undefined ? null : <TurnNote>{note}</TurnNote>}
       <TurnNote>
         {props.steered === true ? `${meta} · ${MOBILE_COPY.steeredMessage}` : meta}
       </TurnNote>
       <LineActions
         copy={text}
-        threadId={messageSenderThreadId(sender)}
+        thread={{ kind: sender.kind, threadId: messageSenderThreadId(sender) }}
         {...(props.turnActions === undefined ? {} : { turnActions: props.turnActions })}
       />
     </Line>
@@ -250,10 +261,7 @@ export function SenderRun(props: {
   const { sender } = props;
   const { place } = useSenderThreads();
   const outside = messageSenderIsAgent(sender);
-  const name = MOBILE_COPY.senderRun(
-    props.count,
-    messageSenderTitle(sender, place(sender.threadId)),
-  );
+  const name = MOBILE_COPY.senderRun(props.count, messageSenderTitle(sender, place(sender)));
   return (
     <Line
       icon={KIND_ICONS[sender.kind]}
@@ -268,22 +276,24 @@ export function SenderRun(props: {
   );
 }
 
-/** What one of the turn's tool calls sent to another thread, at the leading edge. */
+/** What one of the turn's tool calls sent to another thread. */
 export function SentMessage(props: {
   readonly receipt: ThreadSentMessageReceipt;
   readonly testID: string;
 }) {
   const { receipt } = props;
   const { place } = useSenderThreads();
-  const threadId = receipt.computer === undefined ? receipt.threadId : undefined;
-  const title = sentMessageTitle(receipt, place(threadId));
+  const thread: MessageThread = {
+    kind: "thread",
+    threadId: receipt.computer === undefined ? receipt.threadId : undefined,
+  };
+  const title = sentMessageTitle(receipt, place(thread));
   const state = sentMessageState(receipt);
   const { reason, firstWords } = receipt;
   return (
     <Line
       icon="chatbubbles-outline"
       label={[`${title}.`, `${state}.`, reason, firstWords].filter(Boolean).join(" ")}
-      leading
       name={title}
       state={{ text: state, refused: receipt.state === "refused" }}
       testID={props.testID}
@@ -296,7 +306,7 @@ export function SentMessage(props: {
         <AsWritten>{firstWords}</AsWritten>
       )}
       <TurnNote>{`${state} · ${MOBILE_COPY.sentByAgent}`}</TurnNote>
-      <LineActions copy={firstWords} threadId={threadId} />
+      <LineActions copy={firstWords} thread={thread} />
     </Line>
   );
 }

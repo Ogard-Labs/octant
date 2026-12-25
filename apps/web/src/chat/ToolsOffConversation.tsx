@@ -169,8 +169,8 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
         )
       }
       renderItem={(turn) => {
-        const sender = senderOf(shown.thread, turn);
         const prompt = resolvedContent(contents, turn.userMessageRef, "user")?.body;
+        const sender = senderOf(shown.thread, turn, prompt);
         const attempt = turn.attempts.at(-1);
         const reply = attempt?.responseRefs[0];
         const pending = attempt?.outcome === "queued" || attempt?.outcome === "streaming";
