@@ -40,6 +40,8 @@ export interface SpokePushOptions {
 
 export type PushHandoffResult =
   | { readonly status: "forwarded"; readonly answer: HubPushAnswer }
+  /** The sender may already have sent. Never retry or fall back. */
+  | { readonly status: "unconfirmed" }
   | { readonly status: "withdrawn" }
   /** This spoke does not hand its notifications on right now; it sends them itself. */
   | { readonly status: "not-handed"; readonly reason: "not-granted" | "no-coordinator" }
@@ -102,9 +104,23 @@ export class SpokePushService {
     // The request can settle during the failover probe or while the pinned link opens.
     if (!current()) return { status: "withdrawn" };
     const identity = this.#options.identity();
+    // A failed dial permits fallback. Only a failed guard proves cancellation,
+    // and once the write starts, a lost reply cannot rule out delivery.
+    let missingReply: PushHandoffResult = { status: "unreachable" };
     const answer = await sendHubLinkRequest({
       transport: this.#options.transport,
-      target: { origin: target.origin, pin: listenerPinFromDigest(target.pin), current },
+      target: {
+        origin: target.origin,
+        pin: listenerPinFromDigest(target.pin),
+        current: () => {
+          if (current()) return true;
+          missingReply = { status: "withdrawn" };
+          return false;
+        },
+        onDispatch: () => {
+          missingReply = { status: "unconfirmed" };
+        },
+      },
       signHostPayload: identity.signing.signHostPayload,
       senderMemberId: String(link.selfMemberId),
       recipientMemberId: target.memberId,
@@ -117,14 +133,14 @@ export class SpokePushService {
       // The hub waits on this spoke (to confirm the grant) and then on the gateway before it answers.
       timeoutMs: handoffTimeoutMs(this.#options.linkTimeoutMs),
     });
-    if (answer.status === "unreachable") return { status: "unreachable" };
+    if (answer.status === "unreachable") return missingReply;
     if (!answer.response.ok) {
       return { status: "declined", kind: await declinedKind(answer.response) };
     }
     try {
       return { status: "forwarded", answer: decodeHubPushAnswer(await answer.response.json()) };
     } catch {
-      return { status: "declined", kind: "answer-invalid" };
+      return { status: "unconfirmed" };
     }
   }
 

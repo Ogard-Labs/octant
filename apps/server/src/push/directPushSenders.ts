@@ -97,7 +97,7 @@ export interface DirectPushSendInput {
   /** The phone's APNs hex token or FCM registration token. */
   readonly token: string;
   readonly message: CheckedPushMessageV2;
-  /** A local approval or question can settle while credentials are read. */
+  /** Recheck the sender switch and any pending request after credential and token lookups. */
   readonly requestCurrent?: () => boolean;
 }
 

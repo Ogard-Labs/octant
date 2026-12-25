@@ -81,14 +81,13 @@ export function createDirectPushDeliveryTransport(
         ? "available"
         : "unavailable",
     async send({ destination, message, pendingRequest, current }) {
-      if (!options.pushSender.enabled()) {
-        return { kind: "failed", retryable: false, category: "provider-unavailable" };
-      }
+      if (!options.pushSender.enabled()) return off;
       const result = await options.sender.sendDetailed({
         platform: destination.platform,
         token: destination.token,
         message,
-        ...(pendingRequest && current ? { requestCurrent: current } : {}),
+        requestCurrent: () =>
+          (!pendingRequest || current?.() !== false) && options.pushSender.enabled(),
       });
       switch (result.outcome) {
         case "accepted":
@@ -96,7 +95,7 @@ export function createDirectPushDeliveryTransport(
         case "destination-gone":
           return { kind: "destination-gone" };
         case "unavailable":
-          return { kind: "failed", retryable: false, category: "provider-unavailable" };
+          return off;
         case "failed":
           return { kind: "failed", retryable: true, category: result.reason };
       }

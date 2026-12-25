@@ -397,6 +397,45 @@ describe("v2 hub direct push forwarding", () => {
     expect(laptop.directSent).toHaveLength(0);
   });
 
+  it("never repeats or withdraws a push whose hub reply was lost after dispatch", async () => {
+    let pending = true;
+    let settle = false;
+    const { network, hub, laptop } = await startPair(
+      {},
+      {
+        pushHandoffTransport: (transport) => (target) => async (url, init) => {
+          const reply = await transport(target)(url, init);
+          if (url.endsWith(HUB_LINK_ROUTES.push) && reply.ok) {
+            if (settle) pending = false;
+            throw new Error("Lost hub reply");
+          }
+          return reply;
+        },
+      },
+    );
+    await enableDirectSender(laptop);
+    const deliver = () =>
+      laptop.pushDelivery.send({
+        destination,
+        message: sampleAlert(laptop.hostId),
+        pendingRequest: true,
+        current: () => pending,
+      });
+    const unconfirmed = { kind: "failed", retryable: false, category: "delivery-unconfirmed" };
+    expect(await deliver()).toEqual(unconfirmed);
+    settle = true;
+    expect(await deliver()).toEqual(unconfirmed);
+    expect(pending).toBe(false);
+    expect(hub.directSent).toHaveLength(2);
+    expect(laptop.directSent).toHaveLength(0);
+
+    // A failed dial still permits a direct send for a pending request.
+    network.stop(hub.address);
+    pending = true;
+    expect(await deliver()).toEqual({ kind: "delivered" });
+    expect(laptop.directSent).toHaveLength(1);
+  });
+
   it("forwards a spoke's checked v2 message directly through the hub's own sender", async () => {
     const { hub, laptop } = await startPair();
     const message = sampleAlert(laptop.hostId, "Ship release");

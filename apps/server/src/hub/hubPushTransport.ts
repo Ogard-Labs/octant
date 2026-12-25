@@ -22,7 +22,7 @@ export interface HubPushHandoffPort {
   readonly hand: (
     delivery: HubPushHandoffV2,
     current?: () => boolean,
-  ) => Promise<PushHandoffResult | { readonly status: "unconfirmed" }>;
+  ) => Promise<PushHandoffResult>;
 }
 
 /**
@@ -64,6 +64,11 @@ export function createHubPushDeliveryTransport(
     category: "destination-without-standing",
   } as const;
   const closed = { kind: "failed", retryable: false, category: "provider-unavailable" } as const;
+  const unconfirmed = {
+    kind: "failed",
+    retryable: false,
+    category: "delivery-unconfirmed",
+  } as const;
   const directChannels = options.direct.liveActivityChannels;
   // Live status is closed to a pilot, and a channel never goes through a hub:
   // it is a standing send right to one phone's card, made and ended by the
@@ -122,36 +127,31 @@ export function createHubPushDeliveryTransport(
         },
         input.current,
       );
-      if (handed.status === "unconfirmed")
-        return { kind: "failed", retryable: false, category: "delivery-unconfirmed" };
-      if (handed.status === "forwarded" && handed.answer.outcome === "accepted")
-        return { kind: "delivered" };
-      if (handed.status === "withdrawn" || input.current?.() === false) return withdrawn;
-      if (handed.status === "forwarded") {
-        const result = classifyHubOutcome(handed.answer.outcome);
-        if (result.kind === "failed" && result.category === "provider-unavailable") {
-          if (options.direct.providerDelivery() === "available") {
-            return options.direct.send(input);
-          }
-        }
-        return result;
+      if (handed.status === "unconfirmed") return unconfirmed;
+      if (handed.status === "withdrawn") return withdrawn;
+      if (handed.status === "forwarded" && handed.answer.outcome !== "unavailable") {
+        return classifyHubOutcome(handed.answer.outcome);
+      }
+      // A late answer stops fallback. It cannot prove a missing hub reply was a cancellation.
+      if (input.current?.() === false) {
+        return handed.status === "unreachable" ? unconfirmed : withdrawn;
       }
       if (options.direct.providerDelivery() === "available") {
         return options.direct.send(input);
       }
-      return notSent(handed);
+      return handed.status === "forwarded" ? closed : notSent(handed);
     },
   };
 }
 
-function classifyHubOutcome(outcome: HubPushDeliveryOutcome): PushDeliverySendResult {
+function classifyHubOutcome(
+  outcome: Exclude<HubPushDeliveryOutcome, "unavailable">,
+): PushDeliverySendResult {
   switch (outcome) {
     case "accepted":
       return { kind: "delivered" };
     case "destination-gone":
       return { kind: "destination-gone" };
-    case "unavailable":
-      return { kind: "failed", retryable: false, category: "provider-unavailable" };
     case "failed":
       return { kind: "failed", retryable: true, category: "platform-failed" };
   }
@@ -159,7 +159,7 @@ function classifyHubOutcome(outcome: HubPushDeliveryOutcome): PushDeliverySendRe
 
 /** The hub could not or would not send, and this host cannot send itself: not sent, as a failure. */
 function notSent(
-  handed: Exclude<PushHandoffResult, { status: "forwarded" | "withdrawn" }>,
+  handed: Exclude<PushHandoffResult, { status: "forwarded" | "withdrawn" | "unconfirmed" }>,
 ): PushDeliverySendResult {
   if (handed.status === "unreachable") {
     return { kind: "failed", retryable: true, category: "hub-unreachable" };

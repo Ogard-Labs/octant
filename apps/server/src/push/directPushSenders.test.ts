@@ -526,21 +526,35 @@ describe("which actions an alert offers", () => {
       heldSecrets: { status: "ready", values: [] },
     });
 
-  it("withdraws a request answered while loading the Apple key or obtaining the Google token", async () => {
+  it.each([
+    ["apple", "request answered"],
+    ["oauth", "request answered"],
+    ["apple", "sender off"],
+    ["google", "sender off"],
+    ["oauth", "sender off"],
+  ] as const)("stops before dispatch during %s lookup with %s", async (lookup, change) => {
     let pending = true;
+    let enabled = true;
+    const stop = () => {
+      if (change === "sender off") enabled = false;
+      else pending = false;
+    };
     const apns = await startFakeApns();
     const oauth = await startFakeHttpServer(() => {
-      pending = false;
+      stop();
       return { status: 200, body: { access_token: "t", expires_in: 3600 } };
     });
     const fcm = await startFakeHttpServer(() => ({ status: 200, body: {} }));
     const sender = createDirectPushSender({
       credentials: {
         apple: async () => {
-          pending = false;
+          stop();
           return apple;
         },
-        google: async () => google,
+        google: async () => {
+          if (lookup === "google") stop();
+          return google;
+        },
       },
       environment: () => "production",
       now: () => Date.parse(occurredAt),
@@ -549,21 +563,21 @@ describe("which actions an alert offers", () => {
     const transport = createDirectPushDeliveryTransport({
       sender,
       pushSender: {
-        enabled: () => true,
+        enabled: () => enabled,
         hasAnyCredentialSync: () => true,
         hasCredentialSync: () => true,
       },
     });
-    for (const platform of ["ios", "android"] as const) {
-      pending = true;
-      await transport.send({
-        destination: { deviceId: "phone", platform, token: "a".repeat(64) },
-        message: alertOf("waiting"),
-        pendingRequest: true,
-        current: () => pending,
-      });
-      expect(pending).toBe(false);
-    }
+    const platform = lookup === "apple" ? "ios" : "android";
+    const result = await transport.send({
+      destination: { deviceId: "phone", platform, token: "a".repeat(64) },
+      ...(lookup === "google"
+        ? { message: alertOf("completion") }
+        : { message: alertOf("waiting"), pendingRequest: true, current: () => pending }),
+    });
+    expect(enabled && pending).toBe(false);
+    expect(result).toEqual({ kind: "failed", retryable: false, category: "provider-unavailable" });
+    expect(oauth.requests).toHaveLength(lookup === "oauth" ? 1 : 0);
     expect(apns.requests).toHaveLength(0);
     expect(fcm.requests).toHaveLength(0);
   });
