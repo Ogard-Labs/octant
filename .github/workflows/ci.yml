@@ -311,38 +311,128 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - name: Select package filters for this shard
-        id: slice
+      - name: Check whether shard has pre-resolved package filters
+        id: preflight
         env:
           FILTERS: ${{ needs.scope.outputs.filters }}
           SHARD: ${{ matrix.shard }}
         run: |
           read -ra all <<< "$FILTERS"
           test "${#all[@]}" -gt 0
-          selected=()
-          for ((i = SHARD - 1; i < ${#all[@]}; i += 3)); do
-            selected+=("${all[$i]}")
+          all_positive=true
+          for token in "${all[@]}"; do
+            if [[ ! "$token" =~ ^--filter=@octant/[a-z0-9-]+$ ]]; then
+              all_positive=false
+              break
+            fi
           done
-          echo "count=${#selected[@]}" >> "$GITHUB_OUTPUT"
-          echo "filters=${selected[*]}" >> "$GITHUB_OUTPUT"
-      - if: steps.slice.outputs.count != '0'
+          if [[ "$all_positive" != "true" ]]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "needs_resolve=true" >> "$GITHUB_OUTPUT"
+            echo "filters=" >> "$GITHUB_OUTPUT"
+          else
+            selected=()
+            for ((i = SHARD - 1; i < ${#all[@]}; i += 3)); do
+              selected+=("${all[$i]}")
+            done
+            if [[ "${#selected[@]}" -gt 0 ]]; then
+              echo "active=true" >> "$GITHUB_OUTPUT"
+              echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
+              echo "filters=${selected[*]}" >> "$GITHUB_OUTPUT"
+            else
+              echo "active=false" >> "$GITHUB_OUTPUT"
+              echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
+              echo "filters=" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - if: steps.preflight.outputs.active == 'true'
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - if: steps.slice.outputs.count != '0'
+      - if: steps.preflight.outputs.active == 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      - if: steps.slice.outputs.count != '0'
+      - name: Resolve package filters for this shard
+        id: slice
+        if: steps.preflight.outputs.active == 'true'
+        env:
+          FILTERS: ${{ needs.scope.outputs.filters }}
+          NEEDS_RESOLVE: ${{ steps.preflight.outputs.needs_resolve }}
+          PREFLIGHT_FILTERS: ${{ steps.preflight.outputs.filters }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [[ "$NEEDS_RESOLVE" != "true" ]]; then
+            test -n "$PREFLIGHT_FILTERS"
+            echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "filters=$PREFLIGHT_FILTERS" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node - << 'JS'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const shard = Number(process.env.SHARD);
+          const total = 3;
+          const tokens = (process.env.FILTERS ?? "").trim().split(/\s+/).filter(Boolean);
+          if (tokens.length === 0) throw new Error("Empty FILTERS");
+          const rootManifest = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const patterns = Array.isArray(rootManifest.workspaces)
+            ? rootManifest.workspaces
+            : rootManifest.workspaces.packages;
+          const dirs = [];
+          for (const pattern of patterns) {
+            if (pattern.endsWith("/*")) {
+              const parent = pattern.slice(0, -2);
+              for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+                if (entry.isDirectory() && entry.name !== "node_modules") {
+                  dirs.push(path.join(parent, entry.name));
+                }
+              }
+            } else {
+              dirs.push(pattern);
+            }
+          }
+          const allPackages = [];
+          for (const dir of dirs) {
+            const pj = path.join(dir, "package.json");
+            if (!fs.existsSync(pj)) continue;
+            const manifest = JSON.parse(fs.readFileSync(pj, "utf8"));
+            if (manifest.name && manifest.scripts && manifest.scripts.test) {
+              allPackages.push(manifest.name);
+            }
+          }
+          allPackages.sort();
+          const positives = new Set();
+          const negatives = new Set();
+          for (const token of tokens) {
+            if (!token.startsWith("--filter=")) throw new Error(`Unsupported filter token: ${token}`);
+            const expr = token.slice("--filter=".length);
+            if (!/^!?@octant\/[a-z0-9-]+$/.test(expr)) {
+              throw new Error(`Unsupported Turbo filter microsyntax for sharding: ${token}`);
+            }
+            if (expr.startsWith("!")) negatives.add(expr.slice(1));
+            else positives.add(expr);
+          }
+          const candidates = (positives.size > 0 ? allPackages.filter((p) => positives.has(p)) : allPackages)
+            .filter((p) => !negatives.has(p));
+          const selected = candidates
+            .filter((_, idx) => idx % total === shard - 1)
+            .map((p) => `--filter=${p}`);
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `active=${selected.length > 0 ? "true" : "false"}\nfilters=${selected.join(" ")}\n`,
+          );
+          JS
+      - if: steps.slice.outputs.active == 'true'
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - if: steps.slice.outputs.count != '0'
+      - if: steps.slice.outputs.active == 'true'
         run: bun install --frozen-lockfile --ignore-scripts
       # scripts tests build the Swift helpers and package the app; they run on the macOS job.
       # The web and server suites have their own sharded jobs below.
       # Cap Turbo concurrency so Vitest pools do not oversubscribe the 4-vCPU runner.
-      - if: steps.slice.outputs.count != '0'
+      - if: steps.slice.outputs.active == 'true'
         env:
           SHARD_FILTERS: ${{ steps.slice.outputs.filters }}
         run: |
