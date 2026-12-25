@@ -223,6 +223,7 @@ export class CodeThreadMetadataService {
         readonly changedFiles?: number;
         readonly insertions?: number;
         readonly deletions?: number;
+        readonly committedAhead?: number;
       }
     | undefined {
     let history: CodeThreadOperationHistory;
@@ -241,6 +242,7 @@ export class CodeThreadMetadataService {
     );
     const checks = buildCheckState(github, undefined);
     const changed = cachedChangedFilesFromHistory(history);
+    const committedAhead = cachedCommittedChangesFromHistory(history);
     const pullRequest =
       linked.kind === "linked"
         ? {
@@ -250,7 +252,8 @@ export class CodeThreadMetadataService {
           }
         : undefined;
     const hasChanged = changed !== undefined && changed.changedPathCount > 0;
-    if (pullRequest === undefined && !hasChanged) return undefined;
+    const hasCommitted = committedAhead > 0;
+    if (pullRequest === undefined && !hasChanged && !hasCommitted) return undefined;
     return {
       ...(pullRequest === undefined ? {} : { pullRequest }),
       ...(hasChanged
@@ -260,6 +263,7 @@ export class CodeThreadMetadataService {
             deletions: changed.deletions,
           }
         : {}),
+      ...(hasCommitted ? { committedAhead } : {}),
     };
   }
 
@@ -1027,4 +1031,32 @@ function cachedChangedFilesFromHistory(
     insertions: latest.insertions,
     deletions: latest.deletions,
   };
+}
+
+function cachedCommittedChangesFromHistory(history: CodeThreadOperationHistory): number {
+  if (history.status !== "ok") return 0;
+  let completedCommits = 0;
+  let firstObservedOid: string | undefined;
+  let latestObservedOid: string | undefined;
+  for (const frame of history.frames) {
+    if (frame.event.kind !== "operation-result") continue;
+    const result = frame.event.result;
+    if (
+      result.kind === "git-mutation-state" &&
+      result.mutation === "commit" &&
+      result.state === "completed"
+    ) {
+      completedCommits += 1;
+      continue;
+    }
+    if (result.kind === "git-observed" && result.head.kind !== "unborn") {
+      if (firstObservedOid === undefined) firstObservedOid = result.head.oid;
+      latestObservedOid = result.head.oid;
+    }
+  }
+  const headMoved =
+    firstObservedOid !== undefined &&
+    latestObservedOid !== undefined &&
+    firstObservedOid !== latestObservedOid;
+  return Math.max(completedCommits, headMoved ? 1 : 0);
 }

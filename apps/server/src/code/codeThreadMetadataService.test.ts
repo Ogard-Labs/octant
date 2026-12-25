@@ -1173,6 +1173,54 @@ describe("CodeThreadMetadataService cached Git observation", () => {
     expect(view.threads[0]!.changedFiles).not.toHaveProperty("insertions");
     expect(view.threads[0]!.changedFiles).not.toHaveProperty("deletions");
   });
+
+  it("reports committedAhead in coordinatorEvidence when a worker committed its changes and left a clean working tree", () => {
+    const cleanFinalObservation = {
+      ...(journaledGitObserved() as Record<string, unknown>),
+      head: { kind: "branch", name: "feature/x", oid: "b".repeat(40) },
+      status: [],
+      changedPaths: [],
+      insertions: 0,
+      deletions: 0,
+    } as never;
+    const service = new CodeThreadMetadataService({
+      history: { read: () => ({ status: "ok", frames: [] }) },
+    });
+    const thread = input().thread;
+
+    // Case 1: completed commit mutation + clean final observation (no PR).
+    const withCommitMutation = service.coordinatorEvidence(thread, () => ({
+      status: "ok",
+      frames: [
+        frame(
+          {
+            kind: "operation-result",
+            result: {
+              kind: "git-mutation-state",
+              operationId: ids.operation,
+              gitOperationId: ids.operation,
+              mutation: "commit",
+              state: "completed",
+            } as never,
+          },
+          now,
+          1,
+        ),
+        frame({ kind: "operation-result", result: cleanFinalObservation }, now, 2),
+      ],
+    }));
+    expect(withCommitMutation).toEqual({ committedAhead: 1 });
+
+    // Case 2: HEAD OID moved between git-observed frames (e.g. shell commit) + clean working tree.
+    const withMovedHead = service.coordinatorEvidence(thread, () => ({
+      status: "ok",
+      frames: [
+        frame({ kind: "operation-result", result: journaledGitObserved() }, now, 1),
+        frame({ kind: "operation-result", result: cleanFinalObservation }, now, 2),
+      ],
+    }));
+    expect(withMovedHead).toEqual({ committedAhead: 1 });
+  });
 });
 
 describe("CodeThreadMetadataService investigation-result gating", () => {

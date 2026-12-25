@@ -4212,6 +4212,55 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }
         return facts;
       },
+      workerCommittedAhead: async (worker) => {
+        try {
+          const checkout = persistence.readCodeCheckout(worker.checkoutId);
+          if (
+            checkout === undefined ||
+            checkout.availability !== "available" ||
+            checkout.kind === "plain-folder"
+          ) {
+            return undefined;
+          }
+          const resolved = await roots.resolve(
+            ROUTINE_HOST_SCOPE_ID,
+            worker,
+            checkout,
+            decodeCodeRelativePath("package.json"),
+          );
+          if (resolved === undefined) return undefined;
+          const baseCandidates: string[] = [];
+          if (checkout.kind === "managed-worktree") {
+            const receipt = await deps.managedWorktreeReceipts
+              .load(String(checkout.ownershipReceiptId))
+              .catch(() => undefined);
+            if (receipt?.expectedHead !== undefined) {
+              baseCandidates.push(receipt.expectedHead);
+            }
+          }
+          const remote = worker.deliveryTarget.remoteName;
+          const baseBranch = worker.deliveryTarget.proposedBaseBranch;
+          if (remote !== undefined && baseBranch !== undefined) {
+            baseCandidates.push(`refs/remotes/${remote}/${baseBranch}`);
+          }
+          if (baseBranch !== undefined) {
+            baseCandidates.push(`refs/heads/${baseBranch}`);
+          }
+          for (const baseRef of baseCandidates) {
+            const comparison = await gitObservationPort.compareBranch({
+              checkoutRoot: resolved.rootPath,
+              baseRef,
+              headRef: "HEAD",
+            });
+            if (comparison.status === "ready" && comparison.base !== undefined) {
+              return comparison.ahead;
+            }
+          }
+          return undefined;
+        } catch {
+          return undefined;
+        }
+      },
       readProject: (projectId) => persistence.readProject(projectId),
       readSettings: () => persistence.readCodeSettings()?.settings,
       readReviewFlows: () => reviewFlows.document(),

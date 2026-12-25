@@ -366,6 +366,7 @@ export interface CoordinatorEvidenceFacts {
   readonly changedFiles?: number;
   readonly insertions?: number;
   readonly deletions?: number;
+  readonly committedAhead?: number;
 }
 
 /** Formats closed-set host evidence for a single roster or notice line. */
@@ -388,6 +389,10 @@ export function formatCoordinatorEvidenceFacts(
         : "";
     const noun = evidence.changedFiles === 1 ? "file" : "files";
     parts.push(`${String(evidence.changedFiles)} ${noun}${diff}`);
+  }
+  if (evidence.committedAhead !== undefined && evidence.committedAhead > 0) {
+    const noun = evidence.committedAhead === 1 ? "commit" : "commits";
+    parts.push(`${String(evidence.committedAhead)} ${noun} ahead`);
   }
   return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
 }

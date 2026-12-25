@@ -98,7 +98,10 @@ export function RemoteCoordinatorProposals(props: {
         coordinator: thread,
       });
       if (outcome.failure !== undefined) {
-        return `Approved ${String(outcome.approved)} of ${String(entries.length)}: ${outcome.failure}`;
+        const created = outcome.approved + outcome.notStarted;
+        const notStartedNote =
+          outcome.notStarted > 0 ? ` (${String(outcome.notStarted)} need opening to start)` : "";
+        return `Approved ${String(created)} of ${String(entries.length)}${notStartedNote}: ${outcome.failure}`;
       }
       return outcome.notStarted > 0
         ? `Approved ${String(outcome.approved + outcome.notStarted)} workers (${String(outcome.notStarted)} need opening to start).`

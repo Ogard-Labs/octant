@@ -2064,6 +2064,73 @@ describe("coordinator playbook runs", () => {
     h.states.set(WORKER, "idle");
     await h.service.sweep();
     expect(h.executed.length).toBe(countAfterFirst);
+
+    // A worker with a clean working tree and no PR still triggers auto-review when
+    // branch-relative committed changes exist.
+    const committedWorker = "20000000-0000-4000-8000-0000000000cc";
+    const committedHarness = harness(false, {
+      autoReviewWindowId: windowId,
+      providerKnown: () => true,
+      threadEvidence: () => new Map(),
+      workerCommittedAhead: async (thread) => (String(thread.id) === committedWorker ? 2 : 0),
+      readRoles: () => ({
+        host: {
+          slots: [
+            {
+              id: "default",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: "60000000-0000-4000-8000-000000000009",
+                  modelId: "builder-model",
+                },
+              ],
+            },
+            {
+              id: "slow",
+              candidates: [
+                {
+                  hostId: "00000000-0000-4000-8000-0000000000aa",
+                  providerInstanceId: reviewerProvider,
+                  modelId: "reviewer-model",
+                },
+              ],
+            },
+          ] as never,
+          jobSlots: [],
+        },
+      }),
+      candidateFacts: (_project, model) => ({
+        label: String(model.modelId),
+        providerKind:
+          String(model.providerInstanceId) === reviewerProvider ? "codex" : "claude-code",
+        providerName:
+          String(model.providerInstanceId) === reviewerProvider ? "OpenAI" : "Anthropic",
+        allowed: true,
+        toolsVerified: true,
+        readsImages: true,
+        contextTokens: 200_000,
+      }),
+    });
+    committedHarness.settings = {
+      coordinatorStarting: "start-without-asking",
+      coordinatorAutoReview: true,
+    } as unknown as CodeSettings;
+    committedHarness.threads.set(
+      committedWorker,
+      codeThread(committedWorker, { coordinatorThreadId: COORDINATOR }),
+    );
+    committedHarness.states.set(committedWorker, "working");
+    await committedHarness.service.sweep();
+    committedHarness.states.set(committedWorker, "idle");
+    await committedHarness.service.sweep();
+    const committedReview = committedHarness.executed.find(
+      (entry) => entry.command.kind === "create-managed-code-thread",
+    );
+    expect(committedReview).toBeDefined();
+    if (committedReview?.command.kind === "create-managed-code-thread") {
+      expect(String(committedReview.command.providerInstanceId)).toBe(reviewerProvider);
+    }
   });
 
   it("charges a staged start only once against the hourly start bound and blocks extra starts while queued", async () => {

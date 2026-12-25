@@ -135,6 +135,14 @@ export interface CoordinatorServicePorts {
   readonly threadEvidence?: (
     threads: ReadonlyArray<CodeThread>,
   ) => ReadonlyMap<string, CoordinatorEvidenceFacts>;
+  /**
+   * Live branch-relative commit count ahead of the worker's starting commit or
+   * base branch, consulted only when opt-in automatic review evaluates a worker
+   * whose cached evidence shows a clean working tree and no open pull request.
+   */
+  readonly workerCommittedAhead?: (
+    worker: CodeThread,
+  ) => Promise<number | undefined> | number | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readSettings: () => CodeSettings | undefined;
   /**
@@ -2791,10 +2799,15 @@ export class CoordinatorService {
       return;
     }
     const evidence = this.#ports.threadEvidence?.([worker])?.get(workerId);
-    const hasChanges =
+    const hasCachedChanges =
       (evidence?.changedFiles ?? 0) > 0 ||
+      (evidence?.committedAhead ?? 0) > 0 ||
       evidence?.pullRequest?.state === "open" ||
       evidence?.pullRequest?.state === "draft";
+    const committedAhead = hasCachedChanges
+      ? (evidence?.committedAhead ?? 0)
+      : ((await this.#ports.workerCommittedAhead?.(worker)) ?? 0);
+    const hasChanges = hasCachedChanges || committedAhead > 0;
     if (!hasChanges) {
       this.#pendingAutoReviewWorkers.delete(workerId);
       return;

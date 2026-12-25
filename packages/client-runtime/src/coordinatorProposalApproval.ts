@@ -220,12 +220,19 @@ export async function declineCoordinatorProposal(input: {
   };
 }
 
+export interface CoordinatorProposalNotStartedWorker {
+  readonly threadId: CodeThreadId;
+  readonly title: string;
+  readonly message: string;
+}
+
 export interface CoordinatorProposalBatchOutcome {
   readonly approved: number;
   readonly notStarted: number;
   readonly declined: number;
   readonly remaining: number;
   readonly failure?: string;
+  readonly notStartedWorkers?: ReadonlyArray<CoordinatorProposalNotStartedWorker>;
 }
 
 /**
@@ -242,6 +249,7 @@ export async function approveCoordinatorProposalBatch(input: {
 }): Promise<CoordinatorProposalBatchOutcome> {
   let approved = 0;
   let notStarted = 0;
+  const notStartedWorkers: CoordinatorProposalNotStartedWorker[] = [];
   for (let index = 0; index < input.entries.length; index += 1) {
     const entry = input.entries[index];
     if (entry === undefined) continue;
@@ -258,6 +266,11 @@ export async function approveCoordinatorProposalBatch(input: {
     }
     if (outcome.status === "not-started") {
       notStarted += 1;
+      notStartedWorkers.push({
+        threadId: outcome.thread.id,
+        title: outcome.thread.title,
+        message: outcome.message,
+      });
       continue;
     }
     return {
@@ -266,9 +279,16 @@ export async function approveCoordinatorProposalBatch(input: {
       declined: 0,
       remaining: input.entries.length - index,
       failure: outcome.message,
+      ...(notStartedWorkers.length > 0 ? { notStartedWorkers } : {}),
     };
   }
-  return { approved, notStarted, declined: 0, remaining: 0 };
+  return {
+    approved,
+    notStarted,
+    declined: 0,
+    remaining: 0,
+    ...(notStartedWorkers.length > 0 ? { notStartedWorkers } : {}),
+  };
 }
 
 /**

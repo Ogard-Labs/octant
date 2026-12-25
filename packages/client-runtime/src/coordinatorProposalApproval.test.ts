@@ -167,4 +167,85 @@ describe("coordinator proposal batch actions", () => {
       failure: "Worker limit reached.",
     });
   });
+
+  it("reports created workers whose first turn did not start", async () => {
+    const firstWorker = proposalEntry("21", "Worker 1");
+    const secondWorker = proposalEntry("22", "Worker 2");
+    const coordinator = coordinatorThread();
+    const entries = [firstWorker, secondWorker];
+    let turnCall = 0;
+    let sequence = 20;
+    const port: CoordinatorProposalDecisionPort = {
+      execute: vi.fn(async (command) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            projectId: command.projectId,
+            bindingRevisionId: BINDING_ID,
+            branches: ["main"],
+          } as never;
+        }
+        return { kind: "branches-listed", branches: ["main"] } as never;
+      }),
+      executePlannerProposal: vi.fn(async (command) => {
+        if (command.kind !== "confirm-planner-work-proposal") {
+          return {
+            status: "refused" as const,
+            reason: "proposal-not-found" as const,
+            message: "unexpected",
+          };
+        }
+        return {
+          status: "confirmed",
+          proposal: { ...firstWorker.proposal, id: command.proposalId, status: "confirmed" },
+          creation: {
+            kind: "managed-thread-created",
+            thread: decodeCodeThread({
+              ...coordinator,
+              id: command.creation.threadId,
+              title: command.creation.title,
+              coordinator: undefined,
+            }),
+          },
+        } as never;
+      }),
+      putEvidence: vi.fn(
+        async () =>
+          ({
+            contentId: "40000000-0000-4000-8000-000000000001",
+            digest: "a".repeat(64),
+            byteLength: 10,
+          }) as never,
+      ),
+      executeOperation: vi.fn(async () => {
+        turnCall += 1;
+        return (
+          turnCall === 1
+            ? { kind: "provider-turn-state", state: "running" }
+            : {
+                kind: "provider-turn-state",
+                state: "failed",
+                failure: { code: "provider-unavailable", message: "Provider is busy." },
+              }
+        ) as never;
+      }),
+    };
+
+    const result = await approveCoordinatorProposalBatch({
+      port,
+      entries,
+      coordinator,
+      uuid: () => `30000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+      now: () => new Date(NOW),
+    });
+
+    expect(result.approved).toBe(1);
+    expect(result.notStarted).toBe(1);
+    expect(result.failure).toBeUndefined();
+    expect(result.notStartedWorkers).toHaveLength(1);
+    expect(result.notStartedWorkers?.[0]).toMatchObject({
+      title: "Worker 2",
+      message: expect.stringContaining("Provider is busy."),
+    });
+  });
 });
