@@ -8,6 +8,7 @@ import { resolveEffectiveTokens, type ResolvedTheme } from "@octant/theme/fallba
 import { contrastRatio, oklchToHex } from "@octant/theme/color";
 import { mixHex, readableAccent, readableText } from "@octant/theme/contrast";
 import { THEME_PRESETS, type ThemePreset } from "@octant/theme";
+import { GROUND_LIFT, GROUND_VEIL } from "./groundLegibility";
 import { withAlpha } from "./tone";
 import {
   DEFAULT_DARK_TOKENS,
@@ -29,6 +30,27 @@ import type {
 
 /** The workspace and controls share desktop paints. Native bars own their material. */
 export type ThemeScheme = "light" | "dark";
+
+/**
+ * The spot of each bundled picture that stands out most from its page: the
+ * brightest in the dark print, the darkest in the light one. Measured from the
+ * files; it sets how strongly the picture may be drawn under text.
+ */
+const PICTURE_PEAK: Readonly<
+  Partial<Record<GroundPicture, Readonly<Record<ThemeScheme, string>>>>
+> = {
+  "soft-glow": { light: "#abcdff", dark: "#25717d" },
+  "soft-graphite": { light: "#dad9df", dark: "#3c3b41" },
+  "soft-sunset": { light: "#f6bacc", dark: "#efa63d" },
+  atmosphere: { light: "#d1d1d1", dark: "#ffffff" },
+};
+/** A person's own photo may hold black or white. */
+const PHOTO_PEAK: Readonly<Record<ThemeScheme, string>> = { light: "#000000", dark: "#ffffff" };
+
+/** That spot for a picture. */
+export function picturePeak(picture: GroundPicture, scheme: ThemeScheme): string {
+  return (PICTURE_PEAK[picture] ?? PHOTO_PEAK)[scheme];
+}
 
 /** Whether a background picture is actively drawn for the current accessibility state. */
 export function hasActiveGroundPicture(input: {
@@ -506,8 +528,7 @@ const EXTENDED_PRESET_SPECS: ReadonlyArray<ExtendedMobilePresetSpec> = [
   {
     id: "horizon",
     displayName: "Horizon",
-    description:
-      "Minimalist monochrome carbon-slate with silver ink and a dot-matrix horizon backdrop.",
+    description: "Carbon greys and silver ink, with a planet and its orbits drawn in characters.",
     surfaceHue: 268,
     accentHue: 268,
     accentChroma: 0,
@@ -611,7 +632,7 @@ const EXTENDED_PRESET_SPECS: ReadonlyArray<ExtendedMobilePresetSpec> = [
   {
     id: "aurora",
     displayName: "Aurora",
-    description: "Midnight emerald-teal surfaces with luminous aurora mint.",
+    description: "Deep teal and mint, over a soft aurora.",
     surfaceHue: 176,
     accentHue: 164,
     accentChroma: 0.16,
@@ -656,7 +677,7 @@ const EXTENDED_PRESET_SPECS: ReadonlyArray<ExtendedMobilePresetSpec> = [
   {
     id: "forest",
     displayName: "Forest",
-    description: "Deep evergreen pine surfaces with crisp emerald leaf.",
+    description: "Evergreen and leaf green, over the contour lines of a map.",
     surfaceHue: 150,
     accentHue: 146,
     accentChroma: 0.17,
@@ -701,7 +722,7 @@ const EXTENDED_PRESET_SPECS: ReadonlyArray<ExtendedMobilePresetSpec> = [
   {
     id: "nordic",
     displayName: "Nordic",
-    description: "Polar glacier-slate surfaces with crisp arctic sky blue.",
+    description: "Glacier slate and sky blue, over slow silk waves.",
     surfaceHue: 224,
     accentHue: 214,
     accentChroma: 0.15,
@@ -749,7 +770,7 @@ const EXTENDED_PRESET_MAP: ReadonlyMap<string, ThemePreset> = new Map(
   ]),
 );
 
-/** Optional signature pattern & effect paired automatically when picking a look preset. */
+/** The background a signature theme brings with it; the person's own returns when they leave it. */
 export interface SignatureGroundLook {
   readonly picture: Exclude<GroundPicture, "custom">;
   readonly effect: GroundEffect;
@@ -758,10 +779,10 @@ export interface SignatureGroundLook {
 export const MOBILE_PRESET_SIGNATURE_GROUND: Readonly<
   Partial<Record<MobileThemePresetId, SignatureGroundLook>>
 > = {
-  horizon: {
-    picture: "pattern-horizon",
-    effect: { kind: "none", cell: 8, levels: 4 },
-  },
+  horizon: { picture: "pattern-horizon", effect: { kind: "ascii", cell: 10, levels: 4 } },
+  aurora: { picture: "pattern-mesh", effect: { kind: "none", cell: 4, levels: 4 } },
+  forest: { picture: "pattern-topo", effect: { kind: "none", cell: 4, levels: 4 } },
+  nordic: { picture: "pattern-waves", effect: { kind: "none", cell: 4, levels: 4 } },
 };
 
 /** Built-in dual-mode presets the phone offers locally in Appearance settings. */
@@ -907,22 +928,22 @@ export type ThemeColors = {
   decision: string;
   surfaceSolid: string;
   surfaceElevatedSolid: string;
-  /** Custom wallpaper scrim + gradient stops. */
-  customDim: string;
-  customScrimTop: string;
-  customScrimMid: string;
-  customScrimBottom: string;
   /** Default canvas gradient mid stop. */
   canvasMid: string;
   atmosphereGradientStart: string;
   atmosphereGradientEnd: string;
-  atmosphereScrimStart: string;
-  atmosphereScrimEnd: string;
   /** Calibrated edge-to-edge reading veils over a full-screen background picture. */
   sidebarVeil: string;
   stageVeil: string;
   sidebarVeilDense: string;
   stageVeilDense: string;
+  /**
+   * The furthest a background may push the veiled stage and sidebar from their
+   * own paint. Backgrounds are held inside it, and with one showing every ink
+   * reads on it (`groundLegibility.ts`).
+   */
+  stageLit: string;
+  sidebarLit: string;
 };
 
 export interface ThemeColorOptions {
@@ -930,6 +951,8 @@ export interface ThemeColorOptions {
   readonly customTheme?: MobileCustomTheme | undefined;
   readonly increasedContrast?: boolean | undefined;
   readonly surfaceStyle?: SurfaceStylePreference | undefined;
+  /** A background shows through the page, so the inks must read on it too. */
+  readonly overPicture?: boolean | undefined;
 }
 
 function shared(role: string, scheme: ThemeScheme): string {
@@ -954,6 +977,7 @@ function resolveMobileColors(
   resolved?: Pick<ResolvedTheme, "tokens">,
   increasedContrast = false,
   surfaceStyle: SurfaceStylePreference = "glass",
+  overPicture = false,
 ): ThemeColors {
   const token = (role: string) => resolved?.tokens[role] ?? shared(role, scheme);
   const light = scheme === "light";
@@ -995,7 +1019,21 @@ function resolveMobileColors(
   const border = increasedContrast ? token("border-strong") : token("border");
   const borderStrong = increasedContrast ? token("divider-strong") : token("border-strong");
 
-  const grounds = [canvas, sidebar, card, elevated, decision, composer, control, selection];
+  const lift = GROUND_LIFT[scheme];
+  const stageLit = mixHex(canvas, strong, lift);
+  const sidebarLit = mixHex(sidebar, strong, lift);
+  const veil = GROUND_VEIL[scheme];
+  const grounds = [
+    canvas,
+    sidebar,
+    card,
+    elevated,
+    decision,
+    composer,
+    control,
+    selection,
+    ...(overPicture ? [stageLit, sidebarLit] : []),
+  ];
 
   const primaryText = readableText(
     increasedContrast ? strong : token("text-primary"),
@@ -1124,19 +1162,15 @@ function resolveMobileColors(
     decision,
     surfaceSolid: card,
     surfaceElevatedSolid: elevated,
-    customDim: withAlpha(canvas, light ? 0.62 : 0.64),
-    customScrimTop: withAlpha(canvas, light ? 0.8 : 0.82),
-    customScrimMid: withAlpha(canvas, light ? 0.64 : 0.66),
-    customScrimBottom: withAlpha(canvas, light ? 0.86 : 0.88),
     canvasMid: card,
     atmosphereGradientStart: withAlpha(strong, 0.04),
     atmosphereGradientEnd: withAlpha(strong, 0.02),
-    atmosphereScrimStart: withAlpha(canvas, light ? 0.54 : 0.58),
-    atmosphereScrimEnd: withAlpha(canvas, light ? 0.72 : 0.76),
-    sidebarVeil: withAlpha(sidebar, light ? 0.82 : 0.78),
-    stageVeil: withAlpha(canvas, light ? 0.76 : 0.72),
-    sidebarVeilDense: withAlpha(sidebar, light ? 0.92 : 0.9),
-    stageVeilDense: withAlpha(canvas, light ? 0.9 : 0.88),
+    sidebarVeil: withAlpha(sidebar, veil.sidebar),
+    stageVeil: withAlpha(canvas, veil.stage),
+    sidebarVeilDense: withAlpha(sidebar, veil.sidebarDense),
+    stageVeilDense: withAlpha(canvas, veil.stageDense),
+    stageLit,
+    sidebarLit,
   };
 }
 
@@ -1157,6 +1191,7 @@ export function colorsForScheme(
   const surfaceStyle: SurfaceStylePreference = increasedContrast
     ? "flat"
     : (options?.surfaceStyle ?? "glass");
+  const overPicture = options?.overPicture === true && !increasedContrast;
   if (settings) {
     // Follow the computer's palette for the phone's current appearance. Mode,
     // wallpaper, type size and transparency remain native to this device.
@@ -1166,14 +1201,28 @@ export function colorsForScheme(
     const resolved = resolveEffectiveTokens(effectiveSettings, scheme === "dark");
     const effectiveAccent: AccentStylePreference =
       settings.style === "mono" || increasedContrast ? "mono" : "colour";
-    return resolveMobileColors(scheme, effectiveAccent, resolved, increasedContrast, surfaceStyle);
+    return resolveMobileColors(
+      scheme,
+      effectiveAccent,
+      resolved,
+      increasedContrast,
+      surfaceStyle,
+      overPicture,
+    );
   }
 
   if (options?.customTheme !== undefined) {
     const { resolved, mono } = resolveCustomThemeTokens(scheme, options.customTheme);
     const effectiveAccent: AccentStylePreference =
       mono || accentStyle === "mono" || increasedContrast ? "mono" : "colour";
-    return resolveMobileColors(scheme, effectiveAccent, resolved, increasedContrast, surfaceStyle);
+    return resolveMobileColors(
+      scheme,
+      effectiveAccent,
+      resolved,
+      increasedContrast,
+      surfaceStyle,
+      overPicture,
+    );
   }
 
   const presetId = options?.presetId;
@@ -1181,7 +1230,14 @@ export function colorsForScheme(
     const extended = EXTENDED_PRESET_MAP.get(presetId);
     if (extended !== undefined) {
       const tokens = extended.tokens[scheme] ?? {};
-      return resolveMobileColors(scheme, accentStyle, { tokens }, increasedContrast, surfaceStyle);
+      return resolveMobileColors(
+        scheme,
+        accentStyle,
+        { tokens },
+        increasedContrast,
+        surfaceStyle,
+        overPicture,
+      );
     }
     const localSettings = decodeThemeSettings({
       ...DEFAULT_THEME_SETTINGS,
@@ -1192,13 +1248,27 @@ export function colorsForScheme(
       darkPresetId: presetId,
     });
     const resolved = resolveEffectiveTokens(localSettings, scheme === "dark");
-    return resolveMobileColors(scheme, accentStyle, resolved, increasedContrast, surfaceStyle);
+    return resolveMobileColors(
+      scheme,
+      accentStyle,
+      resolved,
+      increasedContrast,
+      surfaceStyle,
+      overPicture,
+    );
   }
 
-  if (accentStyle === "colour" && !increasedContrast && surfaceStyle === "glass") {
+  if (accentStyle === "colour" && !increasedContrast && !overPicture && surfaceStyle === "glass") {
     return scheme === "dark" ? darkColors : lightColors;
   }
-  return resolveMobileColors(scheme, accentStyle, undefined, increasedContrast, surfaceStyle);
+  return resolveMobileColors(
+    scheme,
+    accentStyle,
+    undefined,
+    increasedContrast,
+    surfaceStyle,
+    overPicture,
+  );
 }
 
 export const space = {

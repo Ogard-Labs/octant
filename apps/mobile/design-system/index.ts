@@ -56,7 +56,8 @@ export type {
   MobileExtendedPresetId,
 } from "./themeTypes";
 export { themeAtmosphereSources, themeAtmosphereOpacity } from "./themeAtmospheres";
-export { ScreenCanvas, type ScreenCanvasProps } from "./ScreenCanvas";
+export { Ground, ScreenCanvas, type ScreenCanvasProps } from "./ScreenCanvas";
+export { pictureSource } from "./groundPictures";
 export {
   clampEffect,
   DEFAULT_EFFECT,

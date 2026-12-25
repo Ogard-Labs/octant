@@ -17,6 +17,7 @@ import type {
   MobileThemePresetId,
   SurfaceStylePreference,
 } from "./themeTypes";
+import { topTone } from "./groundLegibility";
 import type { GroundPicture } from "./groundPrint";
 import { canvasLookThemeSettings } from "./lookTheme";
 import {
@@ -46,6 +47,10 @@ export interface ThemeContextValue {
   readonly increasedContrast: boolean;
   /** Whether a background picture is active after accessibility checks (Increase Contrast). */
   readonly backgroundActive: boolean;
+  /** That picture, or the plain page. */
+  readonly background: GroundPicture;
+  /** The paint for a cover at the top of the stage that passes for the background there. */
+  readonly topTone: string;
   readonly colors: ThemeColors;
   readonly materials: Record<GlassMaterial, GlassMaterialRecipe>;
 }
@@ -128,6 +133,8 @@ export function ThemeProvider(props: {
     increasedContrast,
   });
 
+  const background = backgroundActive ? (props.backgroundPicture ?? "plain") : "plain";
+
   const customTheme = props.customTheme;
   const value = useMemo(() => {
     const scheme = resolveThemeScheme(props.preference, systemScheme);
@@ -136,6 +143,7 @@ export function ThemeProvider(props: {
       customTheme,
       increasedContrast,
       surfaceStyle,
+      overPicture: backgroundActive,
     });
     return {
       preference: props.preference,
@@ -147,11 +155,14 @@ export function ThemeProvider(props: {
       reduceTransparency,
       increasedContrast,
       backgroundActive,
+      background,
+      topTone: topTone(background, colors, scheme),
       colors,
       materials: buildGlassMaterials(colors, scheme),
     } satisfies ThemeContextValue;
   }, [
     accentStyle,
+    background,
     backgroundActive,
     customTheme,
     increasedContrast,
@@ -178,9 +189,11 @@ export function PairedPalette(props: {
     const surfaceStyle: SurfaceStylePreference =
       local.reduceTransparency || increasedContrast ? "flat" : local.surfaceStyle;
     const backgroundActive = increasedContrast ? false : local.backgroundActive;
+    const background = backgroundActive ? local.background : "plain";
     const colors = colorsForScheme(local.scheme, accentStyle, settings, {
       increasedContrast,
       surfaceStyle,
+      overPicture: backgroundActive,
     });
     return {
       ...local,
@@ -188,6 +201,8 @@ export function PairedPalette(props: {
       surfaceStyle,
       increasedContrast,
       backgroundActive,
+      background,
+      topTone: topTone(background, colors, local.scheme),
       colors,
       materials: buildGlassMaterials(colors, local.scheme),
     };

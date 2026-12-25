@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   Platform,
@@ -11,7 +11,13 @@ import { Asset } from "expo-asset";
 import { GLView, type ExpoWebGLRenderingContext } from "expo-gl";
 import { LinearGradient } from "expo-linear-gradient";
 import { ASCII_GROUND_SHADE, ASCII_RAMP } from "@octant/domain/ascii-print";
-import { parseHexColor } from "@octant/theme/color";
+import {
+  averageTint,
+  groundLuminance,
+  hexToRgb,
+  pictureOpacity,
+  type GroundRegions,
+} from "./groundLegibility";
 import {
   asciiGlyphRows,
   clampEffect,
@@ -20,19 +26,21 @@ import {
   type GroundPattern,
   type Size,
 } from "./groundPrint";
+import { discardSnapshot } from "./printedSnapshot";
 import { withAlpha } from "./tone";
 
 export interface PrintedGroundPalette {
-  readonly base: string;
   readonly accent: string;
-  readonly secondary: string;
-  readonly dark: boolean;
+  /** The page and sidebar paints, and how bright the ground may get under them. */
+  readonly regions: GroundRegions;
 }
 
 export interface PrintedGroundProps {
   readonly source?: ImageSourcePropType | undefined;
+  /** How strongly the source is drawn where the shader does not calm it. */
+  readonly sourceOpacity?: number;
   readonly pattern?: GroundPattern | undefined;
-  readonly palette?: PrintedGroundPalette | undefined;
+  readonly palette: PrintedGroundPalette;
   readonly effect: GroundEffect;
   readonly testID?: string;
 }
@@ -61,22 +69,14 @@ const EFFECT_CODE: Readonly<Record<GroundEffect["kind"], number>> = {
   scanlines: 5,
 };
 
-function hexToRgb01(
-  hex: string,
-  fallback: readonly [number, number, number],
-): readonly [number, number, number] {
-  const parsed = parseHexColor(hex);
-  if (parsed === undefined) return fallback;
-  return [parsed.r / 255, parsed.g / 255, parsed.b / 255];
-}
-
 /**
- * Mirrors `bayerThreshold` in groundPrint.ts. GLSL ES 1.0 has no bitwise
- * operators, so each bit is read with mod/floor and xor is (a + b) mod 2.
- * Supports both sampled pictures (`uPattern == 0`) and six theme-adaptive
- * procedural patterns (`uPattern == 1..6`), followed by optional print effects
- * (pixelate, ordered Bayer dither, ASCII glyph ramp, halftone dots, or CRT
- * scanlines).
+ * Draws a sampled picture (`uPattern == 0`) or one of the patterns in the
+ * theme's colours, prints it with the chosen effect, and calms the result so
+ * text reads on it.
+ *
+ * `bayer` mirrors `bayerThreshold` in groundPrint.ts: GLSL ES 1.0 has no
+ * bitwise operators, so each bit is read with mod/floor and xor is
+ * (a + b) mod 2. `settle` mirrors `settleGround` in groundLegibility.ts.
  */
 const GLYPH_ROW_COUNT = ASCII_RAMP.length * 5;
 const FRAGMENT_SHADER = `
@@ -93,6 +93,8 @@ uniform vec3 uBaseColor;
 uniform vec3 uAccentColor;
 uniform vec3 uSecondaryColor;
 uniform float uDark;
+uniform vec2 uVeil;
+uniform vec2 uLit;
 uniform float uGround;
 uniform float uGlyphs[${String(GLYPH_ROW_COUNT)}];
 
@@ -106,8 +108,60 @@ float bayer(vec2 p) {
   return (v + 0.5) / 64.0;
 }
 
+float luminance(vec3 c) {
+  vec3 low = c / 12.92;
+  vec3 high = pow((c + 0.055) / 1.055, vec3(2.4));
+  return dot(mix(low, high, step(0.04045, c)), vec3(0.2126, 0.7152, 0.0722));
+}
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+// What the stage (x) and the sidebar (y) show over this colour.
+vec2 veiled(vec3 c) {
+  return vec2(luminance(mix(c, uBaseColor, uVeil.x)), luminance(mix(c, uSecondaryColor, uVeil.y)));
+}
+
+vec3 settle(vec3 c) {
+  vec2 rest = vec2(luminance(uBaseColor), luminance(uSecondaryColor));
+  vec2 room = uLit - rest;
+  vec2 limit = rest + room * (1.0 - exp(-1.5 * max((veiled(c) - rest) / room, 0.0)));
+  vec3 page = uDark > 0.5 ? vec3(0.0) : uBaseColor;
+  float side = uDark > 0.5 ? 1.0 : -1.0;
+  vec2 slack = (limit - veiled(c)) * side + 0.00001;
+  if (min(slack.x, slack.y) >= 0.0) return c;
+  float low = 0.0;
+  float high = 1.0;
+  for (int i = 0; i < 12; i++) {
+    float middle = (low + high) * 0.5;
+    slack = (limit - veiled(mix(page, c, middle))) * side + 0.00001;
+    if (min(slack.x, slack.y) >= 0.0) low = middle;
+    else high = middle;
+  }
+  return mix(page, c, low);
+}
+
 vec3 hueComplement(vec3 col) {
   return clamp(vec3(col.b * 0.78 + col.r * 0.22, col.r * 0.55 + col.g * 0.45, col.g * 0.72 + col.b * 0.28), 0.0, 1.0);
+}
+
+// The brightest ink a pattern draws with, and the top of the ASCII ramp.
+vec3 glowColor() {
+  return uDark > 0.5 ? mix(uAccentColor, vec3(0.95), 0.28) : mix(uAccentColor, vec3(0.14), 0.34);
+}
+
+// A ball lit from one side, for a point on its disc in units of its radius.
+float sphere(vec2 p, vec3 light) {
+  vec3 normal = vec3(p, sqrt(max(0.0, 1.0 - dot(p, p))));
+  float lit = max(0.0, dot(normal, light));
+  return 0.05 + 0.95 * pow(lit, 1.35);
+}
+
+// A thin ellipse around the planet, hidden where it passes behind the body.
+float orbit(vec2 q, vec2 axes, float body, float planetR, float thick) {
+  vec2 e = q / axes;
+  float reach = length(e);
+  float away = abs(reach - 1.0) * reach / max(0.001, length(e / axes)) * planetR;
+  float line = 1.0 - smoothstep(thick * 0.5, thick * 0.5 + 0.8, away);
+  return line * (q.y > 0.0 ? 1.0 : 1.0 - body);
 }
 
 vec3 samplePattern(vec2 pt, vec2 uv) {
@@ -201,41 +255,51 @@ vec3 samplePattern(vec2 pt, vec2 uv) {
     return col;
   }
 
-  // 7: Horizon — minimalist planetary limb with atmospheric corona & orbital dot-matrix.
-  float aspect = uViewport.x / max(1.0, uViewport.y);
-  vec2 hp = vec2((uv.x - 0.5) * min(aspect, 1.55), uv.y);
-  vec2 center = vec2(0.0, 2.24);
-  float planetR = 1.56;
-  float dist = length(hp - center) - planetR;
-  float skyMask = smoothstep(-0.014, 0.012, dist);
-  float limb = exp(-abs(dist) * 52.0);
-  float corona = skyMask * (exp(-max(0.0, dist) * 5.0) * 0.54 + exp(-max(0.0, dist) * 14.0) * 0.46);
-  float orbit1 = skyMask * (1.0 - smoothstep(0.002, 0.009, abs(dist - 0.17))) * 0.3;
-  float orbit2 = skyMask * (1.0 - smoothstep(0.002, 0.008, abs(dist - 0.35))) * 0.18;
-  float innerRim = (1.0 - skyMask) * exp(-max(0.0, -dist) * 26.0) * 0.28;
-  float field = clamp(limb * 0.9 + corona + orbit1 + orbit2 + innerRim, 0.0, 1.0);
-  vec3 spaceBg = uDark > 0.5 ? base * 0.78 : mix(base, vec3(1.0), 0.12);
-  vec3 glowCol = uDark > 0.5 ? mix(acc, vec3(0.95), 0.28) : mix(acc, vec3(0.14), 0.34);
+  // 7: Horizon — a lit planet low on the page, two tilted orbits around it,
+  // a moon on the outer one and a few stars.
+  vec2 size = uViewport / max(1.0, uRatio);
+  float planetR = min(size.x * 0.4, size.y * 0.34);
+  vec2 p = (pt - vec2(size.x * 0.42, size.y * 0.85)) / planetR;
+  vec3 light = normalize(vec3(-0.62, -0.6, 0.5));
+  float d = length(p);
+  float body = 1.0 - smoothstep(1.0 - 1.5 / planetR, 1.0 + 1.5 / planetR, d);
+  float field = body * sphere(p, light);
+  float facing = dot(p / max(d, 0.001), normalize(light.xy)) * 0.5 + 0.5;
+  field += (1.0 - body) * exp(-max(d - 1.0, 0.0) * 8.0) * facing * facing * 0.5;
 
-  // For ASCII and Halftone passes, output the smooth luminance field so glyphs/dots
-  // trace the curved horizon and orbital arcs cleanly without matrix aliasing.
-  if (uEffectMode > 2.5 && uEffectMode < 4.5) {
-    return mix(spaceBg, glowCol, clamp(field * (uDark > 0.5 ? 0.78 : 0.66), 0.0, 0.88));
-  }
+  float printed = uEffectMode > 2.5 && uEffectMode < 4.5 ? uCell / max(1.0, uRatio) : 0.0;
+  float thick = max(1.1, printed * 0.62);
+  float c0 = cos(0.38);
+  float s0 = sin(0.38);
+  vec2 q = vec2(p.x * c0 - p.y * s0, p.x * s0 + p.y * c0);
+  field = max(field, orbit(q, vec2(1.5, 0.4), body, planetR, thick) * 0.8);
+  field = max(field, orbit(q, vec2(2.15, 0.66), body, planetR, thick) * 0.55);
 
-  // Otherwise render the horizon directly through a crisp architectural dot-matrix lattice.
-  float matrixStep = 7.0;
-  vec2 mUv = fract(pt / matrixStep) - 0.5;
-  float dotRadius = mix(0.1, 0.41, clamp(field * 1.1, 0.0, 1.0));
-  float matrixDot = 1.0 - smoothstep(dotRadius - 0.08, dotRadius + 0.08, length(mUv));
-  vec2 starCell = floor(pt / 16.0);
-  float starRand = fract(sin(dot(starCell, vec2(127.1, 311.7))) * 43758.5453);
-  float starDot = skyMask * step(0.955, starRand) * (1.0 - smoothstep(0.08, 0.22, length(fract(pt / 16.0) - 0.5)));
-  vec3 col = mix(spaceBg, glowCol, field * (uDark > 0.5 ? 0.22 : 0.18));
-  float dotEnergy = clamp(matrixDot * (field * 0.84 + skyMask * 0.07) + starDot * 0.3, 0.0, 1.0);
-  col = mix(col, glowCol, dotEnergy * (uDark > 0.5 ? 0.78 : 0.6));
-  col = mix(col, glowCol, limb * (uDark > 0.5 ? 0.48 : 0.38));
-  return col;
+  vec2 moonQ = vec2(2.15 * 0.58, -0.66 * 0.8146);
+  vec2 moon = vec2(moonQ.x * c0 + moonQ.y * s0, -moonQ.x * s0 + moonQ.y * c0);
+  float moonR = max(0.12, printed * 1.8 / planetR);
+  vec2 m = (p - moon) / moonR;
+  float onMoon = 1.0 - smoothstep(0.94, 1.06, length(m));
+  field = mix(field, 0.25 + 0.75 * sphere(m, light), onMoon);
+
+  float sky = (1.0 - body) * (1.0 - onMoon);
+  float starStep = printed > 0.0 ? printed : 11.0;
+  vec2 starCell = floor(pt / starStep);
+  float star = fract(sin(dot(starCell, vec2(127.1, 311.7))) * 43758.5453);
+  float glint = step(0.982, star) * (0.16 + 0.5 * fract(star * 977.0));
+  if (printed == 0.0) glint *= 1.0 - smoothstep(0.08, 0.16, length(fract(pt / starStep) - 0.5));
+  field = clamp(max(field, sky * glint), 0.0, 1.0);
+
+  vec3 space = uDark > 0.5 ? base * 0.78 : mix(base, vec3(1.0), 0.12);
+  vec3 glow = glowColor();
+  // Characters and halftone dots are drawn from the smooth scene.
+  if (printed > 0.0) return mix(space, glow, field);
+
+  float matrixStep = 6.0;
+  float radius = mix(0.0, 0.46, sqrt(field));
+  float dotted = 1.0 - smoothstep(radius - 0.1, radius + 0.1, length(fract(pt / matrixStep) - 0.5));
+  vec3 col = mix(space, glow, field * 0.24);
+  return mix(col, glow, dotted * step(0.02, field) * (uDark > 0.5 ? 0.86 : 0.7));
 }
 
 vec3 sampleGround(vec2 px) {
@@ -264,8 +328,13 @@ void main() {
 
   // 3: ASCII glyph print
   if (uEffectMode > 2.5 && uEffectMode < 3.5) {
-    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float tone = uPattern > 0.5 && uDark < 0.5 ? clamp((1.0 - lum) * 1.45, 0.0, 1.0) : clamp(lum, 0.0, 1.0);
+    float tone = clamp(luma(c), 0.0, 1.0);
+    if (uPattern > 0.5) {
+      // A pattern moves between the page and its glow, so that range spans the
+      // ramp: read as plain luminance it used only the first few characters.
+      float rest = luma(uBaseColor);
+      tone = clamp((luma(c) - rest) / (luma(glowColor()) - rest), 0.0, 1.0);
+    }
     float level = min(${String(ASCII_RAMP.length - 1)}.0, floor(tone * ${String(ASCII_RAMP.length)}.0));
     vec2 g = min(floor((top - cell * uCell) / uCell * 5.0), vec2(4.0));
     float index = level * 5.0 + g.y;
@@ -275,9 +344,8 @@ void main() {
     }
     float lit = bit(row, exp2(4.0 - g.x));
     if (uPattern > 0.5) {
-      vec3 bg = uDark > 0.5 ? uBaseColor * 0.64 : mix(uBaseColor, vec3(1.0), 0.26);
-      vec3 fg = uDark > 0.5 ? clamp(c * 0.92 + uAccentColor * 0.08, 0.0, 0.82) : mix(c, uAccentColor, 0.32) * 0.76;
-      c = mix(bg, fg, lit);
+      vec3 paper = uDark > 0.5 ? uBaseColor * 0.64 : mix(uBaseColor, vec3(1.0), 0.26);
+      c = mix(paper, mix(c, glowColor(), 0.35), lit);
     } else {
       c *= mix(uGround, 1.0, lit);
     }
@@ -307,7 +375,7 @@ void main() {
     c = clamp(c * line * sub, 0.0, 1.0);
   }
 
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(settle(c), 1.0);
 }
 `;
 
@@ -463,7 +531,7 @@ function draw(
   renderer: Renderer,
   picture: LoadedPicture | undefined,
   pattern: GroundPattern | undefined,
-  palette: PrintedGroundPalette | undefined,
+  palette: PrintedGroundPalette,
   effect: GroundEffect,
   layoutWidth: number,
 ): void {
@@ -473,74 +541,57 @@ function draw(
   // A cell is `cell` points, so it grows with the buffer's pixel ratio.
   const ratio = layoutWidth > 0 ? width / layoutWidth : 1;
   const printed = effect.kind !== "none";
-  const dark = palette?.dark !== false;
-  const baseRgb = hexToRgb01(palette?.base ?? "", dark ? [0.08, 0.09, 0.12] : [0.95, 0.96, 0.98]);
-  const accentRgb = hexToRgb01(
-    palette?.accent ?? "",
-    dark ? [0.38, 0.62, 0.98] : [0.16, 0.42, 0.88],
-  );
-  const secondaryRgb = hexToRgb01(
-    palette?.secondary ?? "",
-    dark ? [0.14, 0.16, 0.22] : [0.88, 0.9, 0.94],
-  );
+  const { dark, stage, sidebar } = palette.regions;
+  const uniform = (name: string) => gl.getUniformLocation(program, name);
+  const colour = (name: string, hex: string) => {
+    const [red, green, blue] = hexToRgb(hex);
+    gl.uniform3f(uniform(name), red, green, blue);
+  };
   gl.viewport(0, 0, width, height);
   gl.useProgram(program);
-  gl.uniform1i(gl.getUniformLocation(program, "uPicture"), 0);
-  gl.uniform2f(gl.getUniformLocation(program, "uViewport"), width, height);
+  gl.uniform1i(uniform("uPicture"), 0);
+  gl.uniform2f(uniform("uViewport"), width, height);
   gl.uniform2f(
-    gl.getUniformLocation(program, "uPictureSize"),
+    uniform("uPictureSize"),
     picture?.size.width ?? Math.max(1, width),
     picture?.size.height ?? Math.max(1, height),
   );
-  gl.uniform1f(gl.getUniformLocation(program, "uCell"), printed ? effect.cell * ratio : 1);
-  gl.uniform1f(
-    gl.getUniformLocation(program, "uSteps"),
-    effect.kind === "dither" ? effect.levels - 1 : 0,
+  gl.uniform1f(uniform("uCell"), printed ? effect.cell * ratio : 1);
+  gl.uniform1f(uniform("uSteps"), effect.kind === "dither" ? effect.levels - 1 : 0);
+  gl.uniform1f(uniform("uEffectMode"), EFFECT_CODE[effect.kind]);
+  gl.uniform1f(uniform("uPattern"), pattern === undefined ? 0 : PATTERN_CODE[pattern]);
+  gl.uniform1f(uniform("uRatio"), ratio);
+  colour("uBaseColor", stage.paint);
+  colour("uSecondaryColor", sidebar.paint);
+  colour("uAccentColor", palette.accent);
+  gl.uniform2f(uniform("uVeil"), stage.veil, sidebar.veil);
+  gl.uniform2f(
+    uniform("uLit"),
+    groundLuminance(hexToRgb(stage.lit)),
+    groundLuminance(hexToRgb(sidebar.lit)),
   );
-  gl.uniform1f(gl.getUniformLocation(program, "uEffectMode"), EFFECT_CODE[effect.kind]);
-  gl.uniform1f(
-    gl.getUniformLocation(program, "uPattern"),
-    pattern === undefined ? 0 : PATTERN_CODE[pattern],
-  );
-  gl.uniform1f(gl.getUniformLocation(program, "uRatio"), ratio);
-  gl.uniform3f(gl.getUniformLocation(program, "uBaseColor"), baseRgb[0], baseRgb[1], baseRgb[2]);
-  gl.uniform3f(
-    gl.getUniformLocation(program, "uAccentColor"),
-    accentRgb[0],
-    accentRgb[1],
-    accentRgb[2],
-  );
-  gl.uniform3f(
-    gl.getUniformLocation(program, "uSecondaryColor"),
-    secondaryRgb[0],
-    secondaryRgb[1],
-    secondaryRgb[2],
-  );
-  gl.uniform1f(gl.getUniformLocation(program, "uDark"), dark ? 1 : 0);
-  gl.uniform1f(gl.getUniformLocation(program, "uGround"), ASCII_GROUND_SHADE);
-  gl.uniform1fv(gl.getUniformLocation(program, "uGlyphs"), asciiGlyphRows());
+  gl.uniform1f(uniform("uDark"), dark ? 1 : 0);
+  gl.uniform1f(uniform("uGround"), ASCII_GROUND_SHADE);
+  gl.uniform1fv(uniform("uGlyphs"), asciiGlyphRows());
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.endFrameEXP();
 }
 
+/** A quiet wash in the theme's accent, until the shader draws or if it cannot. */
+/** Stands for a pattern where the device cannot draw one. */
 function PatternFallback(props: {
-  readonly palette: PrintedGroundPalette | undefined;
+  readonly palette: PrintedGroundPalette;
   readonly testID?: string;
 }) {
-  const base = props.palette?.base ?? "transparent";
-  const accent = props.palette?.accent;
-  const dark = props.palette?.dark !== false;
-  if (accent === undefined) {
-    return (
-      <View
-        style={[StyleSheet.absoluteFill, { backgroundColor: base }]}
-        {...(props.testID === undefined ? {} : { testID: props.testID })}
-      />
-    );
-  }
+  const { accent, regions } = props.palette;
+  const most = pictureOpacity(accent, regions);
   return (
     <LinearGradient
-      colors={[withAlpha(accent, dark ? 0.32 : 0.16), base, withAlpha(accent, dark ? 0.2 : 0.1)]}
+      colors={[
+        withAlpha(accent, Math.min(most, regions.dark ? 0.32 : 0.16)),
+        regions.stage.paint,
+        withAlpha(accent, Math.min(most, regions.dark ? 0.2 : 0.1)),
+      ]}
       end={{ x: 0.9, y: 0.95 }}
       start={{ x: 0.1, y: 0.05 }}
       style={StyleSheet.absoluteFill}
@@ -595,6 +646,12 @@ export function PrintedGround(props: PrintedGroundProps) {
 
   useEffect(() => releaseRenderer, [releaseRenderer]);
 
+  // A snapshot is a file; the one it replaces, and the last one, go with it.
+  useEffect(() => {
+    if (snapshotUri === undefined) return;
+    return () => discardSnapshot(snapshotUri);
+  }, [snapshotUri]);
+
   useEffect(() => {
     if (needsShader) return;
     releaseRenderer();
@@ -648,10 +705,9 @@ export function PrintedGround(props: PrintedGroundProps) {
   }, [renderer, pictureKey, filter, isProcedural]);
 
   const { kind, cell, levels } = effect;
-  const paletteBase = props.palette?.base;
-  const paletteAccent = props.palette?.accent;
-  const paletteSecondary = props.palette?.secondary;
-  const paletteDark = props.palette?.dark;
+  // Redraw when a colour changes, not when a caller rebuilds the same palette.
+  const paletteKey = JSON.stringify(props.palette);
+  const palette = useMemo(() => props.palette, [paletteKey]);
   useEffect(() => {
     if (renderer === undefined) return;
     if (!isProcedural && picture === undefined) return;
@@ -665,15 +721,6 @@ export function PrintedGround(props: PrintedGroundProps) {
       return;
     }
     let current = true;
-    const activePalette: PrintedGroundPalette | undefined =
-      paletteBase !== undefined && paletteAccent !== undefined && paletteSecondary !== undefined
-        ? {
-            base: paletteBase,
-            accent: paletteAccent,
-            secondary: paletteSecondary,
-            dark: paletteDark !== false,
-          }
-        : undefined;
     // Reveal the freshly drawn GL surface immediately so switching themes,
     // patterns, or effects never lingers on a stale cached snapshot, then
     // debounce the snapshot capture so rapid taps do not backlog the GL queue.
@@ -683,7 +730,7 @@ export function PrintedGround(props: PrintedGroundProps) {
         renderer,
         isProcedural ? undefined : picture,
         pattern,
-        activePalette,
+        palette,
         { kind, cell, levels },
         layout.width,
       );
@@ -697,8 +744,9 @@ export function PrintedGround(props: PrintedGroundProps) {
         if (!current) return;
         void GLView.takeSnapshotAsync(renderer.gl, { format: "jpeg", compress: 0.85 })
           .then((shot) => {
-            if (!current) return;
             const uri = typeof shot.uri === "string" ? shot.uri : shot.localUri;
+            if (!current && typeof uri === "string") discardSnapshot(uri);
+            if (!current) return;
             if (typeof uri === "string" && uri.length > 0) setSnapshotUri(uri);
           })
           .catch(() => {
@@ -721,10 +769,7 @@ export function PrintedGround(props: PrintedGroundProps) {
     picture,
     isProcedural,
     pattern,
-    paletteBase,
-    paletteAccent,
-    paletteSecondary,
-    paletteDark,
+    palette,
     kind,
     cell,
     levels,
@@ -741,34 +786,24 @@ export function PrintedGround(props: PrintedGroundProps) {
     );
   };
 
-  if (!needsShader && source !== undefined) {
-    return (
-      <Image
-        accessibilityIgnoresInvertColors
-        resizeMode="cover"
-        source={source}
-        style={StyleSheet.absoluteFill}
-        {...(props.testID === undefined ? {} : { testID: props.testID })}
-      />
-    );
-  }
+  const named = (suffix: string) =>
+    props.testID === undefined ? {} : { testID: `${props.testID}${suffix}` };
+  const drawnPicture = (input: ImageSourcePropType, suffix?: string) => (
+    <Image
+      accessibilityIgnoresInvertColors
+      resizeMode="cover"
+      source={input}
+      style={[StyleSheet.absoluteFill, { opacity: props.sourceOpacity ?? 1 }]}
+      {...(suffix === undefined ? {} : named(suffix))}
+    />
+  );
+
+  if (!needsShader && source !== undefined) return drawnPicture(source, "");
   if (contextFailed) {
-    if (source !== undefined) {
-      return (
-        <Image
-          accessibilityIgnoresInvertColors
-          resizeMode="cover"
-          source={source}
-          style={StyleSheet.absoluteFill}
-          {...(props.testID === undefined ? {} : { testID: `${props.testID}-fallback` })}
-        />
-      );
-    }
-    return (
-      <PatternFallback
-        palette={props.palette}
-        {...(props.testID === undefined ? {} : { testID: `${props.testID}-fallback` })}
-      />
+    return source !== undefined ? (
+      drawnPicture(source, "-fallback")
+    ) : (
+      <PatternFallback palette={props.palette} {...named("-fallback")} />
     );
   }
   return (
@@ -777,19 +812,24 @@ export function PrintedGround(props: PrintedGroundProps) {
       onLayout={onLayout}
       pointerEvents="none"
       style={StyleSheet.absoluteFill}
-      {...(props.testID === undefined ? {} : { testID: props.testID })}
+      {...named("")}
     >
-      <View collapsable={false} style={StyleSheet.absoluteFill}>
-        {source !== undefined ? (
-          <Image
-            accessibilityIgnoresInvertColors
-            resizeMode="cover"
-            source={source}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : (
-          <PatternFallback palette={props.palette} />
-        )}
+      {/* Until a pattern is drawn the page has its average tone, so it does not flash. */}
+      <View
+        collapsable={false}
+        style={[
+          StyleSheet.absoluteFill,
+          pattern === undefined
+            ? null
+            : {
+                backgroundColor: withAlpha(
+                  palette.accent,
+                  averageTint(pattern, palette.accent, palette.regions),
+                ),
+              },
+        ]}
+      >
+        {source === undefined ? null : drawnPicture(source)}
       </View>
       <View collapsable={false} style={StyleSheet.absoluteFill}>
         <GLView
@@ -810,13 +850,11 @@ export function PrintedGround(props: PrintedGroundProps) {
         ) : null}
       </View>
       {pictureFailed && source !== undefined ? (
-        <Image
-          accessibilityIgnoresInvertColors
-          resizeMode="cover"
-          source={source}
-          style={StyleSheet.absoluteFill}
-          {...(props.testID === undefined ? {} : { testID: `${props.testID}-fallback` })}
-        />
+        <View
+          style={[StyleSheet.absoluteFill, { backgroundColor: props.palette.regions.stage.paint }]}
+        >
+          {drawnPicture(source, "-fallback")}
+        </View>
       ) : null}
     </View>
   );
