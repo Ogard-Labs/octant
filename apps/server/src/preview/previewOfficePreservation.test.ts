@@ -57,6 +57,7 @@ function createOfficeFile(format: OfficeFormat, parts: Map<string, Uint8Array>) 
     for (const [name, bytes] of parts) expect(saved.get(name), name).toEqual(Buffer.from(bytes));
     expect(await send(change)).toEqual({ kind: "conflict" });
     expect(readFileSync(path)).toEqual(installed);
+    expect(await send()).toEqual(reopened);
   };
 }
 
