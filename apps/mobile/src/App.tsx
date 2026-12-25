@@ -9,7 +9,6 @@ import {
   Pressable,
   StatusBar,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { Text } from "./ui/Text";
@@ -17,17 +16,10 @@ import Constants from "expo-constants";
 import * as SystemUI from "expo-system-ui";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { PendingThreadLink } from "./navigation/mobileDeepLinkCaptureState";
-import {
-  colorsForScheme,
-  hasActiveGroundPicture,
-  resolveThemeScheme,
-  ScreenCanvas,
-  typography,
-  useTheme,
-} from "../design-system";
+import { colorsForScheme, resolveThemeScheme, typography, useTheme } from "../design-system";
 import { PairedTheme } from "./appearance/PairedTheme";
-import { AppearanceProvider, useAppearance } from "./appearance/AppearanceContext";
-import { showsColumns } from "./navigation/columns";
+import { AppearanceProvider } from "./appearance/AppearanceContext";
+import { ShellGround } from "./appearance/ShellGround";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
 import type {
@@ -67,22 +59,7 @@ function ThemedShell(props: {
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
-  const { colors, increasedContrast, scheme } = useTheme();
-  const appearance = useAppearance();
-  const { width } = useWindowDimensions();
-  const wide = showsColumns(width);
-  const hasPicture = hasActiveGroundPicture({
-    picture: appearance.preferences.picture,
-    customImageUri: appearance.preferences.customImageUri,
-    increasedContrast,
-  });
-  // Paint one full-window ScreenCanvas at the shell root on wide workbenches so
-  // backgrounds and shader effects run unbroken from y = 0 behind the status
-  // bar, sidebar, stage, and right rail. Narrow phones render one ScreenCanvas
-  // per native tab inside PlaceStack (wrapping both the optional demo banner
-  // and Stack.Navigator) so the ground runs seamlessly from y = 0 behind the
-  // Dynamic Island and header with zero horizontal seam.
-  const rootGround = wide;
+  const { colors, scheme } = useTheme();
 
   // Keep the Android edge-to-edge window background aligned with the active
   // light/dark theme so system bars and predictive back reveals never flash.
@@ -93,10 +70,7 @@ function ThemedShell(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        safeArea: {
-          flex: 1,
-          backgroundColor: rootGround && hasPicture ? "transparent" : colors.canvas,
-        },
+        shell: { flex: 1 },
         mockBannerWrap: {
           alignSelf: "center",
           marginTop: 2,
@@ -125,7 +99,7 @@ function ThemedShell(props: {
           fontWeight: "500",
         },
       }),
-    [colors, hasPicture, rootGround],
+    [colors],
   );
 
   const mockBanner =
@@ -161,7 +135,7 @@ function ThemedShell(props: {
     );
 
   const shellContent = (
-    <View style={styles.safeArea}>
+    <View style={styles.shell}>
       <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
       <RootNavigator
         unlockLocation={props.unlockLocation}
@@ -191,19 +165,7 @@ function ThemedShell(props: {
 
   return (
     <GestureRoot>
-      {rootGround ? (
-        <ScreenCanvas
-          customImageUri={appearance.preferences.customImageUri}
-          effect={appearance.preferences.effect}
-          picture={appearance.preferences.picture}
-          root
-          veil="none"
-        >
-          {shellContent}
-        </ScreenCanvas>
-      ) : (
-        shellContent
-      )}
+      <ShellGround>{shellContent}</ShellGround>
     </GestureRoot>
   );
 }

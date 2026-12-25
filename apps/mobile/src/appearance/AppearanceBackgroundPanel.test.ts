@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, type ContextType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MOBILE_COPY } from "../copy";
 import { ThemeProvider } from "../../design-system/theme";
-import { DEFAULT_APPEARANCE, type AppearancePreferences } from "./AppearanceStore";
+import {
+  DEFAULT_APPEARANCE,
+  MAX_CUSTOM_THEMES,
+  type AppearancePreferences,
+} from "./AppearanceStore";
+import type { MobileCustomTheme } from "../../design-system";
 
 const state = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -19,11 +24,18 @@ const state = vi.hoisted(() => {
     setColorSchemePreference: vi.fn(async () => undefined),
     setPicture: vi.fn(async () => undefined),
     setEffect: vi.fn(async () => undefined),
+    pickPhoto: vi.fn(async () => ({ granted: false })),
+    clearCustomBackground: vi.fn(async () => undefined),
   };
 });
 
 vi.mock("react-native", async () => vi.importActual<Record<string, unknown>>("react-native-web"));
-vi.mock("expo-image-picker", () => ({}));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+}));
+vi.mock("expo-image-picker", () => ({
+  requestMediaLibraryPermissionsAsync: state.pickPhoto,
+}));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("expo-gl", () => ({ GLView: () => null }));
 vi.mock("expo-asset", () => ({ Asset: { fromModule: () => ({}), fromURI: () => ({}) } }));
@@ -33,6 +45,16 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tokens")),
   ...(await import("../../design-system/tone")),
   ...(await import("../../design-system/groundPrint")),
+  pictureSource: () => undefined,
+  Ground: (props: {
+    readonly picture: string;
+    readonly effect: { readonly kind: string };
+    readonly look: { readonly scheme: string };
+  }) =>
+    createElement("div", {
+      "data-testid": "preview-ground",
+      "data-drawn": `${props.picture} ${props.effect.kind} ${props.look.scheme}`,
+    }),
 }));
 vi.mock("./AppearanceContext", () => ({
   useAppearance: () => ({
@@ -48,7 +70,7 @@ vi.mock("./AppearanceContext", () => ({
     setPicture: state.setPicture,
     setEffect: state.setEffect,
     setCustomBackground: vi.fn(async () => undefined),
-    clearCustomBackground: vi.fn(async () => undefined),
+    clearCustomBackground: state.clearCustomBackground,
     setThreadArrangement: vi.fn(),
     setHiddenActivity: vi.fn(),
     setThreadDensity: vi.fn(),
@@ -67,8 +89,23 @@ vi.mock("../ui/BottomSheet", () => ({
     readonly visible: boolean;
     readonly testID?: string;
     readonly children?: ReactNode;
+    readonly onClose: () => void;
+    readonly onCloseRequest?: (close: () => void) => void;
   }) =>
-    props.visible ? createElement("div", { "data-testid": props.testID }, props.children) : null,
+    props.visible
+      ? createElement(
+          "div",
+          { "data-testid": props.testID },
+          createElement("button", {
+            "data-testid": "sheet-close",
+            onClick: () =>
+              props.onCloseRequest === undefined
+                ? props.onClose()
+                : props.onCloseRequest(props.onClose),
+          }),
+          props.children,
+        )
+      : null,
 }));
 vi.mock("../ui/SegmentedControl", () => ({
   SegmentedControl: (props: {
@@ -84,6 +121,7 @@ vi.mock("../ui/SegmentedControl", () => ({
 }));
 
 import { AppearanceBackgroundPanel } from "./AppearanceBackgroundPanel";
+import { ThemeEditorSlot } from "./themeEditor";
 
 const roots: Root[] = [];
 afterEach(() => {
@@ -91,152 +129,231 @@ afterEach(() => {
     const root = roots.pop();
     act(() => root?.unmount());
   }
+  document.body.replaceChildren();
   vi.clearAllMocks();
 });
+
+const mine: MobileCustomTheme = {
+  id: "mine",
+  name: "Night shift",
+  surfaceTone: "plum",
+  accent: "pink",
+  tintStrength: "rich",
+  surfaceStyle: "glass",
+  picture: "pattern-waves",
+  effect: { kind: "halftone", cell: 5, levels: 4 },
+};
 
 function renderPanel(options: {
   readonly preferences?: Partial<AppearancePreferences>;
   readonly reduceTransparency?: boolean;
   readonly increasedContrast?: boolean;
-  readonly children?: ReactNode;
+  /** Kept above the page, as the app keeps it. */
+  readonly editor?: ContextType<typeof ThemeEditorSlot>;
 }) {
   state.preferences = { ...DEFAULT_APPEARANCE, ...options.preferences };
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   roots.push(root);
-  act(() => {
-    root.render(
-      createElement(ThemeProvider, {
-        preference: "dark",
-        surfaceStyle: state.preferences.surfaceStyle,
-        accentStyle: state.preferences.accentStyle,
-        themePresetId: state.preferences.themePresetId ?? "system",
-        reduceTransparencyOverride: options.reduceTransparency,
-        increasedContrastOverride: options.increasedContrast,
-        children: options.children ?? createElement(AppearanceBackgroundPanel),
-      }),
-    );
-  });
-  return host;
+  const render = (preference: "light" | "dark") =>
+    act(() => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference,
+          surfaceStyle: state.preferences.surfaceStyle,
+          accentStyle: state.preferences.accentStyle,
+          themePresetId: state.preferences.themePresetId ?? "system",
+          reduceTransparencyOverride: options.reduceTransparency,
+          increasedContrastOverride: options.increasedContrast,
+          children: createElement(
+            ThemeEditorSlot.Provider,
+            { value: options.editor },
+            createElement(AppearanceBackgroundPanel),
+          ),
+        }),
+      );
+    });
+  render("dark");
+  const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+  const press = async (...testIDs: ReadonlyArray<string>) => {
+    for (const testID of testIDs) {
+      const target = find(testID);
+      expect(target, testID).not.toBeNull();
+      await act(async () => {
+        target?.click();
+        await Promise.resolve();
+      });
+    }
+  };
+  return { host, find, press, render };
 }
 
-describe("AppearanceBackgroundPanel", () => {
-  it("renders local theme presets and persists the selected preset", () => {
-    const host = renderPanel({});
-    expect(host.querySelector('[data-testid="mobile-appearance-preset-row"]')).not.toBeNull();
-    expect(
-      host.querySelector('[data-testid="mobile-appearance-preset-system-check"]'),
-    ).not.toBeNull();
+const shownThemes = (host: HTMLElement) =>
+  [...host.querySelectorAll('[data-testid^="mobile-appearance-preset-"]')].filter(
+    (element) => element.getAttribute("role") === "radio",
+  );
 
-    const ink = host.querySelector<HTMLElement>('[data-testid="mobile-appearance-preset-ink"]');
-    expect(ink).not.toBeNull();
-    act(() => {
-      ink?.click();
-    });
+describe("the Appearance page", () => {
+  it("puts the theme first and shows a dozen by kind, with the rest behind See all", async () => {
+    const { host, find, press } = renderPanel({});
+    const titles = [...host.querySelectorAll("h1,h2,h3,[role=heading]")].map(
+      (element) => element.textContent,
+    );
+    expect(titles[0]).toBe(MOBILE_COPY.themePresetSectionTitle);
+    expect(titles.indexOf(MOBILE_COPY.backgroundSectionTitle)).toBeLessThan(
+      titles.indexOf(MOBILE_COPY.appearanceModeSectionTitle),
+    );
+    expect(shownThemes(host)).toHaveLength(12);
+    expect(find("mobile-appearance-preset-system-check")).not.toBeNull();
+    expect(find("mobile-appearance-preset-ink")).toBeNull();
+
+    await press("mobile-appearance-themes-all", "mobile-appearance-preset-ink");
+    expect(shownThemes(host).length).toBeGreaterThanOrEqual(44);
     expect(state.setThemePresetId).toHaveBeenCalledWith("ink");
-    host.remove();
   });
 
-  it("hides the local preset strip while following a paired computer's palette", () => {
-    const host = renderPanel({ preferences: { themeSource: "pairing-1" } });
-    expect(host.querySelector('[data-testid="mobile-appearance-preset-row"]')).toBeNull();
-    host.remove();
+  it("keeps the theme in use in sight when it is not among the first of its kind", () => {
+    const { find } = renderPanel({ preferences: { themePresetId: "ink" } });
+    expect(find("mobile-appearance-preset-ink-check")).not.toBeNull();
+  });
+
+  it("hides the phone's own themes while it follows a paired computer's palette", () => {
+    const { find } = renderPanel({ preferences: { themeSource: "pairing-1" } });
+    expect(find("mobile-appearance-preset-row")).toBeNull();
   });
 
   it("explains Reduce Transparency and Increase Contrast overrides clearly", () => {
     const reduced = renderPanel({ reduceTransparency: true });
-    expect(reduced.textContent).toContain(MOBILE_COPY.surfaceReduceTransparencyHelp);
-    expect(
-      reduced
-        .querySelector('[data-testid="mobile-appearance-surface-row"]')
-        ?.getAttribute("data-selected"),
-    ).toBe("flat");
-    reduced.remove();
+    expect(reduced.host.textContent).toContain(MOBILE_COPY.surfaceReduceTransparencyHelp);
+    expect(reduced.find("mobile-appearance-surface-row")?.getAttribute("data-selected")).toBe(
+      "flat",
+    );
 
     const hc = renderPanel({ increasedContrast: true });
-    expect(hc.textContent).toContain(MOBILE_COPY.surfaceIncreasedContrastHelp);
-    expect(hc.textContent).toContain(MOBILE_COPY.themePresetIncreasedContrastHelp);
-    expect(hc.textContent).toContain(MOBILE_COPY.accentIncreasedContrastHelp);
-    expect(hc.textContent).toContain(MOBILE_COPY.backgroundIncreasedContrastHelp);
-    expect(
-      hc
-        .querySelector('[data-testid="mobile-appearance-accent-row"]')
-        ?.getAttribute("data-selected"),
-    ).toBe("mono");
-    hc.remove();
+    for (const help of [
+      MOBILE_COPY.surfaceIncreasedContrastHelp,
+      MOBILE_COPY.themePresetIncreasedContrastHelp,
+      MOBILE_COPY.accentIncreasedContrastHelp,
+      MOBILE_COPY.backgroundIncreasedContrastHelp,
+    ])
+      expect(hc.host.textContent).toContain(help);
+    expect(hc.find("mobile-appearance-accent-row")?.getAttribute("data-selected")).toBe("mono");
   });
 
-  it("opens the Theme Studio, lets users pick colors, patterns, and effects, and saves a custom theme", async () => {
-    const host = renderPanel({});
-    expect(host.querySelector('[data-testid="mobile-appearance-preset-aurora"]')).not.toBeNull();
-    expect(
-      host.querySelector('[data-testid="mobile-appearance-picture-pattern-mesh"]'),
-    ).not.toBeNull();
-    expect(host.querySelector('[data-testid="mobile-appearance-effect-halftone"]')).not.toBeNull();
+  it("goes back to the photo already kept, and asks for one only when there is none", async () => {
+    const without = renderPanel({});
+    await without.press("mobile-appearance-picture-custom");
+    expect(state.pickPhoto).toHaveBeenCalledTimes(1);
+    expect(without.find("mobile-appearance-clear-image")).toBeNull();
 
-    const createBtn = host.querySelector<HTMLElement>(
-      '[data-testid="mobile-appearance-create-theme"]',
+    const kept = renderPanel({
+      preferences: { picture: "pattern-dots", customImageUri: "file:///photo.jpg" },
+    });
+    await kept.press("mobile-appearance-picture-custom");
+    expect(state.setPicture).toHaveBeenCalledWith("custom");
+    expect(state.pickPhoto).toHaveBeenCalledTimes(1);
+    expect(kept.find("mobile-appearance-clear-image")).not.toBeNull();
+  });
+
+  it("says so when the theme in use has been changed", () => {
+    const look = { picture: mine.picture, effect: mine.effect, surfaceStyle: mine.surfaceStyle };
+    const saved = { ...look, customThemes: [mine], activeCustomThemeId: mine.id };
+    expect(renderPanel({ preferences: saved }).host.textContent).toContain(
+      MOBILE_COPY.themeOwnHelp(mine.name),
     );
-    expect(createBtn).not.toBeNull();
-    act(() => {
-      createBtn?.click();
-    });
-    expect(host.querySelector('[data-testid="mobile-theme-builder-sheet"]')).not.toBeNull();
+    expect(
+      renderPanel({ preferences: { ...saved, picture: "pattern-dots" } }).host.textContent,
+    ).toContain(MOBILE_COPY.themeChangedHelp(mine.name));
+  });
 
-    act(() => {
-      host.querySelector<HTMLElement>('[data-testid="mobile-theme-builder-tone-plum"]')?.click();
-      host.querySelector<HTMLElement>('[data-testid="mobile-theme-builder-accent-pink"]')?.click();
-      host
-        .querySelector<HTMLElement>('[data-testid="mobile-theme-builder-pattern-pattern-topo"]')
-        ?.click();
-      host
-        .querySelector<HTMLElement>('[data-testid="mobile-theme-builder-effect-halftone"]')
-        ?.click();
-    });
-    await act(async () => {
-      host.querySelector<HTMLElement>('[data-testid="mobile-theme-builder-save"]')?.click();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(state.saveCustomTheme).toHaveBeenCalledTimes(1);
+  it("offers no new theme when the phone holds all it can", async () => {
+    const customThemes = Array.from({ length: MAX_CUSTOM_THEMES }, (_, index) => ({
+      ...mine,
+      id: `theme-${index}`,
+    }));
+    const { find, host } = renderPanel({ preferences: { customThemes } });
+    expect(host.textContent).toContain(MOBILE_COPY.themeLimitReached(MAX_CUSTOM_THEMES));
+    act(() => find("mobile-appearance-create-theme")?.click());
+    expect(find("mobile-theme-builder-sheet")).toBeNull();
+  });
+});
+
+describe("the theme editor", () => {
+  const editing = {
+    preferences: { ...mine, customThemes: [mine], activeCustomThemeId: mine.id },
+  } as const;
+
+  it("shows the real background while a theme is made, and saves what was chosen", async () => {
+    const { find, press } = renderPanel({});
+    await press(
+      "mobile-appearance-create-theme",
+      "mobile-theme-builder-tone-plum",
+      "mobile-theme-builder-accent-pink",
+      "mobile-theme-builder-pattern-pattern-topo",
+      "mobile-theme-builder-effect-halftone",
+    );
+    expect(find("preview-ground")?.getAttribute("data-drawn")).toBe("pattern-topo halftone dark");
+    await press("mobile-theme-builder-save");
     expect(state.saveCustomTheme).toHaveBeenCalledWith(
       expect.objectContaining({
+        name: "Velvet Magenta",
         surfaceTone: "plum",
         accent: "pink",
         picture: "pattern-topo",
         effect: expect.objectContaining({ kind: "halftone" }),
       }),
     );
-    host.remove();
+    expect(find("mobile-theme-builder-sheet")).toBeNull();
   });
 
-  it("applies the Horizon monochrome signature look while keeping carbon/grey presets palette-only", async () => {
-    const host = renderPanel({});
-    expect(host.querySelector('[data-testid="mobile-appearance-preset-horizon"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="mobile-appearance-preset-carbon"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="mobile-appearance-preset-graphite"]')).not.toBeNull();
-    expect(
-      host.querySelector('[data-testid="mobile-appearance-picture-pattern-horizon"]'),
-    ).not.toBeNull();
+  it("keeps an unsaved theme when the phone turns light or dark", async () => {
+    const { find, press, render } = renderPanel({});
+    await press("mobile-appearance-create-theme", "mobile-theme-builder-pattern-pattern-grid");
+    render("light");
+    render("dark");
+    expect(find("mobile-theme-builder-pattern-pattern-grid-check")).not.toBeNull();
+  });
 
-    await act(async () => {
-      host.querySelector<HTMLElement>('[data-testid="mobile-appearance-preset-carbon"]')?.click();
-      await Promise.resolve();
-    });
-    expect(state.setThemePresetId).toHaveBeenCalledWith("carbon");
-
-    await act(async () => {
-      host.querySelector<HTMLElement>('[data-testid="mobile-appearance-preset-horizon"]')?.click();
-      await Promise.resolve();
-    });
-    expect(state.setThemePresetId).toHaveBeenCalledWith(
-      "horizon",
-      expect.objectContaining({
-        picture: "pattern-horizon",
-        effect: expect.objectContaining({ kind: "none" }),
-      }),
+  it("keeps an unsaved theme when turning the phone draws the page again", async () => {
+    const editor = { current: undefined };
+    const upright = renderPanel({ editor });
+    await upright.press(
+      "mobile-appearance-create-theme",
+      "mobile-theme-builder-pattern-pattern-grid",
     );
-    host.remove();
+    act(() => roots.pop()?.unmount());
+
+    const turned = renderPanel({ editor });
+    expect(turned.find("mobile-theme-builder-pattern-pattern-grid-check")).not.toBeNull();
+    await turned.press("mobile-theme-builder-save");
+    act(() => roots.pop()?.unmount());
+    expect(renderPanel({ editor }).find("mobile-theme-builder-sheet")).toBeNull();
+  });
+
+  it("asks before it drops changes, and closes at once when there are none", async () => {
+    const { find, press } = renderPanel(editing);
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await press("mobile-appearance-edit-theme", "sheet-close");
+    expect(ask).not.toHaveBeenCalled();
+    expect(find("mobile-theme-builder-sheet")).toBeNull();
+
+    await press("mobile-appearance-edit-theme", "mobile-theme-builder-tone-ocean", "sheet-close");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(find("mobile-theme-builder-tone-ocean")).not.toBeNull();
+    ask.mockReturnValue(true);
+    await press("sheet-close");
+    expect(find("mobile-theme-builder-sheet")).toBeNull();
+  });
+
+  it("deletes a theme only after the person confirms it", async () => {
+    const { press } = renderPanel(editing);
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await press("mobile-appearance-edit-theme", "mobile-theme-builder-delete");
+    expect(ask.mock.calls[0]?.[0]).toContain(MOBILE_COPY.themeDeleteAsk(mine.name));
+    expect(state.deleteCustomTheme).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    await press("mobile-theme-builder-delete");
+    expect(state.deleteCustomTheme).toHaveBeenCalledWith(mine.id);
   });
 });

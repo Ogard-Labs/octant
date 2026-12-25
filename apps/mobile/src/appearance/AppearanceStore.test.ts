@@ -3,8 +3,24 @@ import {
   createAppearanceStore,
   DEFAULT_APPEARANCE,
   keepsWallpaper,
+  MAX_CUSTOM_THEMES,
   parseAppearancePreferences,
 } from "./AppearanceStore";
+import type { MobileCustomTheme } from "../../design-system";
+
+function customTheme(id: string, more: Partial<MobileCustomTheme> = {}): MobileCustomTheme {
+  return {
+    id,
+    name: id,
+    surfaceTone: "midnight",
+    accent: "turquoise",
+    tintStrength: "rich",
+    surfaceStyle: "flat",
+    picture: "pattern-grid",
+    effect: { kind: "halftone", cell: 6, levels: 4 },
+    ...more,
+  };
+}
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -310,6 +326,146 @@ describe("AppearanceStore", () => {
   });
 });
 
+describe("a theme that brings its own look", () => {
+  const mine = {
+    picture: "soft-sunset",
+    effect: { kind: "dither", cell: 8, levels: 6 },
+    surfaceStyle: "flat",
+    accentStyle: "mono",
+  } as const;
+
+  async function storeWithMyLook() {
+    const storage = memoryStorage();
+    const store = createAppearanceStore(storage);
+    await store.setPicture(mine.picture);
+    await store.setEffect(mine.effect);
+    await store.setSurfaceStyle(mine.surfaceStyle);
+    await store.setAccentStyle(mine.accentStyle);
+    return { storage, store };
+  }
+
+  it("puts the person's own look back when they leave it for one that is only colours", async () => {
+    const { storage, store } = await storeWithMyLook();
+    const horizon = await store.setThemePresetId("horizon");
+    expect(horizon.picture).toBe("pattern-horizon");
+    // The look set aside outlives a restart.
+    const later = createAppearanceStore(storage);
+    expect(await later.setThemePresetId("carbon")).toMatchObject({
+      ...mine,
+      themePresetId: "carbon",
+    });
+
+    await later.saveCustomTheme(customTheme("mine", { surfaceStyle: "glass" }));
+    await later.setThemePresetId("horizon");
+    const back = await later.setThemePresetId("system");
+    expect(back).toMatchObject(mine);
+    expect(back.ownLook).toBeUndefined();
+  });
+
+  it("puts the look back when the theme in use is deleted, and leaves it when another is", async () => {
+    const { store } = await storeWithMyLook();
+    await store.saveCustomTheme(customTheme("first"));
+    await store.saveCustomTheme(customTheme("second", { picture: "pattern-dots" }));
+    expect((await store.deleteCustomTheme("first")).picture).toBe("pattern-dots");
+    expect(await store.deleteCustomTheme("second")).toMatchObject(mine);
+  });
+
+  it("goes back to the theme under a deleted one with that theme's own background", async () => {
+    const { store } = await storeWithMyLook();
+    await store.setThemePresetId("horizon");
+    await store.saveCustomTheme(customTheme("mine"));
+    const under = await store.deleteCustomTheme("mine");
+    expect(under.picture).toBe("pattern-horizon");
+    expect(await store.setThemePresetId("system")).toMatchObject(mine);
+  });
+
+  it("keeps what the person changes while the theme is on", async () => {
+    const { store } = await storeWithMyLook();
+    await store.setThemePresetId("horizon");
+    await store.setPicture("pattern-dots");
+    expect(await store.setThemePresetId("system")).toMatchObject({
+      ...mine,
+      picture: "pattern-dots",
+    });
+  });
+
+  it("brings the photo back after a theme with another background", async () => {
+    const store = createAppearanceStore(memoryStorage());
+    await store.saveCustomImage("data:image/png;base64,abc");
+    await store.setThemePresetId("horizon");
+    const back = await store.setThemePresetId("system");
+    expect(back.picture).toBe("custom");
+    expect(back.customImageUri).toBe("data:image/png;base64,abc");
+
+    await store.setThemePresetId("horizon");
+    await store.clearCustomImage();
+    expect((await store.setThemePresetId("system")).picture).toBe("plain");
+  });
+
+  it("leaves the person's effect alone when they only resize the theme's", async () => {
+    const store = createAppearanceStore(memoryStorage());
+    await store.setPicture("soft-glow");
+    const horizon = await store.setThemePresetId("horizon");
+    const resized = await store.setEffect({ ...horizon.effect, cell: horizon.effect.cell + 2 });
+    expect(resized.effect).toEqual({ ...horizon.effect, cell: horizon.effect.cell + 2 });
+    expect(await store.setThemePresetId("system")).toMatchObject({
+      picture: "soft-glow",
+      effect: { kind: "none" },
+    });
+
+    // Another effect is a choice of their own, and so is its size.
+    await store.setThemePresetId("horizon");
+    await store.setEffect({ kind: "halftone", cell: 5, levels: 4 });
+    await store.setEffect({ kind: "halftone", cell: 9, levels: 4 });
+    expect((await store.setThemePresetId("system")).effect).toMatchObject({
+      kind: "halftone",
+      cell: 9,
+    });
+  });
+
+  it("keeps what was not the theme's when it was saved before looks were set aside", async () => {
+    const storage = memoryStorage();
+    const theirs = { picture: "soft-sunset", accentStyle: "mono", surfaceStyle: "flat" };
+    await storage.setItem(
+      "appearance.preferences.v1",
+      JSON.stringify({ themePresetId: "forest", ...theirs }),
+    );
+    expect(await createAppearanceStore(storage).setThemePresetId("system")).toMatchObject(theirs);
+  });
+
+  it("starts from the default look when a theme was saved before looks were set aside", async () => {
+    const storage = memoryStorage();
+    await storage.setItem(
+      "appearance.preferences.v1",
+      JSON.stringify({ themePresetId: "horizon", picture: "pattern-horizon" }),
+    );
+    expect((await createAppearanceStore(storage).setThemePresetId("system")).picture).toBe("plain");
+  });
+});
+
+describe("the themes a person made", () => {
+  it("refuses one more than the phone keeps and deletes none to make room", async () => {
+    const store = createAppearanceStore(memoryStorage());
+    for (let index = 0; index < MAX_CUSTOM_THEMES; index += 1) {
+      await store.saveCustomTheme(customTheme(`theme-${index}`));
+    }
+    await expect(store.saveCustomTheme(customTheme("one-more"))).rejects.toThrow(
+      String(MAX_CUSTOM_THEMES),
+    );
+    const kept = (await store.load()).customThemes ?? [];
+    expect(kept).toHaveLength(MAX_CUSTOM_THEMES);
+    expect(kept.some((theme) => theme.id === "theme-0")).toBe(true);
+  });
+
+  it("keeps an edited theme where it stood", async () => {
+    const store = createAppearanceStore(memoryStorage());
+    for (const id of ["a", "b", "c"]) await store.saveCustomTheme(customTheme(id));
+    const next = await store.saveCustomTheme(customTheme("a", { name: "Renamed" }));
+    expect(next.customThemes?.map((theme) => theme.name)).toEqual(["c", "b", "Renamed"]);
+    expect(next.activeCustomThemeId).toBe("a");
+  });
+});
+
 describe("wallpaper survival", () => {
   it("falls back to the plain page when the stored photo file is gone", async () => {
     const storage = memoryStorage();
@@ -359,13 +515,23 @@ describe("wallpaper copies on disk", () => {
     expect(removed).toEqual(["file:///docs/background-1.jpg"]);
   });
 
-  it("deletes the copy when the photo is removed or another picture is chosen", async () => {
+  it("deletes the copy only when the photo is removed", async () => {
     const { store, removed } = storeWithRemovals();
     await store.saveCustomImage("file:///docs/background-1.jpg");
-    await store.clearCustomImage();
-    await store.saveCustomImage("file:///docs/background-2.jpg");
     await store.setPicture("atmosphere");
-    expect(removed).toEqual(["file:///docs/background-1.jpg", "file:///docs/background-2.jpg"]);
+    await store.setThemePresetId("horizon");
+    await store.saveCustomTheme(customTheme("mine"));
+    await store.setPicture("plain");
+    expect(removed).toEqual([]);
+    expect((await store.load()).customImageUri).toBe("file:///docs/background-1.jpg");
+
+    const shown = await store.setPicture("custom");
+    expect(shown.picture).toBe("custom");
+    expect(shown.customImageUri).toBe("file:///docs/background-1.jpg");
+
+    await store.clearCustomImage();
+    expect(removed).toEqual(["file:///docs/background-1.jpg"]);
+    expect((await store.setPicture("custom")).picture).toBe("plain");
   });
 
   it("keeps the copy that is still the wallpaper", async () => {

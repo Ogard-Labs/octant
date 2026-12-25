@@ -311,23 +311,28 @@ These rules hold for every phase and are not reopened by any slice:
   request fades and rises into place. Changing steps within a question set
   keeps it still. Reduce Motion suppresses both effects. The composer follows
   the system keyboard without pulling a reader away from earlier messages.
-- **Colours, custom themes, and patterns.** Appearance offers the shared
-  built-in dual-mode palettes directly on the phone (Default Obsidian/Paper,
-  monochrome and carbon/grey palettes including Horizon, Carbon, Graphite,
-  Titanium, Tungsten, Basalt, and Monolith, true-black OLED Ink/Obsidian/Onyx,
-  Brass, the desktop tinted families, and extended colour themes including
-  Aurora, Cobalt, Crimson, Amber, Violet, Forest, Marigold, Sakura, Cinder,
-  Jade, Glacier, Turquoise, Copper, Nordic, and Matcha) plus a local Theme
-  Studio for creating, editing, and saving named custom themes combining base
-  surface colour, accent colour, tint strength, material (`Glass`/`Flat`),
-  background pattern or picture (`Horizon`, `Aurora mesh`, `Topo`,
-  `Silk waves`, `Blueprint`, `Dots`, `Woven`, bundled prints, or a photo), and
-  one-shot GPU background effects (`Pixelate`, `Dither`, `Halftone`,
-  `Scanlines`, `ASCII`). Horizon pairs its monochrome carbon-slate palette with
-  the curved dot-matrix Horizon backdrop by default (with ASCII, Halftone, and
-  other print effects one tap away) while letting the person change either
-  freely. Every built-in and custom palette derives both light and dark roles with a distinct tonal step and hairline
-  between the sidebar and reading stage while clearing WCAG AA text contrast.
+- **Themes, backgrounds and effects.** Appearance lists the shared dual-mode
+  palettes and the phone's own in three groups: Neutral (Default, Carbon,
+  Graphite, Monolith and other greys and blacks), Colour, and Signature
+  (Horizon, Aurora, Forest and Nordic), which bring a background. It shows four
+  of each until the person asks for all. Horizon is a carbon theme with a
+  planet, its orbits and stars drawn in characters. The person's own themes
+  stand first. The editor starts from the look the phone has now and combines
+  a base colour, tint, accent, background, effect and surfaces, with a preview
+  drawn by the same code as the app. Its choices survive the phone
+  turning light or dark, being turned on its side, folded or unfolded. It asks
+  before dropping changes and before deleting a theme.
+  A phone keeps 24 themes; when it is full it says so and drops none.
+- **A theme takes nothing away.** A signature or saved theme brings its own
+  background, effect and surfaces. The ones the person chose without a theme
+  are kept and come back with Default or any theme that brings none. A photo
+  stays on the phone, offered under Background, until the person removes or
+  replaces it.
+- **Reading over a background.** Text, status marks and links keep 4.5:1 over
+  every background, effect and theme, saved ones included. The renderer holds
+  the background inside the limit the colours were chosen for
+  (`apps/mobile/design-system/README.md`), so no screen adds a veil of its own.
+- **Following a computer's colours.**
   Appearance can also follow one directly paired computer's desktop
   palette. Remember only the pairing choice. Read `GET /api/theme/bootstrap`
   while connected, on return and every 30 seconds in the foreground. Resolve
