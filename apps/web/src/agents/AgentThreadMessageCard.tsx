@@ -55,16 +55,18 @@ export function SteeredAgentThreadMessage(props: { readonly message: AgentThread
 /** The sending thread as this window knows it, or in plain words when it lists none. */
 function SendingThread(props: { readonly message: AgentThreadMessage }) {
   const { message } = props;
-  const listed = useThreadReferences().find(message.senderThreadId);
-  if (message.kind === "message" && message.fromComputer !== undefined)
-    return <>a thread on {message.fromComputer}</>;
-  if (listed === undefined) return <>another thread</>;
+  const threads = useThreadReferences();
+  const title =
+    threads.find(message.senderThreadId)?.thread.title ??
+    threads.findElsewhere(message.senderThreadId)?.title;
+  const computer = message.kind === "message" ? message.fromComputer : undefined;
+  if (title === undefined)
+    return computer === undefined ? <>another thread</> : <>a thread on {computer}</>;
   return (
-    <LazyThreadReferenceChip
-      look="link"
-      threadId={message.senderThreadId}
-      title={listed.thread.title}
-    />
+    <>
+      <LazyThreadReferenceChip look="link" threadId={message.senderThreadId} title={title} />
+      {computer === undefined ? null : ` on ${computer}`}
+    </>
   );
 }
 

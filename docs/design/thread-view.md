@@ -1253,8 +1253,10 @@ A message another thread's agent sent is the same kind of turn in Work and
 Code: a left-aligned "Message from <thread>" card with the message as Markdown,
 folded after about eight lines behind Show full message. The name is the
 sending thread's own and opens its card, with **Open thread**; a thread this
-window does not list reads "another thread", and one on another of the person's
-computers "a thread on <computer>". What the host asked for after the message,
+window does not list reads "another thread". One on another of the person's
+computers reads "<thread> on <computer>" with **Open on <computer>** where this
+window lists that computer's Code threads, and "a thread on <computer>"
+elsewhere. What the host asked for after the message,
 such as a structured result, sits behind an Added by Octant disclosure. A
 message steered into the running turn is the same card under "Sent while the
 turn ran", a waiting one names its thread in the queue, and a turn the host
@@ -1262,8 +1264,8 @@ started because a message waits says which thread left it.
 
 A reply names a thread with a link to `octant:thread/<thread id>`, which agents
 with `octant_threads` are told. It is drawn as the thread's reference where the
-window lists that thread and as its words anywhere else, as in a Canvas
-document. Every other `octant:` link in a reply is its words.
+window lists that thread, here or on another of the person's computers, and as
+its words anywhere else, as in a Canvas document. Every other `octant:` link in a reply is its words.
 
 Subagents the provider runtime started itself are rows in the same card,
 counted and previewed by the same rules as managed runs, finished ones

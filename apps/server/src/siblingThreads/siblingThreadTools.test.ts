@@ -1664,6 +1664,44 @@ describe("acting on another computer's threads", () => {
     memberId: memberX as never,
   });
 
+  it("says how to take over a thread on another computer only where this turn may reach one", async () => {
+    for (const mode of ["work", "code"] as const) {
+      const help = async (options: {
+        readonly members: ReadonlyArray<string>;
+        readonly held?: string;
+      }) => {
+        const { call } = harness({
+          mode,
+          lifecycle: {} as never,
+          messaging: {} as never,
+          remoteActions: {
+            members: () =>
+              options.members.map((memberId) => ({ memberId: memberId as never, name: "Studio" })),
+            captureLink: () => () => true,
+            grant: async () => ({ status: "refused", kind: "unsupported" }),
+            act: async () => ({ status: "refused", kind: "unsupported" }),
+            recordSent: () => undefined,
+          },
+          ...(options.held === undefined
+            ? {}
+            : {
+                memberStart: () => ({ memberId: options.held ?? "", fenced: true }),
+                memberActs: () => "auto" as const,
+              }),
+        });
+        return ((await call({ operation: "help" })).result as { readonly help: string }).help;
+      };
+      const linked = await help({ members: [memberX] });
+      expect(linked).toContain("For a thread on another computer");
+      expect(linked.includes("fetch that branch and merge it here")).toBe(mode === "code");
+      expect(linked.includes("attach does not cross")).toBe(mode === "work");
+      expect(await help({ members: [] })).not.toContain("For a thread on another computer");
+      expect(await help({ members: [memberY], held: memberX })).not.toContain(
+        "For a thread on another computer",
+      );
+    }
+  });
+
   it("sends a message on another computer's thread to that computer with the turn's level, and marks the caller before it reads the answer", async () => {
     const h = remoteHarness({
       status: "acted",

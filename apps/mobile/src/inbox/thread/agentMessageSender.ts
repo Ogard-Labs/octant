@@ -7,7 +7,10 @@ export function agentMessageSender(
   message: AgentThreadMessage,
   threads: Pick<ThreadLinks, "titleOf"> | undefined,
 ): string {
-  return message.kind === "message" && message.fromComputer !== undefined
-    ? MOBILE_COPY.messageFromComputer(message.fromComputer)
-    : (threads?.titleOf(message.senderThreadId) ?? MOBILE_COPY.messageFromAnotherThread);
+  const title = threads?.titleOf(message.senderThreadId);
+  const computer = message.kind === "message" ? message.fromComputer : undefined;
+  if (computer === undefined) return title ?? MOBILE_COPY.messageFromAnotherThread;
+  return title === undefined
+    ? MOBILE_COPY.messageFromComputer(computer)
+    : MOBILE_COPY.messageThreadOnComputer(title, computer);
 }

@@ -975,6 +975,16 @@ describe("messages the person did not write in the composer", () => {
     expect(transcript(work([{ prompt }])).host.textContent).toContain(
       "Message from another thread",
     );
+    const fromStudio = prompt.replace(
+      /thread \S+ in this Project/,
+      `an agent's thread ${sender} on your computer "Studio"`,
+    );
+    expect(transcript(work([{ prompt: fromStudio }])).host.textContent).toContain(
+      "Message from a thread on Studio",
+    );
+    const { host } = transcript({ ...work([{ prompt: fromStudio }]), threadLinks });
+    expect(host.textContent).toContain("Message from Release on Studio");
+    expect(host.querySelector('[data-testid$="-open"]')).not.toBeNull();
   });
 
   it("says who sent a message into a running turn, and when", () => {

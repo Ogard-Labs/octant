@@ -5,7 +5,7 @@ import {
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
-import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
+import { listsOf, threadOnComputer } from "../threadReferences/threadReferenceLists.test-support";
 import { AgentThreadMessageCard } from "./AgentThreadMessageCard";
 import { agentThreadMessageText, SENDING_THREAD_ID } from "./agentThreadMessage.test-support";
 
@@ -50,6 +50,38 @@ describe("a message from another thread", () => {
   ])("says plainly that it came from %s", (_sender, over, words) => {
     const { container } = draw(agentThreadMessageText("Hello", over), { listed: false });
     expect(container).toHaveTextContent(words);
+  });
+
+  it("names the thread on another computer this window lists, and opens it there", async () => {
+    const onOpenElsewhere = vi.fn();
+    const message = parseAgentThreadMessage(
+      agentThreadMessageText("The branch is pushed.", { fromComputer: "Studio" }),
+    );
+    if (message === undefined) throw new Error("The fixture is not a message from a thread.");
+    const { container } = render(
+      <ThreadReferencesContext.Provider
+        value={{
+          ...listsOf({}),
+          elsewhere: [
+            threadOnComputer({
+              hostId: "studio",
+              computer: "Studio",
+              threadId: SENDING_THREAD_ID,
+              title: "Release branch",
+            }),
+          ],
+          onOpenElsewhere,
+        }}
+      >
+        <AgentThreadMessageCard message={message} />
+      </ThreadReferencesContext.Provider>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Thread: Release branch, Code, Studio" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open on Studio" }));
+    expect(onOpenElsewhere).toHaveBeenCalledExactlyOnceWith("studio", SENDING_THREAD_ID);
+    expect(container).toHaveTextContent("Message from Release branch on Studio");
   });
 
   it("folds a long message and keeps what Octant added apart from it", () => {

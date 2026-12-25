@@ -1078,14 +1078,33 @@ const TAKE_OVER_HELP: Readonly<Record<"code" | "work", string>> = {
   work: "To take over another thread's work when the person asks (to merge threads, or to finish one in this thread): read it to its first message. Send it a message (reference, mode steer while it works, otherwise auto) that says what you take over and asks it to stop, attach the files you need to this thread, and say what is left. wait for it, then read its answer. It reads your message as data and may decline; if it keeps changing what you took over, interrupt it. Settle a thread with organize only when nothing is left in it. End by telling the person, for each thread by its link, what you took over, what is left there, and whether it can be closed.",
 };
 
+/**
+ * What differs when the thread is on a linked computer: that computer decides
+ * what may change there, and no file of its is within reach here. Code crosses
+ * as a pushed branch, the way the person continues it on another computer.
+ */
+const TAKE_OVER_ELSEWHERE_HELP: Readonly<Record<"code" | "work", string>> = (() => {
+  const reach =
+    "For a thread on another computer the order is the same: list names each computer and what it lets you do there (mayDo), and list with its member gives the thread's reference. Unless mayDo.threadActions.fullAccess covers its Project, you may message or settle only threads this computer's agents started there. When wait says it waits for the person, they answer on that computer.";
+  const refused =
+    "leave the thread as it is and tell the person, who can change what that computer allows in the link between the two";
+  return {
+    code: `${reach} You cannot reach its worktree, so ask it to push the branch it committed and to name it, then fetch that branch and merge it here. If you may not change the thread or its branch cannot be pushed, ${refused}, or move the thread here.`,
+    work: `${reach} You cannot reach its files and attach does not cross, so ask it to write what you need in its answer, and tell the person which files stay there. If you may not change the thread, ${refused}.`,
+  };
+})();
+
 /** The recipe goes to a turn that may both message a thread and settle it. */
 function takeOverHelp(
   operations: ReadonlyArray<ThreadsToolOperation>,
   mode: "code" | "work" | "chat",
+  reachesOtherComputers = false,
 ): string | undefined {
   if (mode === "chat" || !operations.includes("send") || !operations.includes("organize"))
     return undefined;
-  return TAKE_OVER_HELP[mode];
+  return reachesOtherComputers
+    ? `${TAKE_OVER_HELP[mode]} ${TAKE_OVER_ELSEWHERE_HELP[mode]}`
+    : TAKE_OVER_HELP[mode];
 }
 
 function helpLineFor(
@@ -2871,6 +2890,12 @@ export function createThreadsTools(input: {
       }
     },
   };
+  const helpCaller = callerOf(input.source, callerThreadId);
+  const reachesOtherComputers =
+    helpCaller !== undefined &&
+    (input.source.remoteActions?.members() ?? []).some((member) =>
+      mayReachMember(input.source, helpCaller, member.memberId),
+    );
   return withToolFamilyHelp(tools, {
     [SIBLING_THREADS_TOOL_NAME]: [
       ...operations.map((operation) =>
@@ -2880,7 +2905,9 @@ export function createThreadsTools(input: {
           input.waitLimitMs?.() ?? DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
         ),
       ),
-      ...[takeOverHelp(operations, input.mode)].filter((line) => line !== undefined),
+      ...[takeOverHelp(operations, input.mode, reachesOtherComputers)].filter(
+        (line) => line !== undefined,
+      ),
     ].join(" "),
   });
 }

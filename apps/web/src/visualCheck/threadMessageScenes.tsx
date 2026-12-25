@@ -9,16 +9,18 @@ import {
   ThreadReferencesContext,
   type ThreadReferenceLists,
 } from "../threadReferences/ThreadReferences";
+import { threadOnComputer } from "../threadReferences/threadReferenceLists.test-support";
 import { drawn } from "./surfaceScenes";
 
 /**
- * One thread taking over what two others held, as its transcript shows it: a
- * message from a listed thread, one from another computer, the turn a waiting
- * message started, and the reply that names each thread by its link.
+ * One thread taking over what others held, as its transcript shows it: a
+ * message from a listed thread, one from a thread on another computer, the turn
+ * a waiting message started, and the reply that names each thread by its link.
  */
 
 const RELEASE = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
 const DOCS = "8a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+const RUNNERS = "9a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
 const PROJECT = "33333333-3333-4333-8333-333333333333";
 
 const LISTS: ThreadReferenceLists = {
@@ -31,11 +33,20 @@ const LISTS: ThreadReferenceLists = {
   projects: [{ id: PROJECT, name: "octant" }],
   withProviderMark: (thread) => thread,
   onOpen: () => undefined,
+  elsewhere: [
+    threadOnComputer({
+      hostId: "studio",
+      computer: "Studio",
+      threadId: RUNNERS,
+      title: "Upgrade the build runners",
+    }),
+  ],
+  onOpenElsewhere: () => undefined,
 };
 
 function received(body: string, over: { fromComputer?: string; hostNote?: string } = {}) {
   const header = agentThreadMessageHeader({
-    senderThreadId: RELEASE,
+    senderThreadId: over.fromComputer === undefined ? RELEASE : RUNNERS,
     senderProjectId: PROJECT,
     targetProjectId: PROJECT,
     fromComputer: over.fromComputer,
@@ -49,19 +60,20 @@ const MESSAGES = [
   received(
     "Understood: you prepare the release and I stop here.\n\n- `fix/updater` is committed and pushed.\n- I no longer watch its pull request.",
   ),
-  received("The install guide needs a new screenshot.", {
+  received("`fix/runners` is pushed. The Linux runner still needs a restart.", {
     fromComputer: "Studio",
     hostNote: "Submit your final structured result.",
   }),
   agentThreadMessageWakePrompt(DOCS),
 ];
 
-const REPLY = `I merged both threads into this one.
+const REPLY = `I merged the three threads into this one.
 
 | Thread | What moved | Left there |
 | --- | --- | --- |
 | [Prepare the release](octant:thread/${RELEASE}) | \`fix/updater\` and its pull request | Nothing, it can be closed |
-| [Rewrite the install guide](octant:thread/${DOCS}) | The first two chapters | One screenshot |`;
+| [Rewrite the install guide](octant:thread/${DOCS}) | The first two chapters | One screenshot |
+| [Upgrade the build runners](octant:thread/${RUNNERS}) | \`fix/runners\` | A restart on Studio |`;
 
 function ThreadMessagesScene() {
   return (

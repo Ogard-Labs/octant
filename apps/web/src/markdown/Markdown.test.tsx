@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
-import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
+import { listsOf, threadOnComputer } from "../threadReferences/threadReferenceLists.test-support";
 import { Markdown, settledMarkdownBlocks } from "./Markdown";
 import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
 
@@ -120,6 +120,27 @@ describe("Markdown", () => {
     );
     expect(await screen.findByRole("button", { name: /^Thread: the release/ })).toBeInTheDocument();
     listed.unmount();
+    const paired = render(
+      <ThreadReferencesContext.Provider
+        value={{
+          ...listsOf({}),
+          elsewhere: [
+            threadOnComputer({
+              hostId: "studio",
+              computer: "Studio",
+              threadId: id,
+              title: "Release",
+            }),
+          ],
+        }}
+      >
+        <Markdown body={body} />
+      </ThreadReferencesContext.Provider>,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Thread: the release, Code, Studio" }),
+    ).toBeInTheDocument();
+    paired.unmount();
     const { container } = render(<Markdown body={body} />);
     await vi.waitFor(() => expect(container).toHaveTextContent("Closed the release and a plan."));
     expect(screen.queryByRole("button")).not.toBeInTheDocument();

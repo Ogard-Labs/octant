@@ -506,6 +506,15 @@ worker thread under the rules in
     thread's worktree is open only at Full access. Rationale: an operation that
     moved work between threads would need a rule for every half-finished state,
     while the agents involved can say what is unfinished.
+    A thread on another of the person's computers is taken over the same way,
+    with the [actions a linked computer allows](hub-and-spokes.md#messaging-between-members).
+    `help` adds what differs only for a turn that may reach one. The other
+    computer decides what may change there, so below a Full access link only
+    threads this computer's agents started there can be taken over, and an
+    agent that is refused tells the person. Its files are out of reach. Code
+    crosses as a branch its own agent pushes, as when the person
+    [continues Code work on another computer](hub-and-spokes.md#moving-a-thread-to-another-member).
+    A Work thread's files stay there, and its agent answers with what is needed.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
   read-only operations, which change nothing outside the caller's own record,

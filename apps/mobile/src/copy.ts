@@ -102,6 +102,7 @@ export const MOBILE_COPY = {
   messageFrom: (sender: string) => `Message from ${sender}`,
   messageFromAnotherThread: "another thread",
   messageFromComputer: (computer: string) => `a thread on ${computer}`,
+  messageThreadOnComputer: (title: string, computer: string) => `${title} on ${computer}`,
   messageWake: (sender: string) => `Octant started this turn because ${sender} left a message.`,
   messageOpenThread: "Open thread",
   messageShow: "Show message",
