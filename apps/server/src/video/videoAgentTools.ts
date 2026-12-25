@@ -692,18 +692,6 @@ function threadVideoAgentToolPort(input: ThreadVideoGenerationHostPortInput): Vi
   };
 }
 
-/** Host-owned `MediaVideoGenerationHostPort` for one thread turn, enforcing offers, confinement, and spend ceilings. */
-export function createThreadVideoGenerationHostPort(
-  input: ThreadVideoGenerationHostPortInput,
-): MediaVideoGenerationHostPort | undefined {
-  const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
-  if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
-  return buildVideoGenerationHostPort({
-    ...scope,
-    port: threadVideoAgentToolPort(input),
-  });
-}
-
 export function createThreadVideoAgentTools(
   input: ThreadVideoGenerationHostPortInput & {
     readonly recordExternalContentIngestion: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];

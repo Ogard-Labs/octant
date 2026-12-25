@@ -820,18 +820,6 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
   };
 }
 
-/** Host-owned `MediaImageGenerationHostPort` for one thread turn, enforcing offers, confinement, and spend ceilings. */
-export function createThreadImageGenerationHostPort(
-  input: ThreadImageGenerationHostPortInput,
-): MediaImageGenerationHostPort | undefined {
-  const scope = { threadKind: input.threadKind, scopeId: input.scopeId };
-  if (input.unattended === true && input.kept.remembered(scope) === undefined) return undefined;
-  return buildImageGenerationHostPort({
-    ...scope,
-    port: threadImageAgentToolPort(input),
-  });
-}
-
 export function createThreadImageAgentTools(
   input: ThreadImageGenerationHostPortInput,
 ): AppManagedToolSet | undefined {

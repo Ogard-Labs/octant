@@ -71,7 +71,6 @@ import {
 } from "./canvasExportTargets";
 import { FOLDER_EXPORT_TARGET_ID } from "./folderExportTarget";
 import { GIST_EXPORT_TARGET_ID, type GistExportAvailability } from "./gistExportTarget";
-import { createPageHostExportTarget } from "../../../../packages/plugin-api/examples/docs-md-export/index.mjs";
 import type { GistCreationRequest, GistCreationResult } from "../github/gistCreationPort";
 
 const directories: string[] = [];
@@ -378,95 +377,6 @@ function pictureRequest(format: "png" | "pdf" | "pptx") {
 }
 
 describe("canvas export service", () => {
-  it("offers the example destination through activation and publishes only its approved payload", async () => {
-    const target = createPageHostExportTarget({ apiBase: "https://pages.example/api" });
-    let facts: CanvasExportActivationFacts = {
-      installed: false,
-      trusted: false,
-      desiredEnabled: false,
-      effectiveState: { kind: "blocked", reason: "waiting" },
-      connected: true,
-    };
-    const { service, eventStore, connection } = harness(() => [{ target, facts }]);
-    const upload = vi.fn(async (_input: Request) =>
-      Response.json({ url: "https://pages.example/launch", id: "page-1" }, { status: 201 }),
-    );
-    const originalFetch = globalThis.fetch;
-    vi.stubGlobal("fetch", upload);
-    try {
-      expect((await service.offers(canvasId))?.targets).toEqual([]);
-      facts = { ...facts, installed: true };
-      expect((await service.offers(canvasId))?.targets).toEqual([]);
-      facts = { ...facts, trusted: true };
-      expect((await service.offers(canvasId))?.targets).toEqual([]);
-      facts = { ...facts, desiredEnabled: true };
-      expect((await service.offers(canvasId))?.targets).toEqual([]);
-      facts = { ...facts, effectiveState: { kind: "effective" } };
-      expect((await service.offers(canvasId))?.targets).toMatchObject([
-        { targetId: "example-page-host", status: "ready" },
-      ]);
-
-      const prepared = await service.prepare(prepareRequest("example-page-host"), true);
-      expect(prepared.kind).toBe("approval");
-      expect(upload).not.toHaveBeenCalled();
-      expect(eventStore.replay()).toEqual([]);
-      if (prepared.kind !== "approval") throw new Error("Expected a held export card.");
-      expect(prepared.card.destinationNote).toContain("host can read it");
-      await service.decide({
-        canvasId,
-        approvalId: prepared.card.approvalId,
-        decision: "denied",
-        permitted: true,
-        actor: localActor,
-      });
-      expect(upload).not.toHaveBeenCalled();
-
-      const accepted = await service.prepare(prepareRequest("example-page-host"), true);
-      if (accepted.kind !== "approval") throw new Error("Expected a held export card.");
-      const delivery = await service.decide({
-        canvasId,
-        approvalId: accepted.card.approvalId,
-        decision: "approved",
-        permitted: true,
-        actor: localActor,
-      });
-      expect(delivery).toMatchObject({
-        kind: "exported",
-        record: {
-          outcome: {
-            kind: "receipt",
-            receipt: { kind: "link", href: "https://pages.example/launch" },
-          },
-        },
-      });
-      expect(upload).toHaveBeenCalledTimes(1);
-      expect(upload.mock.calls[0]?.[0]?.url).toBe("https://pages.example/api/pages");
-      expect(await upload.mock.calls[0]?.[0]?.json()).toEqual({
-        title: accepted.card.title,
-        format: accepted.card.format,
-        body: accepted.card.payload,
-      });
-      expect(eventStore.replay()).toHaveLength(1);
-
-      const revoked = await service.prepare(prepareRequest("example-page-host"), true);
-      if (revoked.kind !== "approval") throw new Error("Expected a held export card.");
-      facts = { ...facts, desiredEnabled: false };
-      expect(
-        await service.decide({
-          canvasId,
-          approvalId: revoked.card.approvalId,
-          decision: "approved",
-          permitted: true,
-          actor: localActor,
-        }),
-      ).toMatchObject({ kind: "refused", code: "not-offered" });
-      expect(upload).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.stubGlobal("fetch", originalFetch);
-      connection.close();
-    }
-  });
-
   it("keeps a design the deck does not place as its own sheets after the slides", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const blocks = [
@@ -3332,7 +3242,7 @@ describe("canvas export service", () => {
 
   it("does not pass a client's audience choice to a destination that offered none", async () => {
     // A destination that describes nothing — no path, no account, no audience —
-    // is the shape a third-party target with no card facts has. The route
+    // is the shape a target with no card facts has. The route
     // forwards whatever visibility the client sent, so the service is what must
     // keep that choice from arriving as a confirmed audience.
     const seen: Array<{ readonly path?: string; readonly visibility?: string }> = [];
@@ -3468,28 +3378,7 @@ describe("asynchronous destination descriptions", () => {
   });
 });
 
-describe("export package identity", () => {
-  it("requires a new approval after a destination package changes", async () => {
-    const calls: CanvasExportRenderedOutput[] = [];
-    const original = binding("reading-copy", calls);
-    let identity = "reviewed-package-digest";
-    const { service, connection } = harness(() => [{ ...original, identity }]);
-    const prepared = await service.prepare(prepareRequest(), true);
-    if (prepared.kind !== "approval") throw new Error("expected approval");
-    identity = "replacement-package-digest";
-    expect(
-      await service.decide({
-        canvasId,
-        approvalId: prepared.card.approvalId,
-        decision: "approved",
-        permitted: true,
-        actor: localActor,
-      }),
-    ).toMatchObject({ kind: "refused", code: "not-offered" });
-    expect(calls).toHaveLength(0);
-    connection.close();
-  });
-
+describe("export approval authority", () => {
   it("lets a person-paired device prepare and approve a public-link export journaled as that device while refusing restricted remote devices", async () => {
     const calls: CanvasExportRenderedOutput[] = [];
     const original = binding("reading-copy", calls);

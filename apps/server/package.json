@@ -37,9 +37,7 @@
     "test:evidence": "bun ../../scripts/run-verification.ts run test:evidence:steps",
     "test:evidence:steps": "bun ../../scripts/build-linux-sandbox-launch.ts && vitest run --project evidence --testTimeout=300000",
     "egress-proxy:benchmark": "OCTANT_RUN_EGRESS_PROXY_BENCHMARK=1 vitest run --project evidence --testTimeout=600000 src/harness/nativeHarnessEgressProxy.benchmark.test.ts",
-    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json",
-    "canvas:export:plugin:smoke": "bun src/canvas/canvasExportWorker.smoke.ts",
-    "canvas:export:installed:smoke": "bun src/canvas/canvasExportInstalled.smoke.ts"
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "catalog:",

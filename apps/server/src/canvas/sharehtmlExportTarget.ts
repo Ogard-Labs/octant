@@ -11,8 +11,7 @@ import type { SharehtmlPort } from "./sharehtmlPort";
 /**
  * Publishing a rendered Canvas as one HTML page on sharehtml.org.
  *
- * This rides the same published export port a third-party destination does: it
- * declares a contribution, describes what the person is approving, and is
+ * The destination describes what the person is approving and is
  * called only after approval. The service needs no account for an anonymous
  * upload; the page is always unlisted, served byte-for-byte on its own origin,
  * kept until deleted, and capped at 5 MB free. The manage URL comes back once

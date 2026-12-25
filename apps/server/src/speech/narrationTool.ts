@@ -36,7 +36,6 @@ type Turn = Pick<Offer, "scopeId" | "threadKind"> & {
   readonly root: () => Promise<string | undefined>;
 };
 export type NarrationForTurn = (turn: Turn) => AppManagedToolSet | undefined;
-export type NarrationPortForTurn = (turn: Omit<Turn, "toolConstraints">) => MediaNarrationHostPort;
 
 export function narrationDecision(offer: Offer, decision: ServiceOfferDecision) {
   if (decision.decision === "cancel") return { outcome: { status: "cancelled" } } as const;

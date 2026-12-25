@@ -52,16 +52,9 @@ import { WorkTurnService } from "../work/workTurnService";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import { JournalNavigatorAssistantBindingStore } from "../navigatorAssistant/navigatorAssistantBindingStore";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/chatAttachmentStore";
-import {
-  createThreadImageAgentTools,
-  createThreadImageGenerationHostPort,
-} from "../image/imageAgentTools";
+import { createThreadImageAgentTools } from "../image/imageAgentTools";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
-import {
-  createThreadVideoAgentTools,
-  createThreadVideoGenerationHostPort,
-} from "../video/videoAgentTools";
-import type { ContributedMediaToolsResolver } from "../mediaTools/mediaToolPlugins";
+import { createThreadVideoAgentTools } from "../video/videoAgentTools";
 import { attachedImageSources } from "../image/threadImageSourcePorts";
 import { createLinkedThreadRouteHandler } from "../linkedThread/linkedThreadRoutes";
 import { createLinkedThreadRuntime } from "../linkedThread/linkedThreadRuntime";
@@ -113,7 +106,7 @@ import type { AppManagedToolSet } from "../chat/chatTurnRunner";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
-import { createThreadImageDescriptionHostPort, lookToolForThread } from "../image/lookTool";
+import { lookToolForThread } from "../image/lookTool";
 import { modelLabelOf } from "./imageDescriber";
 import { supportsConversationInput } from "./conversationInputs";
 import { providerToolCallPauseLimitMs, stalledTurnLimitMs } from "../providers/turnBudget";
@@ -150,15 +143,12 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly hubActScopeSlot: HubActScopeSlot;
-  readonly contributedMediaTools: ContributedMediaToolsResolver;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
     | "browserCaptures"
     | "imageGenerationOffers"
     | "videoOffers"
-    | "isPairedDeviceScope"
-    | "isRestrictedDeviceScope"
     | "liveTurns"
     | "machineChangeFeed"
     | "threadReadPositionService"
@@ -915,45 +905,6 @@ export function wireChat(deps: ChatDependencies) {
                         externalContentIngestionStore.record(input),
                       uuid: randomUUID,
                     }),
-                // Third-party media tools carry their own fail-closed outside-content
-                // tainting and Watcher inspection (including on plugin errors).
-                (() => {
-                  const contributedImageGeneration =
-                    createThreadImageGenerationHostPort(chatImagePortInput);
-                  const contributedVideoGeneration =
-                    createThreadVideoGenerationHostPort(chatVideoPortInput);
-                  const contributedImageDescription =
-                    chatImageDescriptionInput === undefined
-                      ? undefined
-                      : createThreadImageDescriptionHostPort(chatImageDescriptionInput);
-                  return deps.contributedMediaTools({
-                    projectId: thread.projectId ?? null,
-                    threadId: String(thread.id),
-                    port: {
-                      turn: {
-                        mode: "chat",
-                        hasFolder: false,
-                        unattended: false,
-                        inPlan: () => false,
-                        allowed: () =>
-                          readToolEnabledChatThread(persistence, thread.id)?.lifecycle ===
-                            "active" &&
-                          (deps.isPairedDeviceScope(windowId)
-                            ? !deps.isRestrictedDeviceScope(windowId)
-                            : windowAuthorityStore.listWindowIds().includes(windowId)),
-                      },
-                      ...(contributedImageGeneration === undefined
-                        ? {}
-                        : { imageGeneration: contributedImageGeneration }),
-                      ...(contributedVideoGeneration === undefined
-                        ? {}
-                        : { videoGeneration: contributedVideoGeneration }),
-                      ...(contributedImageDescription === undefined
-                        ? {}
-                        : { imageDescription: contributedImageDescription }),
-                    },
-                  });
-                })(),
                 // Outside the taint wrapper too: what it returns is memory
                 // Octant wrote from the person's own messages, not outside
                 // content.

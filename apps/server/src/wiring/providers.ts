@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
@@ -1088,34 +1087,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       execPath: process.execPath,
       type: "type" in process && typeof process.type === "string" ? process.type : undefined,
     });
-    const canvasExportWorkerEntryPoint = fileURLToPath(
-      new URL(
-        import.meta.url.endsWith(".ts")
-          ? "../canvas/canvasExportWorker.mjs"
-          : "./canvasExportWorker.mjs",
-        import.meta.url,
-      ),
-    );
-    const cloudMachineWorkerEntryPoint = fileURLToPath(
-      new URL(
-        import.meta.url.endsWith(".ts")
-          ? "../cloudMachines/cloudMachineWorker.mjs"
-          : "./cloudMachineWorker.mjs",
-        import.meta.url,
-      ),
-    );
-    const mediaToolWorkerEntryPoint = fileURLToPath(
-      new URL(
-        import.meta.url.endsWith(".ts")
-          ? "../mediaTools/mediaToolWorker.mjs"
-          : "./mediaToolWorker.mjs",
-        import.meta.url,
-      ),
-    );
     const extensionPackageStore = new ExtensionPackageStore({
-      canvasExportWorkerEntryPoint,
-      cloudMachineWorkerEntryPoint,
-      mediaToolWorkerEntryPoint,
       dataDirectory: providerDataDirectory,
       uuid: randomUUID,
       ...(outsideDriverRuntime === undefined ? {} : { outsideDriverRuntime }),
@@ -3391,32 +3363,6 @@ export function wireProviders(deps: ProvidersDependencies) {
       extensionApiService,
       extensionLifecycleService,
       extensionPackageStore,
-      canvasExportWorkerOptions: {
-        store: extensionPackageStore,
-        supervisor:
-          extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
-        runtime: outsideDriverRuntime,
-        workerEntryPoint: canvasExportWorkerEntryPoint,
-        platform: process.platform,
-        ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
-      },
-      cloudMachineWorkerOptions: {
-        store: extensionPackageStore,
-        supervisor:
-          extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
-        runtime: outsideDriverRuntime,
-        workerEntryPoint: cloudMachineWorkerEntryPoint,
-        platform: process.platform,
-        ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
-      },
-      mediaToolWorkerOptions: {
-        store: extensionPackageStore,
-        supervisor:
-          extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
-        runtime: outsideDriverRuntime,
-        workerEntryPoint: mediaToolWorkerEntryPoint,
-        platform: process.platform,
-      },
       extensionRoutes,
       providerToolingRoutes,
       generatedImageStore,

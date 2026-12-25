@@ -1,6 +1,4 @@
 import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
-import { ExtensionActivationScope } from "@octant/contracts/extensions";
-import { canvasExportPluginTargets } from "../canvas/canvasExportPluginTargets";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
 import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
@@ -215,12 +213,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<CodeWiring, "folderBrowseService"> &
   Pick<
     ProvidersWiring,
-    | "chatDataDirectory"
-    | "extensionApiService"
-    | "imageJobService"
-    | "videoJobService"
-    | "extensionActivationService"
-    | "canvasExportWorkerOptions"
+    "chatDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"
   > &
   Pick<
     FoundationsWiring,
@@ -1338,21 +1331,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     planMode: (canvasId) => isCanvasInPlanMode(canvasId),
   });
   const canvasExportRegistration: CanvasExportTargetRegistration = {
-    pluginsFor: (canvasId) =>
-      canvasExportPluginTargets(deps.canvasExportWorkerOptions, () => {
-        const provenance =
-          persistence.canvasProjection.getById(canvasId)?.currentVersion.definition.provenance;
-        if (provenance === undefined) return undefined;
-        return deps.extensionActivationService.resolve(extensionApiService.snapshot(), {
-          scope: Schema.decodeUnknownSync(ExtensionActivationScope)({
-            hostId: provenance.hostId,
-            mode: provenance.mode,
-            projectId: provenance.projectId,
-            threadId: provenance.threadId,
-            providerFamily: "canvas-export",
-          }),
-        });
-      }),
     folderAvailability: (canvasId) => {
       const entry = persistence.canvasProjection.getById(canvasId);
       if (entry === undefined) return { kind: "not-chosen" };
@@ -1378,11 +1356,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     sharehtml: { pages: createSharehtmlPort() },
     publicLinks: canvasPublicShareService,
   };
-  // Destinations arrive through the export contribution and are offered
-  // through the same activation policy a plugin's contribution passes. The
-  // folder destination ships in-tree on that seam; a third-party destination
-  // reaches this list the same way, so it is granted nothing a plugin could
-  // not have.
   const canvasExportService = new CanvasExportService({
     load: (canvasId, versionId) => {
       const entry = persistence.canvasProjection.getById(canvasId);

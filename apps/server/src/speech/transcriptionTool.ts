@@ -43,10 +43,6 @@ type Turn = Pick<Offer, "scopeId" | "threadKind"> & {
   readonly root: () => Promise<string | undefined>;
 };
 export type TranscriptionForTurn = (turn: Turn) => AppManagedToolSet | undefined;
-export type TranscriptionPortForTurn = (
-  turn: Omit<Turn, "toolConstraints">,
-) => MediaTranscriptionHostPort;
-
 export function transcriptionDecision(_offer: Offer, decision: ServiceOfferDecision) {
   if (decision.decision === "cancel") return { outcome: { status: "cancelled" } } as const;
   if (decision.decision !== "transcribe")
