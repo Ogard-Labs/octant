@@ -88,6 +88,7 @@ describe("typing with no control focused", () => {
         </section>
         <section className="chat-workspace">
           <Composer name="Side" />
+          <div role="listbox" aria-label="Side chat commands" />
         </section>
       </>,
     );
@@ -185,6 +186,7 @@ describe("typing with no control focused", () => {
     const tree = (hidden: boolean) => (
       <>
         <div role="dialog" hidden={hidden} />
+        <div role="dialog" aria-hidden="true" aria-label="Closed editor search" />
         <p>Selected reply</p>
         <Composer />
       </>

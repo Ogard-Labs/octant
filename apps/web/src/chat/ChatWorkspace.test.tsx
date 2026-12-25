@@ -8,10 +8,10 @@ import {
   composerQuoteText,
   REPLY_QUOTE_SOURCE,
 } from "../composer/composerQuote";
-// The composer draws a quote chip from a module it imports on first use. On a
-// busy CI runner that first import outlasted the one-second wait for the
-// chip's button, so load it up front.
+// Load the lazy chip modules before exercising the composer. A cold import
+// can otherwise outlast the one-second wait for the chip's button.
 import "../composer/ComposerQuoteChip";
+import "./ThreadMentionInlineChip";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { decodeChatAttachment, MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
 import {
@@ -2166,13 +2166,8 @@ describe("ChatWorkspace", () => {
 
   it("does not remove a thread mention re-added while the send is in flight", async () => {
     const user = userEvent.setup();
-    let finish: ((value: boolean) => void) | undefined;
-    const sendTurn = vi.fn(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    const pending = Promise.withResolvers<boolean>();
+    const sendTurn = vi.fn((..._args: ReadonlyArray<unknown>) => pending.promise);
     const mentionedThreadId = "00000000-0000-4000-8000-000000000945";
     const threadMentionClient = {
       search: vi.fn(async () => [
@@ -2210,12 +2205,13 @@ describe("ChatWorkspace", () => {
     await user.type(composer, " send now");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(sendTurn).toHaveBeenCalledOnce());
+    expect(sendTurn.mock.calls[0]?.[5]).toEqual([mentionedThreadId]);
     await user.click(await screen.findByRole("button", { name: /^Thread: First context/ }));
     await user.click(await screen.findByRole("button", { name: "Remove" }));
     await user.clear(composer);
     await user.type(composer, "#First");
     await user.click(await screen.findByRole("option", { name: /First context/ }));
-    finish?.(true);
+    await act(async () => pending.resolve(true));
 
     expect(await screen.findByRole("button", { name: /^Thread: First context/ })).toBeVisible();
   });

@@ -106,22 +106,38 @@ function startsTyping(event: KeyboardEvent, target: Element | null): boolean {
     /^[^\p{C}]$/u.test(event.key) &&
     isBackground(target) &&
     isBackground(document.activeElement) &&
-    document.getSelection()?.isCollapsed !== false &&
-    // Sidebar results stay visible on blur. Only a picker in the current
-    // pane or an overlay can claim typing once focus has left the sidebar.
-    document.querySelector(
-      ':is(dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"]):not([hidden], [hidden] *, [inert], [inert] *, [data-closed], .sidebar-search-results__list, .workspace-pane[data-active="false"] [role="listbox"])',
-    ) === null
+    document.getSelection()?.isCollapsed !== false
   );
+}
+
+const CONVERSATION =
+  ".chat-workspace, .work-thread-workspace, .code-thread-workspace, .workspace-pane";
+
+function overlayTakesTyping(root: HTMLElement): boolean {
+  for (const overlay of document.querySelectorAll(
+    'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"]',
+  )) {
+    if (
+      overlay.closest('[hidden], [inert], [aria-hidden="true"], [data-closed]') ||
+      overlay.checkVisibility?.({ checkVisibilityCSS: true }) === false
+    )
+      continue;
+    // Sidebar results and another conversation's suggestions can outlive focus.
+    if (overlay.matches('[role="listbox"]')) {
+      const owner = overlay.closest(CONVERSATION);
+      if (overlay.matches(".sidebar-search-results__list") || (owner && !owner.contains(root)))
+        continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 // A pane can become active without focusing its composer. A transcript
 // (including Side Chat) can only start a draft in its own conversation.
 function availableForTyping(entry: ComposerEntry): boolean {
   const root = entry.root.current;
-  const surface = document.activeElement?.closest(
-    ".chat-workspace, .work-thread-workspace, .code-thread-workspace, .workspace-pane",
-  );
+  const surface = document.activeElement?.closest(CONVERSATION);
   return (
     root !== null &&
     mounted(entry) &&
@@ -158,7 +174,10 @@ function onKeyDown(event: KeyboardEvent): void {
     isWorkspaceCovered(),
     control === "type" ? availableForTyping : mounted,
   );
-  const actions = composer?.controls.get(control);
+  if (!composer) return;
+  if (control === "type" && (!composer.root.current || overlayTakesTyping(composer.root.current)))
+    return;
+  const actions = composer.controls.get(control);
   for (const action of actions ?? []) {
     if (action(event.key)) {
       event.preventDefault();
