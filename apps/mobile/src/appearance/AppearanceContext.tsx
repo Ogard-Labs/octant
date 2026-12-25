@@ -15,6 +15,7 @@ import {
   type ColorSchemePreference,
   type GroundEffect,
   type GroundPicture,
+  type MobileThemePresetId,
   type SurfaceStylePreference,
 } from "../../design-system";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
@@ -43,6 +44,7 @@ export interface AppearanceContextValue {
   readonly setHiddenActivity: (sections: ReadonlyArray<ActivitySection>) => void;
   readonly setThreadDensity: (density: ThreadDensity) => void;
   readonly setThemeSource: (source: string | undefined) => Promise<void>;
+  readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<void>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
@@ -184,6 +186,13 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setThemePresetId = useCallback(
+    async (presetId: MobileThemePresetId) => {
+      setPreferences(await store.setThemePresetId(presetId));
+    },
+    [store],
+  );
+
   const setAccentStyle = useCallback(
     async (style: AccentStylePreference) => {
       const next = await store.setAccentStyle(style);
@@ -207,6 +216,7 @@ export function AppearanceProvider(props: {
       setThreadDensity,
       setHiddenActivity,
       setThemeSource,
+      setThemePresetId,
       setAccentStyle,
     }),
     [
@@ -223,6 +233,7 @@ export function AppearanceProvider(props: {
       setThreadDensity,
       setHiddenActivity,
       setThemeSource,
+      setThemePresetId,
       setAccentStyle,
     ],
   );
@@ -231,8 +242,11 @@ export function AppearanceProvider(props: {
     <AppearanceContext.Provider value={value}>
       <ThemeProvider
         accentStyle={preferences.accentStyle}
+        backgroundPicture={preferences.picture}
+        customBackgroundUri={preferences.customImageUri}
         preference={preferences.colorSchemePreference}
         surfaceStyle={preferences.surfaceStyle}
+        themePresetId={preferences.themePresetId ?? "system"}
       >
         {props.children}
       </ThemeProvider>

@@ -311,14 +311,30 @@ These rules hold for every phase and are not reopened by any slice:
   request fades and rises into place. Changing steps within a question set
   keeps it still. Reduce Motion suppresses both effects. The composer follows
   the system keyboard without pulling a reader away from earlier messages.
-- **Colours.** Appearance can follow one directly paired computer's desktop
+- **Colours and themes.** Appearance offers the shared built-in dual-mode
+  palettes directly on the phone (including Default Obsidian/Paper, true-black
+  OLED Ink/Obsidian/Onyx, Brass, and the tinted families), with a distinct
+  tonal step and hairline between the sidebar and reading stage, and active
+  accent tinting under Colour style (or neutral strong ink under Mono).
+  Appearance can also follow one directly paired computer's desktop
   palette. Remember only the pairing choice. Read `GET /api/theme/bootstrap`
   while connected, on return and every 30 seconds in the foreground. Resolve
   the built-in or custom preset and semantic colours for the phone's active
   scheme through the shared theme library. Contributed presets unavailable
   on the phone use the default palette. Keep mode, text size, wallpaper and
-  materials local. Fall back to phone colours when disconnected or refused.
-  A replacement pairing requires a fresh choice.
+  materials local. Fall back to the phone's local theme when disconnected or
+  refused. A replacement pairing requires a fresh choice.
+- **Full-bleed background and accessibility.** On wide layouts (iPad, tablets,
+  and unfolded foldables such as iPhone Duo), a single continuous background
+  picture covers the sidebar, reading stage, stage header, inspector, and
+  trailing controls edge to edge behind calibrated contrast-safe veils; an
+  overlaid sidebar drawer stays opaque so stage text never bleeds behind it.
+  Left and right cutouts are reserved outside the sidebar's usable width, and
+  wide iOS layouts align the sidebar header, filter strip, stage bar, native
+  pushed bar, and trailing controls onto one top baseline. System Reduce
+  Transparency forces flat solid controls and deepens background veils; system
+  Increase Contrast turns background pictures off, switches to high-contrast
+  Mono inks, and strengthens borders.
 - **Insert into a draft.** The bookmark opens a picker in an editable
   thread or New thread. Insert at the caret or replace the selection without
   sending. Reuse at most five distinct prompts from the displayed live
@@ -2013,8 +2029,10 @@ choice. This is review preparation, not evidence of native or store acceptance.
 Its background shares the desktop's three Gradient pictures and
 Pixelate/Dither/ASCII print effect (Settings › Background), drawn once
 through a GL shader that uses the same ordered threshold and the same glyph
-table. The phone keeps its own effect choice on the device; it never follows
-the desktop's.
+table, covering both the sidebar and stage on wide layouts behind a
+contrast-safe reading veil and turning off under Increase Contrast. The phone
+keeps its own theme preset and effect choice on the device; it never follows
+the desktop's effect.
 
 The `ios-acceptance` job in **Mobile CI** builds the offline app in Release
 with push off for changes to the app, lockfile or Simulator harness. It skips

@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import * as ImagePicker from "expo-image-picker";
 import { ASCII_DEFAULT_CELL, ASCII_MIN_CELL } from "@octant/domain/ascii-print";
 import {
+  colorsForScheme,
   EFFECT_MAX,
   EFFECT_MIN,
+  MOBILE_THEME_PRESETS,
   radii,
   space,
   typography,
@@ -14,9 +16,11 @@ import {
   type ColorSchemePreference,
   type GroundEffect,
   type GroundPicture,
+  type MobileThemePresetId,
   type SurfaceStylePreference,
 } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { ThemeSourceSection } from "./PairedTheme";
@@ -178,9 +182,231 @@ function Dial(props: DialProps) {
   );
 }
 
+/** Order puts Default and OLED true-black themes first, then Brass and tinted families. */
+const FEATURED_PRESET_ORDER: ReadonlyArray<MobileThemePresetId> = [
+  "system",
+  "ink",
+  "obsidian",
+  "onyx",
+  "octant",
+  "harbor",
+  "lagoon",
+  "moss",
+  "iris",
+  "rose",
+  "ember",
+  "slate",
+  "clay",
+  "sand",
+  "coral",
+  "mint",
+  "sky",
+  "plum",
+  "olive",
+  "ash",
+  "pride",
+  "norway",
+];
+
+const ORDERED_MOBILE_PRESETS = [...MOBILE_THEME_PRESETS].sort((a, b) => {
+  const ai = FEATURED_PRESET_ORDER.indexOf(a.id as MobileThemePresetId);
+  const bi = FEATURED_PRESET_ORDER.indexOf(b.id as MobileThemePresetId);
+  return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+});
+
+function presetLabel(id: MobileThemePresetId, displayName: string): string {
+  return id === "system" ? MOBILE_COPY.themePresetDefaultName : displayName;
+}
+
+function ThemePresetStrip(props: {
+  readonly selected: MobileThemePresetId;
+  readonly onSelect: (id: MobileThemePresetId) => void;
+}) {
+  const { accentStyle, colors, increasedContrast, scheme } = useTheme();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        strip: {
+          paddingHorizontal: space.md,
+          paddingVertical: 12,
+          gap: 10,
+        },
+        card: {
+          width: 82,
+          alignItems: "center",
+          gap: 6,
+          paddingVertical: 4,
+        },
+        pressed: { opacity: 0.72 },
+        swatchFrame: {
+          width: 78,
+          height: 54,
+          borderRadius: radii.sm,
+          borderWidth: 2,
+          padding: 2,
+          overflow: "hidden",
+        },
+        preview: {
+          flex: 1,
+          flexDirection: "row",
+          borderRadius: radii.xs,
+          overflow: "hidden",
+          borderWidth: StyleSheet.hairlineWidth,
+        },
+        previewSidebar: {
+          width: "32%",
+          borderRightWidth: StyleSheet.hairlineWidth,
+          padding: 4,
+          gap: 3,
+          justifyContent: "flex-start",
+        },
+        previewSidebarBar: {
+          height: 3,
+          width: "80%",
+          borderRadius: radii.pill,
+        },
+        previewSidebarBarShort: {
+          height: 3,
+          width: "55%",
+          borderRadius: radii.pill,
+          opacity: 0.55,
+        },
+        previewStage: {
+          flex: 1,
+          padding: 5,
+          justifyContent: "space-between",
+        },
+        previewCard: {
+          height: 16,
+          borderRadius: radii.xs,
+          borderWidth: StyleSheet.hairlineWidth,
+          paddingHorizontal: 4,
+          justifyContent: "center",
+        },
+        previewLine: {
+          height: 3,
+          width: "70%",
+          borderRadius: radii.pill,
+        },
+        previewFoot: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        },
+        previewAccentDot: {
+          width: 9,
+          height: 9,
+          borderRadius: radii.pill,
+        },
+        previewCheck: {
+          width: 16,
+          height: 16,
+          borderRadius: radii.pill,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        name: {
+          color: colors.textSecondary,
+          fontSize: typography.caption.fontSize,
+          lineHeight: typography.caption.lineHeight,
+          textAlign: "center",
+        },
+        nameSelected: {
+          color: colors.textStrong,
+          fontWeight: "600",
+        },
+      }),
+    [colors],
+  );
+
+  return (
+    <ScrollView
+      accessibilityRole="radiogroup"
+      contentContainerStyle={styles.strip}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      testID="mobile-appearance-preset-row"
+    >
+      {ORDERED_MOBILE_PRESETS.map((preset) => {
+        const id = preset.id as MobileThemePresetId;
+        const selected = props.selected === id;
+        const label = presetLabel(id, preset.displayName);
+        const swatch = colorsForScheme(scheme, accentStyle, undefined, {
+          presetId: id,
+          increasedContrast,
+        });
+        return (
+          <Pressable
+            accessibilityLabel={`${label} theme, ${preset.description}`}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            key={id}
+            onPress={() => props.onSelect(id)}
+            style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}
+            testID={`mobile-appearance-preset-${id}`}
+          >
+            <View
+              style={[
+                styles.swatchFrame,
+                { borderColor: selected ? colors.accent : "transparent" },
+              ]}
+            >
+              <View style={[styles.preview, { borderColor: swatch.hairline }]}>
+                <View
+                  style={[
+                    styles.previewSidebar,
+                    { backgroundColor: swatch.sidebar, borderRightColor: swatch.hairline },
+                  ]}
+                >
+                  <View
+                    style={[styles.previewSidebarBar, { backgroundColor: swatch.textStrong }]}
+                  />
+                  <View
+                    style={[
+                      styles.previewSidebarBarShort,
+                      { backgroundColor: swatch.textSecondary },
+                    ]}
+                  />
+                </View>
+                <View style={[styles.previewStage, { backgroundColor: swatch.canvas }]}>
+                  <View
+                    style={[
+                      styles.previewCard,
+                      {
+                        backgroundColor: swatch.surfaceElevatedSolid,
+                        borderColor: swatch.hairline,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.previewLine, { backgroundColor: swatch.textPrimary }]} />
+                  </View>
+                  <View style={styles.previewFoot}>
+                    <View style={[styles.previewAccentDot, { backgroundColor: swatch.accent }]} />
+                    {selected ? (
+                      <View
+                        style={[styles.previewCheck, { backgroundColor: colors.accent }]}
+                        testID={`mobile-appearance-preset-${id}-check`}
+                      >
+                        <Icon color={colors.accentForeground} name="checkmark" size={11} />
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            </View>
+            <Text numberOfLines={1} style={[styles.name, selected ? styles.nameSelected : null]}>
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 export function AppearanceBackgroundPanel() {
   const appearance = useAppearance();
-  const { colors } = useTheme();
+  const { colors, increasedContrast, reduceTransparency } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const writeTail = useRef(Promise.resolve());
@@ -191,6 +417,23 @@ export function AppearanceBackgroundPanel() {
   const themePreference = appearance.preferences.colorSchemePreference;
   const surfaceStyle = appearance.preferences.surfaceStyle;
   const accentStyle = appearance.preferences.accentStyle;
+  const themePresetId: MobileThemePresetId = appearance.preferences.themePresetId ?? "system";
+  const activePreset = ORDERED_MOBILE_PRESETS.find((preset) => String(preset.id) === themePresetId);
+
+  const surfaceFooter = increasedContrast
+    ? MOBILE_COPY.surfaceIncreasedContrastHelp
+    : reduceTransparency
+      ? MOBILE_COPY.surfaceReduceTransparencyHelp
+      : MOBILE_COPY.surfaceHelp;
+  const presetFooter = increasedContrast
+    ? MOBILE_COPY.themePresetIncreasedContrastHelp
+    : activePreset?.description;
+  const accentFooter = increasedContrast
+    ? MOBILE_COPY.accentIncreasedContrastHelp
+    : MOBILE_COPY.accentHelp;
+  const backgroundFooter = increasedContrast
+    ? MOBILE_COPY.backgroundIncreasedContrastHelp
+    : MOBILE_COPY.backgroundHelp;
 
   const styles = useMemo(
     () =>
@@ -280,13 +523,13 @@ export function AppearanceBackgroundPanel() {
         </View>
       </ListSection>
 
-      <ListSection footer={MOBILE_COPY.surfaceHelp} title={MOBILE_COPY.surfaceSectionTitle}>
+      <ListSection footer={surfaceFooter} title={MOBILE_COPY.surfaceSectionTitle}>
         <View style={styles.segmentRow}>
           <SegmentedControl
             onSelect={(id) => void appearance.setSurfaceStyle(id)}
             optionTestID={(id) => `mobile-appearance-surface-${id}`}
             options={SURFACE_OPTIONS}
-            selected={surfaceStyle}
+            selected={reduceTransparency || increasedContrast ? "flat" : surfaceStyle}
             testID="mobile-appearance-surface-row"
           />
         </View>
@@ -294,20 +537,29 @@ export function AppearanceBackgroundPanel() {
 
       <ThemeSourceSection />
       {appearance.preferences.themeSource === undefined ? (
-        <ListSection footer={MOBILE_COPY.accentHelp} title={MOBILE_COPY.accentSectionTitle}>
-          <View style={styles.segmentRow}>
-            <SegmentedControl
-              onSelect={(id) => void appearance.setAccentStyle(id)}
-              optionTestID={(id) => `mobile-appearance-accent-${id}`}
-              options={ACCENT_OPTIONS}
-              selected={accentStyle}
-              testID="mobile-appearance-accent-row"
+        <>
+          <ListSection footer={presetFooter} title={MOBILE_COPY.themePresetSectionTitle}>
+            <ThemePresetStrip
+              onSelect={(id) => void appearance.setThemePresetId(id)}
+              selected={themePresetId}
             />
-          </View>
-        </ListSection>
+          </ListSection>
+          <ListSection footer={accentFooter} title={MOBILE_COPY.accentSectionTitle}>
+            <View style={styles.segmentRow}>
+              <SegmentedControl
+                onSelect={(id) => void appearance.setAccentStyle(id)}
+                optionTestID={(id) => `mobile-appearance-accent-${id}`}
+                options={ACCENT_OPTIONS}
+                selected={increasedContrast ? "mono" : accentStyle}
+                testID="mobile-appearance-accent-row"
+              />
+            </View>
+          </ListSection>
+        </>
       ) : null}
 
       <ListSection
+        footer={backgroundFooter}
         testID="mobile-appearance-picture-row"
         title={MOBILE_COPY.backgroundSectionTitle}
       >

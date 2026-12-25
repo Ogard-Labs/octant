@@ -40,6 +40,8 @@ export interface PadControlsProps {
    * a dot on Settings, where the computers are, in place of a sidebar row.
    */
   readonly settingsNotice?: { readonly label: string; readonly tone: string } | undefined;
+  /** Lets the workbench's full-bleed ground extend cleanly behind the trailing controls. */
+  readonly backgroundVisible?: boolean | undefined;
 }
 
 /**
@@ -52,20 +54,26 @@ export interface PadControlsProps {
  * iPad. Home is the stage itself while no thread is open, so it has no button.
  */
 export function PadControls(props: PadControlsProps) {
-  const { colors, scheme } = useTheme();
+  const { colors, reduceTransparency, scheme } = useTheme();
   const short = useWindowDimensions().height < SHORT_WINDOW_HEIGHT;
   // A press still reaches 44 points through each button's slop.
   const roundSize = short ? 40 : 48;
   const placeSize = short ? 40 : 44;
   const gap = short ? 4 : 6;
   const rightInset = props.rightInset ?? 0;
+  const transparentGround = props.backgroundVisible === true;
+  const columnBackground = transparentGround
+    ? reduceTransparency
+      ? colors.stageVeilDense
+      : colors.stageVeil
+    : colors.canvas;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         column: {
           width: PAD_CONTROLS_WIDTH + rightInset,
           paddingRight: rightInset,
-          backgroundColor: colors.canvas,
+          backgroundColor: columnBackground,
         },
         columnScroll: { flex: 1 },
         columnContent: {
@@ -130,11 +138,12 @@ export function PadControls(props: PadControlsProps) {
           height: 10,
           borderRadius: radii.pill,
           borderWidth: 2,
-          borderColor: colors.canvas,
+          borderColor: transparentGround ? colors.surfaceElevatedSolid : colors.canvas,
         },
       }),
     [
       colors,
+      columnBackground,
       gap,
       placeSize,
       props.bottomInset,
@@ -143,6 +152,7 @@ export function PadControls(props: PadControlsProps) {
       roundSize,
       scheme,
       short,
+      transparentGround,
     ],
   );
 

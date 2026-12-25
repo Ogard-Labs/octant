@@ -48,6 +48,7 @@ import {
   type MobileThreadArrangement,
 } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { SkeletonRows } from "../ui/SkeletonRows";
@@ -363,7 +364,7 @@ export function ThreadsScreen(props: {
         },
         pills: {
           gap: space.sm,
-          paddingHorizontal: embedded ? space.sm + 4 : space.md,
+          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
           paddingTop: space.xs,
           paddingBottom: space.sm,
         },

@@ -7,10 +7,16 @@ import {
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { typography, useTheme, withAlpha } from "../../design-system";
+import {
+  hasActiveGroundPicture,
+  ScreenCanvas,
+  typography,
+  useTheme,
+  withAlpha,
+} from "../../design-system";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { IconButton } from "../ui/IconButton";
@@ -33,7 +39,9 @@ import { Icon } from "../ui/Icon";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import type { MoreMenuSection } from "../ui/MoreMenu";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SidebarGrip, type SidebarWidth } from "./SidebarWidth";
+import { workbenchTopInset } from "./columns";
 import { PadControls } from "./PadControls";
 import { livePlaceListState, usePlaceList } from "./placeListState";
 import { hiddenPlaces, type Destination, type MobilePlaceId } from "./places";
@@ -91,10 +99,12 @@ export interface PadWorkbenchProps {
  * and Settings.
  */
 export function PadWorkbench(props: PadWorkbenchProps) {
-  const { colors } = useTheme();
-  const rail = useAppearance().preferences.navigation?.rail;
+  const { colors, increasedContrast, reduceTransparency } = useTheme();
+  const appearance = useAppearance();
+  const rail = appearance.preferences.navigation?.rail;
   const baseNavigationTheme = useNavigationTheme();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
   const { rows } = useThreadViews().focus;
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
@@ -310,39 +320,55 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     ];
   };
 
-  // App.tsx's demo banner already clears the top safe area; live mode does not.
-  const topInset = environment.kind === "mock" ? 0 : insets.top;
+  const hasPicture = hasActiveGroundPicture({
+    picture: appearance.preferences.picture,
+    customImageUri: appearance.preferences.customImageUri,
+    increasedContrast,
+  });
+  // Docked over a picture the sidebar lets the unified workbench ground flow
+  // seamlessly through PlaceSplitHost's calibrated veil; overlaid drawers stay
+  // opaque so stage text cannot bleed behind them.
+  const translucentSidebar = hasPicture && !props.sidebar.overlays;
+  const topInset = workbenchTopInset({
+    insetsTop: insets.top,
+    height,
+    isMock: environment.kind === "mock",
+    isIos: Platform.OS === "ios",
+  });
   const sidebarTheme = useMemo(
     () => ({
       ...baseNavigationTheme,
       colors: {
         ...baseNavigationTheme.colors,
-        background: colors.sidebar,
-        card: colors.sidebar,
+        background: translucentSidebar ? "transparent" : colors.sidebar,
+        card: translucentSidebar ? "transparent" : colors.sidebar,
       },
     }),
-    [baseNavigationTheme, colors.sidebar],
+    [baseNavigationTheme, colors.sidebar, translucentSidebar],
   );
 
   const sidebarWidth = props.sidebar.width;
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        workbench: { flex: 1, flexDirection: "row", backgroundColor: colors.canvas },
+        workbench: {
+          flex: 1,
+          flexDirection: "row",
+          backgroundColor: hasPicture ? "transparent" : colors.canvas,
+        },
         splitHost: { flex: 1 },
         sidebar: {
           flex: 1,
-          backgroundColor: colors.sidebar,
-          paddingTop: topInset + 8,
+          backgroundColor: translucentSidebar ? "transparent" : colors.sidebar,
+          paddingTop: topInset + 4,
           paddingLeft: insets.left,
         },
         brandRow: {
           flexDirection: "row",
           alignItems: "center",
-          minHeight: 48,
-          paddingLeft: 18,
-          paddingRight: 4,
-          paddingBottom: 6,
+          minHeight: 56,
+          paddingLeft: SIDEBAR_ROW.edge,
+          paddingRight: 6,
         },
         brandText: {
           color: colors.textStrong,
@@ -352,13 +378,13 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         },
         searchDock: {
           position: "absolute",
-          left: insets.left + 12,
-          right: 12,
+          left: insets.left + 14,
+          right: 14,
           bottom: Math.max(insets.bottom, 12) + 4,
         },
         searchRow: {
           height: 48,
-          paddingHorizontal: 16,
+          paddingHorizontal: 14,
           flexDirection: "row",
           alignItems: "center",
           gap: 10,
@@ -379,17 +405,23 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         },
         listWrap: {
           flex: 1,
-          width: sidebarWidth - insets.left,
-          backgroundColor: colors.sidebar,
+          backgroundColor: "transparent",
         },
       }),
-    [colors, insets.bottom, insets.left, sidebarWidth, topInset],
+    [colors, hasPicture, insets.bottom, insets.left, topInset, translucentSidebar],
   );
 
   const sidebarList = (
     <NavigationIndependentTree>
       <NavigationContainer theme={sidebarTheme}>
-        <SidebarStack.Navigator screenOptions={{ headerShown: false }}>
+        <SidebarStack.Navigator
+          screenOptions={{
+            headerShown: false,
+            contentStyle: {
+              backgroundColor: translucentSidebar ? "transparent" : colors.sidebar,
+            },
+          }}
+        >
           <SidebarStack.Screen name="list">
             {() =>
               sidebarListKind === "inbox" ? (
@@ -481,7 +513,15 @@ export function PadWorkbench(props: PadWorkbenchProps) {
       </View>
 
       <LinearGradient
-        colors={[withAlpha(colors.sidebar, 0), withAlpha(colors.sidebar, 0.94), colors.sidebar]}
+        colors={
+          translucentSidebar
+            ? [
+                withAlpha(colors.sidebar, 0),
+                withAlpha(colors.sidebar, reduceTransparency ? 0.65 : 0.45),
+                withAlpha(colors.sidebar, reduceTransparency ? 0.88 : 0.68),
+              ]
+            : [withAlpha(colors.sidebar, 0), withAlpha(colors.sidebar, 0.94), colors.sidebar]
+        }
         locations={[0, 0.55, 1]}
         pointerEvents="none"
         style={[styles.searchFade, selecting && { display: "none" }]}
@@ -541,44 +581,53 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   );
 
   return (
-    <View
-      style={[
-        styles.workbench,
-        props.conversationOnly ? { paddingLeft: insets.left, paddingRight: insets.right } : null,
-      ]}
+    <ScreenCanvas
+      customImageUri={appearance.preferences.customImageUri}
+      effect={appearance.preferences.effect}
+      picture={appearance.preferences.picture}
+      veil="none"
     >
-      <View style={styles.splitHost}>
-        <PlaceSplitHost
-          inspector={props.inspector}
-          list={sidebar}
-          onDismissSidebar={props.onDismissSidebar}
-          showInspector={props.showInspector}
-          sidebarHidden={!props.sidebarOpen}
-          sidebarWidth={sidebarWidth}
-          sidebarOverlays={props.sidebar.overlays}
-          // Conversation only pads the whole workbench instead.
-          stageInsetLeft={props.conversationOnly ? 0 : insets.left}
-          thread={props.stage}
-          width={props.width}
-        />
-        <ThreadChangeResult />
+      <View
+        style={[
+          styles.workbench,
+          props.conversationOnly ? { paddingLeft: insets.left, paddingRight: insets.right } : null,
+        ]}
+      >
+        <View style={styles.splitHost}>
+          <PlaceSplitHost
+            backgroundVisible={hasPicture}
+            inspector={props.inspector}
+            list={sidebar}
+            onDismissSidebar={props.onDismissSidebar}
+            showInspector={props.showInspector}
+            sidebarHidden={!props.sidebarOpen}
+            sidebarWidth={sidebarWidth + insets.left}
+            sidebarOverlays={props.sidebar.overlays}
+            // Conversation only pads the whole workbench instead.
+            stageInsetLeft={props.conversationOnly ? 0 : insets.left}
+            thread={props.stage}
+            width={props.width}
+          />
+          <ThreadChangeResult />
+        </View>
+        {props.conversationOnly ? null : (
+          <PadControls
+            activePlace={selected}
+            backgroundVisible={hasPicture}
+            bottomInset={insets.bottom}
+            inboxCount={counts.needsAttention}
+            moreSections={moreSections()}
+            newDisabled={props.newDisabled}
+            onNewThread={props.onNewThread}
+            onSelectPlace={select}
+            prominentAction={prominentAction}
+            rightInset={insets.right}
+            settingsNotice={settingsNotice}
+            rail={rail}
+            topInset={topInset}
+          />
+        )}
       </View>
-      {props.conversationOnly ? null : (
-        <PadControls
-          activePlace={selected}
-          bottomInset={insets.bottom}
-          inboxCount={counts.needsAttention}
-          moreSections={moreSections()}
-          newDisabled={props.newDisabled}
-          onNewThread={props.onNewThread}
-          onSelectPlace={select}
-          prominentAction={prominentAction}
-          rightInset={insets.right}
-          settingsNotice={settingsNotice}
-          rail={rail}
-          topInset={topInset}
-        />
-      )}
-    </View>
+    </ScreenCanvas>
   );
 }

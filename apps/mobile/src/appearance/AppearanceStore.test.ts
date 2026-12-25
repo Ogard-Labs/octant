@@ -123,6 +123,24 @@ describe("AppearanceStore", () => {
     );
   });
 
+  it("persists local theme preset choices and omits default system preset", async () => {
+    const storage = memoryStorage();
+    const store = createAppearanceStore(storage);
+    const ink = await store.setThemePresetId("ink");
+    expect(ink.themePresetId).toBe("ink");
+    expect((await createAppearanceStore(storage).load()).themePresetId).toBe("ink");
+    const back = await store.setThemePresetId("system");
+    expect(back.themePresetId).toBeUndefined();
+    expect((await createAppearanceStore(storage).load()).themePresetId).toBeUndefined();
+    // Unknown or single-mode preset IDs fall back to default.
+    expect(
+      parseAppearancePreferences(JSON.stringify({ themePresetId: "unknown" })).themePresetId,
+    ).toBeUndefined();
+    expect(
+      parseAppearancePreferences(JSON.stringify({ themePresetId: "dark" })).themePresetId,
+    ).toBeUndefined();
+  });
+
   it("persists accent style independently of theme and surface", async () => {
     const store = createAppearanceStore(memoryStorage());
     const mono = await store.setAccentStyle("mono");

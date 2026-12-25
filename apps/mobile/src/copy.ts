@@ -731,15 +731,28 @@ export const MOBILE_COPY = {
   themeLight: "Light",
   themeDark: "Dark",
   themeSystemHelp: "Match this phone’s light or dark setting.",
+  themePresetSectionTitle: "Theme",
+  themePresetDefaultName: "Default",
+  themePresetIncreasedContrastHelp:
+    "Increase Contrast is enabled on this device, so borders and text use high-contrast tones.",
   surfaceSectionTitle: "Surfaces",
   surfaceGlass: "Glass",
   surfaceFlat: "Flat",
   surfaceHelp: "Glass lets the background show through panels. Flat keeps panels solid.",
+  surfaceReduceTransparencyHelp:
+    "Glass is off while Reduce Transparency is enabled on this device.",
+  surfaceIncreasedContrastHelp: "Glass is off while Increase Contrast is enabled on this device.",
   accentSectionTitle: "Accent",
   accentColour: "Colour",
   accentMono: "Mono",
-  accentHelp: "Colour highlights links and work in progress. Mono uses neutral tones for both.",
+  accentHelp:
+    "Colour highlights links, active tabs, and work in progress. Mono uses neutral tones.",
+  accentIncreasedContrastHelp:
+    "Mono stays active while Increase Contrast is enabled on this device.",
   backgroundSectionTitle: "Background",
+  backgroundHelp: "Covers both the sidebar and reading stage behind a contrast-safe veil.",
+  backgroundIncreasedContrastHelp:
+    "Background pictures are off while Increase Contrast is enabled on this device.",
   backgroundPictureSoftGlow: "Soft glow",
   backgroundPictureSoftGraphite: "Graphite",
   backgroundPictureSoftSunset: "Sunset",

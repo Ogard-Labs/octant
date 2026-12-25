@@ -101,10 +101,13 @@ function actionsSignature(actions: ReadonlyArray<ScreenHeaderAction>): string {
  * of that colour above it.
  */
 export function UnderBarFade(props: { readonly top: 0 | "100%" }) {
-  const { colors } = useTheme();
+  const { backgroundActive, colors } = useTheme();
   return (
     <LinearGradient
-      colors={[colors.canvas, withAlpha(colors.canvas, 0)]}
+      colors={[
+        backgroundActive ? withAlpha(colors.canvas, 0.72) : colors.canvas,
+        withAlpha(colors.canvas, 0),
+      ]}
       pointerEvents="none"
       style={[styles.fade, { top: props.top }]}
     />
@@ -134,7 +137,7 @@ export function StageHeaderBar(props: {
   /** Since last visit, at the bar's foot whether or not the bar is folded. */
   readonly catchUp?: ReactNode;
 }) {
-  const { colors } = useTheme();
+  const { backgroundActive: hasPicture, colors } = useTheme();
   const topInset = props.controls.topInset ?? 0;
   const focused = useIsFocused();
   const actions = props.actions ?? [];
@@ -165,14 +168,21 @@ export function StageHeaderBar(props: {
         },
         floating: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 5 },
         // The toggle alone over the transcript hid a table's first column
-        // heading. Fade the text just below the controls, including Next.
-        solid: { backgroundColor: colors.canvas },
+        // heading. Over a picture keep a translucent reading tint so the
+        // ground flows behind the bar without a hard opaque band.
+        solid: {
+          backgroundColor: hasPicture
+            ? floating
+              ? withAlpha(colors.canvas, 0.72)
+              : "transparent"
+            : colors.canvas,
+        },
         titles: { flex: 1, minWidth: 0, gap: 1 },
         // The phone bar's title and second line, so one thread reads the same in both.
         title: { ...typography.pageTitle, color: colors.textStrong },
         subtitle: { ...typography.meta, color: colors.textSecondary },
       }),
-    [colors, reading, topInset],
+    [colors, floating, hasPicture, reading, topInset],
   );
   return (
     <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>

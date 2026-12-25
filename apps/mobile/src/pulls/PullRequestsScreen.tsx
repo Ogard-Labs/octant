@@ -52,6 +52,7 @@ import {
   type SavedPullRequestView,
 } from "./savedPullRequestViews";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
 const GROUP_OPTIONS: ReadonlyArray<{ readonly id: PullRequestGroupBy; readonly label: string }> = [
@@ -430,7 +431,7 @@ export function PullRequestsScreen(props: {
         },
         pills: {
           gap: space.sm,
-          paddingHorizontal: embedded ? space.sm + 4 : space.md,
+          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
           paddingTop: space.xs,
           paddingBottom: space.sm,
         },

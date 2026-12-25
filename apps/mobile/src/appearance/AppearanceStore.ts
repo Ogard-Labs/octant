@@ -8,9 +8,11 @@ import {
   type GroundEffect,
   type GroundPicture,
 } from "../../design-system/groundPrint";
+import { isMobileThemePresetId } from "../../design-system/tokens";
 import type {
   AccentStylePreference,
   ColorSchemePreference,
+  MobileThemePresetId,
   SurfaceStylePreference,
 } from "../../design-system";
 
@@ -69,6 +71,8 @@ export interface AppearancePreferences {
   /** Frosted glass vs solid flat panels. */
   readonly surfaceStyle: SurfaceStylePreference;
   readonly themeSource?: string;
+  /** Local built-in palette preset on this device (`"system"` omitted for default). */
+  readonly themePresetId?: MobileThemePresetId;
   readonly accentStyle: AccentStylePreference;
 }
 
@@ -170,6 +174,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ...(typeof record.themeSource === "string" && record.themeSource.length > 0
         ? { themeSource: record.themeSource }
         : {}),
+      ...(isMobileThemePresetId(record.themePresetId) && record.themePresetId !== "system"
+        ? { themePresetId: record.themePresetId }
+        : {}),
       accentStyle: parseAccentStyle(record.accentStyle),
     };
     const picture = parsePicture(record);
@@ -200,6 +207,7 @@ export interface AppearanceStore {
   ) => Promise<AppearancePreferences>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<AppearancePreferences>;
   readonly setThemeSource: (source: string | undefined) => Promise<AppearancePreferences>;
+  readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<AppearancePreferences>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<AppearancePreferences>;
   readonly setPicture: (
     picture: Exclude<GroundPicture, "custom">,
@@ -262,6 +270,7 @@ export function createAppearanceStore(
       colorSchemePreference: prefs.colorSchemePreference,
       surfaceStyle: prefs.surfaceStyle,
       themeSource: prefs.themeSource,
+      themePresetId: prefs.themePresetId,
       accentStyle: prefs.accentStyle,
     };
     if (prefs.picture === "custom") {
@@ -333,6 +342,10 @@ export function createAppearanceStore(
     setThemeSource: (source) =>
       update(({ themeSource: _old, ...current }) =>
         source === undefined ? current : { ...current, themeSource: source },
+      ),
+    setThemePresetId: (presetId) =>
+      update(({ themePresetId: _old, ...current }) =>
+        presetId === "system" ? current : { ...current, themePresetId: presetId },
       ),
     setAccentStyle: (style) => update((current) => ({ ...current, accentStyle: style })),
     setPicture: (picture) =>

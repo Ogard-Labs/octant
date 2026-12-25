@@ -5,7 +5,10 @@ import { DEFAULT_EFFECT, type GroundEffect, type GroundPicture } from "./groundP
 import { pictureSource } from "./groundPictures";
 import { PrintedGround } from "./PrintedGround";
 import { themeAtmosphereOpacity } from "./themeAtmospheres";
+import { hasActiveGroundPicture } from "./tokens";
 import { useTheme } from "./theme";
+
+export { hasActiveGroundPicture };
 
 export interface ScreenCanvasProps {
   readonly children: ReactNode;
@@ -14,28 +17,48 @@ export interface ScreenCanvasProps {
   readonly picture?: GroundPicture;
   readonly effect?: GroundEffect;
   readonly customImageUri?: string | undefined;
+  /**
+   * Controls whether ScreenCanvas paints its own reading veil over the picture:
+   * - `"stage"` (default): applies a contrast-safe edge-to-edge reading veil.
+   * - `"none"`: paints the unbroken full-window ground so regions (sidebar,
+   *   stage, inspector, controls) each lay their own calibrated veil with zero
+   *   seam and no double-dimming.
+   */
+  readonly veil?: "stage" | "none";
 }
 
 /**
  * The Octant canvas mirrors the desktop ground: a flat workspace colour under
  * one of the first-party pictures, a person's photo, or the plain page, printed
- * as it is, pixelated or dithered. It is drawn once and never moves. A custom
- * photo stays dimmed for readability; the plain page is the flat canvas colour.
+ * as it is, pixelated or dithered. It is drawn once and never moves.
+ *
+ * Accessibility:
+ * - Increased contrast turns the background picture off completely so every
+ *   surface keeps crisp opaque high-contrast inks and borders.
+ * - Reduce Transparency deepens the reading veil and locks panels flat so text
+ *   never competes with a busy background.
  */
-// A pixelated or dithered print is all edges, so it steps back under the
-// canvas colour the way the atmosphere does; a plain print keeps its full depth.
-const PRINTED_PICTURE_OPACITY = 0.72;
+// A pixelated, dithered, or ASCII print carries high-frequency edges, so it
+// steps back slightly to keep text effortlessly readable across every surface.
+const PRINTED_PICTURE_OPACITY = 0.78;
 
 export function ScreenCanvas(props: ScreenCanvasProps) {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, increasedContrast, reduceTransparency } = useTheme();
   const picture = props.picture ?? "plain";
   const effect = props.effect ?? DEFAULT_EFFECT;
+  const veilMode = props.veil ?? "stage";
+  const active = hasActiveGroundPicture({
+    picture,
+    customImageUri: props.customImageUri,
+    increasedContrast,
+  });
   const customSource =
-    picture === "custom" && props.customImageUri !== undefined
+    active && picture === "custom" && props.customImageUri !== undefined
       ? { uri: props.customImageUri }
       : undefined;
-  const bundledSource = pictureSource(picture, scheme);
+  const bundledSource = active ? pictureSource(picture, scheme) : undefined;
   const atmosphereOpacity = themeAtmosphereOpacity[scheme];
+  const stageVeil = reduceTransparency ? colors.stageVeilDense : colors.stageVeil;
 
   return (
     <View
@@ -44,23 +67,39 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     >
       {customSource !== undefined ? (
         <>
-          <View style={styles.customPicture}>
+          <View
+            style={[
+              styles.customPicture,
+              effect.kind === "none" ? null : { opacity: PRINTED_PICTURE_OPACITY },
+            ]}
+          >
             <PrintedGround
               effect={effect}
               source={customSource}
               testID="mobile-canvas-custom-image"
             />
           </View>
-          <View
-            style={[styles.customDim, { backgroundColor: colors.customDim }]}
-            testID="mobile-canvas-custom-dim"
-          />
-          <LinearGradient
-            colors={[colors.customScrimTop, colors.customScrimMid, colors.customScrimBottom]}
-            end={{ x: 0.5, y: 1 }}
-            start={{ x: 0.2, y: 0 }}
-            style={StyleSheet.absoluteFill}
-          />
+          {veilMode === "stage" ? (
+            <>
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.veil,
+                  {
+                    backgroundColor: reduceTransparency ? colors.stageVeilDense : colors.customDim,
+                  },
+                ]}
+                testID="mobile-canvas-custom-dim"
+              />
+              <LinearGradient
+                colors={[colors.customScrimTop, colors.customScrimMid, colors.customScrimBottom]}
+                end={{ x: 0.5, y: 1 }}
+                pointerEvents="none"
+                start={{ x: 0.2, y: 0 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </>
+          ) : null}
         </>
       ) : bundledSource !== undefined ? (
         <>
@@ -68,7 +107,12 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
             style={[
               StyleSheet.absoluteFill,
               picture === "atmosphere"
-                ? { opacity: atmosphereOpacity }
+                ? {
+                    opacity:
+                      veilMode === "none"
+                        ? Math.min(1, atmosphereOpacity + 0.22)
+                        : atmosphereOpacity,
+                  }
                 : effect.kind === "none"
                   ? null
                   : { opacity: PRINTED_PICTURE_OPACITY },
@@ -80,13 +124,23 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
               testID={`mobile-canvas-picture-${picture}`}
             />
           </View>
-          <LinearGradient
-            colors={[colors.atmosphereScrimStart, "transparent", colors.atmosphereScrimEnd]}
-            end={{ x: 0.5, y: 1 }}
-            start={{ x: 0.2, y: 0 }}
-            style={StyleSheet.absoluteFill}
-            testID="mobile-canvas-gradient"
-          />
+          {veilMode === "stage" ? (
+            <>
+              <View
+                pointerEvents="none"
+                style={[styles.veil, { backgroundColor: stageVeil }]}
+                testID="mobile-canvas-reading-veil"
+              />
+              <LinearGradient
+                colors={[colors.atmosphereScrimStart, "transparent", colors.atmosphereScrimEnd]}
+                end={{ x: 0.5, y: 1 }}
+                pointerEvents="none"
+                start={{ x: 0.2, y: 0 }}
+                style={StyleSheet.absoluteFill}
+                testID="mobile-canvas-gradient"
+              />
+            </>
+          ) : null}
         </>
       ) : null}
       <View style={styles.content}>{props.children}</View>
@@ -104,9 +158,9 @@ const styles = StyleSheet.create({
   },
   customPicture: {
     ...StyleSheet.absoluteFill,
-    opacity: 0.88,
+    opacity: 0.9,
   },
-  customDim: {
+  veil: {
     ...StyleSheet.absoluteFill,
   },
 });

@@ -42,7 +42,14 @@ import { SafeAreaView, useSafeAreaInsets, type Edge } from "react-native-safe-ar
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { PendingThreadLink } from "./mobileDeepLinkCaptureState";
 import type { Todo } from "@octant/contracts/todos";
-import { fonts, ScreenCanvas, space, typography, useTheme } from "../../design-system";
+import {
+  fonts,
+  hasActiveGroundPicture,
+  ScreenCanvas,
+  space,
+  typography,
+  useTheme,
+} from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { MOBILE_COPY } from "../copy";
 import { OutboxProvider } from "../outbox/OutboxContext";
@@ -98,6 +105,7 @@ import {
   showsColumns,
   showsInspectorColumn,
   sidebarOverlaysStage,
+  workbenchTopInset,
 } from "./columns";
 import { GoToAnything, GoToAnythingProvider, useOpenGoTo } from "./GoToAnything";
 import { PhoneContinuationNotice } from "./PhoneContinuationNotice";
@@ -838,24 +846,33 @@ const PAD_STAGE_EDGES: ReadonlyArray<Edge> = Platform.OS === "android" ? [] : ["
 
 function PadStageStack() {
   const appearance = useAppearance();
-  const { colors } = useTheme();
+  const { colors, increasedContrast, reduceTransparency } = useTheme();
+  const hasPicture = hasActiveGroundPicture({
+    picture: appearance.preferences.picture,
+    customImageUri: appearance.preferences.customImageUri,
+    increasedContrast,
+  });
+  const stageVeil = reduceTransparency ? colors.stageVeilDense : colors.stageVeil;
   return (
     <PadStage.Navigator
       initialRouteName="stageRoot"
       screenLayout={({ children }) => (
-        <ScreenCanvas
-          customImageUri={appearance.preferences.customImageUri}
-          effect={appearance.preferences.effect}
-          picture={appearance.preferences.picture}
-        >
+        <View style={[styles.fill, hasPicture ? { backgroundColor: stageVeil } : null]}>
           <SafeAreaView edges={[...PAD_STAGE_EDGES]} style={styles.fill}>
             {children}
           </SafeAreaView>
-        </ScreenCanvas>
+        </View>
       )}
       screenOptions={{
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
-        headerStyle: { backgroundColor: colors.canvas },
+        contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
+        headerStyle: {
+          backgroundColor: hasLiquidGlass()
+            ? "transparent"
+            : hasPicture
+              ? stageVeil
+              : colors.canvas,
+        },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
         headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
         headerLargeTitleStyle: { color: colors.textStrong },
@@ -909,12 +926,13 @@ function PadShell(props: {
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const controlsWidth = PAD_CONTROLS_WIDTH + insets.right;
   const newDisabled = accessReason !== undefined || hosts.length === 0;
   // Over the stage the sidebar starts closed: open, it covered the overview
   // the app opens on with a drawer nobody had asked for.
   const [sidebarOpen, setSidebarOpen] = useState(
-    () => !sidebarOverlaysStage(props.width, controlsWidth),
+    () => !sidebarOverlaysStage(props.width, controlsWidth + insets.left),
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const inspectorFits = showsInspectorColumn(props.width);
@@ -951,9 +969,9 @@ function PadShell(props: {
   const inspectorWidth = showInspector ? inspectorColumnWidth(props.width) : 0;
   // Too little room beside the sidebar (a narrow iPad window, a small
   // foldable's inner screen, the inspector open on an iPad upright): the
-  // sidebar slides over the stage. At the 640-point minimum the thread had
-  // 268 points left.
-  const sidebar = useSidebarWidth(props.width, controlsWidth + inspectorWidth);
+  // sidebar slides over the stage. Reserve insets.left explicitly so rotating
+  // a foldable with its cutout on the left never crushes the sidebar column.
+  const sidebar = useSidebarWidth(props.width, controlsWidth + inspectorWidth + insets.left);
   const sidebarOverlays = sidebar.overlays;
   const wasOverlaying = useRef(sidebarOverlays);
   // What the person had beside the stage, which comes back with the room:
@@ -974,6 +992,7 @@ function PadShell(props: {
   const besideFits =
     !conversationOnly &&
     props.width -
+      insets.left -
       (sidebarOpen && !sidebarOverlays ? sidebar.width : 0) -
       controlsWidth -
       inspectorWidth >=
@@ -1020,7 +1039,12 @@ function PadShell(props: {
     if (opened !== undefined && sidebarOverlays) setSidebarOpen(false);
   }, [opened, sidebarOverlays]);
 
-  const topInset = environment.kind === "mock" ? 0 : insets.top;
+  const topInset = workbenchTopInset({
+    insetsTop: insets.top,
+    height,
+    isMock: environment.kind === "mock",
+    isIos: Platform.OS === "ios",
+  });
   const stageBar = useMemo<StageBarControls>(
     () => ({
       sidebarOpen: sidebarOpen && !conversationOnly,

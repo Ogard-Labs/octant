@@ -1,24 +1,49 @@
-import type { ThemeSettings } from "@octant/contracts/theme";
-import { resolveEffectiveTokens, type ResolvedTheme } from "@octant/theme/fallback";
 import {
-  labelSurfaces,
-  mixHex,
-  readableAccent,
-  readableText,
-  workspaceSurfaces,
-} from "@octant/theme/contrast";
+  DEFAULT_THEME_SETTINGS,
+  decodeThemeSettings,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
+import { resolveEffectiveTokens, type ResolvedTheme } from "@octant/theme/fallback";
+import { contrastRatio } from "@octant/theme/color";
+import { mixHex, readableAccent, readableText } from "@octant/theme/contrast";
+import { THEME_PRESETS, type ThemePreset } from "@octant/theme";
 import { withAlpha } from "./tone";
 import { getDefaultToken, MONO_STYLE_TOKENS } from "@octant/theme/tokens";
-import type { AccentStylePreference } from "./themeTypes";
+import type { GroundPicture } from "./groundPrint";
+import type { AccentStylePreference, MobileThemePresetId } from "./themeTypes";
 
 /** The workspace and controls share desktop paints. Native bars own their material. */
 export type ThemeScheme = "light" | "dark";
+
+/** Whether a background picture is actively drawn for the current accessibility state. */
+export function hasActiveGroundPicture(input: {
+  readonly picture?: GroundPicture | undefined;
+  readonly customImageUri?: string | undefined;
+  readonly increasedContrast?: boolean | undefined;
+}): boolean {
+  if (input.increasedContrast === true) return false;
+  const picture = input.picture ?? "plain";
+  if (picture === "plain") return false;
+  if (picture === "custom") return input.customImageUri !== undefined;
+  return true;
+}
+
+/** Built-in dual-mode presets the phone offers locally in Appearance settings. */
+export const MOBILE_THEME_PRESETS: ReadonlyArray<ThemePreset> = THEME_PRESETS.filter(
+  (preset) => preset.supportedModes.includes("light") && preset.supportedModes.includes("dark"),
+);
+
+export function isMobileThemePresetId(value: unknown): value is MobileThemePresetId {
+  return (
+    typeof value === "string" && MOBILE_THEME_PRESETS.some((preset) => String(preset.id) === value)
+  );
+}
 
 export type ThemeColors = {
   /** Workspace canvas (light) / app ground (dark). */
   canvas: string;
   canvasSoft: string;
-  /** The stage and sidebars share one ground, separated by a hairline. */
+  /** The sidebar stands a deliberate tonal step off the reading stage, separated by a hairline. */
   sidebar: string;
   /** Active/selected row highlight fill (DESIGN.md › Selection). */
   selection: string;
@@ -90,7 +115,7 @@ export type ThemeColors = {
   paletteTeal: string;
   /** In-content links retain the selected colour style. */
   link: string;
-  /** Strong ink for navigation, checkmarks and actions. */
+  /** Active interactive accent (Colour) or strong neutral ink (Mono / increased contrast). */
   accent: string;
   /** Ink drawn on top of `accent` when a small control fills with it (e.g. a task checkbox). */
   accentForeground: string;
@@ -124,241 +149,262 @@ export type ThemeColors = {
   atmosphereGradientEnd: string;
   atmosphereScrimStart: string;
   atmosphereScrimEnd: string;
+  /** Calibrated edge-to-edge reading veils over a full-screen background picture. */
+  sidebarVeil: string;
+  stageVeil: string;
+  sidebarVeilDense: string;
+  stageVeilDense: string;
 };
+
+export interface ThemeColorOptions {
+  readonly presetId?: MobileThemePresetId | undefined;
+  readonly increasedContrast?: boolean | undefined;
+}
 
 function shared(role: string, scheme: ThemeScheme): string {
   return getDefaultToken(role, scheme);
 }
 
-// A role's raw token can differ from its final paint. Use the same opaque
-// baseline as the desktop, including its contrast budget for selected rows.
-function workspaceColors(scheme: ThemeScheme, resolved?: ResolvedTheme) {
-  const paint = resolved?.surfaces ?? workspaceSurfaces({}, scheme);
+function pickContrastInk(background: string, darkInk: string, lightInk: string): string {
+  return contrastRatio(lightInk, background) >= contrastRatio(darkInk, background)
+    ? lightInk
+    : darkInk;
+}
+
+/**
+ * Resolves layered mobile surfaces directly from the theme's role ladder so
+ * dark mode keeps deep obsidian (or true OLED black) ground, light mode keeps
+ * crisp paper ground with white cards, sidebar and stage carry a deliberate
+ * tonal separation, and hairlines remain crisp rather than muddy.
+ */
+function resolveMobileColors(
+  scheme: ThemeScheme,
+  accentStyle: AccentStylePreference,
+  resolved?: ResolvedTheme,
+  increasedContrast = false,
+): ThemeColors {
   const token = (role: string) => resolved?.tokens[role] ?? shared(role, scheme);
-  const strong = token("text-strong");
-  const control = mixHex(paint.base, strong, 0.07);
-  const grounds = [...labelSurfaces(paint), control];
-  const secondary = readableText(token("text-secondary"), strong, grounds);
-  const muted = readableText(token("text-muted"), secondary, grounds);
-  const thin = withAlpha(paint.card, scheme === "light" ? 0.4 : 0.34);
-  const regular = withAlpha(paint.popup, scheme === "light" ? 0.52 : 0.44);
-  const thick = withAlpha(paint.composer, scheme === "light" ? 0.64 : 0.56);
-  const pressed = mixHex(paint.base, strong, 0.15);
+  const light = scheme === "light";
+  const mono = accentStyle === "mono" || increasedContrast;
+
+  const rawWorkspace = token("workspace");
+  const rawAppBackground = token("app-background");
+  const rawSidebar = token("sidebar");
+  const rawFloating = token("floating");
+
+  // Light mode lays white cards over the off-white paper canvas (`app-background`),
+  // while dark mode uses the rich obsidian/tinted `workspace` canvas with elevated
+  // `floating` cards and a deeper `sidebar` beside it.
+  const canvas = light ? rawAppBackground : rawWorkspace;
+  const sidebar =
+    rawSidebar.toLowerCase() === canvas.toLowerCase()
+      ? mixHex(canvas, "#000000", light ? 0.035 : 0.22)
+      : rawSidebar;
+  const card = light ? rawWorkspace : mixHex(canvas, rawFloating, 0.72);
+  const elevated = light ? rawWorkspace : rawFloating;
+  const decision = elevated;
+  const strongRaw = token("text-strong");
+  const strong = increasedContrast ? (light ? "#000000" : "#ffffff") : strongRaw;
+  const composer = light ? rawWorkspace : mixHex(elevated, strong, 0.045);
+
+  const controlBase = token("control");
+  const control =
+    controlBase.toLowerCase() === canvas.toLowerCase()
+      ? mixHex(canvas, strong, light ? 0.05 : 0.08)
+      : controlBase;
+  const controlHover = token("control-hover");
+  const controlPressed = token("control-pressed");
+  const selection =
+    token("selection").toLowerCase() === sidebar.toLowerCase()
+      ? mixHex(sidebar, strong, light ? 0.08 : 0.12)
+      : token("selection");
+
+  const border = increasedContrast ? token("border-strong") : token("border");
+  const borderStrong = increasedContrast ? token("divider-strong") : token("border-strong");
+
+  const grounds = [canvas, sidebar, card, elevated, decision, composer, control, selection];
+
+  const primaryText = readableText(
+    increasedContrast ? strong : token("text-primary"),
+    strong,
+    grounds,
+  );
+  const secondary = readableText(
+    increasedContrast ? primaryText : token("text-secondary"),
+    strong,
+    grounds,
+  );
+  const muted = readableText(
+    increasedContrast ? secondary : token("text-muted"),
+    secondary,
+    grounds,
+  );
+
+  const monoTokens = MONO_STYLE_TOKENS[scheme];
+  const primary = mono ? (monoTokens.accent ?? strong) : token("accent");
+  const link = mono ? strong : readableAccent(token("accent-text"), scheme, grounds);
+  const accent = mono ? strong : link;
+  const accentForeground = pickContrastInk(accent, light ? "#0d0d0f" : "#0b0b0c", "#ffffff");
+  const sendLabel = pickContrastInk(strong, "#0b0b0c", "#ffffff");
+  const statusForeground = light ? shared("accent-foreground", "light") : "#0b0b0c";
+
+  const danger = readableAccent(token("danger-text"), scheme, grounds);
+  const success = readableAccent(token("success-text"), scheme, grounds);
+  const warningRaw = mono ? (monoTokens["warning-text"] ?? strong) : token("warning-text");
+  const warning = readableText(warningRaw, strong, grounds);
+  const paletteBlue = mono ? secondary : readableAccent(token("palette-blue"), scheme, grounds);
+  const paletteGreen = readableAccent(token("palette-green"), scheme, grounds);
+  const paletteOrange = readableAccent(token("palette-orange"), scheme, grounds);
+  const palettePurple = readableAccent(token("palette-purple"), scheme, grounds);
+  const paletteTeal = readableAccent(token("palette-teal"), scheme, grounds);
+
+  const glassFillThin = withAlpha(card, light ? 0.64 : 0.56);
+  const glassFillRegular = withAlpha(elevated, light ? 0.8 : 0.72);
+  const glassFillThick = withAlpha(composer, light ? 0.88 : 0.82);
+  const glassFillChrome = withAlpha(elevated, light ? 0.82 : 0.76);
+  const glassStroke = increasedContrast ? borderStrong : withAlpha(strong, light ? 0.1 : 0.13);
+  const glassStrokeStrong = increasedContrast
+    ? borderStrong
+    : withAlpha(strong, light ? 0.17 : 0.21);
+
   return {
-    canvas: paint.base,
-    canvasSoft: paint.base,
-    background: paint.base,
-    sidebar: paint.base,
-    selection: paint.selected,
-    canvasMid: paint.card,
-    decision: paint.decision,
-    composer: paint.composer,
-    surfaceSolid: paint.card,
-    surfaceElevatedSolid: paint.popup,
-    instrumentWell:
-      scheme === "dark" ? mixHex(paint.base, "#000000", 0.34) : mixHex(paint.base, strong, 0.05),
-    control,
-    controlHover: mixHex(paint.base, strong, 0.11),
-    controlPressed: pressed,
-    primaryActive: pressed,
-    userBubble: control,
-    assistantBubble: withAlpha(paint.card, 0.7),
-    glassFillThin: thin,
-    glassFillRegular: regular,
-    glassFillThick: thick,
-    glassFillChrome: withAlpha(paint.popup, scheme === "light" ? 0.58 : 0.5),
-    surface: regular,
-    surfaceElevated: thick,
-    muted,
-    textTertiary: muted,
-    textSecondary: secondary,
+    canvas,
+    canvasSoft: canvas,
+    background: canvas,
+    sidebar,
+    selection,
+    ink: primaryText,
     body: secondary,
-    danger: readableAccent(token("danger-text"), scheme, grounds),
-    paletteGreen: readableAccent(token("palette-green"), scheme, grounds),
-    paletteOrange: readableAccent(token("palette-orange"), scheme, grounds),
-    link: readableAccent(token("accent-text"), scheme, grounds),
-    accent: strong,
-    accentForeground: paint.base,
-    send: strong,
-    sendLabel: paint.base,
+    bodyStrong: strong,
+    muted,
+    mutedSoft: token("text-faint"),
+    hairline: border,
+    hairlineSoft: border,
+    hairlineStrong: borderStrong,
+    instrumentWell: light ? mixHex(canvas, strong, 0.05) : mixHex(canvas, "#000000", 0.38),
     proceedFill: strong,
-    proceedLabel: paint.base,
+    proceedLabel: sendLabel,
+    primary,
+    primaryActive: controlPressed,
+    primarySoft: withAlpha(strong, light ? 0.08 : 0.1),
+    stageThinking: paletteBlue,
+    stageReading: paletteGreen,
+    stageEditing: readableAccent(token("palette-yellow"), scheme, grounds),
+    stageGrepping: palettePurple,
+    stageDone: success,
+    atmospherePrimary: withAlpha(strong, 0.03),
+    atmosphereSecondary: withAlpha(strong, 0.02),
+    glassFillThin,
+    glassFillRegular,
+    glassFillThick,
+    glassFillChrome,
+    glassStroke,
+    glassStrokeStrong,
+    glassHighlight: light ? "rgba(255, 255, 255, 0.72)" : "rgba(255, 255, 255, 0.09)",
+    glassThumb: light ? "rgba(255, 255, 255, 0.88)" : withAlpha(strong, 0.18),
+    textStrong: strong,
+    textPrimary: primaryText,
+    textSecondary: secondary,
+    textTertiary: muted,
+    send: strong,
+    sendLabel,
+    userBubble: control,
+    userBubbleText: primaryText,
+    onBubbleMuted: secondary,
+    onBubbleFill: withAlpha(strong, light ? 0.06 : 0.07),
+    onBubbleStroke: withAlpha(strong, light ? 0.1 : 0.12),
+    assistantBubble: withAlpha(card, 0.78),
+    control,
+    controlHover,
+    controlPressed,
+    primaryForeground: mono
+      ? (monoTokens["primary-foreground"] ?? sendLabel)
+      : token("primary-foreground"),
+    shadow: "#000000",
+    paletteBlue,
+    paletteOrange,
+    palettePurple,
+    paletteGreen,
+    paletteTeal,
+    link,
+    accent,
+    accentForeground,
+    accentMuted: secondary,
+    statusForeground,
+    danger,
+    success,
+    warning,
+    merged: palettePurple,
+    attention: paletteBlue,
+    backdrop: light ? "rgba(0, 0, 0, 0.30)" : "rgba(0, 0, 0, 0.58)",
+    border,
+    separator: borderStrong,
+    surface: glassFillRegular,
+    surfaceElevated: glassFillThick,
+    composer,
+    decision,
+    surfaceSolid: card,
+    surfaceElevatedSolid: elevated,
+    customDim: withAlpha(canvas, light ? 0.62 : 0.64),
+    customScrimTop: withAlpha(canvas, light ? 0.8 : 0.82),
+    customScrimMid: withAlpha(canvas, light ? 0.64 : 0.66),
+    customScrimBottom: withAlpha(canvas, light ? 0.86 : 0.88),
+    canvasMid: card,
+    atmosphereGradientStart: withAlpha(strong, 0.04),
+    atmosphereGradientEnd: withAlpha(strong, 0.02),
+    atmosphereScrimStart: withAlpha(canvas, light ? 0.54 : 0.58),
+    atmosphereScrimEnd: withAlpha(canvas, light ? 0.72 : 0.76),
+    sidebarVeil: withAlpha(sidebar, light ? 0.82 : 0.78),
+    stageVeil: withAlpha(canvas, light ? 0.76 : 0.72),
+    sidebarVeilDense: withAlpha(sidebar, light ? 0.92 : 0.9),
+    stageVeilDense: withAlpha(canvas, light ? 0.9 : 0.88),
   };
 }
 
-export const lightColors: ThemeColors = {
-  ...workspaceColors("light"),
-  ink: shared("text-primary", "light"),
-  bodyStrong: shared("text-strong", "light"),
-  mutedSoft: shared("text-faint", "light"),
-  hairline: shared("border", "light"),
-  hairlineSoft: shared("border", "light"),
-  hairlineStrong: shared("border-strong", "light"),
-  primary: shared("accent", "light"),
-  primarySoft: "rgba(27, 27, 27, 0.08)",
-  stageThinking: shared("palette-blue", "light"),
-  stageReading: shared("palette-green", "light"),
-  stageEditing: shared("palette-yellow", "light"),
-  stageGrepping: shared("palette-purple", "light"),
-  stageDone: shared("success-text", "light"),
-  atmospherePrimary: "rgba(27, 27, 27, 0.03)",
-  atmosphereSecondary: "rgba(27, 27, 27, 0.02)",
-  glassStroke: shared("border", "light"),
-  glassStrokeStrong: shared("border-strong", "light"),
-  glassHighlight: "rgba(255, 255, 255, 0.65)",
-  glassThumb: "rgba(255, 255, 255, 0.65)",
-  textStrong: shared("text-strong", "light"),
-  textPrimary: shared("text-primary", "light"),
-  userBubbleText: shared("text-primary", "light"),
-  onBubbleMuted: shared("text-secondary", "light"),
-  onBubbleFill: "rgba(20, 20, 20, 0.06)",
-  onBubbleStroke: "rgba(20, 20, 20, 0.10)",
-  primaryForeground: shared("primary-foreground", "light"),
-  shadow: "#000000",
-  paletteBlue: shared("palette-blue", "light"),
-  palettePurple: shared("palette-purple", "light"),
-  paletteTeal: shared("palette-teal", "light"),
-  accentMuted: shared("text-secondary", "light"),
-  statusForeground: shared("accent-foreground", "light"),
-  success: shared("success-text", "light"),
-  warning: shared("warning-text", "light"),
-  merged: shared("palette-purple", "light"),
-  attention: shared("palette-blue", "light"),
-  backdrop: "rgba(0, 0, 0, 0.30)",
-  border: shared("border", "light"),
-  separator: shared("border-strong", "light"),
-  customDim: "rgba(255, 255, 255, 0.60)",
-  customScrimTop: "rgba(255,255,255,0.74)",
-  customScrimMid: "rgba(255,255,255,0.36)",
-  customScrimBottom: "rgba(255,255,255,0.84)",
-  atmosphereGradientStart: "rgba(27,27,27,0.04)",
-  atmosphereGradientEnd: "rgba(27,27,27,0.02)",
-  atmosphereScrimStart: "rgba(255,255,255,0.30)",
-  atmosphereScrimEnd: "rgba(255,255,255,0.44)",
-};
-
-export const darkColors: ThemeColors = {
-  ...workspaceColors("dark"),
-  ink: shared("text-primary", "dark"),
-  bodyStrong: shared("text-strong", "dark"),
-  mutedSoft: shared("text-faint", "dark"),
-  hairline: shared("border", "dark"),
-  hairlineSoft: shared("border", "dark"),
-  hairlineStrong: shared("border-strong", "dark"),
-  primary: shared("accent", "dark"),
-  primarySoft: "rgba(240, 240, 240, 0.10)",
-  stageThinking: shared("palette-blue", "dark"),
-  stageReading: shared("palette-green", "dark"),
-  stageEditing: shared("palette-yellow", "dark"),
-  stageGrepping: shared("palette-purple", "dark"),
-  stageDone: shared("success-text", "dark"),
-  atmospherePrimary: "rgba(240, 240, 240, 0.03)",
-  atmosphereSecondary: "rgba(240, 240, 240, 0.02)",
-  glassStroke: shared("border", "dark"),
-  glassStrokeStrong: shared("border-strong", "dark"),
-  glassHighlight: "rgba(255, 255, 255, 0.07)",
-  glassThumb: "rgba(255, 255, 255, 0.16)",
-  textStrong: shared("text-strong", "dark"),
-  textPrimary: shared("text-primary", "dark"),
-  userBubbleText: shared("text-primary", "dark"),
-  onBubbleMuted: shared("text-secondary", "dark"),
-  onBubbleFill: "rgba(245, 245, 247, 0.07)",
-  onBubbleStroke: "rgba(245, 245, 247, 0.12)",
-  primaryForeground: shared("primary-foreground", "dark"),
-  shadow: "#000000",
-  paletteBlue: shared("palette-blue", "dark"),
-  palettePurple: shared("palette-purple", "dark"),
-  paletteTeal: shared("palette-teal", "dark"),
-  accentMuted: shared("text-secondary", "dark"),
-  statusForeground: shared("app-background", "dark"),
-  success: shared("success-text", "dark"),
-  warning: shared("warning-text", "dark"),
-  merged: shared("palette-purple", "dark"),
-  attention: shared("palette-blue", "dark"),
-  backdrop: "rgba(0, 0, 0, 0.55)",
-  border: shared("border", "dark"),
-  separator: shared("border-strong", "dark"),
-  customDim: "rgba(26, 26, 26, 0.64)",
-  customScrimTop: "rgba(26,26,26,0.80)",
-  customScrimMid: "rgba(26,26,26,0.42)",
-  customScrimBottom: "rgba(26,26,26,0.88)",
-  atmosphereGradientStart: "rgba(240,240,240,0.04)",
-  atmosphereGradientEnd: "rgba(240,240,240,0.02)",
-  atmosphereScrimStart: "rgba(26,26,26,0.55)",
-  atmosphereScrimEnd: "rgba(26,26,26,0.70)",
-};
+export const lightColors: ThemeColors = resolveMobileColors("light", "colour");
+export const darkColors: ThemeColors = resolveMobileColors("dark", "colour");
 
 /** @deprecated Prefer useTheme().colors — static light fallback for tests. */
 export const colors = lightColors;
-
-function withMonoAccent(base: ThemeColors, scheme: ThemeScheme): ThemeColors {
-  const mono = MONO_STYLE_TOKENS[scheme];
-  const accent = mono.accent ?? base.primary;
-  const accentText = mono["accent-text"] ?? base.accent;
-  const primaryForeground = mono["primary-foreground"] ?? base.primaryForeground;
-  const warningText = mono["warning-text"] ?? base.warning;
-  return {
-    ...base,
-    primary: accent,
-    link: accentText,
-    attention: base.textSecondary,
-    stageThinking: base.textSecondary,
-    paletteBlue: base.textSecondary,
-    primaryForeground,
-    warning: warningText,
-  };
-}
 
 export function colorsForScheme(
   scheme: ThemeScheme,
   accentStyle: AccentStylePreference = "colour",
   settings?: ThemeSettings,
+  options?: ThemeColorOptions,
 ): ThemeColors {
-  const base = scheme === "dark" ? darkColors : lightColors;
-  if (!settings) return accentStyle === "mono" ? withMonoAccent(base, scheme) : base;
+  const increasedContrast =
+    options?.increasedContrast === true || settings?.increasedContrast === true;
+  if (settings) {
+    // Follow the computer's palette for the phone's current appearance. Mode,
+    // wallpaper, type size and transparency remain native to this device.
+    const effectiveSettings = increasedContrast
+      ? { ...settings, mode: scheme, increasedContrast: true }
+      : { ...settings, mode: scheme };
+    const resolved = resolveEffectiveTokens(effectiveSettings, scheme === "dark");
+    const effectiveAccent: AccentStylePreference =
+      settings.style === "mono" || increasedContrast ? "mono" : "colour";
+    return resolveMobileColors(scheme, effectiveAccent, resolved, increasedContrast);
+  }
 
-  // Follow the computer's palette for the phone's current appearance. Mode,
-  // wallpaper, type size and transparency remain native to this device.
-  const resolved = resolveEffectiveTokens({ ...settings, mode: scheme }, scheme === "dark");
-  const workspace = workspaceColors(scheme, resolved);
-  const token = (role: string) => resolved.tokens[role] ?? shared(role, scheme);
-  const mono = settings.style === "mono" || settings.increasedContrast;
-  const primary = token("accent");
-  const ink = readableText(token("text-primary"), workspace.send, [
-    ...labelSurfaces(resolved.surfaces),
-    workspace.control,
-  ]);
-  const border = token("border");
-  const separator = token("border-strong");
-  const tinted =
-    !mono && (primary !== base.primary || token("accent-text") !== shared("accent-text", scheme));
-  return {
-    ...base,
-    ...workspace,
-    ink,
-    textPrimary: ink,
-    userBubbleText: ink,
-    bodyStrong: workspace.send,
-    textStrong: workspace.send,
-    onBubbleMuted: workspace.textSecondary,
-    mutedSoft: token("text-faint"),
-    border,
-    hairline: border,
-    hairlineSoft: border,
-    glassStroke: border,
-    separator,
-    hairlineStrong: separator,
-    glassStrokeStrong: separator,
-    primary,
-    primaryForeground: token("primary-foreground"),
-    accent: tinted ? workspace.link : workspace.send,
-    accentMuted: workspace.textSecondary,
-    attention: mono ? workspace.textSecondary : token("palette-blue"),
-    stageThinking: mono ? workspace.textSecondary : token("palette-blue"),
-    paletteBlue: mono ? workspace.textSecondary : token("palette-blue"),
-    success: token("success-text"),
-    warning: token("warning-text"),
-  };
+  const presetId = options?.presetId;
+  if (presetId !== undefined && presetId !== "system") {
+    const localSettings = decodeThemeSettings({
+      ...DEFAULT_THEME_SETTINGS,
+      mode: scheme,
+      style: accentStyle === "mono" ? "mono" : "default",
+      increasedContrast,
+      lightPresetId: presetId,
+      darkPresetId: presetId,
+    });
+    const resolved = resolveEffectiveTokens(localSettings, scheme === "dark");
+    return resolveMobileColors(scheme, accentStyle, resolved, increasedContrast);
+  }
+
+  if (accentStyle === "colour" && !increasedContrast) {
+    return scheme === "dark" ? darkColors : lightColors;
+  }
+  return resolveMobileColors(scheme, accentStyle, undefined, increasedContrast);
 }
 
 export const space = {

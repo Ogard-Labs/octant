@@ -19,6 +19,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import {
   LARGE_TEXT,
   fonts,
+  hasActiveGroundPicture,
   radii,
   space,
   typography,
@@ -122,7 +123,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly onChanged?: (() => void) | undefined;
 }) {
   const { row, hidden } = props;
-  const { threadDensity } = useAppearance().preferences;
+  const { customImageUri, picture: groundPicture, threadDensity } = useAppearance().preferences;
   const compact = threadDensity === "compact";
   const spacious = threadDensity === "spacious";
   const [expanded, setExpanded] = useState(false);
@@ -134,7 +135,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const selected = selecting ? props.checked === true : props.selected === true;
   const Menu = selecting ? WithoutMenu : ThreadRowMenu;
   const inset = props.inset === true;
-  const { colors: themeColors } = useTheme();
+  const { colors: themeColors, increasedContrast } = useTheme();
+  const overPicture = hasActiveGroundPicture({
+    picture: groundPicture,
+    customImageUri,
+    increasedContrast,
+  });
   // A selected row's fill stands off the page, and the meta ink read 4.32:1 on
   // the light one; there the row draws its meta in the secondary ink, as a
   // selected row does on the desktop.
@@ -542,7 +548,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const content = (
     <ThreadRowSwipe
       leading={leading}
-      surfaceColor={inset ? colors.sidebar : undefined}
+      surfaceColor={inset && !overPicture ? colors.sidebar : undefined}
       trailing={trailing}
     >
       <Menu

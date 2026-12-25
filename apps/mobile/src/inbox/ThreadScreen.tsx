@@ -127,7 +127,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
 import { usePlacementHostModels } from "../session/usePlacementHostModels";
 import { mobileSpacing } from "../theme/tokens";
-import { radii, typography, useTheme } from "../../design-system";
+import { hasActiveGroundPicture, radii, typography, useTheme } from "../../design-system";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { useReduceMotion } from "../ui/useReduceMotion";
 import { useWhileHere } from "../ui/useWhileHere";
@@ -273,7 +273,7 @@ export interface ThreadScreenProps {
 }
 
 export function ThreadScreen(props: ThreadScreenProps) {
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   const { environment, transportForHost, hosts, health, hub, fullAccessWarnings, resumeHost } =
     useMobileSession();
   const offlineDemo = environment.kind === "mock" && environment.offlineDemo;
@@ -2371,7 +2371,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A turn shown from its start on return lands just before Since last visit
   // appears over it.
   listTop.current = barHeight + catchUpHeight + 12;
-  const picture = useOptionalAppearance()?.preferences.picture ?? "plain";
+  const appearance = useOptionalAppearance();
+  const picture = appearance?.preferences.picture ?? "plain";
   useEffect(() => {
     if (focusIndex < 0 || focusToken === undefined) return;
     if (landed.current === focusToken) return;
@@ -2535,7 +2536,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const inspectorPanel =
     historyOnly || offlineDemo || transport === undefined || selected === undefined ? null : (
       <View
-        style={{ flex: 1, backgroundColor: colors.sidebar }}
+        style={{ flex: 1, backgroundColor: "transparent" }}
         testID="mobile-thread-inspector-panel"
       >
         <View
@@ -2704,7 +2705,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // thread's details there and takes no room over the composer.
   const atFullAccess =
     levelSubject !== undefined && mobileThreadLevel(levelSubject) === "full-access";
-  const footGround = picture === "plain" ? styles.footGround : null;
+  const hasGroundPicture = hasActiveGroundPicture({
+    picture,
+    customImageUri: appearance?.preferences.customImageUri,
+    increasedContrast,
+  });
+  const footGround = hasGroundPicture ? null : styles.footGround;
 
   const standaloneInspector =
     usesInspectorColumn && inspectorHost === undefined && panesOpen && inspectorPanel !== null;
@@ -3102,7 +3108,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
       keepsOpen={draftKeptOpen}
       sendHeld={fromMemory || !sendOpen}
       sendLabel={unreached ? MOBILE_COPY.outboxSend : undefined}
-      solidPage={picture === "plain"}
+      solidPage={
+        !hasActiveGroundPicture({
+          picture,
+          customImageUri: appearance?.preferences.customImageUri,
+          increasedContrast,
+        })
+      }
       focusRequest={composerFocusRequest}
       agents={fromMemory ? undefined : agents}
       queueSummary={queueSummary}
