@@ -52,6 +52,9 @@ import {
 } from "../archivedThreadsPage";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
+  checkCoordinatorChoices,
+  COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES,
+  coordinatorChoicesUnavailable,
   coordinatorDoneWhenEqual,
   decideCoordinatorRole,
   decideProviderAccountMove,
@@ -60,6 +63,7 @@ import {
   projectExtraFolderRoots,
   readsAsCoordinator,
   resolveStrict,
+  storedCoordinatorChoices,
   STRICT_REFUSES_FULL_ACCESS_RUN_FLAG,
   unsupportedModelOptionValues,
   withUsageLimitHandoff,
@@ -103,10 +107,12 @@ import {
 } from "@octant/contracts/git-history";
 import type { GitHistoryPort } from "./gitHistoryPort";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   ActorId,
   AggregateId,
   CorrelationId,
+  type NativeHarnessRoutingConfiguration,
   type CodeAttachmentId,
   type OctantMode,
   type CodeAttachmentMediaType,
@@ -244,6 +250,11 @@ import { snoozeActivity } from "../inactiveThreadActivity";
 import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
+import {
+  sameThreadHelperModel,
+  THREAD_HELPER_MODEL_REFUSALS,
+  threadHelperModelRefusal,
+} from "@octant/domain/thread-helper-model-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
@@ -978,6 +989,13 @@ export interface CodeServiceExecutionContext {
    */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
   /**
+   * The review flow a coordinator's `start` named for the worker this command
+   * creates, by the name Settings held for it. Set only by the host's
+   * coordinator start and a confirmed coordinator proposal, and journaled on
+   * the worker with its lineage. No wire command carries it.
+   */
+  readonly coordinatorFlow?: string;
+  /**
    * Who asked, as the route resolved it from the authenticated principal: a
    * paired device's change is journaled as that device. Absent means the
    * person at this host.
@@ -995,6 +1013,13 @@ export interface CodeServiceExecutionContext {
    * cannot record its own Settle as an agent's.
    */
   readonly settledBy?: "agent";
+  /**
+   * Set only by the route, on a command that sets the model a thread's agents
+   * run on, once it resolved the caller as the person: a window on this host
+   * or a device they paired, never an agent grant. That choice is theirs, so a
+   * caller without this is refused the field. No wire command carries it.
+   */
+  readonly fromPerson?: true;
 }
 
 export interface CodeServiceOptions {
@@ -1022,6 +1047,12 @@ export interface CodeServiceOptions {
    * thread that already started.
    */
   readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  /**
+   * Whether Settings holds a model role an agent can be routed by, read when a
+   * thread's own choice of its agents' model names model roles. Absent reads
+   * as none, so that choice is refused.
+   */
+  readonly helperModelRolesSetUp?: () => boolean;
   /**
    * When each thread began waiting. The ids narrow only the provider child
    * history read. Live tasks, wake-ups and other waits always contribute.
@@ -1081,6 +1112,12 @@ export interface CodeServiceOptions {
   readonly persistence: CodePersistencePort;
   /** How many coordinators a Code Project may hold, read from Settings at each change; absent is 4. */
   readonly coordinatorsPerProject?: () => number;
+  /**
+   * The host's model roles as Settings has them, read at each change to a
+   * coordinator's own choices. Absent, no model is listed, so a coordinator
+   * may keep none.
+   */
+  readonly modelRolesInSettings?: () => Pick<NativeHarnessRoutingConfiguration, "slots">;
   readonly access: CodeWindowAccessPort;
   readonly checkouts: CodeCheckoutObservationPort;
   readonly threadRepositories?: ThreadRepositoryPorts;
@@ -1659,6 +1696,7 @@ type CommandOf<Kind extends CodeCommand["kind"]> = Extract<CodeCommand, { readon
 type CoordinatorEdit = CommandOf<
   | "set-code-thread-coordinator"
   | "set-code-thread-coordinator-bounds"
+  | "set-code-thread-coordinator-choices"
   | "set-code-thread-coordinator-done-when"
   | "set-code-thread-message-wake"
   | "set-code-thread-coordinator-wake"
@@ -1715,6 +1753,9 @@ export class CodeService {
   readonly #moveHeld: ((id: string) => boolean) | undefined;
   readonly #persistence: CodePersistencePort;
   readonly #coordinatorsPerProject: (() => number) | undefined;
+  readonly #modelRolesInSettings:
+    | (() => Pick<NativeHarnessRoutingConfiguration, "slots">)
+    | undefined;
   readonly #access: CodeWindowAccessPort;
   readonly #checkouts: CodeCheckoutObservationPort;
   readonly #repositoryActivity = new ThreadRepositoryActivity();
@@ -1777,6 +1818,7 @@ export class CodeService {
   readonly #probeProvider: CodeServiceOptions["probeProvider"];
   readonly #isProviderModelAllowed: CodeServiceOptions["isProviderModelAllowed"];
   readonly #newThreadOfferIds: CodeServiceOptions["newThreadOfferIds"];
+  readonly #helperModelRolesSetUp: CodeServiceOptions["helperModelRolesSetUp"];
   readonly #workingDirectories: CodeServiceOptions["workingDirectories"];
   readonly #onWorkingDirectoryChanged: CodeServiceOptions["onWorkingDirectoryChanged"];
   readonly #onThreadArchived: CodeServiceOptions["onThreadArchived"];
@@ -1837,6 +1879,7 @@ export class CodeService {
     this.#moveHeld = options.moveHeld;
     this.#persistence = options.persistence;
     this.#coordinatorsPerProject = options.coordinatorsPerProject;
+    this.#modelRolesInSettings = options.modelRolesInSettings;
     this.#access = options.access;
     this.#checkouts = options.checkouts;
     this.#threadRepositories = options.threadRepositories;
@@ -1881,6 +1924,7 @@ export class CodeService {
     this.#probeProvider = options.probeProvider;
     this.#isProviderModelAllowed = options.isProviderModelAllowed;
     this.#newThreadOfferIds = options.newThreadOfferIds;
+    this.#helperModelRolesSetUp = options.helperModelRolesSetUp;
     this.#workingDirectories = options.workingDirectories;
     this.#onWorkingDirectoryChanged = options.onWorkingDirectoryChanged;
     this.#onThreadArchived = options.onThreadArchived;
@@ -3788,7 +3832,7 @@ export class CodeService {
         case "run-code-worktree-cleanup-sweep":
           return await this.#runWorktreeCleanup();
         case "update-code-settings":
-          return this.#updateSettings(command, actor);
+          return this.#updateSettings(authenticatedWindowId, command, actor);
       }
 
       // Only a person can restore a legacy mark. A
@@ -3829,6 +3873,17 @@ export class CodeService {
         throw this.#failure(
           "unauthorized",
           "Only a person can set or clear a coordinator's done-when condition.",
+        );
+      }
+      if (
+        command.kind === "set-code-thread-coordinator-choices" &&
+        (isRoutineHostScope(authenticatedWindowId) ||
+          actor?.kind === "agent" ||
+          actor?.kind === "system")
+      ) {
+        throw this.#failure(
+          "unauthorized",
+          "Only a person can change a coordinator's model routing.",
         );
       }
       const current = this.#persistence.readCodeThread(command.threadId);
@@ -3914,6 +3969,8 @@ export class CodeService {
           return this.#setUsageLimitHandoff(authenticatedWindowId, current, command, actor);
         case "set-code-thread-restart-continuation":
           return this.#setRestartContinuation(authenticatedWindowId, current, command);
+        case "set-code-thread-helper-model":
+          return this.#setHelperModel(authenticatedWindowId, current, command, executionContext);
         case "schedule-code-usage-resume":
           return this.#scheduleUsageResume(current, command, executionContext);
         case "cancel-code-usage-resume":
@@ -3922,6 +3979,7 @@ export class CodeService {
           return await this.#rebindCheckout(authenticatedWindowId, current, command, actor);
         case "set-code-thread-coordinator":
         case "set-code-thread-coordinator-bounds":
+        case "set-code-thread-coordinator-choices":
         case "set-code-thread-coordinator-done-when":
         case "set-code-thread-message-wake":
         case "set-code-thread-coordinator-wake":
@@ -4728,12 +4786,28 @@ export class CodeService {
   }
 
   #updateSettings(
+    authenticatedWindowId: WindowId,
     command: CommandOf<"update-code-settings">,
     actor: EventActor | undefined,
   ): CodeCommandResult {
     const current = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
     if (current.version !== command.expectedVersion) {
       throw this.#failure("stale", "Code settings changed; reload and retry.");
+    }
+    // A Project's Review flows choice is a person's. The commands route
+    // refuses every caller that is not the host's person; a turn the host
+    // runs for a routine, and anything journaled as an agent or the host
+    // itself, is refused here too.
+    if (
+      command.reviewFlowsByProject !== undefined &&
+      (isRoutineHostScope(authenticatedWindowId) ||
+        actor?.kind === "agent" ||
+        actor?.kind === "system")
+    ) {
+      throw this.#failure(
+        "unauthorized",
+        "Only you, from a window or a device you paired, can change a Project's review flows choice.",
+      );
     }
     const cloneEnvFilesProjectIds =
       command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
@@ -4801,6 +4875,13 @@ export class CodeService {
             coordinatorWorkerListingByProject:
               command.coordinatorWorkerListingByProject ??
               current.coordinatorWorkerListingByProject,
+          }),
+      // An empty map is every Project on Use Settings, so it is not stored.
+      ...(Object.keys(command.reviewFlowsByProject ?? current.reviewFlowsByProject ?? {}).length ===
+      0
+        ? {}
+        : {
+            reviewFlowsByProject: command.reviewFlowsByProject ?? current.reviewFlowsByProject,
           }),
       ...((command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit) === undefined
         ? {}
@@ -4890,6 +4971,11 @@ export class CodeService {
         command.modelOptionValues,
       );
     }
+    this.#requireHelperModel({
+      authenticatedWindowId,
+      executionContext,
+      choice: command.helperModel,
+    });
     const preparedIssueContexts = await this.#requireCreateIssueContexts(
       command,
       command.projectId,
@@ -5026,6 +5112,7 @@ export class CodeService {
               deliveryTarget: command.deliveryTarget,
               ...(command.forkedFrom === undefined ? {} : { forkedFrom: command.forkedFrom }),
               ...(command.profileId === undefined ? {} : { profileId: command.profileId }),
+              ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
               ...profileToolSnapshot(managedAuthority),
               ...profileContextSnapshot(managedAuthority),
               ...(executionContext?.coordinatorThreadId === undefined
@@ -5035,6 +5122,10 @@ export class CodeService {
               executionContext.coordinatorChoice === undefined
                 ? {}
                 : { coordinatorChoice: executionContext.coordinatorChoice }),
+              ...(executionContext?.coordinatorThreadId === undefined ||
+              executionContext.coordinatorFlow === undefined
+                ? {}
+                : { coordinatorFlow: executionContext.coordinatorFlow }),
               version: 1,
               createdAt: timestamp,
               updatedAt: timestamp,
@@ -5267,6 +5358,11 @@ export class CodeService {
     if (this.#persistence.readCodeThread(command.thread.id) !== undefined) {
       throw this.#failure("conflict", "Code thread already exists.");
     }
+    this.#requireHelperModel({
+      authenticatedWindowId,
+      executionContext,
+      choice: command.thread.helperModel,
+    });
     // The coordinator role and its switches are a person's later choice,
     // and a worker's lineage is the host's record; a new thread's own
     // record carries none of them.
@@ -5274,9 +5370,11 @@ export class CodeService {
       command.thread.coordinator !== undefined ||
       command.thread.coordinatorThreadId !== undefined ||
       command.thread.coordinatorChoice !== undefined ||
+      command.thread.coordinatorFlow !== undefined ||
       command.thread.coordinatorBounds !== undefined ||
       command.thread.coordinatorDoneWhen !== undefined ||
       command.thread.coordinatorWorkerLevel !== undefined ||
+      command.thread.coordinatorChoices !== undefined ||
       command.thread.messageWake !== undefined ||
       command.thread.coordinatorWakeOff !== undefined ||
       command.thread.snooze?.checkWaitGeneration !== undefined ||
@@ -5605,6 +5703,49 @@ export class CodeService {
         kind: "thread-updated",
         thread: next,
       });
+    });
+    return {
+      kind: "thread-updated",
+      thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, next),
+    };
+  }
+
+  /** The model this thread's agents run on: the person's choice, kept on the thread. */
+  #setHelperModel(
+    authenticatedWindowId: WindowId,
+    current: CodeThread,
+    command: CommandOf<"set-code-thread-helper-model">,
+    executionContext: CodeServiceExecutionContext | undefined,
+  ): CodeCommandResult {
+    this.#requireHelperModel({
+      authenticatedWindowId,
+      executionContext,
+      thread: current,
+      choice: command.helperModel,
+      changes: true,
+    });
+    if (sameThreadHelperModel(current.helperModel, command.helperModel)) {
+      return {
+        kind: "thread-updated",
+        thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, current),
+      };
+    }
+    const { helperModel: _helperModel, ...rest } = current;
+    const next = decodeCodeThread({
+      ...rest,
+      ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
+      version: command.expectedVersion + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#inUnit(() => {
+      this.#append(
+        "code-thread",
+        current.id,
+        command.expectedVersion,
+        "code.thread-updated@1",
+        { kind: "thread-updated", thread: next },
+        executionContext?.actor,
+      );
     });
     return {
       kind: "thread-updated",
@@ -7705,6 +7846,33 @@ export class CodeService {
         : { coordinatorWorkerLevel: current.coordinatorWorkerLevel }),
     };
     const stamp = { version: command.expectedVersion + 1, updatedAt };
+    if (command.kind === "set-code-thread-coordinator-choices") {
+      // A coordinator a person made keeps choices of its own. The Project
+      // conversation and a designated planner keep none.
+      const unavailable = coordinatorChoicesUnavailable({
+        coordinator: current.coordinator === true,
+        projectConversation:
+          projectConversationId(this.#persistence.journal, current.projectId) === current.id,
+        designatedPlanner: this.#isDesignatedPlanner(current),
+      });
+      if (unavailable !== undefined) {
+        throw this.#failure("invalid", COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES[unavailable]);
+      }
+      // Settings' list for a role is the outer bound, as it is for a Project.
+      const outside = checkCoordinatorChoices({
+        choices: command.choices,
+        settings: this.#modelRolesInSettings?.() ?? { slots: [] },
+      });
+      if (outside !== undefined) throw this.#failure("invalid", outside.message);
+      const choices = storedCoordinatorChoices(command.choices);
+      if (isDeepStrictEqual(current.coordinatorChoices, choices)) return current;
+      const { coordinatorChoices: _previous, ...kept } = current;
+      return decodeCodeThread({
+        ...kept,
+        ...(choices === undefined ? {} : { coordinatorChoices: choices }),
+        ...stamp,
+      });
+    }
     if (command.kind === "set-code-thread-coordinator-bounds") {
       if (current.coordinator !== true) {
         throw this.#failure("invalid", "Only a coordinator thread has bounds to set.");
@@ -7844,8 +8012,11 @@ export class CodeService {
     });
     if (decision.status === "refused") throw this.#failure("invalid", decision.message);
     if (decision.status === "unchanged") return current;
+    // A coordinator's own choices belong to the role: Stop coordinating drops
+    // them, and a thread made a coordinator starts with none.
+    const { coordinatorChoices: _choices, ...withoutChoices } = withoutRole;
     return decodeCodeThread({
-      ...withoutRole,
+      ...withoutChoices,
       ...(current.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
       ...(command.coordinator
         ? {
@@ -7900,6 +8071,46 @@ export class CodeService {
   async #authorizeThread(authenticatedWindowId: WindowId, thread: CodeThread): Promise<void> {
     if (!(await this.#access.canAccessProject(authenticatedWindowId, thread.projectId))) {
       throw this.#failure("unauthorized", "Code thread is unauthorized.");
+    }
+  }
+
+  /**
+   * Whether this caller may give this thread a choice of the model its agents
+   * run on. The choice is the person's, so a routine, an automation, an agent
+   * tool and the host's own callers are refused it, and a coordinator and a
+   * worker keep none. A creation that carries none passes.
+   */
+  #requireHelperModel(input: {
+    readonly authenticatedWindowId: WindowId;
+    readonly executionContext: CodeServiceExecutionContext | undefined;
+    /** The thread being changed; absent while it is being created. */
+    readonly thread?: CodeThread;
+    readonly choice: CodeThread["helperModel"];
+    /** A change command, which is checked even when it clears the choice. */
+    readonly changes?: true;
+  }): void {
+    if (input.choice === undefined && input.changes !== true) return;
+    const refusal = threadHelperModelRefusal({
+      fromPerson:
+        input.executionContext?.fromPerson === true &&
+        !isRoutineHostScope(input.authenticatedWindowId),
+      // A Project's designated planner reads as a coordinator without the role.
+      coordinator:
+        input.thread !== undefined &&
+        (input.thread.coordinator === true || this.#isDesignatedPlanner(input.thread)),
+      worker:
+        (input.thread?.coordinatorThreadId ?? input.executionContext?.coordinatorThreadId) !==
+        undefined,
+      choice: input.choice,
+      rolesSetUp: this.#helperModelRolesSetUp?.() === true,
+      providerKnown: (providerInstanceId) =>
+        this.#persistence.readProviderInstance?.(providerInstanceId) !== undefined,
+    });
+    if (refusal !== undefined) {
+      throw this.#failure(
+        refusal === "not-a-person" ? "unauthorized" : "invalid",
+        THREAD_HELPER_MODEL_REFUSALS[refusal],
+      );
     }
   }
 

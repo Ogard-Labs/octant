@@ -15,6 +15,7 @@ import type {
   CodeReviewFindingReference,
   ComputerUseDestinationSelection,
   CoordinatorBounds,
+  CoordinatorChoices,
   CoordinatorDoneWhen,
   CoordinatorOpenWorkerLimit,
   CoordinatorStartingByProject,
@@ -164,6 +165,7 @@ import {
   reopenCodeThread,
   setCodeThreadCoordinator,
   setCodeThreadCoordinatorBounds,
+  setCodeThreadCoordinatorChoices,
   setCodeThreadCoordinatorDoneWhen,
   setCodeThreadCoordinatorWake,
   setCodeThreadMessageWake,
@@ -313,6 +315,8 @@ export interface CodeThreadNavigationItem {
   readonly coordinatorThreadId?: CodeThreadId;
   /** How the host chose a worker's model from the roles. */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
+  /** The review flow a worker was started with, by name. */
+  readonly coordinatorFlow?: string;
   /** The thread's Wake when a message arrives switch is on. */
   readonly messageWake?: true;
   /** A person turned off this worker's Wake for coordinator. */
@@ -3037,6 +3041,9 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),
+            ...(thread.coordinatorFlow === undefined
+              ? {}
+              : { coordinatorFlow: thread.coordinatorFlow }),
             ...(thread.messageWake === true ? { messageWake: true as const } : {}),
             ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true as const } : {}),
             ...(thread.restartContinuationOff === true
@@ -3876,6 +3883,11 @@ export function useCodeController(options: CodeControllerOptions) {
       restCommand(threadId, (thread) => setCodeThreadCoordinatorBounds(thread, bounds)),
     [restCommand],
   );
+  const setThreadCoordinatorChoices = useCallback(
+    (threadId: CodeThreadId, choices: CoordinatorChoices) =>
+      restCommand(threadId, (thread) => setCodeThreadCoordinatorChoices(thread, choices)),
+    [restCommand],
+  );
   const setThreadCoordinatorDoneWhen = useCallback(
     (threadId: CodeThreadId, doneWhen: CoordinatorDoneWhen | undefined) =>
       restCommand(threadId, (thread) => setCodeThreadCoordinatorDoneWhen(thread, doneWhen)),
@@ -4053,6 +4065,9 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly coordinatorStartingByProject?: CoordinatorStartingByProject;
       readonly coordinatorWorkerListing?: CoordinatorWorkerListing;
       readonly coordinatorWorkerListingByProject?: CoordinatorWorkerListingByProject;
+      readonly reviewFlowsByProject?: NonNullable<
+        CodeBootstrap["settings"]["reviewFlowsByProject"]
+      >;
       readonly coordinatorOpenWorkerLimit?: CoordinatorOpenWorkerLimit;
       readonly restartContinuation?: boolean;
       readonly windowsTerminalShell?: WindowsTerminalShell;
@@ -4969,6 +4984,7 @@ export function useCodeController(options: CodeControllerOptions) {
     setThreadPin,
     setThreadCoordinator,
     setThreadCoordinatorBounds,
+    setThreadCoordinatorChoices,
     setThreadCoordinatorDoneWhen,
     setThreadCoordinatorWake,
     setThreadMessageWake,

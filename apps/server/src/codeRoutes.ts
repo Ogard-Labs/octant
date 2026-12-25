@@ -3,6 +3,7 @@ import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CheckWaitSession } from "./code/codeCheckWaits";
 import type { OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   decodeCodeBranchConflictQuery,
@@ -1274,6 +1275,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               command.kind === "open-code-project-conversation" ||
               command.kind === "set-code-thread-coordinator" ||
               command.kind === "set-code-thread-coordinator-bounds" ||
+              command.kind === "set-code-thread-coordinator-choices" ||
               command.kind === "set-code-thread-coordinator-done-when" ||
               command.kind === "set-code-thread-message-wake" ||
               command.kind === "set-code-thread-coordinator-wake" ||
@@ -1282,18 +1284,45 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   command.coordinatorStartingByProject !== undefined ||
                   command.coordinatorWorkerListing !== undefined ||
                   command.coordinatorWorkerListingByProject !== undefined ||
-                  command.coordinatorOpenWorkerLimit !== undefined)))
+                  command.coordinatorOpenWorkerLimit !== undefined ||
+                  // A Project's Review flows choice is the person's, as its
+                  // start setting is.
+                  command.reviewFlowsByProject !== undefined)))
           ) {
             const action =
               command.kind === "open-code-project-conversation"
                 ? "open the Project conversation"
                 : command.kind === "read-code-project-report-page"
                   ? "read Project reports"
-                  : "set coordinators and wake switches";
+                  : command.kind === "update-code-settings" &&
+                      command.reviewFlowsByProject !== undefined
+                    ? "change a Project's review flows choice"
+                    : command.kind === "set-code-thread-coordinator-choices"
+                      ? "change a coordinator's model routing"
+                      : "set coordinators and wake switches";
             return failureResponse(
               {
                 category: "unauthorized",
                 message: `Only you, from a window or a device you paired, can ${action}.`,
+              },
+              403,
+              origin,
+            );
+          }
+          // The model a thread's agents run on is the person's choice, set on
+          // a thread or carried by its creation; an agent grant and a device
+          // only the hub introduced never set it.
+          const setsHelperModel =
+            command !== undefined &&
+            (command.kind === "set-code-thread-helper-model" ||
+              (command.kind === "create-managed-code-thread" &&
+                command.helperModel !== undefined) ||
+              (command.kind === "create-code-thread" && command.thread.helperModel !== undefined));
+          if (setsHelperModel && !owner) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: THREAD_HELPER_MODEL_REFUSALS["not-a-person"],
               },
               403,
               origin,
@@ -1536,6 +1565,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   dependencies.service.execute(authenticatedWindowId, creation, signal, {
                     actor: callerActor,
                     onWorktreeProgress,
+                    ...(setsHelperModel ? { fromPerson: true as const } : {}),
                   }),
               );
             }
@@ -1548,6 +1578,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   : request.signal,
                 {
                   actor: callerActor,
+                  ...(owner && setsHelperModel ? { fromPerson: true as const } : {}),
                   ...(checkWait && { checkWaits: checkWaitSession() }),
                   ...(owner &&
                   (repositoryRequest ||

@@ -203,6 +203,7 @@ export * from "./turnDiagnosticsReport";
 export * from "./hostHealth";
 export * from "./usageResume";
 export * from "./usageLimitHandoff";
+export * from "./threadHelperModel";
 export * from "./usageRpc";
 export * from "./usageDashboard";
 export * from "./spendCeiling";

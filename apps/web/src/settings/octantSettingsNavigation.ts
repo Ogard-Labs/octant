@@ -13,7 +13,8 @@ export const octantSettingsNavigation = {
   code: { id: "code", label: "Threads & files", scope: "app" },
   worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
   providers: { id: "providers", label: "Providers & Models", scope: "app" },
-  harness: { id: "harness", label: "Octant Harness", scope: "app" },
+  orchestration: { id: "orchestration", label: "Orchestration", scope: "app" },
+  navigator: { id: "navigator", label: "Navigator & background tasks", scope: "app" },
   compaction: { id: "compaction", label: "Compaction", scope: "host" },
   voice: { id: "voice", label: "Voice & images", scope: "app" },
   skills: { id: "skills", label: "Skills & Extensions", scope: "host" },
@@ -55,6 +56,8 @@ const PAGES_TAKEN_IN: Readonly<
 > = {
   "chat-work": [{ label: "Chat" }, { label: "Work" }, { label: "Chat & Work" }],
   code: [{ label: "Code" }],
+  // Octant Harness held what every provider uses; its settings are here now.
+  orchestration: [{ label: "Octant Harness" }, { label: "Agents" }],
   "computer-use": [{ label: "Device tools" }],
   integrations: [
     { label: "Web search" },

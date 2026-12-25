@@ -8,14 +8,22 @@ import {
   MAX_COORDINATORS_PER_PROJECT,
   MAX_COORDINATORS_PER_PROJECT_SETTING,
 } from "./octantLimits";
+import {
+  MAX_NATIVE_HARNESS_SLOT_CANDIDATES,
+  MAX_NATIVE_HARNESS_SLOTS,
+  NativeHarnessSlotCandidate,
+  NativeHarnessSlotId,
+  nativeHarnessSlotCandidateKey,
+} from "./nativeHarnessRouting";
 import { ProjectId } from "./projects";
+import { ReviewFlowName } from "./reviewFlowNames";
 
 /**
  * Coordinator threads (docs/design/coordinator-threads.md): the start
  * setting, its bounds, and the `start` operation of `octant_threads`.
  */
 
-/** Settings › Code › Coordinators › Starting workers. */
+/** Settings › Orchestration › Coordinators › Starting workers. */
 export const CoordinatorStartingChoice = Schema.Literals([
   "start-without-asking",
   "propose-for-approval",
@@ -37,7 +45,7 @@ export const CoordinatorStartingByProject = Schema.Record(
 export type CoordinatorStartingByProject = typeof CoordinatorStartingByProject.Type;
 
 /**
- * Settings › Code › Coordinators › Show workers: where a coordinator's workers
+ * Settings › Orchestration › Coordinators › Show workers: where a coordinator's workers
  * are listed outside the coordinator's own thread
  * (docs/design/workspace.md#coordinators). A view preference only; it never
  * changes what a worker may do or who sees its requests. Both default to off.
@@ -94,6 +102,57 @@ export const CoordinatorBounds = Schema.Struct({
 });
 export type CoordinatorBounds = typeof CoordinatorBounds.Type;
 
+/**
+ * One model role as a coordinator keeps it for itself: the role's models in
+ * order with their reasoning levels, and the role's two choices. It has the
+ * fields of a role's list in Settings that a person edits per role, so the
+ * routes that walk a role's list walk this one unchanged. A role's name stays
+ * in Settings.
+ */
+export const CoordinatorModelRoleChoice = Schema.Struct({
+  id: NativeHarnessSlotId,
+  candidates: Schema.Array(NativeHarnessSlotCandidate).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOT_CANDIDATES),
+    Schema.makeFilter(
+      (candidates) =>
+        new Set(candidates.map(nativeHarnessSlotCandidateKey)).size === candidates.length,
+    ),
+  ),
+  askBeforeUsing: Schema.optional(Schema.Boolean),
+  continueOnFallback: Schema.optional(Schema.Boolean),
+});
+export type CoordinatorModelRoleChoice = typeof CoordinatorModelRoleChoice.Type;
+
+/**
+ * What a coordinator a person made keeps for itself, on its own thread record
+ * (docs/design/coordinator-threads.md, A coordinator's own choices). Each part
+ * left out follows the Project, and a record journaled before these fields
+ * existed decodes unchanged.
+ *
+ * `modelRoles` lists only the roles this coordinator chose its own models
+ * for; a role not listed uses the Project's list, then Settings'.
+ * `reviewFlows` is `off` where this coordinator and the workers it starts are
+ * sent no flows. `defaultFlow` names the flow this coordinator's guidance
+ * marks as the default; where no flow has that name any more, Settings'
+ * default is used.
+ */
+export const CoordinatorChoices = Schema.Struct({
+  modelRoles: Schema.optional(
+    Schema.Array(CoordinatorModelRoleChoice).check(
+      Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOTS),
+      Schema.makeFilter((roles) => new Set(roles.map((role) => role.id)).size === roles.length),
+    ),
+  ),
+  reviewFlows: Schema.optional(Schema.Literal("off")),
+  defaultFlow: Schema.optional(ReviewFlowName),
+});
+export type CoordinatorChoices = typeof CoordinatorChoices.Type;
+export const decodeCoordinatorChoices = Schema.decodeUnknownSync(
+  CoordinatorChoices,
+  STRICT_DECODE_OPTIONS,
+);
+
 /** The level a person may fix for every worker a coordinator starts. */
 export const CoordinatorWorkerLevel = Schema.Literals([
   "approval-gated",
@@ -146,6 +205,11 @@ export const CoordinatorWorkerRoleName = Schema.Literals([
 export type CoordinatorWorkerRoleName = typeof CoordinatorWorkerRoleName.Type;
 
 export const MAX_COORDINATOR_START_WHY_LENGTH = 200;
+/**
+ * Longer than any flow's name, so a wrong name is answered with the flows
+ * (`flow-unknown`) and is not refused as a malformed input.
+ */
+export const MAX_COORDINATOR_START_FLOW_LENGTH = 200;
 
 /** A worker the same coordinator started, as the roster names it (`<thread>@<project>` or the thread id). */
 const WorkerReference = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(160));
@@ -203,6 +267,11 @@ export const CoordinatorStartInput = Schema.Struct({
   why: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_COORDINATOR_START_WHY_LENGTH)),
   ),
+  /**
+   * The name of a review flow, matched without regard to case. Its Build role
+   * stands in for the role `size` picks, and the worker is told its stages.
+   */
+  flow: Schema.optional(Schema.String.check(Schema.isMaxLength(MAX_COORDINATOR_START_FLOW_LENGTH))),
 });
 export type CoordinatorStartInput = typeof CoordinatorStartInput.Type;
 export const decodeCoordinatorStartInput = Schema.decodeUnknownSync(
@@ -220,6 +289,8 @@ export const CoordinatorStartRefuseReason = Schema.Literals([
   "unavailable",
   "model-not-eligible",
   "no-eligible-model",
+  "flow-unknown",
+  "flow-unavailable",
 ]);
 export type CoordinatorStartRefuseReason = typeof CoordinatorStartRefuseReason.Type;
 

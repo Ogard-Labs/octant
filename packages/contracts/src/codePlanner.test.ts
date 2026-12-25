@@ -52,6 +52,28 @@ it("keeps host creation admission on replay while refusing it in an agent propos
   ).toThrow();
 });
 
+it("carries a review flow's name on a proposal's worker options, and replays a proposal without one unchanged", () => {
+  const workerOptions = { executionPolicy: "approval-gated" };
+  expect(
+    decodeCodePlannerWorkProposal({
+      ...pendingProposal,
+      workerOptions: { ...workerOptions, flow: "Security" },
+    }).workerOptions,
+  ).toEqual({ ...workerOptions, flow: "Security" });
+  expect(
+    decodeCodePlannerWorkProposal({ ...pendingProposal, workerOptions }).workerOptions,
+  ).toEqual(workerOptions);
+  expect(decodeCodePlannerWorkProposal(pendingProposal)).toEqual(pendingProposal);
+  for (const flow of ["", " Security", "x".repeat(41), "two\nlines"]) {
+    expect(() =>
+      decodeCodePlannerWorkProposal({
+        ...pendingProposal,
+        workerOptions: { ...workerOptions, flow },
+      }),
+    ).toThrow();
+  }
+});
+
 describe("the Code planner contract", () => {
   it("keeps a designation bound to exactly one thread of one Project", () => {
     const updated = decodeCodePlannerDesignationUpdated({

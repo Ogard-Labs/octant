@@ -73,6 +73,7 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
   { value: "person-instructions", label: "Your instructions" },
   { value: "project-instructions", label: "Project instructions" },
   { value: "orchestration-instructions", label: "Orchestration" },
+  { value: "review-flows", label: "Review flows" },
   { value: "person-memory", label: "Person memory" },
   { value: "project-memory", label: "Project memory" },
   { value: "conversation", label: "Conversation" },

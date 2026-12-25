@@ -1,6 +1,8 @@
 import {
   decodeUtcTimestamp,
   nativeHarnessSlotCandidateKey,
+  type CoordinatorModelRoleChoice,
+  type NativeHarnessCandidateRejectionReason,
   type NativeHarnessJob,
   type NativeHarnessRouteDecision,
   type NativeHarnessRouteFailureReason,
@@ -8,7 +10,11 @@ import {
   type NativeHarnessSlotId,
   type ProjectId,
 } from "@octant/contracts";
-import { resolveNativeHarnessRoute, type NativeHarnessCandidateFacts } from "@octant/domain";
+import {
+  nativeHarnessSlotIdForJob,
+  resolveNativeHarnessRoute,
+  type NativeHarnessCandidateFacts,
+} from "@octant/domain";
 import type { NativeHarnessRoutingStore } from "./nativeHarnessRoutingStore";
 
 const DEFAULT_COOLDOWN_MS = 60_000;
@@ -18,10 +24,24 @@ const CIRCUIT_OPEN_MS = 60_000;
 
 export interface NativeHarnessRouterOptions {
   readonly store: Pick<NativeHarnessRoutingStore, "host" | "projectOverride">;
+  /** Whether the candidate is ready for a model call the harness makes itself. */
   readonly isReady: (candidate: NativeHarnessSlotCandidate) => boolean;
   /** Whether the harness itself can run the candidate (a role may list any provider's model). */
   readonly canRunInHarness?: (candidate: NativeHarnessSlotCandidate) => boolean;
   readonly now?: () => number;
+}
+
+/**
+ * How a caller that does not run the chosen model in the harness judges a
+ * candidate. A helper is a managed child run on its own provider's runtime,
+ * so its delegation judges each candidate as it judges a model the agent
+ * names.
+ */
+export interface NativeHarnessOwnRuntimeJudgment {
+  /** Why this caller cannot run the candidate, journaled with it; empty when it can. */
+  readonly refusals: (
+    candidate: NativeHarnessSlotCandidate,
+  ) => ReadonlyArray<NativeHarnessCandidateRejectionReason>;
 }
 
 interface Cooldown {
@@ -48,10 +68,44 @@ export class NativeHarnessRouter {
 
   resolve(input: {
     readonly job: NativeHarnessJob;
+    /**
+     * The model role a helper named, walked in place of the role its job is
+     * bound to. The walk is the same: a coordinator's own list for the role,
+     * then the Project's, then Settings', the role's breaker and its two
+     * choices.
+     */
+    readonly modelRole?: NativeHarnessSlotId;
     readonly projectId?: ProjectId | undefined;
-    readonly isEligible?: (candidate: NativeHarnessSlotCandidate) => boolean;
-    /** Current authorized parent, used only when neither role nor default slot exists. */
+    /**
+     * The roles a coordinator chose its own models for, read before the
+     * Project's. A caller passes them for a coordinator's own call and for a
+     * call by a worker it started, from the host's record of the thread.
+     */
+    readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
+    /**
+     * Set by a caller that runs the chosen candidate on that candidate's own
+     * provider runtime, not in the harness. Its judgment stands in for the
+     * harness's own two checks, `isReady` and `canRunInHarness`, which ask
+     * what the harness can run, so a model of any provider may be chosen.
+     * Absent, the harness runs the candidate itself and steps past one it
+     * cannot run. Cooldowns, the slot's breaker and the role's two choices
+     * apply to every caller.
+     */
+    readonly ownRuntime?: NativeHarnessOwnRuntimeJudgment;
+    /**
+     * Current authorized parent, used when neither role nor default slot
+     * exists, and alone under `parentOnly`.
+     */
     readonly inheritParent?: NativeHarnessSlotCandidate;
+    /**
+     * Set with `inheritParent` by a caller whose thread model roles do not
+     * apply to: a helper of a thread a person started, while that person keeps
+     * such helpers on the thread's model. No role is walked, and no role's
+     * breaker or choices are read, since the role chooses nothing: the parent
+     * is judged and chosen, or refused with its reason. Without a parent
+     * nothing can run the call.
+     */
+    readonly parentOnly?: boolean;
     /** Whether the person confirmed using a role whose `askBeforeUsing` flag is on. */
     readonly approved?: boolean;
     /** True when resolving a fallback for a model that stopped mid-run. */
@@ -63,12 +117,17 @@ export class NativeHarnessRouter {
         ? undefined
         : this.#options.store.projectOverride(input.projectId);
     const now = decodeUtcTimestamp(new Date(nowMs).toISOString());
+    const { ownRuntime } = input;
     const facts = (candidate: NativeHarnessSlotCandidate): NativeHarnessCandidateFacts => {
       const cooldown = this.#cooldowns.get(nativeHarnessSlotCandidateKey(candidate));
       const active = cooldown !== undefined && cooldown.untilMs > nowMs;
       return {
-        ready: this.#options.isReady(candidate) && (input.isEligible?.(candidate) ?? true),
-        harnessRunnable: this.#options.canRunInHarness?.(candidate) ?? true,
+        ...(ownRuntime === undefined
+          ? {
+              ready: this.#options.isReady(candidate),
+              harnessRunnable: this.#options.canRunInHarness?.(candidate) ?? true,
+            }
+          : { ready: true, refusals: ownRuntime.refusals(candidate) }),
         ...(active
           ? {
               coolingDown: {
@@ -81,41 +140,62 @@ export class NativeHarnessRouter {
     };
     const circuitOpen = (slotId: NativeHarnessSlotId) =>
       (this.#circuits.get(String(slotId)) ?? 0) > nowMs;
+    const host = this.#options.store.host().configuration;
+    const project = override === undefined ? {} : { project: override.configuration };
+    const parent = input.inheritParent;
+    const base = { job: input.job, decidedAt: now } as const;
+    /** The parent as this call's model in place of `slotId`'s role, or why it cannot be. */
+    const inherited = (
+      candidate: NativeHarnessSlotCandidate,
+      slotId: NativeHarnessSlotId,
+    ): NativeHarnessRouteDecision => {
+      const parentFacts = facts(candidate);
+      const parentReasons: NativeHarnessCandidateRejectionReason[] = [];
+      if (parentFacts.harnessRunnable === false) parentReasons.push("not-harness-runnable");
+      parentReasons.push(...(parentFacts.refusals ?? []));
+      if (!parentFacts.ready || parentFacts.coolingDown !== undefined)
+        parentReasons.push("provider-not-ready");
+      if (parentReasons.length > 0)
+        return {
+          ...base,
+          kind: "unroutable",
+          slotId,
+          reason: "no-eligible-candidate",
+          rejected: [{ candidate, reasons: [...new Set(parentReasons)] }],
+        };
+      return {
+        ...base,
+        kind: "inherited-parent",
+        requestedSlotId: slotId,
+        candidate,
+        rejected: [],
+      };
+    };
+    if (input.parentOnly === true) {
+      const slotId =
+        input.modelRole ?? nativeHarnessSlotIdForJob({ job: input.job, host, ...project });
+      return parent === undefined
+        ? { ...base, kind: "unroutable", slotId, reason: "slot-empty", rejected: [] }
+        : inherited(parent, slotId);
+    }
     const decision = resolveNativeHarnessRoute({
       job: input.job,
-      host: this.#options.store.host().configuration,
-      ...(override === undefined ? {} : { project: override.configuration }),
+      ...(input.modelRole === undefined ? {} : { modelRole: input.modelRole }),
+      host,
+      ...project,
+      ...(input.coordinator === undefined ? {} : { coordinator: input.coordinator }),
       ...(input.approved === undefined ? {} : { approved: input.approved }),
       ...(input.fallbackOnly === undefined ? {} : { fallbackOnly: input.fallbackOnly }),
       facts,
       circuitOpen,
       now,
     });
-    const parent = input.inheritParent;
     // A configured slot that failed must never escape its policy or breaker
     // through the parent. Only absent slots preserve implicit parent routing.
     if (parent === undefined || decision.kind !== "unroutable" || decision.reason !== "slot-empty")
       return decision;
     if (circuitOpen(decision.slotId)) return { ...decision, reason: "circuit-open" };
-    const parentFacts = facts(parent);
-    const parentReasons: Array<"not-harness-runnable" | "provider-not-ready"> = [];
-    if (parentFacts.harnessRunnable === false) parentReasons.push("not-harness-runnable");
-    if (!parentFacts.ready || parentFacts.coolingDown !== undefined)
-      parentReasons.push("provider-not-ready");
-    if (parentReasons.length > 0)
-      return {
-        ...decision,
-        reason: "no-eligible-candidate",
-        rejected: [{ candidate: parent, reasons: parentReasons }],
-      };
-    return {
-      kind: "inherited-parent",
-      job: input.job,
-      decidedAt: now,
-      requestedSlotId: decision.slotId,
-      candidate: parent,
-      rejected: [],
-    };
+    return inherited(parent, decision.slotId);
   }
 
   /** A failure the chain should step around, with the reason the model sees. */

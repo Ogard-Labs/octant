@@ -12,6 +12,7 @@ import {
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
+import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -124,6 +125,7 @@ import { DIRECTORY_PROJECTS } from "./projectPageFixtures";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import { approvalReason } from "../transcript/approvalReason";
@@ -633,6 +635,46 @@ function CatalogModelPicker(props: { readonly count: number }) {
 }
 
 /**
+ * The picker on a thread a person started while Settings lets a thread choose
+ * its agents' model: the Agents row stands above the model's own settings and
+ * names the one model this thread's agents run on, with its reasoning level.
+ * The check opens the row's menu.
+ */
+function AgentsModelPicker() {
+  const groups = modelPickerCatalog(3);
+  const chosen = groups[0];
+  const models = chosen?.sections.flatMap((section) => section.models) ?? [];
+  const picked = models[0];
+  return (
+    <AgentsModelSettingsContext
+      value={{ perThread: true, settings: "thread-model", rolesSetUp: true }}
+    >
+      <ComposerModelPicker
+        agentsChoice={{
+          choice:
+            chosen === undefined || picked === undefined
+              ? undefined
+              : {
+                  kind: "model",
+                  providerInstanceId: chosen.instance.id,
+                  modelId: picked.model.id,
+                  reasoning: "high",
+                },
+          onChange: noop,
+        }}
+        groups={groups}
+        threadId={CATALOG_PICKER_THREAD}
+        modelOptionValues={{ effort: "medium" }}
+        onModelOptionChange={noop}
+        onSelect={noop}
+        selectedModelId={models.at(-1)?.model.id}
+        selectedProviderInstanceId={chosen?.instance.id}
+      />
+    </AgentsModelSettingsContext>
+  );
+}
+
+/**
  * The picker on a thread's composer over three Claude accounts' plan readings
  * and Codex, which reports none, so each standing draws its ring round a logo.
  * Seven models open the full frame, so the rail shows every account; the one
@@ -871,6 +913,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "thread-model-picker-usage",
     render: () => <ThreadScene picker={<UsageModelPicker />} />,
+    settled: openCatalogPicker,
+  },
+  {
+    id: "thread-model-picker-agents",
+    render: () => <ThreadScene picker={<AgentsModelPicker />} />,
     settled: openCatalogPicker,
   },
   {
@@ -1415,6 +1462,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...SURFACE_RENDERERS,
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
+  ...REVIEW_FLOWS_RENDERERS,
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,

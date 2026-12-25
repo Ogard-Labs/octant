@@ -364,7 +364,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     }
     if (settings.configuration.slots.length === 0) {
       input.stdout.write(
-        "No model slots are configured. Configure them in Settings → Octant Harness.\n",
+        "No model slots are configured. Configure them in Settings → Orchestration.\n",
       );
     }
     for (const slot of settings.configuration.slots) {

@@ -114,6 +114,7 @@ import {
   type HarnessRetryNotice,
   type ChatSettings,
   type ChatThread,
+  type ThreadHelperModel,
   type ChatThreadId,
   type ChatTurnId,
   type ChatThreadView,
@@ -214,6 +215,11 @@ import {
   transitionChatAttempt,
   unsupportedModelOptionValues,
 } from "@octant/domain/chat-policy";
+import {
+  sameThreadHelperModel,
+  THREAD_HELPER_MODEL_REFUSALS,
+  threadHelperModelRefusal,
+} from "@octant/domain/thread-helper-model-policy";
 import { findTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import {
   completedThreadArchiveDue,
@@ -999,6 +1005,11 @@ export interface ChatServiceOptions {
    */
   readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   /**
+   * Whether model roles are set up for helpers, read when a thread's helper
+   * choice names them. Absent, none are.
+   */
+  readonly helperModelRolesSetUp?: () => boolean;
+  /**
    * Runs Verify tools for a direct-endpoint model nobody has verified yet,
    * where a turn starts. Never rejects: a model it could not verify takes the
    * turn without tools.
@@ -1542,6 +1553,7 @@ export class ChatService {
   readonly #nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly #resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
   readonly #newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  readonly #helperModelRolesSetUp: ChatServiceOptions["helperModelRolesSetUp"];
   readonly #verifyModelToolsOnFirstUse: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly #admitPrompt: ChatServiceOptions["admitPrompt"];
   readonly #resolveComputerUseTools?: ChatServiceOptions["resolveComputerUseTools"];
@@ -1645,6 +1657,7 @@ export class ChatService {
     }
     if (options.newThreadOfferIds !== undefined)
       this.#newThreadOfferIds = options.newThreadOfferIds;
+    this.#helperModelRolesSetUp = options.helperModelRolesSetUp;
     this.#verifyModelToolsOnFirstUse = options.verifyModelToolsOnFirstUse;
     this.#admitPrompt = options.admitPrompt;
     if (options.resolveComputerUseTools !== undefined)
@@ -2488,7 +2501,15 @@ export class ChatService {
         this.#refuseUnattendedTurn(command.threadId, executionContext);
       switch (command.kind) {
         case "create-chat-thread":
+          // A thread starts at Use Settings unless the person chose otherwise.
+          if (command.helperModel !== undefined)
+            this.#requireHelperModel(command.helperModel, executionContext);
           return await this.#createThread(command, executionContext?.inheritedMark);
+        case "set-chat-thread-helper-model":
+          this.#requireHelperModel(command.helperModel, executionContext);
+          return await this.#withThreadAdmission(command.threadId, () =>
+            this.#updateThread(command, executionContext?.actor),
+          );
         case "rename-chat-thread":
         case "move-chat-thread":
         case "change-chat-thread-lifecycle":
@@ -3180,6 +3201,7 @@ export class ChatService {
       researchRouting: settings.defaultResearchRouting,
       personalityInstructions: settings.defaultPersonalityInstructions,
       offeredExtensionIds: this.#newThreadOfferIds?.() ?? [],
+      ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
       createdAt: timestamp,
     });
     await this.#scratchStore.acquire(thread.id);
@@ -3213,6 +3235,37 @@ export class ChatService {
       }
     }
     return { kind: "thread-created", thread };
+  }
+
+  /**
+   * Refuses a helper choice the thread may not keep, checked the same way at
+   * creation and at a later change. Only the person sets it: the route marks
+   * their command `user`, so a host caller, a routine and an agent's tool,
+   * which carry no such mark, are refused. A Chat thread is never a
+   * coordinator or a worker.
+   */
+  #requireHelperModel(
+    choice: ThreadHelperModel | undefined,
+    context: ChatServiceExecutionContext | undefined,
+  ): void {
+    const refusal = threadHelperModelRefusal({
+      fromPerson:
+        context?.initiator === "user" &&
+        context.fromOutsideAgent !== true &&
+        (context.windowId === undefined || !isRoutineHostScope(context.windowId)),
+      coordinator: false,
+      worker: false,
+      choice,
+      rolesSetUp: this.#helperModelRolesSetUp?.() === true,
+      providerKnown: (providerInstanceId) =>
+        this.#persistence.readProviderInstance(providerInstanceId) !== undefined,
+    });
+    if (refusal !== undefined) {
+      throw new ChatServiceError({
+        category: refusal === "not-a-person" ? "unauthorized" : "invalid",
+        message: THREAD_HELPER_MODEL_REFUSALS[refusal],
+      });
+    }
   }
 
   /**
@@ -3503,6 +3556,17 @@ export class ChatService {
       next = {
         ...rest,
         ...(off ? { restartContinuationOff: true as const } : {}),
+        version: (command.expectedVersion + 1) as AggregateVersion,
+        updatedAt: timestamp,
+      };
+    } else if (command.kind === "set-chat-thread-helper-model") {
+      if (sameThreadHelperModel(current.helperModel, command.helperModel)) {
+        return { kind: "thread-updated", thread: current };
+      }
+      const { helperModel: _previous, ...rest } = current;
+      next = {
+        ...rest,
+        ...(command.helperModel === undefined ? {} : { helperModel: command.helperModel }),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };

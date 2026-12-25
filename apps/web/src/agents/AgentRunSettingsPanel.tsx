@@ -32,7 +32,7 @@ const DESCRIPTION: Readonly<Record<AgentRunSelectableCreationPosture, string>> =
 };
 
 /**
- * Settings → Octant Harness › Helper agents: whether the thread's agent may
+ * Settings → Orchestration › Agents: whether the thread's agent may
  * start helper agents, as the server-authoritative Off / Automatic posture. Reads
  * and writes go straight through `AgentRunSettingsClient`; there is no local
  * override or cache that could drift from the server's own event-sourced
@@ -44,6 +44,11 @@ export function AgentRunSettingsPanel(props: {
   readonly focused?: boolean;
   /** Stands in for this host's playbook limits client. */
   readonly playbooks?: Pick<PlaybookClient, "limits" | "execute"> | undefined;
+  /**
+   * Told whether threads may start agents, once that is read and whenever it
+   * changes, for a section beside this one that depends on it.
+   */
+  readonly onCreationPostureChange?: (posture: AgentRunSelectableCreationPosture) => void;
 }) {
   const playbookHost = props.client.playbookHost;
   const hostPlaybooks = useMemo(
@@ -126,6 +131,12 @@ export function AgentRunSettingsPanel(props: {
     },
     [posture, save, settings],
   );
+
+  const loaded = settings !== undefined;
+  const onCreationPostureChange = props.onCreationPostureChange;
+  useEffect(() => {
+    if (loaded) onCreationPostureChange?.(posture);
+  }, [loaded, posture, onCreationPostureChange]);
 
   if (status === "loading") {
     return <p role="status">Loading agent settings…</p>;

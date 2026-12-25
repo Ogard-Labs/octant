@@ -7,6 +7,7 @@ import {
 import { hasThreadRecord } from "../code/leftoverCreationSweep";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
+import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { codeThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import { projectReportsReader } from "../code/projectReports";
@@ -887,6 +888,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "finishedReceipts"
     | "managedWorktreeReceipts"
     | "managedWorktreeSetReceipts"
+    | "nativeHarnessRoutingStore"
     | "threadAwaitsHarnessApproval"
     | "threadFollowUpSuggestions"
     | "threadUnfinishedWork"
@@ -1675,6 +1677,8 @@ export function wireCode(deps: CodeDependencies) {
           },
           ...projectReportsReader(persistence.connection),
           newThreadOfferIds: deps.newThreadOfferIds,
+          helperModelRolesSetUp: () =>
+            helperModelRolesSetUp(deps.nativeHarnessRoutingStore.host().configuration),
           threadStrict: (threadId) => resolveThreadStrict(String(threadId)),
           checkWorktreeLocation: async (location) => {
             const expanded = expandWorktreeLocation(location, homedir());
@@ -1692,6 +1696,8 @@ export function wireCode(deps: CodeDependencies) {
           coordinatorsPerProject: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .coordinatorsPerProject,
+          // A coordinator may keep only models Settings lists for a role.
+          modelRolesInSettings: () => deps.nativeHarnessRoutingStore.host().configuration,
           liveTurns,
           runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
           runningTerminalCounts: () => codeOperationRuntime?.runningTerminalCounts?.() ?? new Map(),

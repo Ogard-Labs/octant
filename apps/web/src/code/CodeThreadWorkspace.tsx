@@ -2459,6 +2459,28 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // Clicks that land while one is saving collapse into the latest level, sent
   // against the version the previous save returned, so a quick run of clicks
   // never races itself into a stale-version refusal.
+  /** Save the thread's choice of its agents' model under the newest version seen. */
+  async function changeHelperModel(helperModel: CodeThread["helperModel"]) {
+    await props.controller.execute({
+      kind: "set-code-thread-helper-model",
+      threadId: thread.id,
+      expectedVersion: threadVersionRef.current ?? thread.version,
+      ...(helperModel === undefined ? {} : { helperModel }),
+    });
+  }
+  // A coordinator and a worker keep no choice of their own: their agents
+  // follow model roles. The window reads a designated planner as a
+  // coordinator from the navigation, as its proposal cards do.
+  const agentsChoice =
+    thread.coordinator === true ||
+    thread.coordinatorThreadId !== undefined ||
+    props.coordinatorWorkers !== undefined ||
+    props.controller.navigation?.some(
+      (item) => String(item.threadId) === String(thread.id) && item.coordinator === true,
+    ) === true
+      ? undefined
+      : { choice: thread.helperModel, onChange: changeHelperModel };
+
   async function changeModelOptions(modelOptionValues: ProviderModelOptionValues) {
     const save = optionSave.current;
     save.queued = modelOptionValues;
@@ -4389,6 +4411,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       );
                     }}
                     onSelect={changeProvider}
+                    agentsChoice={agentsChoice}
                     selectedModelId={thread.modelId}
                     selectedProviderInstanceId={thread.providerInstanceId}
                   />

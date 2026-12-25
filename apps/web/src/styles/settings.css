@@ -675,6 +675,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   min-width: 0;
 }
 
+/* A name that wraps onto a second line keeps room above and below it. One
+   line stays at the row's own height. */
+.settings-navigation .setnav-item {
+  padding-block: var(--oct-space-1);
+}
+
 .settings-navigation .setnav-section {
   color: var(--octant-text-secondary);
   margin-top: 0;

@@ -674,11 +674,13 @@ the model at another size.
   slot through `admitAgentRunControlRequest`, the one path that starts a
   subagent. The built-in slots include `quick` and `deep` beside the earlier
   seven, and a slot may carry two person-set flags, `askBeforeUsing` (absent
-  means off) and `continueOnFallback` (absent means on). The harness resolver
-  reads neither; a coordinator worker's start reads `askBeforeUsing` (an
-  ask-first role turns the start into a proposal), and a running coordinator
-  worker reads `continueOnFallback` (it carries on with the role's next model
-  when its own stops). A Project override is per role: a slot it lists replaces Settings'
+  means off) and `continueOnFallback` (absent means on). The resolver honors
+  both: it does not route into an ask-first role without the person's yes
+  (`approval-required`), and with `continueOnFallback` off it stops at the
+  role's main model (`fallback-disabled`). A coordinator worker's start reads
+  `askBeforeUsing` (an ask-first role turns the start into a proposal), and a
+  running coordinator worker reads `continueOnFallback` (it carries on with the
+  role's next model when its own stops). A Project override is per role: a slot it lists replaces Settings'
   for that role and an unlisted role uses Settings, still only with models
   Settings lists for that role (`not-a-subset`). A local window or a device
   acting as the host's person at Full access can read and change host roles
@@ -687,9 +689,27 @@ the model at another size.
   overrides and the Sees images check stay on that host's own windows.
   A slot's candidates may name a
   model of any enabled provider, since coordinator workers run as ordinary Code
-  threads; the harness resolver skips a candidate its own runtime cannot run
-  (not a harness endpoint) with the rejection reason `not-harness-runnable`,
-  journaled with the route decision, and never runs it in the harness. Suggested
+  threads and a helper runs on its own provider's runtime. The router routes
+  two kinds of call. For a model call the harness makes itself (the Advisor's
+  review and second opinion, and a harness thread carrying on with Builder once
+  its own model stopped) it skips a candidate its own runtime cannot run (not
+  a harness endpoint) with the rejection reason `not-harness-runnable`,
+  journaled with the route decision, and never runs it in the harness. For a
+  helper started with no named model, the delegation tells the router that the
+  candidate runs on its own provider's runtime (`ownRuntime` on `resolve`) and
+  judges each candidate as a named target is judged, so a model of any enabled
+  provider may run the helper and that reason never applies
+  ([Model endpoints: Model roles](model-endpoints.md#model-roles)). Cooldowns,
+  the slot's breaker and the two flags apply to both. Where model roles do not
+  route a thread's helper (a thread a person started, under the default of
+  **Agents in threads you start** or under the thread's own choice of its
+  model), the delegation asks for the thread's own
+  model alone (`parentOnly` on `resolve`): no role is walked and no role's
+  breaker or flags are read, the model is judged the same way with its own
+  cooldown, and the decision is `inherited-parent` or a refusal with its
+  reason. One model the person picked for a thread's agents is started as a
+  named target is and never reaches the router. Sees images and
+  Repository lessons use the pure resolver with their own facts. Suggested
   roles are the pure `suggestModelRoles` in `@octant/domain`, previewed and saved
   only by a person through the same versioned command. The lead is the exception: it runs on the model its thread chose,
   and the `default` slot decides only where it continues once that model has

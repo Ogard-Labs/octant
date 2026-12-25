@@ -55,7 +55,11 @@ import { ThreadComposer, type ComposerPendingHandoff } from "../composer/ThreadC
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import type { ComposerNoticeItem, ComposerProgress } from "../composer/ComposerNotice";
 import { appendTranscript } from "../voice/appendTranscript";
-import { ComposerModelPicker, isComposerReasoningOption } from "../providers/ComposerModelPicker";
+import {
+  ComposerModelPicker,
+  isComposerReasoningOption,
+  type ComposerAgentsChoice,
+} from "../providers/ComposerModelPicker";
 import { useOctantCommands } from "../palette/CommandRegistry";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import {
@@ -247,6 +251,8 @@ export interface ChatComposerProps {
   readonly modelOptions?: ReadonlyArray<ChatComposerModelOption>;
   /** `undefined` clears the option back to the provider default. */
   readonly onModelOptionChange?: (optionId: string, value: string | undefined) => void;
+  /** The thread's choice of the model its agents run on, for the picker's Agents row. */
+  readonly agentsChoice?: ComposerAgentsChoice | undefined;
   readonly onResolveExtensionReference?: (draft: string) => Promise<boolean>;
   readonly sendDisabledReason?: string;
   readonly statusMessage?: string;
@@ -903,6 +909,7 @@ export function ChatComposer(props: ChatComposerProps) {
             disabled={settingsLocked}
             groups={props.providerGroups}
             onSelect={props.onSelectModel}
+            agentsChoice={props.agentsChoice}
             {...(props.modelOptions === undefined ? {} : { modelOptions: props.modelOptions })}
             {...(props.onModelOptionChange === undefined
               ? {}

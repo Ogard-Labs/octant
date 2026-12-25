@@ -20,6 +20,7 @@ import {
 } from "./octantInstructions";
 import { PersonMemoryEntry, PersonMemorySharedEntry } from "./personMemory";
 import { ProjectId, ProjectMemoryView } from "./projects";
+import { ReviewFlowsDocument } from "./reviewFlows";
 import { ThreadExportBundle } from "./threadExport";
 import { ThreadPurgeTombstone, ThreadRetentionWindowEntry } from "./threadRetention";
 
@@ -184,6 +185,11 @@ export const HostExportPage = Schema.Union([
     kind: Schema.Literal("project-instructions"),
     projectInstructions: pageItems(HostExportProjectInstructions),
   }),
+  /** The review flows record, whole: it is one bounded document. */
+  Schema.Struct({
+    kind: Schema.Literal("review-flows"),
+    reviewFlows: ReviewFlowsDocument,
+  }),
   Schema.Struct({
     kind: Schema.Literal("canvases"),
     canvases: pageItems(HostExportCanvas),
@@ -239,6 +245,8 @@ export const HostExportBundle = Schema.Struct({
   instructions: Schema.optional(HostExportInstructions),
   /** Each Project's instructions that are not empty. Absent in older cuts. */
   projectInstructions: Schema.optional(Schema.Array(HostExportProjectInstructions)),
+  /** The review flows record. Absent in older cuts and on a host that sends none. */
+  reviewFlows: Schema.optional(ReviewFlowsDocument),
   canvases: Schema.Array(HostExportCanvas),
   settings: HostExportSettingsSummary,
   usage: Schema.Array(HostExportUsageRow),

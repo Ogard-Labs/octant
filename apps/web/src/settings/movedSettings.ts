@@ -12,15 +12,35 @@ const MOVED_SETTINGS: ReadonlyArray<{
   readonly toSetting?: string;
 }> = [
   // Providers & Models was 4,400px long and its last half was not about
-  // providers: the jobs Octant runs on a model sit with the other jobs a model
-  // does, on Octant Harness.
+  // providers. The jobs Octant runs on a model went to Octant Harness, and
+  // from there, with Navigator's model, to a page of their own: neither
+  // configures the built-in harness (maintainer decision, 2026-12-23).
+  ...(["providers", "harness"] as const).flatMap((from) =>
+    [
+      "automatic-model-thread-title",
+      "automatic-model-thread-title-model",
+      "automatic-model-judge",
+      "automatic-model-memory",
+      "automatic-model-decision-review",
+    ].map((setting) => ({ from, setting, to: "navigator" as const })),
+  ),
+  { from: "harness", setting: "default-model", to: "navigator" },
+  { from: "harness", setting: "vision-reviewer", to: "navigator" },
+  // The selector that picks whose settings a page edits went with them. The
+  // rest of Octant Harness is on Orchestration, where a link to the old page
+  // lands by itself.
+  {
+    from: "harness",
+    setting: "harness-computer",
+    to: "orchestration",
+    toSetting: "orchestration-computer",
+  },
+  // A coordinator's settings are on one page with the roles its workers use.
   ...[
-    "automatic-model-thread-title",
-    "automatic-model-thread-title-model",
-    "automatic-model-judge",
-    "automatic-model-memory",
-    "automatic-model-decision-review",
-  ].map((setting) => ({ from: "providers" as const, setting, to: "harness" as const })),
+    "code-coordinator-starting",
+    "code-coordinator-show-workers",
+    "code-coordinator-open-workers",
+  ].map((setting) => ({ from: "code" as const, setting, to: "orchestration" as const })),
   // Notifications had grown General past 4,900px; they have their own page
   // again, with the phone and automation alerts that sat on General and Host.
   ...["desktop-notifications", "desktop-notifications-in-app", "host-phone-notifications"].map(
@@ -277,6 +297,8 @@ const MOVED_SETTINGS: ReadonlyArray<{
  * that waited on one switch.
  * Device tools, GitHub, Linear, To-dos and Web search held one to three
  * settings each, and Chat and Work each held a single section of defaults.
+ * Octant Harness was left with one setting once the settings every provider
+ * uses moved to Orchestration.
  */
 const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsSectionId>>> = {
   profile: "general",
@@ -289,6 +311,10 @@ const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsSectionId
   "web-search": "integrations",
   todos: "data",
   "public-entrance": "experimental",
+  // Everything on Octant Harness works on every provider, so it left the page
+  // named for the built-in harness. The Advisor, the one setting that is the
+  // harness's own, sits with the model endpoints on Providers & Models.
+  harness: "orchestration",
 };
 
 /** The link as today's pages answer it, whichever layout it was written for. */

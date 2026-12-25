@@ -510,6 +510,8 @@ function openFixture(options?: {
   readonly linearIssueContext?: ConstructorParameters<typeof ChatService>[0]["linearIssueContext"];
   /** How a new thread's inherited mark is recorded; defaults to the host's ingestion store. */
   readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
+  /** Whether Settings holds a model role a thread's agents could be routed by. */
+  readonly helperModelRolesSetUp?: ChatServiceOptions["helperModelRolesSetUp"];
 }): {
   readonly connection: ReturnType<typeof openSqlite>;
   readonly dataDirectory: string;
@@ -981,6 +983,9 @@ function openFixture(options?: {
     ...(options?.linearIssueContext === undefined
       ? {}
       : { linearIssueContext: options.linearIssueContext }),
+    ...(options?.helperModelRolesSetUp === undefined
+      ? {}
+      : { helperModelRolesSetUp: options.helperModelRolesSetUp }),
   });
 
   return {
@@ -19014,5 +19019,188 @@ describe("moving a personal conversation", () => {
     access.receive = true;
     expect(await command({ kind: "cancel", threadId })).toMatchObject({ status: "available" });
     await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
+  });
+});
+
+describe("the model a Chat thread's agents run on", () => {
+  const person = {
+    initiator: "user" as const,
+    windowId: decodeWindowId(ids.actor),
+    actor: decodeEventActor({ kind: "local-user", actorId: ids.actor }),
+  };
+  const pickedModel = {
+    kind: "model" as const,
+    providerInstanceId: decodeProviderInstanceId(ids.provider),
+    modelId: decodeProviderModelId("model-b"),
+    reasoning: "high",
+  };
+
+  async function createThread(service: ChatService) {
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Agents' model",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    return created.thread;
+  }
+
+  /** A change from the person unless `from` names another caller, absent included. */
+  const setChoice = (
+    service: ChatService,
+    threadId: ChatThreadId,
+    helperModel: ChatThread["helperModel"],
+    options: {
+      readonly from?: Parameters<ChatService["execute"]>[1];
+      readonly expectedVersion?: number;
+    } = {},
+  ) =>
+    service.execute(
+      {
+        kind: "set-chat-thread-helper-model",
+        threadId,
+        expectedVersion: options.expectedVersion ?? service.read(threadId).thread.version,
+        ...(helperModel === undefined ? {} : { helperModel }),
+      },
+      "from" in options ? options.from : person,
+    );
+
+  it("keeps no choice until the person makes one, then saves each under the thread's version with the person as its actor", async () => {
+    const { service, persistence } = openFixture({ helperModelRolesSetUp: () => true });
+    const thread = await createThread(service);
+    expect(thread).not.toHaveProperty("helperModel");
+
+    const journaled: Array<{ readonly eventName: string; readonly actor: string }> = [];
+    const unsubscribe = persistence.journal.subscribeCommitted((append) => {
+      for (const event of append.events)
+        journaled.push({ eventName: String(event.eventName), actor: event.actor.kind });
+    });
+    let version: number = thread.version;
+    for (const choice of [
+      { kind: "thread-model" },
+      { kind: "model-roles" },
+      pickedModel,
+    ] as const) {
+      await expect(setChoice(service, thread.id, choice)).resolves.toMatchObject({
+        kind: "thread-updated",
+        thread: { helperModel: choice, version: version + 1 },
+      });
+      version += 1;
+      expect(persistence.readChatThread(thread.id)?.helperModel).toEqual(choice);
+    }
+    // The same choice again changes nothing and journals nothing.
+    await expect(setChoice(service, thread.id, pickedModel)).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { version },
+    });
+    // Use Settings clears the field rather than storing a value for it.
+    await expect(setChoice(service, thread.id, undefined)).resolves.toMatchObject({
+      kind: "thread-updated",
+      thread: { version: version + 1 },
+    });
+    unsubscribe();
+    expect(service.read(thread.id).thread).not.toHaveProperty("helperModel");
+    expect(journaled).toHaveLength(4);
+    expect(new Set(journaled.map((event) => event.actor))).toEqual(new Set(["local-user"]));
+  });
+
+  it("refuses a change made against a stale version and keeps what the thread had", async () => {
+    const { service } = openFixture();
+    const thread = await createThread(service);
+    await setChoice(service, thread.id, { kind: "thread-model" });
+    await expect(
+      setChoice(service, thread.id, pickedModel, { expectedVersion: thread.version }),
+    ).rejects.toMatchObject({ failure: { category: "stale" } });
+    expect(service.read(thread.id).thread.helperModel).toEqual({ kind: "thread-model" });
+  });
+
+  it("refuses everyone but the person: an agent's tool, an outside agent, a routine and a caller with no mark", async () => {
+    const { service } = openFixture();
+    const thread = await createThread(service);
+    for (const context of [
+      undefined,
+      {},
+      { windowId: person.windowId },
+      { initiator: "agent" as const, windowId: person.windowId },
+      { initiator: "user" as const, windowId: person.windowId, fromOutsideAgent: true as const },
+      { initiator: "user" as const, windowId: ROUTINE_HOST_SCOPE_ID },
+    ]) {
+      await expect(
+        setChoice(service, thread.id, { kind: "thread-model" }, { from: context }),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "unauthorized",
+          message:
+            "Only you, from a window or a device you paired, can choose the model a thread's agents run on.",
+        },
+      });
+      await expect(
+        service.execute(
+          {
+            kind: "create-chat-thread",
+            hostId: "local",
+            title: "Not the person's",
+            helperModel: { kind: "thread-model" },
+          },
+          context,
+        ),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    }
+    expect(service.read(thread.id).thread).not.toHaveProperty("helperModel");
+  });
+
+  it("refuses model roles before any role is set up and a picked model whose provider account is gone", async () => {
+    const { service } = openFixture({
+      helperModelRolesSetUp: () => false,
+      missingProviderInstanceIds: ["84000000-0000-4000-8000-0000000000ee"],
+    });
+    const thread = await createThread(service);
+    await expect(setChoice(service, thread.id, { kind: "model-roles" })).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "Set up model roles in Settings before a thread's agents use them.",
+      },
+    });
+    await expect(
+      setChoice(service, thread.id, {
+        ...pickedModel,
+        providerInstanceId: decodeProviderInstanceId("84000000-0000-4000-8000-0000000000ee"),
+      }),
+    ).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "That model's provider account is not on this computer.",
+      },
+    });
+    expect(service.read(thread.id).thread).not.toHaveProperty("helperModel");
+  });
+
+  it("carries the person's choice on the creation command, checked as a later change is", async () => {
+    const { service } = openFixture({ helperModelRolesSetUp: () => false });
+    const created = await service.execute(
+      { kind: "create-chat-thread", hostId: "local", title: "Chosen", helperModel: pickedModel },
+      person,
+    );
+    expect(created).toMatchObject({ kind: "thread-created", thread: { helperModel: pickedModel } });
+    await expect(
+      service.execute(
+        {
+          kind: "create-chat-thread",
+          hostId: "local",
+          title: "No roles yet",
+          helperModel: { kind: "model-roles" },
+        },
+        person,
+      ),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+  });
+
+  it("keeps the choice across a restart", async () => {
+    const fixture = openFixture();
+    const thread = await createThread(fixture.service);
+    await setChoice(fixture.service, thread.id, pickedModel);
+    fixture.persistence.connection.close();
+    const { service } = openFixture({ reopenDirectory: fixture.dataDirectory });
+    expect(service.read(thread.id).thread.helperModel).toEqual(pickedModel);
   });
 });

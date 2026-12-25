@@ -55,6 +55,7 @@ import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
 import type { RemoteProviderControllers } from "../settings/RemoteComputerProviders";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import { createReviewFlowsClient } from "@octant/client-runtime/review-flows-client";
 import { ProviderRuntimeSettings, ThreadLifecycleSettings } from "../settings/ComputerPreferences";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
@@ -253,6 +254,8 @@ import { ProviderToolingPanel } from "../extensions/ProviderToolingPanel";
 import type { ThemeController } from "../theme/useThemeController";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import { AgentRunSettingsPanel } from "../agents/AgentRunSettingsPanel";
+import { OrchestrationRolesAndFlows } from "../reviewFlows/OrchestrationRolesAndFlows";
+import type { ReviewFlowsRecordClient } from "../reviewFlows/useReviewFlowsRecord";
 import {
   NativeHarnessRoutingPanel,
   nativeHarnessSlotsUsing,
@@ -317,12 +320,14 @@ import "../settings/computers-settings.css";
 // into more chunks and grows the first load.
 import {
   RemoteComputerPreferences,
-  RemoteHarnessSettings,
+  RemoteNavigatorSettings,
+  RemoteOrchestrationSettings,
 } from "../remote/RemoteHostParitySections";
 export { RemoteComputerPreferences };
 export { RemoteHostPermissions } from "../remote/RemoteHostPermissions";
 export {
   RemoteHostAutomaticModels,
+  RemoteHostOrchestration,
   RemoteHostSyncAndMirror,
 } from "../remote/RemoteHostParitySections";
 export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
@@ -465,6 +470,8 @@ export interface SettingsViewProps {
   readonly backgroundImageLibrary?: BackgroundImageLibrary;
   readonly agentRunSettingsClient?: AgentRunSettingsClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
+  /** Stands in for this computer's review flows client, which the page otherwise makes itself. */
+  readonly reviewFlowsClient?: ReviewFlowsRecordClient;
   readonly automationNotificationClient?: AutomationNotificationClient;
   /**
    * Stand-in override for first-party plugin effectiveness. Production uses
@@ -486,7 +493,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   "chat-work": "Shared instructions, reply preferences and defaults for earlier threads.",
   voice: "Speech, text-to-speech, and image providers.",
   providers: "Accounts, API providers and model endpoints, and the models each offers.",
-  harness: "Which model does each job, and how agents and playbooks run.",
+  orchestration: "Coordinators, agents, model roles, and the checks a change gets.",
+  navigator: "The models for Navigator and for Octant's background tasks.",
   skills: "Review skills, then trust and enable only what you want.",
   background: "What Octant draws behind your work.",
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
@@ -1090,7 +1098,8 @@ function SettingsSearchField(props: {
 const COMPUTER_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
   "general",
   "providers",
-  "harness",
+  "orchestration",
+  "navigator",
   "compaction",
 ]);
 
@@ -1102,8 +1111,17 @@ function supportsRemoteSetting(section: SettingsSectionId, id: string): boolean 
       id === "keep-with-open-pr" ||
       id === "completed-thread-archive"
     );
-  if (section === "harness") return !id.startsWith("playbook-");
-  return (section === "providers" && id !== "opencode-managed-update") || section === "compaction";
+  // Coordinators and playbooks are set on the computer they run on: a paired
+  // computer's playbook limits need routes it does not offer, and its
+  // Coordinators settings were never edited from another window.
+  if (section === "orchestration") {
+    return !id.startsWith("playbook-") && !id.startsWith("code-coordinator-");
+  }
+  return (
+    (section === "providers" && id !== "opencode-managed-update") ||
+    section === "navigator" ||
+    section === "compaction"
+  );
 }
 
 interface ActiveSectionContentProps {
@@ -1145,6 +1163,14 @@ function ActiveSectionContent({
   // Add endpoint can assign Octant Harness roles; the roles panel then reads
   // them again rather than keep a table whose version the host has moved past.
   const [rolesRevision, setRolesRevision] = useState(0);
+  // Review flows load with the page from this computer, as the playbook
+  // limits do; a stand-in is handed in by a test or a drawn scene.
+  const reviewFlowsHost = props.agentRunSettingsClient?.playbookHost;
+  const hostReviewFlowsClient = useMemo(
+    () => (reviewFlowsHost === undefined ? undefined : createReviewFlowsClient(reviewFlowsHost)),
+    [reviewFlowsHost],
+  );
+  const reviewFlowsClient = props.reviewFlowsClient ?? hostReviewFlowsClient;
   // Voice, image sources, and the harness model roles all run on model
   // endpoints, so their "connect one" actions land on the add-endpoint row,
   // which is on Providers & Models with every other provider.
@@ -1155,8 +1181,18 @@ function ActiveSectionContent({
   // endpoint's state between the flow's steps.
   const [addProviderRequest, setAddProviderRequest] = useState(0);
   const computerPicker = (
-    id: "threads-computer" | "providers-computer" | "compaction-computer" | "harness-computer",
-    subject: "thread rules" | "providers" | "compaction settings" | "harness settings",
+    id:
+      | "threads-computer"
+      | "providers-computer"
+      | "compaction-computer"
+      | "orchestration-computer"
+      | "navigator-computer",
+    subject:
+      | "thread rules"
+      | "providers"
+      | "compaction settings"
+      | "orchestration settings"
+      | "Navigator and background task settings",
   ) =>
     remoteProviderComputers.length === 0 ? null : (
       <div hidden={harnessEndpointOpen}>
@@ -1539,6 +1575,22 @@ function ActiveSectionContent({
                   />
                 )}
               </div>
+              {/* The Advisor is the one role only the built-in harness has, so
+                  it sits under the endpoints that harness calls. */}
+              {props.nativeHarnessClient === undefined ? null : (
+                <div hidden={harnessEndpointOpen}>
+                  <NativeHarnessRoutingPanel
+                    client={props.nativeHarnessClient}
+                    focused={focusedSetting === settingId("advisor")}
+                    groups={modelRolePickerGroups(props.providerController)}
+                    hostId={LOCAL_HOST_ID}
+                    key={rolesRevision}
+                    part="advisor"
+                    providers={modelRoleProviderOptions(props.providerController)}
+                    onVerifyTools={props.providerController.verifyModelTools}
+                  />
+                </div>
+              )}
               <div hidden={harnessEndpointOpen}>
                 <ProviderRuntimeSettings
                   focusedSetting={focusedSetting}
@@ -1605,14 +1657,15 @@ function ActiveSectionContent({
           )}
         </div>
       );
+    case "orchestration":
     case "harness":
-      // What the Octant Harness decides lives on this one page: which model
-      // does which job, and whether its model may start helper agents (the
-      // one place the creation posture's Ask and Automatic differ). The model
-      // endpoints it calls are providers, so they are on Providers & Models.
+      // What every provider's threads share when work is handed out: how
+      // coordinators start workers, which model does which job, and whether a
+      // thread may start helper agents. The built-in harness's own settings
+      // are with its model endpoints on Providers & Models.
       return (
-        <div className="settings-section-stack" id="settings-harness">
-          {computerPicker("harness-computer", "harness settings")}
+        <div className="settings-section-stack" id="settings-orchestration">
+          {computerPicker("orchestration-computer", "orchestration settings")}
           {selectedRemoteProviderHost !== undefined ? (
             <Suspense fallback={null}>
               <LazyRemoteComputerProviderScope
@@ -1620,7 +1673,67 @@ function ActiveSectionContent({
                 externalUrlHost={undefined}
               >
                 {(remote) => (
-                  <RemoteHarnessSettings
+                  <RemoteOrchestrationSettings
+                    port={remote.port}
+                    providerController={remote.providerController}
+                    focusedSetting={focusedSetting}
+                    onOpenProviders={openModelEndpoints}
+                  />
+                )}
+              </LazyRemoteComputerProviderScope>
+            </Suspense>
+          ) : (
+            <>
+              {props.codeController?.bootstrap === undefined ? null : (
+                <CodeSettingsView
+                  focusedSetting={focusedSetting}
+                  onOpenSettings={onApplyDeepLink}
+                  onUpdate={props.codeController.updateSettings}
+                  part="coordinators"
+                  settings={props.codeController.bootstrap.settings}
+                />
+              )}
+              {props.nativeHarnessClient === undefined ? (
+                props.agentRunSettingsClient === undefined ? null : (
+                  <AgentRunSettingsPanel
+                    client={props.agentRunSettingsClient}
+                    focused={focusedSetting === settingId("subagent-creation-posture")}
+                  />
+                )
+              ) : (
+                <OrchestrationRolesAndFlows
+                  agentRunSettingsClient={props.agentRunSettingsClient}
+                  focusedSetting={focusedSetting}
+                  groups={modelRolePickerGroups(props.providerController)}
+                  hostId={LOCAL_HOST_ID}
+                  key={rolesRevision}
+                  onOpenModelEndpoints={openModelEndpoints}
+                  providers={modelRoleProviderOptions(props.providerController)}
+                  reviewFlowsClient={reviewFlowsClient}
+                  routingClient={props.nativeHarnessClient}
+                  {...(props.providerController === undefined
+                    ? {}
+                    : { onVerifyTools: props.providerController.verifyModelTools })}
+                />
+              )}
+            </>
+          )}
+        </div>
+      );
+    case "navigator":
+      // The models Octant itself talks on: Navigator's, and the jobs it runs
+      // on a model without being asked. Neither is the built-in harness's.
+      return (
+        <div className="settings-section-stack" id="settings-navigator">
+          {computerPicker("navigator-computer", "Navigator and background task settings")}
+          {selectedRemoteProviderHost !== undefined ? (
+            <Suspense fallback={null}>
+              <LazyRemoteComputerProviderScope
+                slot={selectedRemoteProviderHost}
+                externalUrlHost={undefined}
+              >
+                {(remote) => (
+                  <RemoteNavigatorSettings
                     port={remote.port}
                     codeClient={remote.code}
                     providerController={remote.providerController}
@@ -1632,46 +1745,16 @@ function ActiveSectionContent({
             </Suspense>
           ) : (
             <>
-              {props.nativeHarnessClient === undefined ? null : (
-                <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-                  <NativeHarnessRoutingPanel
-                    client={props.nativeHarnessClient}
-                    focused={focusedSetting === settingId("model-roles")}
-                    groups={modelRolePickerGroups(props.providerController)}
-                    key={rolesRevision}
-                    hostId={LOCAL_HOST_ID}
-                    onOpenModelEndpoints={openModelEndpoints}
-                    providers={modelRoleProviderOptions(props.providerController)}
-                    {...(props.providerController === undefined
-                      ? {}
-                      : { onVerifyTools: props.providerController.verifyModelTools })}
-                  />
-                </div>
-              )}
-              {props.agentRunSettingsClient === undefined ? null : (
-                <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-                  <AgentRunSettingsPanel
-                    client={props.agentRunSettingsClient}
-                    focused={focusedSetting === settingId("subagent-creation-posture")}
-                  />
-                </div>
-              )}
-              {/* Navigator's models are one more job a model does, so they sit
-              with the roles rather than on a page of their own. */}
-              <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-                <NavigatorAssistantSettingsView
-                  focusedSetting={focusedSetting}
-                  onSettingsChange={props.onSettingsChange}
-                  {...(props.providerController?.snapshot === undefined
-                    ? {}
-                    : { providerSnapshot: props.providerController.snapshot })}
-                  settings={props.settings.navigatorAssistant}
-                />
-              </div>
-              {/* The jobs Octant runs on a model by itself are more jobs a
-                  model does, so they sit with the roles. */}
+              <NavigatorAssistantSettingsView
+                focusedSetting={focusedSetting}
+                onSettingsChange={props.onSettingsChange}
+                {...(props.providerController?.snapshot === undefined
+                  ? {}
+                  : { providerSnapshot: props.providerController.snapshot })}
+                settings={props.settings.navigatorAssistant}
+              />
               {props.providerController === undefined ? null : (
-                <div hidden={harnessEndpointOpen} id="settings-automatic-models">
+                <div id="settings-automatic-models">
                   <AutomaticModelSettings
                     codeSettings={props.codeController?.bootstrap?.settings}
                     onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
@@ -2517,6 +2600,17 @@ export function RemoteProviderSetup(
           onRolesUsing={nativeHarnessRolesUsing(routing)}
           probeFailures={remote.providerController.probeFailures}
           onCheckModelTools={remote.providerController.checkModelTools}
+        />
+      </div>
+      <div hidden={harnessEndpointOpen}>
+        <NativeHarnessRoutingPanel
+          client={routing}
+          focused={focusedSetting === settingId("advisor")}
+          groups={modelRolePickerGroups(remote.providerController)}
+          hostId={LOCAL_HOST_ID}
+          part="advisor"
+          providers={modelRoleProviderOptions(remote.providerController)}
+          onVerifyTools={remote.providerController.verifyModelTools}
         />
       </div>
       <div hidden={harnessEndpointOpen}>

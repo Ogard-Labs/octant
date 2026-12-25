@@ -23,6 +23,7 @@ import {
   type CoordinatorWorkerListingByProject,
   type PermissionMode,
   type ProjectId,
+  type SettingsDeepLink,
   type SettingsSettingId,
 } from "@octant/contracts";
 import { permissionModeOf, threadAccessOf } from "@octant/domain/guardrail-policy";
@@ -30,6 +31,7 @@ import { useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { SettingRow, SettingsSection } from "../settings/primitives";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -77,7 +79,7 @@ export interface CodeSettingsUpdate {
   readonly windowsTerminalShell?: WindowsTerminalShell;
 }
 
-/** Settings › Code › Coordinators › Starting workers (docs/design/coordinator-threads.md). */
+/** Settings › Orchestration › Coordinators › Starting workers (docs/design/coordinator-threads.md). */
 export const COORDINATOR_STARTING_OPTIONS: ReadonlyArray<{
   readonly id: CoordinatorStartingChoice;
   readonly label: string;
@@ -195,6 +197,14 @@ export interface CodeSettingsViewProps {
   readonly focusedSetting?: SettingsSettingId | undefined;
   readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
   readonly settings: CodeSettings;
+  /**
+   * Which settings this view draws. Coordinators sit on Orchestration with the
+   * roles their workers use; everything else is Threads & files. Both are saved
+   * by one command that carries the thread defaults, so one view owns the draft.
+   */
+  readonly part?: "threads" | "coordinators";
+  /** Opens another Settings page; absent leaves the Coordinators note without its links. */
+  readonly onOpenSettings?: (link: SettingsDeepLink) => void;
 }
 
 const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{ readonly id: AutoReviewer; readonly label: string }> =
@@ -202,6 +212,9 @@ const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{ readonly id: AutoReviewer; readonly
     { id: "provider", label: "Provider's own" },
     { id: "octant-shield", label: "Octant Shield" },
   ];
+
+const COORDINATORS_NOTE =
+  "A coordinator splits a Project's work into worker threads, starts them, and brings their questions back to you.";
 
 /** The section holding the control a change came from. */
 type CodeSettingsSectionId =
@@ -533,6 +546,116 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
     setFeedback(updated ? undefined : { section, message: "Thread settings could not be saved." });
   }
 
+  const coordinators = (
+    <SettingsSection
+      description={
+        props.onOpenSettings === undefined ? (
+          COORDINATORS_NOTE
+        ) : (
+          <>
+            {COORDINATORS_NOTE} How many a Project may have is on{" "}
+            <OctantButton
+              onClick={() =>
+                props.onOpenSettings?.({ section: "limits", setting: "coordinators-per-project" })
+              }
+              type="button"
+              variant="link"
+            >
+              Limits
+            </OctantButton>
+            , and the text every coordinator reads is on{" "}
+            <OctantButton
+              onClick={() =>
+                props.onOpenSettings?.({
+                  section: "chat-work",
+                  setting: "orchestration-instructions",
+                })
+              }
+              type="button"
+              variant="link"
+            >
+              Instructions & replies
+            </OctantButton>
+            .
+          </>
+        )
+      }
+      title="Coordinators"
+    >
+      <div className="setgroup">
+        <SettingRow
+          description="Whether a coordinator starts workers itself or asks you first."
+          more="Projects can choose their own, for this and for Show workers."
+          focused={props.focusedSetting === "code-coordinator-starting"}
+          label="Starting workers"
+          scope="mode"
+          settingId="code-coordinator-starting"
+        >
+          <OctantSelectField
+            aria-label="Starting workers"
+            className="settings-view__select window-no-drag"
+            onValueChange={(value) => {
+              const option = COORDINATOR_STARTING_OPTIONS.find(
+                (candidate) => candidate.id === value,
+              );
+              if (option === undefined || option.id === coordinatorStarting) return;
+              setCoordinatorStarting(option.id);
+              void commit("coordinators", { coordinatorStarting: option.id });
+            }}
+            options={COORDINATOR_STARTING_OPTIONS}
+            value={coordinatorStarting}
+          />
+        </SettingRow>
+        <SettingRow
+          description="Where else workers show, besides their coordinator's thread."
+          more="Workers live in their coordinator's thread. Their requests always reach Needs you. Projects can choose their own."
+          focused={props.focusedSetting === "code-coordinator-show-workers"}
+          label="Show workers"
+          scope="mode"
+          settingId="code-coordinator-show-workers"
+        >
+          <CoordinatorWorkerListingSelect
+            label="Show workers"
+            onChange={(next) => {
+              setWorkerListing(next);
+              void commit("coordinators", { coordinatorWorkerListing: next });
+            }}
+            value={workerListing}
+          />
+        </SettingRow>
+        <SettingRow
+          description="How many workers one coordinator may have open."
+          more="Done, settled, and archived workers don't count."
+          focused={props.focusedSetting === "code-coordinator-open-workers"}
+          label="Open workers per coordinator"
+          scope="mode"
+          settingId="code-coordinator-open-workers"
+        >
+          <OctantSelectField
+            aria-label="Open workers per coordinator"
+            className="settings-view__select window-no-drag"
+            onValueChange={(value) => {
+              const limit = Number(value);
+              if (!isOpenWorkerLimit(limit) || limit === openWorkerLimit) return;
+              setOpenWorkerLimit(limit);
+              void commit("coordinators", { coordinatorOpenWorkerLimit: limit });
+            }}
+            options={OPEN_WORKER_LIMIT_OPTIONS}
+            value={String(openWorkerLimit)}
+          />
+        </SettingRow>
+      </div>
+      <CodeSettingsFeedbackSlot feedback={feedback} section="coordinators" />
+    </SettingsSection>
+  );
+  if (props.part === "coordinators") {
+    return (
+      <section aria-label="Coordinator settings" className="code-settings">
+        {coordinators}
+      </section>
+    );
+  }
+
   return (
     <section aria-label="General thread settings" className="code-settings">
       <h2 className="sr-only">General thread settings</h2>
@@ -705,75 +828,6 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
           </SettingRow>
         </div>
         <CodeSettingsFeedbackSlot feedback={feedback} section="thread-defaults" />
-      </SettingsSection>
-      <SettingsSection
-        description="A coordinator splits a Project's work into worker threads, starts them, and brings their questions back to you."
-        title="Coordinators"
-      >
-        <div className="setgroup">
-          <SettingRow
-            description="Whether a coordinator starts workers itself or asks you first."
-            more="Projects can choose their own, for this and for Show workers."
-            focused={props.focusedSetting === "code-coordinator-starting"}
-            label="Starting workers"
-            scope="mode"
-            settingId="code-coordinator-starting"
-          >
-            <OctantSelectField
-              aria-label="Starting workers"
-              className="settings-view__select window-no-drag"
-              onValueChange={(value) => {
-                const option = COORDINATOR_STARTING_OPTIONS.find(
-                  (candidate) => candidate.id === value,
-                );
-                if (option === undefined || option.id === coordinatorStarting) return;
-                setCoordinatorStarting(option.id);
-                void commit("coordinators", { coordinatorStarting: option.id });
-              }}
-              options={COORDINATOR_STARTING_OPTIONS}
-              value={coordinatorStarting}
-            />
-          </SettingRow>
-          <SettingRow
-            description="Where else workers show, besides their coordinator's thread."
-            more="Workers live in their coordinator's thread. Their requests always reach Needs you. Projects can choose their own."
-            focused={props.focusedSetting === "code-coordinator-show-workers"}
-            label="Show workers"
-            scope="mode"
-            settingId="code-coordinator-show-workers"
-          >
-            <CoordinatorWorkerListingSelect
-              label="Show workers"
-              onChange={(next) => {
-                setWorkerListing(next);
-                void commit("coordinators", { coordinatorWorkerListing: next });
-              }}
-              value={workerListing}
-            />
-          </SettingRow>
-          <SettingRow
-            description="How many workers one coordinator may have open."
-            more="Done, settled, and archived workers don't count."
-            focused={props.focusedSetting === "code-coordinator-open-workers"}
-            label="Open workers per coordinator"
-            scope="mode"
-            settingId="code-coordinator-open-workers"
-          >
-            <OctantSelectField
-              aria-label="Open workers per coordinator"
-              className="settings-view__select window-no-drag"
-              onValueChange={(value) => {
-                const limit = Number(value);
-                if (!isOpenWorkerLimit(limit) || limit === openWorkerLimit) return;
-                setOpenWorkerLimit(limit);
-                void commit("coordinators", { coordinatorOpenWorkerLimit: limit });
-              }}
-              options={OPEN_WORKER_LIMIT_OPTIONS}
-              value={String(openWorkerLimit)}
-            />
-          </SettingRow>
-        </div>
-        <CodeSettingsFeedbackSlot feedback={feedback} section="coordinators" />
       </SettingsSection>
       <SettingsSection title="Editor">
         <div className="setgroup">

@@ -9,8 +9,9 @@ import { Schema } from "effect";
  * enumerates the full IA so any app surface can request a deep link by name.
  *
  * A page that was folded into another keeps its identifier here (`profile`,
- * `chat`, `github`, `todos`, `web-search` and the like), so a link an earlier build wrote
- * still decodes; the renderer opens the page that holds its settings now.
+ * `chat`, `github`, `todos`, `web-search`, `harness` and the like), so a link an
+ * earlier build wrote still decodes; the renderer opens the page that holds its
+ * settings now.
  */
 export const SETTINGS_SECTION_IDS = [
   "general",
@@ -27,6 +28,8 @@ export const SETTINGS_SECTION_IDS = [
   "code",
   "worktrees",
   "providers",
+  "orchestration",
+  "navigator",
   "harness",
   "compaction",
   "voice",
@@ -90,7 +93,7 @@ const RetiredSettingsSectionId = Schema.Literals([
   "navigator-assistant",
   "image-generation",
   "ssh-targets",
-]).transform(["host", "harness", "providers", "providers", "harness", "voice", "host"]);
+]).transform(["host", "orchestration", "providers", "providers", "navigator", "voice", "host"]);
 
 export const SettingsDeepLink = Schema.Struct({
   sandboxScope: Schema.optional(SandboxRestrictionsScope),

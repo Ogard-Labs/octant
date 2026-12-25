@@ -958,7 +958,7 @@ describe("native harness loop", () => {
     expect(system).toMatch(/^- .*\bskill\b/m);
   });
 
-  it("puts your, the Project's, and orchestration instructions in the system prompt after Octant's own, and person memory in the message", async () => {
+  it("puts your, the Project's, and orchestration instructions and then the review flows in the system prompt after Octant's own, and person memory in the message", async () => {
     const { transport, requests } = scriptedTransport([{ text: "ok", toolCalls: [] }]);
     await Effect.runPromise(
       Effect.scoped(
@@ -980,6 +980,7 @@ describe("native harness loop", () => {
                 key: "octant-orchestration-instructions",
                 text: "Split.",
               },
+              { kind: "review-flows", key: "octant-review-flows", text: "Flows." },
               { kind: "person-memory", text: "Remembered." },
               { kind: "instructions", text: "Octant's tool note." },
             ],
@@ -991,10 +992,11 @@ describe("native harness loop", () => {
       ),
     );
     expect(requests[0]?.system).toBe(
-      "Octant's rule.\n\nOctant's tool note.\n\nYours.\n\nShip.\n\nSplit.",
+      "Octant's rule.\n\nOctant's tool note.\n\nYours.\n\nShip.\n\nSplit.\n\nFlows.",
     );
     expect(requests[0]?.history.at(-1)?.text).toContain("Remembered.");
     expect(requests[0]?.history.at(-1)?.text).not.toContain("Yours.");
+    expect(requests[0]?.history.at(-1)?.text).not.toContain("Flows.");
   });
 });
 

@@ -135,6 +135,7 @@
     "./sandbox-restrictions-client": "./src/sandboxRestrictionsClient.ts",
     "./todo-client": "./src/todoClient.ts",
     "./octant-instructions-client": "./src/octantInstructionsClient.ts",
+    "./review-flows-client": "./src/reviewFlowsClient.ts",
     "./protected-files-client": "./src/protectedFilesClient.ts",
     "./blocked-tools-client": "./src/blockedToolsClient.ts",
     "./archived-worktrees-client": "./src/archivedWorktreesClient.ts",

@@ -178,7 +178,7 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
       description:
         "The thread's agent can delegate bounded work when its provider and current policy allow it.",
       preview: "Main thread → Research agent → Findings",
-      settings: { section: "harness", setting: "subagent-creation-posture" },
+      settings: { section: "orchestration", setting: "subagent-creation-posture" },
       action: "Review agent settings",
     },
     {

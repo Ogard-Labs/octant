@@ -737,6 +737,73 @@ describe("ProjectOverview", () => {
     expect(within(group).getByText("Coordinator and workers")).toBeVisible();
   });
 
+  it("gives a Code Project its Review flows choice under Models, read-only where its neighbours are, and no other Project one", async () => {
+    const user = userEvent.setup();
+    // The page reads the choice from Code settings itself.
+    const updateSettings = vi.fn(async () => true);
+    const reviewFlowsSettings = {
+      status: "ready",
+      updateSettings,
+      bootstrap: {
+        settings: {
+          defaultExecutionPolicy: "approval-gated",
+          defaultPermissionPersistence: "current-session",
+        },
+      },
+    } as never;
+    const project = (overrides: object) =>
+      ({
+        id: "20000000-0000-4000-8000-000000000001",
+        name: "Octant",
+        lifecycle: "active",
+        pinned: true,
+        rank: "0/1",
+        version: 1,
+        createdAt: "2026-07-21T12:00:00.000Z",
+        updatedAt: "2026-07-21T12:00:00.000Z",
+        type: "code",
+        binding: { canonicalRoot: "/opaque/repository" },
+        codeAccessPersistence: "current-session",
+        ...overrides,
+      }) as never;
+    const page = (overrides: object, extra: object = {}) => (
+      <ProjectOverview
+        onArchive={vi.fn()}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={project(overrides)}
+        reviewFlowsSettings={reviewFlowsSettings}
+        {...extra}
+      />
+    );
+    const openModels = async () => {
+      const models = screen.getByRole("button", { name: "Manage Models" });
+      expect(models).toHaveAccessibleDescription(
+        "Models and review flows this Project's coordinators and agents use",
+      );
+      await user.click(models);
+      return screen.getByRole("combobox", { name: "Review flows for this Project" });
+    };
+
+    const live = render(page({}));
+    const choice = await openModels();
+    expect(choice).toBeEnabled();
+    expect(choice).toHaveTextContent("Use Settings");
+    live.unmount();
+
+    const archived = render(page({ lifecycle: "archived" }));
+    expect(await openModels()).toBeDisabled();
+    archived.unmount();
+
+    const stale = render(page({}, { connectionStale: true }));
+    expect(await openModels()).toBeDisabled();
+    stale.unmount();
+
+    render(page({ type: "work", binding: { canonicalRoot: "/opaque/work-root" } }));
+    expect(screen.queryByRole("button", { name: "Manage Models" })).not.toBeInTheDocument();
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
   it("shows a Code Project's threads once: the sessions list owns the page", () => {
     render(
       <ProjectThreadsProvider

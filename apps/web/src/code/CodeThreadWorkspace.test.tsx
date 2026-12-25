@@ -36,6 +36,7 @@ import type { CodeAttachmentClient } from "./CodeThreadWorkspace";
 import type { CodeController } from "./useCodeController";
 import type { PickerGroup } from "@octant/domain";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
 const anotherThreadId = "10000000-0000-4000-8000-000000000002" as never;
@@ -6368,5 +6369,95 @@ it("sends the selected disposable desktop lease as computerUseDestination from t
   expect(sendFollowUp.mock.calls[0]?.[15]).toEqual({
     kind: "desktop-lease",
     leaseId: leaseB,
+  });
+});
+
+describe("the Agents row in a Code thread's model picker", () => {
+  const switchOn = { perThread: true, settings: "thread-model", rolesSetUp: true } as const;
+
+  /** The workspace over the test thread with these fields on its record. */
+  function workspace(
+    thread: Record<string, unknown>,
+    overrides: Partial<CodeController> = {},
+    settings: typeof switchOn | { readonly perThread: false } = switchOn,
+  ) {
+    const base = controller(overrides);
+    const view = base.activeView as unknown as { readonly thread: Record<string, unknown> };
+    return (
+      <AgentsModelSettingsContext
+        value={{ settings: "thread-model", rolesSetUp: true, ...settings }}
+      >
+        <CodeThreadWorkspace
+          controller={
+            { ...base, activeView: { ...view, thread: { ...view.thread, ...thread } } } as never
+          }
+          providerGroups={[providerGroup()]}
+          threadId={threadId}
+        />
+      </AgentsModelSettingsContext>
+    );
+  }
+
+  async function openPicker(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    await screen.findByRole("listbox", { name: "Models" });
+  }
+
+  it("shows what the thread chose and saves a new choice under the thread's version", async () => {
+    const user = userEvent.setup();
+    const execute = vi.fn(async () => ({ kind: "thread-updated" }));
+    render(workspace({ helperModel: { kind: "model-roles" }, version: 7 }, { execute } as never));
+    await openPicker(user);
+
+    await user.click(screen.getByRole("button", { name: "Agents: Model roles" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "The thread's model" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith({
+        kind: "set-code-thread-helper-model",
+        threadId,
+        expectedVersion: 7,
+        helperModel: { kind: "thread-model" },
+      }),
+    );
+
+    // Use Settings clears the thread's choice: the command names none.
+    execute.mockClear();
+    await user.click(screen.getByRole("button", { name: /^Agents: / }));
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Use Settings (the thread's model)" }),
+    );
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    const cleared = (execute.mock.calls as ReadonlyArray<ReadonlyArray<unknown>>)[0]?.[0];
+    expect(cleared).toMatchObject({ kind: "set-code-thread-helper-model", threadId });
+    expect(cleared).not.toHaveProperty("helperModel");
+  });
+
+  it("is left out of a coordinator's picker, a worker's picker and every picker while the switch is off", async () => {
+    const user = userEvent.setup();
+    const cases: ReadonlyArray<readonly [Record<string, unknown>, boolean]> = [
+      [{ coordinator: true }, true],
+      [{ coordinatorThreadId: "10000000-0000-4000-8000-0000000000c0" }, true],
+      [{}, false],
+    ];
+    for (const [thread, on] of cases) {
+      const view = render(workspace(thread, {}, on ? switchOn : { perThread: false }));
+      await openPicker(user);
+      expect(screen.queryByRole("button", { name: /^Agents: / })).toBeNull();
+      view.unmount();
+    }
+
+    // A thread a coordinator's navigation names as a designated planner reads as a coordinator.
+    const planner = render(
+      workspace({}, { navigation: [{ threadId, coordinator: true }] } as never),
+    );
+    await openPicker(user);
+    expect(screen.queryByRole("button", { name: /^Agents: / })).toBeNull();
+    planner.unmount();
+
+    render(workspace({}));
+    await openPicker(user);
+    expect(
+      screen.getByRole("button", { name: "Agents: Use Settings (the thread's model)" }),
+    ).toBeVisible();
   });
 });

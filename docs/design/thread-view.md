@@ -2022,8 +2022,9 @@ even when part of a pending request remains visible. On opening or changing mode
 chosen row outside the list's visible box or under its fade scrolls into view.
 
 The footer holds a 32px row per menu or switch, and a model with no
-settings has no footer; a setting the model lacks has no row and no sentence in
-its place. A row is the setting's name on the leading edge and its value and a
+settings has no footer unless the thread offers the [Agents row](#agents-row),
+which then stands in the footer alone; a setting the model lacks has no row and
+no sentence in its place. A row is the setting's name on the leading edge and its value and a
 chevron on the trailing edge, and opens a menu of that setting's choices with a
 check on the chosen one. The menu aligns to the value at the trailing edge
 and shifts if the window would clip it.
@@ -2057,6 +2058,47 @@ supports Fast Mode. Any other declared choice is a row and menu above the Reason
 scrolls within the bounded popup at narrow or short viewport sizes.
 Model choices and settings wait for an asynchronous model change to finish before
 accepting another edit, so the next configuration choice uses the confirmed pairing.
+
+### Agents row
+
+With **Choose agent models per thread** on in Settings › Orchestration
+([Model endpoints: Model roles](model-endpoints.md#model-roles)), the picker of
+a Chat, Work or Code thread a person started shows an **Agents** row first in
+the footer, above the model's own settings, in the footer's row pattern: the
+name, then the value and a chevron, opening a menu (maintainer decision,
+2026-12-23). The row is the thread's and not the model's. It says which model
+the agents this thread starts run on. Its menu offers:
+
+- **Use Settings**, named with what Settings says now: "Use Settings (the
+  thread's model)" or "Use Settings (model roles)";
+- **The thread's model**;
+- **Model roles**, offered once a model role is set up, and still listed on a
+  thread that already chose it;
+- **Choose a model…**.
+
+A choice saves at once on the thread's own record and shows on the row without
+snapping back while it saves. **Choose a model…** saves nothing by itself. It
+turns the picker's list into the list of the agents' model: the popup is titled
+**Agents' model**, a **Back** control and that title stand above the search
+field, the check marks the agents' model and never the thread's, and the footer
+holds only that model's reasoning level, a **Reasoning** row whose menu lists
+**Default** and then the levels the model declares (no row for a model without
+levels). Choosing a model there saves it, keeps the level when the same model is
+chosen again, returns to the footer and puts focus on the Agents row. The row
+then reads the model's name and its level ("Model · High", "· Default" while
+none is chosen, the name alone for a model without levels, and the model's id
+when the list no longer holds it). Back and Escape return to the footer the same
+way and save nothing. A second Escape closes the picker, and a picker closed
+while in that list opens on its footer again. Every step works by keyboard:
+Enter on the row opens its menu, the arrows and Enter choose, and focus lands in
+the search field when the list opens. Shift-select belongs to the thread's own
+model and is absent from that list.
+
+The composer's trigger keeps reading "Model · Level" for the thread's own
+model. The row is never shown on a coordinator or a worker, whose agents follow
+model roles, on a thread in a Project on another computer, or while the switch
+is off. A start screen's picker offers it as an open thread's does
+([Start screen: The agents' model](start-screen.md#the-agents-model)).
 
 ## Mode menu
 

@@ -481,7 +481,7 @@ export const SHELL_NAVIGATOR: NavigatorAssistantController = {
     kind: "ready",
     snapshot: {
       status: "ready",
-      settingsTarget: { section: "harness", setting: "default-model" },
+      settingsTarget: { section: "navigator", setting: "default-model" },
       threadId: NAVIGATOR_VIEW.thread.id,
       transcript: [],
       defaultProvider: NAVIGATOR_MODEL,
