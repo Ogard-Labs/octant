@@ -79,6 +79,7 @@ import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
+import { latestAgentRunStep, type AgentRunLatestStep } from "./agentRunLatestStep";
 import type { AgentRunLiveConversationStore } from "./agentRunLiveConversationStore";
 import type { AgentRunParentSummaryEntry } from "./agentRunProjection";
 import {
@@ -277,10 +278,21 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
       });
       const observations = [...(root?.observations ?? [])];
       let observationsTruncated = root?.observationsTruncated ?? false;
+      const latestSteps = new Map<AgentRunId, AgentRunLatestStep>();
       for (const entry of entries) {
         const run = dependencies.persistence.getById(entry.runId);
         if (run === undefined) continue;
         const conversation = dependencies.liveConversations.read({ runId: run.id });
+        // Only a run at work has a current step, and a provider-native run's
+        // live transcript is never disclosed, so neither are its steps.
+        if (
+          run.lifecycleStatus === "running" &&
+          run.executionKind !== "provider-native" &&
+          conversation?.status === "live"
+        ) {
+          const step = latestAgentRunStep(conversation.entries);
+          if (step !== undefined) latestSteps.set(run.id, step);
+        }
         const nested = observedChildren({
           parentThreadId,
           mode: run.routingReceipt.mode,
@@ -300,8 +312,10 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
           entries: serializeEntries(entries).map((entry) => {
             const results = dependencies.persistence.resultPackets(entry.runId);
             const run = dependencies.persistence.getById(entry.runId);
+            const latestStep = latestSteps.get(entry.runId);
             return {
               ...entry,
+              ...(latestStep === undefined ? {} : { latestStep }),
               resultPackets: results.packets,
               resultsTruncated: results.truncated,
               // The host's own verdict that the run has not started: it waits

@@ -5435,7 +5435,10 @@ inspection when ready. No connection starts from inspection alone.
   can replace a service. Reserve a fresh install directory exclusively and
   check for a service again before asking the CLI to create and start a
   [new user service](host-lifecycle.md). Wait for that same job to report
-  readiness without writing it again.
+  readiness without writing it again. A running service can remain ready
+  while another install changes `current`. Before starting the service,
+  checking its status or enabling the listener, verify that `current` still
+  selects the reviewed version directory with the same manifest and signature.
 - **Interrupted adoption.** Only the same running controller can offer a retry
   after it installed the build, verified the running user service and a
   later step failed. Its optional

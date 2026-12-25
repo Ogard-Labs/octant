@@ -104,6 +104,29 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await reachable(page, "1:0");
       await page.keyboard.press("ArrowRight");
       await reachable(page, "1:1");
+      await probe.getByRole("tab", { name: "Rates" }).click();
+      await probe.getByRole("gridcell", { name: "35", exact: true }).click();
+      const edit = probe.getByRole("button", { name: "Edit A1" });
+      if (mode === "work") {
+        await edit.click();
+        const dialog = page.getByRole("dialog", { name: "Edit A1 on sheet 2" });
+        const field = dialog.getByRole("textbox", { name: "Proposed change" });
+        expect(await field.inputValue()).toBe("35");
+        await field.fill("36");
+        expect(await dialog.getByRole("button", { name: "Save", exact: true }).isEnabled()).toBe(
+          true,
+        );
+        expect(
+          await dialog.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({ path: resolve(artifacts, `workbook-edit-${scheme}.png`) });
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog.waitFor({ state: "hidden" });
+      } else {
+        expect(await edit.count()).toBe(0);
+      }
       await verifySheetRange(page, artifacts, scheme, width);
     }
   }
@@ -114,7 +137,7 @@ async function verifySheetRange(page: Page, artifacts: string, scheme: string, w
   const rows = Array.from({ length: 32 }, (_, index) => index + 28);
   const formula = `=SUM(${rows.map((r) => `ROUND(AA${r}*AB${r}+AC${r},2)`).join(",")})`;
   const text = [
-    "Item\tCount\tPrice\tTax\tTotal\tNotes",
+    "Item\tCount\tPrice\tTax\tTotal\towner@example.test",
     ...rows.map((r) => `Item ${r - 27}\t2\t10\t1\t21\t`),
     `Total\t\t\t\t${formula}\t`,
   ].join("\n");
@@ -158,4 +181,18 @@ async function verifySheetRange(page: Page, artifacts: string, scheme: string, w
   await page.keyboard.press("Control+Home");
   await reachable(page, "0:0");
   expect(await body.getByRole("region", { name: "Cell Z27 contents" }).textContent()).toBe("Item");
+  await page.keyboard.press("End");
+  await reachable(page, "0:5");
+  const owner = body.getByRole("region", { name: "Cell AE27 contents" });
+  expect(await owner.textContent()).toBe("owner@example.test");
+  await page.evaluate(() => window.maskSheetRange(true));
+  await grid.getByRole("gridcell", { name: "AE27 ••••", exact: true }).waitFor();
+  await reachable(page, "0:5");
+  expect(await owner.textContent()).toBe("••••");
+  expect(await body.innerHTML()).not.toContain("owner@example.test");
+  await page.screenshot({ path: resolve(artifacts, `sheet-masked-${width}-${scheme}.png`) });
+  await page.evaluate(() => window.maskSheetRange(false));
+  await grid.getByRole("gridcell", { name: "AE27 owner@example.test", exact: true }).waitFor();
+  await reachable(page, "0:5");
+  expect(await owner.textContent()).toBe("owner@example.test");
 }

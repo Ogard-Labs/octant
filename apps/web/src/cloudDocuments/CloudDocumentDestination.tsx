@@ -5,6 +5,7 @@ import type {
 import { useId, useState, type ReactNode } from "react";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
+import { useFileDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -151,6 +152,8 @@ export function CloudCopyForm(props: {
   const [selected, setSelected] = useState("");
   const [compared, setCompared] = useState(false);
   const reasonId = useId();
+  // Leave the form mounted so the original name and destination survive masking.
+  if (useFileDisplay().enabled) return <p role="status">Copy form hidden.</p>;
   const extension = native(props.format) ? "" : "." + props.format;
   // The first thing the form still waits for, in the order of its fields.
   const reason =
@@ -354,6 +357,13 @@ function CreateForm({
             : "failed",
       );
     });
+  }
+  if (useFileDisplay().enabled) {
+    return (
+      <CloudPane title="New document" onBack={onBack} busy={busy}>
+        <p role="status">Document form hidden.</p>
+      </CloudPane>
+    );
   }
   return (
     <CloudPane title="New document" onBack={onBack} busy={busy}>

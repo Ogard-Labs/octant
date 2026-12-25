@@ -104,7 +104,12 @@ export const CloudDocumentOpenResult = Schema.Union([
     copyDestinationRef: Schema.optional(Ref),
     pendingOperationId: Schema.optional(GuidString),
     draft: Schema.optional(
-      Schema.Struct({ ...Operation, revision: GuidString, outcome: NotSaved }),
+      Schema.Struct({
+        ...Operation,
+        revision: GuidString,
+        outcome: NotSaved,
+        sourceChanged: Schema.optional(Schema.Boolean),
+      }),
     ),
   }),
 ]);

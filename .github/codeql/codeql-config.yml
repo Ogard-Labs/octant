@@ -1,0 +1,14 @@
+name: "Octant CodeQL config"
+
+paths-ignore:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.spec.ts"
+  - "**/*.spec.tsx"
+  - "**/__tests__/**"
+  - "**/fixtures/**"
+  - "apps/mobile/modules/*/test/**"
+  - "**/visual-baselines/**"
+  - "**/dist/**"
+  - "**/out/**"
+  - "docs/**"

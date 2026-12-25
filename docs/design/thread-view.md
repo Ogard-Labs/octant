@@ -551,7 +551,10 @@ binding):
 - **Answers only**: "Only the message and the final reply; a finished turn's
   steps wait behind one line." A turn shows the person's message and the reply.
   Thinking, tool calls, tasks and subagents are left out, except a subagent
-  or a task that failed or waits on the person; a finished turn shows one "N
+  or a task that failed or waits on the person, and in Chat a subagent still at
+  work: Chat has no waiting row above its composer
+  ([Background work](#background-work)), so its row is what says the thread
+  still waits on it. A finished turn shows one "N
   steps hidden" line that opens them in place, with **Hide steps** to put them
   away again. A turn's task list, drawn apart from its steps, has its own "N
   tasks hidden" line and **Hide tasks** the same way, and while the turn runs
@@ -1327,8 +1330,10 @@ Raw identifiers and workspace paths belong in details.
 
 Each subagent also shows in the transcript, under the activity of the turn
 that started it, as one quiet row like a tool row: its provider's logo, the
-task's first line, its latest line (an observed child's own progress, a
-managed run's result once it has one, else its state), the model and effort as
+task's first line, its latest line (an observed child's own progress; for a
+managed run the step it is on while it works, "Bash · bun run test", then its
+result, or the host's recorded reason when it failed or was interrupted; its
+state where the host has none of these), the model and effort as
 the picker names them ("Sonnet 5.5 High"; nothing when the run reported no
 model), how long it has run (from its request or first sight to its last
 update, ticking while it works), and its state mark at the trailing edge, in a
@@ -1342,6 +1347,13 @@ to the next turn's. The transcript rows and Environment's Running part read one
 shared summary for the pane (maintainer request, 2026-11-17). In both places
 an active task can wrap to two lines. Elapsed time stays at the trailing
 edge and switches to days and whole hours at 24 hours.
+
+A managed run's step is the newest one still under way, else the one it took
+last: the tool's name and the one bounded line its own tab shows
+([A subagent as a thread](#a-subagent-as-a-thread)). It travels with the
+summary the pane already reads, to the same readers, and only while the run
+works. A provider-native run sends none, since its live transcript is never
+disclosed.
 
 A result the host delivers into the parent thread is a turn the person did
 not write, so it never renders as their right-aligned bubble. It is a
@@ -2740,7 +2752,8 @@ The rules are in
 
 An idle Work or Code thread says everything it still runs or waits on in one
 quiet line above the message queue, on the page above the composer's box
-(maintainer decision, 2026-11-26; out of the box, 2026-11-30): a terminal mark, what the thread is doing ("Waiting", "Waiting on
+(maintainer decision, 2026-11-26; out of the box, 2026-11-30): a terminal mark,
+or the Agents mark when it waits on agents alone, what the thread is doing ("Waiting", "Waiting on
 1 wake-up, 1 agent", "Running 2 tasks"), then its entries as one muted,
 comma-separated list that ends in an ellipsis when it runs out of room (each
 entry's full text on hover), and **Details** plus a single inline action when
@@ -2799,6 +2812,14 @@ aligned columns:
   "Started by provider", or "Side task" for a thread a side task started),
   with **Open** for every kind and **Stop** for managed runs only. An agent
   started from a side task is a managed agent named by the offer's title.
+  With two or more managed runs to stop, **Stop all agents** stands under the
+  list and asks once, naming how many. It stops every managed run of the
+  thread, those waiting to start or for an answer included, which the list
+  leaves out and the question counts: a run held for room would otherwise
+  start as the others stop. The runs that wait are stopped first. A run that
+  ended by itself meanwhile is no failure; one the host still lists as live is,
+  and the dialog says so. It stays out of the row, where one press would stop
+  every agent at once.
 
 When the last entry ends while the dialog is open it says so and stays until
 closed. Showing the row or the dialog vouches for nothing: a watch a restart

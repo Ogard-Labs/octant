@@ -178,6 +178,20 @@ it("omits the source request and removes an existing drawing immediately under f
   expect(close).toHaveBeenCalledOnce();
 });
 
+it("checks the current display scope when a pending open identifies a PDF", async () => {
+  const { dock, client, manifest } = fixture("code");
+  const pending = Promise.withResolvers<{ kind: "limited-fidelity"; manifest: typeof manifest }>();
+  client.open.mockReturnValueOnce(pending.promise);
+  const { rerender } = render(dock());
+  rerender(dock(true));
+  await act(async () => pending.resolve({ kind: "limited-fidelity", manifest }));
+  expect(await screen.findByRole("document")).toHaveTextContent("First");
+  expect(client.open).toHaveBeenCalledOnce();
+  expect(client.readChunks).toHaveBeenCalledOnce();
+  expect(client.readChunks.mock.calls[0]).toHaveLength(4);
+  expect(openPdf).not.toHaveBeenCalled();
+});
+
 it("refuses a wrong digest even for a matching byte count", async () => {
   const digest = vi.spyOn(webcrypto.subtle, "digest");
   const { tab } = fixture("code", "%PDF-mislead", source);

@@ -7,6 +7,7 @@ import type {
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useFileDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -30,11 +31,20 @@ type Draft = NonNullable<Opened["draft"]> & {
 };
 type Native = Exclude<CloudDocumentEdit, { kind: "bytes" }>;
 const conflictNotice = "The original changed. The earlier change wasn't saved.";
+const fileConflictNotice =
+  "The earlier copy wasn't created. Check the original file and the destination name.";
 const refusedNotice = "Couldn't save the earlier change. Check your access.";
 type Success = "Saved" | "Copy saved";
 interface CheckedSave {
   readonly operationId: string;
-  readonly notice: Success | typeof conflictNotice | typeof refusedNotice;
+  readonly notice:
+    | Success
+    | typeof conflictNotice
+    | typeof fileConflictNotice
+    | typeof refusedNotice;
+}
+function isConflictNotice(notice: CheckedSave["notice"]) {
+  return notice === conflictNotice || notice === fileConflictNotice;
 }
 interface ReadRequest {
   readonly anchor?: string;
@@ -57,6 +67,7 @@ function checkedResult(
   result: CloudDocumentReconciliation,
   opaqueRef: string,
   operationId: string,
+  kind: CloudDocumentEdit["kind"],
 ): ReadRequest {
   switch (result.outcome) {
     case "confirmed":
@@ -68,7 +79,9 @@ function checkedResult(
         checked: { operationId, notice: result.opaqueRef === opaqueRef ? "Saved" : "Copy saved" },
       };
     case "conflict":
-      return { checked: { operationId, notice: conflictNotice } };
+      return {
+        checked: { operationId, notice: kind === "bytes" ? fileConflictNotice : conflictNotice },
+      };
     case "write-refused":
       return { checked: { operationId, notice: refusedNotice } };
     default:
@@ -93,9 +106,9 @@ function CheckedNotice(props: {
   readonly earlier?: boolean;
 }) {
   const { notice } = props;
-  if (notice === conflictNotice || notice === refusedNotice) {
+  if (isConflictNotice(notice) || notice === refusedNotice) {
     return (
-      <OctantAlert layout="row" tone={notice === conflictNotice ? "warning" : "danger"}>
+      <OctantAlert layout="row" tone={notice === refusedNotice ? "danger" : "warning"}>
         {notice}
       </OctantAlert>
     );
@@ -113,6 +126,7 @@ function CheckedNotice(props: {
 
 /** Reload only the same selection. Never move a draft to another revision or anchor. */
 export function CloudDocumentReader(props: ReaderProps) {
+  const display = useFileDisplay();
   const {
     entry,
     documents: { client },
@@ -133,8 +147,16 @@ export function CloudDocumentReader(props: ReaderProps) {
         const pending =
           opened.pendingOperationId ??
           (opened.draft?.outcome === "unconfirmed" ? opened.draft.operationId : undefined);
+        // Only the host can compare the original version with this fresh read.
+        const comparedFile =
+          draft?.edit.kind === "bytes" &&
+          draft.outcome === "conflict" &&
+          opened.draft?.operationId === draft.operationId &&
+          opened.draft.outcome === "conflict";
         const proposal =
-          pending && pending !== draft?.operationId ? opened.draft : (draft ?? opened.draft);
+          (pending && pending !== draft?.operationId) || comparedFile
+            ? opened.draft
+            : (draft ?? opened.draft);
         if (
           (anchor && (!("anchor" in content) || content.anchor !== anchor)) ||
           (entry.kind === "message") !== (content.kind === "message") ||
@@ -191,7 +213,7 @@ export function CloudDocumentReader(props: ReaderProps) {
         )
       ) : (
         read.content.kind === "message" && (
-          <p className="whitespace-pre-wrap">{read.content.text}</p>
+          <p className="whitespace-pre-wrap">{display.lines(read.content.text)}</p>
         )
       )}
       {entry.kind === "message" && <MailAttachments {...props} />}
@@ -227,6 +249,7 @@ function Selection(
   },
 ) {
   const { documents, root, entry, opened, content } = props;
+  const display = useFileDisplay();
   const { client } = documents;
   const { opaqueRef } = entry;
   const [base, setBase] = useState({ content, revision: opened.revision });
@@ -243,13 +266,15 @@ function Selection(
   const outcome = draft?.outcome;
   const conflict = outcome === "conflict";
   const compare = conflict && edit.kind !== "bytes";
+  const sourceChanged = draft?.sourceChanged;
+  const reviewFile = conflict && edit.kind === "bytes" && sourceChanged !== false;
   const pendingId =
     opened.pendingOperationId ?? (outcome === "unconfirmed" ? draft?.operationId : undefined);
   const pending = pendingId !== undefined;
   const matchingDraft = checked && draft && checked.operationId === draft.operationId;
   const describedByDraft =
     matchingDraft &&
-    ((conflict && checked.notice === conflictNotice) ||
+    ((conflict && isConflictNotice(checked.notice)) ||
       (outcome === "refused" && checked.notice === refusedNotice));
   const locked = busy || pending || copy;
   const dirty =
@@ -310,7 +335,15 @@ function Selection(
     } else setDraft(next);
   }
   function save(destination?: CloudDocumentDestination) {
-    if (pending || busy || changedAnchor || (destination ? !canCopy : !canSave || !dirty)) return;
+    if (
+      display.enabled ||
+      pending ||
+      busy ||
+      changedAnchor ||
+      reviewFile ||
+      (destination ? !canCopy : !canSave || !dirty)
+    )
+      return;
     const operationId = globalThis.crypto.randomUUID();
     // Only the explicit comparison in the copy form can adopt the displayed revision.
     const revision = destination && compare ? base.revision : (draft?.revision ?? base.revision);
@@ -335,7 +368,10 @@ function Selection(
     >
       <p className="oct-meta">{props.detail}</p>
       {edit.kind === "bytes" ? (
-        <FileBytes base64={edit.base64} />
+        <>
+          {reviewFile && <h3 className="oct-meta">Earlier version</h3>}
+          <FileBytes base64={edit.base64} />
+        </>
       ) : (
         <NativeSelection
           edit={edit}
@@ -384,7 +420,7 @@ function Selection(
                       // A refused status check proves nothing about the original write.
                       const proposal = draft?.operationId === pendingId ? draft : undefined;
                       props.onReload({
-                        ...checkedResult(result, opaqueRef, pendingId),
+                        ...checkedResult(result, opaqueRef, pendingId, edit.kind),
                         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
                         ...(proposal && result.outcome === "refused" ? { draft: proposal } : {}),
                         ...(proposal && result.outcome === "write-refused"
@@ -414,15 +450,51 @@ function Selection(
         </>
       ) : (
         <>
-          {conflict && (
+          {conflict && base.content.kind === "bytes" && (
+            <>
+              <OctantAlert layout="row" tone="warning">
+                {sourceChanged === false
+                  ? "No copy was created. Choose a different name or destination."
+                  : sourceChanged
+                    ? "The original changed. No copy was created."
+                    : "No copy was created. Review the current version and choose a different name or destination."}
+              </OctantAlert>
+              {reviewFile && (
+                <>
+                  <h3 className="oct-meta">Current version</h3>
+                  <FileBytes base64={base.content.base64} />
+                  {canCopy && (
+                    <div>
+                      <OctantButton
+                        variant="outline"
+                        disabled={display.enabled}
+                        onClick={() => {
+                          setEdit(base.content);
+                          setDraft(undefined);
+                          setChecked(undefined);
+                        }}
+                      >
+                        Use current version
+                      </OctantButton>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          {compare && (
             <>
               <OctantAlert layout="row" tone="warning">
                 The original changed. Your edits are still here.
               </OctantAlert>
               {base.content.kind !== "bytes" && (
                 <div className="grid min-w-0 gap-1">
-                  <h3 className="oct-meta">Current version · {base.content.anchor}</h3>
-                  {rangePreview ?? <p className="whitespace-pre-wrap">{base.content.text}</p>}
+                  <h3 className="oct-meta">
+                    Current version · {display.text(base.content.anchor)}
+                  </h3>
+                  {rangePreview ?? (
+                    <p className="whitespace-pre-wrap">{display.lines(base.content.text)}</p>
+                  )}
                   <p className="oct-meta">
                     The selection may have moved. Compare it with your edit before copying.
                   </p>
@@ -452,14 +524,14 @@ function Selection(
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               {canSave && (
-                <OctantButton disabled={!dirty || busy} onClick={() => save()}>
+                <OctantButton disabled={display.enabled || !dirty || busy} onClick={() => save()}>
                   Save
                 </OctantButton>
               )}
-              {canCopy && (
+              {canCopy && !reviewFile && (
                 <OctantButton
                   variant="outline"
-                  disabled={busy || changedAnchor}
+                  disabled={display.enabled || busy || changedAnchor}
                   onClick={() => setCopy(true)}
                 >
                   Save a copy…
@@ -516,6 +588,8 @@ function NativeSelection(props: {
   readonly onSelect: (anchor: string) => void;
 }) {
   const { edit, anchor } = props;
+  const display = useFileDisplay();
+  const shownAnchor = display.text(edit.anchor);
   const [restoredChanges] = useState(props.dirty);
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
   const hint = {
@@ -525,13 +599,13 @@ function NativeSelection(props: {
       ? "Separate cells with tabs and rows with line breaks."
       : undefined,
   }[edit.kind];
-  const disabled = props.locked || props.dirty;
+  const disabled = display.enabled || props.locked || props.dirty;
   const id = useId();
   const field = (
     <OctantField>
       <OctantFieldLabel htmlFor={id + "-text"}>
-        {label} · {edit.anchor}
-        {props.editable ? "" : " · Read only"}
+        {label} · {shownAnchor}
+        {props.editable && !display.enabled ? "" : " · Read only"}
       </OctantFieldLabel>
       {hint && <OctantFieldDescription id={id + "-hint"}>{hint}</OctantFieldDescription>}
       <OctantTextarea
@@ -539,10 +613,12 @@ function NativeSelection(props: {
         aria-describedby={hint ? id + "-hint" : undefined}
         className={edit.kind === "formula" ? undefined : "cloud-document-text"}
         onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
-        value={edit.text}
+        value={display.lines(edit.text)}
         maxLength={65536}
-        readOnly={!props.editable || props.locked || anchor !== edit.anchor}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
+        readOnly={display.enabled || !props.editable || props.locked || anchor !== edit.anchor}
+        onChange={
+          display.enabled ? undefined : (event) => props.onChange(event.currentTarget.value)
+        }
       />
     </OctantField>
   );
@@ -560,11 +636,15 @@ function NativeSelection(props: {
           <OctantFieldLabel htmlFor={id + "-anchor"}>{selectionLabels[edit.kind]}</OctantFieldLabel>
           <OctantInput
             id={id + "-anchor"}
-            value={anchor}
+            value={display.text(anchor)}
             autoComplete="off"
             maxLength={256}
             disabled={disabled}
-            onChange={(event) => props.onAnchorChange(event.currentTarget.value)}
+            onChange={
+              display.enabled
+                ? undefined
+                : (event) => props.onAnchorChange(event.currentTarget.value)
+            }
           />
         </OctantField>
         <OctantButton type="submit" variant="outline" disabled={disabled || !anchor.trim()}>
@@ -574,7 +654,7 @@ function NativeSelection(props: {
       {props.rangePreview ? (
         <>
           <div className="grid min-w-0 gap-1">
-            <h3 className="oct-meta">Opened range · {edit.anchor}</h3>
+            <h3 className="oct-meta">Opened range · {shownAnchor}</h3>
             {props.rangePreview}
           </div>
           {(props.editable || props.dirty) && (
@@ -595,6 +675,7 @@ function NativeSelection(props: {
 
 /** Never interpret remote bytes as markup, evaluate formulas or create a download URL. */
 function FileBytes({ base64 }: { readonly base64: string }) {
+  const display = useFileDisplay();
   const size = (base64.length / 4) * 3 - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
   let text: string | undefined;
   if (size <= 65536) {
@@ -623,7 +704,7 @@ function FileBytes({ base64 }: { readonly base64: string }) {
           tabIndex={0}
           onKeyDown={navigatePreview}
         >
-          {text}
+          {display.lines(text)}
         </p>
       )}
     </>

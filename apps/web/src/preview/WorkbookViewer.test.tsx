@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { WorkbookFrozenPane, WorkbookMergedCells } from "@octant/contracts/previews";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkbookViewer } from "./WorkbookViewer";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
+import { SheetRangeGrid, WorkbookViewer } from "./WorkbookViewer";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 
 const manifest = buildManifest({ kind: "workbook", displayName: "Costs.xlsx" });
@@ -214,6 +215,35 @@ describe("Workbook frozen panes", () => {
     expect(cell).toHaveFocus();
     expect(cell.getBoundingClientRect().left).toBe(208);
   });
+
+  it.each([0, 40])(
+    "preserves the reading position when unmasking after scrolling %i px from the right edge",
+    async (distance) => {
+      size(390);
+      const rows = [["Item", "", "", "", "", "owner@example.test"]];
+      const range = (enabled: boolean) => (
+        <FileDisplayMaskContext value={{ enabled }}>
+          <SheetRangeGrid name="Budget" firstRow={27} firstColumn={26} rows={rows} />
+        </FileDisplayMaskContext>
+      );
+      const { rerender } = render(range(false));
+      const panel = screen.getByRole("grid").parentElement;
+      if (!panel) throw new Error("Missing sheet scroller");
+      const cell = screen.getByRole("gridcell", { name: "AE27 owner@example.test" });
+      cell.getBoundingClientRect = () =>
+        new DOMRect(470.375 - panel.scrollLeft, 32, cell.textContent === "••••" ? 80 : 160, 32);
+      panel.scrollLeft = 240;
+      await userEvent.setup().click(cell);
+      rerender(range(true));
+      expect(cell).toHaveTextContent("••••");
+      // The narrower table clamps scrollLeft. A reader may also scroll away.
+      fireEvent.scroll(panel, { target: { scrollLeft: 160 - distance } });
+      rerender(range(false));
+      expect(cell).toHaveFocus();
+      if (distance === 0) expect(cell.getBoundingClientRect().right).toBe(panel.clientWidth);
+      else expect(panel.scrollLeft).toBe(160 - distance);
+    },
+  );
 
   it.each([40, 80])(
     "respects a manual scroll of %i px behind a widening column",

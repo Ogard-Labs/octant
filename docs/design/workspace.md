@@ -1972,6 +1972,13 @@ fill in a preview. Let Tab reach the text and Shift+Tab return to the
 controls. Wrap long lines and scroll within the reading area. With the
 plain-text preview focused, Home and End move to its first and last lines.
 
+After an Office copy conflict, show the **Earlier version** and **Current
+version** with the same read-only preview limits if the source changed.
+**Use current version** selects the freshly opened bytes and revision
+without sending them. **Save a copy** still requires an explicit name and
+destination. If the source version is unchanged, suggest a different name
+or destination. Never silently attach earlier bytes to a newer revision.
+
 Show an opened Google Sheets range as a read-only table. Use only the
 returned anchor and text. Typing another address or moving between cells
 does not open a selection. Keep the original column letters and row numbers,
@@ -2108,7 +2115,7 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-In previews, Word structure, formula details, frozen panes, merged cells,
+In previews, Word structure, worksheet edit identities, formula details, frozen panes, merged cells,
 slide table ranges and speaker notes travel only in authorized local file
 chunks, including on a cache hit. The [local Work editor](#powerpoint-speaker-notes)
 can also read speaker notes with the complete slide text. The chunks use the
@@ -2532,7 +2539,7 @@ file. Save remains the explicit disk write.
 ### Editing local Office files
 
 In **Document** beside the active local Work or Code thread, choose **Edit** for the
-selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
+selected Word paragraph, a nonempty unmerged input on any supported visible Excel worksheet or the
 current PowerPoint slide. For a slide, choose a title, a body line or
 **Speaker notes**. A slide without editable text still offers notes. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
@@ -2558,7 +2565,24 @@ Refuse any mismatch or truncation. The preview allows 256 KiB of UTF-8 text
 per paragraph and 4 MiB across all paragraphs. The total excludes the line
 separators added by the editor and optional structure metadata.
 
-In Excel, compare the rows Document can show on each sheet before and after
+In Excel, choose the worksheet tab and cell. **Edit** names the address
+and the review dialog also identifies the sheet by number. The first local
+row window can supply the worksheet's numeric `sheetId`. Leave hidden and
+very hidden sheets and sheets with tables read-only. If any sheet is
+protected, keep the entire workbook read-only because a save clears
+cached formula results across sheets.
+An absent or ambiguous identity never falls back to the first sheet.
+
+Read the selected worksheet's complete CSV using its workbook relationship.
+Bind the revision to the sheet's position, exact name, `sheetId`, row and
+column. Match all five on open, save and conflict comparison. Require a
+visible input and allow a change only to that cell. A stale revision from
+another tab or cell cannot save, even if both grids look identical. If the
+sheet moved, disappeared or changed identity, keep the proposal without
+showing a value from a different sheet. The legacy unscoped CSV view
+remains limited to the first listed sheet as described below.
+
+Compare the rows Document can show on each sheet before and after
 the proposed change, with formula caches cleared in the proposed file.
 Each row must fit in a 256 KiB chunk to be shown. All sheets share the
 4 MiB render limit. Use the same accounting as Document, including formatted

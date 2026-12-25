@@ -36,14 +36,8 @@ export const MAX_PREVIEW_TABLE_COLUMNS = 1_000;
 export {
   MAX_PREVIEW_WORKBOOK_ROWS,
   MAX_PREVIEW_WORKBOOK_COLUMNS,
+  MAX_PREVIEW_WORKBOOK_WORKSHEETS,
 } from "@octant/contracts/previews";
-
-/**
- * Maximum worksheets decoded from a single workbook. A crafted container
- * could declare thousands of sheet parts; bounding the count keeps the
- * worksheet tab set bounded.
- */
-export const MAX_PREVIEW_WORKBOOK_WORKSHEETS = 256;
 
 /**
  * Maximum pages extracted from a single PDF. A crafted PDF can declare

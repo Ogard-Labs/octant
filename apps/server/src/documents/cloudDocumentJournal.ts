@@ -116,6 +116,8 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
           ? peer && { kind: record.kind, peerBindingDigest: peer }
           : { kind: record.kind };
       if (!target) return undefined;
+      if (target.kind === "copy" && record.outcome === "conflict")
+        return { ...target, outcome: "conflict" };
       if (record.outcome === "dispatch" || record.outcome === "unconfirmed")
         return { ...target, outcome: "unconfirmed" };
       if (record.outcome === "refused") return { ...target, outcome: "refused" };
