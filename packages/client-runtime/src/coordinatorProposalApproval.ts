@@ -10,6 +10,7 @@ import {
   type CodePlannerProposalOutcome,
   type CodePlannerView,
   type CodeThread,
+  type CodeThreadId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { deriveDeliveryBranch } from "@octant/domain";
