@@ -458,6 +458,23 @@ preference, reveals, clipboard actions, host commands or saved data.
   number in the selected heading, connection and access notices, and provider
   sign-in prompts. A paired browser managing a single host shows “Paired
   computer”. Changing the display never changes which host receives an action.
+- In [access history](../../apps/web/src/host/AccessActivityList.tsx), give
+  each device the same number whether it made a change or was changed.
+  Number agent grants separately. Use distinct labels for history and the
+  independently loaded [change notices](../../apps/web/src/host/ChangeNotices.tsx).
+  In each mounted view, keep device, grant, thread and provider numbers
+  stable by ID through refresh and reordering. Use display names in the
+  notice title, buttons, accessible names and open confirmations. Show a
+  generic refusal because a host message can repeat private names.
+  [Window notices](../../apps/web/src/host/HostNoticeToasts.tsx) also mask
+  the newest access change. Undo, dismissal and revocation keep their
+  original targets.
+- In [new-device alerts](../../apps/web/src/host/NewDeviceAlerts.tsx), number
+  alerts by ID and hide private addresses and key fingerprints. In the
+  [browser owner list](../../apps/web/src/host/BrowserOwnerDevicesSection.tsx),
+  identify the serving computer by role and each owner by a stable number.
+  Use those names for switches and results even when the scope changes
+  during an unlock. Keep passkey checks, member IDs and device actions intact.
 - In [Updates](../../apps/web/src/settings/AppUpdateSettings.tsx), keep the
   same computer number in the paired picker, its hidden selection value,
   [host settings](../../apps/web/src/settings/HostUpdateManagementPanel.tsx)

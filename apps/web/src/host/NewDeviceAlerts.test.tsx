@@ -3,6 +3,7 @@ import { decodeNewDeviceAlertList, type NewDeviceAlertList } from "@octant/contr
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { NewDeviceAlerts } from "./NewDeviceAlerts";
 
 const tablet = {
@@ -44,6 +45,38 @@ function client(raw: {
 }
 
 describe("new-device alerts", () => {
+  it("masks both device keys and addresses and acts on the original IDs after reorder", async () => {
+    const initial = client({ alerts: [tablet, phone], removesHere: true });
+    const reordered = client({ alerts: [phone, tablet], removesHere: true });
+    const remove = vi.fn(async () => undefined);
+    const view = (enabled: boolean, alerts: NewDeviceAlertsClient) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <NewDeviceAlerts client={alerts} onRemoveDevice={remove} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(false, initial));
+    expect(await screen.findByText(phone.deviceKeyFingerprint)).toBeVisible();
+    mounted.rerender(view(true, initial));
+    expect(screen.getByText("New device 1 joined the hub")).toBeVisible();
+    expect(screen.getByText("New device 2 paired with this computer")).toBeVisible();
+    mounted.rerender(view(true, reordered));
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("New device 2 paired"),
+    );
+    expect(mounted.container.innerHTML).not.toMatch(
+      /Ada|Tablet|192\.168|100\.101|c{64}|d{64}|00000000/,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss New device 2" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove New device 2 from this computer" }),
+    );
+    expect(reordered.dismissed).toEqual([phone.alertId]);
+    expect(remove).toHaveBeenCalledWith(phone.deviceId);
+    mounted.rerender(view(false, reordered));
+    expect(screen.getByText(tablet.identityKeyFingerprint)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dismiss Ada's phone" })).toBeVisible();
+  });
+
   it("names each new device and its private address, and says where to remove it from on a device that cannot", async () => {
     render(<NewDeviceAlerts client={client({ alerts: [tablet, phone], removesHere: false })} />);
     expect(await screen.findByText("Tablet joined the hub")).toBeTruthy();

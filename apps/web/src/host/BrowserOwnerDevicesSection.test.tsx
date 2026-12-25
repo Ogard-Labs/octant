@@ -7,6 +7,7 @@ import {
   type PinnedListenerTransportPort,
 } from "@octant/client-runtime";
 import { OWNER_UNLOCK_HEADER } from "@octant/contracts";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { BrowserOwnerDevicesSection } from "./BrowserOwnerDevicesSection";
 import { passkeyUnlockSigner, type PasskeyCredentials } from "./ownerPasskey";
 
@@ -106,6 +107,37 @@ const requirement = (name: string) =>
   screen.findByRole("switch", { name: `Require an unlock on ${name}` });
 
 describe("an owner browser's list of this computer's owner devices", () => {
+  it("projects the host, owner switches and completed unlock without changing the passkey action", async () => {
+    const { credentials, asked } = fakePasskeys();
+    const { computer, changes } = computerHere(credentials);
+    const view = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <BrowserOwnerDevicesSection computer={computer} selfMemberId={BROWSER_ID} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+    expect(await requirement("Pocket")).toBeVisible();
+    mounted.rerender(view(true));
+    expect(screen.getByRole("list", { name: "Owner devices of this computer" })).toBeVisible();
+    expect(await requirement("Owner device 1 (this browser)")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await userEvent.click(await requirement("Owner device 2"));
+    const answer = "Owner device 2 now acts as you on this computer, with no unlock.";
+    expect(await screen.findByText(answer)).toBeVisible();
+    expect(await requirement("Owner device 2")).toHaveAttribute("aria-checked", "false");
+    const privateDetails = /Mac mini|Work browser|Pocket|00000000/;
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+    mounted.rerender(view(false));
+    expect(screen.getByText("Pocket now acts as you on Mac mini, with no unlock.")).toBeVisible();
+    mounted.rerender(view(true));
+    expect(screen.getByText(answer)).toBeVisible();
+    expect(mounted.container.innerHTML).not.toMatch(privateDetails);
+    expect(asked).toEqual(["passkey"]);
+    expect(changes).toEqual([{ body: { memberId: PHONE_ID, required: false }, proved: true }]);
+  });
+
   it("shows nothing to a browser that is not an owner of the computer whose page it is on", () => {
     const { container } = render(
       <BrowserOwnerDevicesSection computer={undefined} selfMemberId={BROWSER_ID} />,

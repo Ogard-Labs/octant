@@ -69,8 +69,10 @@ export function useChangeNotices(
 }
 
 /** One line naming who changed what. */
-export function describeNotice(notice: ChangeNotice): string {
-  const who = notice.actor.kind === "agent" ? `The agent ${notice.actor.name}` : notice.actor.label;
+export function describeNotice(
+  notice: ChangeNotice,
+  who = notice.actor.kind === "agent" ? `The agent ${notice.actor.name}` : notice.actor.label,
+): string {
   if (notice.kind === "thread-level-raised") {
     const thread = notice.threadTitle === undefined ? "a thread" : `“${notice.threadTitle}”`;
     return `${who} raised ${thread} from ${PERMISSION_MODE_LABEL[notice.from]} to ${PERMISSION_MODE_LABEL[notice.to]}`;

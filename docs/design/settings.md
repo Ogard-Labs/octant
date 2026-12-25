@@ -843,7 +843,9 @@ adding or replacing a provider key, is a row naming who changed what, with
 kept, and a refused action shows the host's reason. On a window, a key's
 Undo runs through the notice route this computer's desktop sends with its
 secret, and the revoke through this computer's own device and grant
-controls. A window's notice stack
+controls. In the opt-in [Settings display scope](secret-guard.md#file-previews-and-settings),
+access history, notices and confirmations use numbered aliases, and a
+refusal shows a generic message. A window's notice stack
 shows the newest notice with **Review**, which opens this section, and a
 browser paired at Full shows the notices beside its new-device alerts. The
 phone shows the same list and notices in each paired computer's Settings
