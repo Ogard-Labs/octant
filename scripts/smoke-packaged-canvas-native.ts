@@ -711,7 +711,7 @@ const timer = setInterval(() => {
       process.env,
       8000,
     );
-    await observeUntil("service-search", (snapshot) => hasText(snapshot, "in Permissions"));
+    await observeUntil("service-search", (snapshot) => hasText(snapshot, "in Computers & devices"));
     await runBoundedCommand(
       nativeControllerPath,
       ["enter", String(ownPid), join(artifacts, "service-search-result.png"), "Service address"],
