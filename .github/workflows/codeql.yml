@@ -1,0 +1,137 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "19 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    name: Select changed CodeQL languages
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has_languages: ${{ steps.detect.outputs.has_languages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          filter: blob:none
+          persist-credentials: false
+      - name: Detect affected CodeQL languages
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
+            git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
+          fi
+          node - << 'JS'
+          const { execFileSync } = require("node:child_process");
+          const fs = require("node:fs");
+
+          const all = [
+            { language: "actions", runner: "ubuntu-24.04", build_mode: "none" },
+            { language: "c-cpp", runner: "ubuntu-24.04", build_mode: "none" },
+            { language: "java-kotlin", runner: "ubuntu-24.04", build_mode: "none" },
+            { language: "javascript-typescript", runner: "ubuntu-24.04", build_mode: "none" },
+            { language: "python", runner: "ubuntu-24.04", build_mode: "none" },
+            { language: "swift", runner: "macos-15", build_mode: "autobuild" },
+          ];
+
+          const event = process.env.EVENT_NAME ?? "";
+          let selected = all;
+
+          if (event === "pull_request" || event === "push") {
+            const diffArg = event === "pull_request" && process.env.BASE_SHA
+              ? `${process.env.BASE_SHA}...HEAD`
+              : "HEAD^1..HEAD";
+            let files = null;
+            try {
+              const out = execFileSync("git", ["diff", "--name-only", diffArg], {
+                encoding: "utf8",
+              });
+              files = out.split("\n").map((s) => s.trim()).filter(Boolean);
+            } catch {
+              files = null;
+            }
+            const codeqlConfigChanged = files === null || files.some(
+              (f) => f === ".github/workflows/codeql.yml" || f.startsWith(".github/codeql/"),
+            );
+            if (!codeqlConfigChanged && files.length > 0) {
+              const nonIgnored = files.filter(
+                (f) =>
+                  !f.startsWith("docs/") &&
+                  !f.includes("/visual-baselines/") &&
+                  !f.includes("/__tests__/") &&
+                  !f.includes("/fixtures/") &&
+                  !/\.(test|spec)\.(ts|tsx)$/.test(f),
+              );
+              const matchers = {
+                actions: (f) => /^\.github\/(workflows|actions)\/.*\.ya?ml$/.test(f),
+                "c-cpp": (f) => /\.(c|cc|cpp|cxx|h|hh|hpp)$|(^|\/)(CMakeLists\.txt|binding\.gyp)$/.test(f),
+                "java-kotlin": (f) => /\.(java|kt|kts)$|(^|\/)build\.gradle(\.kts)?$/.test(f),
+                "javascript-typescript": (f) => /\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/.test(f),
+                python: (f) => /\.py$/.test(f),
+                swift: (f) => /\.swift$|(^|\/)Package\.swift$|\.podspec$/.test(f),
+              };
+              selected = all.filter((entry) => nonIgnored.some(matchers[entry.language]));
+            } else if (!codeqlConfigChanged && files.length === 0) {
+              selected = [];
+            }
+          }
+
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `has_languages=${selected.length > 0 ? "true" : "false"}\nmatrix=${JSON.stringify({ include: selected })}\n`,
+          );
+          console.log("Selected CodeQL languages:", selected.map((s) => s.language));
+          JS
+
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    needs: scope
+    if: github.event.pull_request.draft != true && needs.scope.outputs.has_languages == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build_mode }}
+          config-file: ./.github/codeql/codeql-config.yml
+      - name: Autobuild
+        if: matrix.build_mode == 'autobuild'
+        uses: github/codeql-action/autobuild@v3
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
