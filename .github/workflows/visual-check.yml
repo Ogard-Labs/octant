@@ -58,46 +58,71 @@ jobs:
     # check" job below reports them as the one required check. Each part has to
     # finish inside the check's 600 s lifetime, which bounds a hung run and so
     # is not the limit to raise. A pull request has about 330 drawings: some
-    # 150 pictures on each side and 30 pages that are only measured. Sixty
-    # earlier parts of 73 drawings took 304 s to 569 s on the runners, so six
-    # parts of 55 keep the slowest runner seen near 70% of it. A run of every
-    # scene makes about 730 drawings on one side, in ten parts.
+    # 150 pictures on each side and 30 pages that are only measured. Twelve
+    # parts of ~28 drawings halve the former 6-part drawing time to ~3 minutes.
+    # A run of every scene makes about 730 drawings on one side, in 16 parts.
     name: Visual check (${{ matrix.part }}/${{ strategy.job-total }})
     needs: scope
     if: needs.scope.outputs.draw == 'true' && inputs.suite != 'paired'
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]' || '[1, 2, 3, 4, 5, 6]') }}
+        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           # A pull request is checked out as the merge of its head into its
           # base. The first parent of that commit is what to compare with.
           fetch-depth: 2
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: bun_cache
         with:
           path: ~/.bun/install/cache
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache/save@v4
+        if: matrix.part == 1 && github.event_name != 'merge_group' && steps.bun_cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ steps.bun_cache.outputs.cache-primary-key }}
       - name: Read the pinned browser version
         id: playwright
         run: echo "version=$(bun -e 'console.log(require("playwright-core/package.json").version)')" >> "$GITHUB_OUTPUT"
         working-directory: apps/web
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: playwright_cache
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # The Chromium that goes with playwright-core, not the runner's Chrome.
+      # Skip `--with-deps` (`apt-get update`, ~20s/shard) when the cached binary
+      # already exists and all its shared libraries resolve on ubuntu-24.04.
       - name: Install the pinned Chromium
-        run: bunx playwright-core install --with-deps chromium
         working-directory: apps/web
+        env:
+          CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
+        run: |
+          browser=""
+          if [ "$CACHE_HIT" = "true" ] && [ -d "$HOME/.cache/ms-playwright" ]; then
+            browser=$(find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name chrome-headless-shell \) -print -quit)
+          fi
+          if [ -z "$browser" ]; then
+            bunx playwright-core install --with-deps chromium
+          elif ldd "$browser" | grep -q '=> not found'; then
+            bunx playwright-core install-deps chromium
+          fi
+      - uses: actions/cache/save@v4
+        if: matrix.part == 1 && github.event_name != 'merge_group' && steps.playwright_cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
       - name: Check out the base beside it
         if: github.event_name == 'pull_request'
         env:
