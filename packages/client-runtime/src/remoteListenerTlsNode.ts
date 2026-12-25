@@ -769,6 +769,10 @@ function openedOver(
  * held to the origin's stored pin before any request byte is sent, and with
  * `kept` a connection carries one request after another. The host serves no
  * WebSocket through the relay.
+ *
+ * A signal ends the request until its answer starts, as `createListenerFetch`
+ * has it on the private network: a caller's time limit is on the answer, and
+ * a live picture goes on past it. Cancelling the body ends what follows.
  */
 export function createRelayedListenerFetch(
   options: Pick<
@@ -781,9 +785,22 @@ export function createRelayedListenerFetch(
 ): ListenerFetch {
   const { relay, ...rest } = options;
   const hostname = new URL(options.origin).hostname.replace(/^\[(.*)\]$/, "$1");
-  return createExchangeListenerFetch({
+  const exchange = createExchangeListenerFetch({
     ...rest,
     throughRelay: true,
     port: relayedExchangePort(relay, hostname),
   });
+  return async (input, init) => {
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    if (signal === undefined || signal === null) return exchange(input, init);
+    signal.throwIfAborted();
+    const answering = new AbortController();
+    const abort = (): void => answering.abort(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      return await exchange(input, { ...init, signal: answering.signal });
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  };
 }
