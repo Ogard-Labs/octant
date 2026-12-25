@@ -203,6 +203,7 @@ export interface ThreadPaneContainerProps {
     | "askAgainForProjectGeneration"
     | "setProjectBrandKit"
     | "setProjectDesignSystem"
+    | "setProjectGithubProfile"
     | "setProjectLinearTarget"
     | "setProjectDesktopRecipe"
     | "setProjectActions"
@@ -511,6 +512,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     askAgainForProjectGeneration,
     setProjectBrandKit,
     setProjectDesignSystem,
+    setProjectGithubProfile,
     setProjectLinearTarget,
     setProjectDesktopRecipe,
     setProjectActions,
@@ -1283,6 +1285,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onGenerationAskAgain={askAgainForProjectGeneration}
                       onBrandKitChange={setProjectBrandKit}
                       onDesignSystemChange={setProjectDesignSystem}
+                      onGithubProfileChange={setProjectGithubProfile}
                       onLinearTargetChange={setProjectLinearTarget}
                       onDesktopRecipeChange={setProjectDesktopRecipe}
                       onActionsChange={setProjectActions}

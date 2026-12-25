@@ -1609,6 +1609,56 @@ describe("Project icon change route", () => {
     expect(ids(paired.active)).toEqual(ids(projects));
   });
 
+  it("keeps GitHub login discovery and changes local, with a fresh admission for the write", async () => {
+    const profile = { host: "github.com", login: "work" };
+    const choices = { status: "ready", profiles: [profile] };
+    const githubLogins = vi.fn(async () => choices);
+    const executeProject = vi.fn(async () => ({
+      kind: "code-project-github-profile-changed",
+      project: project(),
+    }));
+    const route = routeFixture({ githubLogins, executeProject });
+    const headers = {
+      "content-type": "application/json",
+      "x-octant-window-capability": capability,
+    };
+    const command = {
+      kind: "change-code-project-github-profile",
+      projectId,
+      expectedVersion: 1,
+      githubProfile: profile,
+    };
+    const read = () =>
+      new Request("http://127.0.0.1/api/projects/" + projectId + "/github-logins", { headers });
+    const save = (body: unknown) =>
+      new Request("http://127.0.0.1/api/projects/commands", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+    for (const request of [read(), save(command)]) {
+      bindPrincipalRouteContext(request, {
+        principal: { kind: "remote-device" } as never,
+        scopeId: windowId,
+      });
+      expect((await route(request))?.status).toBe(403);
+    }
+    expect(githubLogins).not.toHaveBeenCalled();
+    expect(executeProject).not.toHaveBeenCalled();
+    expect(await (await route(read()))?.json()).toEqual(choices);
+    expect(
+      (await route(save({ ...command, githubProfile: { ...profile, token: "never" } })))?.status,
+    ).toBe(400);
+    expect(executeProject).not.toHaveBeenCalled();
+    expect((await route(save(command)))?.status).toBe(200);
+    expect(executeProject).toHaveBeenCalledWith(
+      windowId,
+      command,
+      localUser,
+      expect.objectContaining({ admissionCurrent: expect.any(Function) }),
+    );
+  });
+
   it("refuses Project hook edits from a device paired by the host's own person", async () => {
     const executeProject = vi.fn();
     const route = routeFixture({ executeProject });

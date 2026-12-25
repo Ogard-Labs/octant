@@ -17,7 +17,7 @@ import type {
   ThreadPublishedSnapshot,
 } from "@octant/contracts";
 import { withClaudeAccountDirectory } from "./claudeAccountDirectory";
-import { createManagedMcpTools, type ManagedToolAnswer } from "./managedMcpTools";
+import type { ManagedToolAnswer } from "./managedMcpTools";
 import { Effect, Stream, type Scope } from "effect";
 import { isAbsolute } from "node:path";
 import { createRequire } from "node:module";
@@ -2443,7 +2443,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 return decodedMessages;
               }),
             );
-            const request = <A>(operation: () => Promise<A>, name: string) =>
+            const request = <A>(operation: (signal: AbortSignal) => Promise<A>, name: string) =>
               Effect.tryPromise({
                 try: operation,
                 catch: (error) => sanitizeFailure(error, name),
@@ -2480,7 +2480,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 midTurnSteer = false,
                 onSteerStartedTurn,
               }) =>
-                request(async () => {
+                request(async (submissionSignal) => {
                   if (!keepAppTools && appManagedTools.length > 0) {
                     if (query?.setMcpServers === undefined || onAppToolCall === undefined) {
                       throw protocol("App tool transport is unavailable.");
@@ -2489,6 +2489,8 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                     if (listing.kind === "invalid")
                       throw protocol("App tool catalogue is invalid.");
                     if (listing.kind === "grown") {
+                      const { createManagedMcpTools } = await import("./managedMcpTools");
+                      submissionSignal.throwIfAborted();
                       const prepared = createManagedMcpTools(
                         listing.tools,
                         (name, inputJson, signal, call) => {
@@ -2521,6 +2523,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                         });
                         if (Object.keys(result.errors).length > 0)
                           throw protocol("App tool transport could not connect.");
+                        submissionSignal.throwIfAborted();
                         managedServer = prepared.server;
                         listedTools = listing.tools;
                       } catch (error) {

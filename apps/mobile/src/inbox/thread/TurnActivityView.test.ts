@@ -229,6 +229,85 @@ const openApp = async (target: ConnectorAppTurn) => {
   await settle();
 };
 
+it.each(["row", "ticket", "document", "document-timeout"])(
+  "reopens a saved app after a disconnected %s read",
+  async (read) => {
+    const paired = pairedTransport(200);
+    const fetch = paired.authenticatedFetch;
+    if (read.startsWith("document")) {
+      const respond = fetch.getMockImplementation();
+      if (!respond) throw new Error("Missing paired transport");
+      fetch.mockImplementationOnce(respond).mockImplementationOnce(respond);
+      if (read === "document") fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      else fetch.mockRejectedValueOnce(new TypeError("offline"));
+    } else if (read === "ticket") {
+      fetch
+        .mockImplementationOnce(authenticatedFetch)
+        .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    } else {
+      fetch.mockRejectedValueOnce(new TypeError("offline"));
+    }
+    await openApp({ ...turn, origin: undefined, transport: paired });
+    expect(seen("app-webview")).toBeUndefined();
+    const retry = seen("activity-app-call-app-retry");
+    expect(retry?.textContent).toBe("Retry");
+    expect(fetch).toHaveBeenCalledTimes(read === "row" ? 1 : read === "ticket" ? 2 : 3);
+    fetch.mockClear();
+    await act(async () => retry?.click());
+    expect(shownPage?.source.html).toContain("Oslo temperature");
+    expect(fetch.mock.calls.map(([request]) => request.path)).toEqual([
+      "/api/canvas/connector-app-run",
+      "/api/canvas/connector-app-run",
+      "/api/canvas/design-page-document",
+    ]);
+    expect(fetch.mock.calls[0]?.[0].body).toContain('"run":false');
+    expect(fetch.mock.calls[1]?.[0].body).toContain('"run":true');
+  },
+);
+
+it("waits for Run if Strict turns on while retrying a phone app", async () => {
+  const fetch = vi
+    .fn(async (request: Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]) => {
+      const previous = await authenticatedFetch(request);
+      return Response.json({ ...(await previous.json()), strict: true });
+    })
+    .mockRejectedValueOnce(new TypeError("offline"));
+  await openApp({ ...turn, transport: { ...transport, authenticatedFetch: fetch } });
+  await act(async () => seen("activity-app-call-app-retry")?.click());
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(seen("app-webview")).toBeUndefined();
+  await act(async () => seen("activity-app-call-app-run")?.click());
+  expect(seen("app-webview")).toBeDefined();
+});
+
+it("cancels a pending retry when the view closes and ignores its late answer", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const fetch = vi
+    .fn<MobileRemoteTransport["authenticatedFetch"]>()
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockReturnValueOnce(pending.promise);
+  await openApp({ ...turn, transport: { ...transport, authenticatedFetch: fetch } });
+  await act(async () => seen("activity-app-call-app-retry")?.click());
+  expect(seen("activity-app-call-app-retry")).toBeUndefined();
+  const request = fetch.mock.calls[1]?.[0];
+  if (!request?.signal) throw new Error("No pending retry");
+  expect(request.signal.aborted).toBe(false);
+  await act(async () => root.render(null));
+  expect(request.signal.aborted).toBe(true);
+  await act(async () => pending.resolve(await authenticatedFetch(request)));
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("does not offer a retry for a refused app", async () => {
+  const fetch = vi
+    .fn<MobileRemoteTransport["authenticatedFetch"]>()
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await openApp({ ...turn, transport: { ...transport, authenticatedFetch: fetch } });
+  expect(seen("activity-app-call-app-unavailable")).toBeDefined();
+  expect(seen("activity-app-call-app-retry")).toBeUndefined();
+  expect(seen("app-webview")).toBeUndefined();
+});
+
 it("loads a paired Chat app without an address and stops the frame when its document changes", async () => {
   const paired = pairedTransport(200);
   const id = "00000000-0000-4000-8000-000000000123";

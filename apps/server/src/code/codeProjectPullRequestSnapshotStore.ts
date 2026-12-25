@@ -1,7 +1,11 @@
 import {
   CodeProjectPullRequestFreshness,
   UtcTimestamp,
+  decodeGithubProfileRef,
+  decodeProjectId,
   decodeCodeProjectPullRequestRow,
+  type GithubProfileRef,
+  type ProjectId,
   type CodeProjectPullRequestRow,
   type CodeProjectPullRequestFreshness as PullRequestFreshness,
 } from "@octant/contracts";
@@ -12,10 +16,16 @@ import { Schema } from "effect";
 
 const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
 const MAX_PROJECT_FRESHNESS_ENTRIES = 1_000;
+// Earlier private caches cannot prove whether a row came from a pinned login.
+const SNAPSHOT_VERSION = 2;
 const decodeFreshness = Schema.decodeUnknownSync(CodeProjectPullRequestFreshness);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 export interface StoredCodeProjectPullRequestSnapshot {
+  readonly projectLogins: ReadonlyArray<{
+    readonly projectId: ProjectId;
+    readonly profile: GithubProfileRef;
+  }>;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly lastSuccessfulRefreshAt: string;
   readonly repositoriesTruncated: boolean;
@@ -46,8 +56,8 @@ export class CodeProjectPullRequestSnapshotStore {
   }
 
   save(snapshot: StoredCodeProjectPullRequestSnapshot): void {
-    const validated = decodeSnapshot({ version: 1, ...snapshot });
-    const payload = `${JSON.stringify({ version: 1, ...validated })}\n`;
+    const validated = decodeSnapshot({ version: SNAPSHOT_VERSION, ...snapshot });
+    const payload = `${JSON.stringify({ version: SNAPSHOT_VERSION, ...validated })}\n`;
     if (Buffer.byteLength(payload, "utf8") > MAX_SNAPSHOT_BYTES) {
       throw new Error("Pull-request snapshot exceeds its private cache bound.");
     }
@@ -63,7 +73,8 @@ export class CodeProjectPullRequestSnapshotStore {
 }
 
 function decodeSnapshot(value: unknown): StoredCodeProjectPullRequestSnapshot {
-  if (!isRecord(value) || value.version !== 1) throw new Error("Invalid pull-request snapshot.");
+  if (!isRecord(value) || value.version !== SNAPSHOT_VERSION)
+    throw new Error("Invalid pull-request snapshot.");
   const allowed = new Set([
     "version",
     "rows",
@@ -72,6 +83,7 @@ function decodeSnapshot(value: unknown): StoredCodeProjectPullRequestSnapshot {
     "pullRequestsTruncated",
     "freshness",
     "projectFreshness",
+    "projectLogins",
   ]);
   if (Object.keys(value).some((key) => !allowed.has(key))) {
     throw new Error("Invalid pull-request snapshot.");
@@ -82,8 +94,20 @@ function decodeSnapshot(value: unknown): StoredCodeProjectPullRequestSnapshot {
     typeof value.repositoriesTruncated !== "boolean" ||
     typeof value.pullRequestsTruncated !== "boolean" ||
     !Array.isArray(value.projectFreshness) ||
+    !Array.isArray(value.projectLogins) ||
+    value.projectLogins.length > MAX_PROJECT_FRESHNESS_ENTRIES ||
     value.projectFreshness.length > MAX_PROJECT_FRESHNESS_ENTRIES
   ) {
+    throw new Error("Invalid pull-request snapshot.");
+  }
+  const projectLogins = value.projectLogins.map((entry) => {
+    if (!isRecord(entry)) throw new Error("Invalid pull-request snapshot.");
+    return {
+      projectId: decodeProjectId(entry.projectId),
+      profile: decodeGithubProfileRef(entry.profile),
+    };
+  });
+  if (new Set(projectLogins.map((entry) => entry.projectId)).size !== projectLogins.length) {
     throw new Error("Invalid pull-request snapshot.");
   }
   const projectFreshness = value.projectFreshness.map((entry) => {
@@ -101,6 +125,7 @@ function decodeSnapshot(value: unknown): StoredCodeProjectPullRequestSnapshot {
     repositoriesTruncated: value.repositoriesTruncated,
     pullRequestsTruncated: value.pullRequestsTruncated,
     freshness: decodeFreshness(value.freshness),
+    projectLogins,
     projectFreshness,
   };
 }

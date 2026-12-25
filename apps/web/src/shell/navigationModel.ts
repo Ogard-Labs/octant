@@ -339,12 +339,21 @@ export interface ChatThreadNavigationItem {
   readonly runningSubagentCount?: number;
 }
 
+/** A reset clears the Limited countdown. Only the host can replace the stopped turn. */
+export function hasTurnStop(thread: {
+  readonly latestTurnFailed?: boolean | undefined;
+  readonly limited?: ThreadUsageLimited | undefined;
+}): boolean {
+  return thread.latestTurnFailed === true || thread.limited !== undefined;
+}
+
 /** The same activity precedence applies in the Project tree and Activity view. */
 export function threadRowActivity(thread: ChatThreadNavigationItem): ThreadRowActivity {
-  if (thread.activity !== undefined) return thread.activity;
-  if (thread.followUp === true) return "attention";
-  if (thread.unread === true) return "unread";
-  return "idle";
+  const activity =
+    thread.activity ??
+    (thread.followUp === true ? "attention" : thread.unread === true ? "unread" : "idle");
+  // Code supplies the activity directly. Chat and Work can supply only the read cursor.
+  return activity === "unread" && hasTurnStop(thread) ? "idle" : activity;
 }
 
 /**
@@ -392,7 +401,8 @@ export function sidebarThreadStatusInput(row: {
     // A thread that rests says where it rests instead, as Limited does.
     failed: row.failed === true && row.shelf === undefined,
     woke: row.woke,
-    unread: row.unread,
+    // The saved status called unread means Finished. The read cursor is independent.
+    unread: row.unread && !hasTurnStop({ latestTurnFailed: row.failed, limited: row.limited }),
   };
 }
 

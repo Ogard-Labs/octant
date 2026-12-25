@@ -11380,6 +11380,26 @@ describe("completing and snoozing a Code thread", () => {
     expect(() => stuck.service.noteProviderTurnRequested(ids.thread)).toThrow();
   });
 
+  it("records quiet routine settlement as the system unless the Code thread is held open", () => {
+    const settled = serviceFixture({ threads: [thread()] });
+    expect(settled.service.settleQuietRoutineThread(ids.thread, now)).toBe(true);
+    expect(settled.persistence.journal.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            actor: expect.objectContaining({ kind: "system" }),
+            payload: expect.objectContaining({
+              thread: expect.objectContaining({ settledBy: "quiet-automation", completedAt: now }),
+            }),
+          }),
+        ],
+      }),
+    );
+    const held = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
+    expect(held.service.settleQuietRoutineThread(ids.thread, now)).toBe(false);
+    expect(held.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
   it("settles a quiet Code thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {
     const quiet = "2026-07-01T00:00:00.000Z";
     const input = { afterDays: 7, now, readLastActivityAt: () => quiet };

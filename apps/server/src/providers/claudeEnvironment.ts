@@ -1,3 +1,4 @@
+import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { ClaudeAuthentication, ProviderFailure } from "@octant/contracts";
 import type { ProviderOwnChannels } from "@octant/provider-sdk";
 import { Effect, type Scope } from "effect";
@@ -99,7 +100,10 @@ export function sanitizeClaudeEnvironment(
       ...(overrides.ownChannels === undefined ? {} : { ownChannels: overrides.ownChannels }),
     });
     Object.assign(environment, packagedSmokeObserverEnvironment(hostEnvironment));
-    return environment;
+    return githubLaunchEnvironment(
+      environment,
+      overrides.strict === false ? overrides.ownChannels?.github : undefined,
+    );
   }
 
   if (overrides.strict === false && authentication === "subscription") {
@@ -108,7 +112,10 @@ export function sanitizeClaudeEnvironment(
     // with, which keeps the host's Claude account directories, with the
     // telemetry and self-update guards the person's provider switches keep.
     return {
-      ...openClaudeHostEnvironment(hostEnvironment),
+      ...githubLaunchEnvironment(
+        openClaudeHostEnvironment(hostEnvironment),
+        overrides.ownChannels?.github,
+      ),
       ...packagedSmokeObserverEnvironment(hostEnvironment),
       ...openLaunchTelemetryOptOut(hostEnvironment, overrides.ownChannels),
       ...openClaudeLaunchGuards(launchOwnChannels(false, overrides.ownChannels)),

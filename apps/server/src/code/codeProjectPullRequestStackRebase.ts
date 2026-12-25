@@ -159,6 +159,7 @@ export class CodeProjectPullRequestStackRebaseService {
       for (const [index, item] of command.items.entries()) {
         const identity = {
           host,
+          projectId: command.projectId,
           owner: command.repositoryOwner,
           name: command.repositoryName,
           number: item.number,
@@ -215,7 +216,12 @@ export class CodeProjectPullRequestStackRebaseService {
       const defaultBranch = read.some((entry) => entry.headBranch === remoteDefault)
         ? remoteDefault
         : await forge.defaultBranch?.(
-            { host, owner: command.repositoryOwner, name: command.repositoryName },
+            {
+              projectId: command.projectId,
+              host,
+              owner: command.repositoryOwner,
+              name: command.repositoryName,
+            },
             signal,
           );
       if (defaultBranch === undefined) return finish({ status: "refused", reason: "unreadable" });

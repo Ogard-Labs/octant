@@ -37,21 +37,14 @@ interface SessionProps {
   readonly onAdopt?: (() => void) | undefined;
 }
 
-function reviewProblem(plan: SshHostSessionPlan, canAdopt: boolean): string | undefined {
+function reviewProblem(plan: SshHostSessionPlan): string | undefined {
   const { existing, recommendedAction, availableBuild } = plan;
   if (existing.kind === "incompatible" || existing.kind === "other-user-owned") {
     return existing.reason;
   }
   if (existing.kind === "running-compatible" && recommendedAction === "reuse-running") return;
-  if (existing.kind === "installed-stopped" && recommendedAction === "adopt-persistent" && canAdopt)
-    return;
-  if (
-    existing.kind !== "running-compatible" &&
-    (recommendedAction === "start-temporary" || recommendedAction === "adopt-persistent") &&
-    availableBuild !== undefined
-  ) {
-    return;
-  }
+  if (existing.kind === "installed-stopped") return;
+  if (existing.kind === "none" && recommendedAction === "start-temporary" && availableBuild) return;
   return "No verified Octant build is available for this connection.";
 }
 
@@ -63,7 +56,7 @@ function Review({
   readonly canAdopt: boolean;
 }) {
   const { existing, availableBuild } = plan;
-  const problem = reviewProblem(plan, canAdopt);
+  const problem = reviewProblem(plan);
   return (
     <>
       <dl aria-label="SSH inspection" className="member-install__facts ssh-session__review">
@@ -114,14 +107,26 @@ function Review({
         <OctantAlert tone="danger">{problem}</OctantAlert>
       ) : (
         <>
-          <p className="member-install__note">
-            {existing.kind === "running-compatible"
-              ? "Use the running copy through SSH. Disconnecting leaves it running."
-              : availableBuild === undefined
-                ? "Octant is installed but stopped. Review permanent installation to run it as a service."
+          {existing.kind === "installed-stopped" ? (
+            <p className="member-install__note">
+              Start the installed copy with its existing manager, then review again to reuse it over
+              SSH.
+            </p>
+          ) : null}
+          {existing.kind === "running-compatible" ||
+          (availableBuild !== undefined && plan.recommendedAction !== "refused") ? (
+            <p className="member-install__note">
+              {existing.kind === "running-compatible"
+                ? "Use the running copy through SSH. Disconnecting leaves it running."
                 : "A verified copy runs in a private folder over SSH only. After the last client disconnects and work finishes, Octant removes it after an idle period (normally five minutes)."}
-          </p>
-          {canAdopt ? (
+            </p>
+          ) : null}
+          {canAdopt && plan.canRetryInstall ? (
+            <p className="member-install__note">
+              A permanent install from this computer was interrupted. Review it again to retry with
+              the same signed build.
+            </p>
+          ) : canAdopt && existing.kind === "none" ? (
             <p className="member-install__note">
               A permanent install runs as a user service on your private network. Confirm
               installation and pair devices separately.
@@ -472,9 +477,7 @@ export function SshHostSessionSheet({
   }, [attachmentId]);
 
   const plan =
-    state.kind === "review" && reviewProblem(state.plan, onAdopt !== undefined) === undefined
-      ? state.plan
-      : undefined;
+    state.kind === "review" && reviewProblem(state.plan) === undefined ? state.plan : undefined;
   const title = `Connect to ${server.alias} over SSH`;
   return (
     <OctantDialog
@@ -561,18 +564,22 @@ export function SshHostSessionSheet({
         ) : null}
         {state.kind === "detached" ||
         state.kind === "refused" ||
-        (state.kind === "review" && plan === undefined) ? (
+        (state.kind === "review" &&
+          (plan === undefined || plan.existing.kind === "installed-stopped")) ? (
           <OctantButton type="button" onClick={reviewAgain}>
             Review again
           </OctantButton>
         ) : null}
-        {plan !== undefined && onAdopt !== undefined ? (
+        {plan !== undefined &&
+        onAdopt !== undefined &&
+        (plan.existing.kind === "none" || plan.canRetryInstall) ? (
           <OctantButton type="button" variant="secondary" onClick={onAdopt}>
-            Review permanent install
+            {plan.canRetryInstall ? "Review install retry" : "Review permanent install"}
           </OctantButton>
         ) : null}
         {plan !== undefined &&
-        (plan.existing.kind === "running-compatible" || plan.availableBuild !== undefined) ? (
+        (plan.existing.kind === "running-compatible" ||
+          (plan.availableBuild !== undefined && plan.recommendedAction !== "refused")) ? (
           <OctantButton type="button" onClick={() => void connect(plan)}>
             {plan.existing.kind === "running-compatible"
               ? "Reuse running Octant"

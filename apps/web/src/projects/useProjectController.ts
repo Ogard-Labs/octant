@@ -401,6 +401,23 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
+  async function setGithubProfile(
+    projectId: ProjectId,
+    githubProfile: import("@octant/contracts").GithubProfileRef | null,
+  ) {
+    const project = projectById.get(projectId);
+    if (project?.type !== "code") return false;
+    return execute(
+      {
+        kind: "change-code-project-github-profile",
+        projectId,
+        expectedVersion: project.version,
+        githubProfile,
+      },
+      "Project GitHub login updated.",
+    );
+  }
+
   async function setCodeNewThreadWorkspace(
     projectId: ProjectId,
     newThreadWorkspace: CodeNewThreadWorkspace,
@@ -1487,6 +1504,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     searchStatus,
     setCodeAccessPersistence,
     setColor,
+    setGithubProfile,
     setCodeNewThreadWorkspace,
     setCodePermissionMode,
     setCodeAutoReviewer,

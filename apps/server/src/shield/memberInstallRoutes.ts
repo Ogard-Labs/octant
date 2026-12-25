@@ -214,9 +214,8 @@ async function answer(
             command.attachmentId,
           );
     case "adopt-ssh-host-session":
-      // Explicit consent verified by schema literal `confirmAdopt: true`;
-      // delegate directly to the persistent private-listener install flow.
-      return await service.prepare(String(command.serverId), requester, signal);
+      // Consent opens a protected review. Only confirm-member-install can run it.
+      return await service.prepare(String(command.serverId), requester, signal, "ssh-adoption");
   }
 }
 

@@ -61,6 +61,8 @@ export interface DecisionHistoryRead {
   readonly threadId?: string;
   readonly answeringKey?: string;
   readonly suggestions: DecisionSuggestion[];
+  /** A reader about to hide the thread needs to distinguish an unreadable reply from no ask. */
+  readonly onUnreadable?: () => void;
 }
 
 /**
@@ -71,16 +73,34 @@ export interface DecisionHistoryRead {
 export class DecisionHistory {
   readonly #parsed = new Map<string, ParsedTurn>();
 
+  /** Settlement requires the entire active history, including any deferred choices. */
+  clearForSettlement(
+    read: (history: DecisionHistoryRead) => ReadonlyArray<Request> | undefined,
+    resolved: (key: string) => boolean,
+  ): boolean {
+    let complete = true;
+    const open = read({
+      history: this,
+      suggestions: [],
+      onUnreadable: () => {
+        complete = false;
+      },
+    });
+    return complete && open !== undefined && open.every((row) => resolved(decisionKeyFor(row)));
+  }
+
   collect<T extends Turn>(
     thread: Thread,
     turns: ReadonlyArray<T>,
-    { suggestions, answeringKey }: DecisionHistoryRead,
+    { suggestions, answeringKey, onUnreadable }: DecisionHistoryRead,
     request: (turn: T, decision: TurnDecision, askedBy: TurnDecisionAskedBy | undefined) => Request,
   ): ReadonlyArray<Request> {
     const open = new Map<string, Request>();
     let previous: string | undefined;
     for (const turn of turns) {
-      const parsed = turn.completed || open.size !== 0 ? this.#read(thread, turn) : undefined;
+      const needsRead = turn.completed || open.size !== 0;
+      const parsed = needsRead ? this.#read(thread, turn) : undefined;
+      if (needsRead && parsed === undefined) onUnreadable?.();
       // A turn accepted just before a crash or from an older client can lack a
       // separate resolution event. Recognize only an exact option in the
       // appropriate context. A duplicate historical question needs its key.

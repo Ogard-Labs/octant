@@ -1675,10 +1675,12 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               // device still holds the level it asked with.
               operation.kind === "answer-provider-approval" ||
               requiresLiveCodeReviewAuthority(operation) ||
-              // A switch may wait behind another Git mutation in the queue;
-              // its admission is asked again when its turn to run arrives.
+              // A queued Git operation must still belong to the initiating
+              // request when it reaches the checkout.
               operation.kind === "switch-git-branch" ||
               operation.kind === "pull-git" ||
+              operation.kind === "rewind-code-thread" ||
+              operation.kind === "restore-git-checkpoint" ||
               [
                 "prepare-git-hunks",
                 "stage-git-hunks",

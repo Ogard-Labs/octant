@@ -477,6 +477,13 @@ with the call and draws it under the tool row
   **Stop**
   sits outside the frame. The row names the server and says the app is
   outside content.
+- **Retry.** If the connection drops while reading a saved app, requesting
+  its page ticket or fetching its paired document, the row offers **Retry**. This reads the saved app again
+  under the current permissions and checks Strict before opening a new page.
+  If Strict turns on while the ticket is in flight, wait for **Run**.
+  Closing the row discards pending answers. A refusal from the host keeps
+  its explanation. Retry never repeats the original tool call or a request
+  the app made.
 - **Desktop app.** The page runs in the prototype host, never in a frame of
   the app's renderer, and is asked for with `platform: "desktop"`. A page with
   no declared host, and every page in Strict, runs in the no-route host; one
@@ -2006,6 +2013,18 @@ Do not expose unrestricted MCP calls under a document grant.
   approval. Even `drive.file` alone is write-capable. No consent expansion,
   creation, copy, edit or write continuation in Plan. Full access and Strict
   off cannot supply missing authority or make an unsafe replacement reliable.
+  For both Ask and Allow, verify the selected grant against the connector's
+  live account. For a replacement, finish provider preparation before
+  the baseline read. Recheck the connector's live account after preparation,
+  after the baseline read, at dispatch, after the write and after read-back.
+  A timed-out account check invalidates the approval. The lookup deadline
+  does not limit how long the person may take to answer.
+  If the final host check fails after the journal claim, record a refusal
+  and release the claim without sending. Otherwise dispatch immediately.
+  Write permission expires when that call settles. A later approval cannot
+  revive it. If access changes, withhold the result from the agent. A write
+  that may have reached the provider stays unconfirmed until independently
+  verified, even after access returns.
 - Apply outside-content provenance and [Shield](shield.md) to tool references,
   retrieved content, results and errors before model use. Preserve the
   connector binding for later transfers. Fetch only on demand. No background

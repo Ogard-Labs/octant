@@ -1202,7 +1202,13 @@ describe("extended pull-request forge actions", () => {
       urls: ["https://code.example.com/octant/core/pull/42"],
     });
     expect(summary).toHaveBeenCalledWith(
-      { host: "code.example.com", owner: "octant", name: "core", number: 42 },
+      {
+        projectId: makeThread().projectId,
+        host: "code.example.com",
+        owner: "octant",
+        name: "core",
+        number: 42,
+      },
       expect.any(AbortSignal),
     );
     expect(recordObservation).toHaveBeenCalledWith(

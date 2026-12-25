@@ -236,8 +236,14 @@ it("changes the selected PowerPoint line without replacing the title or the note
     ),
   );
   text
-    .mockResolvedValueOnce({ ...ready, text: "# Plan\n- Before\n---\n# Plan\n- Before" })
-    .mockResolvedValueOnce({ ...saved, text: "# Plan\n- Before\n---\n# Plan\n- Before today" });
+    .mockResolvedValueOnce({
+      ...ready,
+      text: "# Plan\n- Before\n> Private note\n---\n# Plan\n- Before\n> Private note",
+    })
+    .mockResolvedValueOnce({
+      ...saved,
+      text: "# Plan\n- Before\n> Private note\n---\n# Plan\n- Before today\n> Private note",
+    });
   await user.click(await screen.findByRole("button", { name: "Next slide" }));
   await user.click(button("Edit slide 2"));
   expect(await edit()).toHaveValue("Plan");
@@ -247,7 +253,10 @@ it("changes the selected PowerPoint line without replacing the title or the note
   await user.click(button("Save"));
   expect(text).toHaveBeenLastCalledWith({
     target: manifest.target,
-    change: { revision: ready.revision, text: "# Plan\n- Before\n---\n# Plan\n- Before today" },
+    change: {
+      revision: ready.revision,
+      text: "# Plan\n- Before\n> Private note\n---\n# Plan\n- Before today\n> Private note",
+    },
   });
 });
 
@@ -322,7 +331,7 @@ it("offers no edit for the empty padding between existing cells", async () => {
   expect(text).not.toHaveBeenCalled();
 });
 
-it("keeps blank slides read-only and never compares another field after a slide conflict", async () => {
+it("offers just notes on a blank slide and never compares another field after a slide conflict", async () => {
   const manifest = buildManifest({
     kind: "slides",
     displayName: "Roadmap.pptx",
@@ -342,6 +351,7 @@ it("keeps blank slides read-only and never compares another field after a slide 
   );
   text
     .mockResolvedValueOnce({ ...ready, text: "\n---\n# Plan\n- Before" })
+    .mockResolvedValueOnce({ ...ready, text: "\n---\n# Plan\n- Before" })
     .mockResolvedValueOnce({ kind: "conflict" })
     .mockResolvedValueOnce({
       ...ready,
@@ -349,7 +359,12 @@ it("keeps blank slides read-only and never compares another field after a slide 
       text: "\n---\n# Renamed\n- After",
     });
   const next = await screen.findByRole("button", { name: "Next slide" });
-  expect(screen.queryByRole("button", { name: "Edit slide 1" })).toBeNull();
+  await user.click(button("Edit slide 1"));
+  expect(await edit()).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Slide text" })).toHaveTextContent("Speaker notes");
+  await user.type(await edit(), "Discard this");
+  await user.click(button("Cancel"));
+  expect(text).toHaveBeenCalledTimes(1);
   await user.click(next);
   await user.click(button("Edit slide 2"));
   await user.type(await edit(), " A");
@@ -399,8 +414,8 @@ it("distinguishes a slide with only graphic text from a real Untitled title", as
   );
   text.mockResolvedValue({ ...ready, text: "\n---\n# Untitled" });
   await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
-  expect(await screen.findByText(/can’t be matched/)).toBeVisible();
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(await edit()).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Slide text" })).toHaveTextContent("Speaker notes");
   await user.click(button("Cancel"));
   await user.click(button("Next slide"));
   await user.click(button("Edit slide 2"));
@@ -659,3 +674,120 @@ it.each(["ended", "snapshot-required"])(
     expect(await edit()).toHaveValue("Draft pending");
   },
 );
+
+function notesEditor(notes: string) {
+  const manifest = buildManifest({
+    kind: "slides",
+    displayName: "Plan.pptx",
+    bounds: { slides: 2 },
+  });
+  const editor = fixture(
+    manifest,
+    [1, 2].map((slide) =>
+      buildChunk({
+        kind: "slides",
+        sequence: slide - 1,
+        isFinal: slide === 2,
+        descriptor: { kind: "slides", slide },
+        payload: { kind: "slides", slideText: "Plan", ...(notes ? { speakerNotes: notes } : {}) },
+      }),
+    ),
+  );
+  return { ...editor, manifest };
+}
+
+it("reviews only the second slide’s speaker notes, protects delimiters and keeps conflicts for copying", async () => {
+  const { user, text, manifest } = notesEditor("My cue");
+  const first = "# Plan\n> My cue\n---\n# Plan";
+  text
+    .mockResolvedValueOnce({ ...ready, text: first + "\n> My cue" })
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValueOnce({ ...ready, fileKey: "4".repeat(64), text: first + "\n> Current cue" });
+  await user.click(await screen.findByRole("button", { name: "Next slide" }));
+  await user.click(button("Edit slide 2"));
+  await user.click(await screen.findByRole("combobox", { name: "Slide text" }));
+  await user.click(await screen.findByRole("option", { name: "Speaker notes" }));
+  const field = await edit();
+  expect(field).toHaveValue("My cue");
+  await user.type(field, "{Enter}---{Enter}# After");
+  await user.keyboard("{Escape}");
+  expect(await edit()).toHaveValue("My cue\n---\n# After");
+  expect(button("Save")).toBeEnabled();
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(await screen.findByText("Current cue")).toBeVisible();
+  expect(text).toHaveBeenNthCalledWith(2, {
+    target: manifest.target,
+    change: { revision: ready.revision, text: first + "\n> My cue\n> ---\n> # After" },
+  });
+  expect(await edit()).toHaveValue("My cue\n---\n# After");
+  expect(button("Save")).toBeDisabled();
+  await user.click(button("Cancel"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(text).toHaveBeenCalledTimes(3);
+});
+
+it("creates notes without changing the identical title on either slide and refreshes on Save", async () => {
+  const { user, text, manifest, client } = notesEditor("");
+  text
+    .mockResolvedValueOnce({ ...ready, text: "# Plan\n---\n# Plan" })
+    .mockResolvedValueOnce(saved);
+  await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
+  await user.click(await screen.findByRole("combobox", { name: "Slide text" }));
+  await user.click(await screen.findByRole("option", { name: "Speaker notes" }));
+  expect(await edit()).toHaveValue("");
+  await user.type(await edit(), "First{Enter}Second");
+  await user.click(button("Save"));
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: "# Plan\n> First\n> Second\n---\n# Plan" },
+  });
+  await waitFor(() => expect(client.readChunks).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("blocks blank note lines before saving and clears just the selected notes", async () => {
+  const { user, text, manifest } = notesEditor("My cue");
+  text
+    .mockResolvedValueOnce({ ...ready, text: "# Plan\n> My cue\n---\n# Plan\n> My cue" })
+    .mockResolvedValueOnce(saved);
+  await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
+  await user.click(await screen.findByRole("combobox", { name: "Slide text" }));
+  await user.click(await screen.findByRole("option", { name: "Speaker notes" }));
+  await user.type(await edit(), "{Enter}{Enter}Later");
+  expect(button("Save")).toBeDisabled();
+  expect(screen.getByText(/Remove blank lines/)).toBeVisible();
+  await user.clear(await edit());
+  await user.click(button("Save"));
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: "# Plan\n---\n# Plan\n> My cue" },
+  });
+});
+
+it("refuses a notes source that does not match the selected slide’s preview", async () => {
+  const { user, text } = notesEditor("My cue");
+  text.mockResolvedValueOnce({ ...ready, text: "# Plan\n> Other\n---\n# Plan\n> My cue" });
+  await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
+  await user.click(await screen.findByRole("combobox", { name: "Slide text" }));
+  await user.click(await screen.findByRole("option", { name: "Speaker notes" }));
+  expect(await screen.findByText(/can’t be matched/)).toBeVisible();
+  expect(button("Save")).toBeDisabled();
+  expect(text).toHaveBeenCalledTimes(1);
+});
+
+it("keeps notes editable when the current slide exceeds the slide text field limit", async () => {
+  const { user, text, manifest } = notesEditor("My cue");
+  const body = "# Plan" + "\n- Detail".repeat(128);
+  text
+    .mockResolvedValueOnce({ ...ready, text: body + "\n> My cue\n---\n# Plan\n> My cue" })
+    .mockResolvedValueOnce(saved);
+  await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
+  expect(await edit()).toHaveValue("My cue");
+  expect(screen.getByRole("combobox", { name: "Slide text" })).toHaveTextContent("Speaker notes");
+  await user.type(await edit(), " revised");
+  await user.click(button("Save"));
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: body + "\n> My cue revised\n---\n# Plan\n> My cue" },
+  });
+});

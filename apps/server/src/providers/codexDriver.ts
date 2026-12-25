@@ -1,3 +1,4 @@
+import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
@@ -2362,6 +2363,7 @@ export function makeCodexDriver(options: CodexDriverOptions): ProviderDriver {
           ...(fullAccessSandbox ? ["+sandbox"] : []),
           // A Strict process launched with other host variables let through
           // is not reused for this list.
+          ...(posture.github ? [posture.github] : []),
           ...(posture.credentialPassThrough.length === 0
             ? []
             : [{ credentialPassThrough: posture.credentialPassThrough }]),
@@ -2399,9 +2401,10 @@ export function makeCodexDriver(options: CodexDriverOptions): ProviderDriver {
                   : { strict: false as const }),
             },
             leaseKey(posture),
-            windowsConfined ? 0 : undefined,
+            windowsConfined || posture.github ? 0 : undefined,
             serverPlacement,
             posture.credentialPassThrough,
+            posture.github,
           );
           // Turn starts probe first, but not every caller does (compaction,
           // summaries, agent runs), so the session itself refuses too. Only
@@ -2500,6 +2503,7 @@ interface CodexLeasePosture {
    * sorted; empty outside Strict, where the list changes nothing a launch
    * receives. A process keeps the list it launched with.
    */
+  readonly github: ProviderOwnChannels["github"];
   readonly credentialPassThrough: ReadonlyArray<string>;
 }
 
@@ -2518,6 +2522,7 @@ function codexLeasePosture(input: {
     strict,
     explicitStrict: input.strict === true,
     ownTelemetry: launchOwnChannels(strict, input.ownChannels).telemetry,
+    github: strict ? undefined : input.ownChannels?.github,
     credentialPassThrough: strict
       ? [...new Set(input.ownChannels?.credentialPassThrough ?? [])].sort()
       : [],
@@ -2570,6 +2575,7 @@ function acquireRuntime(
   idleMs?: number,
   server?: ProviderServerPlacement,
   credentialPassThrough: ReadonlyArray<string> = [],
+  github?: ProviderOwnChannels["github"],
 ) {
   return options.runtimeRegistry.acquireRuntime<CodexLeasedRuntime>(options.instanceId, {
     idleMs:
@@ -2598,7 +2604,9 @@ function acquireRuntime(
               binaryPath: options.binaryPath,
               authority,
               ...(server === undefined ? {} : { server }),
-              ...(environment === undefined ? {} : { environment }),
+              ...(environment === undefined
+                ? {}
+                : { environment: githubLaunchEnvironment(environment, github) }),
               onProcessStarted: async (process) => {
                 receipt = await options.runtimeRegistry.trackProcess(options.instanceId, process);
                 return receipt;

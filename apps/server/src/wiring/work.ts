@@ -119,7 +119,11 @@ import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
 import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
-import { WorkThreadService, WorkThreadServiceError } from "../work/workThreadService";
+import {
+  WorkThreadService,
+  WorkThreadServiceError,
+  workTurnFailed,
+} from "../work/workThreadService";
 import { WorkCoordinatorService } from "../work/workCoordinatorService";
 import { workProjectConversationId } from "../work/workProjectConversationBinding";
 import { WorkTurnRuntime, workSessionKey, workSessionTerms } from "../work/workTurnRuntime";
@@ -4408,9 +4412,11 @@ export function wireWork(deps: WorkDependencies) {
           turnUpdates: (id) => workTurnProjection.listForThread(id),
         }).state;
       },
-      latestTurnId: (threadId) => {
+      latestTurn: (threadId) => {
         const latest = workTurnProjection.latestForThread(threadId);
-        return latest === undefined ? undefined : String(latest.requestId);
+        return latest === undefined
+          ? undefined
+          : { id: latest.requestId, failed: workTurnFailed(latest) };
       },
       resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       createThread: async (windowId, creation, executionContext) => {
@@ -4430,13 +4436,7 @@ export function wireWork(deps: WorkDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       now: () => Date.now(),
-      onWorkerNotice: ({ coordinatorThreadId, workerThreadId, state, linked }) =>
-        workMessageWake.wakeForWorkerNotice({
-          coordinatorThreadId: String(coordinatorThreadId),
-          workerThreadId: String(workerThreadId),
-          state,
-          ...(linked === true ? { linked } : {}),
-        }),
+      onWorkerNotice: (notice) => workMessageWake.wakeForWorkerNotice(notice),
     });
     const workCoordinatorSweepTimer = setInterval(() => {
       void workCoordinatorService.sweep().catch((error: unknown) => {

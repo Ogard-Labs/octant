@@ -140,16 +140,19 @@ export interface TrackerAdvanceOptions {
 export class TrackerIssueWrites {
   readonly #store: Pick<ThreadLinkedIssueStore, "list" | "writes" | "recordWrite">;
   readonly #port: TrackerIssuePort;
+  readonly #githubPort: (threadId: string, host?: string) => TrackerIssuePort;
   readonly #linearAccountForThread: ((threadId: string) => string | undefined) | undefined;
   readonly #threadQueues = new Map<string, Promise<unknown>>();
 
   constructor(options: {
     readonly store: Pick<ThreadLinkedIssueStore, "list" | "writes" | "recordWrite">;
     readonly port: TrackerIssuePort;
+    readonly githubPort?: (threadId: string, host?: string) => TrackerIssuePort;
     readonly linearAccountForThread?: (threadId: string) => string | undefined;
   }) {
     this.#store = options.store;
     this.#port = options.port;
+    this.#githubPort = options.githubPort ?? (() => options.port);
     this.#linearAccountForThread = options.linearAccountForThread;
   }
 
@@ -231,7 +234,7 @@ export class TrackerIssueWrites {
       };
       const accountRef = this.#linearAccountForThread?.(threadId);
       if (!settled(stateAction)) {
-        await this.#moveState(issue, moment, signal, accountRef, (result, stateId) =>
+        await this.#moveState(threadId, issue, moment, signal, accountRef, (result, stateId) =>
           record(stateAction, result, stateId === undefined ? {} : { stateId }),
         );
       }
@@ -242,7 +245,7 @@ export class TrackerIssueWrites {
             ? accountRef === undefined
               ? await this.#port.linearComment(issue.issueId, body, signal)
               : await this.#port.linearComment(issue.issueId, body, signal, accountRef)
-            : await this.#port.githubComment(issue, body, signal);
+            : await this.#githubPort(threadId, issue.host).githubComment(issue, body, signal);
         record("comment", result, { commentDigest: commentDigest(body) });
       }
     }
@@ -250,6 +253,7 @@ export class TrackerIssueWrites {
   }
 
   async #moveState(
+    threadId: string,
     issue: LinkedIssueRef,
     moment: LinkedIssueMoment,
     signal: AbortSignal | undefined,
@@ -266,13 +270,13 @@ export class TrackerIssueWrites {
         record({ status: "skipped", reason: "no-state-on-github" });
         return;
       }
-      const open = await this.#port.githubOpen(issue, signal);
+      const open = await this.#githubPort(threadId, issue.host).githubOpen(issue, signal);
       if (open.status !== "read") return record(open);
       const decision = decideGithubIssueMoment({ moment, open: open.value });
       // An issue already closed is where Done would put it.
       if (decision.kind === "already-closed") return record({ status: "applied" });
       if (decision.kind === "skip") return record({ status: "skipped", reason: decision.reason });
-      record(await this.#port.githubClose(issue, signal));
+      record(await this.#githubPort(threadId, issue.host).githubClose(issue, signal));
       return;
     }
     const workflow =
@@ -312,7 +316,7 @@ export class TrackerIssueWrites {
       if (state.trim().toLowerCase() !== "closed") {
         return { status: "unknown-state", states: ["closed"] };
       }
-      const result = await this.#port.githubClose(issue, signal);
+      const result = await this.#githubPort(threadId, issue.host).githubClose(issue, signal);
       this.#recordAgent(threadId, issue, "close", result);
       return result;
     }
@@ -350,7 +354,7 @@ export class TrackerIssueWrites {
         ? accountRef === undefined
           ? await this.#port.linearComment(issue.issueId, body, signal)
           : await this.#port.linearComment(issue.issueId, body, signal, accountRef)
-        : await this.#port.githubComment(issue, body, signal);
+        : await this.#githubPort(threadId, issue.host).githubComment(issue, body, signal);
     this.#recordAgent(threadId, issue, "comment", result, { commentDigest: commentDigest(body) });
     return result;
   }
@@ -366,11 +370,13 @@ export class TrackerIssueWrites {
       readonly assignees?: ReadonlyArray<string>;
     },
     signal?: AbortSignal,
+    threadId = "",
   ): Promise<TrackerCreateResult> {
-    if (this.#port.githubCreate === undefined) {
+    const port = this.#githubPort(threadId, input.host);
+    if (port.githubCreate === undefined) {
       return { status: "refused", reason: "unavailable" };
     }
-    return this.#port.githubCreate(input, signal);
+    return port.githubCreate(input, signal);
   }
 
   async agentCreateLinear(

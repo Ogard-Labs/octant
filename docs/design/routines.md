@@ -900,6 +900,36 @@ host that could miss the handoff evidence.
   run's own status. Push notifications stay redacted and do not carry it. A
   reported summary is the run agent's own words, so a thread that reads it is
   marked as having read outside content.
+- **Stay quiet when there’s nothing to do.** A person can opt in per
+  Work or Code routine in Automation Center or when creating one from a
+  thread's Environment. Chat and workflows have no such report. The choice
+  (`quietWhenNothingToDo`) is off when absent, including for existing
+  routines. Each run keeps the choice it started with. A routine tool edit
+  preserves the choice.
+  The host must observe the exact dispatched turn complete successfully,
+  its explicit `report-result` outcome `nothing-to-do`, a complete empty
+  file observation and no open request. A blank reply, a successful turn
+  alone, missing or partial observations, a file change, failure or
+  interruption never qualifies. Neither do pending approvals, questions,
+  decisions, queued messages, pending wake-ups or a later turn. A file batch copied into a
+  Code checkout is itself a change. Staging, unstaging or committing edits
+  counts as a change, even when the files on disk stay the same. If a Code
+  provider works outside the observed checkout, Octant keeps the usual
+  alerts. Code and Work compare folder metadata before and after the turn.
+  This covers ignored files and changes inside submodules that a Git
+  checkpoint misses, and Work file events that might arrive late. The
+  comparison reads no file contents. It uses the folder listing limits
+  (1,000 entries and eight levels) and a two-second budget. Incomplete
+  observations keep notifications on.
+  Only after [automatic settlement](workspace.md) succeeds does Octant
+  suppress the thread and routine completion alerts. The global switch,
+  **Never settle automatically**, pins and other holds still apply. A
+  refusal or uncertain evidence keeps ordinary notifications. If the host
+  loses the running turn or has already released its alert, recovery cannot
+  suppress the alert on retry. The completed run, result and summary stay in
+  history on replay. A continuing routine keeps its thread out of automatic
+  archiving so the next run can wake it from this settlement. A person's
+  Done or Settle still stops a routine from continuing there.
 - **Created from a thread by a person.** The person may also create a routine
   from a Chat, Work or Code thread's Environment with
   `POST /api/automations/thread-routines` (`create-thread-routine`: thread,

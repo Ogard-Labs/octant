@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { useComposerControlRegistry } from "../composer/composerControlShortcuts";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { applyComposerCaret } from "../composer/composerThreadDraftStore";
 import { LoadEarlierMessages } from "../transcript/LoadEarlierMessages";
@@ -208,6 +209,20 @@ function ToolsOffComposer(props: {
   const { controller, view } = props;
   const { pendingDraft, sendToolsOffTurn } = controller;
   const input = useRef<HTMLTextAreaElement>(null);
+  const registry = useComposerControlRegistry(input);
+  useEffect(
+    () =>
+      registry.register("type", (key) => {
+        const field = input.current;
+        if (!field || field.selectionStart !== field.selectionEnd) return false;
+        field.focus({ preventScroll: true });
+        if (document.activeElement !== field) return false;
+        field.setRangeText(key, field.selectionStart, field.selectionEnd, "end");
+        controller.setPendingDraft(field.value, field.selectionStart);
+        return true;
+      }),
+    [registry, controller],
+  );
   const initialCaret = useRef(controller.pendingDraftCaret);
   useLayoutEffect(() => {
     applyComposerCaret(input.current, initialCaret.current, input.current?.value.length ?? 0);

@@ -113,6 +113,7 @@ const defaultIngestion = {
 
 function setup(
   options: {
+    projectProfile?: { host: string; login: string };
     snapshot?: GithubAuthenticationSnapshot;
     currentThread?: CodeThread | undefined;
     read?: ReturnType<typeof vi.fn>;
@@ -125,6 +126,7 @@ function setup(
   const read = options.read ?? vi.fn(async () => issuePage);
   const service = new GithubReadToolService({
     catalogue: { read } as never,
+    projectProfile: () => options.projectProfile,
     snapshot: async () => options.snapshot ?? readySnapshot,
     ingestion: options.ingestion ?? defaultIngestion,
     ...(options.uuid === undefined ? {} : { uuid: options.uuid }),
@@ -144,6 +146,20 @@ function execute(toolSet: ReturnType<GithubReadToolService["createToolSet"]>, in
 }
 
 describe("GithubReadToolService", () => {
+  it("takes the saved login from the thread Project and refuses a different host", async () => {
+    const projectProfile = { host: "github.com", login: "work" };
+    const { toolSet, read } = setup({ projectProfile });
+    await execute(toolSet, { operation: "issues" });
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "issues" }),
+      expect.any(AbortSignal),
+      { host: "github.com", projectProfile },
+    );
+    const mismatch = setup({ projectProfile: { ...projectProfile, host: "other.example.com" } });
+    await execute(mismatch.toolSet, { operation: "issues" });
+    expect(mismatch.read).not.toHaveBeenCalled();
+  });
+
   it("uses the Project's standing choice for repeated comments on its linked GitHub issue", async () => {
     const issue: LinkedIssueRef = {
       forge: "github",

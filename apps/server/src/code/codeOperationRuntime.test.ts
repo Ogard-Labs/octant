@@ -11,6 +11,8 @@ import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createUsageResumePorts } from "../usage/usageResumePorts";
 import {
+  decodeAutomationId,
+  decodeAutomationRunId,
   ContentIngestedPayload,
   HubMemberId,
   ProductFeedbackUpdated,
@@ -191,6 +193,8 @@ import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
+import { OutlivingSessions } from "../providers/outlivingSessions";
+import * as sandboxRuntimePolicy from "../process/sandboxRuntimePolicy";
 import { CodeProjectAccess } from "../codeProjectAccess";
 import { codeSiblingThreadSource } from "../siblingThreads/codeSiblingThreadSource";
 import {
@@ -788,9 +792,7 @@ describe("CodeOperationRuntime", () => {
 
     // A rewind that puts files back can be approved like the restore it runs.
     expect(rewind?.message).toBe("Rewind this thread and put the files back?");
-    expect(rewind?.detail).toContain(
-      "Uncommitted work not saved in that checkpoint is overwritten",
-    );
+    expect(rewind?.detail).toContain("Only files changed during this thread");
     expect(discard?.message).toBe("Discard uncommitted changes?");
     expect(unstage?.message).toBe("Allow Code unstage operation?");
     expect(unstage?.detail).toContain("src/main.ts");
@@ -1613,15 +1615,29 @@ describe("CodeOperationRuntime", () => {
      * A writing turn on the thread under test, held in credential resolution:
      * its checkpoint is captured and the runtime has not yet taken it on.
      */
-    async function preparingTurn(restoringProjectId?: string) {
+    async function preparingTurn(restoringProjectId?: string, viaExtraFolder = false) {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const connection = providerConnection(queue);
       const entered = Promise.withResolvers<void>();
       const credential = Promise.withResolvers<string | undefined>();
       const fixture = runtimeFixture({
         provider: providerDriver(connection),
+        hunkCurrent: () => true,
         gitObservation: readyGitObservation([]),
         gitTreeChanges: [],
+        ...(viaExtraFolder
+          ? {
+              readProjectExtraFolders: (project) =>
+                project === thread().projectId ? ["/private/exact/src"] : [],
+              resolveCheckoutRoot: async (_window, current) => ({
+                checkoutRoot:
+                  current.id === restoringThreadId ? "/private/exact" : "/private/other",
+                shell: "/bin/zsh",
+                credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+                environment: {},
+              }),
+            }
+          : {}),
         credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
         credentialResolver: {
           resolve: () => {
@@ -1712,6 +1728,28 @@ describe("CodeOperationRuntime", () => {
         fixture.close();
       },
     );
+
+    it("blocks a restore through another Project’s extra folder while its turn starts and runs", async () => {
+      const { fixture, starting, credential, restore } = await preparingTurn(
+        "abababab-abab-4bab-8bab-abababababab",
+        true,
+      );
+      const conflict = {
+        kind: "operation-failed",
+        failure: { category: "conflict", message: expect.stringContaining("another Project") },
+      };
+      try {
+        await expect(restore(32)).resolves.toMatchObject(conflict);
+        credential.resolve("secret");
+        await expect(starting).resolves.toMatchObject({ state: "running" });
+        await expect(restore(35)).resolves.toMatchObject(conflict);
+        expect(fixture.restoredTrees()).toBe(0);
+      } finally {
+        credential.resolve("secret");
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    });
 
     it("releases the checkout when a turn is stopped while its preparation never returns", async () => {
       const { fixture, connection, starting, credential, restore } = await preparingTurn();
@@ -2381,55 +2419,96 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
-  it("keeps a terminal outcome when Stop reaches the controller while the provider session closes", async () => {
-    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-    const stopping = Promise.withResolvers<void>();
-    const connection = {
-      ...providerConnection(queue),
-      stop: vi.fn(() => Effect.promise(() => stopping.promise)),
-    };
-    const settled = vi.fn(() => Promise.resolve());
-    const fixture = runtimeFixture({
-      provider: providerDriver(connection),
-      onProjectHookTurnSettled: settled,
-    });
-    try {
-      const start = operationId(4_325);
-      await fixture.runtime.execute(windowId, {
-        kind: "start-provider-turn",
-        operationId: start,
-        threadId,
-        checkoutId,
-        sessionId,
-        prompt: fixture.prompt,
+  it.each(["default", "Project"] as const)(
+    "keeps a terminal outcome when Stop arrives while the provider session closes with the %s GitHub login",
+    async (login) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const stopping = Promise.withResolvers<void>();
+      const connection = {
+        ...providerConnection(queue),
+        stop: vi.fn(() => Effect.promise(() => stopping.promise)),
+      };
+      const profile = { host: "github.com", login: "work" } as const;
+      const github = { host: profile.host, configDirectory: "/private/selected" };
+      const cleanup = vi.fn();
+      const launch = vi.fn(async () => ({ github, cleanup }));
+      const keeper = new OutlivingSessions({
+        idleLimitMs: () => null,
+        startRuntimeTurn: async () => ({ status: "started" }),
       });
-      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
-      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
-      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
-      await expect(
-        fixture.runtime.execute(windowId, {
-          kind: "cancel-provider-turn",
-          operationId: operationId(4_326),
+      if (login === "Project") {
+        const sandbox = vi.spyOn(sandboxRuntimePolicy, "beginSandboxTurn").mockReturnValueOnce({
+          status: "admitted",
+          turn: { strict: false, summary: "", current: () => true, end: () => undefined },
+        });
+        onTestFinished(() => sandbox.mockRestore());
+      }
+      const settled = vi.fn(() => Promise.resolve());
+      const fixture = runtimeFixture({
+        ...(login === "Project"
+          ? {
+              provider: {
+                ...providerDriver(connection),
+                kind: "codex",
+                conversationOwnership: "provider",
+              },
+              readProject: () => decodeProject({ ...runtimeProject(), githubProfile: profile }),
+              resolveStrict: () => false,
+              githubAccounts: { launch },
+              outlivingSessions: keeper,
+            }
+          : { provider: providerDriver(connection) }),
+        onProjectHookTurnSettled: settled,
+      });
+      try {
+        const start = operationId(4_325);
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: start,
           threadId,
           checkoutId,
-          turnOperationId: start,
-        }),
-      ).resolves.toMatchObject({
-        state: "failed",
-        failure: { message: "That turn has already ended." },
-      });
-      expect(connection.interrupt).not.toHaveBeenCalled();
-      stopping.resolve();
-      await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
-      const events = await operationEvents(fixture.runtime, start);
-      expect(terminalStates(events)).toEqual(["completed"]);
-      expect(events.some((event) => event.kind === "conversation-turn-stop-requested")).toBe(false);
-    } finally {
-      stopping.resolve();
-      await fixture.runtime.close();
-      fixture.close();
-    }
-  });
+          sessionId,
+          prompt: fixture.prompt,
+        });
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+        await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
+        if (login === "Project") {
+          expect(launch).toHaveBeenCalledWith(profile, expect.any(AbortSignal));
+          expect(vi.mocked(connection.start).mock.calls[0]?.[0].ownChannels?.github).toEqual(
+            github,
+          );
+          expect(cleanup).not.toHaveBeenCalled();
+        }
+        await expect(
+          fixture.runtime.execute(windowId, {
+            kind: "cancel-provider-turn",
+            operationId: operationId(4_326),
+            threadId,
+            checkoutId,
+            turnOperationId: start,
+          }),
+        ).resolves.toMatchObject({
+          state: "failed",
+          failure: { message: "That turn has already ended." },
+        });
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        stopping.resolve();
+        await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+        if (login === "Project") expect(cleanup).toHaveBeenCalledOnce();
+        const events = await operationEvents(fixture.runtime, start);
+        expect(terminalStates(events)).toEqual(["completed"]);
+        expect(events.some((event) => event.kind === "conversation-turn-stop-requested")).toBe(
+          false,
+        );
+      } finally {
+        stopping.resolve();
+        await fixture.runtime.close();
+        await keeper.close();
+        fixture.close();
+      }
+    },
+  );
 
   it("answers a read at once once the turn ended waiting for a reply, while its session still stops", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -7476,7 +7555,10 @@ describe("CodeOperationRuntime", () => {
         observedAt: now,
       }),
     });
-    const observe = vi.spyOn(WorkTurnFileObserver.prototype, "observe").mockReturnValue({ finish });
+    const observe = vi.spyOn(WorkTurnFileObserver.prototype, "observe").mockReturnValue({
+      finish,
+      finishQuietly: vi.fn(async () => undefined),
+    });
     try {
       const startOperation = operationId(27);
       await fixture.runtime.execute(windowId, {
@@ -7658,6 +7740,111 @@ describe("CodeOperationRuntime", () => {
     });
     fixture.close();
   });
+
+  it.each([
+    "unchanged",
+    "unavailable",
+    "conflicting claim",
+    "staged only",
+    "staged only with diff",
+    "new commit",
+    "ignored file",
+    "incomplete scan with diff",
+    "unchanged with diff",
+    "outside provider folder",
+  ])(
+    "only records an empty quiet routine observation for a captured checkout (%s)",
+    async (evidence) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      let index = "e".repeat(40);
+      let head = "a".repeat(40);
+      let metadata: string | undefined = "unchanged";
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        gitIndex: () => index,
+        checkoutMetadata: async () => metadata,
+        ...(evidence === "new commit" ? { gitHead: () => head } : {}),
+        ...(evidence === "outside provider folder"
+          ? {
+              resolveCheckoutRoot: async () => ({
+                checkoutRoot: "/private/exact",
+                workingDirectory: "/approved/notes",
+                rootCurrent: () => true,
+                shell: "/bin/zsh",
+                credentialReferences: [],
+                environment: {},
+              }),
+            }
+          : {}),
+        ...(evidence.endsWith("with diff")
+          ? {
+              gitTreeDiff: async () => ({
+                status: "ready" as const,
+                paths: [],
+                diff: { text: "", byteLength: 0, truncated: false },
+              }),
+            }
+          : {}),
+        ...(evidence !== "unavailable" ? { gitTreeChanges: [] } : {}),
+      });
+      const startOperation = operationId(28);
+      try {
+        if (evidence === "outside provider folder")
+          fixture.setThread(
+            decodeCodeThread({ ...thread(), workingFolderId: `folder_${"a".repeat(64)}` }),
+          );
+        await fixture.runtime.execute(
+          windowId,
+          {
+            kind: "start-provider-turn",
+            operationId: startOperation,
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+          },
+          {
+            routineRun: {
+              automationId: decodeAutomationId("90000000-0000-4000-8000-0000000000c1"),
+              runId: decodeAutomationRunId("90000000-0000-4000-8000-0000000000c2"),
+              quietWhenNothingToDo: true,
+            },
+          },
+        );
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        if (evidence.startsWith("staged only")) index = "f".repeat(40);
+        if (evidence === "new commit") head = "b".repeat(40);
+        if (evidence === "ignored file") metadata = "changed";
+        if (evidence === "incomplete scan with diff") metadata = undefined;
+        if (evidence === "conflicting claim") {
+          await Effect.runPromise(
+            Queue.offer(
+              queue,
+              providerEvent({
+                kind: "file-change",
+                path: "/private/exact/src/a.ts",
+                change: "modified",
+              }),
+            ),
+          );
+        }
+        await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+        await vi.waitFor(() => expect(fixture.boardActivity()).toMatchObject({ executing: false }));
+        const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 40);
+        const observation = frames.find(
+          (frame) => frame.event.kind === "conversation-turn-changed-files",
+        );
+        if (evidence.startsWith("unchanged"))
+          expect(observation?.event).toMatchObject({
+            changedFiles: { files: [], total: 0, truncated: false },
+          });
+        else expect(observation).toBeUndefined();
+      } finally {
+        fixture.close();
+      }
+    },
+  );
 
   it("records no change list for a turn whose checkout could not be captured", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -13214,6 +13401,13 @@ describe("CodeOperationRuntime", () => {
   });
 
   describe("pull-request actions beyond the title and body", () => {
+    const target = {
+      projectId: thread().projectId,
+      host: "github.com",
+      owner: "octant",
+      name: "octant",
+      number: 7,
+    };
     const remotes = [
       {
         name: "origin",
@@ -13342,10 +13536,7 @@ describe("CodeOperationRuntime", () => {
       });
       expect(approvedFixture.actions.editLabels).toHaveBeenCalledWith(
         {
-          host: "github.com",
-          owner: "octant",
-          name: "octant",
-          number: 7,
+          ...target,
           add: ["bug"],
           remove: ["wip"],
         },
@@ -13645,11 +13836,11 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(154),
       });
       expect(actions.comment).toHaveBeenCalledWith(
-        { host: "github.com", owner: "octant", name: "octant", number: 7, body: "Looks right." },
+        { ...target, body: "Looks right." },
         expect.any(AbortSignal),
       );
       expect(actions.replyToReviewThread).toHaveBeenCalledWith(
-        expect.objectContaining({ threadNodeId: "PRRT_abc", body: "Fixed in the next commit." }),
+        { ...target, threadNodeId: "PRRT_abc", body: "Fixed in the next commit." },
         expect.any(AbortSignal),
       );
       fixture.close();
@@ -13713,10 +13904,7 @@ describe("CodeOperationRuntime", () => {
           const retried = await fixture.runtime.execute(windowId, { ...comment, ...scope(157) });
 
           expect(retried).toMatchObject({ kind: "pull-request-state", state: "existing" });
-          expect(actions.ownComments).toHaveBeenCalledWith(
-            { host: "github.com", owner: "octant", name: "octant", number: 7 },
-            expect.any(AbortSignal),
-          );
+          expect(actions.ownComments).toHaveBeenCalledWith(target, expect.any(AbortSignal));
           expect(actions.comment).toHaveBeenCalledTimes(posts);
           expect(onPullRequest).toEqual(["Looks right."]);
           expect(latestState(fixture, 155)).toBe(earlierSettled);
@@ -13818,10 +14006,7 @@ describe("CodeOperationRuntime", () => {
           });
           expect(actions.ownComments).toHaveBeenCalledWith(
             {
-              host: "github.com",
-              owner: "octant",
-              name: "octant",
-              number: 7,
+              ...target,
               threadNodeId: "PRRT_abc",
             },
             expect.any(AbortSignal),
@@ -13917,7 +14102,7 @@ describe("CodeOperationRuntime", () => {
           { signal: new AbortController().signal },
         );
         expect(actions.ownComments).toHaveBeenCalledWith(
-          { host: "github.com", owner: "octant", name: "octant", number: 5 },
+          { ...target, number: 5 },
           expect.any(AbortSignal),
         );
         expect(locate).not.toHaveBeenCalled();
@@ -14091,10 +14276,7 @@ describe("CodeOperationRuntime", () => {
       });
       expect(merged.actions.merge).toHaveBeenCalledWith(
         {
-          host: "github.com",
-          owner: "octant",
-          name: "octant",
-          number: 7,
+          ...target,
           method: "squash",
           headSha: head,
         },
@@ -14441,28 +14623,7 @@ describe("CodeOperationRuntime", () => {
         connection = providerConnection(queue);
       const entered = Promise.withResolvers<void>(),
         credential = Promise.withResolvers<string>();
-      let project = decodeProject({
-        id: thread().projectId,
-        type: "code",
-        name: "Project",
-        lifecycle: "active",
-        pinned: false,
-        rank: "0/1",
-        version: 1,
-        createdAt: now,
-        updatedAt: now,
-        binding: { canonicalRoot: "/repo" },
-        codeAccessPersistence: "current-session",
-        bindingHistory: [
-          {
-            revisionId: thread().bindingRevisionId,
-            revision: 1,
-            currentBinding: { canonicalRoot: "/repo" },
-            actor: { kind: "local-user", actorId: windowId },
-            changedAt: now,
-          },
-        ],
-      });
+      let project = runtimeProject();
       const resolveScope = createProductFeedbackThreadScope({
         readCodeThread: (id) => (id === threadId ? thread() : undefined),
         readWorkThread: () => undefined,
@@ -18235,6 +18396,9 @@ function runtimeFixture(options: {
     input: Parameters<GitObservationPort["readDiff"]>[0],
   ) => Promise<GitScopedDiffResult>;
   gitTreeDiff?: GitObservationPort["readTreeDiff"];
+  gitIndex?: () => string;
+  gitHead?: () => string;
+  checkoutMetadata?: () => Promise<string | undefined>;
   /** Commits that came in during the turn. Setting it gives the starting capture a HEAD. */
   gitIncoming?: GitObservationPort["readIncoming"];
   liveGit?: { readonly observation: GitObservationPort; readonly mutation: GitMutationPort };
@@ -18288,6 +18452,7 @@ function runtimeFixture(options: {
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
   readProject?: Parameters<typeof createCodeOperationRuntime>[0]["readProject"];
+  githubAccounts?: Parameters<typeof createCodeOperationRuntime>[0]["githubAccounts"];
   firstRunSessionAccounts?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["firstRunSessionAccounts"];
@@ -18860,6 +19025,7 @@ function runtimeFixture(options: {
       ? {}
       : { readProjectExtraFolders: options.readProjectExtraFolders }),
     ...(options.readProject === undefined ? {} : { readProject: options.readProject }),
+    ...(options.githubAccounts === undefined ? {} : { githubAccounts: options.githubAccounts }),
     ...(options.firstRunSessionAccounts === undefined
       ? {}
       : { firstRunSessionAccounts: options.firstRunSessionAccounts }),
@@ -18918,6 +19084,7 @@ function runtimeFixture(options: {
     },
     ...(options.pullRequestPort === undefined ? {} : { pullRequestPort: options.pullRequestPort }),
     ...(options.linkedIssues === undefined ? {} : { linkedIssues: options.linkedIssues }),
+    ...(options.checkoutMetadata && { checkoutMetadata: options.checkoutMetadata }),
     gitObservationPort: options.liveGit?.observation ?? {
       observe: async (root, _signal, observationOptions) =>
         options.gitObservationAt?.(root, observationOptions) ??
@@ -18960,7 +19127,8 @@ function runtimeFixture(options: {
               status: "captured" as const,
               snapshot: {
                 worktree: "d".repeat(40),
-                index: "e".repeat(40),
+                index: options.gitIndex?.() ?? "e".repeat(40),
+                ...(options.gitHead === undefined ? {} : { head: options.gitHead() }),
                 ...(options.gitIncoming === undefined ? {} : { head: "a".repeat(40) }),
               },
               anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",
@@ -19176,6 +19344,31 @@ function terminalStates(events: ReadonlyArray<OperationFrame["event"]>): Readonl
 
 function providerDriver(connection: ProviderConnection): ProviderDriver {
   return { acquire: () => Effect.succeed(connection) } as unknown as ProviderDriver;
+}
+
+function runtimeProject() {
+  return decodeProject({
+    id: thread().projectId,
+    type: "code",
+    name: "Project",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/1",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    binding: { canonicalRoot: "/repo" },
+    codeAccessPersistence: "current-session",
+    bindingHistory: [
+      {
+        revisionId: thread().bindingRevisionId,
+        revision: 1,
+        currentBinding: { canonicalRoot: "/repo" },
+        actor: { kind: "local-user", actorId: windowId },
+        changedAt: now,
+      },
+    ],
+  });
 }
 
 function thread(): CodeThread {

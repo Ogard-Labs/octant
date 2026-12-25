@@ -432,6 +432,7 @@ export type ShellActions = {
   readonly askAgainForProjectGeneration: ProjectController["askAgainForGeneration"];
   readonly setProjectBrandKit: ProjectController["setBrandKit"];
   readonly setProjectDesignSystem: ProjectController["setDesignSystem"];
+  readonly setProjectGithubProfile: ProjectController["setGithubProfile"];
   readonly setProjectLinearTarget: ProjectController["setLinearTarget"];
   readonly setProjectDesktopRecipe: ProjectController["setDesktopRecipe"];
   readonly setProjectActions: ProjectController["setActions"];

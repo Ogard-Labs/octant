@@ -1,3 +1,4 @@
+import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { sandboxAuthorityDirectory, trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import { startLinuxControlRelay, type LinuxControlRelay } from "../process/linuxControlRelay";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -1988,7 +1989,7 @@ function acquireOpenCodeServer(
       const inherited = options.inheritedEnvironment ?? process.env;
       const hostEnvironment = launchIsStrict(input)
         ? openCodeGuardedEnvironment(inherited, input)
-        : providerHostEnvironment(inherited);
+        : githubLaunchEnvironment(providerHostEnvironment(inherited), input.ownChannels?.github);
       const selfUpdate = launchOwnChannels(launchIsStrict(input), input.ownChannels).selfUpdate;
       const backgroundPreparationOff = openCodeHoldsBackgroundCompactionOff(
         input.backgroundCompaction,

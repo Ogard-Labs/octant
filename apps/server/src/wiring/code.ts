@@ -847,7 +847,8 @@ export function createProjectPullRequestPorts(
     detail: {
       observeReviewByIdentity: (request, signal) => port.observeReviewByIdentity(request, signal),
       observeIssueClosure: (request, signal) => port.observeIssueClosure(request, signal),
-      observeViewerLogin: (host, signal) => port.observeViewerLogin(host, signal),
+      observeViewerLogin: (host, signal, projectId) =>
+        port.observeViewerLogin(host, signal, projectId),
     },
     merge: {
       mergeByIdentity: (request, signal) => port.mergeByIdentity(request, signal),

@@ -1219,16 +1219,45 @@ a restore runs there. The renderer offers Restore files to this point only on a
 message whose recorded checkout is the view's, and a declined approval leaves
 the earlier Undo restore in place.
 
+For [Rewind](thread-lifecycle.md#rewind-and-fork-instead-of-edit), the host
+journals the preview and accepts its operation id and a choice of this thread
+or the whole folder. The client supplies no paths. Only the explicit folder
+choice can reset the checkout. The host checks the preview against the turn
+range, checkout, checkpoint and fresh undo capture (HEAD, index and working
+tree) inside the Git queue. Before capture and again before writing, the
+host rechecks live Project access, thread authority, binding, checkout root
+and the journaled turn range. A missing or stale preview refuses the write.
+A client reading an older host without this selection offers conversation
+only. Ordinary **Restore files to this point** remains a full restore.
+
+The default requires a path-specific file-change event from the running
+provider session, corroborated by the host's Git observation and a change
+from this turn's starting checkpoint. A report alone, a diff, or an editor
+save during an otherwise quiet turn never selects a file. The host bounds
+these confirmations to 32 reports per turn. It keeps the comparison tree ids
+at confirmation and settlement with the file list when no other writing
+turn overlapped. They grant no restore authority. Both the index and working
+version must still match from confirmation to settlement, and across the
+gaps between turns and up to the preview. This protects an edit
+between turns even when this thread edited that file again. Missing or
+truncated evidence, an unreadable comparison, incoming changes or competing
+writers leave uncertain paths out. The host bounds gap comparisons to 64
+tree pairs and leaves unverified paths in **Other edits**. Git receives only
+literal file names. A directory, submodule, symlink, ignored collision or
+unmerged index cannot be silently overwritten. The host journals the exact
+selection with the undo point. Undo restores only these paths, refuses newer
+versions and preserves the staged and unstaged split.
+
 An in-place restore (`restore-git-checkpoint`, sent by both Restore files to
 this point and Undo restore) overwrites a checkout other threads may share, so
 the host refuses it, as a `conflict` before Git is touched and before any undo
 point is taken, while another thread has a live turn that may write there: a
 turn in state `running` or `waiting` whose posture is not Plan. A turn parked
-on an approval counts, because it writes as soon as it is answered. "The same
-checkout" is the same resolved checkout root path, not the same checkout id:
-the id derives from Project and binding revision, so two Projects on one folder
-have different ids for one directory, and a managed worktree has its own path
-and so never matches. The refusal names the other thread by title (cut to 100
+on an approval counts, because it writes as soon as it is answered. Compare
+resolved paths across Projects, including selected working folders and extra
+writable folders. A parent or child folder overlaps too. Distinct managed
+worktrees do not overlap unless their writable folders intersect.
+The refusal names the other thread by title (cut to 100
 characters) only when it is in the requesting thread's Project; otherwise it
 says a thread in another Project is writing. A writing turn counts from just
 before the host captures its checkpoint, through the runtime's preparation
@@ -1249,10 +1278,10 @@ by root too: a turn that starts while a restore that passed this check is still
 overwriting the same root holds the root, so no further restore starts, and
 waits for the overwrite to finish before it captures its checkpoint, so it
 starts from the restored files. A second restore of a root that is being
-overwritten is refused as a `conflict` as well. Git alone queues only per
-checkout id, which would let a turn or a restore in another Project on the same
-folder, or a recovered start that captures nothing, run on a half-restored
-tree. Restore from here and Fork from here create a thread on its own worktree
+overwritten is refused as a `conflict` as well. Git operations serialize by
+physical checkout root across Project bindings. The live-turn gate also
+covers non-Git writers and recovered starts that take no checkpoint.
+Restore from here and Fork from here create a thread on its own worktree
 and are not subject to the check. The files part of a rewind (below) is an
 in-place restore and takes the same check and the same serialization. Discard
 uses the same live-writer check and root serialization, checked after approval

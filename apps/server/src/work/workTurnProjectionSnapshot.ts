@@ -49,9 +49,9 @@ export function readWorkTurnSnapshot(
   try {
     const row = connection
       .prepare(
-        "SELECT fingerprint, through_sequence, schema_version, state_json FROM work_turn_projection_snapshot",
+        "SELECT fingerprint, through_sequence, schema_version, state_json FROM work_turn_projection_snapshot WHERE fingerprint = ?",
       )
-      .get() as
+      .get(fingerprint) as
       | {
           readonly fingerprint: unknown;
           readonly through_sequence: unknown;

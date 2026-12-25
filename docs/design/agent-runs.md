@@ -1080,10 +1080,13 @@ source for conflicting hunks. The host binds that choice, source, parent and
 attempt to the review revision. Git must reproduce the conflict at that
 step and compute a clean replacement tree in the same quarantine. Keep both
 parents for ancestry and simulate every later source in order from the new
-result, skipping included sources. Stop at any further conflict. Rebuild
-the whole order on recheck and discard stale trees and checks. The Board
-accepts no resolution input and still reports the first conflict. A plan-run
-selection, **Integrate**, durable recovery and execution remain proposed.
+result, skipping included sources. Stop at any further conflict. Reject
+a reconstructed review with two resolutions even if both checks passed.
+Rebuild the whole order on recheck and discard stale trees and checks.
+If the caller loses access during a read, discard the entire recheck.
+The Board accepts no resolution input and still reports the first conflict.
+A plan-run selection, **Integrate**, durable recovery and execution remain
+proposed.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.

@@ -147,6 +147,7 @@ export const CodeProjectPullRequestRefreshCommand = Schema.Union([
 export type CodeProjectPullRequestRefreshCommand = typeof CodeProjectPullRequestRefreshCommand.Type;
 
 export const CodeProjectPullRequestStaleReason = Schema.Literals([
+  "github-signed-out",
   "rate-limited",
   "timeout",
   "malformed",

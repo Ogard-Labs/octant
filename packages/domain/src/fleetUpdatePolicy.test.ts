@@ -67,6 +67,35 @@ function sshHeadlessHost(
 }
 
 describe("fleetUpdatePolicy", () => {
+  it("distinguishes failed update checks from disconnected computers on every remote update path", () => {
+    const ssh = sshHeadlessHost();
+    if (ssh.octant.kind !== "ssh-member") throw new Error("Expected an SSH member");
+    const plan = planFleetUpdate([
+      { ...ssh, octant: { ...ssh.octant, state: "unavailable", message: "Private SSH detail" } },
+      localHost({
+        kind: "remote",
+        hostId: "desktop",
+        providers: [],
+        octant: { kind: "remote-desktop", state: "unavailable" },
+      }),
+      localHost({
+        kind: "remote",
+        hostId: "headless",
+        providers: [],
+        octant: { kind: "standalone-headless", state: "unavailable" },
+      }),
+    ]);
+
+    expect(plan.machines.map((machine) => machine.skipReason)).toEqual([
+      "check-unavailable",
+      "check-unavailable",
+      "check-unavailable",
+    ]);
+    expect(plan.machines[0]?.skipMessage).toBe("Private SSH detail");
+    expect(plan.machines[1]?.skipMessage).toBe("Octant could not check updates on this computer.");
+    expect(plan.steps).toEqual([]);
+  });
+
   it("never lists headless as a skip reason and includes over-SSH headless servers in the run", () => {
     expect(FLEET_UPDATE_SKIP_REASONS).not.toContain("headless");
     for (const reason of FLEET_UPDATE_SKIP_REASONS) {

@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { composerAfterRewind } from "./RewindDialog";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { RewindDialog, composerAfterRewind } from "./RewindDialog";
 
 describe("composerAfterRewind", () => {
   it("returns the rewound message and keeps a draft the person was already writing below it", () => {
@@ -9,4 +11,81 @@ describe("composerAfterRewind", () => {
       "rewrite the parser\n\nand add tests",
     );
   });
+});
+
+describe("Rewind file selection", () => {
+  it("keeps the folder opt-in available when every changed path matches", async () => {
+    const user = userEvent.setup();
+    const onRewind = vi.fn();
+    render(
+      <RewindDialog
+        open
+        busy={false}
+        onClose={vi.fn()}
+        onRewind={onRewind}
+        removedTurns={1}
+        files={{
+          kind: "changes",
+          previewOperationId: "preview" as never,
+          total: 1,
+          threadPaths: ["mine.ts"],
+          otherPaths: [],
+        }}
+      />,
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByText(/Other edits/)).toBeNull();
+    const checkbox = dialog.getByRole("checkbox", { name: "Restore the whole folder" });
+    expect(checkbox).not.toBeChecked();
+    const confirm = dialog.getByRole("button", { name: "Rewind and restore files" });
+    await user.click(confirm);
+    expect(onRewind).toHaveBeenLastCalledWith("both", "thread");
+    await user.click(checkbox);
+    expect(dialog.getByText(/also overwrites/)).toBeVisible();
+    await user.click(confirm);
+    expect(onRewind).toHaveBeenLastCalledWith("both", "folder");
+  });
+
+  it.each([true, false])(
+    "only offers the whole folder after an explicit choice (matching files %s)",
+    async (matches) => {
+      const user = userEvent.setup();
+      const onRewind = vi.fn();
+      const threadPaths = matches ? ["src/parser.ts"] : [];
+      render(
+        <RewindDialog
+          open
+          busy={false}
+          onClose={vi.fn()}
+          onRewind={onRewind}
+          removedTurns={2}
+          files={{
+            kind: "changes",
+            previewOperationId: "preview" as never,
+            total: threadPaths.length + 3,
+            threadPaths,
+            otherPaths: ["notes.txt", "other/thread.ts"],
+          }}
+        />,
+      );
+      const dialog = within(await screen.findByRole("dialog"));
+      const checkbox = dialog.getByRole("checkbox", { name: "Restore the whole folder" });
+      expect(checkbox).not.toBeChecked();
+      expect(dialog.getByText("Other edits · Keep")).toBeVisible();
+      expect(dialog.getByText("and 1 more")).toBeVisible();
+      const confirm = dialog.getByRole("button", { name: "Rewind and restore files" });
+      if (!matches) expect(confirm).toBeDisabled();
+      await user.click(checkbox);
+      expect(dialog.getByText("Other edits · Restore")).toBeVisible();
+      expect(dialog.getByText(/also overwrites/)).toBeVisible();
+      await user.click(confirm);
+      expect(onRewind).toHaveBeenCalledWith("both", "folder");
+      await user.click(dialog.getByText("Files only"));
+      expect(checkbox).not.toBeChecked();
+      if (matches) {
+        await user.click(dialog.getByRole("button", { name: "Restore files" }));
+        expect(onRewind).toHaveBeenLastCalledWith("files", "thread");
+      }
+    },
+  );
 });

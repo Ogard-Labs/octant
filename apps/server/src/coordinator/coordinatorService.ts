@@ -18,7 +18,6 @@ import {
   type CoordinatorChoices,
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerEscalationInput,
-  type CoordinatorWorkerNotice,
   type CoordinatorWorkerRole,
   type CoordinatorWorkerState,
   type NativeHarnessSlotCandidate,
@@ -93,6 +92,7 @@ import {
 import type { CoordinatorCounts } from "./coordinatorCountStore";
 import type { CoordinatorStagedStarts, QueuedCoordinatorStart } from "./coordinatorStagedJournal";
 import type { CoordinatorWakes, OpenCoordinatorWake } from "./coordinatorWakeJournal";
+import { describeWorkerOutcome, workerOutcome, type CoordinatorTurn } from "./workerOutcome";
 import type { CoordinatorCandidateFacts, WorkerModelRef } from "./coordinatorWorkerFacts";
 
 /** The roster names at most this many workers, most recently changed first. */
@@ -151,10 +151,13 @@ export interface CoordinatorServicePorts {
    * reads as Strict.
    */
   readonly isStrict?: (threadId: string) => boolean;
-  /** A thread's state in the closed set the threads tool reports, or `undefined`. */
-  readonly threadState: (threadId: string) => "working" | "waiting-for-person" | "idle" | undefined;
-  /** The id of the thread's latest provider turn, if it has one. */
-  readonly latestTurnId: (threadId: string) => string | undefined;
+  /** Both observations come from one read of the thread's projected work. */
+  readonly threadActivity: (threadId: string) => {
+    readonly state: "working" | "waiting-for-person" | "idle" | undefined;
+    readonly latestTurn: CoordinatorTurn | undefined;
+    /** Excludes rewound turns from the roster without restarting wake accounting. */
+    readonly latestVisibleTurn?: () => CoordinatorTurn | undefined;
+  };
   /** Whether a provider instance this host knows exists, for a named worker provider. */
   readonly providerKnown: (providerInstanceId: string) => boolean;
   /** Live provider instances and models, used to resolve account display names such as "Claude Aurora". */
@@ -305,13 +308,12 @@ export interface CoordinatorPlaybookPort {
 
 type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
-interface PendingNotice {
-  readonly state: CoordinatorWorkerNotice;
-  readonly at: string;
-  /** The worker, when the notice's key is not its thread id alone. */
-  readonly worker?: string;
-  /** Closed-set escalation reason when `state === "escalated"`. */
-  readonly escalationKind?: CoordinatorEscalationKind;
+type PendingNotice = NonNullable<OpenCoordinatorWake["notice"]>;
+
+function isLocalWorker(thread: CodeThread | undefined, coordinator: CodeThread): boolean {
+  return (
+    thread?.coordinatorThreadId === coordinator.id && thread.projectId === coordinator.projectId
+  );
 }
 
 /** A continued-on-fallback notice sits beside the worker's state notice, never in its place. */
@@ -472,7 +474,11 @@ export class CoordinatorService {
     }
     const coordinatorId = String(worker.coordinatorThreadId);
     const coordinator = this.#ports.readThread(coordinatorId);
-    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) {
+    if (
+      coordinator === undefined ||
+      !this.#readsAsCoordinator(coordinator) ||
+      !isLocalWorker(worker, coordinator)
+    ) {
       return refusedAnswer("unauthorized", "This worker's coordinator is no longer active.");
     }
     const lines = [
@@ -492,9 +498,9 @@ export class CoordinatorService {
     const at = new Date(this.#ports.now()).toISOString();
     const pending = this.#notices.get(coordinatorId) ?? new Map<string, PendingNotice>();
     const notice: PendingNotice = {
+      workerThreadId: String(worker.id),
       state: "escalated",
       at,
-      worker: String(worker.id),
       escalationKind: call.kind,
     };
     pending.set(String(worker.id), notice);
@@ -538,12 +544,7 @@ export class CoordinatorService {
     | undefined {
     const coordinator = this.#ports.readThread(threadId);
     if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
-    // A worker is created in its coordinator's Project. This answer lets a
-    // window read through the coordinator, so a thread recorded anywhere else
-    // is left out rather than trusted on its lineage alone.
-    const workers = this.#rosterOf(coordinator).filter(
-      (worker) => String(worker.projectId) === String(coordinator.projectId),
-    );
+    const workers = this.#rosterOf(coordinator);
     return {
       workers: workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS).map((worker) => worker.id),
       truncated: workers.length > MAX_COORDINATOR_ROSTER_ROWS,
@@ -610,7 +611,7 @@ export class CoordinatorService {
             title: existing.title,
             reference: `${existing.id}@${caller.projectId}`,
             firstTurn:
-              this.#ports.latestTurnId(input.assignmentId) === undefined
+              this.#ports.threadActivity(input.assignmentId).latestTurn === undefined
                 ? "not-started"
                 : "started",
           },
@@ -1497,7 +1498,7 @@ export class CoordinatorService {
   /**
    * The host-written roster a coordinator's turn carries, with the state
    * notices that arrived since its last turn. Facts from the host's own
-   * records only: references, closed-set states and times, never a title.
+   * records only: references, closed-set states and outcomes, and times.
    */
   contextFor(threadId: string): string | undefined {
     const coordinator = this.#ports.readThread(threadId);
@@ -1510,9 +1511,9 @@ export class CoordinatorService {
     const evidenceById =
       evidenceTargets.length === 0 ? undefined : this.#ports.threadEvidence?.(evidenceTargets);
     const rows = listedWorkers.map((worker) => {
-      const state = this.#workerState(worker);
+      const { state, outcome } = this.#workerActivity(worker);
       const evidence = formatCoordinatorEvidenceFacts(evidenceById?.get(String(worker.id)));
-      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${evidence} (updated ${worker.updatedAt})`;
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${evidence} (updated ${worker.updatedAt})`;
     });
     const otherProjectRows = isProjectConv
       ? this.#formatOtherProjectWork(coordinator, otherProjectThreads, evidenceById)
@@ -1520,18 +1521,20 @@ export class CoordinatorService {
     const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
     this.#notices.delete(threadId);
-    const changes = [...(notices?.entries() ?? [])].map(([key, notice]) => {
-      const workerKey = notice.worker ?? key;
-      const evidence = formatCoordinatorEvidenceFacts(evidenceById?.get(workerKey));
-      if (notice.state === "continued-on-fallback") {
-        return `- ${workerKey}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`;
-      }
-      if (notice.state === "escalated") {
-        const reason = notice.escalationKind === undefined ? "" : ` (${notice.escalationKind})`;
-        return `- ${workerKey}@${String(coordinator.projectId)} escalated${reason}${evidence} at ${notice.at}`;
-      }
-      return `- ${workerKey}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state}${evidence} at ${notice.at}`;
-    });
+    // The worker may have moved while the coordinator was busy.
+    const changes = [...(notices?.values() ?? [])]
+      .filter((notice) => isLocalWorker(this.#ports.readThread(notice.workerThreadId), coordinator))
+      .map((notice) => {
+        const evidence = formatCoordinatorEvidenceFacts(evidenceById?.get(notice.workerThreadId));
+        if (notice.state === "continued-on-fallback") {
+          return `- ${notice.workerThreadId}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`;
+        }
+        if (notice.state === "escalated") {
+          const reason = notice.escalationKind === undefined ? "" : ` (${notice.escalationKind})`;
+          return `- ${notice.workerThreadId}@${String(coordinator.projectId)} escalated${reason}${evidence} at ${notice.at}`;
+        }
+        return `- ${notice.workerThreadId}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state}${describeWorkerOutcome(notice)}${evidence} at ${notice.at}`;
+      });
     const staged = this.#openStagedFor(threadId);
     const stagedRows =
       staged.length === 0
@@ -1717,51 +1720,66 @@ export class CoordinatorService {
       // Workers never coordinate. Avoid a planner lookup for every past start.
       if (coordinator.coordinatorThreadId !== undefined || !this.#readsAsCoordinator(coordinator))
         continue;
-      let noticed: { readonly worker: string; readonly hop: number } | undefined;
+      const changes: PendingNotice[] = [];
       for (const worker of threads) {
-        if (String(worker.coordinatorThreadId) !== String(coordinator.id)) continue;
+        if (!isLocalWorker(worker, coordinator)) continue;
         const key = String(worker.id);
-        const next = this.#workerState(worker);
+        const { state: next, turnId, outcome } = this.#workerActivity(worker);
         if (next === undefined) continue;
         const previous = this.#lastState.get(key);
         this.#lastState.set(key, next);
         // A turn can start and finish between two sweeps, so both see the
         // same settled state; a new latest turn that is no longer working is
         // a finished turn all the same.
-        const turn = this.#ports.latestTurnId(key);
         const previousTurn = this.#lastTurn.get(key);
-        this.#lastTurn.set(key, turn);
+        this.#lastTurn.set(key, turnId);
         const finishedUnseen =
           previous !== undefined &&
           next !== "working" &&
-          turn !== undefined &&
-          turn !== previousTurn;
+          turnId !== undefined &&
+          turnId !== previousTurn;
         if (!coordinatorNoticeFor(previous, next) && !finishedUnseen) continue;
         const pending =
           this.#notices.get(String(coordinator.id)) ?? new Map<string, PendingNotice>();
-        pending.set(key, { state: next, at: new Date(this.#ports.now()).toISOString() });
+        const notice: PendingNotice = {
+          workerThreadId: key,
+          state: next,
+          at: new Date(this.#ports.now()).toISOString(),
+          ...outcome,
+        };
+        pending.set(key, notice);
         this.#notices.set(String(coordinator.id), pending);
-        const hop = this.#hopFrom(key);
-        if (noticed === undefined || hop < noticed.hop) noticed = { worker: key, hop };
-        if (next === "idle" || next === "done") {
-          await this.#maybeStartAutoReview(coordinator, worker).catch((error: unknown) =>
-            this.#ports.onError?.("Automatic worker review could not start.", error),
-          );
-        }
+        changes.push(notice);
       }
       const linked = this.#idle(coordinator)
         ? await this.#ports.linkedWorkers?.()?.refresh(String(coordinator.id))
         : undefined;
-      if (
-        linked !== undefined &&
-        noticed === undefined &&
-        this.isCoordinator(String(coordinator.id))
-      ) {
+      if (!changes.length && !linked) continue;
+      const current = this.#ports.readThread(String(coordinator.id));
+      if (!current || !this.#readsAsCoordinator(current)) continue;
+      // Refresh can take long enough for a worker to move. A stale local
+      // change must not displace a valid linked or other local wake.
+      let noticed:
+        | { readonly worker: string; readonly hop: number; readonly notice?: PendingNotice }
+        | undefined;
+      for (const notice of changes) {
+        const worker = notice.workerThreadId;
+        const liveWorker = this.#ports.readThread(worker);
+        if (!isLocalWorker(liveWorker, current)) continue;
+        const hop = this.#hopFrom(worker);
+        if (!noticed || hop < noticed.hop) noticed = { worker, hop, notice };
+        if (liveWorker !== undefined && (notice.state === "idle" || notice.state === "done")) {
+          await this.#maybeStartAutoReview(current, liveWorker).catch((error: unknown) =>
+            this.#ports.onError?.("Automatic worker review could not start.", error),
+          );
+        }
+      }
+      if (linked !== undefined && noticed === undefined) {
         noticed = { worker: linked.threadId, hop: this.#hopFrom(String(coordinator.id)) };
       }
       if (noticed !== undefined) {
         this.#noticeHops.set(String(coordinator.id), noticed.hop);
-        const notice = this.#notices.get(String(coordinator.id))?.get(noticed.worker);
+        const { notice } = noticed;
         await this.#maybeWake(String(coordinator.id), noticed.worker, noticed.hop, {
           kind: "notice",
           ...(notice === undefined ? {} : { notice }),
@@ -2158,12 +2176,12 @@ export class CoordinatorService {
     // A copy: a restart sets its worker's new watch, which this pass must not visit.
     for (const [workerId, watch] of Array.from(this.#firstTurns)) {
       const worker = this.#ports.readThread(workerId);
-      const latest = this.#ports.latestTurnId(workerId);
+      const { state, latestTurn } = this.#ports.threadActivity(workerId);
       // A person who changed the worker's model since owns the next step;
       // the old failure says nothing about the model they chose.
       if (
         worker === undefined ||
-        latest !== watch.operationId ||
+        latestTurn?.id !== watch.operationId ||
         String(worker.providerInstanceId) !== watch.providerInstanceId ||
         String(worker.modelId) !== watch.modelId ||
         this.#ports.now() - watch.startedAt > FIRST_TURN_WATCH_MS
@@ -2171,7 +2189,6 @@ export class CoordinatorService {
         this.#firstTurns.delete(workerId);
         continue;
       }
-      const state = this.#ports.threadState(workerId);
       if (state === "working") continue;
       if (this.#ports.firstTurnFailedBeforeWork?.(workerId, watch.operationId) !== true) {
         // Settled any other way: it did work, or failed for another reason.
@@ -2287,11 +2304,12 @@ export class CoordinatorService {
     // Only the turn that stopped, on the model it ran on: a turn a person
     // started since, or a model anyone picked since, owns the next step.
     const operationId = stopped.operationId;
+    const { state, latestTurn } = this.#ports.threadActivity(workerId);
     if (
-      this.#ports.latestTurnId(workerId) !== operationId ||
+      latestTurn?.id !== operationId ||
       String(worker.providerInstanceId) !== stopped.providerInstanceId ||
       String(worker.modelId) !== stopped.modelId ||
-      this.#ports.threadState(workerId) === "working" ||
+      state === "working" ||
       this.#continuedStops.has(operationId)
     ) {
       return "stays";
@@ -2380,7 +2398,7 @@ export class CoordinatorService {
     const notice: PendingNotice = {
       state: "continued-on-fallback",
       at: new Date(this.#ports.now()).toISOString(),
-      worker: workerId,
+      workerThreadId: workerId,
     };
     pending.set(continuedNoticeKey(workerId), notice);
     this.#notices.set(coordinatorId, pending);
@@ -2405,6 +2423,13 @@ export class CoordinatorService {
     if (this.#waking.has(recipientId)) return;
     const recipient = this.#ports.readThread(recipientId);
     if (recipient === undefined || recipient.lifecycle === "archived") return;
+    if (
+      cause.kind === "notice" &&
+      cause.notice !== undefined &&
+      (!this.#readsAsCoordinator(recipient) ||
+        !isLocalWorker(this.#ports.readThread(cause.notice.workerThreadId), recipient))
+    )
+      return;
     const now = this.#ports.now();
     const decision = decideMessageWake({
       recipient: {
@@ -2441,11 +2466,7 @@ export class CoordinatorService {
         cause: cause.kind,
         senderThreadId: senderId,
         hop,
-        ...(cause.kind === "notice" && cause.notice !== undefined
-          ? {
-              notice: { workerThreadId: senderId, state: cause.notice.state, at: cause.notice.at },
-            }
-          : {}),
+        ...(cause.kind === "notice" && cause.notice !== undefined ? { notice: cause.notice } : {}),
         ...(cause.kind === "done-when" && cause.unmet.length > 0 ? { unmet: cause.unmet } : {}),
       });
       await this.#startWakeTurn(
@@ -2539,6 +2560,10 @@ export class CoordinatorService {
     if (
       recipient === undefined ||
       decision?.status !== "wake" ||
+      (wake.notice !== undefined &&
+        (wake.notice.workerThreadId !== wake.senderThreadId ||
+          !this.#readsAsCoordinator(recipient) ||
+          !isLocalWorker(this.#ports.readThread(wake.notice.workerThreadId), recipient))) ||
       (wake.cause === "done-when" &&
         (recipient.coordinator !== true || recipient.coordinatorDoneWhen === undefined))
     ) {
@@ -2550,7 +2575,7 @@ export class CoordinatorService {
       const worker = wake.notice.workerThreadId;
       pending.set(
         wake.notice.state === "continued-on-fallback" ? continuedNoticeKey(worker) : worker,
-        { state: wake.notice.state, at: wake.notice.at, worker },
+        wake.notice,
       );
       this.#notices.set(wake.threadId, pending);
     }
@@ -2654,7 +2679,9 @@ export class CoordinatorService {
   #hopFrom(threadId: string): number {
     const hostTurn = this.#ports.counts.hostTurn(threadId);
     if (hostTurn === undefined) return 0;
-    return this.#ports.latestTurnId(threadId) === hostTurn.operationId ? hostTurn.hop + 1 : 0;
+    return this.#ports.threadActivity(threadId).latestTurn?.id === hostTurn.operationId
+      ? hostTurn.hop + 1
+      : 0;
   }
 
   async #maybeStartAutoReview(coordinator: CodeThread, worker: CodeThread): Promise<void> {
@@ -2889,11 +2916,7 @@ export class CoordinatorService {
   #rosterOf(coordinator: CodeThread): ReadonlyArray<CodeThread> {
     return this.#ports
       .readThreads()
-      .filter(
-        (thread) =>
-          String(thread.coordinatorThreadId) === String(coordinator.id) &&
-          thread.lifecycle !== "archived",
-      )
+      .filter((thread) => isLocalWorker(thread, coordinator) && thread.lifecycle !== "archived")
       .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   }
 
@@ -2927,7 +2950,7 @@ export class CoordinatorService {
   ): ReadonlyArray<string> {
     const visible: Array<{ readonly thread: CodeThread; readonly line: string }> = [];
     for (const thread of candidates) {
-      const state = this.#workerState(thread);
+      const { state, outcome } = this.#workerActivity(thread);
       const evidence = evidenceById?.get(String(thread.id));
       const evidenceText = formatCoordinatorEvidenceFacts(evidence);
       const isOtherWorker = thread.coordinatorThreadId !== undefined;
@@ -2944,7 +2967,7 @@ export class CoordinatorService {
         : ", standalone";
       visible.push({
         thread,
-        line: `- ${String(thread.id)}@${String(coordinator.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${ownerPart}${evidenceText} (updated ${thread.updatedAt})`,
+        line: `- ${String(thread.id)}@${String(coordinator.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${describeWorkerOutcome(outcome)}${ownerPart}${evidenceText} (updated ${thread.updatedAt})`,
       });
     }
     if (visible.length === 0) return [];
@@ -2992,12 +3015,20 @@ export class CoordinatorService {
   #idle(thread: CodeThread): boolean {
     if (thread.lifecycle === "archived" || thread.completedAt !== undefined) return false;
     if (thread.executionPolicy === "plan") return false;
-    return this.#ports.threadState(String(thread.id)) === "idle";
+    return this.#ports.threadActivity(thread.id).state === "idle";
   }
 
-  #workerState(worker: CodeThread): CoordinatorWorkerState | undefined {
-    if (worker.completedAt !== undefined) return "done";
-    return this.#ports.threadState(String(worker.id));
+  #workerActivity(worker: CodeThread) {
+    const { state, latestTurn, latestVisibleTurn } = this.#ports.threadActivity(worker.id);
+    const settled = worker.completedAt !== undefined;
+    return {
+      state: settled ? ("done" as const) : state,
+      turnId: latestTurn?.id,
+      outcome: workerOutcome(
+        latestVisibleTurn ? latestVisibleTurn() : latestTurn,
+        settled ? worker.settledBy : undefined,
+      ),
+    };
   }
 
   #openWorkers(coordinator: CodeThread): ReadonlyArray<CodeThread> {

@@ -138,6 +138,33 @@ function keeperFor(options: Partial<ConstructorParameters<typeof OutlivingSessio
 }
 
 describe("OutlivingSessions", () => {
+  it("rechecks a pinned login before reusing a kept process and releases the process on refusal", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(keeper, runtime, () =>
+      runtime.report({ tasks: [{ taskId: "dev", description: "dev" }] }),
+    );
+    const refused = Effect.fail({ category: "unavailable" as const, message: "Signed out" });
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.result(
+          keeper.acquire(
+            key,
+            "same-folder",
+            runtime.open,
+            undefined,
+            undefined,
+            undefined,
+            refused,
+          ),
+        ),
+      ),
+    );
+    expect(result).toMatchObject({ _tag: "Failure", failure: { message: "Signed out" } });
+    expect(runtime.counts()).toEqual({ opened: 1, closed: 1 });
+    expect(keeper.liveTasks(key)).toBeUndefined();
+  });
+
   it("keeps a session running a background task after its turn and stops it once the task ends with no turn running", async () => {
     const runtime = fakeRuntime();
     const keeper = keeperFor({ taskEndGraceMs: 10 });

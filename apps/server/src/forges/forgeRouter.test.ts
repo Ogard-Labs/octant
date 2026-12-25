@@ -313,6 +313,36 @@ describe("forge router", () => {
     }
   });
 
+  it.each(["signed-out", "timeout", "rate-limited", "disconnected", "malformed"] as const)(
+    "preserves only confirmed Project sign-out on a refused pull request detail read (%s)",
+    async (reason) => {
+      const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
+      const profile = { host: github.host, login: "work" };
+      const resolve = vi.fn(async () => ({ status: "unavailable" as const, reason }));
+      const router = createForgeRouter({
+        github: createGithubForgeBridge({
+          command: { run: unused },
+          admittedHosts: () => new Set(),
+          projects: {
+            accounts: { resolve },
+            profile: (id) => (id === projectId ? profile : undefined),
+            threadProject: () => undefined,
+          },
+        }),
+      });
+      const result = await router.pullRequests.observeReviewByIdentity(
+        { ...change, projectId, maxDiffBytes: 100 },
+        signal,
+      );
+      expect(resolve).toHaveBeenCalledWith(profile, signal);
+      expect(result).toEqual(
+        reason === "signed-out"
+          ? { status: "unauthorized", signedOut: true }
+          : { status: "unavailable" },
+      );
+    },
+  );
+
   it("claims github.com without reading the hosts the person's gh admits, and an Enterprise host by reading them", () => {
     const admittedHosts = vi.fn(() => new Set(["ghe.example"]));
     const bridge = createGithubForgeBridge({ admittedHosts });
@@ -674,6 +704,12 @@ describe("forge router", () => {
       status: "unauthorized",
       signedOut: true,
     });
+    await expect(
+      router.pullRequests.observeReviewByIdentity(
+        { ...gitlab, number: 12, maxDiffBytes: 100 },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "unauthorized", signedOut: true });
     expect(listChangeRequests).not.toHaveBeenCalled();
   });
 });
@@ -1141,6 +1177,17 @@ describe("forge router, merge request reads", () => {
     );
     expect(result.diffTruncated).toBe(true);
     expect(result.reviewDecision).toBeUndefined();
+  });
+
+  it("preserves a signed-out answer from the merge request adapter", async () => {
+    const router = routerOver(
+      pluginAdapter({
+        readChangeRequest: async () => ({ status: "unavailable", reason: "signed-out" }),
+      }),
+    );
+    await expect(
+      router.pullRequests.observeReviewByIdentity(detailRequest, signal),
+    ).resolves.toEqual({ status: "unauthorized", signedOut: true });
   });
 
   it("a merge request's detail is checked against its forge's address and repository", async () => {

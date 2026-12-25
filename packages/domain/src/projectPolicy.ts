@@ -254,6 +254,26 @@ export function changeProjectColor(
   };
 }
 
+export function changeCodeProjectGithubProfile(
+  project: Project,
+  profile: NonNullable<CodeProject["githubProfile"]> | null,
+  updatedAt: UtcTimestamp,
+): CodeProject {
+  if (project.type !== "code" || project.origin === "scratch") {
+    reject("binding-not-allowed", "Choose a GitHub login for a Code Project with a repository.");
+  }
+  const { githubProfile, ...rest } = project;
+  if (githubProfile?.host === profile?.host && githubProfile?.login === profile?.login) {
+    reject("invalid-lifecycle", "This GitHub login is already selected.");
+  }
+  return {
+    ...rest,
+    ...(profile === null ? {} : { githubProfile: profile }),
+    version: nextVersion(project),
+    updatedAt,
+  };
+}
+
 export function changeCodeProjectAccess(
   project: Project,
   codeAccessPersistence: CodeAccessPersistence,

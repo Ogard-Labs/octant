@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { CoordinatorWorkerNotice, MAX_COORDINATOR_DONE_WHEN_ITEMS } from "@octant/contracts";
+import {
+  CoordinatorEscalationKind,
+  CoordinatorWorkerNotice,
+  MAX_COORDINATOR_DONE_WHEN_ITEMS,
+  ThreadSettledBy,
+  ThreadTurnFailedFields,
+} from "@octant/contracts";
 import { Schema } from "effect";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import type { EventRegistry } from "../persistence/eventRegistry";
@@ -43,6 +49,9 @@ export const CoordinatorWakeDecided = Schema.Struct({
       workerThreadId: Id,
       state: CoordinatorWorkerNotice,
       at: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
+      ...ThreadTurnFailedFields,
+      doneReason: Schema.optional(ThreadSettledBy),
+      escalationKind: Schema.optional(CoordinatorEscalationKind),
     }),
   ),
   /** Unmet host-checked done-when items a done-when wake is reporting. */

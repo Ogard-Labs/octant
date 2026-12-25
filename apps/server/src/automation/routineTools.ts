@@ -347,6 +347,9 @@ export function createRoutineManagementOperations(
                     : "new-thread",
               ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
               ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
+              ...(current.quietWhenNothingToDo === true
+                ? { quietWhenNothingToDo: true as const }
+                : {}),
               ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
               // A fresh session per run belongs to a routine in its thread.
               ...(current.sessionPolicy === undefined || inThread === false

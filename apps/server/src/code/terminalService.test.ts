@@ -1,3 +1,4 @@
+import { decodeProjectId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { holdSecretValue } from "../process/secretRedaction";
 import {
@@ -7,6 +8,67 @@ import {
 } from "./terminalService";
 
 describe("TerminalService", () => {
+  it("uses the Project's login in a local terminal, preserves confinement and releases it on exit or launch failure", async () => {
+    const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
+    const proc = fakeProcess();
+    const port = {
+      start: vi
+        .fn()
+        .mockReturnValueOnce(proc)
+        .mockImplementationOnce(() => {
+          throw new Error("start failed");
+        }),
+    };
+    const cleanup = vi.fn();
+    const current = vi.fn(() => true);
+    const githubLaunch = vi.fn(async () => ({
+      github: { host: "github.com", configDirectory: "/isolated" },
+      current,
+      cleanup,
+    }));
+    const service = new TerminalService({
+      port,
+      githubLaunch,
+      credentials: { resolve: async () => "unused" },
+      inheritedEnvironment: { GH_TOKEN: "ignored" },
+    });
+    const request = {
+      terminalId: "test",
+      projectId,
+      shell: "/bin/sh",
+      cwd: "/repo",
+      stateScope: "project:test",
+      columns: 80,
+      rows: 24,
+      strict: true,
+      credentialReferences: [],
+    };
+    await service.launch(request);
+    expect(githubLaunch).toHaveBeenCalledWith(projectId);
+    expect(port.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        strict: true,
+        environment: expect.objectContaining({ GH_HOST: "github.com", GH_CONFIG_DIR: "/isolated" }),
+      }),
+    );
+    expect(port.start.mock.calls[0]?.[0].environment).not.toHaveProperty("GH_TOKEN");
+    expect(cleanup).not.toHaveBeenCalled();
+    proc.emitExit({ exitCode: 0 });
+    await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce());
+    await expect(service.launch({ ...request, terminalId: "retry" })).rejects.toThrow(
+      "start failed",
+    );
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    await expect(service.launch({ ...request, admit: () => false })).rejects.toThrow(
+      "authority changed",
+    );
+    expect(githubLaunch).toHaveBeenCalledTimes(2);
+    current.mockReturnValue(false);
+    await expect(service.launch({ ...request, terminalId: "stale" })).rejects.toThrow("signed out");
+    expect(port.start).toHaveBeenCalledTimes(2);
+    expect(cleanup).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps the shell a terminal launched with and a run's command still running, until it is launched again", async () => {
     const first = fakeProcess();
     const second = fakeProcess();
