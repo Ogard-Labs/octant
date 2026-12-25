@@ -137,6 +137,8 @@ export function createConnectionSupervisor(
   });
 
   const emitOffline = (): void => {
+    // Going offline, even during a manual retry, must not arm a refused session for auto-retry.
+    if (current.kind === "blocked") return;
     cancelPendingRetry();
     emit({ kind: "offline", attempts, ...currentFacts() });
   };
