@@ -185,6 +185,7 @@ import type {
 } from "@octant/contracts";
 import { decodeBrowserThreadId, decodeImageGenerationScopeId } from "@octant/contracts";
 import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
+import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
 import { ScheduledFollowUpMark } from "../automation/ScheduledFollowUpMark";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { GeneratedImageJobs, useGeneratedImageJobs } from "../image/GeneratedImageList";
@@ -242,6 +243,7 @@ import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceCompos
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
+import { AgentThreadMessageCard } from "../agents/AgentThreadMessageCard";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
@@ -3979,6 +3981,34 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         </article>,
                       );
                     }
+                    const threadMessage = parseAgentThreadMessage(row.entry.text);
+                    if (threadMessage !== undefined) {
+                      return withRowHandoff(
+                        row.handoff,
+                        <article
+                          aria-label="Message from another thread"
+                          className="turn-child-result"
+                        >
+                          <TurnActionMenu
+                            location={{
+                              mode: "work",
+                              threadId: String(props.threadId),
+                              turnId: String(row.turn.turnId),
+                              message: { role: "user" },
+                            }}
+                            actions={turnActionsFor("user", row.turn).actions}
+                            onAction={(value) => onTurnAction(value, "user", row.turn)}
+                          >
+                            <AgentThreadMessageCard message={threadMessage} />
+                            <WorkSentAttachments
+                              attachments={row.turn.attachments}
+                              client={props.turnClient}
+                              threadId={props.threadId}
+                            />
+                          </TurnActionMenu>
+                        </article>,
+                      );
+                    }
                     const sentBy = agentTurnSender(String(props.threadId), String(row.turn.turnId));
                     return withRowHandoff(
                       row.handoff,
@@ -4709,7 +4739,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           : [],
                       ),
                       (entry) =>
-                        parseAutomationFollowUpTurnPrompt(entry.text) === undefined
+                        parseAutomationFollowUpTurnPrompt(entry.text) === undefined &&
+                        parseAgentThreadMessage(entry.text) === undefined
                           ? entry
                           : undefined,
                     ),

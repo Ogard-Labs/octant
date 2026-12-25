@@ -1,7 +1,9 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { ArrowUp, ChevronDown, ChevronRight, ChevronUp, Pencil, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
+import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { QueuedAgentThreadMessage } from "../agents/AgentThreadMessageCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
@@ -38,6 +40,21 @@ function queueControlsDisabled(queue: QueueState, connectionLost: boolean): bool
 
 function isEditable(item: QueueItem): boolean {
   return item.status === "queued" && item.steering !== true && item.payload !== undefined;
+}
+
+/** What a waiting message says, and which thread sent it when the person did not. */
+function QueuedPrompt(props: { readonly prompt: string | undefined }) {
+  if (props.prompt === undefined) return <p>Message content is unavailable.</p>;
+  const threadMessage = parseAgentThreadMessage(props.prompt);
+  return (
+    <p>
+      {threadMessage === undefined ? (
+        props.prompt
+      ) : (
+        <QueuedAgentThreadMessage message={threadMessage} />
+      )}
+    </p>
+  );
 }
 
 /**
@@ -395,7 +412,7 @@ export function ThreadMessageQueue({
                   </div>
                 ) : (
                   <div className="thread-message-queue__bubble">
-                    <p>{item.payload?.prompt ?? "Message content is unavailable."}</p>
+                    <QueuedPrompt prompt={item.payload?.prompt} />
                     {/* A row under the text only when it has words to say: what
                         the message waits on, and Send now. */}
                     {!hasFacts(item, attachments) && (held || item.steering === true) ? null : (

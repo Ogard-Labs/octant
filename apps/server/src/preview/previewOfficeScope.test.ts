@@ -34,9 +34,11 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
       readProject: (id) => (id === owner.id ? owner : alias),
       readWindowWorkspace: () => ({ workspace, aggregateVersion: workspace.version }),
       readShellSettings: () => undefined,
+      readCodeThread: () => undefined,
     },
     artifacts: { snapshot: () => artifacts },
     readThread,
+    effectiveCode: () => undefined,
     runningAccess,
   });
   const read = () => resolve(windowId, target, join(owner.binding.canonicalRoot, "draft.docx"));

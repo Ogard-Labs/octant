@@ -263,6 +263,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "rail-beside", open: "button[aria-label^='Account menu']" },
   { id: "rail-usage", waitFor: ".rail-usage-ring" },
   { id: "subagent-progress", narrow: true },
+  { id: "thread-agent-messages", narrow: true },
   // The application ground under the sidebar and a workspace column; see
   // groundScenes.tsx for what each one covers.
   { id: "ground-builtin", tolerance: GROUND_TOLERANCE },

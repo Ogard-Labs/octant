@@ -7,6 +7,7 @@ import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueSnapshot,
 } from "@octant/contracts";
+import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { ThreadMessageQueue } from "./ThreadMessageQueue";
 import { useQueueComposerKeys } from "./useQueueComposerKeys";
 import { useThreadMessageQueue } from "./useThreadMessageQueue";
@@ -75,6 +76,31 @@ describe("message queue controls", () => {
       );
     },
   );
+
+  it("says which thread a waiting message came from, without the host's words around it", async () => {
+    const host = queueTestHost();
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: { mode: "chat", threadId },
+        requestId: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        expectedVersion: 0,
+        payload: { mode: "chat", prompt: agentThreadMessageText("Stop after the commit.") },
+      }),
+    );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    expect(
+      await screen.findByText("Message from another thread: Stop after the commit."),
+    ).toBeVisible();
+  });
 
   it("shows each waiting message with keyboard-operable edits, ordering, removal and pause", async () => {
     const user = userEvent.setup();

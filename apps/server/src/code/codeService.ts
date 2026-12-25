@@ -892,6 +892,11 @@ export interface ManagedCodeThreadCreationPort {
 export interface CodeFileRootResolution {
   /** Host-only retained binding/physical proof; never a renderer assertion. */
   readonly current?: () => boolean;
+  /** Late checks for guarded replacements in the thread's own Git checkout. */
+  readonly publication?: {
+    readonly confirm: () => Promise<boolean>;
+    readonly withReceipt?: <T>(run: () => Promise<T>) => Promise<T | undefined>;
+  };
   readonly fileId: CodeFileId;
   readonly rootPath: string;
   readonly rootIdentity: FileIdentity;
@@ -1147,7 +1152,8 @@ export interface CodeServiceOptions {
    * compiling and answers `unavailable` rather than pretending the repository
    * is empty.
    */
-  readonly files: Pick<CodeFileService, "open" | "save"> & Partial<Pick<CodeFileService, "list">>;
+  readonly files: Pick<CodeFileService, "open" | "save"> &
+    Partial<Pick<CodeFileService, "list" | "inspect">>;
   /**
    * Discovery of the repository tests a thread's checkout offers. Optional for
    * the same reason as `files.list`: a host that wired no discovery answers an
@@ -1775,7 +1781,7 @@ export class CodeService {
   readonly #gitHistory: CodeServiceOptions["gitHistory"];
   readonly #lineAttribution: CodeServiceOptions["lineAttribution"];
   readonly #serverGitHistory: CodeServiceOptions["serverGitHistory"];
-  readonly #files: Pick<CodeFileService, "open" | "save"> & Partial<Pick<CodeFileService, "list">>;
+  readonly #files: CodeServiceOptions["files"];
   readonly #tests: CodeRepositoryTestDiscoveryPort | undefined;
   readonly #serverCheckout: CodeServiceOptions["serverCheckout"];
   readonly #watcher: Pick<CodeFileWatchService, "watch"> | undefined;
@@ -6867,10 +6873,45 @@ export class CodeService {
       );
     };
     if (!current()) return undefined;
+    // A preview may also name an extra folder or run without the desktop
+    // helper. Neither supplies a checkout file for manual Office editing.
+    const inspect = this.#files.inspect?.bind(this.#files);
+    const codeEdit =
+      inspect &&
+      root.current &&
+      root.relativePath === undefined &&
+      isCodeRelativePath(input.relativePath) &&
+      !input.relativePath.split("/").some((part) => part.toLowerCase() === ".git")
+        ? {
+            checkout: authorized.checkout,
+            ...(root.publication && { publication: root.publication }),
+            inspect: () =>
+              inspect({
+                rootPath: root.rootPath,
+                rootIdentity: root.rootIdentity,
+                path: input.relativePath,
+              }),
+            current: () => {
+              const file = this.#persistence.readCodeFileReference(root.fileId);
+              return (
+                !this.#moveHeld?.(input.threadId) &&
+                repeatsJournaledCheckout(
+                  this.#persistence.readCodeCheckout(input.checkoutId),
+                  authorized.checkout,
+                ) &&
+                (!file ||
+                  (file.threadId === input.threadId &&
+                    file.checkoutId === input.checkoutId &&
+                    file.state !== "saving"))
+              );
+            },
+          }
+        : undefined;
     return {
       port: this.#fileSource,
       folder: root.rootPath,
       relativePath: pathInResolvedRoot(root, input.relativePath),
+      ...(codeEdit && { codeEdit }),
       identity: JSON.stringify([
         authorized.thread.bindingRevisionId,
         root.rootPath,

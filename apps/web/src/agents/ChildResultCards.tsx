@@ -231,6 +231,8 @@ export function FoldedText(props: {
   readonly text: string;
   readonly markdown?: boolean;
   readonly target?: object | undefined;
+  /** What the button that unfolds a long text says. */
+  readonly moreLabel?: string;
   readonly children?: (content: ReactNode) => ReactNode;
 }) {
   const long =
@@ -265,7 +267,7 @@ export function FoldedText(props: {
           type="button"
           variant="ghost"
         >
-          {open ? "Show less" : "Show full result"}
+          {open ? "Show less" : (props.moreLabel ?? "Show full result")}
         </OctantButton>
       ) : null}
     </div>

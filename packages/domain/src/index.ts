@@ -348,6 +348,7 @@ export * from "./turnActivityTiming";
 export * from "./turnOutcomeWords";
 export * from "./toolKinds";
 export * from "./childResultDelivery";
+export * from "./agentThreadMessage";
 export * from "./subagentWords";
 export * from "./readableModelId";
 export * from "./shortAge";

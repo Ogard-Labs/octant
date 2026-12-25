@@ -1452,8 +1452,10 @@ renders Markdown with the preview's own viewer.
 
 In a local Work or Code thread, choosing an existing Office or PDF file in
 Files opens Document beside the conversation. Show its name, folder and
-read-only status. A compact picker switches among the last eight explicit
-choices in this pane and thread. Keep those choices for up to eight pane and
+read-only preview. Offer [Edit](workspace.md#editing-local-office-files) for
+supported selections in an authorized local Office file. A compact picker
+switches among the last eight explicit choices in this pane and thread.
+Keep those choices for up to eight pane and
 thread combinations in this window. A later choice supersedes a pending
 citation or file lookup. While Document replaces Files in an unsplit dock,
 suspend Files and preserve its editor tabs and drafts until the person

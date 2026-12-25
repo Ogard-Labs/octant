@@ -2840,6 +2840,8 @@ export function startOctantServer(
       workResearchProjection,
       workResearchRoutes,
     } = wireWorkFiles({
+      canOpenWorkOrCodeThread,
+      codeOperationRuntime,
       codeService,
       codeSessionAuthority,
       completeRepoLesson,

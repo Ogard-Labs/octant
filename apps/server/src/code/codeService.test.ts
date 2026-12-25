@@ -9256,6 +9256,45 @@ describe("CodeService.readFile", () => {
     fixture.roots.resolve.mockResolvedValue(root);
     const resolved = await fixture.service.resolvePreviewFile(ids.window, choice);
     expect(resolved).toMatchObject({ folder: "/checkout", relativePath });
+    const edit = resolved?.codeEdit;
+    if (!edit) throw new Error("Missing checkout inspection");
+    expect(edit.current()).toBe(true);
+    await edit.inspect();
+    expect(fixture.files.inspect).toHaveBeenCalledWith({
+      rootPath: root.rootPath,
+      rootIdentity: root.rootIdentity,
+      path: relativePath,
+    });
+    fixture.persistence.readCodeCheckout.mockReturnValueOnce(
+      decodeCodeCheckoutIdentity({
+        ...checkout,
+        head: { kind: "detached", oid: nextDigest.slice(0, 40) },
+      }),
+    );
+    expect(edit.current()).toBe(false);
+    fixture.persistence.readCodeFileReference.mockReturnValueOnce(
+      decodeCodeFileReference({
+        id: ids.file,
+        threadId: ids.thread,
+        checkoutId: checkout.id,
+        relativePath,
+        digest: oldDigest,
+        byteLength: 12,
+        state: "saving",
+        version: 1,
+        updatedAt: now,
+      }),
+    );
+    expect(edit.current()).toBe(false);
+    expect(
+      (
+        await fixture.service.resolvePreviewFile(ids.window, {
+          ...choice,
+          relativePath: decodeCodeRelativePath(".git/draft.docx"),
+        })
+      )?.codeEdit,
+    ).toBeUndefined();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     expect(
       await fixture.service.resolvePreviewFile(ids.window, {
         ...choice,
@@ -10333,7 +10372,7 @@ function serviceFixture(
         : { worktreeRemoteFacts: options.worktreeRemoteFacts }),
     })),
   };
-  const files = { open: vi.fn(), save: vi.fn() };
+  const files = { open: vi.fn(), save: vi.fn(), inspect: vi.fn() };
   const tests = { discover: vi.fn(async () => [] as ReadonlyArray<never>) };
   const approvals = { validate: vi.fn(async () => options.approve === true) };
   const workingDirectories = {

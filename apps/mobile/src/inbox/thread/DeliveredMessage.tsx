@@ -4,14 +4,18 @@ import {
   parseChildResultDelivery,
   type ChildResultBlock,
 } from "@octant/domain/child-result-delivery";
-import { useMemo, useState, type ReactNode } from "react";
+import type { AgentThreadMessage } from "@octant/domain/agent-thread-message";
+import { useContext, useMemo, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
 import { Icon } from "../../ui/Icon";
+import { MessageActionsDisabledContext } from "../../ui/MessageActionsDisabledContext";
 import { MessageBlocks } from "../../ui/MessageBlocks";
 import { Text } from "../../ui/Text";
+import { ThreadLinksContext } from "../../ui/threadLinks";
 import { pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
+import { agentMessageSender } from "./agentMessageSender";
 import { TurnNote } from "./TurnNotes";
 
 /**
@@ -98,6 +102,54 @@ function AgentResult(props: { readonly block: ChildResultBlock }) {
   );
 }
 
+/**
+ * A message another thread's agent sent into this one. The person did not write
+ * it, so it stands as a delivered report does, under the thread it came from.
+ */
+export function AgentMessage(props: {
+  readonly message: AgentThreadMessage;
+  /** What a steered message says of when it came. */
+  readonly note?: string;
+  readonly testID: string;
+}) {
+  const { message } = props;
+  const { colors } = useTheme();
+  const threads = useContext(ThreadLinksContext);
+  const sender = agentMessageSender(message, threads);
+  // A held transcript opens nothing, as its replies' own links do not.
+  const held = useContext(MessageActionsDisabledContext);
+  const opens = !held && threads.titleOf(message.senderThreadId) !== undefined;
+  return (
+    <View testID={props.testID}>
+      {props.note === undefined ? null : <TurnNote>{props.note}</TurnNote>}
+      {message.kind === "wake" ? (
+        <TurnNote>{MOBILE_COPY.messageWake(sender)}</TurnNote>
+      ) : (
+        <Folded
+          hide={MOBILE_COPY.messageHide}
+          show={MOBILE_COPY.messageShow}
+          title={MOBILE_COPY.messageFrom(sender)}
+        >
+          <MessageBlocks text={message.text} tone="assistant" />
+          {message.hostNote === undefined ? null : <TurnNote>{message.hostNote}</TurnNote>}
+        </Folded>
+      )}
+      {opens ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => threads.open(message.senderThreadId)}
+          testID={`${props.testID}-open`}
+          {...pressFeedback(colors.textPrimary, styles.header)}
+        >
+          <Text style={[styles.action, { color: colors.accent }]}>
+            {MOBILE_COPY.messageOpenThread}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 function Title(props: { readonly children: string }) {
   const { colors } = useTheme();
   return <Text style={[styles.title, { color: colors.textSecondary }]}>{props.children}</Text>;
@@ -113,7 +165,12 @@ function AsWritten(props: { readonly text: string }) {
 }
 
 /** One delivered report as a line that opens to its words. Without words it says so instead. */
-function Folded(props: { readonly title: string; readonly children?: ReactNode }) {
+function Folded(props: {
+  readonly title: string;
+  readonly show?: string;
+  readonly hide?: string;
+  readonly children?: ReactNode;
+}) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   if (props.children === undefined) {
@@ -124,7 +181,9 @@ function Folded(props: { readonly title: string; readonly children?: ReactNode }
       </View>
     );
   }
-  const action = open ? MOBILE_COPY.resultHide : MOBILE_COPY.resultShow;
+  const action = open
+    ? (props.hide ?? MOBILE_COPY.resultHide)
+    : (props.show ?? MOBILE_COPY.resultShow);
   return (
     <View>
       <Pressable

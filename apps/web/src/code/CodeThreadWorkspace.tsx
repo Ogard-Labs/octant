@@ -173,11 +173,13 @@ import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceCompos
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
+import { AgentThreadMessageCard } from "../agents/AgentThreadMessageCard";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
+import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
 import { ScheduledFollowUpMark } from "../automation/ScheduledFollowUpMark";
 import { InlineThreadPlan } from "../plan/InlineThreadPlan";
 import { ThreadPlanProposal } from "../plan/ThreadPlanProposal";
@@ -1306,8 +1308,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             message.delivery === undefined &&
             (message.sourceThreadId === undefined ||
               String(message.sourceThreadId) === String(props.threadId)) &&
-            // A routine's scheduled follow-up is the host's, not the person's.
-            parseAutomationFollowUpTurnPrompt(message.text) === undefined
+            // A routine's scheduled follow-up is the host's, and another
+            // thread's message its agent's; neither is the person's.
+            parseAutomationFollowUpTurnPrompt(message.text) === undefined &&
+            parseAgentThreadMessage(message.text) === undefined
               ? { id: String(message.operationId ?? message.id), text: message.text }
               : undefined,
           ),
@@ -1358,9 +1362,22 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     input: textareaRef,
     projectId: view?.thread.projectId,
     checkoutId: view?.checkout.id,
+    ...(props.controller.officeOpen && { officeOpen: props.controller.officeOpen }),
+    reconnecting:
+      props.controller.status !== "ready" ||
+      !displayReady ||
+      props.controller.recoveringTranscript === true,
+    canEditOffice:
+      view?.checkout.availability === "available" &&
+      view.thread.checkoutId === view.checkout.id &&
+      view.thread.markedDoneAt === undefined &&
+      view.thread.executionPolicy !== "plan" &&
+      !(
+        (props.controller.turnStatus === "running" || props.controller.turnStatus === "waiting") &&
+        conversation.findLast((message) => message.role === "user")?.executionPolicy === "plan"
+      ),
     enabled:
       !readOnly &&
-      !connectionLost &&
       !anotherComputer &&
       !serverCheckout &&
       view?.thread.lifecycle === "active" &&
@@ -3052,6 +3069,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.role === "user"
                       ? parseAutomationFollowUpTurnPrompt(message.text)
                       : undefined;
+                  // So is a message another thread's agent sent, by the host's words around it.
+                  const threadMessage =
+                    message.role === "user" && !hostDelivered
+                      ? parseAgentThreadMessage(message.text)
+                      : undefined;
                   const stopped = stoppedByPerson(message);
                   const replyText = stopped ? withoutPersonStop(message.text) : message.text;
                   // Only the newest turn can stand on the open card; an older
@@ -3129,15 +3151,17 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 ? "Results from agents on other members"
                                 : questionDelivery
                                   ? "Questions from agents"
-                                  : followUpPrompt !== undefined
-                                    ? "Scheduled follow-up"
-                                    : message.role === "user"
-                                      ? sentBy === undefined
-                                        ? "Your message"
-                                        : `Message from ${sentBy}`
-                                      : "Assistant message"
+                                  : threadMessage !== undefined
+                                    ? "Message from another thread"
+                                    : followUpPrompt !== undefined
+                                      ? "Scheduled follow-up"
+                                      : message.role === "user"
+                                        ? sentBy === undefined
+                                          ? "Your message"
+                                          : `Message from ${sentBy}`
+                                        : "Assistant message"
                         }
-                        className={`code-thread-workspace__message ${hostDelivered ? "turn-child-result" : message.role === "user" ? "turn-user" : "turn-agent"}`}
+                        className={`code-thread-workspace__message ${hostDelivered || threadMessage !== undefined ? "turn-child-result" : message.role === "user" ? "turn-user" : "turn-agent"}`}
                       >
                         <TurnActionMenu
                           location={
@@ -3198,6 +3222,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                     !hostDelivered &&
                                     sentBy === undefined &&
                                     followUpPrompt === undefined &&
+                                    threadMessage === undefined &&
                                     message.sourceThreadId === undefined &&
                                     message.role === "user" &&
                                     message.operationId !== undefined,
@@ -3265,6 +3290,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             <RemoteHelperResultCards text={message.text} />
                           ) : questionDelivery ? (
                             <HelperQuestionCards text={message.text} />
+                          ) : threadMessage !== undefined ? (
+                            <>
+                              {gallery}
+                              <AgentThreadMessageCard message={threadMessage} />
+                            </>
                           ) : message.role === "user" ? (
                             <>
                               {/* What the user typed stays exactly as they typed it,

@@ -1269,6 +1269,24 @@ of at most 80 characters, which is the offer's title wherever the title and
 prompt fit the task together. A task sent as the prompt alone reads after the
 same label, a short first line of its own standing where the title would.
 
+A message another thread's agent sent is the same kind of turn in Work and
+Code: a left-aligned "Message from <thread>" card with the message as Markdown,
+folded after about eight lines behind Show full message. The name is the
+sending thread's own and opens its card, with **Open thread**; a thread this
+window does not list reads "another thread". One on another of the person's
+computers reads "<thread> on <computer>" with **Open on <computer>** where this
+window lists that computer's Code threads, and "a thread on <computer>"
+elsewhere. What the host asked for after the message,
+such as a structured result, sits behind an Added by Octant disclosure. A
+message steered into the running turn is the same card under "Sent while the
+turn ran", a waiting one names its thread in the queue, and a turn the host
+started because a message waits says which thread left it.
+
+A reply names a thread with a link to `octant:thread/<thread id>`, which agents
+with `octant_threads` are told. It is drawn as the thread's reference where the
+window lists that thread, here or on another of the person's computers, and as
+its words anywhere else, as in a Canvas document. Every other `octant:` link in a reply is its words.
+
 Subagents the provider runtime started itself are rows in the same card,
 counted and previewed by the same rules as managed runs, finished ones
 included, each reading "Started by <provider>" with its model or "Model
@@ -1821,8 +1839,8 @@ brings back the prompts the person sent in this thread, newest first, and
 ArrowDown walks forward again to an empty prompt. The arrows recall only while
 the recalled text is unedited and the caret is on its first line (ArrowUp) or
 last line (ArrowDown); once the person edits it, the arrows move the caret
-again. The prompts come from the loaded transcript; reports the host delivered
-and a routine's scheduled follow-ups are not the person's and are not recalled. A recalled prompt is not counted as
+again. The prompts come from the loaded transcript; reports the host delivered,
+messages from other threads and a routine's scheduled follow-ups are not the person's and are not recalled. A recalled prompt is not counted as
 typed until the person edits it.
 
 A paste of 32 KiB or more, or one that would take the prompt past the 200,000

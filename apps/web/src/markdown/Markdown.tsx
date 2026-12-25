@@ -206,7 +206,7 @@ const MarkdownBlock = memo(function MarkdownBlock(props: {
             ? () => ""
             : props.documentFragments
               ? documentFragmentOrHttpUrls
-              : onlyHttpUrls
+              : threadOrHttpUrls
         }
       >
         {props.body}
@@ -475,6 +475,15 @@ function isDocumentFragment(href: string): boolean {
 /** A Canvas, a thread or a Project file a Canvas document names inline. */
 function isInlineReference(href: string): boolean {
   return CANVAS_INLINE_REFERENCE_HREF.test(href) || CANVAS_FILE_REFERENCE_HREF.test(href);
+}
+
+/**
+ * A reply may name a thread as well as a web page. The link opens nothing by
+ * itself: it is drawn as the thread's reference only where this window lists
+ * the thread, and as its own words anywhere else.
+ */
+function threadOrHttpUrls(url: string): string {
+  return CANVAS_INLINE_REFERENCE_HREF.exec(url)?.[1] === "thread" ? url : onlyHttpUrls(url);
 }
 
 /**
