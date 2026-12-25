@@ -10,7 +10,7 @@ import { readConfinedWorkFile } from "../work/workConfinedRead";
 import { liveWorkFilesystem as filesystem, type WorkFileStat } from "../work/workFilesystemPort";
 import { getWorkFormatAdapter } from "../work/workFormatAdapter";
 import { reviseOfficeStructure } from "../work/workOfficeRevision";
-import { decodeEditableSlides } from "../work/workPptxAdapter";
+import { revisePreviewSlides } from "./previewSlideEditor";
 import { officeSave } from "../work/workOfficeSave";
 import { DEFAULT_DOCUMENT_BUDGET, parseDocument } from "./previewDocumentChunker";
 import "../work/workFormatAdapters";
@@ -110,8 +110,10 @@ async function editCurrent(
   if (!adapter) return { kind: "unsupported" };
   let edited;
   try {
-    const editable = format === "pptx" ? { ...adapter, decode: decodeEditableSlides } : adapter;
-    edited = reviseOfficeStructure(editable, source, change?.text);
+    edited =
+      format === "pptx"
+        ? revisePreviewSlides(source, input.maxRenderBytes, change?.text)
+        : reviseOfficeStructure(adapter, source, change?.text);
   } catch {
     return { kind: "unsupported" };
   }

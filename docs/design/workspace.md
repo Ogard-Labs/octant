@@ -1978,8 +1978,10 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details, frozen panes, merged cells, slide table ranges and speaker notes travel
-only in authorized local file chunks, including on a cache hit. They use the
+In previews, Word structure, formula details, frozen panes, merged cells,
+slide table ranges and speaker notes travel only in authorized local file
+chunks, including on a cache hit. The [local Work editor](#powerpoint-speaker-notes)
+can also read speaker notes with the complete slide text. The chunks use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the
 ranges would displace slide text or notes.
@@ -2399,7 +2401,8 @@ file. Save remains the explicit disk write.
 
 In **Document** beside the active local Work thread, choose **Edit** for the
 selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
-current PowerPoint slide. For a slide, choose a title or body line. Review
+current PowerPoint slide. For a slide, choose a title, a body line or
+**Speaker notes**. A slide without editable text still offers notes. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
 The proposal lives only in that dialog. A preview refresh keeps it and
@@ -2437,6 +2440,42 @@ physical folder and file, opaque target, change time and bytes. Stage a
 sibling file, recheck the source and authority at publication, then refresh
 the preview on success. This manual save adds no journaled artifact, backup
 or recovery store. A structural check cannot guarantee native layout.
+
+#### PowerPoint speaker notes
+
+Edit one slide’s notes at a time. The local editor marks each notes paragraph
+with `> ` after the slide text so a note can contain a heading or slide
+separator without changing the deck. Keep notes out of quotes and legacy
+Markdown exports. Compare the complete notes to the current slide in the
+preview. Refuse clipped input or output. Slide text and notes together must
+fit the 256 KiB slide limit and the host’s cumulative render limit. Optional
+table ranges can be dropped to keep the text. When the slide has more than
+128 projected title and body lines, offer only **Speaker notes** in the editor.
+
+Follow presentation order and the selected slide’s internal notes relationship.
+Edit only the standalone body placeholder. Keep slide images, numbers, dates,
+footers, other shapes and the slide itself unchanged. Keep existing paragraphs,
+runs and their formatting. Match unchanged paragraphs in order, including
+those between edits. Refuse reordered matches or a change in the number of
+identical cues when a matching cue remains, since the editor cannot tell
+which formatting to retain. Edit the intervening text by position. Clear text
+in place and reuse cleared runs and empty paragraphs before adding new ones.
+When filling only some of the cleared paragraphs or empty placeholders,
+require consecutive candidates with matching paragraph and run formatting.
+Otherwise a revised line between candidates can inherit the wrong style. Within
+an empty paragraph, fill the first run only if all runs have the same style.
+Each nonempty line represents one paragraph. Do not infer blank lines that
+the preview omits. Refuse ambiguous or shared notes, locked text, fields,
+embedded breaks and changes spanning different styles. Refuse links on
+the shape or its text. Check every level of the notes master’s default
+text styles too, since new and edited paragraphs can inherit those links.
+
+If the slide has no notes part, allocate an unused part name and relationship
+ID. Add the notes part, its slide backlink, a link to the existing notes master
+when present, the slide’s notes link and the content type override. Preserve
+the existing relationships and master layout. Reopen the complete package and
+verify the reviewed text and notes before publication. An unsupported edit
+leaves the original intact.
 
 ### Legacy Work Office revisions
 
@@ -2529,7 +2568,8 @@ uses transitional Office namespaces. Reject Strict OOXML namespaces, including
 mixed parts, so that aliases cannot hide elements from these checks. It rejects
 encrypted, signed, macro-bearing and unsupported protected packages, and
 refuses external relationships without following them. It copies untouched
-compressed entries, keeps the relationship and content-type parts intact,
+compressed entries, keeps the relationship and content-type parts intact
+except when [adding speaker notes](#powerpoint-speaker-notes),
 checks the changed XML, reopens the package and compares its parts and text
 with the intended result. This is a structural check. It cannot prove how an
 Office application will lay out the result.
