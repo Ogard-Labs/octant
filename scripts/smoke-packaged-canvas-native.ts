@@ -58,13 +58,13 @@ export function publicLinkMenuLabel(
 
 // The inline fixture also shows the signups heading. Vision sometimes reads
 // the tab's small version picker as "y1 v". Only accept that reading beside
-// the tab's Reading view control.
+// the tab's Comments control, which the inline Canvas does not have.
 export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: string }>): boolean {
   const hasVersion = rows.some(({ text }) => /\bv1\b/i.test(text));
   const hasPicker = rows.some(({ text }) => /^y1 v$/i.test(text.trim()));
-  const hasReadingView = rows.some(({ text }) => text.trim() === "Reading view");
+  const hasComments = rows.some(({ text }) => /\bComments\b/.test(text));
   return (
-    (hasVersion || (hasPicker && hasReadingView)) &&
+    (hasVersion || (hasPicker && hasComments)) &&
     rows.some(({ text }) => /Signups this week/i.test(text))
   );
 }

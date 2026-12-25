@@ -66,17 +66,17 @@ describe("packaged Canvas export destination", () => {
 
 describe("the packaged Canvas tab", () => {
   const heading = { text: "Signups this week" };
-  const reading = { text: "Reading view" };
+  const comments = { text: "Comments" };
 
   it("recognizes the fixture and its version picker", () => {
     expect(showsFixtureCanvasTab([{ text: "v1" }, heading])).toBe(true);
-    expect(showsFixtureCanvasTab([{ text: "y1 v" }, reading, heading])).toBe(true);
+    expect(showsFixtureCanvasTab([{ text: "y1 v" }, comments, heading])).toBe(true);
   });
 
   it("rejects the inline fixture, another version and an unrelated open tab", () => {
     expect(showsFixtureCanvasTab([heading])).toBe(false);
     expect(showsFixtureCanvasTab([{ text: "y1 v" }, heading])).toBe(false);
-    expect(showsFixtureCanvasTab([{ text: "v10" }, reading, heading])).toBe(false);
-    expect(showsFixtureCanvasTab([{ text: "v1" }, reading])).toBe(false);
+    expect(showsFixtureCanvasTab([{ text: "v10" }, comments, heading])).toBe(false);
+    expect(showsFixtureCanvasTab([{ text: "v1" }, comments])).toBe(false);
   });
 });
