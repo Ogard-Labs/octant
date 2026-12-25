@@ -29,9 +29,6 @@ function activityState(row: MobileInboxRow, now: Date): ActivityState | "recent"
     case "working":
     case "finished":
       return kind;
-    case "woke":
-      // The row says its snooze ended; what its turn left is still unread.
-      return row.unread === true ? "finished" : "recent";
     default:
       return "recent";
   }

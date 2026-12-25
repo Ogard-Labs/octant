@@ -1,7 +1,6 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { needsInboxAttention, rowsToReview } from "./inboxWorkPresentation";
-import { mobileThreadShelf } from "./threadArrangement";
-import { threadRowState } from "./threadRowState";
+import { activeThreadState } from "./threadRowState";
 
 export type MobileInboxFilter = "all" | "urgent" | "decide" | "stuck" | "finished" | "failed";
 
@@ -49,40 +48,48 @@ export function rowsForInboxFilter(
   if (filter === "finished") return rowsToReview(rows, now);
   // A failed turn is the host's fact, kept until a later turn replaces it. A
   // row that reads something above Failed (Working, Limited, a wait) lists there.
-  if (filter === "failed")
-    return rows.filter(
-      (row) =>
-        mobileThreadShelf(row, now) === "active" && threadRowState(row, now).kind === "failed",
-    );
-  return rows.filter((row) => needsInboxAttention(row, now) && matches(row, filter));
+  if (filter === "failed") return rows.filter((row) => activeThreadState(row, now) === "failed");
+  return rows.filter(
+    (row) => needsInboxAttention(activeThreadState(row, now)) && matches(row, filter),
+  );
 }
 
 export function inboxFilterCounts(
   rows: ReadonlyArray<MobileInboxRow>,
   now: Date = new Date(),
 ): Readonly<Record<MobileInboxFilter, number>> {
-  const count = (filter: MobileInboxFilter) => rowsForInboxFilter(rows, filter, now).length;
-  return {
-    all: count("all"),
-    urgent: count("urgent"),
-    decide: count("decide"),
-    stuck: count("stuck"),
-    finished: count("finished"),
-    failed: count("failed"),
-  };
+  // Resolve a row only once for the entire strip of filter counts.
+  const counts = { all: 0, urgent: 0, decide: 0, stuck: 0, finished: 0, failed: 0 };
+  for (const row of rows) {
+    const state = activeThreadState(row, now);
+    if (state === "finished" || state === "failed") counts[state] += 1;
+    else if (needsInboxAttention(state)) {
+      counts.all += 1;
+      if (matches(row, "urgent")) counts.urgent += 1;
+      if (matches(row, "decide")) counts.decide += 1;
+      else counts.stuck += 1;
+    }
+  }
+  return counts;
 }
 
 const WAITING_RANK = { approval: 0, question: 1, failed: 2, finished: 3 } as const;
 
 function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
-  if (mobileThreadShelf(row, now) !== "active") return undefined;
-  if (row.waitingAsk?.question === true) return WAITING_RANK.question;
-  if (row.waitingAsk !== undefined || row.live === "needs-input") return WAITING_RANK.approval;
-  // The host's own fact, still shown: a row that reads something above Failed is not here.
-  if (threadRowState(row, now).kind === "failed") return WAITING_RANK.failed;
-  // A running thread is not finished, as in the desktop's To review.
-  if (row.unread === true && row.live !== "working") return WAITING_RANK.finished;
-  return undefined;
+  switch (activeThreadState(row, now)) {
+    case "input":
+      return WAITING_RANK.question;
+    case "asking":
+      return row.waitingAsk !== undefined || row.live === "needs-input"
+        ? WAITING_RANK.approval
+        : undefined;
+    case "failed":
+      return WAITING_RANK.failed;
+    case "finished":
+      return WAITING_RANK.finished;
+    default:
+      return undefined;
+  }
 }
 
 /**

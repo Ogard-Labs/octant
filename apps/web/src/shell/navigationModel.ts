@@ -9,7 +9,11 @@ import type {
 } from "@octant/contracts";
 import type { CodeCheckWait } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
+import {
+  hasTurnStop,
+  threadLimitHolds,
+  type SidebarThreadStatusInput,
+} from "@octant/domain/sidebar-thread-status-policy";
 import type {
   SidebarDestinationCustomization,
   SidebarDestinationId,
@@ -337,14 +341,6 @@ export interface ChatThreadNavigationItem {
   readonly runningSubagentCount?: number;
 }
 
-/** A reset clears the Limited countdown. Only the host can replace the stopped turn. */
-export function hasTurnStop(thread: {
-  readonly latestTurnFailed?: boolean | undefined;
-  readonly limited?: ThreadUsageLimited | undefined;
-}): boolean {
-  return thread.latestTurnFailed === true || thread.limited !== undefined;
-}
-
 /** The same activity precedence applies in the Project tree and Activity view. */
 export function threadRowActivity(thread: ChatThreadNavigationItem): ThreadRowActivity {
   const activity =
@@ -352,22 +348,6 @@ export function threadRowActivity(thread: ChatThreadNavigationItem): ThreadRowAc
     (thread.followUp === true ? "attention" : thread.unread === true ? "unread" : "idle");
   // Code supplies the activity directly. Chat and Work can supply only the read cursor.
   return activity === "unread" && hasTurnStop(thread) ? "idle" : activity;
-}
-
-/**
- * Whether a row still says Limited. The host reports the stop; the row drops
- * it once the reset the host named has passed on this clock, and a snoozed or
- * settled thread says where it rests instead.
- */
-export function threadLimitHolds(
-  row: {
-    readonly limited?: ThreadUsageLimited | undefined;
-    readonly shelf?: ChatThreadNavigationItem["shelf"] | undefined;
-  },
-  now: number,
-): boolean {
-  if (row.limited === undefined || row.shelf !== undefined) return false;
-  return row.limited.resetsAt === undefined || Date.parse(row.limited.resetsAt) > now;
 }
 
 /**

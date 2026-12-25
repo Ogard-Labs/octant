@@ -1,5 +1,6 @@
 import type { MobileInboxRow, MobileRowPullRequests } from "@octant/client-runtime";
 import { shortAge } from "@octant/domain/short-age";
+import { hasTurnStop, threadLimitHolds } from "@octant/domain/sidebar-thread-status-policy";
 import {
   INDEFINITE_SNOOZE_UNTIL,
   settledCauseText,
@@ -7,7 +8,7 @@ import {
 } from "@octant/domain/thread-completion-policy";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
-import { mobileThreadShelf, mobileThreadWoke } from "./threadArrangement";
+import { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
 
 /**
  * A Code thread whose own lifecycle the host records as `waiting` or
@@ -104,6 +105,12 @@ export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string 
     .join(" · ");
 }
 
+/** The state a thread contributes to active lists, Inbox and live status. */
+export function activeThreadState(row: MobileInboxRow, now: Date): ThreadRowKind | undefined {
+  if (row.status === "archived" || mobileThreadShelf(row, now) !== "active") return undefined;
+  return stateInPlay(row, now, false, false).kind;
+}
+
 export function threadRowState(row: MobileInboxRow, now: Date, showAge = true): ThreadRowState {
   if (row.snooze !== undefined && mobileThreadShelf(row, now) === "snoozed") {
     return asleep(stateInPlay(row, now, false, true), row.snooze.until, now);
@@ -192,12 +199,21 @@ function stateInPlay(
       age,
     };
   // A thread whose own lifecycle needs the person keeps saying that instead.
-  if (!lifecycleNeedsPerson(row.status) && mobileThreadWoke(row, now))
-    return said("woke", MOBILE_COPY.rowSnoozeEnded);
-  if (row.unread === true) return said("finished", "Finished");
+  const needsPerson = lifecycleNeedsPerson(row.status);
+  if (!needsPerson && mobileThreadWoke(row, now)) return said("woke", MOBILE_COPY.rowSnoozeEnded);
+  // The read mark survives a stopped turn and the expiry of its countdown.
+  if (
+    !resting &&
+    row.unread === true &&
+    !row.restored &&
+    row.status !== "archived" &&
+    !needsPerson &&
+    !hasTurnStop(row)
+  )
+    return said("finished", "Finished");
+  if (needsPerson) return said("asking", "Needs you");
   if (row.reviewState === "pending") return said("in-review", "In review");
   if (row.reviewState === "approved") return said("approved", "Approved");
-  if (lifecycleNeedsPerson(row.status)) return said("asking", "Needs you");
   if (row.waitingSince !== undefined) {
     const waited = showAge ? compactAge(row.waitingSince, now) : "";
     return {
@@ -217,13 +233,11 @@ function stateInPlay(
  * billing one, stays until the host says otherwise.
  */
 function limitedState(row: MobileInboxRow, now: Date, age: string): ThreadRowState | undefined {
-  if (row.limited === undefined) return undefined;
-  const { resetsAt } = row.limited;
+  if (!threadLimitHolds(row, now.getTime())) return undefined;
+  const resetsAt = row.limited?.resetsAt;
   if (resetsAt === undefined) {
     return { kind: "limited", word: MOBILE_COPY.rowLimited, spoken: MOBILE_COPY.rowLimited, age };
   }
-  const resets = Date.parse(resetsAt);
-  if (Number.isNaN(resets) || resets <= now.getTime()) return undefined;
   // Counted as a wake time is, so it never reads "now" while time remains.
   const until = snoozeWakeLabel(resetsAt, now.toISOString());
   return {

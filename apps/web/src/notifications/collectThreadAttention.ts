@@ -1,8 +1,5 @@
-import {
-  hasTurnStop,
-  threadLimitHolds,
-  type ChatThreadNavigationItem,
-} from "../shell/navigationModel";
+import { hasTurnStop, threadLimitHolds } from "@octant/domain/sidebar-thread-status-policy";
+import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
 import { limitResetsInWords } from "../projects/threadRowState";
 import { threadRest } from "../shell/shellModeRouting";

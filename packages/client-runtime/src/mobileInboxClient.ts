@@ -155,6 +155,8 @@ export interface MobileInboxRow {
   readonly hostMarkedUnread?: true;
   /** Activity past what this phone has read: the phone's own, no computer sends it. */
   readonly unread?: boolean;
+  /** Restored on the phone before the host supplied current runtime facts. */
+  readonly restored?: true;
   /** The oldest approval, question or other ask the host says waits on the person here. */
   readonly waitingAsk?: MobileWaitingAsk;
   /** The thread's aggregate version, which a row action sends as its expected version. */

@@ -5,8 +5,10 @@ import {
   resolveSnoozePresets,
   type RestingThreadLifecycle,
 } from "@octant/domain/thread-completion-policy";
+import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
 import type { MobileIconName } from "../ui/symbols";
-import { mobileThreadShelf } from "./threadArrangement";
+import { activeThreadState } from "./threadRowState";
+import { mobileThreadShelf } from "./threadShelf";
 
 const REFUSAL: Readonly<Record<string, string>> = {
   archived: "This thread is archived.",
@@ -85,7 +87,7 @@ export function threadRowActions(
   } = {},
 ): ReadonlyArray<ThreadRowActionOffer> {
   const lifecycle = row.status as RestingThreadLifecycle;
-  const awaitingInput = row.live === "needs-input";
+  const awaitingInput = row.live === "needs-input" || row.waitingAsk !== undefined;
   const shelf = mobileThreadShelf(row, now);
   const archived = row.status === "archived";
   const readMark: ReadonlyArray<ThreadRowActionOffer> =
@@ -212,17 +214,28 @@ export function threadSelectionActions(
 }
 
 /**
- * The rows a heading-wide settle may send commands for: a computer whose
- * session may only watch refuses every one, so its rows are left out.
+ * Idle can also contain stopped turns. A reset only ends the countdown, so
+ * leave those rows to the person's explicit per-thread choice, even then.
  */
 export function settleableRows(
   rows: ReadonlyArray<MobileInboxRow>,
   standingOf: (hostId: string) => { readonly accessLevel?: string } | undefined,
+  now: Date = new Date(),
 ): ReadonlyArray<MobileInboxRow> {
-  return rows.filter(
-    (row) =>
-      !row.toolsOff && !row.legacyDone && standingOf(row.hostId)?.accessLevel !== "read-only",
-  );
+  return rows.filter((row) => {
+    if (
+      row.toolsOff ||
+      row.legacyDone ||
+      row.restored ||
+      hasTurnStop(row) ||
+      standingOf(row.hostId)?.accessLevel === "read-only"
+    )
+      return false;
+    const state = activeThreadState(row, now);
+    return (
+      state === "finished" || state === "idle" || state === "in-review" || state === "approved"
+    );
+  });
 }
 
 function snoozeTimes(now: Date): ReadonlyArray<ThreadRowAction> {

@@ -1,15 +1,16 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { threadRowState } from "./threadRowState";
-import { mobileThreadShelf } from "./threadArrangement";
+import { activeThreadState, type ThreadRowKind } from "./threadRowState";
 
 export type InboxWorkSectionId = "attention" | "working" | "review" | "recent";
 
+export function needsInboxAttention(state: ThreadRowKind | undefined): boolean {
+  return state === "asking" || state === "input" || state === "changes-requested";
+}
+
 function sectionFor(row: MobileInboxRow, now: Date): InboxWorkSectionId {
-  switch (threadRowState(row, now, false).kind) {
-    case "asking":
-    case "input":
-    case "changes-requested":
-      return "attention";
+  const state = activeThreadState(row, now);
+  if (needsInboxAttention(state)) return "attention";
+  switch (state) {
     case "working":
       return "working";
     case "in-review":
@@ -18,14 +19,6 @@ function sectionFor(row: MobileInboxRow, now: Date): InboxWorkSectionId {
     default:
       return "recent";
   }
-}
-
-export function needsInboxAttention(row: MobileInboxRow, now: Date) {
-  return (
-    row.status !== "archived" &&
-    mobileThreadShelf(row, now) === "active" &&
-    sectionFor(row, now) === "attention"
-  );
 }
 
 export interface InboxStatusCounts {
@@ -47,22 +40,16 @@ export function inboxCountedRows(
   now: Date,
 ): ReadonlyArray<MobileInboxRow> {
   if (section === "review") return rowsToReview(rows, now);
-  if (section === "attention") return rows.filter((row) => needsInboxAttention(row, now));
+  if (section === "attention") return rows.filter((row) => sectionFor(row, now) === section);
   return rows.filter((row) => counted(row) && sectionFor(row, now) === section);
 }
 
-/**
- * The desktop's To review: finished turns not opened since, on no shelf. A Work
- * thread reports no position yet, so it never counts.
- */
+/** An unread dot alone never makes an active thread Finished. */
 export function rowsToReview(
   rows: ReadonlyArray<MobileInboxRow>,
   now: Date,
 ): ReadonlyArray<MobileInboxRow> {
-  return rows.filter(
-    (row) =>
-      row.unread === true && row.live !== "working" && mobileThreadShelf(row, now) === "active",
-  );
+  return rows.filter((row) => activeThreadState(row, now) === "finished");
 }
 
 export function inboxStatusCounts(

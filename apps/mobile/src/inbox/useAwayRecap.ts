@@ -80,7 +80,7 @@ const key = (host: KeptPairing, mode: MobileInboxRow["mode"]) =>
 
 function outcome(row: MobileInboxRow, now: Date): RecapItem["kind"] | undefined {
   if (row.completedAt || (row.snooze && mobileThreadShelf(row, now) !== "active")) return undefined;
-  const state = liveStatusStateForInboxRow(row);
+  const state = liveStatusStateForInboxRow(row, now);
   if (
     state === "approval-needed" ||
     state === "needs-input" ||
