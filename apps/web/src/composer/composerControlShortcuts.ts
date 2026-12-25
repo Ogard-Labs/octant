@@ -95,6 +95,9 @@ function isBackground(element: Element | null): boolean {
 }
 
 function startsTyping(event: KeyboardEvent, target: Element | null): boolean {
+  // Space in a focused transcript scrolls it, in either direction.
+  if (event.key === " " && document.activeElement?.matches("[data-transcript-window]"))
+    return false;
   return (
     !event.metaKey &&
     !event.ctrlKey &&
@@ -104,8 +107,10 @@ function startsTyping(event: KeyboardEvent, target: Element | null): boolean {
     isBackground(target) &&
     isBackground(document.activeElement) &&
     document.getSelection()?.isCollapsed !== false &&
+    // Sidebar results stay visible on blur. Only a picker in the current
+    // pane or an overlay can claim typing once focus has left the sidebar.
     document.querySelector(
-      ':is(dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"]):not([hidden], [hidden] *, [inert] *, [data-closed])',
+      ':is(dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"]):not([hidden], [hidden] *, [inert], [inert] *, [data-closed], .sidebar-search-results__list, .workspace-pane[data-active="false"] [role="listbox"])',
     ) === null
   );
 }

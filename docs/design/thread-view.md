@@ -1519,8 +1519,9 @@ composer and continues there. In a split, typing stays in the active pane.
 The draft stays untouched if there is no clear writable composer, text is
 selected, or a dialog, menu or page covers the thread. Review keeps its
 single-key commands. Shortcuts, input methods and focused controls keep
-their keys, including Space and Enter on buttons. Moving focus this way
-never sends a message.
+their keys, including Space and Enter on buttons and Space or Shift+Space
+to scroll a focused transcript. Sidebar search results can stay visible
+while typing in the thread. Moving focus this way never sends a message.
 
 Settings › Keybindings › Composer › **Send with** chooses, for this client only,
 which key sends: **Enter** (the default; Shift+Enter starts a new line), **⌘↩

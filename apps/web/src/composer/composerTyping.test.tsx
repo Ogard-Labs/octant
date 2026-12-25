@@ -56,6 +56,7 @@ describe("typing with no control focused", () => {
       <>
         <section className="workspace-pane" data-active={left}>
           <Composer name="Left" draft="Keep" />
+          <div role="listbox" aria-label="Left suggestions" />
         </section>
         <section className="workspace-pane" data-active={!left}>
           <Composer name="Right" />
@@ -63,6 +64,7 @@ describe("typing with no control focused", () => {
       </>
     );
     const view = render(panes(true));
+    expect(fireEvent.keyDown(document.body, { key: "x" })).toBe(true);
     prompt("Left").focus();
     prompt("Left").blur();
     view.rerender(panes(false));
@@ -90,11 +92,41 @@ describe("typing with no control focused", () => {
       </>,
     );
     prompt("Side").focus();
-    await user.click(screen.getByText("Transcript"));
+    const transcript = screen.getByText("Transcript");
+    await user.click(transcript);
+    for (const shiftKey of [false, true]) {
+      expect(fireEvent.keyDown(transcript, { key: " ", shiftKey })).toBe(true);
+      expect(transcript).toHaveFocus();
+    }
     await user.keyboard("/");
     expect(prompt("Main")).toHaveFocus();
     expect(prompt("Main").value).toBe("/");
     expect(prompt("Side").value).toBe("");
+  });
+
+  it("keeps sidebar results open without blocking typing back in the transcript", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <input type="search" aria-label="Search" />
+        <div
+          role="listbox"
+          className="sidebar-search-results__list"
+          aria-label="Threads that match"
+        />
+        <div data-transcript-window="" tabIndex={-1}>
+          Transcript
+        </div>
+        <Composer />
+      </>,
+    );
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "reply");
+    await user.click(screen.getByText("Transcript"));
+    await user.keyboard("x");
+    expect(search).toHaveValue("reply");
+    expect(prompt()).toHaveFocus();
+    expect(prompt().value).toBe("x");
   });
 
   it("leaves focused controls, editors, terminals and other keyboard surfaces alone", async () => {
