@@ -4531,7 +4531,7 @@ export function useCodeController(options: CodeControllerOptions) {
                       event.result.state,
                       event.result.state === "waiting"
                         ? "Reply to continue."
-                        : `Provider turn ${event.result.state}.`,
+                        : (event.result.failure?.message ?? `Provider turn ${event.result.state}.`),
                       event.result.failure?.category,
                     );
                     return false;

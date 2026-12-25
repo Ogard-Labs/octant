@@ -80,10 +80,7 @@ import {
   makeOpenCodeNativeSessions,
   type OpenCodeSessionClient,
 } from "./openCodeNativeSessions";
-import {
-  createOpenCodeManagedToolsBridge,
-  type OpenCodeManagedToolsBridge,
-} from "./openCodeManagedTools";
+import type { OpenCodeManagedToolsBridge } from "./openCodeManagedTools";
 import {
   openCodeChatPlanJailStartsProcesses,
   openCodeServesGoals,
@@ -2286,11 +2283,14 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
             const bridge = appToolBridgeReachesLaunchOn(platform)
               ? yield* Effect.acquireRelease(
                   Effect.tryPromise({
-                    try: () =>
-                      createOpenCodeManagedToolsBridge([], async () => ({
+                    try: async () => {
+                      const { createOpenCodeManagedToolsBridge } =
+                        await import("./openCodeManagedTools");
+                      return createOpenCodeManagedToolsBridge([], async () => ({
                         resultJson: '{"error":"probe-only"}',
                         isError: true,
-                      })),
+                      }));
+                    },
                     catch: () => fail("unavailable", "OpenCode MCP probe bridge is unavailable."),
                   }),
                   (ownedBridge) => Effect.promise(() => ownedBridge.close()),
@@ -3677,7 +3677,7 @@ function makeConnection(
       definitions.length === 0
         ? Effect.void
         : Effect.tryPromise({
-            try: async () => {
+            try: async (startupSignal) => {
               const catalogNames = definitions.map((definition) =>
                 definition.name.replace(/[^a-zA-Z0-9_-]/g, "_"),
               );
@@ -3703,6 +3703,8 @@ function makeConnection(
                   dispatch: (name, inputJson, signal, context) =>
                     requestManagedTool(state, name, inputJson, signal, context),
                 };
+                const { createOpenCodeManagedToolsBridge } = await import("./openCodeManagedTools");
+                if (startupSignal.aborted) return;
                 const bridge = await createOpenCodeManagedToolsBridge(
                   definitions,
                   (name, inputJson, signal, context) =>
@@ -3713,6 +3715,12 @@ function makeConnection(
                         })
                       : owner.dispatch(name, inputJson, signal, context),
                 );
+                // Interruption can release the session while a listener is starting.
+                if (startupSignal.aborted) {
+                  owner.dispatch = undefined;
+                  await bridge.close();
+                  return;
+                }
                 state.managedTools = { bridge, serverName, catalogKey, owner, withheld: false };
                 state.toolNames.clear();
                 for (const definition of definitions) state.toolNames.add(definition.name);

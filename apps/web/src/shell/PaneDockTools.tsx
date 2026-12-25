@@ -1,7 +1,7 @@
 import { decodePaneId, type PaneId } from "@octant/contracts/shell";
 import type { OctantMode } from "@octant/contracts/modes";
 import { createContext, type RefObject, useContext, useLayoutEffect, useMemo, useRef } from "react";
-import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantButton } from "../ui/base/OctantButton";
 import { StatusMark } from "../ui/StatusMark";
@@ -43,7 +43,12 @@ export interface PaneDockTools {
   /** Requests on the focused thread, announced while its conversation is out of view. */
   readonly pendingCount?: number;
   /** What the focused thread waits on the person to decide; absent with nothing waiting. */
-  readonly decisions?: { readonly count: number; readonly onOpen: () => void };
+  readonly decisions?: {
+    readonly count: number;
+    /** What they all ask for; absent when some ask a question and some a permission. */
+    readonly asks?: AskPresentationState | undefined;
+    readonly onOpen: () => void;
+  };
   /** The bottom panel is on screen; absent where the thread can have none. */
   readonly bottomPanelShown?: boolean;
   /**
@@ -265,13 +270,16 @@ export function PaneDockToolGroup(props: {
       {decisions === undefined ? null : (
         <OctantTooltip label="Decisions">
           <OctantButton
-            aria-label={`Decisions, ${decisions.count} waiting`}
+            aria-label={`Decisions, ${decisions.count} waiting${
+              decisions.asks ? `: ${ASK_PRESENTATION[decisions.asks].label.toLowerCase()}` : ""
+            }`}
             onClick={decisions.onOpen}
             size="sm"
             type="button"
             variant="ghost"
           >
-            <StatusMark state={ASK_PRESENTATION["user-input"]} />
+            {/* A mixed count takes the question mark every Needs you group takes. */}
+            <StatusMark state={ASK_PRESENTATION[decisions.asks ?? "user-input"]} />
             {decisions.count}
           </OctantButton>
         </OctantTooltip>

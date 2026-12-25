@@ -2235,7 +2235,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
         ? turnEnding(runningChatTurn?.attempts.at(-1)?.outcome, undefined)
         : mode === "work"
           ? turnEnding(newestWorkTurn?.status, newestWorkTurn?.failure?.message)
-          : turnEnding(newestCodeTurn?.status, newestCodeTurn?.failure?.message),
+          : turnEnding(
+              newestCodeTurn?.status,
+              newestCodeTurn?.failure?.message,
+              newestCodeTurn?.stopRequested,
+            ),
   });
   const savedWhen =
     unavailable || saved.shown === undefined || saved.savedAt === undefined

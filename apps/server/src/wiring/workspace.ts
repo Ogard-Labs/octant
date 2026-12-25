@@ -101,6 +101,7 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     IntegrationsWiring,
     | "githubAdmittedHosts"
     | "githubCapabilityService"
+    | "projectGithubAccounts"
     | "githubExtensionSnapshot"
     | "githubIntegrationIsEffective"
   > &
@@ -528,6 +529,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const gitEnvironmentPort = options.gitEnvironmentPort ?? new GitEnvironmentPort();
     const gitObservationPort = new GitObservationPort();
     const projectService = new ProjectService({
+      githubAccounts: deps.projectGithubAccounts,
       persistence,
       bindingReceiptStore,
       projectRootPort,

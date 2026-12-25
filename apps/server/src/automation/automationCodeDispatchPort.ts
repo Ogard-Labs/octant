@@ -386,6 +386,7 @@ async function startOrRecover(
       routineRun: {
         automationId: input.run.automationId,
         runId: input.run.id,
+        ...(snapshot.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true } : {}),
         ...(turnAutoApprove(input.run) ? { autoApprove: true as const } : {}),
       },
       sender: automationMessageSender(

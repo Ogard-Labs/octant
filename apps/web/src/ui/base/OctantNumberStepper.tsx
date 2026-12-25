@@ -83,7 +83,11 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
           aria-invalid={over ? true : undefined}
           aria-label={props.label}
           className={`octant-number-field__input ${fieldPaint}`}
-          data-text-saved={props.saved}
+          data-text-saved={
+            props.saved === undefined
+              ? undefined
+              : props.saved && draft.trim() !== "" && Number(draft) === props.value
+          }
           unstyled
           max={props.max}
           min={props.min}

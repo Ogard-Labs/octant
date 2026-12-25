@@ -55,7 +55,7 @@ function isWordCellMerge(property: OfficeNode): boolean {
 }
 
 // A hyperlink or extension can carry behavior even when it looks like formatting.
-function plainDrawingFormat(node: OfficeNode): boolean {
+export function plainDrawingFormat(node: OfficeNode): boolean {
   return (
     node.name.startsWith("a:") &&
     !["a:hlinkClick", "a:hlinkMouseOver", "a:extLst"].includes(node.name) &&
@@ -148,7 +148,17 @@ function paragraphRuns(
   return runs;
 }
 
-function editParagraph(
+// Only a single formatting group can own new text in an empty notes paragraph.
+export function emptyNoteRun(paragraph: OfficeNode): TextRun | undefined {
+  const runs = paragraphRuns(paragraph, [...officeDescendants(paragraph, "a:t")], "a");
+  const first = runs[0];
+  requireOffice(
+    runs.every((run) => run.end === 0 && run.format !== undefined && run.format === first?.format),
+  );
+  return first;
+}
+
+export function editParagraph(
   paragraph: OfficeNode,
   next: string,
   edits: OfficeEdit[],
@@ -283,7 +293,25 @@ function shapeText(body: OfficeNode): OfficeNode[] {
   );
 }
 
-export function reviseSlides(file: OfficePackage, content: string): void {
+export function slideShapeTree(slide: OfficeNode): OfficeNode {
+  requireOfficeParents(slide, { "p:cSld": slide.name, "p:spTree": "p:cSld" });
+  const tree = officeChild(officeChild(slide, "p:cSld"), "p:spTree");
+  const shapeIds = new Set<number>();
+  for (const node of officeDescendants(tree, "p:cNvPr")) {
+    const shapeId = Number(officeAttribute(node, "id"));
+    requireOffice(
+      Number.isInteger(shapeId) && shapeId >= 0 && shapeId <= 0xffffffff && !shapeIds.has(shapeId),
+    );
+    shapeIds.add(shapeId);
+  }
+  return tree;
+}
+
+export function reviseSlides(
+  file: OfficePackage,
+  content: string,
+  readOnly = false,
+): readonly string[] {
   const path = "ppt/presentation.xml";
   const deck = file.main(path, "presentationml.presentation.main", "p:presentation");
   requireOfficeParents(deck, { "p:sldIdLst": "p:presentation", "p:sldId": "p:sldIdLst" });
@@ -315,19 +343,7 @@ export function reviseSlides(file: OfficePackage, content: string): void {
       if (!officeDescendants(target, "p:charRg").next().done)
         characterTargets.add(Number(officeAttribute(target, "spid")));
     }
-    requireOfficeParents(slide, { "p:cSld": "p:sld", "p:spTree": "p:cSld" });
-    const tree = officeChild(officeChild(slide, "p:cSld"), "p:spTree");
-    const shapeIds = new Set<number>();
-    for (const node of officeDescendants(tree, "p:cNvPr")) {
-      const shapeId = Number(officeAttribute(node, "id"));
-      requireOffice(
-        Number.isInteger(shapeId) &&
-          shapeId >= 0 &&
-          shapeId <= 0xffffffff &&
-          !shapeIds.has(shapeId),
-      );
-      shapeIds.add(shapeId);
-    }
+    const tree = slideShapeTree(slide);
     const edits: OfficeEdit[] = [];
     let title = next.title || undefined;
     let bullet = 0;
@@ -371,9 +387,13 @@ export function reviseSlides(file: OfficePackage, content: string): void {
     // with a synthetic heading. It has no text owner and cannot be edited.
     const blank = title === "Untitled" && bullet === 0 && !edits.length;
     requireOffice((title === undefined || blank) && bullet === next.bullets.length);
-    if (edits.length) repairWorkTransforms(tree, edits);
+    if (edits.length) {
+      requireOffice(!readOnly);
+      repairWorkTransforms(tree, edits);
+    }
     file.edit(name, edits);
   }
+  return [...paths];
 }
 
 // Only the former Work title and body geometry used p:xfrm in p:spPr.

@@ -6,6 +6,7 @@ import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
 import { ConnectorAppSlot, useAppExpansion } from "./ConnectorAppStage";
 import type {
+  ConnectorAppLoadFailure,
   ConnectorAppToolCall,
   ConnectorAppSurface,
 } from "@octant/client-runtime/connector-app-calls";
@@ -23,7 +24,8 @@ import {
 
 type AppState =
   | { readonly kind: "asking" }
-  | { readonly kind: "unavailable"; readonly reason: string }
+  | { readonly kind: "retrying" }
+  | ConnectorAppLoadFailure
   /** Waiting for Run: in Strict, after Stop, or after the page was stopped. */
   | { readonly kind: "waiting"; readonly app: KeptConnectorApp; readonly note?: string }
   | { readonly kind: "starting"; readonly app: KeptConnectorApp }
@@ -45,7 +47,6 @@ export function ConnectorAppView(props: {
   const [state, setState] = useState<AppState>({ kind: "asking" });
   // Only the newest request may set the state: a Stop or a second Run makes
   // an answer still in flight stale.
-  const generation = useRef(0);
   const loading = useRef<AbortController | undefined>(undefined);
   // The turn is rebuilt on every render; the app is asked for once per call.
   const turn = useRef(props.turn);
@@ -55,9 +56,7 @@ export function ConnectorAppView(props: {
   const { toolCallId } = props;
 
   const start = useCallback(
-    async (app: KeptConnectorApp) => {
-      generation.current += 1;
-      const mine = generation.current;
+    async (app: KeptConnectorApp, source: "open" | "run" = "run") => {
       setState({ kind: "starting", app });
       loading.current?.abort();
       const controller = new AbortController();
@@ -70,45 +69,68 @@ export function ConnectorAppView(props: {
         schemeNow.current,
         controller.signal,
       );
-      if (mine !== generation.current) return;
-      if (outcome.kind === "unavailable") {
-        setState({ kind: "unavailable", reason: outcome.reason });
+      if (controller.signal.aborted) return;
+      if (outcome.kind !== "ready") {
+        setState(outcome);
+        return;
+      }
+      // Strict can change between the row read and the ticket.
+      if (source === "open" && outcome.strict) {
+        setState({ kind: "waiting", app: outcome });
         return;
       }
       const page = await loadConnectorAppSource(owner, outcome, controller.signal);
-      if (mine !== generation.current) return;
-      setState(
-        page === undefined
-          ? { kind: "waiting", app: outcome, note: "The phone could not load the app's page." }
-          : { kind: "running", app: outcome, page },
-      );
+      if (controller.signal.aborted) return;
+      if (page === undefined) {
+        setState({
+          kind: "waiting",
+          app: outcome,
+          note: "The phone could not load the app's page.",
+        });
+      } else if (page.kind === "paired" || page.kind === "direct") {
+        setState({ kind: "running", app: outcome, page });
+      } else {
+        setState(page);
+      }
     },
     [toolCallId],
   );
 
-  useEffect(() => {
-    generation.current += 1;
-    const mine = generation.current;
-    void (async () => {
-      const outcome = await askForConnectorApp(turn.current, toolCallId, false, schemeNow.current);
-      if (mine !== generation.current) return;
-      if (outcome.kind === "unavailable") {
-        setState({ kind: "unavailable", reason: outcome.reason });
+  // Retry asks for the saved call and the current Strict setting again.
+  const open = useCallback(
+    async (retry = false) => {
+      loading.current?.abort();
+      const controller = new AbortController();
+      loading.current = controller;
+      setState((current) =>
+        current.kind === "asking" ? current : { kind: retry ? "retrying" : "asking" },
+      );
+      const outcome = await askForConnectorApp(
+        turn.current,
+        toolCallId,
+        false,
+        schemeNow.current,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      if (outcome.kind !== "ready") {
+        setState(outcome);
       } else if (connectorAppOpening(outcome) === "wait") {
         setState({ kind: "waiting", app: outcome });
       } else {
-        void start(outcome);
+        void start(outcome, "open");
       }
-    })();
-    return () => {
-      loading.current?.abort();
-      generation.current += 1;
-    };
-  }, [start, toolCallId]);
+    },
+    [start, toolCallId],
+  );
+
+  useEffect(() => {
+    void open();
+    return () => loading.current?.abort();
+  }, [open, props.turn.mode, props.turn.threadId, props.turn.turnId, props.turn.transport.hostId]);
 
   const stop = useCallback((note?: string) => {
     loading.current?.abort();
-    generation.current += 1;
     setState((current) =>
       current.kind === "running" || current.kind === "starting"
         ? { kind: "waiting", app: current.app, ...(note === undefined ? {} : { note }) }
@@ -166,11 +188,28 @@ export function ConnectorAppView(props: {
   );
 
   if (state.kind === "asking") return null;
-  if (state.kind === "unavailable") {
+  if (state.kind === "unavailable" || state.kind === "disconnected" || state.kind === "retrying") {
     return (
-      <Text style={styles.note} testID={`${props.testID}-unavailable`}>
-        {state.reason}
-      </Text>
+      <View style={styles.bar}>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={styles.label}
+          testID={`${props.testID}-unavailable`}
+        >
+          {state.kind === "retrying" ? "Opening app…" : state.reason}
+        </Text>
+        {state.kind === "disconnected" ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => void open(true)}
+            style={styles.action}
+            testID={`${props.testID}-retry`}
+          >
+            <Text style={styles.actionText}>Retry</Text>
+          </Pressable>
+        ) : null}
+      </View>
     );
   }
   const { app } = state;

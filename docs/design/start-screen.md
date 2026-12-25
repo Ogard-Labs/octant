@@ -472,7 +472,8 @@ never sends a message automatically.
 - **Open thread** takes you to the exact accepted message's thread.
 - **Restore draft** is available after a definite refusal or a stop before
   dispatch. Reuse the same thread and worktree, even if the thread is empty.
-  If creation never began or was refused, restore to Saved drafts. If a
+  If creation never began or was refused, restore to Saved drafts, with the
+  access level the person had picked for the thread. If a
   Chat thread was created but switching to the selected account stopped
   before dispatch, name that thread and restore only to Saved drafts.
   Keep newer edits and attachments intact.
@@ -623,6 +624,19 @@ stand in the side column instead of under the box.
   thread. A refused start leaves Home open and says why at the composer.
 - **Choosing a Project** opens the draft in that Project under the page, as it
   does on New thread, and Back finds it there.
+- **Access** is the level a thread in the Project the draft names would start
+  at: that Project's own, else the default from Settings for Work or Code, and
+  never that of the Project the window has open. A level the person picks stays
+  with the draft when they choose another Project; an untouched one follows the
+  Project. The pick goes where its draft goes: to Saved drafts and back, with a
+  thread that starts in the background, and back to the composer with a message
+  that never started. The next draft starts without it. The thread starts at the
+  level the composer shows. Until the settings
+  and the Project have been read the composer names no level (a Work Project's
+  own needs only the Project), and Send starts
+  nothing and says that threads are still loading. New thread keeps the same rules in
+  every place it opens from. A Work draft for a paired computer names no level:
+  that computer's own applies.
 - **Discard** empties the draft. Neither it nor Escape closes a pane under the
   page, which is not Home's.
 - **A paired computer.** While new Code threads start on another computer, that
@@ -677,7 +691,11 @@ starts with, then eleven in the gallery.
 **Needs you** lists the approvals and questions a provider is waiting on, the
 decisions finished Work and Code turns asked, and the host's waiting asks, from
 the window's own pending-request read, the one the Inbox badge and the sidebar
-list from, so Home neither asks the host again nor disagrees with them. Then
+list from, so Home neither asks the host again nor disagrees with them. That
+read holds the Projects the window has open. Every other thread the sidebar
+counts as waiting is one row after them, with its Project and **Permission**,
+**Input**, the follow-up that is due or what it suggested, and **Open**: the
+line under Home's title never says more threads than the section lists. Then
 come the requests the person's other computers hold, which open on that
 computer. When a computer's requests cannot be read, each thread there that
 still waits is one row that opens it, and a line under the section says that not
@@ -850,8 +868,10 @@ Usage.
 **Pull requests** lists the person's open pull requests across every Code
 Project the window can access, from the cached Project pull-request snapshot,
 with those whose review was requested from the signed-in person first, wearing
-"Waiting on your review". A pull request that is both is listed once, as
-waiting. Anything that is neither is left out. A row shows the title, a short
+"Waiting on your review". A Project with a [GitHub login of its
+own](pull-requests.md) counts them by that login, as the Pull requests page
+does, and so do its failing checks. A pull request that is both is listed once,
+as waiting. Anything that is neither is left out. A row shows the title, a short
 repository and number, and the state of its checks and review as a chip.
 Only the icon and reference take the pull request's own state colour. A
 failing check keeps its failure mark even beside an open pull request. A row
@@ -1511,7 +1531,8 @@ centered beneath the composer (and beneath suggestion chips when shown) as
 quiet hairline pills with a micro progress bar and tabular figures: every
 observed window, led by its short name, with the share left and the time to its
 reset ("5h · 100% left · resets in 4h 59m", "Week · 66% left · resets in 2d
-10h"). The short name is the window's length as the usage data names it ("5h",
+10h"). On Home the side column holds them, and the composer keeps no empty line
+for them. The short name is the window's length as the usage data names it ("5h",
 "Week", "Month"); two windows that share one (a weekly window per model) each
 take their full name ("7-day window, opus"). Healthy windows stay neutral
 monochrome even when a provider emits an early soft warning flag; a window takes

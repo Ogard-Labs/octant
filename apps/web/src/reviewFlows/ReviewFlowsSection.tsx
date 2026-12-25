@@ -448,6 +448,7 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
         problem={stageProblem(input.place)}
         roleMessage={roleMessage}
         rolesBusy={routing.pending !== undefined}
+        saving={flows.saving}
         stage={stage}
         usedIn={usedElsewhere(roleId, input.flowName)}
         version={view.version}
@@ -1063,6 +1064,7 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
             void apply((stored) => withUseFlowsIn(stored, useIn), { kind: "limits" })
           }
           problem={problemAt("limits")}
+          saving={flows.saving}
         />
       </SettingsSection>
       {examples ? (

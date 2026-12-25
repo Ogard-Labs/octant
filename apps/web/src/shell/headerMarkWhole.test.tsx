@@ -56,6 +56,54 @@ describe("the marks and chips after a pane header's title", () => {
     grip.remove();
   });
 
+  it("keep the state's word while the title shortens to its floor, then its glyph, and take the word back first", () => {
+    let resized: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          resized = changed;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const grip = document.createElement("span");
+    const title = document.createElement("span");
+    title.className = "workspace-pane__title";
+    const chip = document.createElement("span");
+    chip.className = "octant-status-chip workspace-pane__status";
+    grip.append(title, chip);
+    document.body.append(grip);
+    // The stylesheet's layout: the title is 280px and shortens to 150 to make
+    // room for the chip, which is 100px with its word and 24 without.
+    let handle = 400;
+    const chipWidth = () => (chip.hasAttribute("data-word-folded") ? 24 : 100);
+    const titleWidth = () => Math.max(150, Math.min(280, handle - chipWidth()));
+    vi.spyOn(grip, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, handle, 20));
+    vi.spyOn(chip, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(titleWidth(), 0, chipWidth(), 20),
+    );
+    const at = (width: number) => {
+      handle = width;
+      resized?.();
+      return {
+        title: titleWidth(),
+        word: !chip.hasAttribute("data-word-folded"),
+        drawn: !chip.hasAttribute("data-handle-cut"),
+      };
+    };
+    const release = holdHandleMarksWhole(grip);
+    expect(at(400)).toEqual({ title: 280, word: true, drawn: true });
+    expect(at(300)).toEqual({ title: 200, word: true, drawn: true });
+    expect(at(250)).toEqual({ title: 150, word: true, drawn: true });
+    expect(at(240)).toEqual({ title: 216, word: false, drawn: true });
+    expect(at(160)).toEqual({ title: 150, word: false, drawn: false });
+    expect(at(250)).toEqual({ title: 150, word: true, drawn: true });
+    release?.();
+    grip.remove();
+  });
+
   it("measures again when the mark mounts after the handle, or the title before it grows, and lets go of everything on detach", async () => {
     const observed: Array<{ readonly target: Element; readonly changed: () => void }> = [];
     let released = 0;

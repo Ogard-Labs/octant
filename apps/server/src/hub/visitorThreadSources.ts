@@ -18,6 +18,7 @@ import {
   type CodeThread,
   type CodeThreadId,
   type MessageSender,
+  type ThreadMessageSteered,
   type WorkThread,
   type WorkThreadId,
   type WorkTurnState,
@@ -25,8 +26,14 @@ import {
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
 import {
   MESSAGE_SENDER_KIND_LABELS,
-  readableMessageSender,
+  sharedMessageWords,
+  steeredMessageSender,
 } from "@octant/domain/message-sender-policy";
+import {
+  THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+  threadMessagesSteeredInto,
+  threadMessageSteeredFrom,
+} from "../messageQueue/threadMessageSteeredRecord";
 import { readChatThread, readChatThreadView } from "../persistence/chatProjection";
 import { readCodeThread } from "../persistence/codeProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
@@ -49,7 +56,7 @@ type Message = { readonly role: "person" | "agent"; readonly text: string };
 function asked(text: string, sender: MessageSender | undefined): Message {
   if (sender === undefined) return { role: "person", text };
   const from = MESSAGE_SENDER_KIND_LABELS[sender.kind];
-  const words = readableMessageSender(sender, text).text;
+  const words = sharedMessageWords(sender, text);
   return {
     role: "agent",
     text: words === undefined ? `${from} sent a message.` : `${from}:\n${words}`,
@@ -218,6 +225,37 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
   };
 }
 
+/** The thread's newest steered messages, oldest first; no more of them could be shown. */
+function codeMessagesSteered(
+  connection: SqliteConnection,
+  threadId: string,
+): ReadonlyArray<ThreadMessageSteered> {
+  const rows = connection
+    .prepare(`
+      SELECT event_name, event_version, payload_json
+      FROM event_journal
+      WHERE aggregate_type = ?
+        AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
+      ORDER BY global_sequence DESC
+      LIMIT ?
+    `)
+    .all(THREAD_MESSAGE_STEERING_AGGREGATE_TYPE, threadId, MAX_MESSAGES) as ReadonlyArray<{
+    readonly event_name: string;
+    readonly event_version: number;
+    readonly payload_json: string;
+  }>;
+  return rows
+    .flatMap((row) => {
+      const record = threadMessageSteeredFrom({
+        eventName: row.event_name,
+        eventVersion: row.event_version,
+        payload: JSON.parse(row.payload_json),
+      });
+      return record === undefined ? [] : [record];
+    })
+    .reverse();
+}
+
 function readCode(
   connection: SqliteConnection,
   activity: CodeTurnActivity,
@@ -232,11 +270,15 @@ function readCode(
   const thread = readCodeThread(connection, id);
   if (thread === undefined) return MISSING;
   // Each row carries its turn's work state: the turn runs under the operation
-  // whose id names that record.
+  // whose id names that record. A prompt row's own text also holds what was
+  // sent into the turn while it ran, so the message that started the turn is
+  // read from its evidence, and the others from their records.
   flushDerivedViews(connection);
   const rows = connection
     .prepare(`
-      SELECT search.content_role, ${codeTranscriptText("search", "body_text")} AS body_text,
+      SELECT search.operation_id, search.content_role,
+        CASE search.content_role WHEN 'user' THEN coalesce(prompt.body_text, '')
+          ELSE ${codeTranscriptText("search", "body_text")} END AS body_text,
         work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender
       FROM code_transcript_search_projection AS search
       LEFT JOIN code_runtime_projection AS work
@@ -246,11 +288,15 @@ function readCode(
       LEFT JOIN event_journal AS started
         ON started.global_sequence = search.start_sequence
         AND search.content_role = 'user'
+      LEFT JOIN code_evidence_content_store AS prompt
+        ON prompt.content_id = json_extract(started.payload_json, '$.event.prompt.contentId')
+        AND prompt.digest = json_extract(started.payload_json, '$.event.prompt.digest')
       WHERE search.thread_id = ? AND search.rewound = 0
       ORDER BY search.start_sequence DESC, search.content_role ASC
       LIMIT ?
     `)
     .all(threadId, MAX_MESSAGES) as ReadonlyArray<{
+    readonly operation_id: string;
     readonly content_role: "user" | "assistant";
     readonly body_text: string;
     readonly turn_state: CodeRuntimeWorkState | null;
@@ -268,25 +314,27 @@ function readCode(
     (row === newest
       ? running || row.turn_state !== "completed"
       : row.turn_state !== null && row.turn_state !== "completed");
+  const steered = codeMessagesSteered(connection, threadId);
   // A completed turn's prompt and reply share a sequence. Newest first, the
-  // reply comes before its prompt here, so the reversal below puts the prompt first.
+  // reply comes before its prompt here, so the reversal puts the prompt first.
   const messages: Message[] = rows
-    .map(
-      (row): Message =>
-        row.content_role === "user"
-          ? asked(
-              row.body_text,
-              typeof row.sender === "string"
-                ? decodeMessageSender(JSON.parse(row.sender))
-                : undefined,
-            )
-          : {
-              role: "agent",
-              text: unfinished(row) ? finishedWords(row.body_text) : row.body_text,
-            },
-    )
+    .toReversed()
+    .flatMap((row): ReadonlyArray<Message> => {
+      if (row.content_role === "assistant") {
+        const text = unfinished(row) ? finishedWords(row.body_text) : row.body_text;
+        return [{ role: "agent", text }];
+      }
+      const sender =
+        typeof row.sender === "string" ? decodeMessageSender(JSON.parse(row.sender)) : undefined;
+      return [
+        asked(row.body_text, sender),
+        ...threadMessagesSteeredInto(steered, row.operation_id).map((message) =>
+          asked(message.body, steeredMessageSender(message)),
+        ),
+      ];
+    })
     .filter((message) => message.text.trim() !== "")
-    .reverse();
+    .slice(-MAX_MESSAGES);
   return {
     status: "found",
     title: thread.title,

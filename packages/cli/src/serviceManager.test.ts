@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -49,6 +49,110 @@ function xdgPaths(root: string) {
 }
 
 describe("per-user service managers", () => {
+  it.each(["systemd", "launchd"] as const)(
+    "creates a new %s job exclusively and never overwrites a competing descriptor",
+    async (kind) => {
+      const root = await mkdtemp(join(tmpdir(), "octant-create-service-"));
+      roots.push(root);
+      const home = join(root, "home");
+      const path = join(
+        home,
+        kind === "systemd"
+          ? ".config/systemd/user/octant.service"
+          : "Library/LaunchAgents/app.octant.server.plist",
+      );
+      const calls: string[] = [];
+      let replace = false;
+      let blocked = true;
+      let override: "fragment" | "drop-in" | undefined;
+      const manager = (
+        kind === "systemd" ? createSystemdUserServiceManager : createLaunchdUserServiceManager
+      )({
+        paths: paths(root),
+        home,
+        uid: process.getuid?.() ?? 0,
+        executable: "/opt/octant/bin/octant",
+        runner: {
+          run: async (command, args) => {
+            if (command === "/bin/ps") {
+              expect(args).toEqual(["-p", expect.stringMatching(/^(42|43)$/), "-o", "ppid="]);
+              return { stdout: args[1] === "42" ? "  41\n" : "37\n", stderr: "" };
+            }
+            const verb = args[kind === "systemd" ? 2 : 0] ?? "";
+            if (verb === "print") {
+              if (blocked) return { stdout: "state = not running", stderr: "" };
+              if (calls.includes("bootstrap"))
+                return { stdout: "state = running\npid = 41\n", stderr: "" };
+              throw Object.assign(new Error("missing"), { code: 113 });
+            }
+            if (verb === "show") {
+              expect(args).toContain("--property=LoadState,FragmentPath,DropInPaths,MainPID");
+              const loaded = calls.includes("daemon-reload");
+              const foreign = blocked || (loaded && override === "fragment");
+              const fragment = foreign
+                ? join(root, "other/systemd/user/octant.service")
+                : loaded
+                  ? path
+                  : "";
+              const dropIn =
+                loaded && override === "drop-in" ? join(root, "octant.service.d/local.conf") : "";
+              return {
+                stdout: `LoadState=${fragment ? "loaded" : "not-found"}\nFragmentPath=${fragment}\nDropInPaths=${dropIn}\nMainPID=41\n`,
+                stderr: "",
+              };
+            }
+            calls.push(verb);
+            if (replace && verb === "enable") await writeFile(path, "other descriptor");
+            return { stdout: "", stderr: "" };
+          },
+        },
+      });
+      if (!manager.createAndStart) throw Error("Missing exclusive creation");
+      // No expected file yet, but an inactive manager entry still owns the name.
+      await expect(manager.createAndStart()).rejects.toMatchObject({ code: "unsafe-descriptor" });
+      await expect(stat(path)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(calls).toEqual([]);
+      blocked = false;
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "existing private job", { mode: 0o600 });
+      await expect(manager.createAndStart()).rejects.toMatchObject({ code: "unsafe-descriptor" });
+      expect(await readFile(path, "utf8")).toBe("existing private job");
+      expect(calls).toEqual([]);
+      await rm(path);
+      if (kind === "systemd") {
+        for (const change of ["fragment", "drop-in"] as const) {
+          override = change;
+          await expect(manager.createAndStart()).rejects.toMatchObject({
+            code: "unsafe-descriptor",
+          });
+          expect(calls).toEqual(["daemon-reload"]);
+          calls.length = 0;
+          await rm(path);
+        }
+        override = undefined;
+      }
+      replace = true;
+      await expect(manager.createAndStart()).rejects.toMatchObject({ code: "unsafe-descriptor" });
+      expect(await readFile(path, "utf8")).toBe("other descriptor");
+      expect(calls).not.toContain("start");
+      expect(calls).not.toContain("bootstrap");
+      await rm(path);
+      replace = false;
+      calls.length = 0;
+      const verify = await manager.createAndStart();
+      const created = await stat(path);
+      expect(created.mode & 0o777).toBe(0o600);
+      expect(calls).toEqual(
+        kind === "systemd" ? ["daemon-reload", "enable", "start"] : ["enable", "bootstrap"],
+      );
+      await verify(42);
+      await expect(verify(43)).rejects.toMatchObject({ code: "unsafe-descriptor" });
+      expect((await stat(path)).ino).toBe(created.ino);
+      await writeFile(path, "different after start");
+      await expect(verify()).rejects.toMatchObject({ code: "unsafe-descriptor" });
+    },
+  );
+
   it("reports manager command failures as typed failures", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-manager-failure-"));
     roots.push(root);

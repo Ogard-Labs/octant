@@ -35,6 +35,7 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { SideTaskReportEntry } from "../sideTasks/sideTaskReportStore";
 import { SERVER_PROJECT_FILE_ATTACHMENT_REFUSAL } from "../attachments/attachedFiles";
 import { turnBlocksInPlaceRestore } from "@octant/domain/code-policy";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { describe, expect, it, vi } from "vitest";
 import {
   CodeOperationService,
@@ -318,6 +319,7 @@ describe("CodeOperationService", () => {
 
     expect(terminals.launch).toHaveBeenCalledWith({
       terminalId: ids.terminal,
+      projectId: thread().projectId,
       shell: "/bin/zsh",
       cwd: "/private/exact-checkout/packages/app",
       // The bound repository, not the path, scopes this shell's saved state.
@@ -2251,49 +2253,70 @@ describe("CodeOperationService", () => {
       },
     );
 
-    it("journals the person's stop request ahead of a preparing start's interrupted result", async () => {
-      const writer = liveTurn({}).thread;
-      const restorer = decodeCodeThread({ ...thread(), projectId: otherProject });
-      const { service, restoreCheckpoint, cancel, append } = restoreFixture([], restorer, [writer]);
-      cancel.mockResolvedValueOnce({ state: "interrupted", stoppedOperationId: ids.operation });
-      const entered = Promise.withResolvers<void>();
-      const overwrite = Promise.withResolvers<void>();
-      restoreCheckpoint.mockImplementationOnce(async () => {
-        entered.resolve();
-        await overwrite.promise;
-        return { status: "applied", undo: { worktree: "e".repeat(40), index: "f".repeat(40) } };
-      });
-      const startEventKinds = () =>
-        append.mock.calls
-          .filter(([input]) => String(input.operationId) === String(startProviderTurn.operationId))
-          .map(([input]) => input.event.kind);
+    it.each([
+      ["the person's", "user", "person", undefined],
+      ["an agent's", undefined, "another", STOPPED_BY_ANOTHER],
+    ] as const)(
+      "journals %s stop request ahead of a preparing start's interrupted result",
+      async (_whose, initiator, stopRequestedBy, reason) => {
+        const writer = liveTurn({}).thread;
+        const restorer = decodeCodeThread({ ...thread(), projectId: otherProject });
+        const { service, restoreCheckpoint, cancel, append } = restoreFixture([], restorer, [
+          writer,
+        ]);
+        cancel.mockResolvedValueOnce({ state: "interrupted", stoppedOperationId: ids.operation });
+        const entered = Promise.withResolvers<void>();
+        const overwrite = Promise.withResolvers<void>();
+        restoreCheckpoint.mockImplementationOnce(async () => {
+          entered.resolve();
+          await overwrite.promise;
+          return { status: "applied", undo: { worktree: "e".repeat(40), index: "f".repeat(40) } };
+        });
+        const startEvents = () =>
+          append.mock.calls
+            .filter(
+              ([input]) => String(input.operationId) === String(startProviderTurn.operationId),
+            )
+            .map(([input]) => input.event);
 
-      const restoring = service.execute(ids.window, restoreCommand);
-      await entered.promise;
-      const starting = service.execute(ids.window, {
-        ...startProviderTurn,
-        threadId: writer.id,
-      });
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      await service.execute(ids.window, {
-        kind: "cancel-provider-turn",
-        operationId: decodeCodeOperationId("55555555-5555-4555-8555-555555555555"),
-        threadId: writer.id,
-        checkoutId: ids.checkout,
-      });
-      expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ stopRequestedBy: "person" }));
+        const restoring = service.execute(ids.window, restoreCommand);
+        await entered.promise;
+        const starting = service.execute(ids.window, {
+          ...startProviderTurn,
+          threadId: writer.id,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await service.execute(
+          ids.window,
+          {
+            kind: "cancel-provider-turn",
+            operationId: decodeCodeOperationId("55555555-5555-4555-8555-555555555555"),
+            threadId: writer.id,
+            checkoutId: ids.checkout,
+          },
+          initiator === undefined ? {} : { initiator },
+        );
+        expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ stopRequestedBy }));
 
-      overwrite.resolve();
-      await restoring;
-      await expect(starting).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "interrupted",
-      });
-      const kinds = startEventKinds();
-      const resultIndex = kinds.lastIndexOf("operation-result");
-      expect(resultIndex).toBeGreaterThan(0);
-      expect(kinds[resultIndex - 1]).toBe("conversation-turn-stop-requested");
-    });
+        overwrite.resolve();
+        await restoring;
+        await expect(starting).resolves.toMatchObject({
+          kind: "provider-turn-state",
+          state: "interrupted",
+        });
+        const [asked, ended] = startEvents().slice(-2);
+        expect(asked?.kind).toBe("conversation-turn-stop-requested");
+        expect(ended).toMatchObject({
+          kind: "operation-result",
+          result: { kind: "provider-turn-state", state: "interrupted" },
+        });
+        expect(
+          ended?.kind === "operation-result" && ended.result.kind === "provider-turn-state"
+            ? ended.result.failure?.message
+            : undefined,
+        ).toBe(reason);
+      },
+    );
 
     it("refuses discard from a thread whose turn is still capturing its checkpoint", async () => {
       const { service, discard, checkpoint } = restoreFixture([]);
@@ -5004,6 +5027,8 @@ describe("CodeOperationService", () => {
       prompt: "does this still hold?",
       // Always present: stopping a turn that is still preparing refuses it here.
       admissionCurrent: expect.any(Function),
+      exclusiveCheckpoint: expect.any(Function),
+      foldersHeld: expect.any(Function),
     });
   });
 
@@ -7914,6 +7939,7 @@ describe("CodeOperationService provider terminal", () => {
     });
     expect(terminals.launch).toHaveBeenCalledWith({
       terminalId: ids.terminal,
+      projectId: thread().projectId,
       shell: "/bin/zsh",
       command: "exec '/opt/tools/claude'",
       environment: { CLAUDE_CONFIG_DIR: "/Users/person/.octant/claude-work" },

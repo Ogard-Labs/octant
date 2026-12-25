@@ -133,6 +133,8 @@ export interface NativeHarnessCompositionOptions {
    * access runs on `shell`.
    */
   readonly fullAccessShell?: NativeHarnessShellPort;
+  /** Uses the authorized Project, never a command's working directory. */
+  readonly fullAccessCodeShell?: (projectId: string) => NativeHarnessShellPort;
   /**
    * Why this host refuses a Work or Code thread's command at the level it
    * runs at, read for each command, or undefined when it may run: on a host
@@ -939,6 +941,8 @@ export function createNativeHarnessComposition(
   const unavailableShell: NativeHarnessShellPort = {
     run: async () => ({ status: "unavailable", output: "", truncated: false, launched: false }),
   };
+  const projectCommandShell = (projectId: string | undefined) =>
+    projectId === undefined ? undefined : options.fullAccessCodeShell?.(projectId);
   /**
    * The shell a command runs on, chosen when it runs from the egress the
    * posture resolves then, so a posture changed mid-turn applies to the next
@@ -949,6 +953,7 @@ export function createNativeHarnessComposition(
     tagScope: SecretEgressTagScope,
     proxied: NativeHarnessShellPort,
     resolveEgress: () => ReturnType<typeof resolveDefaultThreadEgressPolicy>,
+    codeProjectId?: string,
   ): NativeHarnessShellPort => ({
     run: (input) => {
       const network = materializeHarnessToolNetwork(resolveEgress());
@@ -966,7 +971,10 @@ export function createNativeHarnessComposition(
       // command that runs outside the sandbox.
       const shell =
         network === "allow"
-          ? taggingSecretEgress(tagScope, options.fullAccessShell ?? options.shell)
+          ? taggingSecretEgress(
+              tagScope,
+              projectCommandShell(codeProjectId) ?? options.fullAccessShell ?? options.shell,
+            )
           : options.offlineShell;
       return (shell ?? unavailableShell).run(input);
     },
@@ -1140,13 +1148,16 @@ export function createNativeHarnessComposition(
           scope.threadId,
           () => options.readCodeExecutionPolicy?.(scope.threadId, windowId),
           options.proxiedShell === undefined
-            ? taggingAtFullAccess(scope.threadId, options.shell, () =>
-                codeEgress(scope.threadId, windowId),
+            ? taggingAtFullAccess(
+                scope.threadId,
+                projectCommandShell(scope.projectId) ?? options.shell,
+                () => codeEgress(scope.threadId, windowId),
               )
             : postureShell(
                 { threadId: scope.threadId, readerThreadIds: [scope.threadId] },
                 options.proxiedShell(scope),
                 () => codeEgress(scope.threadId, windowId),
+                scope.projectId,
               ),
         ),
       ),
@@ -1365,6 +1376,8 @@ export function createNativeHarnessComposition(
           executionPolicy: authority.executionPolicy,
         }),
       });
+    const codeProjectId =
+      mode === "code" && projectId !== undefined ? String(projectId) : undefined;
     const commandsProxied =
       authority.network && options.proxiedShell !== undefined && projectId !== undefined;
     // A child's remote commands, forge changes, and Shield's tags are
@@ -1381,7 +1394,7 @@ export function createNativeHarnessComposition(
           !authority.network
             ? options.offlineShell
             : options.proxiedShell === undefined
-              ? options.shell
+              ? (projectCommandShell(codeProjectId) ?? options.shell)
               : projectId === undefined
                 ? unavailableShell
                 : postureShell(
@@ -1393,6 +1406,7 @@ export function createNativeHarnessComposition(
                       parentThreadId,
                     }),
                     childEgress,
+                    codeProjectId,
                   ),
         ),
       ),

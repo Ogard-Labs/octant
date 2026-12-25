@@ -11,9 +11,11 @@ across all threads, alongside other requests for attention.
   Inbox while a thread was active, so every place under it moved as threads
   opened and closed, and pressing it opened no page. While an existing Chat,
   Work or Code thread holds due Open or Suggested cards, its pane's header
-  carries their number beside a question mark, just before Environment
-  ("Decisions, 2 waiting"), which opens the tool. The command palette and the panel's add menu open it
-  at any time. Match the focused pane's computer, mode and thread. The panel
+  carries their number, just before Environment, which opens the tool. The
+  number stands beside the mark of what they ask for: a shield when every one is
+  a permission ("Decisions, 1 waiting: permission"), otherwise a question mark
+  ("Decisions, 2 waiting: input", or "Decisions, 2 waiting" where they ask for
+  both). The command palette and the panel's add menu open it at any time. Match the focused pane's computer, mode and thread. The panel
   never opens by itself. Count individual cards here. A saved sidebar
   arrangement that names Decisions still loads, with that entry skipped.
 - **Inbox** gathers active requests across accessible Projects and modes.
@@ -40,7 +42,10 @@ across all threads, alongside other requests for attention.
   its open thread can count again. A page covering the thread also ends the
   suppression. A change in the count alone never causes another notification.
 - Read once for the window, with its enabled modes, Projects and host authority.
-  Reuse that read in the panel. If a limit is reached, say so and fetch the
+  Reuse that read in the panel. The host lists the Projects the window has open,
+  so read again when it opens another. Until that read answers, the counts
+  and the rows drawn from it hold to the last one, so nothing blinks; only the panel clears its cards. A thread in a Project the read does not hold is counted from
+  its own attention signal and is a row that opens it. If a limit is reached, say so and fetch the
   thread directly with the same checks before applying the limit. Counts then
   cover the returned cards. A paired computer's thread cannot borrow local
   records. Show paired computers’ current Code requests from the same

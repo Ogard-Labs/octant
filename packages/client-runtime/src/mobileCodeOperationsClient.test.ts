@@ -890,6 +890,14 @@ describe("mobile Code follow-through", () => {
     });
   });
 
+  it("carries that the person asked to stop a turn, whatever reason its end has", async () => {
+    const ended = { status: "interrupted", failure: { category: "failed", message: "It ended." } };
+    const read = async (fields: Record<string, unknown>) =>
+      (await loadMobileCodeConversation(transport([], { ...ended, ...fields }), threadId)).turns[0];
+    expect(await read({ stopRequested: true })).toMatchObject({ stopRequested: true });
+    expect(await read({})).not.toHaveProperty("stopRequested");
+  });
+
   it("carries who a turn came from and what Strict kept, and tells an unread prompt from an empty one", async () => {
     const delivery = {
       kind: "agent-result",

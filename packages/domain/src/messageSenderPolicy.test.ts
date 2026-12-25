@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { MessageSender, MessageSenderKind } from "@octant/contracts/message-sender";
 import {
   copiedMessageSender,
+  HOST_CARRIED_ON,
   messageFirstWords,
   messageSenderAfterEdit,
   messageSenderIsAgent,
   messageSenderName,
   messageSenderTextRange,
   readableMessageSender,
+  sharedMessageWords,
 } from "./messageSenderPolicy";
 
 const threadId = "82000000-0000-4000-8000-000000000001";
@@ -48,10 +50,35 @@ describe("a sender's own words", () => {
     expect(readableMessageSender(once, undefined)).toEqual(once);
   });
 
-  it("go back to a range when the turn is copied, and to the whole prompt once it is edited", () => {
+  it("go back to a range when the turn is copied", () => {
     const read = readableMessageSender(sender, prompt);
     expect(copiedMessageSender(read, prompt)).toEqual(sender);
-    expect(messageSenderAfterEdit(sender)).toEqual({ kind: "thread", threadId });
+  });
+
+  it("stay apart from the frame through an edit inside it, and are the whole prompt once the frame changed", () => {
+    const inside = prompt.replace("rounded totals", "exact totals, and say which");
+    const edited = messageSenderAfterEdit(sender, prompt, inside);
+    expect(readableMessageSender(edited, inside).text).toBe(
+      words.replace("rounded totals", "exact totals, and say which"),
+    );
+    for (const after of ["Skip them all.", `${prompt} And hurry.`, prompt.replace(words, "")])
+      expect(messageSenderAfterEdit(sender, prompt, after)).toEqual({ kind: "thread", threadId });
+    expect(messageSenderAfterEdit({ kind: "computer" }, "Hi.", "Hi there.")).toEqual({
+      kind: "computer",
+    });
+  });
+
+  it("show in a copy for someone else, and a sentence of the host's own does not", () => {
+    expect(sharedMessageWords(sender, prompt)).toBe(words);
+    const wake = `Octant started this turn because thread ${threadId} left you a message.`;
+    expect(sharedMessageWords({ kind: "wake" }, wake)).toBe(HOST_CARRIED_ON);
+    expect(sharedMessageWords({ kind: "wake", textNotKept: true }, wake)).toBe(HOST_CARRIED_ON);
+    const read = readableMessageSender({ kind: "wake" }, wake);
+    expect(sharedMessageWords(read, wake)).toBe(HOST_CARRIED_ON);
+    // The thread's own note to itself, and the person's answer round a restart.
+    const note = { kind: "wake", textAt: { start: 7, end: 11 } } as const;
+    expect(sharedMessageWords(note, "Note:\n\nLook")).toBe("Look");
+    expect(sharedMessageWords({ kind: "wake", confirmedByPerson: true }, "Blue.")).toBe("Blue.");
   });
 });
 

@@ -230,9 +230,11 @@ shows an animated picture's still frame. It is chosen in Settings ›
 Appearance. The phone shares the same pictures and print effect under
 Appearance › Background.
 **A short thread.** Sending the first message does not take the ground away. While
-a thread is shorter than its pane and at least 160px is empty under its last line,
+a thread is shorter than its pane and at least 160px is empty between its last line and what stands under it,
 a ground shown behind start screens keeps that empty room. It comes in 24px under the text, reaches its strength over the next
-216px and has faded out again above the composer, so no word stands on it. The room
+216px and fades out over the last 216px above the first thing under the transcript: the composer, a permission or question card,
+the note field, a notice or the queue. No word stands on it, and it never shows between those and the composer. The
+room is measured to there, not to the stage's foot, so a tall card leaves a whisper or nothing. The room
 closes as the thread grows, and once the text fills the pane there is no ground
 behind it; a thread longer than its pane never has one. It keeps to the stage, never
 under the sidebar, and only a thread alone in the stage has it: in a split the ground

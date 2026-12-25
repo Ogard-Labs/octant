@@ -43,6 +43,7 @@ import {
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
+import { eventActorForPrincipal } from "../principalEventActor";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
@@ -1579,19 +1580,23 @@ describe("CodeOperationEventStore", () => {
     fixture.connection.close();
   });
 
-  it("says on a turn that the person asked to stop it, whatever reason the end carries", () => {
+  it("says on a turn that the person asked to stop it, whatever reason the end carries, and not that an agent did", () => {
     const fixture = openJournal();
     const store = createStore(fixture.journal);
     const stopped = decodeCodeOperationId("89000000-0000-4000-8000-000000000014");
     const cutOff = decodeCodeOperationId("89000000-0000-4000-8000-000000000015");
+    const byAgent = decodeCodeOperationId("89000000-0000-4000-8000-000000000016");
+    const stop = { kind: "conversation-turn-stop-requested" } as const;
+    const person = eventActorForPrincipal({ kind: "local-window" });
     const interrupted = {
       kind: "operation-state",
       state: "interrupted",
       failure: { category: "failed", message: "The provider ended the turn." },
     } as const;
-    for (const [operationId, ending] of [
-      [stopped, [{ kind: "conversation-turn-stop-requested" } as const, interrupted]],
-      [cutOff, [interrupted]],
+    for (const [operationId, ending, asker] of [
+      [stopped, [stop, interrupted], { actor: person }],
+      [cutOff, [interrupted], "host"],
+      [byAgent, [stop, interrupted], "host"],
     ] as const) {
       const started = decodeCodeOperationEvent({
         kind: "conversation-turn-started",
@@ -1605,12 +1610,19 @@ describe("CodeOperationEventStore", () => {
         },
       });
       for (const [index, event] of [started, ...ending].entries())
-        store.append({ threadId, operationId, expectedCursor: index, event });
+        store.append({
+          threadId,
+          operationId,
+          expectedCursor: index,
+          event,
+          ...(event === stop ? { journaledAs: asker } : {}),
+        });
     }
 
     const { turns } = store.conversation({ threadId, afterCursor: 0, limit: 10 });
     expect(turns.map((turn) => [turn.status, turn.stopRequested])).toEqual([
       ["interrupted", true],
+      ["interrupted", undefined],
       ["interrupted", undefined],
     ]);
     fixture.connection.close();

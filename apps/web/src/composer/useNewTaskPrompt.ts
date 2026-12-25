@@ -6,7 +6,7 @@ import {
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
-import type { PermissionMode, PermissionPersistence } from "@octant/contracts/providers";
+import type { PermissionMode } from "@octant/contracts/providers";
 import type { ModelPickerSelection } from "@octant/domain";
 import {
   createContext,
@@ -43,8 +43,6 @@ export interface NewTaskCodeCheckoutDraft {
   readonly workspaceOverride?: CodeNewThreadWorkspace;
   readonly worktreeRemote?: string;
   readonly startFromOriginOverride?: boolean;
-  readonly permissionMode?: PermissionMode;
-  readonly permissionPersistence?: PermissionPersistence;
   /** The models added beside the chosen one, each starting a thread of its own. */
   readonly fanOutModels?: ReadonlyArray<ModelPickerSelection>;
 }
@@ -128,6 +126,13 @@ export interface NewTaskDrafts {
     scope: string,
     checkout: NewTaskCodeCheckoutDraft | undefined,
   ) => void;
+  /**
+   * The level the person picked for a Work or Code draft's thread; a draft
+   * with none follows its Project. It goes where the draft goes: into Saved
+   * drafts, with a start that stays, or back with a message that never started.
+   */
+  readonly readAccessMode: (scope: string) => PermissionMode | undefined;
+  readonly writeAccessMode: (scope: string, mode: PermissionMode | undefined) => void;
   readonly readMentionChips: (scope: string) => ReadonlyArray<NewTaskMentionChip>;
   readonly writeMentionChips: (scope: string, chips: ReadonlyArray<NewTaskMentionChip>) => void;
   readonly readExtensionReceipts: (scope: string) => ReadonlyArray<ComposerExtensionSelection>;
@@ -168,8 +173,6 @@ function sameCodeCheckout(
     left.workspaceOverride === right.workspaceOverride &&
     left.worktreeRemote === right.worktreeRemote &&
     left.startFromOriginOverride === right.startFromOriginOverride &&
-    left.permissionMode === right.permissionMode &&
-    left.permissionPersistence === right.permissionPersistence &&
     left.fanOutModels === right.fanOutModels
   );
 }
@@ -180,6 +183,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const images = new Map<string, ReadonlyArray<File>>();
   const createFrom = new Map<string, NewTaskCreateFromSelection>();
   const codeCheckouts = new Map<string, NewTaskCodeCheckoutDraft>();
+  const accessModes = new Map<string, PermissionMode>();
   const mentionChips = new Map<string, ReadonlyArray<NewTaskMentionChip>>();
   const extensionReceipts = new Map<string, ReadonlyArray<ComposerExtensionSelection>>();
   const toolsOff = new Map<string, ToolsOffDraft>();
@@ -241,6 +245,13 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       else codeCheckouts.set(scope, checkout);
       notify();
     },
+    readAccessMode: (scope) => accessModes.get(scope),
+    writeAccessMode: (scope, mode) => {
+      if (accessModes.get(scope) === mode) return;
+      if (mode === undefined) accessModes.delete(scope);
+      else accessModes.set(scope, mode);
+      notify();
+    },
     readMentionChips: (scope) => mentionChips.get(scope) ?? [],
     writeMentionChips: (scope, chips) => {
       if (chips.length === 0) mentionChips.delete(scope);
@@ -291,6 +302,7 @@ function discardNewTaskDraftScope(
   drafts.writeImages(scope, []);
   drafts.writeCreateFrom(scope, undefined);
   drafts.writeCodeCheckout(scope, undefined);
+  drafts.writeAccessMode(scope, undefined);
   drafts.writeMentionChips(scope, []);
   drafts.writeExtensionReceipts(scope, []);
   drafts.writeToolsOff(scope, undefined);
@@ -473,6 +485,24 @@ export function useNewTaskPrompt(promptScope?: string) {
     [drafts, scope],
   );
   return [prompt, setPrompt] as const;
+}
+
+/** The level the person picked for this draft's thread, kept with the draft as its text is. */
+export function useNewTaskAccessMode() {
+  const drafts = useContext(NewTaskDraftsContext);
+  const scope = useContext(NewTaskDraftScopeContext);
+  const read = () =>
+    scope === undefined || drafts === undefined ? undefined : drafts.readAccessMode(scope);
+  const stored = useSyncExternalStore(drafts?.subscribe ?? emptySubscribe, read, read);
+  const [local, setLocal] = useState<PermissionMode>();
+  const pick = useCallback(
+    (mode: PermissionMode | undefined) => {
+      if (scope === undefined || drafts === undefined) setLocal(mode);
+      else drafts.writeAccessMode(scope, mode);
+    },
+    [drafts, scope],
+  );
+  return [drafts !== undefined && scope !== undefined ? stored : local, pick] as const;
 }
 
 /** The typed-text provenance scope corresponding to a new-task draft scope. */

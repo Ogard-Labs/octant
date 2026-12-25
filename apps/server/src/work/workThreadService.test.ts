@@ -4661,6 +4661,19 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     ]);
   });
 
+  it("only settles the latest completed Work turn for a quiet routine", () => {
+    const turn = stoppedTurn("e4", "completed");
+    const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
+    expect(fixture.service.settleQuietRoutineThread(ids.thread, "earlier", now)).toBe(false);
+    expect(fixture.service.settleQuietRoutineThread(ids.thread, turn.requestId, now)).toBe(true);
+    expect(fixture.projection.read(ids.thread)).toMatchObject({
+      completedAt: now,
+      settledBy: "quiet-automation",
+    });
+    expect(fixture.service.settleQuietRoutineThread(ids.thread, turn.requestId, now)).toBe(false);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledOnce();
+  });
+
   it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", async () => {
     const interrupted = stoppedTurn("e1", "failed", {
       failure: { category: "interrupted", message: "The host restarted during this turn." },

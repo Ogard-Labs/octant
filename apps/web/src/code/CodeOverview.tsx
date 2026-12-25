@@ -47,6 +47,8 @@ import { CodeProjectPlanner } from "./CodeProjectPlanner";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
+type ProjectAccess = Parameters<typeof defaultPermissionModeFor>[0]["project"];
+
 export type CodeOverviewProps =
   | {
       readonly controller: CodeController;
@@ -60,6 +62,8 @@ export type CodeOverviewProps =
       readonly onPinThread?: ((threadId: string, pinned: boolean) => void) | undefined;
       readonly projectId: ProjectId;
       readonly projectName?: string;
+      /** The Project's own access choice, which a new thread here starts at. */
+      readonly projectAccess?: ProjectAccess;
       readonly projectRoot?: string;
       /** Server-observed credential-free GitHub owner/repository identity. */
       readonly baseRepository?: string;
@@ -461,6 +465,7 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
             : { onSelectProvider: props.onSelectProvider })}
           {...(props.pendingMessage === undefined ? {} : { pendingMessage: props.pendingMessage })}
           {...(props.projectName === undefined ? {} : { projectName: props.projectName })}
+          projectAccess={props.projectAccess}
           {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
           {...(props.baseRepository === undefined ? {} : { baseRepository: props.baseRepository })}
           {...(remoteFacts === undefined ? {} : { remoteFacts })}
@@ -922,6 +927,7 @@ function CodeProjectQuickStart(props: {
   readonly controller: CodeController;
   readonly projectId: ProjectId;
   readonly projectName?: string;
+  readonly projectAccess: ProjectAccess;
   readonly projectRoot?: string;
   readonly baseRepository?: string;
   readonly hosts?: ReadonlyArray<HostIdentity>;
@@ -996,6 +1002,7 @@ function CodeProjectQuickStart(props: {
               ? {}
               : { baseRepository: props.baseRepository })}
             defaultPermissionMode={defaultPermissionModeFor({
+              project: props.projectAccess,
               settings: props.controller.bootstrap.settings,
             })}
             defaultPermissionPersistence={

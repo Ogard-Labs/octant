@@ -198,6 +198,18 @@ export function usePendingRequests(
   return useMemo(() => ({ read, refresh }), [read, refresh]);
 }
 
+/**
+ * The read held to its last answer while the list is read anew, as opening
+ * another Project does. Without it every count, mark and row drawn from the
+ * list would leave and come back. The host still checks each answer sent from
+ * a held row. Decisions takes the read itself, which clears its cards.
+ */
+export function useAnsweredRead(shared: SharedPendingRequestRead): SharedPendingRequestRead {
+  const answered = useRef(shared);
+  if (shared.read.status === "ready") answered.current = shared;
+  return answered.current;
+}
+
 interface ReadQueue {
   /** Read now, or once more after the read in flight lands. */
   readonly request: () => void;

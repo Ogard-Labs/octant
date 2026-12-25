@@ -6,7 +6,7 @@ import {
 } from "./automationFileContext";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { automationMessageSender } from "./automationMessageSender";
-import { createHash } from "node:crypto";
+import { automationWorkTurnId } from "./automationRunIdentity";
 import {
   automationFollowUpTurnPrompt,
   automationThreadFinishedTargetReference,
@@ -18,7 +18,6 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
-  decodeWorkTurnId,
   decodeStartWorkThreadTurnCommand,
   decodeWorkTurnRequestId,
   type WorkTurnRequestId,
@@ -220,9 +219,7 @@ async function startOrRecover(
   const workingDirectory = followUp
     ? ((await readThreadWorkingDirectory(options.threads, input.scopeId, input.threadId)) ?? ".")
     : ".";
-  const turnId = decodeWorkTurnId(
-    deterministicUuid(`automation-work-turn:${String(input.run.occurrenceKey)}`),
-  );
+  const turnId = automationWorkTurnId(input.run);
   // A prompt the turn would refuse fails the run here, rather than throwing
   // past this port's failure path; nothing has been sent yet.
   let command: ReturnType<typeof decodeStartWorkThreadTurnCommand>;
@@ -313,7 +310,11 @@ async function startOrRecover(
     const result = await options.turns.startFirstTurn(input.scopeId, command, {
       // The run this turn is for, handed over here and nowhere else, so only
       // this turn can report the run's result.
-      routineRun: { automationId: input.run.automationId, runId: input.run.id },
+      routineRun: {
+        automationId: input.run.automationId,
+        runId: input.run.id,
+        ...(snapshot.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true } : {}),
+      },
       sender: automationMessageSender(
         input.run,
         command.prompt,
@@ -490,14 +491,6 @@ async function readThreadWorkingDirectory(
   } catch {
     return undefined;
   }
-}
-
-function deterministicUuid(seed: string): string {
-  const bytes = createHash("sha256").update(seed).digest();
-  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x40;
-  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80;
-  const hex = bytes.subarray(0, 16).toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 function mapCreationFailure(

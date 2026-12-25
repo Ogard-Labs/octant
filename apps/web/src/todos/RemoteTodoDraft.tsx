@@ -22,12 +22,13 @@ import {
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
-import { buildModelPickerGroups, defaultPermissionModeFor } from "@octant/domain";
+import { buildModelPickerGroups } from "@octant/domain";
 import { pairedTodoThreadTitle } from "@octant/domain/automatic-model-policy";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useProviderController } from "../providers/useProviderController";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { useProjectController } from "../projects/useProjectController";
+import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
 import { useCodeController } from "../code/useCodeController";
 import { planCodeThreadCreate } from "../code/codeThreadCreate";
 import type { CodeComposerSubmitInput } from "../code/composer/CodeComposerAdapter";
@@ -442,58 +443,55 @@ export function RemoteTodoDraft(props: {
       )}
       <ComposerStashScopeContext.Provider value={stashScope}>
         <NewTaskDraftScopeContext.Provider value={draftScope}>
-          <DraftThreadWorkspace
-            mode={mode}
-            {...(project === undefined ? {} : { projectId: project.id, projectName: project.name })}
-            {...(project === undefined || project.type === "chat"
-              ? {}
-              : { projectRoot: project.binding.canonicalRoot })}
-            projects={project === undefined ? [] : [project]}
-            providerGroups={groups}
-            {...(model === undefined
-              ? {}
-              : {
-                  selectedProviderInstanceId: model.providerInstanceId,
-                  selectedModelId: model.modelId,
-                })}
-            onSelectProvider={select}
-            onCreateThread={create}
-            onCreateCodeThread={createCode}
-            codeExecute={code.execute}
-            {...(code.bootstrap === undefined || project?.type !== "code"
-              ? {}
-              : {
-                  defaultPermissionMode: defaultPermissionModeFor({
-                    project,
-                    settings: code.bootstrap.settings,
-                  }),
-                  defaultPermissionPersistence:
-                    code.bootstrap.settings.defaultPermissionPersistence,
-                })}
-            onCancel={props.onClose}
-            creating={busy || !props.connected}
-            {...(error === undefined ? {} : { errorMessage: error })}
-            pendingPrompt={seed}
-            {...(props.todo === undefined
-              ? {}
-              : {
-                  todoSource: {
-                    seed,
-                    current:
-                      source === undefined
-                        ? undefined
-                        : {
-                            todoId: String(source.id),
-                            title: source.title,
-                            listHostId: props.todoListHostId ?? props.hostId,
-                          },
-                    canRestore: (saved) =>
-                      saved.todoId === String(props.todo?.id) &&
-                      (props.canRestoreTodo?.(saved) ?? false),
-                    change: (saved) => setSource(saved === undefined ? undefined : props.todo),
-                  },
-                })}
-          />
+          {/* A folder thread takes that computer's own level, which this window has
+              not read, so its composer names none rather than this computer's. */}
+          <GuardrailDefaultsContext.Provider value={undefined}>
+            <DraftThreadWorkspace
+              mode={mode}
+              {...(project === undefined
+                ? {}
+                : { projectId: project.id, projectName: project.name })}
+              {...(project === undefined || project.type === "chat"
+                ? {}
+                : { projectRoot: project.binding.canonicalRoot })}
+              projects={project === undefined ? [] : [project]}
+              providerGroups={groups}
+              {...(model === undefined
+                ? {}
+                : {
+                    selectedProviderInstanceId: model.providerInstanceId,
+                    selectedModelId: model.modelId,
+                  })}
+              onSelectProvider={select}
+              onCreateThread={create}
+              onCreateCodeThread={createCode}
+              codeExecute={code.execute}
+              codeSettings={code.bootstrap?.settings ?? null}
+              onCancel={props.onClose}
+              creating={busy || !props.connected}
+              {...(error === undefined ? {} : { errorMessage: error })}
+              pendingPrompt={seed}
+              {...(props.todo === undefined
+                ? {}
+                : {
+                    todoSource: {
+                      seed,
+                      current:
+                        source === undefined
+                          ? undefined
+                          : {
+                              todoId: String(source.id),
+                              title: source.title,
+                              listHostId: props.todoListHostId ?? props.hostId,
+                            },
+                      canRestore: (saved) =>
+                        saved.todoId === String(props.todo?.id) &&
+                        (props.canRestoreTodo?.(saved) ?? false),
+                      change: (saved) => setSource(saved === undefined ? undefined : props.todo),
+                    },
+                  })}
+            />
+          </GuardrailDefaultsContext.Provider>
         </NewTaskDraftScopeContext.Provider>
       </ComposerStashScopeContext.Provider>
     </>

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MOBILE_REWIND_FILES_NEED_COMPUTER,
   MOBILE_REWIND_FILES_UNAVAILABLE,
+  buildMobileCodeRewindCommand,
   composerAfterRewind,
   forkMobileChatThread,
   forkMobileCodeThread,
@@ -217,11 +218,15 @@ describe("mobile fork and rewind", () => {
   });
 
   it("offers the files choice only when the preview says files can come back", () => {
-    expect(mobileRewindScopes({ kind: "changes", paths: ["a.ts"], total: 1 })).toEqual([
-      "both",
-      "conversation",
-      "files",
-    ]);
+    expect(
+      mobileRewindScopes({
+        kind: "changes",
+        previewOperationId: uuid(1) as never,
+        threadPaths: ["a.ts"],
+        otherPaths: [],
+        total: 1,
+      }),
+    ).toEqual(["both", "conversation", "files"]);
     expect(mobileRewindScopes({ kind: "unchanged" })).toEqual(["conversation"]);
     expect(mobileRewindScopes({ kind: "unavailable", reason: "no" })).toEqual(["conversation"]);
   });
@@ -313,9 +318,13 @@ describe("mobile fork and rewind", () => {
           rollback: "handoff",
           files: {
             kind: "changes",
+            selection: { threadPaths: ["src/a.ts"], stateToken: "b".repeat(64) },
             changes: {
-              files: [{ path: "src/a.ts", insertions: 1, deletions: 0 }],
-              total: 1,
+              files: [
+                { path: "src/a.ts", insertions: 1, deletions: 0 },
+                { path: "person.txt", insertions: 1, deletions: 0 },
+              ],
+              total: 2,
               truncated: false,
             },
           },
@@ -329,10 +338,59 @@ describe("mobile fork and rewind", () => {
       fromOperationId: uuid(5),
     });
     expect(preview.removedTurns).toBe(3);
-    expect(preview.files).toEqual({ kind: "changes", paths: ["src/a.ts"], total: 1 });
+    expect(preview.files).toEqual({
+      kind: "changes",
+      previewOperationId: JSON.parse(String(authenticatedFetch.mock.calls[0]?.[0].body))
+        .operationId,
+      threadPaths: ["src/a.ts"],
+      otherPaths: ["person.txt"],
+      total: 2,
+    });
+    if (preview.files.kind !== "changes") throw new Error("Missing file preview");
+    const input = {
+      threadId: uuid(700) as never,
+      checkoutId: uuid(701) as never,
+      fromOperationId: uuid(5),
+      previewOperationId: preview.files.previewOperationId,
+      scope: "files",
+    } as const;
+    expect(buildMobileCodeRewindCommand(input)).toMatchObject({ ...input, fileScope: "thread" });
+    expect(buildMobileCodeRewindCommand({ ...input, fileScope: "folder" })).toMatchObject({
+      ...input,
+      fileScope: "folder",
+    });
     expect(JSON.parse(String(authenticatedFetch.mock.calls[0]?.[0].body)).kind).toBe(
       "preview-code-rewind",
     );
+  });
+
+  it("keeps files out of Rewind when an older host only knows how to reset the folder", async () => {
+    const { transport, authenticatedFetch } = transportReturning({});
+    authenticatedFetch.mockImplementationOnce(async (input) => {
+      const command = JSON.parse(String(input.body));
+      return Response.json({
+        kind: "rewind-preview",
+        operationId: command.operationId,
+        fromOperationId: uuid(5),
+        removedTurns: 1,
+        rollback: "handoff",
+        files: {
+          kind: "changes",
+          changes: {
+            files: [{ path: "person.txt", insertions: 1, deletions: 0 }],
+            total: 1,
+            truncated: false,
+          },
+        },
+      });
+    });
+    const { files } = await previewMobileCodeRewind(transport, {
+      threadId: uuid(700) as never,
+      checkoutId: uuid(701) as never,
+      fromOperationId: uuid(5),
+    });
+    expect(files).toMatchObject({ kind: "unavailable", reason: expect.stringContaining("host") });
+    expect(mobileRewindScopes(files)).toEqual(["conversation"]);
   });
 
   it("says a Code rewind's files stay put when their point was saved in another checkout", async () => {

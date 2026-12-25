@@ -35,6 +35,7 @@ import type {
   GithubCloneCommandResponse,
   GithubCloneOperation,
 } from "@octant/contracts";
+import type { CodeSettings } from "@octant/contracts/code";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 
@@ -81,6 +82,11 @@ const projects = [
     binding: { canonicalRoot: "" },
   },
 ] as unknown as ReadonlyArray<ProjectSummary>;
+
+const codeSettings = {
+  defaultExecutionPolicy: "approval-gated",
+  defaultPermissionPersistence: "current-session",
+} as CodeSettings;
 
 const baseProps = {
   mode: "chat" as const,
@@ -361,7 +367,7 @@ describe("DraftThreadWorkspace", () => {
       );
       render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
       expect(
-        await screen.findByText(/Worker models vary by role.*Builder prefers standard.*Settings/),
+        await screen.findByText(/Worker models vary by role.*Builder prefers Standard.*Settings/),
       ).toBeVisible();
       expect(screen.queryByText(/Project overrides/)).toBeNull();
     });
@@ -378,7 +384,7 @@ describe("DraftThreadWorkspace", () => {
       );
       modelRouting.client.routing.mockResolvedValue(settings(slot("default", "updated")));
       rerender(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
-      expect(await screen.findByText(/Builder prefers updated/)).toBeVisible();
+      expect(await screen.findByText(/Builder prefers Updated/)).toBeVisible();
     });
 
     it("shows the Project's preferred Builder and points to Models for its overrides", async () => {
@@ -389,7 +395,7 @@ describe("DraftThreadWorkspace", () => {
       render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
       expect(
         await screen.findByText(
-          /Builder prefers local.*Project overrides Settings for Builder, Reviewer/,
+          /Builder prefers Local.*Project overrides Settings for Builder, Reviewer/,
         ),
       ).toBeVisible();
       await userEvent.click(screen.getByRole("button", { name: /Project overview.*Models/ }));
@@ -885,6 +891,7 @@ describe("DraftThreadWorkspace", () => {
         {...baseProps}
         mode="code"
         projectId={codeProjectId}
+        projects={[{ ...projects[0], id: codeProjectId, name: "my-repo" } as ProjectSummary]}
         projectName="my-repo"
         branchName="feature/test"
       />,
@@ -1370,6 +1377,48 @@ describe("DraftThreadWorkspace", () => {
     expect(onEnsureDefaultProject).toHaveBeenCalledWith("code");
   });
 
+  it("starts at the access of the Project the draft names, and at none until it is known", () => {
+    const [octant] = projects;
+    const named = (id: string, own: object) =>
+      ({ ...octant, id: id as ProjectId, name: id, ...own }) as ProjectSummary;
+    const choices = [
+      named("plain", {}),
+      named("careful", { defaultPermissionMode: "plan" }),
+      named("open", { defaultPermissionMode: "full-access" }),
+    ];
+    const draft = (
+      projectId: string | undefined,
+      settings: CodeSettings | null,
+      listed = choices,
+    ) => (
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="code"
+        codeSettings={settings}
+        projects={listed}
+        {...(projectId === undefined ? {} : { projectId: projectId as ProjectId })}
+        onCreateCodeThread={vi.fn()}
+        onSelectProject={vi.fn()}
+      />
+    );
+    const shown = () =>
+      screen.queryByRole("button", { name: /^Access:/ })?.getAttribute("aria-label");
+    const { rerender } = render(draft("careful", null));
+    expect(shown()).toBeUndefined();
+    rerender(draft("careful", codeSettings, []));
+    expect(shown()).toBeUndefined();
+    for (const [project, access] of [
+      ["careful", "Access: Plan"],
+      ["open", "Access: Full access"],
+      ["plain", "Access: Ask first"],
+      ["careful", "Access: Plan"],
+      [undefined, "Access: Ask first"],
+    ] as const) {
+      rerender(draft(project, codeSettings));
+      expect(shown()).toBe(access);
+    }
+  });
+
   it("keeps the draft and creates a private folder only on Send after clearing a Code Project", async () => {
     const user = userEvent.setup();
     const onCreateCodeThread = vi.fn();
@@ -1386,7 +1435,7 @@ describe("DraftThreadWorkspace", () => {
         providerGroups={modelPickerGroups()}
         selectedProviderInstanceId={provider}
         selectedModelId={decodeProviderModelId("claude-sonnet-4")}
-        defaultPermissionPersistence="project-default"
+        codeSettings={{ ...codeSettings, defaultPermissionPersistence: "project-default" }}
         defaultFolder="/Users/ada/Octant"
         codeDefaultFolderThreads
         codeScratchFolders

@@ -89,36 +89,42 @@ export class CodeTurnDecisions {
         !(await this.#sources.admitsTurn(windowId, thread))
       )
         continue;
-      const turns = this.#activeWorks(thread.id, this.#sources.runtimeWorks(thread.id))
-        .filter(({ work }) => work.kind === "provider-turn")
-        .toSorted((a, b) => a.firstSequence - b.firstSequence)
-        .flatMap(({ work }) => {
-          let id: CodeOperationId;
-          try {
-            id = decodeCodeOperationId(String(work.id));
-          } catch {
-            return [];
-          }
-          const completed = work.state === "completed";
-          return [
-            {
-              id,
-              requestedAt: work.updatedAt,
-              completed,
-              read: () => this.#read(thread.id, id, completed ? "history" : "prompt"),
-            },
-          ];
-        });
-      const rows = history.history.collect(
-        { ...thread, mode: "code" },
-        turns,
-        history,
-        (turn, decision, askedBy) =>
-          codeDecisionRow(thread, turn.id, turn.requestedAt, decision, askedBy),
-      );
+      const rows = this.historyForThread(thread, history);
       for (const row of rows) pending.push(row);
     }
     return pending;
+  }
+
+  /** Replay only active provider turns, so a rewind also removes its decisions. */
+  historyForThread(thread: CodeThread, history: DecisionHistoryRead) {
+    const turns = this.#activeWorks(thread.id, this.#sources.runtimeWorks(thread.id))
+      .filter(({ work }) => work.kind === "provider-turn")
+      .toSorted((a, b) => a.firstSequence - b.firstSequence)
+      .flatMap(({ work }) => {
+        let id: CodeOperationId;
+        try {
+          id = decodeCodeOperationId(String(work.id));
+        } catch {
+          history.onUnreadable?.();
+          return [];
+        }
+        const completed = work.state === "completed";
+        return [
+          {
+            id,
+            requestedAt: work.updatedAt,
+            completed,
+            read: () => this.#read(thread.id, id, completed ? "history" : "prompt"),
+          },
+        ];
+      });
+    return history.history.collect(
+      { ...thread, mode: "code" },
+      turns,
+      history,
+      (turn, decision, askedBy) =>
+        codeDecisionRow(thread, turn.id, turn.requestedAt, decision, askedBy),
+    );
   }
 
   /** The thread's open decision and the turn that asked it, if one is open. */
@@ -221,7 +227,11 @@ export class CodeTurnDecisions {
     let afterCursor = 0;
     for (;;) {
       const frames = this.#sources.replay({ threadId, operationId, afterCursor });
-      if (frames === undefined) return undefined;
+      if (
+        frames === undefined ||
+        (purpose === "history" && afterCursor === 0 && frames.length === 0)
+      )
+        return undefined;
       for (const frame of frames) {
         // The turn's own start record names what it ran on; the thread's
         // current model may have changed since.

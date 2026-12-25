@@ -8,6 +8,7 @@ import type {
 import { environmentLabel } from "@octant/client-runtime/environment-selection";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { QuietRoutineSetting } from "./QuietRoutineSetting";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -147,6 +148,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   );
   // Editing always requires an explicit fresh confirmation; never carry it over.
   const [runConfirmed, setRunConfirmed] = useState(false);
+  const [quietWhenNothingToDo, setQuietWhenNothingToDo] = useState(
+    initial?.quietWhenNothingToDo === true,
+  );
   const [mergesItsPullRequests, setMergesItsPullRequests] = useState(
     initial?.agentMerge === "allowed",
   );
@@ -306,6 +310,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       runLevel: runLevelShown,
       targetPolicy,
       freshSessionEachRun,
+      quietWhenNothingToDo,
       mergesItsPullRequests,
       ...(initial?.playbookName === undefined ? {} : { playbookName: initial.playbookName }),
       ...(initial === undefined
@@ -587,7 +592,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       {mode === "chat" ? (
         <p className="automation-editor__note">
           A Chat automation keeps Chat&apos;s limits: its thread has no files, commands, or Git, so
-          there is no mode to pick.
+          there is no access to pick.
         </p>
       ) : (
         <div className="automation-editor__field">
@@ -608,6 +613,10 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           </p>
         </div>
       )}
+
+      {mode !== "chat" ? (
+        <QuietRoutineSetting checked={quietWhenNothingToDo} onChange={setQuietWhenNothingToDo} />
+      ) : null}
 
       {mode === "code" ? (
         <>

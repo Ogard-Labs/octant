@@ -216,7 +216,7 @@ export class ThreadMessageQueueService {
     if (admit === undefined || (command.kind !== "enqueue" && command.kind !== "edit")) {
       return { kind: "admitted", command };
     }
-    const prompt = command.kind === "enqueue" ? command.payload.prompt : command.prompt;
+    const prompt = promptOf(command);
     const outcome = admit({
       mode: command.scope.mode,
       threadId: String(command.scope.threadId),
@@ -279,12 +279,10 @@ export class ThreadMessageQueueService {
         message: MESSAGE_SENDER_UNRECORDED,
       };
     }
-    // The words the range names are the ones the caller framed, so a prompt
-    // the check above rewrote is the sender's words as a whole.
     const sender =
       recorded.sender === undefined || admitted.command === command
         ? recorded.sender
-        : messageSenderAfterEdit(recorded.sender);
+        : messageSenderAfterEdit(recorded.sender, promptOf(command), promptOf(admitted.command));
     command = admitted.command;
     return this.#serial(command.scope, async () => {
       const refused = (
@@ -445,13 +443,13 @@ export class ThreadMessageQueueService {
               earlier === true &&
               (command.prompt === content.payload.prompt || command.typedByPerson === true);
             // A writer the host names takes the message over. Anyone else's
-            // change leaves its sender, whose words are now the whole prompt.
+            // change leaves its sender.
             const { sender: before, ...rest } = content;
             const after =
               sender ??
               (before === undefined || command.prompt === content.payload.prompt
                 ? before
-                : messageSenderAfterEdit(before));
+                : messageSenderAfterEdit(before, content.payload.prompt, command.prompt));
             updated = {
               ...rest,
               ...(after === undefined ? {} : { sender: after }),
@@ -1285,6 +1283,11 @@ function authorization(
       ? { acknowledgedTail: inspection.tail.id }
       : {}),
   };
+}
+/** The prompt a command stores; a command that stores none has no words. */
+function promptOf(command: ThreadMessageQueueCommand): string {
+  if (command.kind === "enqueue") return command.payload.prompt;
+  return command.kind === "edit" ? command.prompt : "";
 }
 function validContent(content: QueueContent): boolean {
   if (

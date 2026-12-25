@@ -309,7 +309,10 @@ export function PlannerProposalReviewDialog(
           {...(remoteFacts === undefined ? {} : { worktreeRemoteFacts: remoteFacts })}
           {...(requested === undefined
             ? {
-                defaultPermissionMode: defaultPermissionModeFor({ settings: bootstrap.settings }),
+                defaultPermissionMode: defaultPermissionModeFor({
+                  project: props.projectAccess,
+                  settings: bootstrap.settings,
+                }),
               }
             : {
                 // The host refuses an approval above the requested level

@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts";
 import { decideMessageWake, type MessageWakeDefaults } from "@octant/domain";
 import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
+import { describeWorkerOutcome, type WorkerOutcome } from "../coordinator/workerOutcome";
 
 const HOUR_MS = 60 * 60_000;
 
@@ -97,12 +98,14 @@ export class WorkMessageWake {
    * Wakes an idle Work coordinator when one of its workers settles, waits for
    * the person, or finishes, under the exact same wake bounds and hop tracking.
    */
-  async wakeForWorkerNotice(input: {
-    readonly coordinatorThreadId: string;
-    readonly workerThreadId: string;
-    readonly linked?: true;
-    readonly state: CoordinatorWorkerState;
-  }): Promise<void> {
+  async wakeForWorkerNotice(
+    input: WorkerOutcome & {
+      readonly coordinatorThreadId: string;
+      readonly workerThreadId: string;
+      readonly linked?: true;
+      readonly state: CoordinatorWorkerState;
+    },
+  ): Promise<void> {
     const recipient = this.#ports.readThread(input.coordinatorThreadId);
     if (recipient === undefined) return;
     const now = this.#ports.now();
@@ -129,7 +132,7 @@ export class WorkMessageWake {
     this.#ports.counts.recordWake(input.coordinatorThreadId, now);
     const turn = await this.#ports.startHostTurn(
       input.coordinatorThreadId,
-      `Octant started this turn because worker thread ${input.workerThreadId} became ${input.state}.`,
+      `Octant started this turn because worker thread ${input.workerThreadId} became ${input.state}${describeWorkerOutcome(input)}.`,
       { kind: "wake" },
     );
     if (turn.status === "started") {

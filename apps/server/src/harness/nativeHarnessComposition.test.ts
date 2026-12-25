@@ -2197,6 +2197,7 @@ describe("native harness composition", () => {
       recordExternalContentIngestion: () => ({ kind: "ignored", reason: "not-tainting" }),
       shell: makeSpyShell("default"),
       fullAccessShell: makeSpyShell("full-access"),
+      fullAccessCodeShell: (id) => makeSpyShell("code-" + id),
       offlineShell: makeSpyShell("offline"),
       proxiedShell: () => makeSpyShell("proxied"),
       readCodeExecutionPolicy: () => codePolicy,
@@ -2266,7 +2267,7 @@ describe("native harness composition", () => {
       "proxied:work-strict",
       "offline:code-plan",
       "offline:work-plan",
-      "full-access:code-unconfined",
+      "code-" + String(thread.projectId) + ":code-unconfined",
       "full-access:work-unconfined",
     ]);
   });

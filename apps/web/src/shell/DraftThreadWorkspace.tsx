@@ -58,7 +58,6 @@ import { localHostDisplayName } from "@octant/client-runtime";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type {
-  PermissionMode,
   PermissionPersistence,
   ProviderExecutionPolicy,
   ProviderInstanceId,
@@ -68,7 +67,7 @@ import type {
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import type { CodeCommand, CodeCommandResult } from "@octant/contracts/code";
+import type { CodeCommand, CodeCommandResult, CodeSettings } from "@octant/contracts/code";
 import type {
   GithubIssueContextRequest,
   LinearIssueContextRequest,
@@ -91,6 +90,7 @@ import {
   type PickerGroup,
   type WorkerRoles,
 } from "@octant/domain";
+import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import { BookOpen, Bug, FileSearch, FlaskConical, Network, X } from "../ui/icons";
 import {
   Suspense,
@@ -237,10 +237,12 @@ export interface DraftThreadWorkspaceProps {
     command: CodeCommand,
     signal?: AbortSignal,
   ) => Promise<CodeCommandResult | undefined>;
-  readonly defaultPermissionMode?: PermissionMode;
-  readonly defaultPermissionPersistence?: PermissionPersistence;
+  /**
+   * The Code settings a new thread's access falls back on when its Project
+   * names none; null while this window has not read them.
+   */
+  readonly codeSettings?: CodeSettings | null;
   readonly worktreeSettings?: import("@octant/contracts/code").CodeWorktreeSettings | undefined;
-  readonly onPermissionModeChange?: (mode: PermissionMode) => void;
   /** Whether the selected provider has a reviewer of its own, so Auto applies. */
   readonly autoSupported?: boolean;
   /** Who would answer the new thread's prompts at Auto, or why nobody can. */
@@ -1023,6 +1025,17 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         </CoordinatorDraftSettings>
       );
     const projectAvailable = selectedProject !== undefined || selectedServerProject !== undefined;
+    // The access of the Project this draft names, whichever Project the window
+    // has open. Unknown until that Project and the settings have been read.
+    const accessProject = props.projects?.find(({ id }) => id === selectedProjectId);
+    const defaultPermissionMode =
+      props.codeSettings === null ||
+      (selectedProjectId !== undefined && accessProject === undefined && !projectAvailable)
+        ? undefined
+        : defaultPermissionModeFor({
+            project: accessProject?.type === "code" ? accessProject : undefined,
+            settings: props.codeSettings ?? { defaultExecutionPolicy: "approval-gated" },
+          });
     const nextStep = !hasCodeModel
       ? !pickerHasReadyInstance(codeGroups)
         ? "Set up a provider before sending. You can save a draft now."
@@ -1073,14 +1086,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : { heading: <CoordinatorDraftHeading coordinator={props.coordinator} /> })}
         newThreadWorkspace={newThreadWorkspace}
         {...(worktreeRemoteFacts === undefined ? {} : { worktreeRemoteFacts })}
-        defaultPermissionMode={props.defaultPermissionMode ?? "ask-first"}
-        defaultPermissionPersistence={props.defaultPermissionPersistence ?? "current-session"}
+        defaultPermissionMode={defaultPermissionMode}
+        defaultPermissionPersistence={
+          props.codeSettings?.defaultPermissionPersistence ?? "current-session"
+        }
         {...(props.worktreeSettings === undefined
           ? {}
           : { worktreeSettings: props.worktreeSettings })}
-        {...(props.onPermissionModeChange === undefined
-          ? {}
-          : { onPermissionModeChange: props.onPermissionModeChange })}
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
         folderControl={folderControl}

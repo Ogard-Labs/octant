@@ -6,6 +6,7 @@ import {
 } from "@octant/domain";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { modelName } from "../providers/providerModelLabel";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ArrowLeftRight, ArrowRight, GitBranch, GitFork, RotateCcw } from "../ui/icons";
 import "./transcript-handoff.css";
@@ -216,7 +217,7 @@ export function handoffAccountOf(
  * account of its kind names it: a move off a signed-out account read "Claude
  * Personal · claude-sonnet-4". Two endpoints or added agents that merely
  * share a driver are unrelated services, so one never names the other's
- * model. A model nobody names keeps its id, as the turn's own foot line shows it.
+ * model. A model nobody names reads as the composer reads it (`modelName`).
  */
 export function handoffModelNameOf(
   groups: ReadonlyArray<PickerGroup>,
@@ -230,12 +231,12 @@ export function handoffModelNameOf(
       .flatMap((group) => group.sections)
       .flatMap((section) => section.models)
       .find((candidate) => String(candidate.model.id) === modelId)?.model.displayName;
-  return (
+  return modelName(
+    modelId,
     nameAmong(groups.filter((group) => String(group.instance.id) === instanceId)) ??
-    (account === undefined || !providerInstancesAreAccounts(account.driverKind)
-      ? undefined
-      : nameAmong(groups.filter((group) => group.instance.driverKind === account.driverKind))) ??
-    modelId
+      (account === undefined || !providerInstancesAreAccounts(account.driverKind)
+        ? undefined
+        : nameAmong(groups.filter((group) => group.instance.driverKind === account.driverKind))),
   );
 }
 

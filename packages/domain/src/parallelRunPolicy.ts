@@ -535,6 +535,7 @@ function validTreeChain({
   trees,
 }: Extract<BranchIntegrationRecheck, { kind: "checked" }>) {
   let previousTree: string | undefined;
+  let seenResolution = false;
   for (const source of preview.sources) {
     const result = trees.get(source.threadId);
     if (source.state === "included") {
@@ -548,13 +549,16 @@ function validTreeChain({
     )
       return false;
     if (result.kind === "simulated" && result.previousTree !== previousTree) return false;
-    if (
-      result.kind === "resolution" &&
-      (result.revision !== preview.revision ||
+    if (result.kind === "resolution") {
+      if (
+        seenResolution ||
+        result.revision !== preview.revision ||
         !Number.isSafeInteger(result.attempt) ||
-        result.attempt < 1)
-    )
-      return false;
+        result.attempt < 1
+      )
+        return false;
+      seenResolution = true;
+    }
     previousTree = result.tree;
   }
   return true;

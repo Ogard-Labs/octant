@@ -1,9 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { inboxAttentionState, inboxThreadKey } from "../../../inbox/inboxModel";
+import type { OctantMode } from "@octant/contracts/modes";
 import { PendingRequestRow } from "../../../pendingRequests/PendingRequestRow";
 import {
   canAnswerWaitingAsk,
   pendingRequestKey,
   waitingAskKey,
+  type PendingRequestAnswerResult,
 } from "../../../pendingRequests/pendingRequests";
 import { usePendingRequestRows } from "../../../pendingRequests/usePendingRequestRows";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../../../pendingRequests/WaitingAskRow";
@@ -25,9 +28,24 @@ function slotMark(project: HomeRowProject | undefined) {
   );
 }
 
+function openButton(label: string, onOpen: () => void) {
+  return (
+    <OctantButton
+      aria-label={label}
+      className="home-section__answer window-no-drag"
+      onClick={onOpen}
+      type="button"
+      variant="outline"
+    >
+      Open
+    </OctantButton>
+  );
+}
+
 /**
  * What waits on the person: each request and ask in the row it is answered
- * from, then what the person's other computers hold, which opens on that
+ * from, then the threads that wait in a Project this window's list does not
+ * reach, then what the person's other computers hold, which opens on that
  * computer. The head counts requests, not threads. It lists from the
  * window's own read, which the Inbox badge and the sidebar list from too, so
  * Home neither asks the host again nor disagrees with them.
@@ -59,14 +77,66 @@ export function useWaitingRequestsReading(
   useEffect(() => {
     if (generation > 0) refreshRef.current();
   }, [generation]);
+  // The list drops an answered request before the thread's own row moves on.
+  // For that moment the thread is not waiting: it says nothing of its own
+  // until the next minute at the latest.
+  const [answered, setAnswered] = useState<{ readonly thread: string; readonly at: number }>();
+  const answering =
+    <Item extends { readonly mode: OctantMode; readonly threadId: string }, Answer>(
+      send: (item: Item, reply: Answer) => Promise<PendingRequestAnswerResult>,
+    ) =>
+    async (item: Item, reply: Answer) => {
+      const result = await send(item, reply);
+      if (result.status !== "refused") setAnswered({ thread: inboxThreadKey(item), at: now });
+      return result;
+    };
   if (source === undefined) {
     return {
       status: "unavailable",
       sentence: "This window cannot see what waits for you.",
     };
   }
+  // The count above Home and the sidebar's Needs you hold every waiting
+  // thread, whichever Project the window reads. One this list has no request
+  // for is still a row, which opens it.
+  const unlisted = (source.unlistedWaiting ?? [])
+    .filter((thread) => answered?.at !== now || answered.thread !== inboxThreadKey(thread))
+    .map((thread): HomeRow => {
+      const project = homeRowProject(thread.projectId, source.projectNames);
+      const open = source.onOpenAsk;
+      const openThread =
+        open === undefined
+          ? undefined
+          : () => open({ mode: thread.source, threadId: thread.threadId });
+      const state = inboxAttentionState({ signal: thread });
+      return {
+        id: `thread:${inboxThreadKey(thread)}`,
+        waitingThreadRowId: threadListId(thread.threadId, thread.source),
+        glyph: state.glyph,
+        tone: "held",
+        label: "Needs you",
+        title: thread.title,
+        project,
+        meta: [
+          ...(project === undefined ? [] : [project.name]),
+          thread.asks ??
+            (thread.reason === "follow-up-due" ? thread.detail : undefined) ??
+            state.label,
+        ],
+        ...(openThread === undefined
+          ? {}
+          : { onOpen: openThread, controls: openButton(`Open ${thread.title}`, openThread) }),
+      };
+    });
   if (source.shared?.read.status === "ready" && source.shared.read.unavailable === true) {
-    return { status: "failed", sentence: "Octant could not read what waits for you." };
+    const sentence = "Octant could not read what waits for you.";
+    return unlisted.length === 0
+      ? { status: "failed", sentence }
+      : {
+          status: "ready",
+          rows: unlisted,
+          partial: { sentence, action: { label: "Try again", onSelect: source.shared.refresh } },
+        };
   }
   if (rows === undefined) return LOADING;
   const requestRows = rows.map(({ request, unlisted }): HomeRow => {
@@ -92,7 +162,7 @@ export function useWaitingRequestsReading(
               : undefined
           }
           now={now}
-          onAnswer={answer}
+          onAnswer={answering(answer)}
           onDefer={defer}
           onOpenThread={source.onOpenThread}
           presentation="slot"
@@ -140,7 +210,7 @@ export function useWaitingRequestsReading(
         <WaitingAskRow
           ask={ask}
           now={now}
-          onAnswer={canAnswerWaitingAsk(source.askClients, ask) ? answerAsk : undefined}
+          onAnswer={canAnswerWaitingAsk(source.askClients, ask) ? answering(answerAsk) : undefined}
           onOpenThread={(opened) => source.onOpenAsk?.(opened)}
           presentation="slot"
           projectName={
@@ -182,17 +252,7 @@ export function useWaitingRequestsReading(
         ? {}
         : {
             onOpen: openThere,
-            controls: (
-              <OctantButton
-                aria-label={`Open ${input.title} on ${input.computer}`}
-                className="home-section__answer window-no-drag"
-                onClick={openThere}
-                type="button"
-                variant="outline"
-              >
-                Open
-              </OctantButton>
-            ),
+            controls: openButton(`Open ${input.title} on ${input.computer}`, openThere),
           }),
     };
   };
@@ -227,6 +287,7 @@ export function useWaitingRequestsReading(
           },
         ]
       : []),
+    ...unlisted,
     ...elsewhere,
     ...waiting,
   ];

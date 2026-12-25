@@ -46,6 +46,27 @@ function fixture(options: {
 }
 
 describe("completed thread archive sweep", () => {
+  it.each(["work", "code"] as const)(
+    "keeps a quiet %s thread for a weekly routine beyond the one-day archive window",
+    async (mode) => {
+      const archive = vi.fn((): CompletedThreadArchiveOutcome => ({ status: "archived" }));
+      const sameThread = vi.fn(() => true);
+      const quiet = { ...fresh, settledBy: "quiet-automation" as const };
+      const person = { ...fresh, id: "person", settledBy: "person" as const };
+      const sweep = new CompletedThreadArchiveSweep({
+        sources: [{ mode, threads: () => [quiet, person], archive }],
+        clock: () => nowMs,
+        archiveAfterDays: () => 1,
+        hasSameThreadRoutine: sameThread,
+      });
+      expect((await sweep.pass()).archived).toEqual([{ mode, threadId: person.id }]);
+      expect(sameThread).toHaveBeenCalledExactlyOnceWith(mode, quiet.id);
+      expect(archive).toHaveBeenCalledExactlyOnceWith(person.id, { afterDays: 1, now });
+      sameThread.mockReturnValue(false);
+      expect((await sweep.pass()).archived).toContainEqual({ mode, threadId: quiet.id });
+    },
+  );
+
   it("archives only completed threads whose completion is older than the window, in every mode", async () => {
     const { sweep, archive } = fixture({});
     expect(await sweep.pass()).toEqual({

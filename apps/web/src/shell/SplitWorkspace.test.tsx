@@ -1842,6 +1842,39 @@ describe("a thread header that runs out of room", () => {
     expect(nameFolded()).toBe(false);
   });
 
+  it("lets the state's word come back before the Project's name", () => {
+    const tab = codeThreadTab();
+    if (!("threadId" in tab)) throw new Error("Expected a thread tab");
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        activePaneId={secondPaneId}
+        contextLabel="Octant"
+        layout={restingSplit(tab)}
+        mode="code"
+        renderSurface={(surface) => surface.title}
+        waitingThreadAsks={new Map([[String(tab.threadId), "approval"]])}
+      />,
+    );
+    const pane = screen.getByRole("region", { name: "Workspace pane: Code task" });
+    const header = pane.querySelector<HTMLElement>(".workspace-pane__header")!;
+    const chip = header.querySelector<HTMLElement>(".workspace-pane__status")!;
+    const nameFolded = () => header.dataset["nameFolded"] === "true";
+    truncated = true;
+    resize();
+    expect(nameFolded()).toBe(true);
+    expect(chip).toHaveTextContent("Permission");
+    // 80px of word is folded: the name's own room alone does not bring it back.
+    Object.defineProperty(chip, "scrollWidth", { configurable: true, value: 180 });
+    truncated = false;
+    free = 60 + 8 + 40;
+    resize();
+    expect(nameFolded()).toBe(true);
+    Object.defineProperty(chip, "scrollWidth", { configurable: true, value: 100 });
+    resize();
+    expect(nameFolded()).toBe(false);
+  });
+
   it("drops the Project's name to its mark where the Project has no actions", () => {
     render(
       <SplitWorkspace

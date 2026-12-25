@@ -4,7 +4,7 @@ import { decodeProviderInstance, decodeProviderModelId } from "@octant/contracts
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import type { PickerGroup } from "@octant/domain";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { act, useState } from "react";
+import { act, useState, type ComponentProps } from "react";
 import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -232,6 +232,38 @@ describe("CodeComposerAdapter", () => {
     await waitFor(() => expect(noticePill()).toHaveTextContent("2 threads started"));
     const messages = await openNotices(user);
     await waitFor(() => expect(within(messages).getAllByText(/started\./)).toHaveLength(2));
+  });
+
+  it("sends the level picked for a draft with its thread, and brings it back with one the host refused", async () => {
+    const user = userEvent.setup();
+    const starts: Array<{ readonly level: string; readonly refuse: () => void }> = [];
+    const onCreateThread = vi.fn(
+      (input: CodeComposerSubmitInput) =>
+        new Promise<boolean>((resolve) => {
+          starts.push({
+            level: String(input.executionPolicy),
+            refuse: () => {
+              input.stay?.report({ status: "refused", reason: "The provider is not signed in." });
+              resolve(false);
+            },
+          });
+        }),
+    );
+    render(
+      <CodeComposerAdapter {...defaultProps} onCreateThread={onCreateThread} startsInBackground />,
+    );
+    const access = () => screen.getByRole("button", { name: /^Access:/ });
+    await user.click(access());
+    await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Read the code");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(starts).toMatchObject([{ level: "plan" }]));
+    expect(prompt).toHaveValue("");
+    expect(access()).toHaveAccessibleName("Access: Ask first");
+    await act(async () => starts[0]?.refuse());
+    await waitFor(() => expect(prompt).toHaveValue("Read the code"));
+    expect(access()).toHaveAccessibleName("Access: Plan");
   });
 
   it("with ⌘↩ always, ⌘⇧↩ starts the thread and stays", async () => {
@@ -2224,26 +2256,65 @@ describe("CodeComposerAdapter interactions", () => {
     });
   });
 
-  it("keeps the chosen approval mode when the draft switches Project", async () => {
+  it("follows the Project's access until the person picks one, then keeps the pick across Projects", async () => {
     const user = userEvent.setup();
-    const onPermissionModeChange = vi.fn();
-    const rendered = render(
-      <CodeComposerAdapter {...defaultProps} onPermissionModeChange={onPermissionModeChange} />,
+    const onCreateThread = vi.fn();
+    const drafts = createNewTaskDrafts();
+    const otherProject = "00000000-0000-0000-0000-000000000002" as ProjectId;
+    const composer = (props: Partial<ComponentProps<typeof CodeComposerAdapter>>) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+          <CodeComposerAdapter {...defaultProps} onCreateThread={onCreateThread} {...props} />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
     );
+    const access = () => screen.getByRole("button", { name: /^Access:/ });
+    const rendered = render(composer({ defaultPermissionMode: "full-access" }));
+    expect(access()).toHaveAccessibleName("Access: Full access");
 
-    await user.click(screen.getByRole("button", { name: /^Access:/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
-    expect(onPermissionModeChange).toHaveBeenCalledWith("plan");
+    // Another Project, or the first one's settings read late, moves it.
+    rendered.rerender(composer({ projectId: otherProject, defaultPermissionMode: "plan" }));
+    expect(access()).toHaveAccessibleName("Access: Plan");
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+    expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({ executionPolicy: "plan" });
 
+    // A default the person never touched is not remembered as their pick.
     rendered.unmount();
-    render(
+    const reopened = render(composer({ defaultPermissionMode: "ask-first" }));
+    expect(access()).toHaveAccessibleName("Access: Ask first");
+
+    await user.click(access());
+    await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
+    reopened.rerender(composer({ projectId: otherProject, defaultPermissionMode: "full-access" }));
+    expect(access()).toHaveAccessibleName("Access: Plan");
+    reopened.unmount();
+    render(composer({ defaultPermissionMode: "full-access" }));
+    expect(access()).toHaveAccessibleName("Access: Plan");
+  });
+
+  it("names no access and sends none while the default has not been read", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    const { defaultPermissionMode: _unread, ...props } = defaultProps;
+    const rendered = render(
       <CodeComposerAdapter
-        {...defaultProps}
-        defaultPermissionMode="plan"
-        onPermissionModeChange={onPermissionModeChange}
+        {...props}
+        defaultPermissionMode={undefined}
+        onCreateThread={onCreateThread}
       />,
     );
-    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName("Access: Plan");
+    expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+    expect(onCreateThread.mock.calls[0]?.[0]).not.toHaveProperty("executionPolicy");
+
+    rendered.rerender(
+      <CodeComposerAdapter {...props} defaultPermissionMode="plan" onCreateThread={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: "Access: Plan" })).toBeVisible();
   });
 
   it("submits on Enter and cancels on Escape", async () => {

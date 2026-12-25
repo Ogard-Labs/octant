@@ -233,8 +233,9 @@
   display: contents;
 }
 
-/* One line: a longer description ends in an ellipsis (its full text is the
-   tooltip) and the scope mark stays in view after it. */
+/* The description is one line where the page has the width and wraps where it
+   does not, so a narrow window reads it whole; the scope mark stays in view
+   after it. */
 .settings-view__description {
   display: flex;
   min-width: 0;
@@ -249,8 +250,7 @@
 
 .settings-view__description-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 
 .settings-view__description > :not(.settings-view__description-text) {
@@ -2289,9 +2289,38 @@ textarea.settings-view__text-input {
   text-align: center;
 }
 
-/* Behind a thread the picture steps back, as it does behind a real one. */
+/* What is seen here is what the workspace gets, so the picture takes the ramp
+   the workspace gives it (surface.css), and a drawn one keeps a fifth of its
+   strength behind the question and the composer, as it does behind the start
+   screen's column (appBackdropColumn.ts). */
+.settings-appearance-preview__conversation .app-backdrop {
+  --preview-column: linear-gradient(currentColor, currentColor);
+}
+
+.settings-appearance-preview__conversation[data-ground-scope="everywhere"] .app-backdrop {
+  --oct-ground-fade: var(--oct-ground-foot);
+}
+
+.settings-appearance-preview__body[data-view="start"]
+  .app-backdrop:is([data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="characters"]) {
+  --preview-column: linear-gradient(
+    to right,
+    currentColor,
+    color-mix(in srgb, currentColor 20%, transparent) 20% 80%,
+    currentColor
+  );
+}
+
+.settings-appearance-preview__conversation .app-backdrop > * {
+  mask-image: var(--oct-ground-fade), var(--preview-column);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+
+/* Behind a thread the picture steps back under the reading veil, by the veil's
+   own share. */
 .settings-appearance-preview__body[data-view="thread"] .app-backdrop {
-  opacity: 0.4;
+  opacity: calc(100% - var(--octant-reading-surface-keep, 82%));
 }
 
 .settings-appearance-preview__prose {

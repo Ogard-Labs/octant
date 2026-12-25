@@ -47,6 +47,29 @@ function PageWithDialog() {
   );
 }
 
+/** A page whose name is saved as its field is left, with the row's Saved mark. */
+function NamePage(props: { readonly save: (name: string) => Promise<boolean> }) {
+  const { acknowledge, rowEvents } = useSettingsSaved();
+  return (
+    <div {...rowEvents}>
+      <div data-setting-id="name">
+        <input
+          aria-label="Name"
+          defaultValue="Ada"
+          onBlur={(event) => void acknowledge(props.save(event.currentTarget.value))}
+        />
+      </div>
+    </div>
+  );
+}
+
+function renderNamePage(save: (name: string) => Promise<boolean>) {
+  const page = (open: boolean) => (
+    <SettingsStage open={open}>{() => <NamePage save={save} />}</SettingsStage>
+  );
+  return { page, ...render(page(true)) };
+}
+
 function stage(open: boolean, host = "This Mac") {
   return <SettingsStage open={open}>{(visit) => <Form host={host} visit={visit} />}</SettingsStage>;
 }
@@ -108,24 +131,42 @@ describe("SettingsStage", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("lets a field that saves as it loses focus save, also one that was cleared", async () => {
+  it("lets a field that saves as it loses focus save, also one that was cleared, and goes once the host took it", async () => {
     const user = userEvent.setup();
-    const save = vi.fn();
+    for (const accepts of [true, false]) {
+      const answer = Promise.withResolvers<boolean>();
+      const save = vi.fn((_name: string) => answer.promise);
+      const { page, container, rerender, unmount } = renderNamePage(save);
+      await user.clear(screen.getByRole("textbox", { name: "Name" }));
+      rerender(page(false));
+      expect(save).toHaveBeenCalledExactlyOnceWith("");
+      // The host has not answered: what was typed is not lost yet.
+      expect(container.querySelector(".settings-layer")).toHaveAttribute("hidden");
+      await act(async () => answer.resolve(accepts));
+      expect(container.querySelector(".settings-layer") === null).toBe(accepts);
+      unmount();
+    }
+  });
+
+  it("keeps a field the person emptied, until what it held stands there again", async () => {
+    const user = userEvent.setup();
     const page = (open: boolean) => (
       <SettingsStage open={open}>
         {() => (
-          <input
-            aria-label="Name"
-            defaultValue="Ada"
-            onBlur={(event) => save(event.currentTarget.value)}
-          />
+          <form aria-label="Settings form">
+            <textarea aria-label="Instructions" defaultValue="Write short." />
+          </form>
         )}
       </SettingsStage>
     );
     const { container, rerender } = render(page(true));
-    await user.clear(screen.getByRole("textbox", { name: "Name" }));
+    const field = () => screen.getByRole("textbox", { name: "Instructions" });
+    await user.clear(field());
     rerender(page(false));
-    expect(save).toHaveBeenCalledExactlyOnceWith("");
+    rerender(page(true));
+    expect(field()).toHaveValue("");
+    await user.type(field(), "Write short.");
+    rerender(page(false));
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -306,6 +347,47 @@ describe("SettingsPages", () => {
     expect(name).toHaveValue("Half a name");
     expect(screen.getByText("Studio")).toBeVisible();
     expect(screen.queryByText("Fonts")).toBeNull();
+  });
+
+  it("takes a page down when the save its field made on leaving is answered, unless the person is back", async () => {
+    const user = userEvent.setup();
+    const answers: Array<PromiseWithResolvers<boolean>> = [];
+    const save = async () => {
+      const answer = Promise.withResolvers<boolean>();
+      answers.push(answer);
+      return answer.promise;
+    };
+    function Pages(props: { readonly page: "name" | "text" }) {
+      const { acknowledge, rowEvents } = useSettingsSaved();
+      return (
+        <div {...rowEvents}>
+          <SettingsPages page={props.page}>
+            {props.page === "text" ? (
+              <p>Fonts</p>
+            ) : (
+              <div data-setting-id="name">
+                <input aria-label="Name" onBlur={() => void acknowledge(save())} />
+              </div>
+            )}
+          </SettingsPages>
+        </div>
+      );
+    }
+    const { rerender } = render(<Pages page="name" />);
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.type(name, "Ada");
+    rerender(<Pages page="text" />);
+    expect(name).not.toBeVisible();
+    // Back before the answer: the field in front is not taken away.
+    rerender(<Pages page="name" />);
+    await act(async () => answers[0]?.resolve(true));
+    expect(screen.getByRole("textbox", { name: "Name" })).toBe(name);
+
+    await user.type(name, " Example");
+    rerender(<Pages page="text" />);
+    expect(name).toBeInTheDocument();
+    await act(async () => answers[1]?.resolve(true));
+    expect(name).not.toBeInTheDocument();
   });
 
   it("takes a page with nothing unsaved down, so it is drawn fresh the next time", () => {

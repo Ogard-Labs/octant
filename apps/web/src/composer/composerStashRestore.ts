@@ -13,6 +13,7 @@ import {
   composerStashContextValues,
   composerStashLocationKey,
   emptyComposerStashDraft,
+  hasComposerStashContent,
   type ComposerStashContext,
   type ComposerStashDraft,
   type ComposerStashLocation,
@@ -111,11 +112,9 @@ export function planComposerStashRestore(
   if (!sameThread && saved.text.includes(`Quoted from ${REPLY_QUOTE_SOURCE}${QUOTE_HEADER_TAIL}`)) {
     return { kind: "refused", reason: `${CONTEXT_LABELS.quote} needs its original composer.` };
   }
-  const sameNewTaskScope =
-    origin.threadId === null &&
-    destination.threadId === null &&
-    origin.mode === destination.mode &&
-    origin.projectId === destination.projectId;
+  const sameNewTask =
+    origin.threadId === null && destination.threadId === null && origin.mode === destination.mode;
+  const sameNewTaskScope = sameNewTask && origin.projectId === destination.projectId;
   const sameTodo = matchingTodo(current, saved) !== undefined;
   const context = [
     ...current.context,
@@ -198,10 +197,15 @@ export function planComposerStashRestore(
     (starter !== "" || saved.text !== "") &&
     (starter === "" || current.typed === true) &&
     (saved.text === "" || saved.typed === true);
+  // Opened in an empty composer, a new task comes back at the level picked for
+  // it. Added to a draft, it never moves that draft's level.
+  const access =
+    current.access ?? (sameNewTask && !hasComposerStashContent(current) ? saved.access : undefined);
   return {
     kind: "ready",
     draft: {
       ...(typed ? { typed: true as const } : {}),
+      ...(access === undefined ? {} : { access }),
       text: starter + separator + saved.text,
       caret:
         saved.text === "" && starter !== ""
@@ -250,6 +254,7 @@ export function planComposerStashRecovery(
     draft: {
       ...saved,
       ...(useSavedPrompt && record.draft.typed === true ? { typed: true as const } : {}),
+      access: current.access ?? record.draft.access,
       text: useSavedPrompt ? record.draft.text : current.text,
       caret: useSavedPrompt ? record.draft.caret : current.caret,
       context: record.draft.context.map((part) =>

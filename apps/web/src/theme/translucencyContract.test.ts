@@ -1007,6 +1007,11 @@ describe("window glass", () => {
     expect(ground).toMatch(
       /--oct-ground-head: linear-gradient\( to bottom, transparent calc\(var\(--oct-thread-end, 100%\) \+ var\(--oct-space-6\)\)/,
     );
+    // It is gone again above what stands under the transcript, not at the stage's
+    // foot: the composer, a card, the note field, a notice or the queue.
+    expect(ground).toMatch(
+      /--oct-ground-fade: linear-gradient\( to bottom, [^;]*transparent var\(--oct-thread-foot, 100%\) \);/,
+    );
     expect(ground).toContain("--oct-ground-under: 0px;");
     expect(ground).toContain("inset: 0 var(--octant-stage-right) 0 var(--octant-stage-left);");
     // A tool beside it stays solid, as beside a start screen.
@@ -1016,9 +1021,7 @@ describe("window glass", () => {
 
   it("fades a start screen's ground from full strength at 55% of the stage to nothing at its foot, on dark and light alike", () => {
     const surface = read("styles/surface.css");
-    const rule = /\.app-backdrop\[data-placement="welcome"\] \{([^}]*?)display: none;/.exec(
-      surface,
-    );
+    const rule = /^\.app-backdrop \{([^}]*)\}/m.exec(surface);
     const fade =
       /--oct-ground-fade: linear-gradient\(([\s\S]*?)\);/.exec(rule?.[1] ?? "")?.[1] ?? "";
     expect(fade).toMatch(/to bottom,\s*currentColor 55%/);
@@ -1027,6 +1030,20 @@ describe("window glass", () => {
     expect(surface).not.toMatch(
       /data-octant-theme-mode="light"\] \.app-backdrop\[data-placement="welcome"\]/,
     );
+  });
+
+  it("draws the Appearance preview's ground through the workspace's own ramps", () => {
+    const settings = flatten(read("styles/settings.css"));
+    const preview = ".settings-appearance-preview__conversation";
+    // Without the ramp the preview showed the picture whole, far darker than the
+    // start screen it stands for.
+    expect(settings).toContain(
+      `${preview} .app-backdrop > * { mask-image: var(--oct-ground-fade), var(--preview-column);`,
+    );
+    expect(settings).toContain(
+      `${preview}[data-ground-scope="everywhere"] .app-backdrop { --oct-ground-fade: var(--oct-ground-foot); }`,
+    );
+    expect(settings).not.toMatch(/--oct-ground-(?:fade|foot): linear-gradient/);
   });
 });
 

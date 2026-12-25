@@ -2248,6 +2248,13 @@ describe("SettingsView", () => {
     expect(styles).toContain("not (-webkit-backdrop-filter: blur(1px))");
   });
 
+  it("wraps a page's description where the window is too narrow for it, and never cuts it", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    const rule = /^\.settings-view__description-text \{([^}]*)\}/m.exec(styles)?.[1] ?? "";
+    expect(rule).toContain("white-space: normal;");
+    expect(rule).not.toMatch(/overflow|ellipsis/);
+  });
+
   it("keeps the page and its list on the opaque workspace base, including under Glass", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8").replace(
       /\s+/g,

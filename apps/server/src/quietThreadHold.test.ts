@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   quietThreadHeld,
   routineHoldsThread,
+  routineNeedsThread,
   type QuietThreadHoldSources,
 } from "./quietThreadHold";
 
@@ -80,6 +81,16 @@ describe("routineHoldsThread", () => {
     });
     expect(routineHoldsThread(waiting, "watched")).toBe(true);
     expect(routineHoldsThread(waiting, "origin")).toBe(false);
+    expect(routineNeedsThread(waiting, "watched")).toBe(false);
+  });
+
+  it("keeps only a still-usable same-thread routine's origin out of automatic archive", () => {
+    expect(routineNeedsThread(routine({}), "origin")).toBe(true);
+    expect(routineNeedsThread(routine({ lifecycle: "paused" }), "origin")).toBe(true);
+    expect(routineNeedsThread(routine({ lifecycle: "archived" }), "origin")).toBe(false);
+    expect(routineNeedsThread(routine({ lifecycle: "exhausted" }), "origin")).toBe(false);
+    expect(routineNeedsThread(routine({ targetPolicy: "new-thread" }), "origin")).toBe(false);
+    expect(routineNeedsThread(routine({}), "other")).toBe(false);
   });
 
   it("leaves a thread free once its routine is archived or used up", () => {

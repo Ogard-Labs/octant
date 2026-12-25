@@ -23,6 +23,7 @@ import {
   type CreateManagedCodeThreadCommand,
   type NavigatorAssistantSnapshot,
   type ShellBootstrap,
+  type ShellCommand,
   type ProjectBootstrap,
   type ProviderRegistryCommand,
   type ProviderRegistryCommandResult,
@@ -3494,7 +3495,7 @@ describe("App", () => {
     const pane = await screen.findByRole("region", {
       name: "Workspace pane: Controller foundation",
     });
-    await within(pane).findByRole("button", { name: "Decisions, 1 waiting" });
+    await within(pane).findByRole("button", { name: "Decisions, 1 waiting: input" });
     const rail = screen.getByRole("navigation", { name: "Destinations" });
     // A place's name without its count, which changes with what is new there.
     const places = () =>
@@ -3538,6 +3539,132 @@ describe("App", () => {
     );
   });
 
+  it("reads what waits again once the window opens a thread in another Project", async () => {
+    const user = userEvent.setup();
+    const otherThreadId = "00000000-0000-4000-8000-0000000008f2";
+    const base = codes();
+    const codeBootstrap = await base.bootstrap();
+    const navigation = await base.navigation();
+    const [thread] = codeBootstrap.threads;
+    const [row] = navigation.threads;
+    if (thread === undefined || row === undefined) throw new Error("The fixture lists no thread.");
+    const other = { id: otherThreadId, projectId: otherProjectId, title: "Retry failed webhooks" };
+    const directory = projectBootstrap();
+    const active = [
+      ...directory.active,
+      { ...directory.active[0], id: otherProjectId, name: "Webhooks" },
+    ] as typeof directory.active;
+    // The host binds the window to the Project of the thread it opens, and
+    // lists what waits in that Project only.
+    const shell = client(codeShellBootstrap());
+    const bound = (workspace: ShellBootstrap["workspace"]) => ({
+      ...workspace,
+      contextByMode: {
+        ...workspace.contextByMode,
+        code: {
+          ...workspace.contextByMode.code,
+          projectId: JSON.stringify(workspace.layouts.code).includes(otherThreadId)
+            ? otherProjectId
+            : projectId,
+        },
+      },
+    });
+    const shellBootstrap = async () => {
+      const value = await shell.bootstrap();
+      return { ...value, workspace: bound(value.workspace) };
+    };
+    const approval = {
+      mode: "code",
+      kind: "approval",
+      projectId: String(otherProjectId),
+      threadId: otherThreadId,
+      threadTitle: other.title,
+      text: "Run: bun run test",
+      requestedAt: "2026-10-12T09:00:00.000Z",
+      answer: {
+        threadId: otherThreadId,
+        checkoutId: String(thread.checkoutId),
+        approvalId: "60000000-0000-4000-8000-000000000001",
+      },
+    };
+    let answers = Promise.resolve();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (!String(input).includes("/api/pending-requests"))
+        return new Response("not found", { status: 404 });
+      await answers;
+      const { workspace } = await shellBootstrap();
+      const listed = workspace.contextByMode.code.projectId === otherProjectId;
+      return Response.json({ requests: listed ? [approval] : [], truncated: false });
+    });
+    render(
+      <App
+        codeClient={
+          {
+            ...base,
+            bootstrap: async () => ({
+              ...codeBootstrap,
+              threads: [thread, { ...thread, ...other }],
+            }),
+            navigation: async () => ({
+              ...navigation,
+              threads: [row, { ...row, ...other }],
+              runtime: [
+                {
+                  threadId: otherThreadId,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "approval",
+                },
+              ],
+            }),
+          } as unknown as CodeClient
+        }
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...directory, active })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={
+          {
+            bootstrap: shellBootstrap,
+            execute: async (command: ShellCommand) => {
+              const result = await shell.execute(command);
+              return result.kind === "workspace-replaced"
+                ? { ...result, workspace: bound(result.workspace) }
+                : result;
+            },
+          } as never
+        }
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    expect(screen.queryByRole("button", { name: /^Decisions, / })).toBeNull();
+
+    await user.click(
+      await screen.findByRole("button", { name: /^Retry failed webhooks.*Needs you: permission/ }),
+    );
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Retry failed webhooks",
+    });
+    expect(
+      await within(pane).findByRole("button", { name: "Decisions, 1 waiting: permission" }),
+    ).toBeVisible();
+
+    // Back in the first Project the list is read anew. What it last said stays
+    // until the host answers, so nothing drawn from it leaves and comes back.
+    let answer = () => {};
+    answers = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await user.click(await screen.findByRole("button", { name: /^Controller foundation/ }));
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    const asking = { name: /^Retry failed webhooks.*Run: bun run test/ };
+    expect(await screen.findByRole("button", asking)).toBeVisible();
+    answer();
+    await waitFor(() => expect(screen.queryByRole("button", asking)).toBeNull());
+  });
+
   it("opens Decisions in the active thread's side panel and keeps Inbox independent", async () => {
     const local = {
       ...otherThreadSuggestion,
@@ -3565,7 +3692,9 @@ describe("App", () => {
     });
     expect(await screen.findByRole("button", { name: "Inbox, 2 waiting" })).toBeVisible();
     // The thread's own header counts what waits on it; the rail has no place for it.
-    const waiting = await within(pane).findByRole("button", { name: "Decisions, 1 waiting" });
+    const waiting = await within(pane).findByRole("button", {
+      name: "Decisions, 1 waiting: input",
+    });
     expect(
       within(screen.getByRole("navigation", { name: "Destinations" })).queryByRole("button", {
         name: /^Decisions/,

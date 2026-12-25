@@ -41,7 +41,10 @@ command is hidden. Once the command finishes, its recorded result and call
 duration stay in the disclosure and an ongoing turn returns to its live line.
 
 A finished turn's duration ("Worked for 1m 5s") is drawn once, in the reply's
-foot line, never in the header or the fold's summary. A finished duration
+foot line, never in the header or the fold's summary. A line narrower than
+380px leaves it out: at a phone's width the model's name, the time and the
+actions already take the line, and the duration would cut the name to a few
+letters or to nothing. A finished duration
 leaves out what is zero and what no longer matters: 37s, 1m 5s, 2m, 12m,
 1h 5m. `TurnHeader` in `apps/web/src/transcript/` is the one
 recipe; a mode maps its own lifecycle onto its vocabulary and adds nothing of
@@ -55,7 +58,10 @@ nothing is read from the reply. Code drops the host's stop sentence ("Code turn
 was cancelled.") from the reply under it, so the stop is said once: the composer's
 pill says nothing of it but what the host could not finish, such as the end of
 a reply it could not save. The message stands in the transcript over the reply it
-got, so it does not come back to the composer. A tool call
+got, so it does not come back to the composer. Only the person's own Stop reads
+so, on this computer or a device of theirs. In Code, a turn that an agent or the
+host stopped gives its own reason, as any interrupted turn does: "Octant, an
+agent or another computer stopped this turn." A tool call
 the stop ended reads "Stopped" in the meta ink where its mark would stand
 (after its timing, "· stopped"), stays closed, and never counts as a failed
 call.
@@ -148,8 +154,11 @@ the model, and takes a row of its own when it must, so a long account name is
 cut before the model: cut as one line at the width of a model name, a move
 between two accounts on different models read the same at both ends and hid
 the model change. An end the picker leaves out takes its model's name from
-another account of the same provider, which lists the same models; a model
-nobody names keeps its id, as the turn's own header shows it. Two endpoints
+another account of the same provider, which lists the same models. A model
+nobody names, or that an endpoint gives only an id for, reads the same in the
+composer, in the line under a reply and at a handoff: the id as words
+("claude-opus-5-5" is Claude Opus 5.5; `modelName` in
+`apps/web/src/providers/providerModelLabel.ts`). Two endpoints
 or added ACP agents that only share a driver are not accounts of one provider
 (`providerInstancesAreAccounts` in `packages/domain`), so one never names the
 other's model: the same model id there is a different model.
@@ -1638,6 +1647,16 @@ General › Composer turns this off everywhere or per mode
 ([Settings](settings.md)). When off, the composer says "Reply…" and the
 suggestion cards stay.
 
+When no control has focus, including after a click on blank space in a
+thread, typing puts the first character at the saved caret in the current
+composer and continues there. In a split, typing stays in the active pane.
+The draft stays untouched if there is no clear writable composer, text is
+selected, or a dialog, menu or page covers the thread. Review keeps its
+single-key commands. Shortcuts, input methods and focused controls keep
+their keys, including Space and Enter on buttons and Space or Shift+Space
+to scroll a focused transcript. Sidebar search results can stay visible
+while typing in the thread. Moving focus this way never sends a message.
+
 Settings › Keybindings › Composer › **Send with** chooses, for this client only,
 which key sends: **Enter** (the default; Shift+Enter starts a new line), **⌘↩
 for multi-line prompts** (Enter sends a one-line prompt; once the prompt holds a
@@ -1924,7 +1943,9 @@ On the Chat, Work and Code start composers, the other send (⌘↩, or ⌘⇧↩
 the thread is created and its first turn started in the background, the window
 does not open it, and the composer is the next draft at once, keeping its
 Project (and, in Work, its working folder; in Code, its workspace and base
-branch, with a fresh branch name) (maintainer decision, 2026-11-26). Starts the
+branch, with a fresh branch name) (maintainer decision, 2026-11-26). An
+[access level](start-screen.md#the-composer-on-home) the person picked leaves
+with the thread it was picked for. Starts the
 composer stays on run one after another, and each adds its outcome to the list
 above the composer, with **Open** once the window lists the thread. Before
 clearing the composer or joining the queue, each start reserves its submitted
@@ -2001,7 +2022,9 @@ when all of it fits. Files stage through the destination's usual attachment
 path. A selection belonging to a source conversation, checkout, or provider
 scope keeps that binding. A to-do link also keeps its original list, mode and
 Project, and the to-do must still be open. A refusal identifies what could not
-move and keeps the whole saved draft available.
+move and keeps the whole saved draft available. The access level picked for a
+new Work or Code task comes back when its draft opens in an empty composer of
+the same mode; a draft it is added to keeps its own.
 
 Save draft clears the composer after the save commits. Restore consumes the saved
 entry when the whole destination draft is recoverable. If you reopen the
@@ -2503,9 +2526,11 @@ change back first.
 A queue held because the person stopped the turn is not a fault: one quiet
 line in the meta ink reads "1 message in queue", then "Nothing is sent until
 you resume.", beside one outline **Resume** at the 28px of every answer, with
-no danger colour, and the transcript's "You stopped this turn" says why. The
-count reads the same folded, open and stopped (maintainer decision,
-2026-12-21: the card's line said "in queue" and the stopped queue "waiting"
+no danger colour, and the transcript's "You stopped this turn" says why. It
+reads so from the press on, also while the turn is still ending; the queue
+calls the last turn failed only once the turn has said that it failed. The
+count reads the same folded, open and stopped (maintainer decision, 2026-12-21:
+the card's line said "in queue" and the stopped queue "waiting"
 for the same messages); only a hold that needs action says "held".
 The interruption stays in the transcript and is also announced with the
 hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
@@ -2965,7 +2990,8 @@ pill](../../DESIGN.md#the-composers-pill). For the person that means:
   The chevron opens a popover with every message whole and all it offers, and
   Escape gives the keyboard back to the pill. When the button the keyboard is on
   goes with its message, or a file is removed, the keyboard goes to what is left
-  of the pill, else to the prompt.
+  of the pill, else to the prompt. While files are left that is the next file's
+  **Remove**, never Send, so the same key pressed again cannot send the message.
 - When Send is held, the pill says why, whatever else has gone wrong.
 - A send refused before a turn began is said here, with the draft kept. A turn
   that failed is said in the transcript, where it happened.

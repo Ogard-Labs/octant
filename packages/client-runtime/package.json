@@ -32,6 +32,7 @@
     "./speech-client": "./src/speechClient.ts",
     "./computer-use-client": "./src/computerUseClient.ts",
     "./cited-file": "./src/citedFile.ts",
+    "./rewind-files": "./src/rewindFiles.ts",
     "./code-client": "./src/codeClient.ts",
     "./coordinator-proposal-approval": "./src/coordinatorProposalApproval.ts",
     "./taken-branch-names": "./src/takenBranchNames.ts",

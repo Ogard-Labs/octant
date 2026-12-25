@@ -10,11 +10,12 @@ import {
   realpathSync,
   readlinkSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { decodeEventActor, HubMemberId } from "@octant/contracts";
 import {
   decodeMemberInstallRequestedPayload,
@@ -27,24 +28,40 @@ import {
   SHIELD_SERVERS_EVENT_NAMES,
   MemberInstallResult,
   type MemberUpdateDrain,
+  type SshHostSessionView,
 } from "@octant/contracts/shield-servers";
 import { Schema } from "effect";
 import { decodeHeadlessBuildRelease } from "@octant/contracts/app-updates";
+import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts/remote-access";
 import { canonicalHeadlessReleaseBytes } from "@octant/domain";
 import {
+  deriveHostRuntimeHostId,
+  encodeHostInfoReceipt,
+  encodeOwnerReceipt,
   encodeHeadlessArtifactManifest,
   encodeHeadlessArtifactSignature,
+  readHostRuntimeProcessStart,
   signHeadlessArtifactManifest,
   type HeadlessArtifactManifest,
   type ReleaseRing,
 } from "@octant/host-runtime";
 import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
+import { healthResponse } from "../health";
+import { HubTestNetwork, startHubTestHost } from "../hub/hubHost.test-support";
+import { identifyInstalledComputer } from "../hub/memberHello";
+import { createPinnedHubTransport } from "../hub/pinnedHubTransport";
+import { nodeServe } from "../nodeServe";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
-import { ServerConnection, type ServerCall } from "../serverProjects/serverConnection";
+import {
+  ServerConnection,
+  type ServerAddress,
+  type ServerCall,
+  type ServerCallInput,
+} from "../serverProjects/serverConnection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createHeadlessBuilds, type HeadlessBuildFeed } from "./headlessBuilds";
@@ -58,6 +75,7 @@ import {
 import { createMemberInstallRouteHandler, MEMBER_INSTALL_PATH } from "./memberInstallRoutes";
 import { MemberUpkeepService, type MemberHelloReading, type MemberUpkeepHub } from "./memberUpkeep";
 import { ShieldServerStore } from "./shieldServerStore";
+import * as sshDiscovery from "./sshHostDiscovery";
 import { SshHostSessionService } from "./sshHostSessionService";
 
 const scratches: string[] = [];
@@ -99,12 +117,31 @@ const decodeMemberInstallResult = Schema.decodeUnknownSync(MemberInstallResult);
 const STAND_IN_CLI = `#!/bin/sh
 if [ "$1" = --help ]; then
   echo "Usage:"
+  [ -f "$HOME/old-cli" ] || echo "  octant server start --create-service"
   [ -f "$HOME/old-cli" ] || echo "  octant server disable --remove-service"
   exit 0
 fi
 printf '%s\\n' "$*" >> "$HOME/octant-calls.log"
 version_of() { sed -n 's/.*"artifactVersion": *"\\([^"]*\\)".*/\\1/p' "$1/octant-artifact.json"; }
 store_of() { sed -n 's/.*"storeVersion": *\\([0-9]*\\).*/\\1/p' "$1/octant-artifact.json"; }
+service_report() {
+  manager=systemd
+  owner="$HOME/.local/share/octant/run/owner.json"
+  if [ "$(uname -s)" = Darwin ]; then
+    manager=launchd
+    owner="$HOME/Library/Application Support/Octant/run/owner.json"
+  fi
+  if [ ! -f "$owner" ]; then echo ready; return; fi
+  node -e '
+    const owner = require(process.argv[1]);
+    console.log("Octant server service: ready");
+    console.log("Manager: " + process.argv[2] + " (active)");
+    console.log("Host:", owner.hostId);
+    console.log("Instance:", owner.instanceId);
+    console.log("Version:", owner.serverVersion);
+    console.log("Service mode:", owner.serviceMode);
+  ' "$owner" "$manager"
+}
 case "$1 $2" in
   "server install")
     artifact=$4; root=$6; v=$(version_of "$artifact")
@@ -115,6 +152,7 @@ case "$1 $2" in
     [ -f "$artifact/octant-artifact.sig" ] || { echo "Octant refuses an unsigned build." >&2; exit 1; }
     [ -e "$root/versions/$v" ] && { echo "Octant version $v is already installed; refusing to overwrite it." >&2; exit 1; }
     mkdir -p "$root/versions/$v" && cp -R "$artifact/." "$root/versions/$v/" && ln -sfn "$root/versions/$v" "$root/current"
+    echo '{"schemaVersion":1,"owner":"self-managed","origin":"cli-install","installedAt":"2026-11-20T12:00:00.000Z","updatedAt":"2026-11-20T12:00:00.000Z"}' > "$root/installation.json"
     echo "Octant $v installed at $root." ;;
   "server upgrade")
     artifact=$4; root=$6; v=$(version_of "$artifact"); from=$(readlink "$root/current")
@@ -136,7 +174,24 @@ case "$1 $2" in
     mkdir -p "$HOME/.config/systemd/user" && echo "[Unit]" > "$HOME/.config/systemd/user/octant.service"
     echo "enabled" ;;
   "server run") exec node "$HOME/temporary-host.cjs" ;;
-  "server start") rm -f "$HOME/owner-stopped"; echo "ready" ;;
+  "server start")
+    rm -f "$HOME/owner-stopped"
+    if [ "$3" = --create-service ]; then
+      if [ "$(uname -s)" = Darwin ]; then
+        mkdir -p "$HOME/Library/LaunchAgents"
+        (set -C; echo "<plist/>" > "$HOME/Library/LaunchAgents/app.octant.server.plist") || exit 1
+        cp -R "$HOME/staged-host/." "$HOME/Library/Application Support/Octant/"
+        if [ -f "$HOME/degraded" ]; then echo "Octant server service: degraded"; exit 1; fi
+      else
+        mkdir -p "$HOME/.config/systemd/user" "$HOME/.local/share"
+        (set -C; echo "[Unit]" > "$HOME/.config/systemd/user/octant.service") || exit 1
+        mv "$HOME/staged-host" "$HOME/.local/share/octant"
+      fi
+    fi
+    service_report ;;
+  "server status")
+    if [ -f "$HOME/swap-job" ]; then echo replaced > "$HOME/Library/LaunchAgents/app.octant.server.plist"; fi
+    service_report ;;
   "server stop")
     [ -f "$HOME/stop-fails" ] && { echo "Octant did not stop." >&2; exit 1; }
     touch "$HOME/owner-stopped"; echo "stopped" ;;
@@ -164,6 +219,10 @@ case "$1 $2" in
     if [ -f "$HOME/hub-unreachable" ]; then touch "$HOME/link-dropped"; echo "Left; the hub could not be told."; else touch "$HOME/left-hub"; echo "Left the hub."; fi ;;
   "listener enable")
     [ -f "$HOME/listen-fails" ] && { echo "Port $6 is in use." >&2; exit 1; }
+    if [ -f "$HOME/listener-pin" ]; then
+      echo "Origin https://$4:$6"
+      echo "Key pin $(cat "$HOME/listener-pin")"
+    fi
     echo "listening on $4:$6" ;;
   "listener status")
     if [ -f "$HOME/replaced" ];then echo "different listener";else echo "listening on 100.101.102.103:8443";fi ;;
@@ -179,16 +238,18 @@ function keyPair() {
   };
 }
 
-/** A headless build for linux-x64 signed with `signingKey`, packed as the release names it. */
+/** A headless build signed with `signingKey`, packed as the release names it. */
 function signedBuild(
   folder: string,
   signingKey: string,
   version = "1.2.3",
   storeVersion = 1,
   ring: ReleaseRing = "preview",
+  platform: "linux" | "darwin" = "linux",
 ): string {
   const work = scratchDirectory();
-  const name = `octant-${version}-linux-x64`;
+  const arch = platform === "darwin" ? "arm64" : "x64";
+  const name = `octant-${version}-${platform}-${arch}`;
   const root = join(work, name);
   const files: ReadonlyArray<
     readonly [HeadlessArtifactManifest["components"][number]["role"], string, string, number]
@@ -219,7 +280,7 @@ function signedBuild(
     schemaVersion: 1,
     product: "octant",
     artifactVersion: version,
-    target: { platform: "linux", arch: "x64" },
+    target: { platform, arch },
     wireVersion: "1",
     storeVersion,
     components,
@@ -238,9 +299,9 @@ function signedBuild(
 /**
  * A stand-in server: `ssh` runs the remote command in `sh` with `$HOME` set to
  * the server's home and stand-ins for `uname`, `ip` and `loginctl` first on
- * its PATH, so the probe reads a Linux x64 machine with the addresses given.
+ * its PATH, so the probe reads a Linux x64 or Apple silicon machine.
  */
-function standInServer(addresses: ReadonlyArray<string>) {
+function standInServer(addresses: ReadonlyArray<string>, platform: "linux" | "darwin" = "linux") {
   const scratch = scratchDirectory();
   const bin = join(scratch, "bin");
   const home = join(scratch, "home");
@@ -250,7 +311,12 @@ function standInServer(addresses: ReadonlyArray<string>) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  script("uname", 'if [ "$1" = "-s" ]; then echo Linux; else echo "Linux x86_64"; fi');
+  script(
+    "uname",
+    platform === "darwin"
+      ? 'if [ "$1" = "-s" ]; then echo Darwin; else echo "Darwin arm64"; fi'
+      : 'if [ "$1" = "-s" ]; then echo Linux; else echo "Linux x86_64"; fi',
+  );
   script(
     "ip",
     [
@@ -268,11 +334,33 @@ function standInServer(addresses: ReadonlyArray<string>) {
     `#!/usr/bin/env node
 const { spawn } = require('node:child_process');
 const env = { PATH: ${JSON.stringify(bin)} + ':' + process.env.PATH, HOME: ${JSON.stringify(home)} };
+if (require("node:fs").existsSync(env.HOME + "/custom-environment")) env.OCTANT_DATA_DIR = env.HOME + "/chosen";
+const forward = process.argv.indexOf('-W');
+if (forward !== -1) {
+  const receipt = require('node:fs').readFileSync(env.HOME + '/.local/share/octant/octant-host.json', 'utf8');
+  const target = new URL(JSON.parse(receipt).url);
+  if (target.hostname !== '127.0.0.1' || process.argv[forward + 1] !== target.host) process.exit(1);
+  const stream = require('node:net').connect(Number(target.port), target.hostname);
+  stream.setTimeout(5000, () => stream.destroy());
+  process.stdin.pipe(stream).pipe(process.stdout);
+  stream.on('close', () => process.exit());
+  return;
+}
 const child = spawn('sh', ['-c', process.argv[process.argv.length - 1]], { stdio: 'inherit', env });
 child.on('exit', (code) => process.exit(code ?? 1));`,
   );
   chmodSync(ssh, 0o700);
-  const connection = new ServerConnection({
+  // The simulated SSH destination has its own system package and service locations.
+  const system = join(scratch, "system");
+  class FixtureConnection extends ServerConnection {
+    override run(server: ServerAddress, input: ServerCallInput) {
+      return super.run(server, {
+        ...input,
+        script: input.script.replaceAll(/\/(?:usr|opt|etc)\//g, (folder) => system + folder),
+      });
+    }
+  }
+  const connection = new FixtureConnection({
     sshPath: ssh,
     agentSocket: () => undefined,
     controlDirectory: () => scratch,
@@ -281,11 +369,26 @@ child.on('exit', (code) => process.exit(code ?? 1));`,
     existsSync(join(home, "octant-calls.log"))
       ? readFileSync(join(home, "octant-calls.log"), "utf8")
       : "";
-  return { connection, home, calls, state: join(home, ".local", "state", "octant") };
+  return {
+    connection,
+    home,
+    system,
+    calls,
+    sshPath: ssh,
+    state: join(
+      home,
+      platform === "darwin" ? "Library/Application Support/Octant" : ".local/state/octant",
+    ),
+    data: join(
+      home,
+      platform === "darwin" ? "Library/Application Support/Octant" : ".local/share/octant",
+    ),
+  };
 }
 
-function openJournal() {
-  const connection = openSqlite(join(scratchDirectory(), "events.sqlite3"));
+function openJournal(path: string) {
+  const connection = openSqlite(path);
+  onTestFinished(() => connection.close());
   applyMigrations(connection, MIGRATIONS, () => "2026-11-20T12:00:00.000Z");
   const runtime = createPhase1RuntimeRegistries();
   return new Journal({
@@ -358,9 +461,13 @@ function setUp(
       readonly otherKey: ReturnType<typeof keyPair>;
     }) => HeadlessBuildFeed;
     readonly recordsIdentity?: boolean;
+    readonly journalPath?: string;
+    readonly server?: ReturnType<typeof standInServer>;
+    readonly identify?: ConstructorParameters<typeof MemberInstallService>[0]["identify"];
   } = {},
 ) {
-  const server = standInServer(options.addresses ?? ["100.101.102.103", "192.168.1.20"]);
+  const server =
+    options.server ?? standInServer(options.addresses ?? ["100.101.102.103", "192.168.1.20"]);
   const releaseKey = keyPair();
   const otherKey = keyPair();
   const builds = join(scratchDirectory(), "headless-builds");
@@ -370,7 +477,8 @@ function setUp(
       options.trusted === false ? otherKey.privateKeyBase64 : releaseKey.privateKeyBase64,
     );
   }
-  const journal = openJournal();
+  const journalPath = options.journalPath ?? join(scratchDirectory(), "events.sqlite3");
+  const journal = openJournal(journalPath);
   const store = new ShieldServerStore({
     journal,
     personActor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -379,10 +487,12 @@ function setUp(
     clock: () => "2026-11-20T12:00:00.000Z",
   });
   store.load();
-  store.register({
-    server: { alias: "devbox", user: "build", profile: "operate", deployCommands: [] },
-    principal: "local-window",
-  });
+  if (!options.journalPath) {
+    store.register({
+      server: { alias: "devbox", user: "build", profile: "operate", deployCommands: [] },
+      principal: "local-window",
+    });
+  }
   const serverId = String(store.servers()[0]?.serverId);
   const direct = {
     hostId: MEMBER_ID,
@@ -407,10 +517,13 @@ function setUp(
     connection: server.connection,
     builds: headlessBuilds,
     work,
-    identify: async (input) =>
-      !options.unproven && input.output.includes("listening on " + input.address + ":" + input.port)
-        ? direct
-        : undefined,
+    identify:
+      options.identify ??
+      (async (input) =>
+        !options.unproven &&
+        input.output.includes("listening on " + input.address + ":" + input.port)
+          ? direct
+          : undefined),
     journal: store,
     uuid: randomUUID,
     now: Date.now,
@@ -455,6 +568,7 @@ function setUp(
     otherKey,
     releaseKey,
     journal,
+    journalPath,
   };
 }
 
@@ -570,6 +684,574 @@ function writeTemporaryHost(home: string, counts: ReadonlyArray<number>, incompl
     `,
   );
 }
+
+/** The production probe reads these receipts and challenges the instance via curl. */
+async function startInstalledHost(
+  server: ReturnType<typeof standInServer>,
+  stagedVersion?: string,
+) {
+  const hostId = deriveHostRuntimeHostId(server.data);
+  const data = stagedVersion ? join(server.home, "staged-host") : server.data;
+  const endpoint = join(server.data, "run/control.sock");
+  const instanceId = randomUUID();
+  const serverVersion =
+    stagedVersion ?? basename(readlinkSync(join(server.state, "install/current")));
+  const host = await nodeServe({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (request) =>
+      new URL(request.url).pathname === "/health"
+        ? healthResponse(serverVersion, instanceId)
+        : new Response(null, { status: 404 }),
+  });
+  onTestFinished(() => host.stop(true));
+  const common = {
+    schemaVersion: 1,
+    hostId,
+    instanceId,
+    serverVersion,
+    wireVersion: "1",
+    serviceMode: "service",
+  } as const;
+  const now = new Date().toISOString();
+  mkdirSync(join(data, "run"), { recursive: true });
+  writeFileSync(
+    join(data, "octant-host.json"),
+    encodeHostInfoReceipt({
+      ...common,
+      url: host.url.href,
+      controlEndpoint: endpoint,
+      updatedAt: now,
+    }),
+  );
+  writeFileSync(
+    join(data, "run/owner.json"),
+    encodeOwnerReceipt({
+      ...common,
+      endpoint,
+      pid: process.pid,
+      processStart: await readHostRuntimeProcessStart(process.pid),
+      nonceDigest: "a".repeat(64),
+      createdAt: now,
+    }),
+  );
+  return { host, hostId, instanceId };
+}
+
+function sshClient(setup: ReturnType<typeof setUp>) {
+  const sessions = new SshHostSessionService({
+    ...setup.serviceOptions,
+    sshPath: setup.server.sshPath,
+    hasInterruptedAdoption: (...args) => setup.service.hasInterruptedAdoption(...args),
+  });
+  onTestFinished(() => sessions.dispose());
+  const ask = async (body: unknown, status = 200) => {
+    const response = await askAsDevice(setup, PERSON_PAIRED, body, sessions);
+    const result = decodeMemberInstallResult(await response.json());
+    expect(response.status, JSON.stringify(result)).toBe(status);
+    return result;
+  };
+  const inspect = async () => {
+    const result = await ask({ kind: "inspect-ssh-host-session", serverId: setup.serverId });
+    if (result.kind !== "ssh-host-session-plan") throw Error(JSON.stringify(result));
+    return result.plan;
+  };
+  const adopt = { kind: "adopt-ssh-host-session", serverId: setup.serverId, confirmAdopt: true };
+  const install = async () => {
+    const { planId, artifactVersion } = planOf(await ask(adopt));
+    if (!existsSync(join(setup.server.state, "install")))
+      await startInstalledHost(setup.server, artifactVersion);
+    const started = await ask({
+      kind: "confirm-member-install",
+      planId,
+      listenAddress: "100.101.102.103",
+    });
+    if (started.kind !== "member-install-progress") throw Error(JSON.stringify(started));
+    return settled(setup, started.progress.installId);
+  };
+  return { ask, inspect, adopt, sessions, install };
+}
+
+describe("permanent installation from the SSH review", () => {
+  it("requires the person's consent and an offered private address before any install work", async () => {
+    const setup = setUp();
+    const { ask, adopt } = sshClient(setup);
+    const run = vi.spyOn(setup.server.connection, "run");
+    for (const consent of [undefined, false]) {
+      expect(
+        (await askAsDevice(setup, PERSON_PAIRED, { ...adopt, confirmAdopt: consent })).status,
+      ).toBe(400);
+    }
+    expect(
+      (await askAsDevice(setup, PERSON_PAIRED, { ...adopt, canRetryInstall: true })).status,
+    ).toBe(400);
+    const restricted = [
+      { origin: "https://phone.example", admittedBy: "hub-roster" },
+      { origin: AGENT_ACCESS_ORIGIN, admittedBy: "host-person" },
+    ];
+    for (const principal of restricted) {
+      expect((await askAsDevice(setup, principal, adopt)).status).toBe(403);
+    }
+    expect(run).not.toHaveBeenCalled();
+    const plan = planOf(await ask(adopt));
+    const confirm = {
+      kind: "confirm-member-install",
+      planId: plan.planId,
+      listenAddress: "100.101.102.103",
+    };
+    for (const principal of restricted) {
+      expect((await askAsDevice(setup, principal, confirm)).status).toBe(403);
+    }
+    expect(await ask({ ...confirm, listenAddress: "192.168.1.21" }, 409)).toMatchObject({
+      reason: "address-not-offered",
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(setup.records()).toEqual([]);
+    expect(existsSync(setup.server.state)).toBe(false);
+    const isolated = sshClient(setUp({ addresses: [] }));
+    expect(await isolated.ask(isolated.adopt, 409)).toMatchObject({ reason: "no-private-address" });
+  });
+
+  it("refuses a changed SSH pin between review and confirmation before copying", async () => {
+    const setup = setUp();
+    const { ask, adopt } = sshClient(setup);
+    const pin = vi
+      .spyOn(setup.server.connection, "pinnedKnownHostsFile")
+      .mockReturnValue("/fixture/first");
+    const plan = planOf(await ask(adopt));
+    pin.mockReturnValue("/fixture/replacement");
+    expect(
+      await ask(
+        { kind: "confirm-member-install", planId: plan.planId, listenAddress: "100.101.102.103" },
+        409,
+      ),
+    ).toMatchObject({ reason: "identity-mismatch" });
+    expect(setup.records()).toEqual([]);
+    expect(existsSync(setup.server.state)).toBe(false);
+  });
+
+  it("installs once, replays the verified identity and reuses the restarted service through SSH", async () => {
+    const network = new HubTestNetwork();
+    const cleanups: Array<() => Promise<void> | void> = [];
+    onTestFinished(async () => {
+      for (const cleanup of cleanups.reverse()) await cleanup();
+    });
+    const agent = vi
+      .spyOn(sshDiscovery, "resolvePersonSshAgent")
+      .mockReturnValue({ kind: "missing", socket: undefined });
+    onTestFinished(() => agent.mockRestore());
+    const setup = setUp({
+      placed: "none",
+      identify: (input) =>
+        identifyInstalledComputer({
+          ...input,
+          transport: createPinnedHubTransport(network.network),
+          now: Date.now,
+          protocolVersion: REMOTE_ACCESS_PROTOCOL_VERSION,
+        }),
+    });
+    const { server } = setup;
+    const version = "0.1.0";
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, version);
+    const client = sshClient(setup);
+    expect(await client.inspect()).toMatchObject({ existing: { kind: "none" } });
+    const plan = planOf(await client.ask(client.adopt));
+    expect(plan).toMatchObject({
+      artifactVersion: version,
+      service: "systemd-user",
+      signature: "verified",
+      joins: { kind: "direct" },
+    });
+    expect(server.calls()).toBe("");
+    expect(existsSync(server.state)).toBe(false);
+    expect(setup.records()).toEqual([]);
+
+    // Identification uses the private network fixture to challenge a signed hello over loopback.
+    const address = "100.101.102.103";
+    const target = await startHubTestHost({ name: "Devbox", address, network, cleanups });
+    const first = await startInstalledHost(server, version);
+    expect(first.hostId).not.toBe(target.hostId);
+    if (!target.listener.tlsPin) throw Error("The test listener must present a TLS pin.");
+    writeFileSync(join(server.home, "listener-pin"), target.listener.tlsPin);
+    const confirm = { kind: "confirm-member-install", planId: plan.planId, listenAddress: address };
+    const started = await client.ask(confirm);
+    if (started.kind !== "member-install-progress") throw Error(JSON.stringify(started));
+    const installId = started.progress.installId;
+    await vi.waitFor(
+      async () => {
+        const read = await client.ask({ kind: "read-member-install", installId });
+        expect(read).toMatchObject({ progress: { state: "installed" } });
+      },
+      { timeout: 10_000 },
+    );
+    expect(await client.ask(confirm, 409)).toMatchObject({ reason: "plan-expired" });
+    const calls = server.calls();
+    expect(calls.trim().split("\n")).toEqual([
+      expect.stringMatching(/^server install --artifact /),
+      "server start --create-service",
+      "server status",
+      "listener enable --hostname 100.101.102.103 --port 8443",
+    ]);
+    expect(setup.records()).toHaveLength(7);
+    expect(
+      setup
+        .records()
+        .every(({ actor }) => actor.kind === "remote-device" && actor.deviceId === PAIRED_DEVICE),
+    ).toBe(true);
+    expect(target.direct.inventory().links).toEqual([]);
+    expect(target.hub.status().enabled).toBe(false);
+
+    const reviewed = await client.inspect();
+    expect(reviewed.existing).toMatchObject({
+      kind: "running-compatible",
+      hostId: first.hostId,
+      owner: "self-managed",
+    });
+    await first.host.stop(true);
+    const restarted = await startInstalledHost(server);
+    expect(restarted.hostId).toBe(first.hostId);
+    expect(restarted.instanceId).not.toBe(first.instanceId);
+    expect(
+      await client.ask(
+        {
+          kind: "open-ssh-host-session",
+          mode: "reuse",
+          planId: reviewed.planId,
+          expectedHostId: first.hostId,
+        },
+        409,
+      ),
+    ).toMatchObject({ reason: "identity-mismatch" });
+    await client.sessions.dispose();
+
+    const reopened = setUp({ journalPath: setup.journalPath, server, placed: "none" });
+    const { ask, inspect } = sshClient(reopened);
+    expect(await ask({ kind: "list-member-computers" })).toMatchObject({
+      members: [
+        {
+          serverId: setup.serverId,
+          artifactVersion: version,
+          listenAddress: address,
+          direct: {
+            hostId: target.hostId,
+            fingerprint: target.direct.endpoint()?.fingerprint,
+            pin: target.listener.tlsPin,
+          },
+        },
+      ],
+    });
+    const current = await inspect();
+    expect(current).toMatchObject({
+      recommendedAction: "reuse-running",
+      existing: { kind: "running-compatible", hostId: restarted.hostId, version },
+    });
+    const reuse = {
+      kind: "open-ssh-host-session",
+      planId: current.planId,
+      mode: "reuse",
+      expectedHostId: restarted.hostId,
+      renewableAttachment: true,
+    };
+    expect(await ask({ ...reuse, mode: "temporary" }, 409)).toMatchObject({
+      reason: "existing-running",
+    });
+    expect(await ask({ ...reuse, expectedHostId: target.hostId }, 409)).toMatchObject({
+      reason: "identity-mismatch",
+    });
+    const connect = async (planId: string) => {
+      const result = await ask({ ...reuse, planId });
+      if (result.kind !== "ssh-host-session") throw Error(JSON.stringify(result));
+      expect(result.session).toMatchObject({
+        ownership: "pre-existing",
+        hostId: restarted.hostId,
+        state: "connected",
+        attachmentId: expect.any(String),
+      });
+      return result.session;
+    };
+    const disconnect = (session: SshHostSessionView) =>
+      ask({
+        kind: "disconnect-ssh-host-session",
+        sshSessionId: session.sessionId,
+        attachmentId: session.attachmentId,
+      });
+    const [one, two] = await Promise.all([connect(current.planId), connect(current.planId)]);
+    expect(one.sessionId).toBe(two.sessionId);
+    expect(one.attachmentId).not.toBe(two.attachmentId);
+    expect(await disconnect(one)).toMatchObject({
+      session: { state: "connected", attachedClients: 1 },
+    });
+    const checkHealth = async (endpoint: string | undefined) => {
+      if (!endpoint) throw Error("Missing endpoint");
+      const response = await fetch(new URL("/health", endpoint));
+      expect(await response.json()).toMatchObject({ instanceId: restarted.instanceId });
+    };
+    await checkHealth(two.localEndpoint);
+    expect(await disconnect(two)).toMatchObject({
+      session: { state: "closed", attachedClients: 0 },
+    });
+    await expect(fetch(two.localEndpoint + "/health")).rejects.toThrow();
+    const again = await connect((await inspect()).planId);
+    expect(again.sessionId).not.toBe(two.sessionId);
+    await checkHealth(again.localEndpoint);
+    expect(await disconnect(again)).toMatchObject({ session: { state: "closed" } });
+    await checkHealth(restarted.host.url.href);
+    expect(server.calls()).toBe(calls);
+    expect(readlinkSync(join(plan.installRoot, "current"))).toBe(
+      join(plan.installRoot, "versions", version),
+    );
+    expect(existsSync(join(server.state, "ssh-sessions"))).toBe(false);
+  }, 30_000);
+
+  it.each(["ready", "degraded", "changed descriptor"])(
+    "requires the new launchd job to be ready and unchanged (%s)",
+    async (condition) => {
+      const server = standInServer(["100.101.102.103"], "darwin");
+      const setup = setUp({ server, placed: "none" });
+      signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.3", 1, "preview", "darwin");
+      if (condition === "degraded") writeFileSync(join(server.home, "degraded"), "");
+      if (condition === "changed descriptor") writeFileSync(join(server.home, "swap-job"), "");
+      const { install, inspect } = sshClient(setup);
+      const progress = await install();
+      const calls = server.calls().trim().split("\n");
+      expect(calls.slice(0, 2)).toEqual([
+        expect.stringMatching(/^server install /),
+        "server start --create-service",
+      ]);
+      if (condition === "ready") {
+        expect(progress.state).toBe("installed");
+        expect(calls.slice(2)).toEqual([
+          "server status",
+          "listener enable --hostname 100.101.102.103 --port 8443",
+        ]);
+      } else {
+        const failed = condition === "degraded" ? "start" : "listen";
+        expect(progress.steps.find(({ step }) => step === failed)?.state).toBe("failed");
+        expect(calls.slice(2)).toEqual(condition === "degraded" ? [] : ["server status"]);
+        if (condition === "degraded") expect((await inspect()).canRetryInstall).toBeUndefined();
+      }
+    },
+  );
+
+  it("refuses an older signed build before installation without falling back to a replacing start", async () => {
+    const setup = setUp();
+    writeFileSync(join(setup.server.home, "old-cli"), "");
+    const progress = await sshClient(setup).install();
+    expect(progress.steps.find(({ step }) => step === "install")).toMatchObject({
+      state: "failed",
+      message: expect.stringContaining("Use a newer signed Octant build"),
+    });
+    expect(existsSync(join(setup.server.state, "install"))).toBe(false);
+    expect(setup.server.calls()).toBe("");
+  });
+
+  it("never switches an existing service to another version, even if installed after review", async () => {
+    const setup = setUp();
+    const { ask, adopt } = sshClient(setup);
+    const plan = planOf(await ask(adopt));
+    const install = join(setup.server.state, "install");
+    const service = join(setup.server.home, ".config/systemd/user/octant.service");
+    mkdirSync(join(install, "versions/0.9.0"), { recursive: true });
+    symlinkSync("versions/0.9.0", join(install, "current"));
+    mkdirSync(dirname(service), { recursive: true });
+    writeFileSync(service, "existing service");
+    const result = await ask(
+      { kind: "confirm-member-install", planId: plan.planId, listenAddress: "100.101.102.103" },
+      409,
+    );
+    expect(result).toMatchObject({ reason: "incompatible-existing" });
+    expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(readlinkSync(join(install, "current"))).toBe("versions/0.9.0");
+    expect(readFileSync(service, "utf8")).toBe("existing service");
+    expect(setup.server.calls()).toBe("");
+    expect(setup.records()).toEqual([]);
+  });
+
+  it("leaves an independent user service that appears during upload unchanged", async () => {
+    const setup = setUp();
+    const { install } = sshClient(setup);
+    const service = join(setup.server.home, ".config/systemd/user/octant.service");
+    const connection = setup.server.connection;
+    const run = connection.run.bind(connection);
+    vi.spyOn(connection, "run").mockImplementation(async (server, input) => {
+      const result = await run(server, input);
+      if (input.script === VERIFY_SCRIPT) {
+        mkdirSync(dirname(service), { recursive: true });
+        writeFileSync(service, "existing service");
+      }
+      return result;
+    });
+    const progress = await install();
+    expect(progress.state).toBe("failed");
+    expect(progress.steps.find(({ step }) => step === "install")?.state).toBe("failed");
+    expect(existsSync(join(setup.server.state, "install"))).toBe(false);
+    expect(setup.server.calls()).toBe("");
+    expect(readFileSync(service, "utf8")).toBe("existing service");
+    expect(setup.store.memberComputers()).toEqual([]);
+  });
+
+  it.each([
+    "user service",
+    "chosen directory",
+    "environment override",
+    "package record",
+    "system unit",
+    "packaged launcher",
+  ])("protects a %s even if it appears after install but before start", async (kind) => {
+    const setup = setUp();
+    const { install, inspect, ask, adopt } = sshClient(setup);
+    const { home, system, connection } = setup.server;
+    const destination = new Map([
+      ["user service", join(home, ".config/systemd/user/octant.service")],
+      ["chosen directory", join(home, ".octant/data-location.json")],
+      ["environment override", join(home, "custom-environment")],
+      ["package record", join(system, "opt/octant-headless/installation.json")],
+      ["system unit", join(system, "usr/lib/systemd/user/octant.service")],
+      ["packaged launcher", join(system, "usr/bin/octant")],
+    ]).get(kind);
+    if (!destination) throw Error(kind);
+    const content = JSON.stringify({ dataDirectory: join(home, "chosen") });
+    const occupy = () => {
+      mkdirSync(dirname(destination), { recursive: true });
+      writeFileSync(destination, content);
+    };
+    occupy();
+    expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(setup.records()).toEqual([]);
+    rmSync(kind === "package record" ? dirname(destination) : destination, { recursive: true });
+    const run = connection.run.bind(connection);
+    vi.spyOn(connection, "run").mockImplementation(async (server, input) => {
+      const result = await run(server, input);
+      if (input.args?.[4] === "ssh-adoption") {
+        occupy();
+        if (kind === "user service") await startInstalledHost(setup.server);
+      }
+      return result;
+    });
+    const progress = await install();
+    expect(progress.steps.find(({ step }) => step === "start")?.state).toBe("failed");
+    expect((await inspect()).canRetryInstall).toBeUndefined();
+    expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(readFileSync(destination, "utf8")).toBe(content);
+    expect(setup.server.calls().trim().split("\n")).toEqual([
+      expect.stringMatching(/^server install /),
+    ]);
+    expect(setup.store.memberComputers()).toEqual([]);
+  });
+
+  it("offers a retry only on the original controller and never reinstalls or restarts the service", async () => {
+    const setup = setUp();
+    const { install, inspect } = sshClient(setup);
+    const failure = join(setup.server.home, "listen-fails");
+    writeFileSync(failure, "");
+    expect((await install()).steps.find(({ step }) => step === "listen")?.state).toBe("failed");
+    expect(setup.store.memberComputers()).toEqual([]);
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
+    const before = setup.server.calls();
+    rmSync(failure);
+    const second = sshClient(
+      setUp({ server: setup.server, journalPath: setup.journalPath, placed: "none" }),
+    );
+    expect((await second.inspect()).canRetryInstall).toBeUndefined();
+    expect(await second.ask(second.adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(await inspect()).toMatchObject({
+      canRetryInstall: true,
+      recommendedAction: "reuse-running",
+    });
+    expect((await install()).state).toBe("installed");
+    expect(setup.server.calls().slice(before.length).trim().split("\n")).toEqual([
+      "server status",
+      "listener enable --hostname 100.101.102.103 --port 8443",
+    ]);
+    expect((await inspect()).canRetryInstall).toBeUndefined();
+  });
+
+  it.each(["review", "confirmation", "listen"])(
+    "rejects a swapped ready instance before retry %s",
+    async (phase) => {
+      const setup = setUp();
+      const { install, ask, inspect, adopt } = sshClient(setup);
+      const { connection, home, calls } = setup.server;
+      const failure = join(home, "listen-fails");
+      writeFileSync(failure, "");
+      expect((await install()).steps.find(({ step }) => step === "listen")?.state).toBe("failed");
+      rmSync(failure);
+      const before = calls();
+      const swap = () => startInstalledHost(setup.server);
+      if (phase === "review") await swap();
+      else if (phase === "confirmation") {
+        const { planId } = planOf(await ask(adopt));
+        await swap();
+        expect(
+          await ask(
+            { kind: "confirm-member-install", planId, listenAddress: "100.101.102.103" },
+            409,
+          ),
+        ).toMatchObject({ reason: "incompatible-existing" });
+      } else {
+        const run = connection.run.bind(connection);
+        vi.spyOn(connection, "run").mockImplementation(async (server, input) => {
+          if (input.args?.[3] === "ssh-adoption") await swap();
+          return run(server, input);
+        });
+        expect((await install()).steps.find(({ step }) => step === "listen")?.state).toBe("failed");
+      }
+      expect((await inspect()).canRetryInstall).toBeUndefined();
+      expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+      expect(calls()).toBe(before);
+      expect(setup.store.memberComputers()).toEqual([]);
+    },
+  );
+
+  it("rejects an authenticated foreground owner even when the manager claims ready", async () => {
+    const setup = setUp();
+    const { install, inspect, ask, adopt } = sshClient(setup);
+    const { connection, home } = setup.server;
+    const run = connection.run.bind(connection);
+    vi.spyOn(connection, "run").mockImplementation(async (server, input) => {
+      if (input.args?.[1] === "ssh-adoption") {
+        const owner = join(home, "staged-host/run/owner.json");
+        writeFileSync(owner, readFileSync(owner, "utf8").replace('"service"', '"foreground"'));
+      }
+      return run(server, input);
+    });
+    expect((await install()).steps.find(({ step }) => step === "start")?.state).toBe("failed");
+    expect((await inspect()).canRetryInstall).toBeUndefined();
+    expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(setup.server.calls()).not.toContain("listener enable");
+  });
+
+  it("refuses a changed local archive even when the same version is still signed", async () => {
+    const setup = setUp();
+    const { install, ask, adopt } = sshClient(setup);
+    writeFileSync(join(setup.server.home, "listen-fails"), "");
+    expect((await install()).steps.find(({ step }) => step === "listen")?.state).toBe("failed");
+    const before = setup.server.calls();
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.3", 2);
+    expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(setup.server.calls()).toBe(before);
+  });
+
+  it("refuses a retry when the installed build changed after review", async () => {
+    const setup = setUp();
+    const { install, ask, adopt } = sshClient(setup);
+    writeFileSync(join(setup.server.home, "listen-fails"), "");
+    expect((await install()).state).toBe("failed");
+    const { planId, installRoot } = planOf(await ask(adopt));
+    const before = setup.server.calls();
+    writeFileSync(join(installRoot, "current/octant-artifact.sig"), "different");
+    const started = await ask({
+      kind: "confirm-member-install",
+      planId,
+      listenAddress: "100.101.102.103",
+    });
+    if (started.kind !== "member-install-progress") throw Error(JSON.stringify(started));
+    const progress = await settled(setup, started.progress.installId);
+    expect(progress.steps.find(({ step }) => step === "install")?.state).toBe("failed");
+    expect(setup.server.calls()).toBe(before);
+    expect(setup.store.memberComputers()).toEqual([]);
+  });
+});
 
 describe("making a registered server an Octant computer over SSH", () => {
   it.each(["copy", "verify", "cancel-copy", "cancel-verify", "install", "unowned", "missing-pid"])(

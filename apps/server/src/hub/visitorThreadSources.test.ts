@@ -155,10 +155,15 @@ describe("a Work thread as a visitor reads it", () => {
         { role: "agent", text: "Done." },
       ],
     });
-    // A mailbox message's words are kept nowhere, so only its kind is shown.
-    expect(readFrom({ kind: "wake", textNotKept: true })).toMatchObject({
-      messages: [{ role: "agent", text: "Octant sent a message." }, { text: "Done." }],
-    });
+    // A turn Octant started holds the host's own sentence, which can name a
+    // thread or an account, whether or not a mailbox message's words are gone.
+    for (const wake of [
+      { kind: "wake", textNotKept: true },
+      { kind: "wake" },
+    ] satisfies ReadonlyArray<MessageSender>)
+      expect(readFrom(wake)).toMatchObject({
+        messages: [{ role: "agent", text: "Octant:\nCarried this thread on." }, { text: "Done." }],
+      });
   });
 
   it("shows the reply a running Work turn has streamed so far", () => {

@@ -95,8 +95,9 @@ export function AttachmentStrip(props: {
   const owned = useRef(new Set<string>());
   const gone = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
-  // A removed file takes the button the keyboard was on with it.
-  const keyboard = useKeyboardHome();
+  // A removed file takes the button the keyboard was on with it. In the prompt
+  // the next Enter would send the message, so it stays here while files do.
+  const keyboard = useKeyboardHome(".chip-x:enabled");
   useEffect(() => {
     const urls = owned.current;
     gone.current = false;

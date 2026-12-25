@@ -449,12 +449,18 @@ describe("durable ordinary thread queue", () => {
     });
     expect(fromPerson).not.toHaveProperty("sender");
 
+    // The edit box holds the framed prompt: the frame does not become their words.
     await f.service.execute(
       windowId,
-      command("edit", 2, { messageId: first.messageId, prompt: "Skip them all." }),
+      command("edit", 2, { messageId: first.messageId, prompt: `${framed} Then lint.` }),
+    );
+    expect((await snapshot(f.service)).items[0]?.sender?.text).toBe(`${words} Then lint.`);
+    await f.service.execute(
+      windowId,
+      command("edit", 3, { messageId: first.messageId, prompt: "Skip them all." }),
     );
     expect((await snapshot(f.service)).items[0]?.sender?.text).toBe("Skip them all.");
-    await f.service.execute(windowId, command("send-now", 3, { messageId: first.messageId }));
+    await f.service.execute(windowId, command("send-now", 4, { messageId: first.messageId }));
     await f.service.tick();
     await vi.waitFor(() => expect(steer).toHaveBeenCalledOnce());
     expect(steer.mock.calls[0]?.[0].sender).toEqual({

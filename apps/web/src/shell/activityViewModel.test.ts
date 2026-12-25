@@ -1,3 +1,4 @@
+import type { UtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   ACTIVITY_VIEW_STORAGE_KEY,
@@ -389,6 +390,30 @@ describe("activity view preference", () => {
     expect(view.groups[0]?.id).toBe("pinned");
     expect(view.groups[0]?.threads.map((thread) => thread.threadId)).toEqual(["pinned"]);
     expect(view.groups[1]?.id).toBe("priority");
+  });
+});
+
+describe("unread turn status", () => {
+  it("keeps unread stopped turns in the list without counting them as Finished", () => {
+    const view = buildSidebarStatusView({
+      projects: [],
+      threads: [
+        thread({ threadId: "failed", title: "Failure", unread: true, latestTurnFailed: true }),
+        thread({ threadId: "held", title: "Held", unread: true, limited: {} }),
+        thread({
+          threadId: "reset",
+          title: "Reset passed",
+          activity: "unread",
+          unread: true,
+          limited: { resetsAt: "2000-01-01T00:00:00.000Z" as UtcTimestamp },
+        }),
+        thread({ threadId: "reply", title: "Reply", unread: true }),
+      ],
+    });
+    const finished = view.groups.find((group) => group.label === "Finished");
+    expect(finished?.threads.map((row) => row.threadId)).toEqual(["reply"]);
+    const unread = view.groups.flatMap((group) => group.threads).filter((row) => row.unread);
+    expect(unread.map((row) => row.threadId).sort()).toEqual(["failed", "held", "reply", "reset"]);
   });
 });
 

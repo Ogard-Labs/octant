@@ -17,10 +17,12 @@ const ENDING_WORDS: Readonly<Record<TurnEnding, string>> = {
 export function turnEnding(
   status: string | undefined,
   text: string | undefined,
+  stopRequested?: true,
 ): TurnEnding | undefined {
   if (status === "completed") return "finished";
   if (status === "failed") return "failed";
-  if (status === "cancelled" || stoppedByPerson({ status, text: text ?? "" })) return "stopped";
+  if (status === "cancelled" || stoppedByPerson({ status, stopRequested, text: text ?? "" }))
+    return "stopped";
   return status === "interrupted" ? "interrupted" : undefined;
 }
 

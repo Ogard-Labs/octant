@@ -3,6 +3,7 @@ import { type ProjectForgeHost, signedOutRemediation } from "./projectForgeHost"
 import type {
   CodeThread,
   GithubAuthenticationSnapshot,
+  GithubProfileRef,
   GithubCatalogueReadRequest,
   GithubCatalogueReadResponse,
   LinkedIssueRef,
@@ -118,7 +119,7 @@ interface CatalogueReadPort {
   read(
     request: GithubCatalogueReadRequest,
     signal: AbortSignal,
-    options?: { readonly host?: string },
+    options?: { readonly host?: string; readonly projectProfile?: GithubProfileRef },
   ): Promise<GithubCatalogueReadResponse>;
 }
 
@@ -186,7 +187,13 @@ export interface GithubReadToolContext {
  */
 export class GithubReadToolService {
   readonly #catalogue: CatalogueReadPort;
-  readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
+  readonly #projectProfile:
+    | ((id: CodeThread["projectId"]) => GithubProfileRef | undefined)
+    | undefined;
+  readonly #snapshot: (
+    signal: AbortSignal,
+    profile?: GithubProfileRef,
+  ) => Promise<GithubAuthenticationSnapshot>;
   readonly #ingestion: GithubExternalContentIngestionPort;
   readonly #uuid: () => string;
   readonly #isEffective: (() => boolean) | undefined;
@@ -194,7 +201,11 @@ export class GithubReadToolService {
 
   constructor(options: {
     readonly catalogue: CatalogueReadPort;
-    readonly snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
+    readonly projectProfile?: (id: CodeThread["projectId"]) => GithubProfileRef | undefined;
+    readonly snapshot: (
+      signal: AbortSignal,
+      profile?: GithubProfileRef,
+    ) => Promise<GithubAuthenticationSnapshot>;
     readonly ingestion: GithubExternalContentIngestionPort;
     readonly uuid?: () => string;
     /** Whether the bundled GitHub plugin is switched on; absent means on. */
@@ -202,6 +213,7 @@ export class GithubReadToolService {
   }) {
     this.#catalogue = options.catalogue;
     this.#snapshot = options.snapshot;
+    this.#projectProfile = options.projectProfile;
     this.#ingestion = options.ingestion;
     this.#uuid = options.uuid ?? randomUUID;
     this.#isEffective = options.isEffective;
@@ -262,6 +274,9 @@ export class GithubReadToolService {
           return failure("unauthorized", signedOutRemediation(forgeHost.host));
         }
         const repositoryHost = forgeHost.host;
+        const projectProfile = this.#projectProfile?.((current ?? context.thread).projectId);
+        if (projectProfile && projectProfile.host !== repositoryHost)
+          return failure("unauthorized", signedOutRemediation(repositoryHost));
         const management =
           context.issueUpdates === undefined ? undefined : parseGithubManagementInput(inputJson);
         if (management !== undefined && context.issueUpdates !== undefined) {
@@ -285,7 +300,10 @@ export class GithubReadToolService {
               });
             return { result: { operation: "linked", issues: items }, isError: false };
           }
-          const writeSnapshot = await this.#snapshot(signal ?? new AbortController().signal);
+          const writeSnapshot = await this.#snapshot(
+            signal ?? new AbortController().signal,
+            projectProfile,
+          );
           if (this.#isEffective?.() === false) return failure("tool-unavailable");
           const writeDecision = decideGithubAgentRead({
             operation: "issues-read",
@@ -353,7 +371,10 @@ export class GithubReadToolService {
         }
         const input = parseGithubReadInput(inputJson);
         if (input === undefined) return failure("invalid-github-input");
-        const snapshot = await this.#snapshot(signal ?? new AbortController().signal);
+        const snapshot = await this.#snapshot(
+          signal ?? new AbortController().signal,
+          projectProfile,
+        );
         if (this.#isEffective?.() === false) return failure("tool-unavailable");
         const decision = decideGithubAgentRead({
           operation: operationCapability(input.operation),
@@ -372,9 +393,12 @@ export class GithubReadToolService {
         const request = catalogueRequest(input, decision.repository);
         const readSignal = signal ?? new AbortController().signal;
         const response =
-          repositoryHost === "github.com"
+          repositoryHost === "github.com" && !projectProfile
             ? await this.#catalogue.read(request, readSignal)
-            : await this.#catalogue.read(request, readSignal, { host: repositoryHost });
+            : await this.#catalogue.read(request, readSignal, {
+                host: repositoryHost,
+                ...(projectProfile && { projectProfile }),
+              });
         if (this.#isEffective?.() === false) return failure("tool-unavailable");
         if (response.kind === "unavailable") {
           return {

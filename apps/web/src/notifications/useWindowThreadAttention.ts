@@ -109,6 +109,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     attentionNotifications,
     waitingCount: attentionNotifications.badgeCount,
     pairedWaiting: waiting.pairedWaiting,
+    unlistedWaiting: waiting.unlistedWaiting,
     nextWaiting:
       nextWaiting && waitingThreadKey(nextWaiting) === visibleKey ? undefined : nextWaiting,
     snoozeClockNow,

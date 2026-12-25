@@ -158,6 +158,9 @@ export interface CodeOperationEventStoreOptions {
  */
 export type CodeOperationEventAuthor = "host" | { readonly actor: typeof EventActor.Type };
 
+/** Who gave a Stop command: the person, or an agent or the host itself. */
+export type CodeStopRequester = "person" | "another";
+
 export interface AppendCodeOperationEventInput {
   readonly threadId: CodeThreadId;
   readonly operationId: CodeOperationId;
@@ -1971,7 +1974,7 @@ export class CodeOperationEventStore {
         }
         const builder = byOperation.get(key);
         if (builder === undefined || frame.threadId !== threadId) continue;
-        const limit = foldTurnFrame(builder, frame);
+        const limit = foldTurnFrame(builder, frame, envelope.actor);
         if (limit !== undefined) {
           // Window names are the provider's own, so two providers routinely
           // report the same one. Keying by name alone lets a thread that
@@ -2403,7 +2406,7 @@ export class CodeOperationEventStore {
         if (frame === undefined) continue;
         if (frame.event.kind === "conversation-turn-started") return;
         // Limits are thread state the newest page reads on its own.
-        foldTurnFrame(builder, frame);
+        foldTurnFrame(builder, frame, envelope.actor);
       }
       if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) return;
     }
@@ -2664,6 +2667,13 @@ export class CodeOperationEventStore {
   }
 }
 
+/** Who can have pressed Stop: a person at this host, at a device or in a hub. */
+const PERSON_ACTORS: ReadonlySet<EventEnvelope["actor"]["kind"]> = new Set([
+  "local-user",
+  "remote-device",
+  "owner-unlock",
+]);
+
 /** A usage window a turn reported, under the provider the turn ran on. */
 interface TurnProviderLimit {
   readonly providerInstanceId: string;
@@ -2679,6 +2689,7 @@ interface TurnProviderLimit {
 function foldTurnFrame(
   builder: CodeConversationBuilder,
   frame: typeof CodeOperationEventFrame.Type,
+  actor: EventEnvelope["actor"],
 ): TurnProviderLimit | undefined {
   builder.updatedAt = frame.occurredAt;
   if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
@@ -2791,7 +2802,8 @@ function foldTurnFrame(
       ...(capture === undefined ? {} : { capture }),
     };
   } else if (frame.event.kind === "conversation-turn-stop-requested") {
-    builder.stopRequested = true;
+    // An agent's Stop, or the host's for it, is not the person's.
+    if (PERSON_ACTORS.has(actor.kind)) builder.stopRequested = true;
   } else if (frame.event.kind === "operation-state") {
     builder.status = conversationStatus(frame.event.state);
     if (frame.event.failure !== undefined) builder.failure = frame.event.failure;

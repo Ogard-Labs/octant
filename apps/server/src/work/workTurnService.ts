@@ -1583,7 +1583,7 @@ export class WorkTurnService {
           : undefined
         : command.prompt === sent.prompt
           ? recorded.sender
-          : messageSenderAfterEdit(recorded.sender);
+          : messageSenderAfterEdit(recorded.sender, sent.prompt, command.prompt);
     if (existing !== undefined && command.delivery === undefined) {
       return this.#lookupMatching(
         command,
@@ -4119,6 +4119,20 @@ export class WorkTurnService {
     const providerContext = (published?.context ?? finalPlan.context).filter(
       (block) => !input.sessionHolds.has(block),
     );
+    // fs.watch can still have events queued at completion. Only opted-in,
+    // local runs need the comparison, and launch admission is checked again
+    // after this asynchronous read.
+    const quietBaseline =
+      input.routineRun?.quietWhenNothingToDo === true &&
+      input.serverTools === undefined &&
+      !input.signal.aborted &&
+      input.admissionCurrent?.() !== false
+        ? await this.#turnFileObserver?.snapshot(
+            input.projectRoot,
+            input.extraFolders,
+            input.signal,
+          )
+        : undefined;
     let refusal: WorkTurnFailure | undefined;
     if (input.callerAdmissionCurrent?.() === false) {
       refusal = {
@@ -4657,7 +4671,10 @@ export class WorkTurnService {
             ? { ...ran, failure: { ...ran.failure, cause: "admission-withdrawn" } }
             : ran;
       runOutcome = outcome;
-      const wroteFiles = observation?.finish();
+      const wroteFiles =
+        quietBaseline !== undefined && outcome.kind === "completed"
+          ? await observation?.finishQuietly(quietBaseline, input.signal)
+          : observation?.finish();
       observation = undefined;
       const beforeCompletion = this.#projection.lookup(input.command.requestId);
       if (beforeCompletion === undefined) return;

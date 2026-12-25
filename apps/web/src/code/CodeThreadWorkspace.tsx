@@ -3,6 +3,7 @@ import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
+import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
   ComposerDesktopDestination,
@@ -2227,9 +2228,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         // a guess, and it would bury the only way back.
         setRestoreMessage(`The restore ${result.state}. Some files may already have changed.`);
         setRestoreUndo(result.undo, command);
-      } else if (result.kind === "git-mutation-state")
-        setRestoreMessage(`The restore was ${result.state}. The checkout is untouched.`);
-      else setRestoreMessage("The restore did not report a result.");
+      } else if (result.kind === "git-mutation-state") {
+        if (result.state === "rejected") setRestoreUndo(previousUndo, command);
+        setRestoreMessage(
+          result.reason === "stale-state"
+            ? "The files changed since the restore. Your edits are untouched."
+            : `The restore was ${result.state}. The checkout is untouched.`,
+        );
+      } else setRestoreMessage("The restore did not report a result.");
     } catch {
       // The request did not come back. The host may have applied the restore
       // anyway, so claiming the checkout is untouched would be a guess about
@@ -2345,11 +2351,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           rollback: preview.rollback,
           files:
             preview.files.kind === "changes"
-              ? {
-                  kind: "changes",
-                  paths: preview.files.changes.files.map((file) => String(file.path)),
-                  total: preview.files.changes.total,
-                }
+              ? rewindFileChanges(preview.operationId, preview.files)
               : preview.files.kind === "unchanged"
                 ? { kind: "unchanged" }
                 : {
@@ -2382,7 +2384,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
    * removed turn returns to the composer, which is how a sent message is
    * edited here.
    */
-  async function runRewind(scope: RewindScope) {
+  async function runRewind(scope: RewindScope, fileScope: RewindFileScope) {
     const client = props.operationClient;
     const nextUuid = props.nextUuid;
     const open = rewind;
@@ -2396,6 +2398,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       checkoutId: view.checkout.id,
       fromOperationId: open.fromOperationId,
       scope,
+      ...(scope !== "conversation" && open.files.kind === "changes"
+        ? { previewOperationId: open.files.previewOperationId, fileScope }
+        : {}),
       filesOperationId: nextUuid() as never,
       gitOperationId: nextUuid() as never,
     } as const;
@@ -3752,7 +3757,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 onClose={() => {
                   if (rewind?.busy !== true) setRewind(undefined);
                 }}
-                onRewind={(scope) => void runRewind(scope)}
+                onRewind={(scope, fileScope) => void runRewind(scope, fileScope)}
                 open
                 returnsMessage={rewind?.prompt !== undefined}
                 removedTurns={rewind?.removedTurns}
@@ -4001,7 +4006,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 />
                 <ThreadMessageQueue
                   interrupted={props.controller.turnStatus === "interrupted"}
+                  // The host holds the queue before the turn's own end arrives.
                   stopped={
+                    busy ||
                     messages.findLast((message) => message.role === "assistant")
                       ?.stoppedByPerson === true
                   }

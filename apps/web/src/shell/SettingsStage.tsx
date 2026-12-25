@@ -52,7 +52,7 @@ export function BehindSettings(props: { readonly covered: boolean; readonly chil
  * again with it.
  */
 export function SettingsStage({ open, children }: SettingsStageProps) {
-  const { layer, onInputCapture, unsavedOnLeaving } = useTypedText();
+  const { layerProps, leave } = useTypedText();
   const drawn = useRef<ReactNode>(null);
   const [visit, setVisit] = useState(open ? 1 : 0);
   const [stage, setStage] = useState<"open" | "kept" | "gone">(open ? "open" : "gone");
@@ -63,17 +63,16 @@ export function SettingsStage({ open, children }: SettingsStageProps) {
   }
   if (open) drawn.current = children(visit);
   useLayoutEffect(() => {
-    if (open || drawn.current === null) return;
-    if (unsavedOnLeaving()) {
-      setStage("kept");
-      return;
-    }
-    drawn.current = null;
-    setStage("gone");
-  }, [open, unsavedOnLeaving]);
+    if (open || drawn.current === null) return undefined;
+    setStage("kept");
+    return leave(() => {
+      drawn.current = null;
+      setStage("gone");
+    });
+  }, [open, leave]);
   if (!open && stage === "gone") return null;
   return (
-    <div className="settings-layer" hidden={!open} onInputCapture={onInputCapture} ref={layer}>
+    <div className="settings-layer" hidden={!open} {...layerProps}>
       <DialogPresenceContext value={dialogs}>{drawn.current}</DialogPresenceContext>
     </div>
   );

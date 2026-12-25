@@ -1,4 +1,5 @@
-import { decodeProjectHookId } from "@octant/contracts";
+import { WorkTurnFileObserver } from "./workTurnFileObserver";
+import { decodeProjectHookId, decodeAutomationId, decodeAutomationRunId } from "@octant/contracts";
 import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
 import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
@@ -4516,6 +4517,48 @@ describe("WorkTurnService", () => {
         );
       } else {
         expect(settled).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each(["unchanged", "pending write", "watcher only"])(
+    "requires verified empty evidence for an opted-in quiet Work routine (%s)",
+    async (scenario) => {
+      let revision = "before";
+      let pending: (() => void) | undefined;
+      const fixture = serviceFixture({
+        turnFileObserver: new WorkTurnFileObserver({
+          watchPort: {
+            ...(scenario === "watcher only" ? {} : { snapshot: async () => revision }),
+            watch: (_root, changed) => {
+              pending = () => changed("report.md");
+              return { close: () => undefined };
+            },
+          },
+        }),
+        turnRuntime: {
+          run: async () => {
+            if (scenario !== "unchanged") revision = "after";
+            return { kind: "completed", response: "Provider reply" };
+          },
+        },
+      });
+      await fixture.service.startFirstTurn(ids.window, startCommand(), {
+        routineRun: {
+          automationId: decodeAutomationId(randomUUID()),
+          runId: decodeAutomationRunId(randomUUID()),
+          quietWhenNothingToDo: true,
+        },
+      });
+      await fixture.waitForIdle();
+      // The kernel notification arrives after the watcher has already closed.
+      if (scenario !== "unchanged") pending?.();
+      const turn = fixture.projection.lookup(ids.request);
+      expect(turn?.status).toBe("completed");
+      if (scenario === "unchanged") {
+        expect(turn?.wroteFiles).toEqual({ paths: [], truncated: false });
+      } else {
+        expect(turn?.wroteFiles).toBeUndefined();
       }
     },
   );

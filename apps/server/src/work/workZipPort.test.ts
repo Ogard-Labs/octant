@@ -101,6 +101,19 @@ describe("Work ZIP revisions", () => {
     expect(readWorkZip(bytes).get("part.xml")).toEqual(textEncoder.encode("Text"));
   });
 
+  it("appends verified parts without touching existing records or accepting duplicates", () => {
+    const bytes = source();
+    const archive = openWorkZipRevision(bytes);
+    const part = { name: "notes.xml", data: textEncoder.encode("New notes") };
+    const result = archive.replace(new Map(), [part]);
+    const directory = new DataView(bytes.buffer).getUint32(bytes.length - 6, true);
+    expect(Buffer.compare(bytes.subarray(0, directory), result.subarray(0, directory))).toBe(0);
+    expect(readWorkZip(result).get(part.name)).toEqual(Buffer.from(part.data));
+    expect(() => archive.replace(new Map(), [{ ...part, name: "part.xml" }])).toThrow();
+    expect(() => archive.replace(new Map(), [{ ...part, name: "../notes.xml" }])).toThrow();
+    expect(() => archive.replace(new Map(), Array(1000).fill(part))).toThrow(/Too many/);
+  });
+
   it.each(["encrypted", "checksum", "name", "offset"])(
     "refuses a package with an invalid %s record",
     (problem) => {

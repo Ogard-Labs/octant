@@ -1,4 +1,11 @@
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { DialogPresenceContext } from "../ui/base/OctantDialogPresence";
 import { useDialogsOf, useTypedText } from "./settingsText";
 
@@ -33,26 +40,22 @@ export function SettingsPages(props: { readonly page: string; readonly children:
 
 function SettingsPage(props: {
   readonly shown: boolean;
-  /** Told that the person went to another page and nothing here is unsaved. */
+  /** Told once the person went to another page and nothing here is unsaved. */
   readonly onLeft: () => void;
   readonly children: ReactNode;
 }) {
-  const { shown, onLeft } = props;
-  const { layer, onInputCapture, unsavedOnLeaving } = useTypedText();
+  const { shown } = props;
+  const { layerProps, leave } = useTypedText();
+  const onLeft = useEffectEvent(props.onLeft);
   const dialogs = useDialogsOf(useContext(DialogPresenceContext).open && shown);
   const wasShown = useRef(shown);
   useLayoutEffect(() => {
     const left = wasShown.current && !shown;
     wasShown.current = shown;
-    if (left && !unsavedOnLeaving()) onLeft();
-  }, [shown, unsavedOnLeaving, onLeft]);
+    return left ? leave(() => onLeft()) : undefined;
+  }, [shown, leave]);
   return (
-    <div
-      className="settings-view__one-page"
-      hidden={!shown}
-      onInputCapture={onInputCapture}
-      ref={layer}
-    >
+    <div className="settings-view__one-page" hidden={!shown} {...layerProps}>
       <DialogPresenceContext value={dialogs}>{props.children}</DialogPresenceContext>
     </div>
   );

@@ -49,6 +49,8 @@ export interface ServerLifecycleDependencies {
    * login's service descriptor too, as removing Octant from a computer does.
    */
   readonly removeService?: boolean;
+  /** SSH adoption must never replace a login service or attach to a prior owner. */
+  readonly createService?: boolean;
   readonly sleep?: (milliseconds: number) => Promise<void>;
   readonly signal?: AbortSignal;
   readonly stdout?: { write: (chunk: string) => unknown };
@@ -108,6 +110,12 @@ async function executeServerLifecycleCommand(input: {
   readonly control: HostLifecycleControl;
 }): Promise<ServerLifecycleReport> {
   const { dependencies, policy, policyStore, serviceManager, control } = input;
+
+  if (dependencies.createService && dependencies.action !== "start")
+    throw new ServiceManagerError(
+      "unsafe-descriptor",
+      "Only start can create a new login service.",
+    );
 
   if (dependencies.action === "logs") {
     if (dependencies.logs?.follow === true) {
@@ -208,9 +216,27 @@ async function executeServerLifecycleCommand(input: {
     if (manager.active) await serviceManager.stop();
   }
 
-  await serviceManager.install();
-  await serviceManager.start();
-  const readiness = await waitForReady(control, dependencies.sleep);
+  let verifyNewService: ((ownerPid?: number) => Promise<void>) | undefined;
+  if (dependencies.createService) {
+    const prior = await serviceManager.status();
+    if (
+      !serviceManager.createAndStart ||
+      prior.installed ||
+      prior.active ||
+      prior.enabled ||
+      !(await control.proveNoOwner?.())
+    )
+      throw new ServiceManagerError(
+        "unsafe-descriptor",
+        "Octant cannot prove this service is new.",
+      );
+    verifyNewService = await serviceManager.createAndStart();
+    await policyStore.setEnabled(true);
+  } else {
+    await serviceManager.install();
+    await serviceManager.start();
+  }
+  const readiness = await waitForReady(control, dependencies.sleep, verifyNewService);
   const report = await buildReport({
     // Read again: on Windows the policy is the logon entry install just wrote.
     policy: await policyStore.read(),
@@ -218,6 +244,16 @@ async function executeServerLifecycleCommand(input: {
     control,
     readiness,
   });
+  if (verifyNewService) {
+    await verifyNewService(
+      report.state === "ready" ? serviceOwnerPid(readiness.response?.owner) : undefined,
+    );
+    if (!report.manager.active || !report.manager.enabled || !report.manager.installed)
+      throw new ServiceManagerError(
+        "unsafe-descriptor",
+        "The new service is not active and enabled.",
+      );
+  }
   return writeReport(report, dependencies.stdout);
 }
 
@@ -364,14 +400,30 @@ async function waitForReady(
   control: HostLifecycleControl,
   sleep = (milliseconds: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, milliseconds)),
+  verifyNewService?: (ownerPid?: number) => Promise<void>,
 ): Promise<ReadinessObservation> {
   const deadline = performance.now() + SERVICE_READY_TIMEOUT_MS;
   let lastResponse: HostRuntimeControlResponse | undefined;
+  let firstOwner: HostRuntimeDiagnostics | undefined;
   do {
     const response = await control.request({ type: "status", principal: "local" });
     lastResponse = response;
     if (response && controlRefusal(response)) return { response };
+    if (verifyNewService)
+      await verifyNewService(
+        response?.ok && response.owner !== undefined ? serviceOwnerPid(response.owner) : undefined,
+      );
     if (response?.ok === true && response.owner !== undefined) {
+      if (verifyNewService) {
+        const owner = diagnosticsFromOwner(response.owner);
+        if (
+          !owner ||
+          owner.identity.serviceMode !== "service" ||
+          (firstOwner && !sameService(firstOwner, owner))
+        )
+          throw new ServiceManagerError("unsafe-descriptor", "The new service owner changed.");
+        firstOwner ??= owner;
+      }
       const diagnosticsResponse = await control.request({
         type: "diagnostics",
         principal: "local",
@@ -380,11 +432,18 @@ async function waitForReady(
         return { response: diagnosticsResponse };
       }
       const diagnostics = diagnosticsResponse?.diagnostics;
+      if (firstOwner && diagnostics && !sameService(firstOwner, diagnostics))
+        throw new ServiceManagerError(
+          "unsafe-descriptor",
+          "The new service diagnostics changed owner.",
+        );
       if (
         diagnosticsResponse?.ok === true &&
         diagnostics &&
         diagnosticsMatchOwner(diagnostics, response.owner) &&
-        !storagePending(diagnostics)
+        !(verifyNewService
+          ? diagnostics.store.state === "unknown" && diagnostics.store.integrity === "unknown"
+          : storagePending(diagnostics))
       ) {
         return { response, diagnostics };
       }
@@ -393,6 +452,31 @@ async function waitForReady(
     if (remaining > 0) await sleep(Math.min(100, remaining));
   } while (performance.now() < deadline);
   return lastResponse === undefined ? {} : { response: lastResponse };
+}
+
+function serviceOwnerPid(owner: unknown): number {
+  if (
+    typeof owner !== "object" ||
+    owner === null ||
+    !("pid" in owner) ||
+    typeof owner.pid !== "number" ||
+    !Number.isSafeInteger(owner.pid) ||
+    owner.pid <= 1
+  )
+    throw new ServiceManagerError(
+      "unsafe-descriptor",
+      "The new service owner has no valid process ID.",
+    );
+  return owner.pid;
+}
+
+function sameService(left: HostRuntimeDiagnostics, right: HostRuntimeDiagnostics) {
+  return (
+    left.identity.hostId === right.identity.hostId &&
+    left.identity.instanceId === right.identity.instanceId &&
+    left.identity.serviceMode === right.identity.serviceMode &&
+    left.version.server === right.version.server
+  );
 }
 
 type StopAcceptance = "acknowledged" | "no-owner" | "rejected";

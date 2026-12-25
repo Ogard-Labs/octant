@@ -56,7 +56,12 @@ import {
   type ImageJob,
 } from "@octant/contracts";
 import { browserCaptureExportAttachments, generatedImageExportAttachments } from "@octant/domain";
-import { readableMessageSender, steeredMessageSender } from "@octant/domain/message-sender-policy";
+import {
+  HOST_CARRIED_ON,
+  readableMessageSender,
+  sharedMessageWords,
+  steeredMessageSender,
+} from "@octant/domain/message-sender-policy";
 import { redactHostSecretsInValue } from "./process/secretRedaction";
 
 import { buildThreadSnapshot, MAX_CHANGE_BYTES } from "./threadShareSnapshot";
@@ -72,13 +77,26 @@ type WriteMessage = (
 ) => Pick<ThreadExportTranscriptEntry, "text" | "sender">;
 
 /**
- * For a person: another sender's own words, without the frame the host put
- * them in, and what sent them, never as the person's.
+ * For the person's own file: another sender's own words, without the frame the
+ * host put them in, and what sent them, never as the person's. The sentence
+ * for a message whose text the host never kept names the thread that left it.
  */
 const sentWords: WriteMessage = (sender, prompt) =>
   sender === undefined
     ? { text: prompt }
-    : { text: readableMessageSender(sender, prompt).text ?? prompt, sender: sender.kind };
+    : {
+        text:
+          sender.textNotKept === true
+            ? HOST_CARRIED_ON
+            : (readableMessageSender(sender, prompt).text ?? prompt),
+        sender: sender.kind,
+      };
+
+/** For a copy other people read: as above, without a sentence of the host's own. */
+const sharedWords: WriteMessage = (sender, prompt) =>
+  sender === undefined
+    ? { text: prompt }
+    : { text: sharedMessageWords(sender, prompt) ?? prompt, sender: sender.kind };
 
 /**
  * For a model, and for a thread that moves to another computer: the prompt as
@@ -313,8 +331,8 @@ export class ThreadExportService {
     const changes: string[] = [];
     const source =
       request.mode === "code"
-        ? await this.#assembleCode(windowId, request.threadId, false, false, sentWords, changes)
-        : await this.#assemble(windowId, request, false, false, sentWords);
+        ? await this.#assembleCode(windowId, request.threadId, false, false, sharedWords, changes)
+        : await this.#assemble(windowId, request, false, false, sharedWords);
     if (!source) return undefined;
     const bundle = buildThreadExportBundle(redactHostSecretsInValue(source));
     if (threadExportContainsForbiddenKey(bundle)) return undefined;

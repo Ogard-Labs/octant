@@ -47,9 +47,13 @@ when they come back in this window. It is kept the same way when they go to
 another page, or search, inside Settings. A password, a key, a pairing code or a
 sign-in code typed or pasted there, also inside a callback address, is not kept:
 its field is empty. A field that saves as the person leaves it saves when they
-leave Settings too, also one they have just cleared. A dialog open over a page
+leave Settings too, also one they have just cleared. Text counts as unsaved while
+it differs from what the field held when the person came to it, so a field with
+its own Save that they emptied is kept as well. A dialog open over a page
 goes with Settings and comes back with it. With nothing unsaved, leaving takes
-Settings or the page down, so it opens again on what the host says now. Words a
+Settings or the page down, so it opens again on what the host says now. A save
+the host has not answered counts as unsaved: the page stays, out of sight, until
+the answer, and goes down then unless the person is back on it. Words a
 field goes on showing after they were saved are not unsaved: the row's own Saved
 mark says so, and a form that keeps showing what it saved marks itself with
 `data-text-saved`.
@@ -95,7 +99,8 @@ including a saved 13px size. Editor, terminal and transcript sizes stay independ
 project rows, conversation text, a request, the composer and an inspector with
 a selected tool, on the two grounds and the one line of the window itself, opaque
 or as the glass would tint them. Beyond which screen it shows (**Start screen** or **Thread**) and its size it has no controls of its own: it follows the real theme, scheme, transparency and background as they are chosen, and draws the
-chosen background with the renderer the window uses, so what is seen is what the
+chosen background with the renderer the window uses, faded toward the foot and calm behind the question and
+the composer as the workspace draws it, so what is seen is what the
 workspace gets; Light, Dark and Glass switches for the preview alone stood beside
 the real ones and answered to neither. The
 small cards that choose Transparency draw the same two tones, see-through where

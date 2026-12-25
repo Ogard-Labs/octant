@@ -97,6 +97,106 @@ async function setup() {
 }
 
 describe("server lifecycle commands", () => {
+  it.each(["ready", "degraded", "different instance"])(
+    "waits for the same new launch agent through pending diagnostics (%s)",
+    async (result) => {
+      const deps = await setup();
+      const verify = vi.fn(async () => {});
+      const createAndStart = vi.fn(async () => verify);
+      let started = false;
+      const bootstrap: UserServiceManager = {
+        ...deps.serviceManager,
+        kind: "launchd",
+        createAndStart,
+        status: async () => {
+          const active = started;
+          started = true;
+          return {
+            kind: "launchd",
+            installed: active,
+            active,
+            enabled: active,
+            session: "active",
+            lingering: "unknown",
+          };
+        },
+      };
+      let attempt = 0;
+      const command = runServerLifecycleCommand({
+        ...deps,
+        action: "start",
+        createService: true,
+        serviceManager: bootstrap,
+        sleep: async () => {},
+        control: {
+          proveNoOwner: async () => true,
+          request: async (request) => {
+            if (request.type === "status" && ++attempt === 1) return undefined;
+            const response = await deps.control.request(request);
+            if (!response?.diagnostics) return response;
+            if (attempt === 2) return { ok: true };
+            const { diagnostics } = response;
+            if (attempt === 3)
+              return {
+                ok: true,
+                diagnostics: { ...diagnostics, store: { state: "unknown", integrity: "unknown" } },
+              };
+            if (result === "degraded")
+              return {
+                ok: true,
+                diagnostics: { ...diagnostics, store: { state: "failed", integrity: "failed" } },
+              };
+            if (result === "different instance")
+              return {
+                ok: true,
+                diagnostics: {
+                  ...diagnostics,
+                  identity: { ...diagnostics.identity, instanceId: "changed" },
+                },
+              };
+            return response;
+          },
+        },
+      });
+      if (result === "different instance")
+        await expect(command).rejects.toMatchObject({ code: "unsafe-descriptor" });
+      else {
+        const report = await command;
+        expect(report.state).toBe(result);
+        expect(formatServerLifecycleReport(report)).toContain("Manager: launchd (active)");
+      }
+      expect(attempt).toBe(4);
+      expect(createAndStart).toHaveBeenCalledOnce();
+      expect(verify.mock.calls.length).toBeGreaterThanOrEqual(4);
+      expect(verify).toHaveBeenCalledWith(42);
+      expect(bootstrap.install).not.toHaveBeenCalled();
+      expect(bootstrap.start).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses to create a login service if a manager or runtime owner already exists", async () => {
+    const deps = await setup();
+    const createAndStart = vi.fn(async () => async () => {});
+    const serviceManager = { ...deps.serviceManager, createAndStart };
+    for (const active of [true, false]) {
+      const status = await deps.serviceManager.status();
+      await expect(
+        runServerLifecycleCommand({
+          ...deps,
+          action: "start",
+          createService: true,
+          serviceManager: {
+            ...serviceManager,
+            status: async () => ({ ...status, installed: active, enabled: active, active }),
+          },
+          control: { ...deps.control, proveNoOwner: async () => active },
+        }),
+      ).rejects.toMatchObject({ code: "unsafe-descriptor" });
+    }
+    expect(createAndStart).not.toHaveBeenCalled();
+    expect(serviceManager.install).not.toHaveBeenCalled();
+  });
+
   it("starts through the injected per-user manager and then reads owner status", async () => {
     const deps = await setup();
     const report = await runServerLifecycleCommand({ action: "start", ...deps });

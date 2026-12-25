@@ -1,4 +1,4 @@
-import type { PairedWaitingRow } from "../notifications/nextWaitingThread";
+import type { PairedWaitingRow, UnlistedWaitingThread } from "../notifications/nextWaitingThread";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -38,6 +38,7 @@ import type {
 } from "../home/sections/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
 import { computerConnection, sameHostOrigin } from "../home/computers";
+import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeThreadCounts } from "../home/homeCounts";
 import type { HomeBoard } from "../home/useHomeBoard";
 import {
@@ -122,7 +123,7 @@ export interface HomeStartInput {
   readonly codeNavigation?: ReadonlyArray<CodeThreadNavigationItem> | undefined;
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
-  /** Active Code Projects on this computer, for excluding already-cloned repositories. */
+  /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
   readonly codeProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
     | undefined;
@@ -160,6 +161,7 @@ export interface HomeStartInput {
   /** What the person's other computers hold for them, each opened on its own computer. */
   readonly otherComputerAsks: ReadonlyArray<OtherComputerAsk>;
   readonly pairedWaiting?: readonly PairedWaitingRow[];
+  readonly unlistedWaiting?: readonly UnlistedWaitingThread[];
   readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk: (hostId: string, threadId: string) => void;
   readonly now: number;
@@ -603,6 +605,9 @@ function buildHomeReadSources(
             onOpenInbox: actions.openInbox,
             otherComputerAsks,
             ...(input.pairedWaiting === undefined ? {} : { pairedWaiting: input.pairedWaiting }),
+            ...(input.unlistedWaiting === undefined
+              ? {}
+              : { unlistedWaiting: input.unlistedWaiting }),
             pairedRequestsUnavailable: input.pairedRequestsUnavailable === true,
             onOpenOtherComputerAsk,
             onOpenThread: (request) => {
@@ -624,6 +629,7 @@ function buildHomeReadSources(
     pullRequests: {
       availability: pullRequests,
       viewerLogin,
+      projectLogins: githubLoginsByProject(input.codeProjects ?? []),
       load: loadHomePullRequests,
       onOpenRow: (row: PullRequestCardRow) => {
         actions.closeWorkspaceReaders();

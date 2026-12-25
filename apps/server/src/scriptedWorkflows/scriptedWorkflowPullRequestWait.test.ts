@@ -303,6 +303,7 @@ describe("pull request wait conditions", () => {
 
 describe("a workflow waiting on a pull request", () => {
   const pin = { host: "github.com", owner: "octant", name: "octant", number: 42 };
+  const observationTarget = { ...pin, projectId: decodeProjectId(PROJECT_ID) };
   const harnesses: ScriptedTestHarness[] = [];
   afterEach(() => {
     for (const harness of harnesses.splice(0)) harness.close();
@@ -339,7 +340,7 @@ describe("a workflow waiting on a pull request", () => {
     const options = { pullRequest: 42, until: "checks-settled" };
     expect(h.script(run).wait("checks", options)).toMatchObject({ type: "open" });
     await h.settle(run);
-    expect([...demands.values()].map(({ target }) => target)).toEqual([pin]);
+    expect([...demands.values()].map(({ target }) => target)).toEqual([observationTarget]);
     await observe(observed({ checks: "passed" }));
     expect(h.script(run).wait("checks", options)).toMatchObject({
       type: "recorded",
@@ -570,13 +571,13 @@ describe("a workflow waiting on a pull request", () => {
     replay.wait("merge", options, "try");
     await h.settle(run);
     expect(resolve).toHaveBeenCalledOnce();
-    expect([...demands.values()][0]?.target).toEqual(pin);
+    expect([...demands.values()][0]?.target).toEqual(observationTarget);
     expect(h.run(run).steps[1]?.attempts[0]?.pullRequestPin).toEqual(linked);
     linked = { ...pin, number: 43, nodeId: "PR_new" };
     h.restart();
     await h.driver.recoverAll();
     expect(resolve).toHaveBeenCalledOnce();
-    expect([...demands.values()][0]?.target).toEqual(pin);
+    expect([...demands.values()][0]?.target).toEqual(observationTarget);
     expect(h.run(run).steps[1]?.attempts[0]?.pullRequestPin).toEqual({
       ...pin,
       nodeId: "PR_original",
@@ -703,7 +704,8 @@ describe("a workflow waiting on a pull request", () => {
       projectForge: async (project) => (project === otherProject ? "gitlab" : undefined),
       githubAvailable: () => cli,
       supportsPullRequestWait: async () => canObserve,
-      connectionRevoked: () => revoked,
+      connectionRevoked: (host, project) =>
+        host !== repository.host || project !== projectId || revoked,
       readThread: (id) =>
         id === thread ? { projectId, lifecycle: archived ? "archived" : "active" } : undefined,
       links,

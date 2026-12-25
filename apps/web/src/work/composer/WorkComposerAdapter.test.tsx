@@ -15,13 +15,17 @@ import type { PickerGroup } from "@octant/domain";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import {
   createNewTaskDrafts,
+  discardNewThreadDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  newThreadDraftScope,
   type NewTaskCreateFromSelection,
 } from "../../composer/useNewTaskPrompt";
 import { useState, type ComponentProps } from "react";
-import { GuardrailDefaultsContext } from "../../code/GuardrailLevelIndicator";
-import { clearDraftWorkAccess, draftWorkAccessToSend } from "../draftWorkAccess";
+import {
+  GuardrailDefaultsContext,
+  type GuardrailDefaults,
+} from "../../code/GuardrailLevelIndicator";
 
 vi.mock("../../composer/attachmentImageFit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../composer/attachmentImageFit")>()),
@@ -646,14 +650,20 @@ describe("WorkComposerAdapter interactions", () => {
   describe("the level the new thread starts at", () => {
     const project = "00000000-0000-0000-0000-000000000001" as ProjectId;
     const guarded = "00000000-0000-0000-0000-000000000002" as ProjectId;
-    const start = (over: Partial<ComponentProps<typeof WorkComposerAdapter>> = {}) => (
-      <GuardrailDefaultsContext.Provider
-        value={{
-          code: "auto",
-          work: "ask-first",
-          projectModes: new Map([[String(guarded), "plan"]]),
-        }}
-      >
+    const unread = "00000000-0000-0000-0000-000000000003" as ProjectId;
+    const known: GuardrailDefaults = {
+      code: "auto",
+      work: "ask-first",
+      projectModes: new Map([
+        [String(project), undefined],
+        [String(guarded), "plan"],
+      ]),
+    };
+    const start = (
+      over: Partial<ComponentProps<typeof WorkComposerAdapter>> = {},
+      defaults: GuardrailDefaults | undefined = known,
+    ) => (
+      <GuardrailDefaultsContext.Provider value={defaults}>
         <WorkComposerAdapter
           {...baseProps}
           projectId={project}
@@ -672,7 +682,6 @@ describe("WorkComposerAdapter interactions", () => {
       await user.click(access());
       await user.click(await screen.findByRole("menuitemradio", { name: level }));
     }
-    afterEach(() => act(() => clearDraftWorkAccess()));
 
     it("is said by the strip: the Project's own, else the default for Work", () => {
       const { rerender } = render(start());
@@ -681,28 +690,92 @@ describe("WorkComposerAdapter interactions", () => {
       expect(access()).toHaveAccessibleName("Access: Plan");
     });
 
-    it("can be chosen first, for the Project it was chosen in", async () => {
+    it("is not named before the settings and the draft's Project have been read", () => {
+      const { rerender } = render(start({}, { ...known, work: undefined }));
+      expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+      rerender(start({ projectId: unread }));
+      expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+      rerender(start());
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+    });
+
+    it("stays as the person picked it when the draft moves to another Project", async () => {
       const user = userEvent.setup();
       const { rerender } = render(start());
-      expect(draftWorkAccessToSend(project)).toBeUndefined();
       await pick(user, "Accept edits");
       expect(access()).toHaveAccessibleName("Access: Accept edits");
-      expect(draftWorkAccessToSend(project)).toBe("auto-accept-edits");
       rerender(start({ projectId: guarded }));
-      expect(access()).toHaveAccessibleName("Access: Plan");
-      expect(draftWorkAccessToSend(guarded)).toBeUndefined();
+      expect(access()).toHaveAccessibleName("Access: Accept edits");
+    });
+
+    it("is kept with its draft while the composer is away, and goes when the draft does", async () => {
+      const user = userEvent.setup();
+      const drafts = createNewTaskDrafts();
+      const composer = (
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("work")}>
+            {start()}
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>
+      );
+      const first = render(composer);
+      await pick(user, "Accept edits");
+      first.unmount();
+      render(composer);
+      expect(access()).toHaveAccessibleName("Access: Accept edits");
+      act(() => discardNewThreadDraft(drafts, "work"));
+      expect(access()).toHaveAccessibleName("Access: Ask first");
     });
 
     it("goes with a thread that starts in the background, whatever the next draft chooses", async () => {
       const user = userEvent.setup();
       const onCreateThread = vi.fn((..._sent: ReadonlyArray<unknown>) => true);
       render(start({ onCreateThread }));
-      await pick(user, "Plan");
       await user.type(screen.getByRole("textbox", { name: "First message" }), "Read the plan");
       await user.keyboard("{Meta>}{Enter}{/Meta}");
       await pick(user, "Accept edits");
       await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
-      expect(onCreateThread.mock.calls[0]?.[6]).toMatchObject({ workAccess: "plan" });
+      // The level shown, though the person picked none.
+      expect(onCreateThread.mock.calls[0]?.[6]).toMatchObject({ workAccess: "ask-first" });
+    });
+
+    it("leaves with a thread that starts in the background, and comes back with one the host refused", async () => {
+      const user = userEvent.setup();
+      const outcomes: Array<() => void> = [];
+      const onCreateThread = vi.fn(
+        (...sent: ReadonlyArray<unknown>) =>
+          new Promise<boolean>((resolve) => {
+            const stay = sent[6] as WorkDraftStartStay;
+            outcomes.push(() => {
+              const refused = outcomes.length === 2;
+              stay.report(
+                refused
+                  ? { status: "refused", reason: "The provider is not signed in." }
+                  : { status: "started", threadId: "work-1" },
+              );
+              resolve(!refused);
+            });
+          }),
+      );
+      render(start({ onCreateThread }));
+      const prompt = screen.getByRole("textbox", { name: "First message" });
+      await pick(user, "Accept edits");
+      await user.type(prompt, "Read the plan");
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await waitFor(() => expect(outcomes).toHaveLength(1));
+      expect(onCreateThread.mock.calls[0]?.[6]).toMatchObject({ workAccess: "auto-accept-edits" });
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+      await act(async () => outcomes[0]?.());
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+
+      await pick(user, "Plan");
+      await user.type(prompt, "Draft the brief");
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await waitFor(() => expect(outcomes).toHaveLength(2));
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+      await act(async () => outcomes[1]?.());
+      await waitFor(() => expect(prompt).toHaveValue("Draft the brief"));
+      expect(access()).toHaveAccessibleName("Access: Plan");
     });
   });
 

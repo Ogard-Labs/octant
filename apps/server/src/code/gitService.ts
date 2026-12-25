@@ -1,6 +1,8 @@
 import {
   MAX_CODE_SELECTED_GIT_HUNKS,
+  type CodeCheckpoint,
   type CodeGitHunkScope,
+  type CodeRelativePath,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { prepareGitHunks, selectedGitHunkPatch, type GitHunkComparison } from "./gitHunks";
@@ -81,6 +83,7 @@ export type GitCapturedChangesResult = GitTreeChangesResult & {
     readonly commits: number;
     readonly excluded: boolean;
   };
+  readonly snapshot?: GitTreeSnapshot;
   readonly capture?: {
     readonly from: string;
     readonly to: string;
@@ -89,6 +92,7 @@ export type GitCapturedChangesResult = GitTreeChangesResult & {
 };
 
 interface MutationPort {
+  localCheckoutRoot?: GitMutationPort["localCheckoutRoot"];
   applyHunks?: GitMutationPort["applyHunks"];
   stage(
     input: Parameters<GitMutationPort["stage"]>[0],
@@ -171,6 +175,12 @@ export type GitCheckpointResult =
   | { readonly status: "captured"; readonly snapshot: GitTreeSnapshot }
   | { readonly status: "unavailable" };
 
+export interface GitRewindCheck {
+  readonly current: (snapshot: GitTreeSnapshot) => boolean;
+  /** A folder restore is explicit. An empty path list is never the whole checkout. */
+  readonly paths: ReadonlyArray<CodeRelativePath> | "folder";
+}
+
 export interface GitCommitCheck {
   readonly run: () => Promise<string | undefined>;
   readonly current: () => boolean;
@@ -196,7 +206,9 @@ export class GitService {
     input: Parameters<GitMutationPort["applyHunks"]>[0],
     signal?: AbortSignal,
   ) {
-    return this.#serialized(checkoutId, async () => this.#mutation.applyHunks?.(input, signal));
+    return this.#serialized({ checkoutId, checkoutRoot: input.checkoutRoot }, async () =>
+      this.#mutation.applyHunks?.(input, signal),
+    );
   }
 
   get supportsCapturedDiff(): boolean {
@@ -207,6 +219,7 @@ export class GitService {
   }
   readonly #observation: ObservationPort;
   readonly #mutation: MutationPort;
+  static readonly #localQueues = new Map<string, Promise<void>>();
   readonly #queues = new Map<string, Promise<void>>();
   readonly #inFlightObservations = new Map<
     string,
@@ -317,7 +330,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitHunkComparison | { readonly status: "unavailable" }> {
-    return this.#serialized(input.checkoutId, () => this.#hunks(input, signal));
+    return this.#serialized(input, () => this.#hunks(input, signal));
   }
 
   applyHunks(
@@ -334,7 +347,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitMutationResult | { readonly status: "unavailable" }> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       if (input.executionPolicy === "plan") return { status: "rejected", reason: "read-only" };
       if (
         input.scope !== (input.action === "unstage" ? "staged" : "unstaged") ||
@@ -444,7 +457,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.changedPaths.length > 0) return { status: "rejected", reason: "dirty-checkout" };
@@ -471,7 +484,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -505,7 +518,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -547,7 +560,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -585,7 +598,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -641,7 +654,7 @@ export class GitService {
     // index's removal: the caller is answered first, and the checkout's queue
     // stays held until the removal ends, so no other Git work runs beside it.
     return new Promise<GitCheckpointResult>((resolve, reject) => {
-      this.#serialized(input.checkoutId, async () => {
+      this.#serialized(input, async () => {
         const captured =
           this.#mutation.captureWorkingTree === undefined
             ? {
@@ -657,6 +670,12 @@ export class GitService {
         await captured.removed;
       }).catch(reject);
     });
+  }
+
+  readTreeChanges(
+    input: Parameters<GitObservationPort["readTreeChanges"]>[0],
+  ): Promise<GitTreeChangesResult> {
+    return this.#observation.readTreeChanges?.(input) ?? Promise.resolve({ status: "unavailable" });
   }
 
   /**
@@ -678,6 +697,10 @@ export class GitService {
       /** The `worktree` tree of the earlier capture. */
       readonly from: string;
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** Return the exact comparison trees for Rewind, without retaining a second restore point. */
+      readonly includeSnapshot?: boolean;
+      /** Check deleted paths for ignored files before offering a selective restore. */
+      readonly rewindPreview?: boolean;
       /** A preview reads its bounded patch from the same immutable current tree as its counts. */
       readonly includeDiff?: boolean;
       /** Host-owned operation/checkout/authority fence; never supplied by a provider. */
@@ -711,7 +734,7 @@ export class GitService {
     if (resolvedPolicy() === "plan") return Promise.resolve({ status: "unavailable" });
     if (input.includeDiff === true && signal?.aborted === true)
       return Promise.resolve({ status: "unavailable" });
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const executionPolicy = resolvedPolicy();
       if (executionPolicy === "plan") return { status: "unavailable" as const };
       if (
@@ -733,6 +756,7 @@ export class GitService {
           checkoutRoot: input.checkoutRoot,
           from: input.from,
           to: now.snapshot.worktree,
+          ...(input.rewindPreview ? { rewindPreview: true } : {}),
         };
         if (
           (input.includeDiff === true || input.captureCurrent !== undefined) &&
@@ -748,7 +772,10 @@ export class GitService {
               );
         const incoming = received?.status === "found" ? received : undefined;
         const exclude = incoming?.exclude;
-        const labelled = incoming === undefined ? {} : { incoming: incomingOf(incoming) };
+        const labelled = {
+          ...(incoming === undefined ? {} : { incoming: incomingOf(incoming) }),
+          ...(input.includeSnapshot === true ? { snapshot: now.snapshot } : {}),
+        };
         const changes = await read(
           exclude === undefined ? comparison : { ...comparison, exclude },
           signal,
@@ -787,22 +814,25 @@ export class GitService {
    * Put the checkout's files back the way a checkpoint recorded them.
    *
    * The state the restore replaces is checkpointed first and returned, so the
-   * overwrite is itself undoable. No state token is required: the caller names
-   * an exact recorded state to return to rather than a change to apply on top
-   * of the one it last saw.
+   * overwrite is itself undoable. A rewind also binds this capture to the
+   * preview before the selected paths can reach the mutation port.
    */
   restoreCheckpoint(
     input: {
       readonly checkoutId: string;
       readonly checkoutRoot: string;
-      readonly snapshot: GitTreeSnapshot;
+      readonly snapshot: CodeCheckpoint;
+      readonly rewind?: GitRewindCheck;
+      /** Recheck live host authority and the admitted turn range while holding the Git queue. */
+      readonly current?: () => boolean;
       readonly executionPolicy?: ProviderExecutionPolicy;
     },
     signal?: AbortSignal,
-  ): Promise<GitServiceResult & { readonly undo?: GitTreeSnapshot }> {
-    return this.#serialized(input.checkoutId, async () => {
+  ): Promise<GitServiceResult & { readonly undo?: CodeCheckpoint }> {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       const undo = await this.#mutation.snapshotWorkingTree(
         {
           checkoutRoot: current.checkoutRoot,
@@ -814,14 +844,28 @@ export class GitService {
       if (undo.status !== "captured") return { status: "unavailable" };
       let keepUndo = false;
       try {
-        const restored = await this.#mutation.restoreWorkingTree(
-          {
-            checkoutRoot: current.checkoutRoot,
-            snapshot: input.snapshot,
-            ...mutationPolicy(input.executionPolicy),
-          },
-          signal,
-        );
+        if (input.current?.() === false || (input.rewind && !input.rewind.current(undo.snapshot)))
+          return { status: "rejected", reason: "stale-state" };
+        const paths = input.rewind?.paths ?? input.snapshot.selection?.paths;
+        const selected = paths === "folder" ? undefined : paths;
+        const restored = await this.#mutation
+          .restoreWorkingTree(
+            {
+              checkoutRoot: current.checkoutRoot,
+              snapshot: input.snapshot,
+              ...(paths === undefined ? {} : { expected: undo.snapshot }),
+              ...(input.current === undefined ? {} : { current: input.current }),
+              ...(selected === undefined ? {} : { paths: selected }),
+              ...mutationPolicy(input.executionPolicy),
+            },
+            signal,
+          )
+          .catch((error: unknown) => {
+            // A rewind may have written the real index before a second
+            // command threw. Keep its bounded recovery point available.
+            if (paths === undefined) throw error;
+            return { status: "failed" as const };
+          });
         // A rejection is refused before the checkout is touched, so it alone
         // carries no undo point. Every other outcome — including a command the
         // timeout killed part-way through `read-tree -u` — may have already moved
@@ -829,7 +873,17 @@ export class GitService {
         // the only way back.
         if (restored.status !== "rejected") {
           keepUndo = true;
-          return { ...restored, undo: undo.snapshot };
+          const selection =
+            selected === undefined
+              ? undefined
+              : {
+                  paths: selected,
+                  restored: { worktree: input.snapshot.worktree, index: input.snapshot.index },
+                };
+          return {
+            ...restored,
+            undo: { ...undo.snapshot, ...(selection === undefined ? {} : { selection }) },
+          };
         }
         return restored;
       } finally {
@@ -862,7 +916,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -902,7 +956,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       // The state token a switch is consented against is the full untracked
       // listing: a file added inside an untracked directory after the preview
       // must not pass this check.
@@ -974,7 +1028,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
@@ -1043,7 +1097,7 @@ export class GitService {
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
-    return this.#serialized(input.checkoutId, async () => {
+    return this.#serialized(input, async () => {
       if (input.authority !== "approved" && input.authority !== "full-access")
         return { status: "rejected", reason: "approval-required" };
       const current = await this.#ready(input.checkoutRoot, signal);
@@ -1109,21 +1163,30 @@ export class GitService {
     return result.status === "ready" && result.checkoutRoot === root ? result : undefined;
   }
 
-  #serialized<T>(checkoutId: string, operation: () => Promise<T>): Promise<T> {
-    if (!checkoutId) return Promise.reject(new Error("Checkout identity is required."));
-    const previous = this.#queues.get(checkoutId) ?? Promise.resolve();
+  #serialized<T>(
+    { checkoutId, checkoutRoot }: { readonly checkoutId: string; readonly checkoutRoot: string },
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    if (!checkoutId || !checkoutRoot)
+      return Promise.reject(new Error("Checkout identity is required."));
+    // Two Projects and even different local Git services can share one index.
+    // Server paths belong to that service alone and never resolve on this host.
+    const local = this.#mutation.localCheckoutRoot?.(checkoutRoot);
+    const queues = local === undefined ? this.#queues : GitService.#localQueues;
+    const root = local ?? checkoutRoot;
+    const previous = queues.get(root) ?? Promise.resolve();
     let release!: () => void;
     const tail = new Promise<void>((resolve) => {
       release = resolve;
     });
     const queued = previous.catch(() => undefined).then(() => tail);
-    this.#queues.set(checkoutId, queued);
+    queues.set(root, queued);
     return previous
       .catch(() => undefined)
       .then(operation)
       .finally(() => {
         release();
-        if (this.#queues.get(checkoutId) === queued) this.#queues.delete(checkoutId);
+        if (queues.get(root) === queued) queues.delete(root);
       });
   }
 }

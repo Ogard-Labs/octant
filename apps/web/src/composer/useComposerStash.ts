@@ -87,6 +87,7 @@ function restoreTypedNote(draft: ComposerStashDraft, scope: string | undefined):
 function sameDraft(left: ComposerStashDraft, right: ComposerStashDraft): boolean {
   return (
     left.text === right.text &&
+    left.access === right.access &&
     left.files.length === right.files.length &&
     left.files.every((file, index) => file === right.files[index]) &&
     JSON.stringify(left.context) === JSON.stringify(right.context)

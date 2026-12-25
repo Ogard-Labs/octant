@@ -1,6 +1,5 @@
 import { decisionKeyFor } from "../turnDecisions/decisionHistory";
 import { ChatDecisionSuggestions } from "../turnDecisions/chatDecisionSuggestions";
-import { pendingQuestionDeferrals } from "../pendingQuestionDeferrals";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { randomUUID } from "node:crypto";
 import {
@@ -130,7 +129,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "threadReadPositionService"
   > &
   Pick<BrowserWiring, "browserToolApprovalService"> &
-  Pick<WorkRequestStateWiring, "workRequestService"> &
+  Pick<WorkRequestStateWiring, "workRequestService" | "decisionAttention"> &
   Pick<
     WorkspaceWiring,
     | "gitObservationPort"
@@ -384,7 +383,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       String(windowId),
     )),
   ];
-  const attention = pendingQuestionDeferrals(persistence.journal, persistence.connection);
+  const attention = deps.decisionAttention;
   const decisionReviews = new DecisionReviews({
     ...decisionReviewModelPort,
     journal: persistence.journal,

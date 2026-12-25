@@ -162,6 +162,7 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
           const createFrom = drafts.readCreateFrom(scope);
           const mentions = drafts.readMentionChips(scope);
           const extensions = drafts.readExtensionReceipts(scope);
+          const access = drafts.readAccessMode(scope);
           const store = await import("./firstSendStore");
           const target = (model: ModelPickerSelection | undefined) => ({
             identity: newIdentity(submission),
@@ -206,6 +207,8 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
                   drafts.writeMentionChips(scope, []);
                 if (drafts.readExtensionReceipts(scope) === extensions)
                   drafts.writeExtensionReceipts(scope, []);
+                if (drafts.readAccessMode(scope) === access)
+                  drafts.writeAccessMode(scope, undefined);
                 composerTextReplaced(newTaskTypedScope(scope), "");
                 drafts.write(scope, "");
                 drafts.writeImages(scope, []);

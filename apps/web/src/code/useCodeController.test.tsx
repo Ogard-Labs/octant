@@ -23,6 +23,7 @@ import type {
 } from "@octant/contracts";
 import { foldCodeTurnUsage } from "@octant/domain";
 import { decodeProjectId } from "@octant/contracts/projects";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -2090,6 +2091,44 @@ describe("useCodeController", () => {
       expect(result.current.pendingDraft).toBeFalsy();
     },
   );
+
+  it("never takes a stop another gave for the person's own", async () => {
+    const operationId = "70000000-0000-4000-8000-000000000038";
+    const frame = (cursor: number, event: object) => ({
+      threadId: ids.thread,
+      operationId,
+      cursor,
+      occurredAt: now,
+      event,
+    });
+    async function* stoppedFrames() {
+      yield frame(1, { kind: "conversation-turn-stop-requested" });
+      yield frame(2, {
+        kind: "operation-state",
+        state: "interrupted",
+        failure: { category: "failed", message: STOPPED_BY_ANOTHER },
+      });
+    }
+    const client = fakeClient({
+      executeOperation: vi.fn(async () => ({
+        kind: "provider-turn-state",
+        operationId,
+        state: "running",
+      })) as never,
+      subscribeOperation: vi.fn(() => stoppedFrames()) as never,
+    });
+    const { result } = renderHook(() =>
+      useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+    await act(async () => {
+      await result.current.sendFollowUp("Time the search");
+    });
+
+    expect(result.current.turnStatus).toBe("interrupted");
+    expect(result.current.conversation.at(-1)?.stoppedByPerson).toBeUndefined();
+    expect(result.current.turnError).toBe(STOPPED_BY_ANOTHER);
+  });
 
   it.each([
     ["failed", "Plan access cannot approve tools."],

@@ -79,6 +79,8 @@ export const REVIEW_FLOW_LIMITS: ReadonlyArray<{
 export function ReviewFlowLimits(props: {
   readonly document: ReviewFlowsDocument;
   readonly canChange: boolean;
+  /** Whether a change to the document is on its way to the host. */
+  readonly saving: boolean;
   readonly focusedSetting: string | undefined;
   /** A bound the host said a change to the limits ran into. */
   readonly problem: string | undefined;
@@ -140,6 +142,7 @@ export function ReviewFlowLimits(props: {
                 onChange={(value) => {
                   if (value !== bounds[limit.bound]) props.onBound(limit.bound, value);
                 }}
+                saved={!props.saving}
                 value={bounds[limit.bound]}
               />
             ) : (

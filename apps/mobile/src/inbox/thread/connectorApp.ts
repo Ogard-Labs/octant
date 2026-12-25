@@ -4,7 +4,11 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { decodeHostAnswer } from "@octant/contracts";
-import type { ConnectorAppToolCall } from "@octant/client-runtime/connector-app-calls";
+import {
+  connectorAppLoadFailure,
+  type ConnectorAppLoadFailure,
+  type ConnectorAppToolCall,
+} from "@octant/client-runtime/connector-app-calls";
 import {
   ConnectorAppHostOutcome,
   ConnectorAppRunOutcome,
@@ -35,12 +39,9 @@ export interface ConnectorAppTurn {
   readonly turnId: string;
 }
 
-const UNREACHABLE = "Octant could not reach the computer for this app.";
-
 /**
  * Asks the host for the app one call kept: its row facts, and with `run` a
- * one-load ticket for its page. A host that cannot be reached or answers out
- * of contract is an unavailable app, never a throw.
+ * one-load ticket for its page. Keep a disconnect distinct from a refusal.
  */
 export async function askForConnectorApp(
   turn: ConnectorAppTurn,
@@ -48,7 +49,7 @@ export async function askForConnectorApp(
   run: boolean,
   scheme: "light" | "dark",
   signal?: AbortSignal,
-): Promise<ConnectorAppRunOutcome> {
+): Promise<KeptConnectorApp | ConnectorAppLoadFailure> {
   const request: ConnectorAppRunRequest = {
     mode: turn.mode,
     threadId: turn.threadId,
@@ -79,8 +80,14 @@ export async function askForConnectorApp(
     ) {
       response = await send(request);
     }
-    if (!response.ok) return { kind: "unavailable", reason: UNREACHABLE };
-    const app = decodeHostAnswer(ConnectorAppRunOutcome)(await response.json());
+    if (!response.ok) return connectorAppLoadFailure(response);
+    const text = await response.text();
+    let app: ConnectorAppRunOutcome;
+    try {
+      app = decodeHostAnswer(ConnectorAppRunOutcome)(JSON.parse(text));
+    } catch {
+      return connectorAppLoadFailure(response);
+    }
     // A relayed connection can still have a saved direct address. It was
     // unavailable for this request, so never send a legacy ticket to it.
     if (run && app.kind === "ready" && !app.pairedPage && carriedByRelay(response)) {
@@ -90,8 +97,8 @@ export async function askForConnectorApp(
       };
     }
     return app;
-  } catch {
-    return { kind: "unavailable", reason: UNREACHABLE };
+  } catch (error) {
+    return connectorAppLoadFailure(error);
   }
 }
 
@@ -193,7 +200,7 @@ export async function loadConnectorAppSource(
   turn: ConnectorAppTurn,
   app: KeptConnectorApp,
   signal: AbortSignal,
-): Promise<ConnectorAppSource | undefined> {
+): Promise<ConnectorAppSource | ConnectorAppLoadFailure | undefined> {
   if (app.page === undefined || signal.aborted) return undefined;
   if (app.pairedPage !== true) {
     const uri = turn.origin === undefined ? undefined : connectorAppPageUrl(turn.origin, app.page);
@@ -206,10 +213,16 @@ export async function loadConnectorAppSource(
       signal,
       "paired-app",
     );
-    if (signal.aborted || document.kind !== "ready") return undefined;
+    if (signal.aborted) return undefined;
+    if (document.kind === "unavailable") {
+      // Run can request a new ticket for an expired one. A disconnect needs
+      // a fresh read of the saved call before asking for another ticket.
+      if (document.status === 404 || document.status === undefined) return undefined;
+      return connectorAppLoadFailure(document);
+    }
     return { kind: "paired", html: document.html, relayId: globalThis.crypto.randomUUID() };
-  } catch {
-    return undefined;
+  } catch (error) {
+    return connectorAppLoadFailure(error);
   }
 }
 

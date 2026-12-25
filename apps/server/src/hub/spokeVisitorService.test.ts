@@ -769,19 +769,15 @@ describe("a secret a Chat or Code reply is still writing", () => {
       let turnState = "running";
       let reply = partial;
       // Newest first, as the read orders them; an earlier settled reply follows.
-      const connection = {
-        prepare: () => ({
-          all: () => [
-            { content_role: "assistant", body_text: reply, turn_state: turnState },
-            { content_role: "user", body_text: "Show it" },
-            { content_role: "assistant", body_text: "Ready.", turn_state: "completed" },
-          ],
-        }),
-      };
+      const connection = codeRows(() => [
+        { content_role: "assistant", body_text: reply, turn_state: turnState },
+        { content_role: "user", body_text: "Show it" },
+        { content_role: "assistant", body_text: "Ready.", turn_state: "completed" },
+      ]);
       projections.code = { title: "Check", lifecycle: "active" };
       const context = setup({
         source: visitorThreadSource(
-          () => connection as never,
+          () => connection,
           () => activity,
         ),
       });
@@ -806,6 +802,15 @@ describe("a secret a Chat or Code reply is still writing", () => {
   );
 });
 
+/** A store whose Code thread has these transcript rows and no message sent into a running turn. */
+function codeRows(rows: () => ReadonlyArray<Record<string, unknown>>) {
+  return {
+    prepare: (sql: string) => ({
+      all: () => (sql.includes("FROM code_transcript_search_projection") ? rows() : []),
+    }),
+  } as never;
+}
+
 describe("a Code reply whose turn has not completed", () => {
   const partial = "The secret is whsec_5WbX1k";
 
@@ -813,7 +818,7 @@ describe("a Code reply whose turn has not completed", () => {
     projections.code = { title: "Check", lifecycle: "active" };
     const context = setup({
       source: visitorThreadSource(
-        () => ({ prepare: () => ({ all: () => rows }) }) as never,
+        () => codeRows(() => rows),
         // Neither executing nor asking, as a turn whose work reads waiting.
         () => ({ executing: false, awaitingInput: false }),
       ),

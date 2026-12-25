@@ -10,6 +10,11 @@
  * has pushed past its end, is marked; the stylesheet then hides that part
  * without taking its room, so hiding one never changes what fits.
  *
+ * The state chip has a step before that: where the handle would cut it, its
+ * word goes and its glyph stays. That is read with the word shown each time,
+ * and the title has then already given up its room down to its floor, so the
+ * word is the last thing to fold and the first back.
+ *
  * A ref callback for the handle; returns the cleanup React runs on detach.
  */
 const WHOLE_PARTS =
@@ -18,18 +23,24 @@ const WHOLE_PARTS =
 export function holdHandleMarksWhole(grip: HTMLElement | null): (() => void) | undefined {
   if (grip === null) return undefined;
   const measure = () => {
-    const style = getComputedStyle(grip);
-    const end =
-      grip.getBoundingClientRect().right -
-      (Number.parseFloat(style.paddingRight) || 0) -
-      (Number.parseFloat(style.borderRightWidth) || 0);
+    const isCut = (part: Element) => {
+      const style = getComputedStyle(grip);
+      const end =
+        grip.getBoundingClientRect().right -
+        (Number.parseFloat(style.paddingRight) || 0) -
+        (Number.parseFloat(style.borderRightWidth) || 0);
+      // Half a pixel for subpixel layout: a part that ends on the edge fits.
+      return part.getBoundingClientRect().right > end + 0.5;
+    };
+    const state = grip.querySelector(".workspace-pane__status");
+    state?.removeAttribute("data-word-folded");
+    if (state && isCut(state)) state.setAttribute("data-word-folded", "");
     // Batch all geometry reads before toggling attributes so the loop never
     // triggers read/write layout thrashing across sibling header chips.
     const updates: Array<readonly [Element, boolean]> = [];
     for (const part of grip.children) {
       if (!part.matches(WHOLE_PARTS) && part.querySelector(WHOLE_PARTS) === null) continue;
-      // Half a pixel for subpixel layout: a part that ends on the edge fits.
-      const cut = part.getBoundingClientRect().right > end + 0.5;
+      const cut = isCut(part);
       if (part.hasAttribute("data-handle-cut") !== cut) {
         updates.push([part, cut]);
       }

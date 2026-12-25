@@ -30,8 +30,6 @@ import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type {
-  PermissionPersistence,
-  PermissionMode,
   ProviderInstanceId,
   ProviderModelId,
   ProviderModelOptionValues,
@@ -392,12 +390,8 @@ export type ShellActions = {
   >;
   readonly setDockStatesByThread: ThreadUtilityPresentation["setDockStatesByThread"];
   readonly setDraftError: Dispatch<SetStateAction<string | undefined>>;
-  readonly setDraftPermissionMode: Dispatch<SetStateAction<PermissionMode | undefined>>;
   readonly setDraftModelId: Dispatch<SetStateAction<ProviderModelId | undefined>>;
   readonly setDraftPendingMessage: Dispatch<SetStateAction<string | undefined>>;
-  readonly setDraftPermissionPersistence: Dispatch<
-    SetStateAction<PermissionPersistence | undefined>
-  >;
   readonly setDraftProjectSelection: Dispatch<
     SetStateAction<Partial<Readonly<Record<OctantMode, ProjectId>>>>
   >;
@@ -429,6 +423,7 @@ export type ShellActions = {
   readonly askAgainForProjectGeneration: ProjectController["askAgainForGeneration"];
   readonly setProjectBrandKit: ProjectController["setBrandKit"];
   readonly setProjectDesignSystem: ProjectController["setDesignSystem"];
+  readonly setProjectGithubProfile: ProjectController["setGithubProfile"];
   readonly setProjectLinearTarget: ProjectController["setLinearTarget"];
   readonly setProjectDesktopRecipe: ProjectController["setDesktopRecipe"];
   readonly setProjectActions: ProjectController["setActions"];

@@ -1,4 +1,4 @@
-/** The least empty room under a thread's text, in pixels, worth drawing a ground in. */
+/** The least empty room between a thread's text and what stands under it, in pixels, worth drawing a ground in. */
 const ROOM = 160;
 /** The text's end is read in steps, so a reply that streams does not repaint the ground per line. */
 const STEP = 24;
@@ -6,9 +6,12 @@ const STEP = 24;
 /**
  * While a thread is shorter than its pane, the start screen's ground keeps the
  * empty room under the text (docs/design/application-ground.md). The stage is
- * marked, and the ground learns where the text ends; the stylesheet does the
- * rest, and the room closes as the text grows into it. Only a thread alone in
- * the stage has that room: in a split the ground lies behind both panes.
+ * marked, and the ground learns where the text ends and where the frame's own
+ * room does: its foot padding clears whatever stands under the transcript, a
+ * composer it runs behind as well as a card, a note field or a queue that
+ * shortens it. The stylesheet does the rest, and the room closes as the text
+ * grows into it. Only a thread alone in the stage has that room: in a split the
+ * ground lies behind both panes.
  *
  * Returns what takes the mark off again.
  */
@@ -20,18 +23,23 @@ export function watchShortThread(
   if (stage === null || scroll.closest(".workspace-pane") === null) return () => undefined;
   const measure = () => {
     const ground = document.querySelector<HTMLElement>('.app-backdrop[data-placement="welcome"]');
-    const box = scroll.getBoundingClientRect();
+    const foot =
+      scroll.getBoundingClientRect().bottom -
+      (Number.parseFloat(getComputedStyle(scroll).paddingBottom) || 0);
     const end = Math.max(...parts.map((part) => part?.getBoundingClientRect().bottom ?? 0));
     const short =
       ground !== null &&
       scroll.scrollHeight <= scroll.clientHeight &&
-      box.bottom - end >= ROOM &&
+      foot - end >= ROOM &&
       stage.querySelectorAll(".workspace-pane").length === 1;
     stage.toggleAttribute("data-octant-short-thread", short);
     if (short) {
-      const start = `${String(Math.ceil(end / STEP) * STEP)}px`;
-      if (ground.style.getPropertyValue("--oct-thread-end") !== start)
-        ground.style.setProperty("--oct-thread-end", start);
+      const room = { end: Math.ceil(end / STEP) * STEP, foot: Math.floor(foot) };
+      for (const [edge, at] of Object.entries(room)) {
+        const name = `--oct-thread-${edge}`;
+        if (ground.style.getPropertyValue(name) !== `${String(at)}px`)
+          ground.style.setProperty(name, `${String(at)}px`);
+      }
     }
   };
   measure();

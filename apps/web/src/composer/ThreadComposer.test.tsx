@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OutsideContentProvider } from "./OutsideContentNotice";
 import { PermissionModePicker } from "../code/PermissionModePicker";
+import { ComposerOnHomeContext } from "../home/homeComposerSlot";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { FrozenBarScope } from "./frozenBarScope";
 import { ComposerAttachButton } from "./ComposerAttachButton";
@@ -228,6 +229,21 @@ describe("ThreadComposer", () => {
     });
     expect(within(strip).getByRole("button", { name: "Project" })).toBeVisible();
     expect(container.querySelector(".composer-field")?.nextElementSibling).toBe(strip);
+  });
+
+  it("leaves no empty line under the composer on Home, which shows the plan's limits itself", () => {
+    const { container } = render(
+      <ComposerOnHomeContext value>
+        <ThreadComposer
+          input={<textarea aria-label="Message" className="composer-input" />}
+          planUsage={{ providerInstanceId: "p1" }}
+          row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
+          startContext={<button type="button">Project</button>}
+        />
+      </ComposerOnHomeContext>,
+    );
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
+    expect(container.querySelector(".composer-start")).toBeNull();
   });
 
   it("says a notice in a card above the box and keeps where the thread runs in the box's strip", () => {

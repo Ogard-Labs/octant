@@ -4004,7 +4004,7 @@ export class ChatService {
     const sender =
       recorded.sender === undefined || prompt === sent.prompt
         ? recorded.sender
-        : messageSenderAfterEdit(recorded.sender);
+        : messageSenderAfterEdit(recorded.sender, sent.prompt, prompt);
     // Before the turn is admitted and its tools are chosen: one check at most
     // per send, and a check that fails leaves the turn to run without tools.
     const used = this.#persistence.readChatThread(command.threadId);

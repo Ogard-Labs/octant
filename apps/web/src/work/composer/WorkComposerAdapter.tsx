@@ -20,6 +20,7 @@ import {
   mentionChipsToDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  useNewTaskAccessMode,
   useNewTaskPrompt,
   useNewTaskTypedScope,
   type NewTaskCreateFromSelection,
@@ -85,7 +86,9 @@ import { selectedModelReadsImages, useWorkComposerImages } from "./useWorkCompos
 import { useSeesImages } from "../../harness/useSeesImages";
 import { WorkImageAttachmentChips } from "./WorkImageAttachmentChips";
 import { PermissionModePicker } from "../../code/PermissionModePicker";
-import { chooseDraftWorkMode, draftWorkAccessToSend, useDraftWorkMode } from "../draftWorkAccess";
+import { GuardrailDefaultsContext } from "../../code/GuardrailLevelIndicator";
+import { draftWorkMode } from "../draftWorkAccess";
+import { workAccessOfMode } from "../workPermissionModes";
 import { ThreadMentionTypeahead, useThreadMentionTypeahead } from "../../chat/ThreadMentionPicker";
 import { useThreadMentions } from "../../chat/useThreadMentions";
 import { useComposerThreadDropRegistration } from "../../chat/composerThreadDrop";
@@ -168,7 +171,13 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       ? undefined
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
-  const mode = useDraftWorkMode(props.projectId);
+  const [pickedMode, pickMode] = useNewTaskAccessMode();
+  const mode = draftWorkMode({
+    picked: pickedMode,
+    defaults: useContext(GuardrailDefaultsContext),
+    projectId: props.projectId,
+    onServer: serverWorkProject !== undefined,
+  });
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
   const drafts = useContext(NewTaskDraftsContext);
@@ -439,7 +448,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       const sentModelOptions =
         Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
       const sentSelection = primaryModel;
-      const sentAccess = draftWorkAccessToSend(props.projectId);
       stayStarts.enqueue(
         {
           mode: "work",
@@ -453,6 +461,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
             images.clearAfterAccepted();
             extensionDraft.clear();
             threadMentions.clear();
+            pickMode(undefined);
             if (sentSource !== undefined) props.stashSource?.change(undefined);
           },
         },
@@ -470,7 +479,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 {
                   ...stay,
                   ...(sentSource === undefined ? {} : { source: sentSource }),
-                  ...(sentAccess === undefined ? {} : { workAccess: sentAccess }),
+                  ...(mode === undefined ? {} : { workAccess: workAccessOfMode(mode) }),
                 },
               ),
             ),
@@ -481,6 +490,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
           if (!mounted || nextDraftStarted) return;
           if (typedByPerson) noteTypedComposerText(typedScope, sentPrompt);
           setPrompt((current) => (current === "" ? sentPrompt : current));
+          pickMode(pickedMode);
           if (staged.length > 0) images.restore(staged);
           if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
           if (sentMentionChips.length > 0) threadMentions.restore(sentMentionChips);
@@ -496,7 +506,10 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       extensionDraft,
       hasFolder,
       images,
+      mode,
       modelOptionValues,
+      pickMode,
+      pickedMode,
       primaryModel,
       props,
       renewFailure,
@@ -867,7 +880,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                         group.harnessAutoReview === "supported",
                     )}
                     disabled={props.creating === true || submitting}
-                    onChange={(next) => chooseDraftWorkMode(props.projectId, next)}
+                    onChange={pickMode}
                     value={mode}
                     warningScope={
                       props.projectId === undefined

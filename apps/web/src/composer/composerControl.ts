@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 
 /**
- * The composer controls a window chord reaches: the five pickers, the two
- * effort steps, and Stop. A picker's chord only opens it; the person still picks. The
+ * The composer controls a window key reaches: the prompt, the five pickers,
+ * the two effort steps, and Stop. A picker's chord only opens it; the person still picks. The
  * effort steps send the command a pick in the Reasoning row sends. The
  * window listener that sends the chords loads apart from this, in
  * `composerControlShortcuts.ts`.
  */
 export type ComposerControl =
+  | "type"
   | "model"
   | "effort"
   | "access"
@@ -18,7 +19,7 @@ export type ComposerControl =
   | "stop";
 
 /** Answers whether the control acted; a missing, disabled or locked one does not. */
-export type ComposerControlAction = () => boolean;
+export type ComposerControlAction = (key: string) => boolean;
 
 export interface ComposerControlRegistry {
   readonly register: (control: ComposerControl, action: ComposerControlAction) => () => void;
@@ -34,7 +35,7 @@ export function useComposerControl(control: ComposerControl, action: ComposerCon
   latest.current = action;
   useEffect(() => {
     if (registry === undefined) return;
-    return registry.register(control, () => latest.current());
+    return registry.register(control, (key) => latest.current(key));
   }, [registry, control]);
 }
 

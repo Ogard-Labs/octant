@@ -875,6 +875,29 @@
   overflow: hidden;
   pointer-events: none;
   color: var(--octant-text-primary);
+  /* Behind start screens the ground is at full strength down to 55% of the
+     stage, then eases to the stage's own colour over the lower 45%, so the
+     composer and what stands under it always sit on a calm area. One ramp for
+     dark and light pages alike: the mask only reads alpha, so the page colour
+     under it is what the ground fades into. The Appearance preview reads both
+     ramps, so it fades as the workspace does. */
+  --oct-ground-fade: linear-gradient(
+    to bottom,
+    currentColor 55%,
+    color-mix(in srgb, currentColor 78%, transparent) 63%,
+    color-mix(in srgb, currentColor 52%, transparent) 72%,
+    color-mix(in srgb, currentColor 26%, transparent) 82%,
+    color-mix(in srgb, currentColor 8%, transparent) 92%,
+    transparent 100%
+  );
+  /* Behind everything there is no composer to clear; the ground only softens
+     toward the bottom, where transcripts and lists do their reading. */
+  --oct-ground-foot: linear-gradient(
+    to bottom,
+    currentColor 40%,
+    color-mix(in srgb, currentColor 45%, transparent) 75%,
+    color-mix(in srgb, currentColor 20%, transparent) 100%
+  );
 }
 
 /* The ground for the start screens is one layer in the window, a level under
@@ -890,20 +913,6 @@
    the cards that then stood under the composer, which read as the cards being
    see-through. */
 .app-backdrop[data-placement="welcome"] {
-  /* The ground is at full strength down to 55% of the stage, then eases to
-     the stage's own colour over the lower 45%, so the composer and what
-     stands under it always sit on a calm area. One ramp for dark and light
-     pages alike: the mask only reads alpha, so the page colour under it is what
-     the ground fades into. */
-  --oct-ground-fade: linear-gradient(
-    to bottom,
-    currentColor 55%,
-    color-mix(in srgb, currentColor 78%, transparent) 63%,
-    color-mix(in srgb, currentColor 52%, transparent) 72%,
-    color-mix(in srgb, currentColor 26%, transparent) 82%,
-    color-mix(in srgb, currentColor 8%, transparent) 92%,
-    transparent 100%
-  );
   /* How far the ground runs under the sidebar. Zero where it keeps to the
      stage. */
   --oct-ground-under: 0px;
@@ -1161,8 +1170,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* A thread shorter than its pane keeps the start screen's ground in the empty
    room under its text (shortThread.ts marks the stage and says where the text
-   ends). The picture comes in below the last line and is gone again above the
-   composer, so no word stands on it, and the room closes as the thread grows.
+   ends and what stands under it begins). The picture comes in below the last
+   line and is gone again above whatever is first under the transcript: the
+   composer, a card, the note field, a notice or the queue. The start screen's
+   own ramp ends at the stage's foot, so it ran on behind all of those. No word
+   stands on the picture, and the room closes as the thread grows.
    It keeps to the stage: a whisper under the sidebar that came and went with
    a reply would move under the names. */
 @media (min-width: 681px) {
@@ -1173,6 +1185,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       to bottom,
       transparent calc(var(--oct-thread-end, 100%) + var(--oct-space-6)),
       currentColor calc(var(--oct-thread-end, 100%) + 240px)
+    );
+    --oct-ground-fade: linear-gradient(
+      to bottom,
+      currentColor calc(var(--oct-thread-foot, 100%) - 216px),
+      transparent var(--oct-thread-foot, 100%)
     );
     display: block;
     inset: 0 var(--octant-stage-right) 0 var(--octant-stage-left);
@@ -1278,17 +1295,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   pointer-events: none;
 }
 
-/* Under the whole shell there is no composer to clear; the ground only
-   softens toward the bottom, where transcripts and lists do their reading. The
-   mask is on the layers and not on the ground, so the page's colour under them
-   is never cut away. */
+/* Under the whole shell the ground takes the softer foot. The mask is on the
+   layers and not on the ground, so the page's colour under them is never cut
+   away. */
 .app-backdrop[data-placement="shell"] {
-  --oct-ground-foot: linear-gradient(
-    to bottom,
-    currentColor 40%,
-    color-mix(in srgb, currentColor 45%, transparent) 75%,
-    color-mix(in srgb, currentColor 20%, transparent) 100%
-  );
   z-index: -1;
 }
 

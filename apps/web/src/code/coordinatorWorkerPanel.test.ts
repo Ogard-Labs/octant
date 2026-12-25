@@ -35,6 +35,10 @@ describe("the Workers panel's rows", () => {
     expect(coordinatorWorkerState(worker({ id: "b", executing: true }))).toBe("working");
     expect(coordinatorWorkerState(worker({ id: "c" }))).toBe("idle");
     expect(coordinatorWorkerState(worker({ id: "h", unread: true }))).toBe("finished");
+    expect(coordinatorWorkerState(worker({ id: "i", unread: true, latestTurnFailed: true }))).toBe(
+      "idle",
+    );
+    expect(coordinatorWorkerState(worker({ id: "j", unread: true, limited: {} }))).toBe("idle");
     expect(
       coordinatorWorkerState(worker({ id: "d", pullRequestSummaries: pullRequest("open") })),
     ).toBe("in-review");

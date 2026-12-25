@@ -1918,6 +1918,53 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("never calls the turn failed while it is being stopped, only once it says it failed", async () => {
+    const host = queueTestHost();
+    // The host holds the queue as the turn ends, before the turn's own end arrives.
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope: { mode: "code", threadId },
+        version: 2,
+        paused: false,
+        holdReason: "failed",
+        items: [
+          {
+            messageId: crypto.randomUUID(),
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "code", prompt: "And the memory it uses" },
+          },
+        ],
+      }),
+    );
+    const thread = (over: Parameters<typeof controller>[0]) => (
+      <CodeThreadWorkspace
+        controller={controller(over)}
+        messageQueueClient={host}
+        threadId={threadId}
+      />
+    );
+    const queue = () => screen.findByRole("region", { name: "Message queue" });
+    const ended = (fields: object) =>
+      [
+        { id: "turn:user", role: "user", text: "Time the search" },
+        { id: "turn:assistant", role: "assistant", text: "The first run took", ...fields },
+      ] as never;
+    const { rerender } = render(thread({ turnStatus: "running" }));
+    expect(await queue()).toHaveTextContent("Nothing is sent until you resume.");
+    expect(await queue()).not.toHaveTextContent("failed");
+    rerender(
+      thread({
+        turnStatus: "interrupted",
+        conversation: ended({ status: "interrupted", stoppedByPerson: true }),
+      }),
+    );
+    expect(await queue()).toHaveTextContent("Nothing is sent until you resume.");
+    rerender(thread({ turnStatus: "failed", conversation: ended({ status: "failed" }) }));
+    expect(await queue()).toHaveTextContent("The last turn failed.");
+  });
+
   it("keeps a refused send's reason visible when no failed turn reached the transcript", () => {
     // A send the host refuses before any turn exists adds no transcript row,
     // so the composer's pill is the only place its reason is ever read.
@@ -2726,9 +2773,13 @@ describe("CodeThreadWorkspace", () => {
             removedTurns: 1,
             files: {
               kind: "changes" as const,
+              selection: { threadPaths: ["src/parser.ts"], stateToken: "a".repeat(64) },
               changes: {
-                files: [{ path: "src/parser.ts", insertions: 3, deletions: 1 }],
-                total: 1,
+                files: [
+                  { path: "src/parser.ts", insertions: 3, deletions: 1 },
+                  { path: "notes.txt", insertions: 1, deletions: 0 },
+                ],
+                total: 2,
                 truncated: false,
               },
             },
@@ -2780,6 +2831,12 @@ describe("CodeThreadWorkspace", () => {
     await chooseTurnAction(user, "Rewind to here…", "rewrite the parser");
     const dialog = await screen.findByRole("dialog", { name: "Rewind to here" });
     expect(await within(dialog).findByText("src/parser.ts")).toBeVisible();
+    expect(within(dialog).getByRole("list", { name: "Other edits" })).toHaveTextContent(
+      "notes.txt",
+    );
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Restore the whole folder" }),
+    ).not.toBeChecked();
     expect(within(dialog).getByText(/starts a fresh session with the kept turns/)).toBeVisible();
     // Nothing is rewound by opening the question.
     expect(executeOperation).toHaveBeenCalledTimes(1);
@@ -2790,6 +2847,8 @@ describe("CodeThreadWorkspace", () => {
         expect.objectContaining({
           kind: "rewind-code-thread",
           scope: "both",
+          previewOperationId: "30000000-0000-4000-8000-000000000001",
+          fileScope: "thread",
           fromOperationId: operationId,
         }),
       ),
@@ -5374,7 +5433,7 @@ describe("CodeThreadWorkspace", () => {
     const separator = screen.getByRole("separator", { name: /model switch/i });
     expect(separator).toHaveTextContent("Model switch");
     expect(separator).toHaveTextContent("Model One");
-    expect(separator).toHaveTextContent(String(alternateModelId));
+    expect(separator).toHaveTextContent("Model Two");
     expect(screen.queryByText(/context handoff/i)).not.toBeInTheDocument();
   });
 

@@ -105,8 +105,10 @@ export async function assembleCase(fixture: EvaluationCase, orchestration: strin
     readSettings: () => undefined,
     isDesignatedPlanner: () => false,
     isMarked: () => false,
-    threadState: (id) => fixture.workers.find((worker) => worker.id === id)?.state,
-    latestTurnId: () => undefined,
+    threadActivity: (id) => ({
+      state: fixture.workers.find((worker) => worker.id === id)?.state,
+      latestTurn: undefined,
+    }),
     providerKnown: () => false,
     executeCode: unavailable,
     startHostTurn: unavailable,

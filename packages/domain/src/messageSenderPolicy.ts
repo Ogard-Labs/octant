@@ -68,12 +68,42 @@ export function copiedMessageSender(sender: MessageSender, prompt: string): Mess
 }
 
 /**
- * The record once the prompt it was written for changed: the range no longer
- * holds, so the whole prompt is the sender's words from here on.
+ * The record once the prompt it was written for changed. A change inside the
+ * host's frame leaves the frame where it stood, so the names it holds never
+ * count as the sender's words. Once the frame itself changed, the whole prompt
+ * is their words from here on.
  */
-export function messageSenderAfterEdit(sender: MessageSender): MessageSender {
-  const { textAt: _textAt, text: _text, ...named } = sender;
-  return named;
+export function messageSenderAfterEdit(
+  sender: MessageSender,
+  before: string,
+  after: string,
+): MessageSender {
+  const { textAt, text: _text, ...named } = sender;
+  if (textAt === undefined || textAt.end > before.length) return named;
+  const end = after.length - (before.length - textAt.end);
+  return end > textAt.start &&
+    after.startsWith(before.slice(0, textAt.start)) &&
+    after.endsWith(before.slice(textAt.end))
+    ? { ...named, textAt: { start: textAt.start, end } }
+    : named;
+}
+
+/** What a copy for someone else says in place of a sentence of the host's own. */
+export const HOST_CARRIED_ON = "Carried this thread on.";
+
+/**
+ * The words a copy for someone else may show. A wake with no words of its own
+ * is the host's sentence, which can name another thread, an account or a
+ * check, so such a copy says only that Octant carried the thread on. One the
+ * person asked for can hold their answer and stays.
+ */
+export function sharedMessageWords(sender: MessageSender, prompt: string): string | undefined {
+  const { text } = readableMessageSender(sender, prompt);
+  return sender.kind === "wake" &&
+    sender.confirmedByPerson !== true &&
+    (text === undefined || text === prompt)
+    ? HOST_CARRIED_ON
+    : text;
 }
 
 /**

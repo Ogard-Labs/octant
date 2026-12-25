@@ -72,6 +72,8 @@ export interface ReviewFlowStageEditorProps {
   ) => Promise<ModelToolVerification>;
   /** A change to the model roles is on its way. */
   readonly rolesBusy: boolean;
+  /** Whether a change to the flows is on its way to the host. */
+  readonly saving: boolean;
   /** Where else the stage's role is named. */
   readonly usedIn: RoleUse;
   readonly problem: StageProblem | undefined;
@@ -102,6 +104,7 @@ function TextField(props: {
   readonly version: number;
   readonly maxLength: number;
   readonly readOnly: boolean;
+  readonly saving: boolean;
   readonly problem: string | undefined;
   readonly warnsOfSecret?: boolean;
   readonly autoFocus?: boolean;
@@ -138,6 +141,7 @@ function TextField(props: {
       <OctantInput
         {...(described.length === 0 ? {} : { "aria-describedby": described.join(" ") })}
         aria-invalid={props.problem === undefined ? undefined : true}
+        data-text-saved={!props.saving && draft === props.value}
         id={id}
         maxLength={props.maxLength}
         onBlur={commit}
@@ -310,6 +314,7 @@ export function ReviewFlowStageEditor(props: ReviewFlowStageEditorProps) {
             onCommit={props.onName}
             problem={problemAt("name")}
             readOnly={readOnly}
+            saving={props.saving}
             value={stage.name}
             version={props.version}
           />
@@ -351,6 +356,7 @@ export function ReviewFlowStageEditor(props: ReviewFlowStageEditorProps) {
             onCommit={props.onWhen}
             problem={problemAt("when")}
             readOnly={readOnly}
+            saving={props.saving}
             value={props.when}
             version={props.version}
             warnsOfSecret
@@ -364,6 +370,7 @@ export function ReviewFlowStageEditor(props: ReviewFlowStageEditorProps) {
             onCommit={props.onNote}
             problem={problemAt("note")}
             readOnly={readOnly}
+            saving={props.saving}
             value={stage.note ?? ""}
             version={props.version}
             warnsOfSecret

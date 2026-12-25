@@ -7,7 +7,11 @@ import {
 } from "@octant/contracts";
 import { DecisionHistory, decisionKey, type DecisionHistoryRead } from "./decisionHistory";
 import { describe, expect, it, vi } from "vitest";
-import { listWorkTurnDecisions, workTurnDecision } from "./workTurnDecisions";
+import {
+  listWorkTurnDecisions,
+  workTurnDecision,
+  workTurnDecisionHistory,
+} from "./workTurnDecisions";
 
 const at = "2026-10-09T09:00:00.000Z";
 const ended = "2026-10-09T09:05:00.000Z";
@@ -100,6 +104,31 @@ describe("Work turn decisions", () => {
       ).toEqual([]);
     }
     expect(sources.turns).not.toHaveBeenCalled();
+  });
+
+  it("keeps a quiet routine from hiding a Work choice until it is answered or resolved", () => {
+    const first = turn(1, "completed", ask);
+    const quiet = turn(2, "completed", "Nothing to do.");
+    const turns = [first, quiet];
+    const history = new DecisionHistory();
+    const resolved = new Set<string>();
+    const clear = () =>
+      history.clearForSettlement(
+        (read) => workTurnDecisionHistory(workThread(), turns, read),
+        (key) => resolved.has(key),
+      );
+    expect(workTurnDecision(workThread(), turns)).toBeUndefined();
+    expect(clear()).toBe(false);
+    resolved.add(decisionKey("work", threadId, first.turnId));
+    expect(clear()).toBe(true);
+    resolved.clear();
+    turns.push({
+      ...turn(3, "completed", "Done."),
+      prompt: "Regarding “Which chart leads the summary?”\n\nRevenue",
+    });
+    expect(clear()).toBe(true);
+    turns.pop();
+    expect(clear()).toBe(false);
   });
 
   it("retains several open choices past later turns and replaces only the named question", async () => {

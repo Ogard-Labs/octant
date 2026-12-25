@@ -74,9 +74,9 @@ export function ThreadMessageQueue({
   readonly foldUnderCard?: boolean;
   readonly interrupted?: boolean;
   /**
-   * The person stopped the last turn. The host may hold the queue as failed
-   * then; a stop the person asked for is not a failure, so the queue only
-   * says it waits.
+   * The person stopped the last turn, or it still runs here and its end has
+   * not arrived. The host may hold the queue as failed then; a stop the person
+   * asked for is not a failure, so the queue only says it waits.
    */
   readonly stopped?: boolean;
   /**

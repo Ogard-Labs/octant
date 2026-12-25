@@ -5,6 +5,7 @@ import {
   mobileRewindScopes,
   type MobileRewindFiles,
   type MobileRewindScope,
+  type RewindFileScope,
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -26,7 +27,7 @@ export interface RewindSheetProps {
   readonly busy: boolean;
   /** Why the preview or the rewind did not go through. */
   readonly message?: string;
-  readonly onRewind: (scope: MobileRewindScope) => void;
+  readonly onRewind: (scope: MobileRewindScope, fileScope: RewindFileScope) => void;
 }
 
 const SCOPE_LABEL: Readonly<Record<MobileRewindScope, string>> = {
@@ -34,9 +35,6 @@ const SCOPE_LABEL: Readonly<Record<MobileRewindScope, string>> = {
   conversation: MOBILE_COPY.rewindScopeConversation,
   files: MOBILE_COPY.rewindScopeFiles,
 };
-
-/** How many changed paths the sheet lists before it says "and N more". */
-const LISTED_PATHS = 8;
 
 /**
  * The one question before a rewind, as on the desktop: what leaves the
@@ -49,11 +47,19 @@ export function RewindSheet(props: RewindSheetProps) {
   const files = props.files;
   const scopes = files.kind === "loading" ? (["conversation"] as const) : mobileRewindScopes(files);
   const [scope, setScope] = useState<MobileRewindScope>("both");
+  const [wholeFolder, setWholeFolder] = useState(false);
+  const previewId = files.kind === "changes" ? files.previewOperationId : undefined;
   useEffect(() => {
     if (props.visible) setScope("both");
-  }, [props.visible]);
+    setWholeFolder(false);
+  }, [props.visible, previewId]);
   const chosen = scopes.includes(scope) ? scope : "conversation";
-  const ready = props.removedTurns !== undefined && files.kind !== "loading";
+  const ready =
+    props.removedTurns !== undefined &&
+    files.kind !== "loading" &&
+    (chosen === "conversation" ||
+      wholeFolder ||
+      (files.kind === "changes" && files.threadPaths.length > 0));
   const takesFiles = chosen !== "conversation";
   const takesConversation = chosen !== "files";
   const styles = useMemo(
@@ -103,6 +109,7 @@ export function RewindSheet(props: RewindSheetProps) {
         actions: {
           flexDirection: "row",
           justifyContent: "flex-end",
+          flexWrap: "wrap",
           gap: mobileSpacing.sm,
           paddingTop: mobileSpacing.sm,
         },
@@ -137,7 +144,9 @@ export function RewindSheet(props: RewindSheetProps) {
         <Text style={styles.text} testID="mobile-rewind-detail">
           {removed === undefined
             ? MOBILE_COPY.rewindReading
-            : `This removes ${removed === 1 ? "this message and its reply" : `this message and the ${removed - 1} after it`} from the conversation. ${props.returnsMessage ? MOBILE_COPY.rewindComposerNote : MOBILE_COPY.rewindModelNote}`}
+            : !takesConversation
+              ? "Your conversation stays as it is. Selected files go back to how they were before this message."
+              : `This removes ${removed === 1 ? "this message and its reply" : `this message and the ${removed - 1} after it`} from the conversation. ${props.returnsMessage ? MOBILE_COPY.rewindComposerNote : MOBILE_COPY.rewindModelNote}`}
         </Text>
         {scopes.length > 1 ? (
           <View accessibilityRole="radiogroup" style={styles.scopes}>
@@ -146,7 +155,10 @@ export function RewindSheet(props: RewindSheetProps) {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: candidate === chosen }}
                 key={candidate}
-                onPress={() => setScope(candidate)}
+                onPress={() => {
+                  setScope(candidate);
+                  setWholeFolder(false);
+                }}
                 style={[styles.scope, candidate === chosen ? styles.scopeOn : null]}
                 testID={`mobile-rewind-scope-${candidate}`}
               >
@@ -171,20 +183,49 @@ export function RewindSheet(props: RewindSheetProps) {
         ) : takesFiles ? (
           <>
             <Text style={styles.text}>
-              {files.total === 1
-                ? "This file goes back to how it was before this message:"
-                : `These ${files.total} files go back to how they were before this message:`}
+              {files.threadPaths.length > 0
+                ? "Changed during this thread’s turns · Restore"
+                : "No files can be matched to this thread’s turns."}
             </Text>
-            {files.paths.slice(0, LISTED_PATHS).map((path) => (
+            {files.threadPaths.map((path) => (
               <Text key={path} style={styles.path}>
                 {path}
               </Text>
             ))}
-            {files.total > Math.min(files.paths.length, LISTED_PATHS) ? (
-              <Text style={styles.meta}>
-                and {files.total - Math.min(files.paths.length, LISTED_PATHS)} more
-              </Text>
+            {files.total > files.threadPaths.length ? (
+              <>
+                <Text style={styles.text}>
+                  {wholeFolder ? "Other edits · Restore" : "Other edits · Keep"}
+                </Text>
+                {files.otherPaths.map((path) => (
+                  <Text key={path} style={styles.path}>
+                    {path}
+                  </Text>
+                ))}
+                {files.total > files.threadPaths.length + files.otherPaths.length ? (
+                  <Text style={styles.meta}>
+                    and {files.total - files.threadPaths.length - files.otherPaths.length} more
+                  </Text>
+                ) : null}
+              </>
             ) : null}
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: wholeFolder }}
+              disabled={props.busy}
+              onPress={() => setWholeFolder(!wholeFolder)}
+              style={[styles.scope, wholeFolder ? styles.scopeOn : null]}
+              testID="mobile-rewind-folder"
+            >
+              <Text style={[styles.scopeLabel, wholeFolder ? styles.scopeLabelOn : null]}>
+                Restore the whole folder
+              </Text>
+            </Pressable>
+            <Text style={styles.meta}>
+              {wholeFolder
+                ? "This also overwrites your edits and work from other threads."
+                : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
+            </Text>
             <Text style={styles.meta}>{MOBILE_COPY.rewindUndoNote}</Text>
           </>
         ) : (
@@ -215,16 +256,18 @@ export function RewindSheet(props: RewindSheetProps) {
           <Pressable
             accessibilityRole="button"
             disabled={props.busy || !ready}
-            onPress={() => props.onRewind(chosen)}
+            onPress={() => props.onRewind(chosen, wholeFolder ? "folder" : "thread")}
             style={[styles.button, styles.danger, props.busy || !ready ? styles.disabled : null]}
             testID="mobile-rewind-confirm"
           >
             <Text style={[styles.buttonLabel, styles.dangerLabel]}>
               {props.busy
                 ? MOBILE_COPY.rewindBusy
-                : takesFiles
-                  ? MOBILE_COPY.rewindConfirmFiles
-                  : MOBILE_COPY.rewindConfirm}
+                : !takesConversation
+                  ? "Restore files"
+                  : takesFiles
+                    ? MOBILE_COPY.rewindConfirmFiles
+                    : MOBILE_COPY.rewindConfirm}
             </Text>
           </Pressable>
         </View>

@@ -96,10 +96,17 @@ const PERSON_STOP =
   /^(?:Code turn was cancelled(?: before provider launch| during provider acquisition| before provider send)?\.|The provider attempt was stopped by force\.)\s*/;
 
 /**
+ * The host's sentence for a turn that was stopped, but not by the person here:
+ * an agent's tool, Navigator, or access that another computer lost.
+ */
+export const STOPPED_BY_ANOTHER = "Octant, an agent or another computer stopped this turn.";
+
+/**
  * Whether an interrupted Code turn is one the person stopped: the host's record
  * holds their request. `text` is the reason the host gave for the end, never
  * the reply, and its sentence says the same for a host that does not send the
- * record. Such a turn is one quiet line, never a failure.
+ * record. A running turn's record comes without who asked, so the sentence for
+ * another's stop wins over it. Such a turn is one quiet line, never a failure.
  */
 export function stoppedByPerson(turn: {
   readonly status?: string | undefined;
@@ -107,7 +114,9 @@ export function stoppedByPerson(turn: {
   readonly text: string;
 }): boolean {
   return (
-    turn.status === "interrupted" && (turn.stopRequested === true || PERSON_STOP.test(turn.text))
+    turn.status === "interrupted" &&
+    !turn.text.startsWith(STOPPED_BY_ANOTHER) &&
+    (turn.stopRequested === true || PERSON_STOP.test(turn.text))
   );
 }
 

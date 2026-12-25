@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { ThemeProvider } from "../../../design-system/theme";
 import { typography } from "../../../design-system/tokens";
 import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
@@ -782,12 +783,27 @@ describe("how a turn that did not finish ended", () => {
         { status: "interrupted", reply: "", failure: { message: "Code turn was cancelled." } },
         { status: "interrupted", reply: "", failure: { message: "The provider went away." } },
         { status: "completed" },
+        {
+          status: "interrupted",
+          reply: "",
+          stopRequested: true,
+          failure: { message: "The provider ended the turn." },
+        },
+        {
+          status: "interrupted",
+          reply: "",
+          stopRequested: true,
+          failure: { message: STOPPED_BY_ANOTHER },
+        },
       ]),
     );
     expect(text("mobile-code-outcome-op1")).toMatch(/Failed.*The worktree is gone\./s);
     expect(text("mobile-code-outcome-op2")).toBe("You stopped this turn");
     expect(text("mobile-code-outcome-op3")).toMatch(/Interrupted.*The provider went away\./s);
     expect(text("mobile-code-outcome-op4")).toBeUndefined();
+    expect(text("mobile-code-outcome-op5")).toMatch(/^You stopped this turn/);
+    expect(text("mobile-code-outcome-op6")).toMatch(/Interrupted/);
+    expect(text("mobile-code-outcome-op6")).toContain(STOPPED_BY_ANOTHER);
   });
 
   it("says why a Chat reply failed under that reply, with Retry there and nothing above the thread", async () => {

@@ -507,10 +507,11 @@ const NativeSessionAdoptedEvent = Schema.Struct({
 });
 
 /**
- * The person asked to stop this turn, journaled at the request so a later
- * `interrupted` reads as their cancellation rather than a cut-off. Only an
- * authorized `cancel-provider-turn`/`force-stop-provider-turn` writes it —
- * restart reconciliation and runtime cleanup never do.
+ * Someone asked to stop this turn, journaled at the request so a later
+ * `interrupted` reads as a cancellation rather than a cut-off. Its envelope's
+ * actor says who: the person, or the host for an agent. Only an authorized
+ * `cancel-provider-turn`/`force-stop-provider-turn` writes it — restart
+ * reconciliation and runtime cleanup never do.
  */
 const ConversationTurnStopRequestedEvent = Schema.Struct({
   kind: Schema.Literal("conversation-turn-stop-requested"),

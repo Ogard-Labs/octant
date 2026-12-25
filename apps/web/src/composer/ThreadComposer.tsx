@@ -32,7 +32,7 @@ import {
 import { returnCompactionNotice } from "../context/ReturnCompactionNotice";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { PickerGroup } from "@octant/domain";
-import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
+import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import {
   PendingHandoffAnnouncement,
   TranscriptHandoff,
@@ -316,11 +316,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // composer on start screens that pass `planUsage` directly.
   const startRow =
     props.startContext === undefined || props.planUsage === undefined ? null : (
-      <div className="composer-start">
-        <div className="composer-start__usage" data-slot="plan-usage">
-          <ComposerPlanUsage providerInstanceId={props.planUsage.providerInstanceId} />
-        </div>
-      </div>
+      <StartPlanUsageStrip providerInstanceId={props.planUsage.providerInstanceId} />
     );
   // The offer to compact before the next message, once the thread's prompt
   // cache has probably expired. Only a thread's own composer makes it.

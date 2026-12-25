@@ -139,12 +139,12 @@ describe("ChildResultCards", () => {
     expect(card).toHaveTextContent(`Provider ID: ${provider}`);
   });
 
-  it("falls back to the recorded model id only when the picker knows no label", async () => {
+  it("reads the recorded model id as words only when the picker knows no label", async () => {
     render(<ChildResultCards providerGroups={[]} text={finished} />);
     await userEvent.click(screen.getByRole("button", { name: "Show result" }));
 
     expect(screen.getByRole("article", { name: "Research agent finished" })).toHaveTextContent(
-      "haiku",
+      "Haiku",
     );
     expect(screen.queryByText(provider)).not.toBeInTheDocument();
   });

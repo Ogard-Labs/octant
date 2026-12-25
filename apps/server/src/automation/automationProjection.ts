@@ -502,13 +502,17 @@ export class AutomationProjection implements Projection {
    * capped history is not found, which callers treat as no routine behind the
    * thread.
    */
-  runForThread(threadId: string): AutomationThreadRun | undefined {
+  runForThread(
+    threadId: string,
+    matches?: (run: AutomationThreadRun) => boolean,
+  ): AutomationThreadRun | undefined {
     let found: AutomationThreadRun | undefined;
     for (const run of this.#runs.values()) {
       if (
         !isAutomationThreadRun(run) ||
         run.threadId === undefined ||
-        String(run.threadId) !== threadId
+        String(run.threadId) !== threadId ||
+        matches?.(run) === false
       )
         continue;
       if (found === undefined || run.createdAt > found.createdAt) found = run;

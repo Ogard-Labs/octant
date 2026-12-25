@@ -235,6 +235,29 @@ describe("ordered integration recovery from host observations", () => {
     ).toEqual({ kind: "verified", head: updated.commit });
   });
 
+  it.each([
+    ["pending", progress([first, second], second.commit)],
+    ["checked", progress([first, second, third], third.commit)],
+  ] as const)("refuses a second %s resolution under the same review", (_, facts) => {
+    const trees = new Map(reviewed.trees);
+    for (const [prior, step] of [
+      [first, second],
+      [second, third],
+    ] as const) {
+      trees.set(step.threadId, {
+        kind: "resolution",
+        revision,
+        parent: prior.commit,
+        attempt: step.attempt,
+        tree: step.tree,
+      });
+    }
+    expect(assessBranchIntegrationProgress({ ...reviewed, trees }, facts)).toEqual({
+      kind: "refused",
+      reason: "selection",
+    });
+  });
+
   it("requires fresh tree evidence for every clean source before accepting a prefix", () => {
     const trees = new Map(reviewed.trees);
     trees.delete(third.threadId);

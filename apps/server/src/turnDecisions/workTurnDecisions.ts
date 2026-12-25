@@ -92,6 +92,26 @@ function workDecisionRow(
   };
 }
 
+/** Replay one thread using the same answer and replacement rules as Decisions. */
+export function workTurnDecisionHistory(
+  thread: WorkThread,
+  turns: ReadonlyArray<WorkTurnState>,
+  history: DecisionHistoryRead,
+) {
+  return history.history.collect(
+    { ...thread, mode: "work" },
+    turns.map((turn) => ({
+      id: turn.turnId,
+      requestedAt: turn.updatedAt,
+      completed: turn.status === "completed",
+      turn,
+      read: () => ({ prompt: turn.prompt, reply: turn.response ?? "" }),
+    })),
+    history,
+    ({ turn }, decision) => workDecisionRow(thread, turn, decision),
+  );
+}
+
 export interface WorkTurnDecisionSources {
   readonly projects: (windowId: WindowId) => Promise<{
     readonly active: ReadonlyArray<{ readonly id: ProjectId; readonly type: string }>;
@@ -130,18 +150,7 @@ export async function listWorkTurnDecisions(
       continue;
     const turns = sources.turns(thread.id);
     if (history !== undefined) {
-      const rows = history.history.collect(
-        { ...thread, mode: "work" },
-        turns.map((turn) => ({
-          id: turn.turnId,
-          requestedAt: turn.updatedAt,
-          completed: turn.status === "completed",
-          turn,
-          read: () => ({ prompt: turn.prompt, reply: turn.response ?? "" }),
-        })),
-        history,
-        ({ turn }, decision) => workDecisionRow(thread, turn, decision),
-      );
+      const rows = workTurnDecisionHistory(thread, turns, history);
       for (const row of rows) pending.push(row);
       continue;
     }

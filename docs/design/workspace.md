@@ -977,7 +977,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   the panel or the dialog cannot load, its slot says so in one line with
   **Retry**, and the rest of the pane keeps working.
   Sections, in order: **Needs you**, **Working**, **Finished** (its turn ended
-  and nobody has looked at it), **Idle** (nothing runs and nothing is new), **In review**
+  and nobody has looked at it), **Idle** (nothing runs and nothing is new, or
+  its latest turn failed or met a usage limit), **In review**
   (a pull request of its own is still open) and **Settled** (folded as
   "Settled · N" with **Show more**). A closed or merged pull request alone does
   not put a worker in Settled, and stays visible on the row. The
@@ -1141,6 +1142,10 @@ contract's union so a word cannot be added without a rank. A thread row, a
 Project heading, a filter, and a sort all resolve through that policy, so they
 cannot rank the same facts differently.
 
+- A failure or a usage limit can be unread. The row's accessible name says
+  **Unread** in that case. The row, its hover card, the Finished group and
+  filter, and notifications all exclude the stop from **Finished**. A reset
+  clears the limit countdown. Only a later turn can supply a finished reply.
 - **Limited** says a provider usage limit holds the thread's latest turn
   (maintainer decision, 2026-11-26). The row draws the alert mark in the
   warning tone with the time until the reset ("2h", its tooltip "Limited 2h")
@@ -1528,6 +1533,11 @@ completed threads of every mode once their completion is older than the
 `completedThreadArchiveAfterDays` shell setting (default seven days, `null`
 for never), re-deciding against each mode's authoritative record and
 journaling the ordinary thread update as the `system` actor. It archives only.
+After a quiet routine settlement, the sweep leaves the thread available for
+the next turn of any same-thread routine, including one the person can resume.
+Once all such routines are exhausted or archived, the ordinary window still
+runs from the original settlement. A person's own Settle follows the ordinary
+window even while a routine targets the thread.
 
 A second host sweep settles quiet threads when the `afterInactiveDays` rule
 (Settings › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
@@ -1611,8 +1621,8 @@ command.
 
 Every settle records why, on the thread, as `settledBy` (`person`, `agent`,
 `marked-done`, `finished-report`, `pull-request-merged`, `pull-request-closed`,
-`inactivity`),
-cleared with `completedAt` by Un-settle. The settled line in the composer's pill
+`inactivity`, or `quiet-automation` for a [routine](routines.md) that reported
+nothing to do), cleared with `completedAt` by Un-settle. The settled line in the composer's pill
 and the phone row say it ("Settled 2h ago · its pull request merged"); a person's
 own Settle and a settle from before the cause was recorded add nothing. A settle
 by any rule starts the archive timer above and, in Code, the worktree
@@ -2052,8 +2062,10 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details, frozen panes, merged cells, slide table ranges and speaker notes travel
-only in authorized local file chunks, including on a cache hit. They use the
+In previews, Word structure, formula details, frozen panes, merged cells,
+slide table ranges and speaker notes travel only in authorized local file
+chunks, including on a cache hit. The [local Work editor](#powerpoint-speaker-notes)
+can also read speaker notes with the complete slide text. The chunks use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the
 ranges would displace slide text or notes.
@@ -2475,7 +2487,8 @@ file. Save remains the explicit disk write.
 
 In **Document** beside the active local Work thread, choose **Edit** for the
 selected Word paragraph, a nonempty unmerged input on the first Excel sheet or the
-current PowerPoint slide. For a slide, choose a title or body line. Review
+current PowerPoint slide. For a slide, choose a title, a body line or
+**Speaker notes**. A slide without editable text still offers notes. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
 The proposal lives only in that dialog. A preview refresh keeps it and
@@ -2513,6 +2526,42 @@ physical folder and file, opaque target, change time and bytes. Stage a
 sibling file, recheck the source and authority at publication, then refresh
 the preview on success. This manual save adds no journaled artifact, backup
 or recovery store. A structural check cannot guarantee native layout.
+
+#### PowerPoint speaker notes
+
+Edit one slide’s notes at a time. The local editor marks each notes paragraph
+with `> ` after the slide text so a note can contain a heading or slide
+separator without changing the deck. Keep notes out of quotes and legacy
+Markdown exports. Compare the complete notes to the current slide in the
+preview. Refuse clipped input or output. Slide text and notes together must
+fit the 256 KiB slide limit and the host’s cumulative render limit. Optional
+table ranges can be dropped to keep the text. When the slide has more than
+128 projected title and body lines, offer only **Speaker notes** in the editor.
+
+Follow presentation order and the selected slide’s internal notes relationship.
+Edit only the standalone body placeholder. Keep slide images, numbers, dates,
+footers, other shapes and the slide itself unchanged. Keep existing paragraphs,
+runs and their formatting. Match unchanged paragraphs in order, including
+those between edits. Refuse reordered matches or a change in the number of
+identical cues when a matching cue remains, since the editor cannot tell
+which formatting to retain. Edit the intervening text by position. Clear text
+in place and reuse cleared runs and empty paragraphs before adding new ones.
+When filling only some of the cleared paragraphs or empty placeholders,
+require consecutive candidates with matching paragraph and run formatting.
+Otherwise a revised line between candidates can inherit the wrong style. Within
+an empty paragraph, fill the first run only if all runs have the same style.
+Each nonempty line represents one paragraph. Do not infer blank lines that
+the preview omits. Refuse ambiguous or shared notes, locked text, fields,
+embedded breaks and changes spanning different styles. Refuse links on
+the shape or its text. Check every level of the notes master’s default
+text styles too, since new and edited paragraphs can inherit those links.
+
+If the slide has no notes part, allocate an unused part name and relationship
+ID. Add the notes part, its slide backlink, a link to the existing notes master
+when present, the slide’s notes link and the content type override. Preserve
+the existing relationships and master layout. Reopen the complete package and
+verify the reviewed text and notes before publication. An unsupported edit
+leaves the original intact.
 
 ### Legacy Work Office revisions
 
@@ -2605,7 +2654,8 @@ uses transitional Office namespaces. Reject Strict OOXML namespaces, including
 mixed parts, so that aliases cannot hide elements from these checks. It rejects
 encrypted, signed, macro-bearing and unsupported protected packages, and
 refuses external relationships without following them. It copies untouched
-compressed entries, keeps the relationship and content-type parts intact,
+compressed entries, keeps the relationship and content-type parts intact
+except when [adding speaker notes](#powerpoint-speaker-notes),
 checks the changed XML, reopens the package and compares its parts and text
 with the intended result. This is a structural check. It cannot prove how an
 Office application will lay out the result.
@@ -3360,8 +3410,9 @@ window still omits them. The [phone app](mobile-maturity.md) requests
 GitLab alongside GitHub. The first-visit fetch runs once per window session,
 never in the dock. When every listed connected
 Project is unchecked (no cached check and no successful refresh) and there is a
-GitHub login, or the page is GitLab-only, it refreshes every Project (asking for
-GitLab when the page shows it). Otherwise, when the host included GitLab and
+default GitHub viewer, or the page is GitLab-only, it refreshes every Project
+(asking for GitLab when the page shows it). A saved Project login alone does not
+trigger this fetch. Otherwise, when the host included GitLab and
 some listed Projects already have a check, each unchecked connected GitLab
 Project is refreshed alone, one at a time; GitHub Projects with a cached check
 and GitLab Projects already checked (fresh, or stale such as refused) are left
@@ -3466,10 +3517,12 @@ beside each pull request's last update, read in the same list read. A row
 without that time (a snapshot from before it was recorded, or a pull request
 known only from a thread) goes last under both, in update order. Filter offers
 Status (any, open, draft), Involvement (anyone, involving me, review requested,
-authored by me; only when the signed-in GitHub login is known, and answered from
-the row's author and requested reviewers), Review (needs review, changes
-requested, approved) and Checks (passing, failing, pending). "Mine", the pull
-requests whose author is the signed-in GitHub account, is the Involvement
+authored by me), Review (needs review, changes requested, approved) and
+Checks (passing, failing, pending). Involvement is available when a connected
+GitHub Project has a saved login or the default viewer is known. Grouping and
+Involvement compare each row's author and requested reviewers with its Project's
+saved login, using the default viewer only for Projects without a choice.
+"Mine", the pull requests authored by that account, is the Involvement
 filter's **Authored by me** (maintainer request, 2026-11-12; maintainer
 decision, 2026-11-21). Sort, grouping, the status choice and the
 repositories are remembered in this window's local storage; Involvement, Review
@@ -3647,6 +3700,13 @@ Home or Computers, targeting any host-person-paired Full computer), and "Clone f
 Code start of a computer its own person paired directly (a desktop window showing that computer, or
 a browser paired to it). From a paired computer the clones run there, with that computer's `gh`
 accounts, folders and queue, and the Projects are that computer's own.
+
+For an existing Code Project, **More settings → GitHub login** offers
+[logins with repository access](pull-requests.md). The saved login applies to
+pull requests, agent tools and eligible new local sessions and terminals.
+The picker respects **Hide account identities**. A signed-out choice stays
+visible until the person signs in again, chooses another login or returns
+to **Use CLI default**. This is separate from choosing a profile to clone.
 
 Repositories come from all signed-in `gh` profiles observed on the host (`GET /api/github/profiles`,
 covering multiple `github.com` accounts and connected GitHub Enterprise hosts, switchable

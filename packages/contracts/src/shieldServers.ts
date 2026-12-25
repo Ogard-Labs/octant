@@ -723,6 +723,8 @@ export const SshHostSessionPlan = Schema.Struct({
   system: Schema.String.check(Schema.isMaxLength(128)),
   target: MemberInstallTarget,
   existing: SshHostSessionExisting,
+  /** Review only. The server rechecks the destination and signed build on confirmation. */
+  canRetryInstall: Schema.optional(Schema.Literal(true)),
   availableBuild: Schema.optional(
     Schema.Struct({
       version: MemberInstallVersion,

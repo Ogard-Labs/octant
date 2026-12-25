@@ -1193,7 +1193,7 @@ unpack to more than 2 GiB is refused before it is unpacked. A build the person p
 kept: while one for the server's target is there (for an update, one newer
 than the installed version), Octant asks no release for anything. Otherwise
 preparing downloads the build for the server's target from the ring this
-computer follows (Settings › Updates; the ring its own version names until
+computer follows (Settings › General › Updates; the ring its own version names until
 the person picks one), as its own updater does (maintainer decision,
 2026-11-19), and the sheet shows **downloading**, **verifying** and
 **ready**, then reads the plan again. This computer downloads it; the server
@@ -1254,7 +1254,8 @@ after it.
    build (the same manifest and signature), the retry goes on past Install
    instead of being refused as already installed. Otherwise that refusal
    stands, so a first attempt never takes over a server that already runs
-   this build.
+   this build. The separate [SSH session review](#ssh-only-devbox-sessions)
+   also protects other versions and existing services from replacement.
 4. **Start.** `octant server enable`, then `octant server start`, from the
    installed copy.
 5. **Listen.** `octant listener enable --hostname <picked address> --port
@@ -1277,7 +1278,7 @@ and no credential is copied to the server.
 **Update.** A server this computer made an Octant computer (the journal holds
 a verified install or historical join, and no removal since) offers **Update** and
 **Remove Octant** in place of Make this an Octant computer, for the same
-principals on the same route, decided before anything is read. The unified fleet update confirmation in Settings › Updates also includes these
+principals on the same route, decided before anything is read. The unified fleet update confirmation in Settings › General › Updates also includes these
 servers through this same route and drain choice, with no new authority;
 standalone headless hosts and remote desktop apps paired directly at Full update
 through the host-owned `/api/host-control/update` route described in
@@ -4348,7 +4349,11 @@ no room for one (`scripts/initial-renderer-budget.json`).
   secret-shaped values replaced. A message the owner did not send stands as an
   agent's and starts with the kind of its sender ("Another thread:"), then the
   sender's own words, never the host's frame or a thread's or computer's name
-  ([Who sent a message](thread-messaging.md#who-sent-a-message)).
+  ([Who sent a message](thread-messaging.md#who-sent-a-message)). A turn Octant
+  started by itself says only "Carried this thread on.", since the host's
+  sentence for it can name another thread, an account or a check. A message sent
+  into a running Code turn is a message of its own with its own sender, after
+  the one that started the turn.
   In all three modes an in-progress reply
   shows only completed words, up to its last whitespace: the first characters
   of a secret do not yet have the shape that is replaced, so the unfinished
@@ -5301,8 +5306,9 @@ inspection when ready. No connection starts from inspection alone.
 
 - **Reuse running Octant** sends the reviewed computer ID and any fingerprint.
   **Start temporary Octant** requires a verified build and no running service.
-  A stopped installation can use a temporary copy even when permanent adoption
-  is recommended. The existing installation stays untouched.
+  A stopped installation can use a verified temporary copy. To reuse the
+  installed copy, start it with its existing manager and choose **Review again**.
+  The existing installation stays untouched.
   A shared session must still match the reviewed mode and identity. A refusal
   shows the reason without falling back to another mode.
 - A connected dialog shows ownership, version, identity, client count and
@@ -5320,10 +5326,12 @@ inspection when ready. No connection starts from inspection alone.
   is lost, **Retry disconnect** releases the same attachment idempotently.
   After disconnecting, show remaining clients or the temporary shutdown state.
   **Review again** starts a fresh inspection before another explicit choice.
-- For a computer not yet managed here, **Review permanent install** requests
-  adoption separately. It opens the [private listener review](#adding-a-computer-over-ssh).
-  Installation still requires its own confirmation and pairing remains separate.
-  **Make this an Octant computer** continues to open that review directly.
+- On a computer without an installation, **Review permanent install** opens
+  the [private listener review](#adding-a-computer-over-ssh). For an interrupted
+  install, **Review install retry** opens that same review when this controller
+  reports a matching attempt. Installation still needs its own confirmation.
+  Pairing remains separate. **Make this an Octant computer** continues to open
+  the ordinary private listener review directly.
 
 - **Discovery & review:** `inspect-ssh-host-session` runs a read-only probe over
   the registered SSH connection (`uname -sm`, remote user, existing owner,
@@ -5411,6 +5419,37 @@ inspection when ready. No connection starts from inspection alone.
     reconnect with the original binding resumes them. Attachment and drain
     timers belong to the running controller. Exiting that host can leave
     the remote runtime and its files in place.
-- **Explicit adoption:** `adopt-ssh-host-session` requires literal
-  `confirmAdopt: true` and delegates directly to `MemberInstallService.prepare`
-  for persistent installation and separate pairing authority.
+- **Explicit adoption.** `adopt-ssh-host-session` requires literal
+  `confirmAdopt: true` and prepares a private listener plan. Only
+  `confirm-member-install` with the plan and an offered private address can
+  start work. Check the registered SSH login, sign-in method and pinned host
+  keys again before dispatch. Recheck the system, state directory, address and
+  signed build at confirmation. Replacing another installation or user service
+  would transfer control of a persistent host. Refuse a fresh adoption when
+  the install root, service descriptor, Linux system package or runtime
+  receipts already exist, including when they appear during upload. An
+  explicit install root, data directory override or stored data location
+  prevents proving an empty default target, so decline adoption there.
+  Require a signed build advertising `server start --create-service` before
+  installing it. Older builds must not fall back to ordinary startup, which
+  can replace a service. Reserve a fresh install directory exclusively and
+  check for a service again before asking the CLI to create and start a
+  [new user service](host-lifecycle.md). Wait for that same job to report
+  readiness without writing it again.
+- **Interrupted adoption.** Only the same running controller can offer a retry
+  after it installed the build, verified the running user service and a
+  later step failed. Its optional
+  `canRetryInstall` hint on the person's SSH inspection grants no authority.
+  Recheck the same destination, state directory and original archive by path
+  and digest, even when newer builds are available. Match
+  the installed manifest and signature to that build before continuing.
+  Before enabling the listener, require the original service descriptor and
+  owner receipt, an active manager and an authenticated ready service with
+  the same host, instance and version. A ready foreground host does not
+  qualify. Never enable or restart a service on retry. The runtime host ID
+  identifies its data directory. Verify the private listener's independent
+  identity through its signed hello, using the origin and TLS pin seen over
+  SSH. After controller restart, recover the verified
+  maintenance identity from the journal for a successful installation. An
+  interrupted attempt grants no maintenance access. Reusing the running host
+  over SSH still requires a fresh inspection after a host restart.

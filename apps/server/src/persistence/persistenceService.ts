@@ -213,6 +213,7 @@ import type { AgentRunProjection } from "../agentRun/agentRunProjection";
 import type { AutomationProjection } from "../automation/automationProjection";
 import type { CanvasProjection } from "../canvas/canvasProjection";
 import type { GithubCloneProjection } from "./githubCloneProjection";
+import { scanWorkTurns, type ScannedWorkTurns } from "../work/workTurnProjection";
 import type { ImageJobProjection } from "../image/imageJobProjection";
 import type { VideoJobProjection } from "../video/videoJobProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";
@@ -248,6 +249,8 @@ export interface PersistenceService {
    * trust no state an earlier start saved.
    */
   readonly journalFingerprint?: string;
+  /** Single-use Work turn state from this start's full verification, before steering. */
+  readonly takeScannedWorkTurns?: () => ScannedWorkTurns | undefined;
   readonly projections: ProjectionRegistry;
   readonly agentRunProjection: AgentRunProjection;
   readonly canvasProjection: CanvasProjection;
@@ -601,8 +604,15 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       fingerprint === undefined || migratedThisStart
         ? 0
         : readJournalWatermark(connection, fingerprint, scannedHead);
-    const compatibility = journal.inspectCompatibility(100, verifiedThrough, (done, total) =>
-      startProgress?.report("verifying", done, total),
+    const turns =
+      verifiedThrough === 0 && fingerprint !== undefined && scannedHead > 0
+        ? scanWorkTurns()
+        : undefined;
+    const compatibility = journal.inspectCompatibility(
+      100,
+      verifiedThrough,
+      (done, total) => startProgress?.report("verifying", done, total),
+      turns?.accept,
     );
     if (!compatibility.compatible) {
       clearJournalWatermark(connection);
@@ -912,6 +922,22 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       },
       journal,
       ...(fingerprint === undefined ? {} : { journalFingerprint: fingerprint }),
+      takeScannedWorkTurns: () => {
+        const scan = turns?.take();
+        // A delete or rewrite clears the watermark even at an unchanged
+        // head. Never reuse a partial scan, a repaired store or a stale view.
+        if (
+          scan?.throughSequence !== scannedHead ||
+          fingerprint === undefined ||
+          projectionsRebuilt ||
+          compaction.eventsRemoved > 0 ||
+          wholeAggregateEventsRemoved > 0 ||
+          !compatibility.compatible ||
+          readJournalWatermark(connection, fingerprint, journal.headSequence()) !== scannedHead
+        )
+          return undefined;
+        return scan;
+      },
       projections,
       agentRunProjection: runtime.agentRunProjection,
       canvasProjection: runtime.canvasProjection,

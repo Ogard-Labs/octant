@@ -1570,6 +1570,8 @@ export function useShellController(options: ShellControllerOptions) {
     tabActivation,
     updateSettings,
     workspace: authoritative?.workspace,
+    /** The layout as the host last took it; `workspace` can run ahead of it. */
+    committedWorkspace: committedShell.current?.workspace,
     workspaceVersion: authoritative?.workspaceVersion,
   };
 }

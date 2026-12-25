@@ -1931,7 +1931,7 @@ export class ScriptedWorkflowRunDriver {
       this.#pullRequestWaits.set(runId, key);
       port.demand({
         key,
-        target: { host: pin.host, owner: pin.owner, name: pin.name, number: pin.number },
+        target: { projectId, host: pin.host, owner: pin.owner, name: pin.name, number: pin.number },
         current: () => {
           if (this.#currentPullRequestWait(runId, key) !== undefined) return true;
           this.#releasePullRequestWait(runId);

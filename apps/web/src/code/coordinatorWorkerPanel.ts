@@ -1,6 +1,7 @@
 import type { ThreadBoardPullRequestSummary } from "@octant/contracts";
 import type { WorkerPresentationState } from "@octant/theme/work-presentation";
 import { coordinatorChoiceNote, workerStanding } from "../agents/coordinatorWorkers";
+import { hasTurnStop } from "../shell/navigationModel";
 import { codeThreadActivity } from "../shell/shellModeRouting";
 import type { CodeThreadNavigationItem } from "./useCodeController";
 
@@ -26,6 +27,8 @@ export type CoordinatorWorkerSource = Pick<
   | "awaitingInput"
   | "followUp"
   | "unread"
+  | "latestTurnFailed"
+  | "limited"
   | "pullRequestSummaries"
   | "modelId"
   | "coordinatorChoice"
@@ -51,10 +54,14 @@ export interface CoordinatorWorkerRow {
   readonly createdAt?: string;
 }
 
-/** A Code worker's standing, as every list of workers reads it. */
+/**
+ * A Code worker's standing, as every list of workers reads it. A turn that
+ * failed or met a usage limit is not Finished, however unread it is.
+ */
 export function coordinatorWorkerState(thread: CoordinatorWorkerSource): CoordinatorWorkerState {
+  const activity = codeThreadActivity(thread);
   return workerStanding({
-    activity: codeThreadActivity(thread),
+    activity: activity === "unread" && hasTurnStop(thread) ? "idle" : activity,
     settled: thread.completedAt !== undefined || thread.markedDone === true,
     pullRequests: thread.pullRequestSummaries?.items,
   });

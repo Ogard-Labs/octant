@@ -8,12 +8,7 @@ import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestRevie
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
-import type {
-  PermissionPersistence,
-  PermissionMode,
-  ProviderInstanceId,
-  ProviderModelId,
-} from "@octant/contracts/providers";
+import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
 import {
@@ -186,10 +181,8 @@ export interface ThreadPaneContainerProps {
       | "setCodeNewThreadWorkspace"
       | "setCodePullRequestsOpen"
       | "setDraftError"
-      | "setDraftPermissionMode"
       | "setDraftModelId"
       | "setDraftPendingMessage"
-      | "setDraftPermissionPersistence"
       | "setDraftProjectSelection"
       | "setDraftProviderInstanceId"
       | "setPendingDraftBranch"
@@ -210,6 +203,7 @@ export interface ThreadPaneContainerProps {
       | "askAgainForProjectGeneration"
       | "setProjectBrandKit"
       | "setProjectDesignSystem"
+      | "setProjectGithubProfile"
       | "setProjectLinearTarget"
       | "setProjectDesktopRecipe"
       | "setProjectActions"
@@ -249,7 +243,6 @@ export interface ThreadPaneContainerProps {
   /** Work's Strict default in Settings. */
   readonly workDefaultStrict?: boolean;
   readonly codeController: CodeController;
-  readonly codeDefaultPermissionMode: PermissionMode;
   readonly codeProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly codeThreadControllers: CodeThreadControllerRegistry;
@@ -266,9 +259,7 @@ export interface ThreadPaneContainerProps {
   readonly dockSurface?: RightUtilityDockSurfaceId;
   readonly draftCreating: boolean;
   readonly draftError?: string;
-  readonly draftPermissionMode?: PermissionMode;
   readonly draftPendingMessage?: string;
-  readonly draftPermissionPersistence?: PermissionPersistence;
   readonly draftProjectBinding: RefObject<Promise<void> | undefined>;
   readonly draftProjectSelection: Partial<Readonly<Record<OctantMode, ProjectId>>>;
   readonly draftProviderGroups: ReturnType<typeof buildModelPickerGroups>;
@@ -368,7 +359,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     chatReadCursorStore,
     workDefaultStrict,
     codeController,
-    codeDefaultPermissionMode,
     codeProviderChoices,
     codeProviderGroups,
     codeThreadControllers,
@@ -384,9 +374,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     dockSurface,
     draftCreating,
     draftError,
-    draftPermissionMode,
     draftPendingMessage,
-    draftPermissionPersistence,
     draftProjectBinding,
     draftProjectSelection,
     draftProviderGroups,
@@ -500,10 +488,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setCodeNewThreadWorkspace,
     setCodePullRequestsOpen,
     setDraftError,
-    setDraftPermissionMode,
     setDraftModelId,
     setDraftPendingMessage,
-    setDraftPermissionPersistence,
     setDraftProjectSelection,
     setDraftProviderInstanceId,
     setPendingDraftBranch,
@@ -524,6 +510,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     askAgainForProjectGeneration,
     setProjectBrandKit,
     setProjectDesignSystem,
+    setProjectGithubProfile,
     setProjectLinearTarget,
     setProjectDesktopRecipe,
     setProjectActions,
@@ -995,7 +982,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         const binding = openDraftThread(mode, projectId).then((accepted) => {
                           if (accepted) {
                             if (mode === "code") {
-                              setDraftPermissionPersistence(undefined);
                               // A branch handed in by Start a fix names a
                               // branch of the Project it came from.
                               setPendingDraftBranch(undefined);
@@ -1021,7 +1007,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         ).then((accepted) => {
                           if (accepted) {
                             if (mode === "code") {
-                              setDraftPermissionPersistence(undefined);
                               setPendingDraftBranch(undefined);
                             }
                             setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
@@ -1289,6 +1274,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onGenerationAskAgain={askAgainForProjectGeneration}
                       onBrandKitChange={setProjectBrandKit}
                       onDesignSystemChange={setProjectDesignSystem}
+                      onGithubProfileChange={setProjectGithubProfile}
                       onLinearTargetChange={setProjectLinearTarget}
                       onDesktopRecipeChange={setProjectDesktopRecipe}
                       onActionsChange={setProjectActions}
@@ -1414,15 +1400,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         ? {}
                         : { draftSelectedModelId: effectiveDraftModelId })}
                       {...(activeMode === "code"
-                        ? {
-                            draftDefaultPermissionMode:
-                              draftPermissionMode ?? codeDefaultPermissionMode,
-                            draftDefaultPermissionPersistence:
-                              draftPermissionPersistence ??
-                              codeController.bootstrap?.settings.defaultPermissionPersistence ??
-                              "current-session",
-                            draftWorktreeSettings: codeController.bootstrap?.settings.worktrees,
-                          }
+                        ? { draftCodeSettings: codeController.bootstrap?.settings ?? null }
                         : {})}
                       onDraftSelectProvider={(selection) => {
                         setDraftProviderInstanceId(selection.providerInstanceId);
@@ -1434,7 +1412,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           });
                         }
                       }}
-                      onDraftPermissionModeChange={setDraftPermissionMode}
                       onDraftCreateThread={handleDraftCreateThread}
                       githubPluginEnabled={
                         firstPartyPluginsEffective.get("github-integration") === true

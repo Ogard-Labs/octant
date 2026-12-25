@@ -1,3 +1,4 @@
+import { projectGithubLaunch } from "../github/projectGithubLaunch";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -21,6 +22,61 @@ afterEach(async () => {
 });
 
 describe("native harness shell environment", () => {
+  it("checks a saved login per command, filters ambient overrides and refuses a missing or changed login before launch", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-harness-login-"));
+    directories.push(directory);
+    const github = { host: "github.com", configDirectory: "/private/work" };
+    let profile = { host: github.host, login: "work" };
+    const cleanup = vi.fn();
+    const launch = vi.fn(async () => ({ github, cleanup }));
+    const environments: Array<Readonly<Record<string, string>>> = [];
+    const shell = createNativeHarnessShell({
+      scriptDirectory: directory,
+      environment: { GH_TOKEN: "ignored", GH_REPO: "override" },
+      githubLaunch: projectGithubLaunch(() => profile, { launch }),
+      process: {
+        executeShellScript: async (input) => {
+          expect(cleanup).not.toHaveBeenCalled();
+          expect(input.beforeLaunch?.()).toBe(true);
+          environments.push(input.environment);
+          return {
+            termination: "exited",
+            exitCode: 0,
+            stdout: new Uint8Array(),
+            stderr: new Uint8Array(),
+          } as never;
+        },
+      },
+    });
+    const command = {
+      command: "gh api user",
+      cwd: directory,
+      timeoutMs: 1000,
+      environment: { GITHUB_TOKEN: "ignored", GH_CONFIG_DIR: "/global" },
+    };
+    await shell.run(command);
+    expect(environments).toEqual([
+      { NO_COLOR: "1", TERM: "dumb", GH_HOST: github.host, GH_CONFIG_DIR: github.configDirectory },
+    ]);
+    expect(cleanup).toHaveBeenCalledOnce();
+    launch.mockRejectedValueOnce(new Error("private diagnostic"));
+    expect(await shell.run(command)).toMatchObject({
+      status: "unavailable",
+      launched: false,
+      refusal: {
+        reason: "github-login-unavailable",
+        message: expect.stringContaining("signed out"),
+      },
+    });
+    launch.mockImplementationOnce(async () => {
+      profile = { ...profile, login: "other" };
+      return { github, cleanup };
+    });
+    expect(await shell.run(command)).toMatchObject({ status: "unavailable", launched: false });
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(environments).toHaveLength(1);
+  });
+
   it("hands each command the person's SSH agent socket and nothing that names a key", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-harness-agent-"));
     directories.push(directory);

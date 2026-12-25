@@ -70,6 +70,7 @@ function capture(drafts: NewTaskDrafts, mode: DraftMode): ComposerStashDraft {
     caret: text.length,
     files: drafts.readImages(scope),
     context,
+    access: drafts.readAccessMode(scope),
     ...(typed ? { typed: true } : {}),
   };
 }
@@ -80,6 +81,7 @@ function putBack(drafts: NewTaskDrafts, mode: DraftMode, draft: ComposerStashDra
   drafts.write(scope, draft.text);
   if (draft.typed === true) noteTypedComposerText(newTaskTypedScope(scope), draft.text);
   drafts.writeImages(scope, draft.files);
+  drafts.writeAccessMode(scope, drafts.readAccessMode(scope) ?? draft.access);
   for (const part of draft.context) {
     if (part.kind === "create-from") drafts.writeCreateFrom(scope, part.value);
   }
@@ -102,6 +104,7 @@ function sameCapturedDraft(left: ComposerStashDraft, right: ComposerStashDraft):
   return (
     left.text === right.text &&
     left.typed === right.typed &&
+    left.access === right.access &&
     left.files.length === right.files.length &&
     left.files.every((file, index) => file === right.files[index]) &&
     JSON.stringify(left.context) === JSON.stringify(right.context)

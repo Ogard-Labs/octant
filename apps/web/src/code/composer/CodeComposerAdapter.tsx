@@ -18,6 +18,7 @@ import {
   mentionChipsToDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  useNewTaskAccessMode,
   useNewTaskPrompt,
   useNewTaskTypedScope,
 } from "../../composer/useNewTaskPrompt";
@@ -193,15 +194,18 @@ export interface CodeComposerAdapterProps {
   readonly remoteName?: string;
   readonly baseRepository?: string;
   readonly baseBranch?: string;
-  /** The mode the new thread starts in: the Project's, else Settings'. */
-  readonly defaultPermissionMode: PermissionMode;
+  /**
+   * The mode the new thread starts in until the person picks one: the
+   * Project's, else Settings'. Undefined until both have been read: the
+   * composer then names no level, and a start carries none.
+   */
+  readonly defaultPermissionMode: PermissionMode | undefined;
   /**
    * The modes this creation may offer, in picker order; all of them when
    * absent. A coordinator's proposal limits them to its requested level.
    */
   readonly permissionModes?: ReadonlyArray<PermissionMode>;
   readonly defaultPermissionPersistence: PermissionPersistence;
-  readonly onPermissionModeChange?: (mode: PermissionMode) => void;
   /** Whether the selected provider has a reviewer of its own, so Auto applies. */
   readonly autoSupported?: boolean;
   /** Who would answer the new thread's prompts at Auto, or why nobody can. */
@@ -327,7 +331,8 @@ export interface CodeComposerSubmitInput {
   readonly computerUseSelection?: ExtensionSelection;
   readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
   readonly prompt: string;
-  readonly executionPolicy: ProviderExecutionPolicy;
+  /** Undefined when Send came before the level was known; nothing starts without one. */
+  readonly executionPolicy?: ProviderExecutionPolicy;
   readonly permissionPersistence: PermissionPersistence;
   /** Start in Auto: the provider's reviewer answers the thread's prompts. */
   readonly autoApprove?: boolean;
@@ -426,8 +431,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // branch, remote or worktree choice belongs to the Project it was made in.
   // Read back by a composer that mounted again in another Project, it skipped
   // the reset a change of Project makes, and the thread started from the
-  // other Project's branch. The access level and the models are the
-  // person's, in any Project.
+  // other Project's branch. The models are the person's, in any Project.
   const storedCheckout =
     keptCheckout?.projectId ===
     (props.projectId === undefined ? undefined : String(props.projectId))
@@ -578,18 +582,18 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     onDraftChange: (next) => setPrompt(next),
     attachDroppedThread: threadMentions.attachDroppedThread,
   });
-  const [permissionMode, setPermissionMode] = useState(() => {
-    const stored = keptCheckout?.permissionMode;
-    // A remembered draft mode never reaches above the modes this creation offers.
-    return stored !== undefined &&
-      (props.permissionModes === undefined || props.permissionModes.includes(stored))
-      ? stored
+  // Only a level the person picked is the draft's own. Until then the draft
+  // follows its Project's default, also when that is read late or changes. A
+  // remembered pick never reaches above the modes this creation offers.
+  const [pickedMode, pickMode] = useNewTaskAccessMode();
+  const permissionMode =
+    pickedMode !== undefined && props.permissionModes?.includes(pickedMode) !== false
+      ? pickedMode
       : props.defaultPermissionMode;
-  });
-  const [permissionPersistence] = useState(
-    keptCheckout?.permissionPersistence ?? props.defaultPermissionPersistence,
-  );
-  const { executionPolicy, autoApprove } = threadAccessOf(permissionMode);
+  const permissionPersistence = props.defaultPermissionPersistence;
+  const access = permissionMode === undefined ? undefined : threadAccessOf(permissionMode);
+  const executionPolicy = access?.executionPolicy;
+  const autoApprove = access?.autoApprove === true;
   const slash = useComposerSlashCommands({
     textarea: () => textareaRef.current,
     draft: prompt,
@@ -862,8 +866,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       ...(projectId === undefined ? {} : { projectId: String(projectId) }),
       baseBranch,
       baseBranchChosen: baseBranchChosen.current,
-      permissionMode,
-      permissionPersistence,
       ...(workspaceOverride === undefined ? {} : { workspaceOverride }),
       ...(worktreeRemote === undefined ? {} : { worktreeRemote }),
       ...(startFromOriginOverride === undefined ? {} : { startFromOriginOverride }),
@@ -874,8 +876,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     drafts,
     draftScope,
     fanOutModels,
-    permissionMode,
-    permissionPersistence,
     projectId,
     startFromOriginOverride,
     worktreeRemote,
@@ -1285,7 +1285,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         modelOptionValues,
         ...(agentsModelToSend === undefined ? {} : { helperModel: agentsModelToSend }),
         ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
-        executionPolicy,
+        ...(executionPolicy === undefined ? {} : { executionPolicy }),
         permissionPersistence: isServer || isScratch ? "current-session" : permissionPersistence,
         ...(autoApprove ? { autoApprove: true } : {}),
         deliveryTarget: {
@@ -1355,6 +1355,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             // session, into threads it was never chosen for.
             extensionDraft.clear();
             threadMentions.clear();
+            pickMode(undefined);
             if (sentSource !== undefined) props.stashSource?.change(undefined);
             void agentsChoice?.onChange(undefined);
             setShortId(newShortId());
@@ -1422,6 +1423,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
           if (!mounted || nextDraftStarted) return;
           if (typedClaim.typedByPerson === true) noteTypedComposerText(typedScope, sentPrompt);
           setPrompt((current) => (current === "" ? sentPrompt : current));
+          pickMode(pickedMode);
           if (staged.length > 0) images.restore(staged);
           if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
           if (sentMentionChips.length > 0) threadMentions.restore(sentMentionChips);
@@ -1456,6 +1458,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       images,
       loadBranchNames,
       threadMentions,
+      pickMode,
+      pickedMode,
       fanningOut,
       primaryModel,
       extraModels,
@@ -2092,24 +2096,24 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                     : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
                 />
               ),
-              access: (
-                <PermissionModePicker
-                  autoSupported={props.autoSupported === true}
-                  autoReview={props.autoReview}
-                  onChange={(next) => {
-                    setPermissionMode(next);
-                    props.onPermissionModeChange?.(next);
-                  }}
-                  value={permissionMode}
-                  {...(props.permissionModes === undefined ? {} : { modes: props.permissionModes })}
-                  warningScope={
-                    props.projectId === undefined
-                      ? "machine"
-                      : { projectId: String(props.projectId) }
-                  }
-                  {...(props.creating === true ? { disabled: true } : {})}
-                />
-              ),
+              access:
+                permissionMode === undefined ? undefined : (
+                  <PermissionModePicker
+                    autoSupported={props.autoSupported === true}
+                    autoReview={props.autoReview}
+                    onChange={pickMode}
+                    value={permissionMode}
+                    {...(props.permissionModes === undefined
+                      ? {}
+                      : { modes: props.permissionModes })}
+                    warningScope={
+                      props.projectId === undefined
+                        ? "machine"
+                        : { projectId: String(props.projectId) }
+                    }
+                    {...(props.creating === true ? { disabled: true } : {})}
+                  />
+                ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true || props.fixedPrompt !== undefined}

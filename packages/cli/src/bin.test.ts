@@ -69,6 +69,7 @@ describe("server lifecycle CLI output", () => {
     try {
       expect(await runCli(["--help"], desktopIdentity("stable"))).toBe(0);
       expect(writes.join("")).toContain("octant pair [--source");
+      expect(writes.join("")).toContain("octant server start --create-service");
       expect(writes.join("")).toContain("octant connect thread-settings on [--groups <list>]");
       expect(writes.join("")).toContain(
         "default settle,archive, choose from settle,archive,limits,compaction",

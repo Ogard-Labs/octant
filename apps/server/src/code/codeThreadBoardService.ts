@@ -136,9 +136,24 @@ function latestProviderTurn(
   return latestTurn;
 }
 
-/** Whether the thread's own latest turn ran to its end: not failed, stopped or cut off. */
-export function latestCodeTurnEnded(works: ReadonlyArray<CodeBoardRuntimeWorkRecord>): boolean {
-  return latestProviderTurn(works)?.work.state === "completed";
+/**
+ * Whether the thread's own latest turn ran to its end: not failed, stopped or
+ * cut off. A turn the person rewound is no longer the thread's. It is looked up
+ * only where a turn completed, so a board of other threads asks nothing.
+ */
+export function latestCodeTurnEnded(
+  works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
+  rewoundTurnIds?: () => ReadonlySet<string>,
+): boolean {
+  if (!works.some(({ work }) => work.kind === "provider-turn" && work.state === "completed")) {
+    return false;
+  }
+  const removed = rewoundTurnIds?.();
+  const kept =
+    removed === undefined || removed.size === 0
+      ? works
+      : works.filter(({ work }) => !removed.has(String(work.id)));
+  return latestProviderTurn(kept)?.work.state === "completed";
 }
 
 export function boardRuntimeActivityFromWorks(

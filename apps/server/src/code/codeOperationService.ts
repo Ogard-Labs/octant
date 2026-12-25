@@ -1,9 +1,11 @@
+import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
   cleanedUpWorktreeSentence,
   type CleanedUpWorktreeStanding,
 } from "@octant/domain/code-worktree-cleanup-policy";
 import { messageSenderAfterEdit } from "@octant/domain/message-sender-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import type { CodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
 import { BACKGROUND_FETCH_TIME_LIMIT_MS } from "@octant/domain/code-checkout-fetch-policy";
@@ -15,7 +17,7 @@ import {
   type CodeChangesSinceMessageQuery,
   type CodeChangesSinceMessageResult,
 } from "@octant/contracts/code-changes-since-message";
-import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
+import type { CodeOperationEventAuthor, CodeStopRequester } from "./codeOperationEventStore";
 import type { ConnectorHistoryHandoffSource } from "../extensions/connectorHistoryHandoff";
 import {
   attachedFilesMessage,
@@ -59,7 +61,7 @@ import {
   type ProviderSignInFacts,
 } from "@octant/contracts";
 import { SIDE_CHAT_RETURN_UNAVAILABLE, type SideChatReturnResolver } from "../chat/sideChatReturn";
-import type { GitCommitCheck, GitService } from "./gitService";
+import type { GitCommitCheck, GitRewindCheck, GitService } from "./gitService";
 import {
   coveredAgentResultDeliveryMembers,
   validateAgentResultDelivery,
@@ -79,6 +81,8 @@ import type { SelectedExtensionResolver } from "../extensions/selectedExtensions
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
 import { chooseThreadTerminalFolder } from "./codeTerminalFolder";
+import { previewRewindFiles, rewindStateToken } from "./codeRewindFiles";
+import { sameCheckpoint } from "./codeRestorePoint";
 import { chooseCodeRewindFilePoint } from "./codeForkPoint";
 import { turnChangedFiles } from "./codeTurnChangedFiles";
 import { createHash, randomUUID } from "node:crypto";
@@ -145,7 +149,12 @@ import {
   type CodeTurnSentContext,
   type ComposedCodeProfileContext,
 } from "./codeTurnContext";
-import { checkoutWriters } from "./codeTurnOwnership";
+import {
+  checkoutWriters,
+  rootsOverlap,
+  turnFolders,
+  turnFoldersOverlap,
+} from "./codeTurnOwnership";
 import type { CodeProfileSkillResolver } from "./codeProfileSkillResolver";
 import {
   authorizeCodeOperation,
@@ -382,7 +391,7 @@ export interface CodeOperationAuthorityPort {
   ) => Promise<CleanedUpWorktreeStanding | undefined>;
   /**
    * Keeps the running request's principal for live Project rechecks during
-   * a queued comparison or a held stream. Each call checks access afresh.
+   * a queued comparison, restore or held stream. Each call checks access afresh.
    */
   readonly retainProjectAccess?: (
     windowId: WindowId,
@@ -564,6 +573,7 @@ export interface CodeOperationTerminalPort {
     readonly shell: string;
     readonly cwd: string;
     /** Authority this shell's persisted state belongs to; see TerminalLaunchInput. */
+    readonly projectId?: ProjectId;
     readonly stateScope: string;
     readonly columns: number;
     readonly rows: number;
@@ -1020,6 +1030,8 @@ export interface CodeOperationGitPort {
     readonly checkoutId: string;
     readonly checkoutRoot: string;
     readonly snapshot: CodeCheckpoint;
+    readonly rewind?: GitRewindCheck;
+    readonly current?: () => boolean;
     readonly executionPolicy: CodeThread["executionPolicy"];
   }) => Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }>;
   /**
@@ -1027,6 +1039,7 @@ export interface CodeOperationGitPort {
    * Optional so a host without it previews a rewind's files as unreadable.
    */
   readonly changesSince?: GitService["changesSince"];
+  readonly readTreeChanges?: GitService["readTreeChanges"];
 }
 
 type GitMutationOutcome =
@@ -1308,6 +1321,10 @@ export type CodeToolAskAnswer =
 
 export interface CodeOperationTurnPort {
   readonly start: (input: {
+    /** Only a fresh capture with no overlapping writer can identify Rewind paths. */
+    readonly exclusiveCheckpoint?: () => boolean;
+    /** A provider may not acquire a folder that was not held during admission. */
+    readonly foldersHeld?: (folders: ReadonlyArray<string>) => boolean;
     /** Options must come from this admitted request, even during concurrent retries. */
     readonly command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
     readonly windowId: WindowId;
@@ -1438,8 +1455,8 @@ export interface CodeOperationTurnPort {
     readonly thread: CodeThread;
     readonly checkoutRoot: string;
     readonly turnOperationId: CodeOperationId;
-    /** `"person"` only on the person's own Stop command; cleanup callers omit it. */
-    readonly stopRequestedBy?: "person";
+    /** Who gave the Stop command; the host's own interrupts and cleanup omit it. */
+    readonly stopRequestedBy?: CodeStopRequester;
     /** Who the Stop's marker on the turn names, when `stopRequestedBy` is set. */
     readonly stopRequestedAs?: CodeOperationEventAuthor;
   }) => Promise<CodeOperationTurnResult>;
@@ -1448,8 +1465,8 @@ export interface CodeOperationTurnPort {
     readonly checkoutRoot: string;
     /** When set, only this turn may be stopped; a different live turn is left running. */
     readonly turnOperationId?: CodeOperationId;
-    /** `"person"` only on the person's own Stop command; cleanup callers omit it. */
-    readonly stopRequestedBy?: "person";
+    /** Who gave the Stop command; the host's own interrupts and cleanup omit it. */
+    readonly stopRequestedBy?: CodeStopRequester;
     /** Who the Stop's marker on the turn names, when `stopRequestedBy` is set. */
     readonly stopRequestedAs?: CodeOperationEventAuthor;
   }) => Promise<
@@ -2087,11 +2104,15 @@ interface StartingTurn {
   readonly thread: CodeThread;
   readonly operationId: CodeOperationId;
   readonly checkoutRoot: string;
+  readonly extraFolders: ReadonlyArray<string>;
+  readonly providerRoot?: string;
+  freshCheckpoint?: true;
+  overlappingWriter?: true;
   /** What the start's operation reads as once it was stopped. */
   readonly stopped: CodeOperationResult;
   cancelled: boolean;
-  /** `"person"` when the person's own Stop released the start; nothing else sets it. */
-  stopRequestedBy: "person" | undefined;
+  /** Who gave the Stop command that released the start; nothing else sets it. */
+  stopRequestedBy: CodeStopRequester | undefined;
   /** Who that Stop's marker names: the stopping request's actor, not the start's. */
   stopRequestedAs: CodeOperationEventAuthor | undefined;
   /**
@@ -2555,7 +2576,12 @@ export class CodeOperationService {
         return this.#executeDecoded(
           windowId,
           { ...command, prompt: admitted.prompt },
-          sender === undefined ? options : { ...options, sender: messageSenderAfterEdit(sender) },
+          sender === undefined
+            ? options
+            : {
+                ...options,
+                sender: messageSenderAfterEdit(sender, admitted.sent, admitted.rewritten),
+              },
         );
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
@@ -2799,7 +2825,7 @@ export class CodeOperationService {
                 ? this.#holdStartingTurn(
                     turnThread,
                     command.operationId,
-                    root.checkoutRoot,
+                    root,
                     deliveredResult(
                       this.#providerResult(command.operationId, { state: "interrupted" }),
                     ),
@@ -2821,7 +2847,9 @@ export class CodeOperationService {
               // Held first, so no restore starts after this; one already
               // overwriting the files finishes before the checkpoint is taken.
               const restoring =
-                startingTurn === undefined ? undefined : this.#overwriteInFlight(root.checkoutRoot);
+                startingTurn === undefined
+                  ? undefined
+                  : this.#overwriteInFlight(root.checkoutRoot, turnFolders(startingTurn));
               if (restoring !== undefined) await restoring;
               let turnRefusal =
                 command.kind === "start-provider-turn"
@@ -2947,6 +2975,8 @@ export class CodeOperationService {
                   scope.checkout.kind === "remote-root"
                     ? undefined
                     : await this.#checkpoint(turnThread, scope.checkout.id, root.checkoutRoot);
+                if (checkpoint !== undefined && startingTurn !== undefined)
+                  startingTurn.freshCheckpoint = true;
                 if (command.expectedFirstTurn) {
                   moveCurrent = await this.#options.inspectMovedTurn?.({
                     thread: scope.thread,
@@ -3148,7 +3178,7 @@ export class CodeOperationService {
               // Stop or a Disable that landed while the controller took the
               // turn on would otherwise find `running` journaled and the turn
               // launched after it.
-              if (startingTurn.cancelled && startingTurn.stopRequestedBy === "person") {
+              if (startingTurn.cancelled && startingTurn.stopRequestedBy !== undefined) {
                 this.#journalStoppedStart(startingTurn);
                 journaledByStop = startingTurn.stopped;
               } else {
@@ -3309,14 +3339,9 @@ export class CodeOperationService {
         ),
         turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames) === false),
       );
-      const held = this.#holdStartingTurn(
-        turnThread,
-        command.operationId,
-        root.checkoutRoot,
-        stopped,
-      );
+      const held = this.#holdStartingTurn(turnThread, command.operationId, root, stopped);
       startingTurn = held;
-      const restoring = this.#overwriteInFlight(root.checkoutRoot);
+      const restoring = this.#overwriteInFlight(root.checkoutRoot, turnFolders(held));
       if (restoring !== undefined) await restoring;
       const recovered = await this.#providerTurn(
         command,
@@ -3366,19 +3391,31 @@ export class CodeOperationService {
   #holdStartingTurn(
     thread: CodeThread,
     operationId: CodeOperationId,
-    checkoutRoot: string,
+    root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     stopped: CodeOperationResult,
   ): StartingTurn {
     const turn: StartingTurn = {
       thread,
       operationId,
-      checkoutRoot,
+      checkoutRoot: root.checkoutRoot,
+      extraFolders: [...(root.extraFolders ?? [])],
+      ...(thread.workingFolderId && root.workingDirectory
+        ? { providerRoot: root.workingDirectory }
+        : {}),
       stopped,
       cancelled: false,
       stopRequestedBy: undefined,
       stopRequestedAs: undefined,
       journaled: false,
     };
+    if (mayWriteToRepository(thread.executionPolicy)) {
+      if (turnFolders(turn).some((folder) => this.#threadsWritingIn(folder, thread.id).length > 0))
+        turn.overlappingWriter = true;
+      for (const other of this.#startingTurns) {
+        if (turnFoldersOverlap(turn, other) && other.thread.id !== thread.id)
+          other.overlappingWriter = true;
+      }
+    }
     this.#startingTurns.add(turn);
     return turn;
   }
@@ -3412,11 +3449,11 @@ export class CodeOperationService {
         );
         if (page.frames.length < 256) break;
       }
-      // The person's Stop reads as their cancellation: the marker goes on
+      // A Stop command reads as a cancellation: the marker goes on
       // record ahead of the interrupted result, the same order the runtime's
       // own marker takes on a live turn. A runtime that had taken the start
       // on already wrote it when the same Stop reached it.
-      if (starting.stopRequestedBy === "person" && !marked) {
+      if (starting.stopRequestedBy !== undefined && !marked) {
         this.#options.events.append({
           threadId: starting.thread.id,
           operationId: starting.operationId,
@@ -3432,7 +3469,16 @@ export class CodeOperationService {
         threadId: starting.thread.id,
         operationId: starting.operationId,
         expectedCursor: cursor,
-        event: { kind: "operation-result", result: starting.stopped },
+        event: {
+          kind: "operation-result",
+          result:
+            starting.stopRequestedBy === "person" || starting.stopped.kind !== "provider-turn-state"
+              ? starting.stopped
+              : {
+                  ...starting.stopped,
+                  failure: { category: "failed", message: STOPPED_BY_ANOTHER },
+                },
+        },
       });
       starting.journaled = true;
     } catch {
@@ -5108,7 +5154,13 @@ export class CodeOperationService {
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
   ): Promise<
     | { readonly kind: "as-sent" }
-    | { readonly kind: "rewritten"; readonly prompt: CodeEvidenceReference }
+    | {
+        readonly kind: "rewritten";
+        readonly prompt: CodeEvidenceReference;
+        /** The words as they were sent, and as the turn gets them. */
+        readonly sent: string;
+        readonly rewritten: string;
+      }
     | {
         readonly kind: "refused";
         readonly category: "invalid" | "unavailable";
@@ -5138,7 +5190,12 @@ export class CodeOperationService {
     const prompt = outcome.kind === "send" ? outcome.prompt : outcome.request;
     if (prompt === text) return { kind: "as-sent" };
     try {
-      return { kind: "rewritten", prompt: evidence.put(prompt) };
+      return {
+        kind: "rewritten",
+        prompt: evidence.put(prompt),
+        sent: text,
+        rewritten: prompt,
+      };
     } catch {
       return {
         kind: "refused",
@@ -5530,6 +5587,17 @@ export class CodeOperationService {
     // A server thread's Git runs on its server; it never reaches this host's.
     const git =
       checkout.kind === "remote-root" ? this.#options.serverGit?.(thread) : this.#options.git;
+    // A paired phone has no standing window binding. Keep the initiating
+    // request's live Project check through the Git queue, including Undo.
+    const retainRestoreAuthority = () =>
+      this.#checkoutCurrent(
+        windowId,
+        thread,
+        checkout,
+        root,
+        admissionCurrent ?? (() => true),
+        this.#options.authority.retainProjectAccess?.(windowId),
+      );
     switch (command.kind) {
       case "start-terminal": {
         // A server thread's terminal is a login on its server, in its folder,
@@ -5700,6 +5768,7 @@ export class CodeOperationService {
           cwd: folder.cwd,
           ...(folder.extraFolders.length === 0 ? {} : { extraFolders: folder.extraFolders }),
           // The repository this checkout belongs to, not the path it sits at.
+          projectId: thread.projectId,
           stateScope: String(checkout.repositoryId),
           columns: command.columns,
           rows: command.rows,
@@ -5731,7 +5800,10 @@ export class CodeOperationService {
         } catch (error) {
           this.#terminalOwners.delete(command.terminalId);
           this.#options.terminalBrowserGrants?.abandon(command.terminalId);
-          if (error instanceof ServerTerminalRefusalError) {
+          if (
+            error instanceof ProjectGithubLoginUnavailable ||
+            error instanceof ServerTerminalRefusalError
+          ) {
             return this.#failed(command.operationId, "unavailable", error.message);
           }
           // A host without bubblewrap refuses every terminal. The person can
@@ -6225,7 +6297,13 @@ export class CodeOperationService {
           command.operationId,
           command.gitOperationId,
           "restore-checkpoint",
-          await this.#restoreInPlace(thread, checkout, root.checkoutRoot, command.checkpoint),
+          await this.#restoreInPlace(
+            thread,
+            checkout,
+            root.checkoutRoot,
+            command.checkpoint,
+            retainRestoreAuthority(),
+          ),
           checkout.id,
         );
       }
@@ -6309,7 +6387,19 @@ export class CodeOperationService {
           thread.workingFolderId === undefined ? undefined : root.workingDirectory,
         );
       case "rewind-code-thread":
-        return await this.#rewind(command, thread, checkout, root.checkoutRoot);
+        if (admissionCurrent?.() === false)
+          return this.#failed(
+            command.operationId,
+            "unauthorized",
+            "Checkout request is no longer current.",
+          );
+        return await this.#rewind(
+          command,
+          thread,
+          checkout,
+          root.checkoutRoot,
+          retainRestoreAuthority(),
+        );
       case "create-pull-request":
         return this.#pullRequest(command, thread, root.checkoutRoot, git, initiator, {
           windowId,
@@ -6532,7 +6622,7 @@ export class CodeOperationService {
                 thread,
                 checkoutRoot: root.checkoutRoot,
                 turnOperationId: command.turnOperationId,
-                stopRequestedBy: "person",
+                stopRequestedBy: initiator === "user" ? "person" : "another",
                 stopRequestedAs: requestedAs,
               }),
         );
@@ -6540,6 +6630,7 @@ export class CodeOperationService {
         // A turn still preparing is not the runtime's yet, so the runtime
         // cannot stop it; releasing it here is what lets a refused restore
         // through, as the refusal promised.
+        const stopRequestedBy = initiator === "user" ? "person" : "another";
         const stoppedStarts: StartingTurn[] = [];
         for (const starting of this.#startingTurns) {
           if (
@@ -6549,7 +6640,7 @@ export class CodeOperationService {
               String(starting.operationId) === String(command.turnOperationId))
           ) {
             starting.cancelled = true;
-            starting.stopRequestedBy = "person";
+            starting.stopRequestedBy = stopRequestedBy;
             starting.stopRequestedAs = requestedAs;
             this.#startingTurns.delete(starting);
             stoppedStarts.push(starting);
@@ -6558,7 +6649,7 @@ export class CodeOperationService {
         const cancelled = await this.#options.turns.cancel({
           thread,
           checkoutRoot: root.checkoutRoot,
-          stopRequestedBy: "person",
+          stopRequestedBy,
           stopRequestedAs: requestedAs,
           ...(command.turnOperationId === undefined
             ? {}
@@ -7129,7 +7220,7 @@ export class CodeOperationService {
         const matches = await untilAborted(
           signal,
           this.#ownMatchingComments(
-            { ...step.pullRequest, host: commentHost },
+            { ...step.pullRequest, projectId: thread.projectId, host: commentHost },
             step.commentDigest,
             step.reviewThreadId,
             signal,
@@ -7169,6 +7260,7 @@ export class CodeOperationService {
     if (read === undefined) return undefined;
     const comments = await read(
       {
+        ...(target.projectId && { projectId: target.projectId }),
         host: target.host,
         owner: target.owner,
         name: target.name,
@@ -7555,8 +7647,8 @@ export class CodeOperationService {
         ),
       ];
     }
-    // Git queues per checkout id, so two Projects on one folder would
-    // otherwise overwrite it at the same time.
+    // Hold overlapping folders against non-Git writers and reject a
+    // second overwrite before it can queue behind the first.
     if (this.#overwriteInFlight(checkoutRoot) !== undefined) {
       return [
         "conflict",
@@ -7572,6 +7664,8 @@ export class CodeOperationService {
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
     checkpoint: CodeCheckpoint,
+    current: () => boolean,
+    rewind?: GitRewindCheck,
   ): Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }> {
     const restore = this.#options.git.restoreCheckpoint;
     if (restore === undefined) return { status: "unavailable" };
@@ -7581,6 +7675,8 @@ export class CodeOperationService {
         checkoutId: checkout.id,
         checkoutRoot,
         snapshot: checkpoint,
+        ...(rewind === undefined ? {} : { rewind }),
+        current,
         executionPolicy: thread.executionPolicy,
       }),
     );
@@ -7704,13 +7800,23 @@ export class CodeOperationService {
         checkoutId: checkout.id,
         checkoutRoot,
         from: point.checkpoint.worktree,
+        includeSnapshot: true,
+        rewindPreview: true,
         executionPolicy: thread.executionPolicy,
       }).catch(() => undefined);
-      if (changes?.status !== "ready") files = { kind: "unavailable", reason: "unreadable" };
-      else {
-        const record = turnChangedFiles(changes.changes);
-        files = record === undefined ? { kind: "unchanged" } : { kind: "changes", changes: record };
-      }
+      const compare = this.#options.git.readTreeChanges;
+      const unavailable = { kind: "unavailable", reason: "unreadable" } as const;
+      files =
+        changes && compare
+          ? await previewRewindFiles({
+              checkoutRoot,
+              checkoutId: checkout.id,
+              checkpoint: point.checkpoint,
+              removed: turns.removed,
+              current: changes,
+              compare,
+            }).catch(() => unavailable)
+          : unavailable;
     }
     return decodeCodeOperationResult({
       kind: "rewind-preview",
@@ -7734,6 +7840,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
+    checkoutCurrent: () => boolean,
   ): Promise<CodeOperationResult> {
     const turns = this.#rewindTurns(command.operationId, thread, command.fromOperationId);
     if (turns.status === "refused") return turns.result;
@@ -7754,6 +7861,39 @@ export class CodeOperationService {
         );
       if (point.kind === "unchanged") files = "unchanged";
       else {
+        const preview =
+          command.previewOperationId === undefined
+            ? undefined
+            : this.#replay(thread.id, command.previewOperationId, 0, 16)
+                .frames.map((frame) =>
+                  frame.event.kind === "operation-result" ? frame.event.result : undefined,
+                )
+                .find((result) => result?.kind === "rewind-preview");
+        const selection = preview?.files.kind === "changes" ? preview.files.selection : undefined;
+        if (
+          preview?.fromOperationId !== command.fromOperationId ||
+          !selection ||
+          (command.fileScope !== "folder" && selection.threadPaths.length === 0)
+        )
+          return this.#failed(
+            command.operationId,
+            "conflict",
+            "No files were selected from a current preview. Open Rewind again to review the files.",
+          );
+        const rewind = createHash("sha256")
+          .update(
+            JSON.stringify([
+              command.operationId,
+              command.gitOperationId,
+              checkout.id,
+              turns.removed.map((turn) => turn.operationId),
+              command.previewOperationId,
+              command.scope,
+              command.fileScope ?? "thread",
+              selection.stateToken,
+            ]),
+          )
+          .digest("hex");
         // A retry after the files were put back but before this result was
         // journaled reads that restore's result rather than overwriting again.
         const filesReplay = this.#replay(thread.id, command.filesOperationId, 0, 16);
@@ -7761,17 +7901,64 @@ export class CodeOperationService {
           (frame) => frame.event.kind === "operation-result",
         )?.event;
         let restored: CodeOperationResult;
-        if (journaled?.kind === "operation-result") restored = journaled.result;
-        else {
+        if (
+          command.filesOperationId === command.operationId ||
+          (filesReplay.frames.length > 0 && !journaled)
+        )
+          return this.#failed(
+            command.operationId,
+            "conflict",
+            "The restore needs its own operation.",
+          );
+        if (journaled?.kind === "operation-result") {
+          if (journaled.result.kind !== "git-mutation-state" || journaled.result.rewind !== rewind)
+            return this.#failed(
+              command.operationId,
+              "conflict",
+              "This restore belongs to a different operation.",
+            );
+          restored = journaled.result;
+        } else {
           const refusal = this.#checkoutOverwriteRefusal(thread, checkoutRoot);
           if (refusal !== undefined) return this.#failed(command.operationId, ...refusal);
+          // The checkout can sit in Git's queue after approval. Rebuild
+          // the range and point from the live journal under that queue.
+          const current = () => {
+            if (!checkoutCurrent()) return false;
+            const live = this.#rewindTurns(command.operationId, thread, command.fromOperationId);
+            if (
+              live.status !== "ok" ||
+              live.removed.length !== turns.removed.length ||
+              live.removed.some((turn, i) => turn.operationId !== turns.removed[i]?.operationId) ||
+              live.kept.length !== turns.kept.length ||
+              live.kept.some((turn, i) => turn.operationId !== turns.kept[i]?.operationId)
+            )
+              return false;
+            const target = this.#rewindFilePoint(
+              thread,
+              checkout,
+              live.all,
+              command.fromOperationId,
+            );
+            return (
+              target.kind === "checkpoint" &&
+              sameCheckpoint(point.checkpoint, target.checkpoint) &&
+              checkoutCurrent()
+            );
+          };
           restored = this.#gitMutation(
             command.filesOperationId,
             command.gitOperationId,
             "restore-checkpoint",
-            await this.#restoreInPlace(thread, checkout, checkoutRoot, point.checkpoint),
+            await this.#restoreInPlace(thread, checkout, checkoutRoot, point.checkpoint, current, {
+              paths: command.fileScope === "folder" ? "folder" : selection.threadPaths,
+              current: (now) =>
+                rewindStateToken(checkout.id, point.checkpoint, turns.removed, now) ===
+                selection.stateToken,
+            }),
             checkout.id,
           );
+          if (restored.kind === "git-mutation-state") restored = { ...restored, rewind };
           // Journaled as a restore of its own, so Undo restore offers the way
           // back from it exactly as it does after Restore files to this point.
           this.#options.events.append({
@@ -7789,7 +7976,9 @@ export class CodeOperationService {
               : "failed",
             restored.kind === "git-mutation-state" && restored.undo !== undefined
               ? "The files could not all be put back, and some may already have changed. The conversation was not rewound. Undo restore puts back what was there."
-              : "The files could not be put back. Nothing changed.",
+              : restored.kind === "git-mutation-state" && restored.reason === "stale-state"
+                ? "The checkout changed. Open Rewind again to review the files. Nothing was rewound."
+                : "The files could not be put back. Nothing changed.",
           );
         files = "restored";
         undo = restored.undo;
@@ -7808,9 +7997,12 @@ export class CodeOperationService {
   }
 
   /** Settles once every overwrite of this checkout root has; none, nothing to wait on. */
-  #overwriteInFlight(checkoutRoot: string): Promise<unknown> | undefined {
+  #overwriteInFlight(
+    checkoutRoot: string,
+    roots: ReadonlyArray<string> = [checkoutRoot],
+  ): Promise<unknown> | undefined {
     const restoring = [...this.#overwritesInFlight]
-      .filter((restore) => restore.checkoutRoot === checkoutRoot)
+      .filter((restore) => roots.some((root) => rootsOverlap(root, restore.checkoutRoot)))
       .map((restore) => restore.settled);
     return restoring.length === 0 ? undefined : Promise.allSettled(restoring);
   }
@@ -8205,7 +8397,11 @@ export class CodeOperationService {
         step.pullRequest !== undefined &&
         this.#samePullRequest(
           thread.projectId,
-          { ...step.pullRequest, host: target.host },
+          {
+            ...step.pullRequest,
+            ...(target.projectId && { projectId: target.projectId }),
+            host: target.host,
+          },
           target,
         ) &&
         step.priorMatches !== undefined
@@ -8385,10 +8581,14 @@ export class CodeOperationService {
     );
     const thread = this.#options.authority.readThread(threadId);
     const host = thread === undefined ? undefined : await this.#repositoryHost(thread.projectId);
-    if (located?.status === "found" && host !== undefined) {
+    if (located?.status === "found" && thread !== undefined && host !== undefined) {
       const target = pullRequestTargetOf(located.pullRequest, host);
       if (target !== undefined)
-        return { status: "found", pullRequest: located.pullRequest, target };
+        return {
+          status: "found",
+          pullRequest: located.pullRequest,
+          target: { ...target, projectId: thread.projectId },
+        };
     }
     return {
       status: "missing",
@@ -9195,8 +9395,12 @@ export class CodeOperationService {
           mode: "code",
           threadId: String(command.threadId),
         });
+    const start = [...this.#startingTurns].find((item) => item.operationId === command.operationId);
     const turn = await this.#options.turns.start({
       command,
+      foldersHeld: (folders) =>
+        start !== undefined && folders.every((folder) => turnFolders(start).includes(folder)),
+      exclusiveCheckpoint: () => start?.freshCheckpoint === true && !start.overlappingWriter,
       ...(command.expectedFirstTurn
         ? {
             recheckMovedCheckout: async () => {

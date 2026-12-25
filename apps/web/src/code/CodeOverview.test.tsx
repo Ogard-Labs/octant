@@ -1305,6 +1305,26 @@ describe("CoordinatorProposalCards", () => {
     expect(choices.some((text) => text?.startsWith("Full access"))).toBe(false);
   });
 
+  it("starts a proposal that asks for no level at its Project's access", async () => {
+    render(
+      <CoordinatorProposalCards
+        controller={coordinatorController([proposal("01", {})])}
+        coordinatorThreadId={ids.thread as never}
+        onCreateThread={vi.fn()}
+        onOpenThread={vi.fn()}
+        projectAccess={{ defaultPermissionMode: "plan" }}
+        projectId={ids.project as never}
+      />,
+    );
+    const approve = await screen.findByRole("button", { name: "Review and approve" });
+    await waitFor(() => expect(approve).toBeEnabled());
+    fireEvent.click(approve);
+    const review = await screen.findByRole("dialog", { name: "Approve coordinator proposal" });
+    expect(within(review).getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Plan",
+    );
+  });
+
   it("leaves the window's selection alone when the requested model is not selectable here", async () => {
     const onSelectProvider = vi.fn();
     render(

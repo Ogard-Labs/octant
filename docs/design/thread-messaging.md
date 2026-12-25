@@ -761,12 +761,18 @@ maintainer decision, 2026-12-23). The transcript draws it
 - **Copies.** A fork, a branch and a resend after a usage pause keep the
   sender. An export, a shared snapshot and the page a
   [visitor link](hub-and-spokes.md#visitor-links) opens name only the kind,
-  never the thread, the computer or the routine. The provider that writes a
+  never the thread, the computer or the routine. A message Octant sent by itself
+  holds the host's sentence, not a sender's words, and that sentence can name
+  another thread, an account or a check. A shared snapshot and a visitor's page
+  say "Carried this thread on." in its place, unless the person asked for it. An
+  export, which is the person's own file, keeps the sentence, except the one for
+  a mailbox message, whose text the host never kept. The provider that writes a
   hand-off and a thread that moves to another computer get the prompt as it is
   stored, with no sender:
   the frame round it is what tells a model that an agent wrote the words. When
-  the person edits a queued message, the edited text counts as the whole of it
-  and the sender stays.
+  the person edits a queued message, the sender stays. An edit inside the host's
+  frame leaves the frame out of the sender's words as before; once the frame
+  itself is changed, the edited text counts as the whole of it.
 - **The sending side.** A tool step that sent messages keeps a receipt for each,
   at most eight: the recipient, what the host did at the call (`delivered`,
   `sent`, `next-turn` or `refused` with the reason) and the first line, 280

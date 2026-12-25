@@ -1,3 +1,4 @@
+import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1622,6 +1623,19 @@ describe("Project terminals", () => {
 
     expect(refusal(result)).toBe("unavailable");
     expect(terminals.launches).toEqual([]);
+    expect(events()).toEqual([]);
+  });
+
+  it("reports a signed-out Project login without returning arbitrary process diagnostics", async () => {
+    const { service, terminals, events } = harness();
+    terminals.launch = async () => {
+      throw new ProjectGithubLoginUnavailable();
+    };
+    const answer = await service.execute(windowId, "local-window", start());
+    expect(answer).toMatchObject({
+      kind: "project-terminal-refused",
+      message: expect.stringContaining("signed out"),
+    });
     expect(events()).toEqual([]);
   });
 

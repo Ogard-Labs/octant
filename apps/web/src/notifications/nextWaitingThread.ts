@@ -1,4 +1,8 @@
-import { inboxThreadKey, type ThreadAttentionSignal } from "./threadAttention";
+import {
+  inboxThreadKey,
+  type AskingThreadSignal,
+  type ThreadAttentionSignal,
+} from "./threadAttention";
 
 /**
  * A thread whose row reads Failed, which the jump visits after the threads that
@@ -16,6 +20,16 @@ export interface PairedWaitingRow {
   readonly threadId: string;
   readonly title: string;
   readonly awaitingKind?: "approval" | "user-input";
+}
+
+/**
+ * A thread on this computer that waits on the person with no request in this
+ * window's list to answer it by: opening the thread is all a row can offer.
+ * `asks` is what an earlier decision or a suggestion says.
+ */
+export interface UnlistedWaitingThread extends Omit<ThreadAttentionSignal, "reason"> {
+  readonly reason: AskingThreadSignal["reason"];
+  readonly asks?: string;
 }
 
 export interface PairedWaitingThread {

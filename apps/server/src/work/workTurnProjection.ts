@@ -45,7 +45,11 @@ import {
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
   withThreadMessageSteered,
 } from "../messageQueue/threadMessageSteeredRecord";
-import { hydrateJournalProjection } from "../persistence/journalHydration";
+import {
+  hydrateJournalProjection,
+  JOURNAL_HYDRATION_MAX_SCAN,
+  type JournalHydrationEnvelope,
+} from "../persistence/journalHydration";
 
 /** Isolate the new receipt from event and caller object aliases; legacy rows retain their shape. */
 function snapshotExternalInput(turn: WorkTurnState): WorkTurnState {
@@ -776,6 +780,75 @@ export function journalWorkTurnRestartSettlements(
 const RESTART_INTERRUPTED_MESSAGE =
   "Octant restarted while this turn was running, so it did not finish. Send a new message to continue.";
 
+function applyWorkTurnEnvelope(projection: WorkTurnProjection, event: JournalHydrationEnvelope) {
+  if (
+    (event.aggregateType !== undefined && event.aggregateType !== "work-turn") ||
+    event.eventVersion !== 1
+  ) {
+    return;
+  }
+  const aggregateVersion =
+    "aggregateVersion" in event && typeof event.aggregateVersion === "number"
+      ? event.aggregateVersion
+      : undefined;
+  const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
+  if (typeof threadId === "string") {
+    projection.noteActivity(threadId, event.globalSequence);
+  }
+  if (event.eventName === "work.turn-accepted@1") {
+    projection.applyJournaled(event.payload as WorkTurnAccepted, aggregateVersion);
+  } else if (event.eventName === "work.turn-updated@1") {
+    projection.applyJournaled(event.payload as WorkTurnUpdated, aggregateVersion);
+  } else if (event.eventName === "work.turn-loop-noticed@1") {
+    projection.applyJournaled(event.payload as WorkTurnLoopNoticed, aggregateVersion);
+  } else if (event.eventName === "work.turn-loop-stopped@1") {
+    projection.applyJournaled(event.payload as WorkTurnLoopStopped, aggregateVersion);
+  } else if (event.eventName === "work.turn-stall-noticed@1") {
+    projection.applyJournaled(event.payload as WorkTurnStallNoticed, aggregateVersion);
+  } else if (event.eventName === "work.thread-rewound@1") {
+    projection.applyJournaled(event.payload as WorkThreadRewound, aggregateVersion);
+  }
+}
+
+export interface ScannedWorkTurns {
+  readonly projection: WorkTurnProjection;
+  readonly throughSequence: number;
+  readonly count: number;
+}
+
+/**
+ * Fold the Work turn stream during a full compatibility scan. Keep only the
+ * projection, never a second copy of the journal. A failed fold must not
+ * change compatibility or skip recovery. Fall back to ordinary replay, which
+ * enforces the same scan bound and reports the original error.
+ */
+export function scanWorkTurns(maxScan = JOURNAL_HYDRATION_MAX_SCAN) {
+  let projection: WorkTurnProjection | undefined = new WorkTurnProjection();
+  let scanned = 0;
+  let throughSequence = 0;
+  return {
+    accept(event: JournalHydrationEnvelope) {
+      throughSequence = event.globalSequence;
+      if (event.aggregateType !== "work-turn" || projection === undefined) return;
+      if (++scanned > maxScan) {
+        projection = undefined;
+        return;
+      }
+      try {
+        applyWorkTurnEnvelope(projection, event);
+      } catch {
+        projection = undefined;
+      }
+    },
+    take(): ScannedWorkTurns | undefined {
+      if (projection === undefined) return undefined;
+      const result = { projection, throughSequence, count: scanned };
+      projection = undefined;
+      return result;
+    },
+  };
+}
+
 /**
  * Rebuilds the projection from the journal. `replay` returns the journal's
  * own rows, whose payloads the journal has decoded with the schema
@@ -802,8 +875,16 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
   readonly projection: WorkTurnProjection;
   readonly maxScan?: number;
   readonly snapshot?: { readonly throughSequence: number; readonly state: unknown };
+  /** Every verified Work turn in the scanned prefix, before any steering. */
+  readonly scannedTurns?: ScannedWorkTurns;
 }): "ok" | "snapshot-required" {
-  input.projection.clear();
+  // A valid snapshot also covers earlier steering. An unrelated deletion
+  // can clear the journal watermark without invalidating that snapshot.
+  const scan =
+    input.snapshot === undefined && input.scannedTurns?.projection === input.projection
+      ? input.scannedTurns
+      : undefined;
+  if (!scan) input.projection.clear();
   let afterSequence = 0;
   let restored = false;
   if (input.snapshot !== undefined) {
@@ -816,41 +897,19 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
     }
   }
   try {
-    const turns = hydrateJournalProjection({
-      replay: input.replay,
-      aggregateType: "work-turn",
-      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
-      afterSequence,
-      apply: (event) => {
-        if (
-          (event.aggregateType !== undefined && event.aggregateType !== "work-turn") ||
-          event.eventVersion !== 1
-        ) {
-          return;
-        }
-        const aggregateVersion =
-          "aggregateVersion" in event && typeof event.aggregateVersion === "number"
-            ? event.aggregateVersion
-            : undefined;
-        const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
-        if (typeof threadId === "string") {
-          input.projection.noteActivity(threadId, event.globalSequence);
-        }
-        if (event.eventName === "work.turn-accepted@1") {
-          input.projection.applyJournaled(event.payload as WorkTurnAccepted, aggregateVersion);
-        } else if (event.eventName === "work.turn-updated@1") {
-          input.projection.applyJournaled(event.payload as WorkTurnUpdated, aggregateVersion);
-        } else if (event.eventName === "work.turn-loop-noticed@1") {
-          input.projection.applyJournaled(event.payload as WorkTurnLoopNoticed, aggregateVersion);
-        } else if (event.eventName === "work.turn-loop-stopped@1") {
-          input.projection.applyJournaled(event.payload as WorkTurnLoopStopped, aggregateVersion);
-        } else if (event.eventName === "work.turn-stall-noticed@1") {
-          input.projection.applyJournaled(event.payload as WorkTurnStallNoticed, aggregateVersion);
-        } else if (event.eventName === "work.thread-rewound@1") {
-          input.projection.applyJournaled(event.payload as WorkThreadRewound, aggregateVersion);
-        }
-      },
-    });
+    // Restart reconciliation can append after the compatibility scan. Only
+    // the turn stream has a head start. Steering still replays from the start.
+    const remaining = (input.maxScan ?? JOURNAL_HYDRATION_MAX_SCAN) - (scan?.count ?? 0);
+    const turns =
+      remaining < 0
+        ? "snapshot-required"
+        : hydrateJournalProjection({
+            replay: input.replay,
+            aggregateType: "work-turn",
+            maxScan: remaining,
+            afterSequence: scan?.throughSequence ?? afterSequence,
+            apply: (event) => applyWorkTurnEnvelope(input.projection, event),
+          });
     if (turns !== "ok") {
       input.projection.clear();
       return turns;
