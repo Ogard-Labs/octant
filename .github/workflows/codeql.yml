@@ -36,39 +36,48 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" ]]; then
             git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
+          elif [[ "$EVENT_NAME" == "push" && -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            git fetch --no-tags --filter=blob:none origin "$BEFORE_SHA" || true
           fi
           node - << 'JS'
           const { execFileSync } = require("node:child_process");
           const fs = require("node:fs");
 
-          const all = [
-            { language: "actions", runner: "ubuntu-24.04", build_mode: "none" },
-            { language: "c-cpp", runner: "ubuntu-24.04", build_mode: "none" },
-            { language: "java-kotlin", runner: "ubuntu-24.04", build_mode: "none" },
-            { language: "javascript-typescript", runner: "ubuntu-24.04", build_mode: "none" },
-            { language: "python", runner: "ubuntu-24.04", build_mode: "none" },
-            { language: "swift", runner: "macos-15", build_mode: "autobuild" },
+          const makeAll = (swiftDesktop = true, swiftMobile = true) => [
+            { language: "actions", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { language: "c-cpp", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { language: "java-kotlin", runner: "ubuntu-24.04", build_mode: "manual", swift_desktop: false, swift_mobile: false },
+            { language: "javascript-typescript", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { language: "python", runner: "ubuntu-24.04", build_mode: "none", swift_desktop: false, swift_mobile: false },
+            { language: "swift", runner: "macos-26", build_mode: "manual", swift_desktop: swiftDesktop, swift_mobile: swiftMobile },
           ];
 
           const event = process.env.EVENT_NAME ?? "";
-          let selected = all;
+          let selected = makeAll(true, true);
 
           if (event === "pull_request" || event === "push") {
-            const diffArg = event === "pull_request" && process.env.BASE_SHA
-              ? `${process.env.BASE_SHA}...HEAD`
-              : "HEAD^1..HEAD";
+            const zeroSha = "0000000000000000000000000000000000000000";
+            let diffArg = null;
+            if (event === "pull_request" && process.env.BASE_SHA) {
+              diffArg = `${process.env.BASE_SHA}...HEAD`;
+            } else if (event === "push" && process.env.BEFORE_SHA && process.env.BEFORE_SHA !== zeroSha) {
+              diffArg = `${process.env.BEFORE_SHA}..HEAD`;
+            }
             let files = null;
-            try {
-              const out = execFileSync("git", ["diff", "--name-only", diffArg], {
-                encoding: "utf8",
-              });
-              files = out.split("\n").map((s) => s.trim()).filter(Boolean);
-            } catch {
-              files = null;
+            if (diffArg !== null) {
+              try {
+                const out = execFileSync("git", ["diff", "--name-only", diffArg], {
+                  encoding: "utf8",
+                });
+                files = out.split("\n").map((s) => s.trim()).filter(Boolean);
+              } catch {
+                files = null;
+              }
             }
             const codeqlConfigChanged = files === null || files.some(
               (f) => f === ".github/workflows/codeql.yml" || f.startsWith(".github/codeql/"),
@@ -80,17 +89,40 @@ jobs:
                   !f.includes("/visual-baselines/") &&
                   !f.includes("/__tests__/") &&
                   !f.includes("/fixtures/") &&
+                  !/^apps\/mobile\/modules\/[^/]+\/test\//.test(f) &&
                   !/\.(test|spec)\.(ts|tsx)$/.test(f),
               );
+              const swiftDesktop = nonIgnored.some(
+                (f) =>
+                  /^apps\/desktop\/native\/.*\.swift$/.test(f) ||
+                  /^scripts\/build-(code-file|device|fido|keychain|speech|work-confinement-gate).*\.ts$/.test(f),
+              );
+              const swiftMobile = nonIgnored.some(
+                (f) =>
+                  /^apps\/mobile\/.*\.swift$/.test(f) ||
+                  /\.podspec$/.test(f) ||
+                  /^apps\/mobile\/(app\.config\.ts|plugins\/)/.test(f),
+              );
+              const otherSwift = nonIgnored.some(
+                (f) => /\.swift$|(^|\/)Package\.swift$/.test(f) && !f.startsWith("scripts/"),
+              );
+              const runSwiftDesktop = swiftDesktop || (otherSwift && !swiftMobile);
+              const runSwiftMobile = swiftMobile;
               const matchers = {
                 actions: (f) => /^\.github\/(workflows|actions)\/.*\.ya?ml$/.test(f),
                 "c-cpp": (f) => /\.(c|cc|cpp|cxx|h|hh|hpp)$|(^|\/)(CMakeLists\.txt|binding\.gyp)$/.test(f),
-                "java-kotlin": (f) => /\.(java|kt|kts)$|(^|\/)build\.gradle(\.kts)?$/.test(f),
+                "java-kotlin": (f) =>
+                  /\.(java|kt|kts)$|(^|\/)build\.gradle(\.kts)?$/.test(f) ||
+                  /^apps\/mobile\/(app\.config\.ts|plugins\/|modules\/[^/]+\/android\/)/.test(f),
                 "javascript-typescript": (f) => /\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/.test(f),
                 python: (f) => /\.py$/.test(f),
-                swift: (f) => /\.swift$|(^|\/)Package\.swift$|\.podspec$/.test(f),
+                swift: () => runSwiftDesktop || runSwiftMobile,
               };
-              selected = all.filter((entry) => nonIgnored.some(matchers[entry.language]));
+              selected = makeAll(runSwiftDesktop, runSwiftMobile).filter((entry) =>
+                entry.language === "swift"
+                  ? matchers.swift()
+                  : nonIgnored.some(matchers[entry.language]),
+              );
             } else if (!codeqlConfigChanged && files.length === 0) {
               selected = [];
             }
@@ -100,7 +132,7 @@ jobs:
             process.env.GITHUB_OUTPUT,
             `has_languages=${selected.length > 0 ? "true" : "false"}\nmatrix=${JSON.stringify({ include: selected })}\n`,
           );
-          console.log("Selected CodeQL languages:", selected.map((s) => s.language));
+          console.log("Selected CodeQL languages:", selected);
           JS
 
   analyze:
@@ -122,15 +154,150 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      # Prepare Android Gradle project before CodeQL initialization so manual
+      # tracing captures only the production Kotlin module compilation.
+      - if: matrix.language == 'java-kotlin'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/package.json', 'apps/mobile/modules/**', 'apps/mobile/plugins/**') }}
+          restore-keys: android-gradle-${{ runner.os }}-
+      - name: Generate Android project for Kotlin analysis
+        if: matrix.language == 'java-kotlin'
+        env:
+          CI: "1"
+          NODE_ENV: production
+          EAS_BUILD_PROFILE: production
+          EXPO_NO_DOTENV: "1"
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_NO_TELEMETRY_DETACH: "1"
+          EXPO_OFFLINE: "1"
+          OCTANT_MOBILE_PUSH: "0"
+        run: |
+          bun install --frozen-lockfile
+          (cd apps/mobile && node ../../node_modules/expo/bin/cli prebuild --platform android --no-install --skip-dependency-update react,react-native,expo,react-native-web)
+
+      # Prepare Xcode and optional iOS CocoaPods workspace before CodeQL init so
+      # manual tracing captures actual Swift compilation of production targets.
+      - if: matrix.language == 'swift'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - if: matrix.language == 'swift'
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
+      - if: matrix.language == 'swift' && matrix.swift_mobile
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ios-cocoapods-${{ runner.os }}-${{ hashFiles('bun.lock', 'apps/mobile/package.json', 'apps/mobile/app.config.ts') }}
+          restore-keys: ios-cocoapods-${{ runner.os }}-
+      - name: Select release Xcode 26+ and prepare Swift dependencies
+        if: matrix.language == 'swift'
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+          SWIFT_MOBILE: ${{ matrix.swift_mobile }}
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -vi 'beta\|rc' | sort -V | tail -1)
+          if [ -z "$xcode" ]; then
+            echo "No release Xcode 26 or later on this runner image:"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          bun install --frozen-lockfile
+          if [[ "$SWIFT_MOBILE" == "true" ]]; then
+            (cd apps/mobile && OCTANT_MOBILE_PUSH=1 bunx expo prebuild --platform ios --no-install)
+            (cd apps/mobile/ios && pod install)
+          fi
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build_mode }}
           config-file: ./.github/codeql/codeql-config.yml
-      - name: Autobuild
-        if: matrix.build_mode == 'autobuild'
-        uses: github/codeql-action/autobuild@v3
+
+      - name: Compile Android Kotlin modules for CodeQL
+        if: matrix.language == 'java-kotlin'
+        working-directory: apps/mobile/android
+        env:
+          CI: "1"
+          NODE_ENV: production
+          EAS_BUILD_PROFILE: production
+          EXPO_NO_DOTENV: "1"
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_NO_TELEMETRY_DETACH: "1"
+          EXPO_OFFLINE: "1"
+          OCTANT_MOBILE_PUSH: "0"
+        run: >-
+          ./gradlew --no-daemon --max-workers=2 --rerun-tasks
+          :octant-device-protection:compileReleaseKotlin
+          :octant-native-ui:compileReleaseKotlin
+          :octant-pinned-tls:compileReleaseKotlin
+          :octant-push:compileReleaseKotlin
+          :octant-share:compileReleaseKotlin
+
+      - name: Compile production desktop Swift helpers for CodeQL
+        if: matrix.language == 'swift' && matrix.swift_desktop
+        run: |
+          set -euo pipefail
+          bun scripts/build-keychain-helper.ts
+          bun scripts/build-fido-helper.ts
+          bun scripts/build-speech-helper.ts
+          bun scripts/build-device-helper.ts
+          bun scripts/build-code-file-helper.ts
+          bun scripts/build-work-confinement-gate.ts
+
+      - name: Compile production mobile iOS Swift targets for CodeQL
+        if: matrix.language == 'swift' && matrix.swift_mobile
+        working-directory: apps/mobile/ios
+        run: |
+          set -euo pipefail
+          for scheme in OctantDeviceProtection OctantNativeUi OctantPinnedTls OctantPush OctantShare OctantVideoSave; do
+            xcodebuild build \
+              -workspace Octant.xcworkspace \
+              -scheme "$scheme" \
+              -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              -configuration Debug \
+              CODE_SIGNING_ALLOWED=NO
+          done
+          xcodebuild build \
+            -project Octant.xcodeproj \
+            -target OctantNotificationService \
+            -target OctantStatusWidgetExtension \
+            -target OctantShareExtension \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO
+
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
         with:
