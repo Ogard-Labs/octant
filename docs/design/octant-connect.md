@@ -484,9 +484,11 @@ out.
   retry the connection with the saved pairing. The relay cannot tell the
   phone whether the computer would accept it. If the computer refuses
   authorization or the protocol is incompatible, automatic retries stop.
-  Waking the app, changing networks or asking to retry while offline leaves
-  that refusal in place. The person can try again while online. Reconnecting
-  never repeats a write whose answer was lost.
+  Waking the app, learning a new address or changing networks leaves the
+  refusal in place. The person can try again. If the phone cannot reach the
+  computer during that attempt, automatic retries stay off for that pairing
+  until the computer accepts it. Reconnecting never repeats a write whose
+  answer was lost.
 - **A computer away from its own address stays reachable.** A laptop that starts
   on another network has no address to listen on. Remote access stays on and
   waits for it, so the laptop is reached through Connect meanwhile, and listens

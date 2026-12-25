@@ -174,6 +174,18 @@ describe("ConnectionSupervisor", () => {
       supervisor.retryNow();
       expect(fake.bridge.resume).toHaveBeenCalledTimes(2);
       expect(fake.bridge.resume).toHaveBeenLastCalledWith("https://host.example");
+
+      fake.emit({ kind: "connecting", hostId: "office", displayName: "Remote host" });
+      isOnline = false;
+      networkListener?.(false);
+      isOnline = true;
+      networkListener?.(true);
+      expect(supervisor.status()).toEqual(blocked);
+      expect(fake.bridge.resume).toHaveBeenCalledTimes(2);
+
+      fake.emit({ kind: "idle" });
+      fake.emit({ kind: "unavailable", reason: "Host unavailable." });
+      expect(supervisor.status().kind).toBe("waiting-to-retry");
     },
   );
 

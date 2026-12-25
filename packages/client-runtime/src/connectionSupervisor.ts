@@ -112,6 +112,9 @@ export function createConnectionSupervisor(
   const observeWake = options.observeWake ?? defaultObserveWake;
   const listeners = new Set<(status: ConnectionStatus) => void>();
   let current: ConnectionStatus = { kind: "idle", attempts: 0 };
+  // A manual attempt can enter "connecting" even while offline on native
+  // clients. Keep the refusal until the host accepts or the pairing is reset.
+  let refusal: ConnectionStatus | undefined;
   let attempts = 0;
   let cancelRetry: (() => void) | undefined;
   let unsubscribeBridge: (() => void) | undefined;
@@ -137,10 +140,8 @@ export function createConnectionSupervisor(
   });
 
   const emitOffline = (): void => {
-    // Going offline, even during a manual retry, must not arm a refused session for auto-retry.
-    if (current.kind === "blocked") return;
     cancelPendingRetry();
-    emit({ kind: "offline", attempts, ...currentFacts() });
+    emit(refusal ?? { kind: "offline", attempts, ...currentFacts() });
   };
 
   const attempt = (): void => {
@@ -175,6 +176,10 @@ export function createConnectionSupervisor(
     stale = false,
     retryAfterMs?: number,
   ): void => {
+    if (refusal !== undefined) {
+      emit(refusal);
+      return;
+    }
     if (!online()) {
       emitOffline();
       return;
@@ -202,6 +207,7 @@ export function createConnectionSupervisor(
   const handleBridgeState = (state: RemoteSessionBridgeState): void => {
     switch (state.kind) {
       case "idle":
+        refusal = undefined;
         emit({ kind: "idle", attempts });
         return;
       case "connecting":
@@ -211,6 +217,7 @@ export function createConnectionSupervisor(
         emit({ kind: "connecting", attempts, ...stateFacts(state) });
         return;
       case "ready":
+        refusal = undefined;
         attempts = 0;
         cancelPendingRetry();
         emit({ kind: "connected", attempts: 0, ...stateFacts(state) });
@@ -224,7 +231,8 @@ export function createConnectionSupervisor(
       case "unauthorized":
       case "incompatible":
         cancelPendingRetry();
-        emit({ kind: "blocked", attempts, ...stateFacts(state) });
+        refusal = { kind: "blocked", attempts, ...stateFacts(state) };
+        emit(refusal);
         return;
     }
   };
