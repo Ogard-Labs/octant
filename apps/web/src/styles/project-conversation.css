@@ -33,6 +33,13 @@
 .project-destinations > [aria-current="page"] {
   background: var(--oct-fill-2);
 }
+/* In a narrow pane the switch offers only the view that is not open. With both
+   drawn, the handle cut "Conversation" off and left no way to Overview. */
+@container pane-header (max-width: 440px) {
+  .project-destinations > [aria-current="page"] {
+    display: none;
+  }
+}
 .project-conversation
   .code-thread-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero)) {
   display: flex;
