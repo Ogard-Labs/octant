@@ -1131,6 +1131,31 @@ it("refuses to guess between differently styled paragraphs after deleting and cl
   expect((await send({ revision: cleared.revision, text: deckText })).kind).toBe("saved");
 });
 
+it("refuses a partial refill across a revised intervening cue even if both empty cues match", async () => {
+  const parts = speakerNotesParts();
+  const middle = "<a:p><a:r><a:t>Revenue</a:t></a:r></a:p>";
+  substitute(
+    parts,
+    notesPath,
+    middle,
+    middle + '<a:p><a:r><a:rPr b="1"/><a:t>Closing</a:t></a:r></a:p>',
+  );
+  const { open, send, path } = file("pptx", parts);
+  const revenue = deckText.replace("\n> Discuss", "");
+  expect((await send({ revision: (await open()).revision, text: revenue })).kind).toBe("saved");
+  const { revision } = await open();
+  const bytes = readFileSync(path);
+  const revised = revenue.replace("> Revenue", "> Revenue!\n> Closing");
+  expect((await send({ revision, text: revised })).kind).toBe("unsupported");
+  expect(readFileSync(path)).toEqual(bytes);
+  const anchored = revenue.replace("> Revenue", "> Revenue\n> Closing");
+  expect((await send({ revision, text: anchored })).kind).toBe("saved");
+  substitute(parts, notesPath, ">Discuss<", "><");
+  expect(
+    Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+  ).toBe(0);
+});
+
 it("accepts a partial refill when the cleared paragraphs have the same style", async () => {
   const parts = speakerNotesParts();
   substitute(parts, notesPath, '<a:rPr b="1"/>', "");

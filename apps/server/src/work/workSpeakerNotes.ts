@@ -149,8 +149,16 @@ function changeBody(file: OfficePackage, name: string, original: string, lines: 
     for (const kind of ["run", "paragraph"] as const) {
       if (slots[kind] <= 0) continue;
       const choices = gap.filter(({ text, hasRun }) => !text && hasRun === (kind === "run"));
-      if (slots[kind] < choices.length)
+      if (slots[kind] < choices.length) {
+        // Even identical empty cues can straddle a revised paragraph.
+        // Picking the earlier one would shift that paragraph into its style.
+        const first = choices[0];
+        const last = choices.at(-1);
+        requireOffice(
+          first && last && gap.indexOf(last) - gap.indexOf(first) + 1 === choices.length,
+        );
         requireOffice(new Set(choices.map(({ node }) => emptyFormat(node))).size === 1);
+      }
     }
     for (const { node, text, hasRun } of gap) {
       if (!text) {
