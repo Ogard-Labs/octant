@@ -173,14 +173,13 @@ jobs:
               -configuration Debug \
               CODE_SIGNING_ALLOWED=NO
           done
-          # Compile all three app extensions in one xcodebuild invocation sharing DerivedData.
+          # Compile all three app extensions in one xcodebuild invocation.
           xcodebuild build \
             -project Octant.xcodeproj \
             -target OctantNotificationService \
             -target OctantStatusWidgetExtension \
             -target OctantShareExtension \
             -sdk iphonesimulator \
-            -derivedDataPath "$derived" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO
           ccache -s || true
