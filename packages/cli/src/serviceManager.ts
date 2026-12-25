@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, win32 } from "node:path";
 import { promisify } from "node:util";
@@ -49,6 +49,8 @@ export interface UserServiceStatus {
 
 export interface UserServiceManager {
   readonly kind: ServiceManagerKind;
+  /** Publish a new login service without replacement. Recheck it through readiness. */
+  createAndStart?(): Promise<() => Promise<void>>;
   /** Check an existing service descriptor without writing it or stopping the owner. */
   checkInstallTarget?(): Promise<void>;
   install(): Promise<void>;
@@ -193,6 +195,26 @@ export function createLaunchdUserServiceManager(
 
   return {
     kind: "launchd",
+    createAndStart: async () => {
+      const verify = await createPrivateDescriptor(
+        descriptorPath,
+        launchdDescriptor(invocation),
+        options.uid,
+      );
+      await runManagerCommand(runner, "/bin/launchctl", [
+        "enable",
+        `gui/${options.uid}/${LAUNCHD_LABEL}`,
+      ]);
+      await verify();
+      // RunAtLoad starts this job. Never kickstart an independently loaded label.
+      await runManagerCommand(runner, "/bin/launchctl", [
+        "bootstrap",
+        `gui/${options.uid}`,
+        descriptorPath,
+      ]);
+      await verify();
+      return verify;
+    },
     install: async () => {
       const descriptor = launchdDescriptor(invocation);
       await mkdir(dirname(descriptorPath), { recursive: true, mode: 0o700 });
@@ -338,6 +360,20 @@ export function createSystemdUserServiceManager(
 
   return {
     kind: "systemd",
+    createAndStart: async () => {
+      const verify = await createPrivateDescriptor(
+        unitPath,
+        systemdUnit(invocation, false),
+        options.uid,
+      );
+      await runSystemctl(["daemon-reload"]);
+      await verify();
+      await runSystemctl(["enable", SYSTEMD_UNIT]);
+      await verify();
+      await runSystemctl(["start", SYSTEMD_UNIT]);
+      await verify();
+      return verify;
+    },
     checkInstallTarget: () => checkPrivateDescriptor(unitPath, options.uid),
     install: async () => {
       await mkdir(dirname(unitPath), { recursive: true, mode: 0o700 });
@@ -752,6 +788,37 @@ async function checkPrivateDescriptor(path: string, uid: number): Promise<void> 
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
+}
+
+/** Publish a complete file atomically. An existing name, including a link, always wins. */
+async function createPrivateDescriptor(path: string, contents: string, uid: number) {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  await writeFile(temporary, contents, { flag: "wx", mode: 0o600 });
+  const original = await lstat(temporary);
+  try {
+    await link(temporary, path);
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "EEXIST")
+      throw new ServiceManagerError("unsafe-descriptor", "An existing service cannot be replaced.");
+    throw error;
+  } finally {
+    await rm(temporary);
+  }
+  const verify = async () => {
+    const current = await lstat(path);
+    if (
+      !current.isFile() ||
+      current.uid !== uid ||
+      (current.mode & 0o077) !== 0 ||
+      current.dev !== original.dev ||
+      current.ino !== original.ino ||
+      (await readFile(path, "utf8")) !== contents
+    )
+      throw new ServiceManagerError("unsafe-descriptor", "The new service descriptor changed.");
+  };
+  await verify();
+  return verify;
 }
 
 async function writePrivateDescriptor(path: string, contents: string, uid: number): Promise<void> {

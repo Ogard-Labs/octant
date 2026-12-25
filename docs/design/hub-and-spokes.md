@@ -5417,15 +5417,18 @@ inspection when ready. No connection starts from inspection alone.
   receipts already exist, including when they appear during upload. An
   explicit install root, data directory override or stored data location
   prevents proving an empty default target, so decline adoption there.
-  Reserve a fresh install directory exclusively and check for a service
-  again before enabling it. On macOS a launch agent can start during
-  bootstrap. If the active manager reports an enabled job still starting,
-  wait briefly for that same job to become ready without writing it again.
+  Require a signed build advertising `server start --create-service` before
+  installing it. Older builds must not fall back to ordinary startup, which
+  can replace a service. Reserve a fresh install directory exclusively and
+  check for a service again before asking the CLI to create and start a
+  [new user service](host-lifecycle.md). Wait for that same job to report
+  readiness without writing it again.
 - **Interrupted adoption.** Only the same running controller can offer a retry
   after it installed the build, verified the running user service and a
   later step failed. Its optional
   `canRetryInstall` hint on the person's SSH inspection grants no authority.
-  Recheck the same destination, state directory and archive digest, and match
+  Recheck the same destination, state directory and original archive by path
+  and digest, even when newer builds are available. Match
   the installed manifest and signature to that build before continuing.
   Before enabling the listener, require the original service descriptor and
   owner receipt, an active manager and an authenticated ready service with

@@ -218,11 +218,17 @@ printf '%s\\n%s\\n%s' "$r" "$(digest "$r/octant-artifact.json")" "$(digest "$r/o
  * CLI installed or refused, keeping its exit status.
  */
 const INSTALL_SCRIPT = `${ADOPTION_TARGET}
+supports_creation() {
+  usage=$("$1/bin/octant" --help) && printf '%s\\n' "$usage" | grep -Fxq '  octant server start --create-service'
+}
 if [ "$4" = resume ] && { [ "$5" != ssh-adoption ] || [ ! -L "$2" ]; } &&
   cmp -s -- "$1/octant-artifact.json" "$2/current/octant-artifact.json" &&
   cmp -s -- "$1/octant-artifact.sig" "$2/current/octant-artifact.sig"; then
   echo "This build is already installed."
   code=0
+elif [ "$5" = ssh-adoption ] && [ "$4" = fresh ] && ! supports_creation "$1"; then
+  echo "This build cannot create a service without replacing an existing one. Use a newer signed Octant build and review again." >&2
+  code=1
 elif [ "$5" = ssh-adoption ] && { [ "$4" = resume ] || install_present "$2" || ! mkdir -m 700 -- "$2"; }; then
   echo "${EXISTING_INSTALL_MESSAGE}" >&2
   code=1
@@ -239,36 +245,14 @@ const START_SCRIPT = `${VERIFY_SERVICE}
 if [ "$2" = ssh-adoption ]; then
   version=$3
   if [ -n "$4" ]; then
-    # Both enable and start rewrite the descriptor. Only the original instance may resume.
+    # Only the original service instance may resume. Never start or enable it again.
     [ "$(service_proof)" = "$4" ] || refuse
     printf '%s' "$4"
     exit 0
   fi
   if service_present; then echo "${EXISTING_INSTALL_MESSAGE}" >&2; exit 1; fi
-  status=$("$1" server enable)
-  code=$?
-  default_location && descriptor=$(file_digest "$unit") || refuse
-  # A RunAtLoad job can already be starting when launchd returns from bootstrap.
-  # Wait only for this precise transitional report, without rewriting the job.
-  if [ "$manager" = launchd ] && { [ "$code" != 0 ] || printf '%s\\n' "$status" | grep -Fxq 'Octant server service: ready'; }; then
-    attempts=0
-    while [ "$code" != 0 ]; do
-      [ "$code" = 1 ] && [ "$attempts" -lt 40 ] || refuse
-      for line in 'Octant server service: starting' 'Manager: launchd (active)' 'Policy: enabled'; do
-        printf '%s\\n' "$status" | grep -Fxq "$line" || refuse
-      done
-      attempts=$((attempts + 1))
-      sleep 0.25
-      default_location && [ "$(file_digest "$unit")" = "$descriptor" ] || refuse
-      status=$("$1" server status)
-      code=$?
-    done
-  else
-    [ "$code" = 0 ] || refuse
-    status=$("$1" server start) || exit 1
-  fi
+  status=$("$1" server start --create-service) || refuse
   verify_service
-  [ "$(file_digest "$unit")" = "$descriptor" ] || refuse
   printf '%s' "$proof"
   exit 0
 fi
@@ -309,6 +293,7 @@ interface PreparedPlan {
 }
 
 interface InterruptedInstall {
+  readonly buildPath: string;
   readonly sha256: string;
   readonly version: string;
   readonly proof?: string;
@@ -424,7 +409,9 @@ export class MemberInstallService {
     const previous = this.#installedBefore.get(retryKey);
     if (occupied && (!previous?.proof || previous.proof !== facts.facts.proof))
       return refused("incompatible-existing", EXISTING_INSTALL_MESSAGE);
-    const buildPath = await this.#options.builds.find(facts.facts.target);
+    const buildPath = occupied
+      ? previous?.buildPath
+      : await this.#options.builds.find(facts.facts.target);
     if (buildPath === undefined) {
       return startBuildDownload(
         this.#options.builds,
@@ -762,6 +749,7 @@ export class MemberInstallService {
       );
       if (installed && (adoptionBinding === undefined || serviceProof))
         this.#installedBefore.set(prepared.retryKey, {
+          buildPath: prepared.buildPath,
           sha256: build.sha256,
           version: build.version,
           ...(serviceProof ? { proof: serviceProof } : {}),

@@ -117,6 +117,7 @@ const decodeMemberInstallResult = Schema.decodeUnknownSync(MemberInstallResult);
 const STAND_IN_CLI = `#!/bin/sh
 if [ "$1" = --help ]; then
   echo "Usage:"
+  [ -f "$HOME/old-cli" ] || echo "  octant server start --create-service"
   [ -f "$HOME/old-cli" ] || echo "  octant server disable --remove-service"
   exit 0
 fi
@@ -170,23 +171,22 @@ case "$1 $2" in
     fi
     echo "Octant upgraded from \${from##*/} to $v." ;;
   "server enable")
-    if [ "$(uname -s)" = Darwin ]; then
-      mkdir -p "$HOME/Library/LaunchAgents"
-      echo "<plist/>" > "$HOME/Library/LaunchAgents/app.octant.server.plist"
-      cp -R "$HOME/staged-host/." "$HOME/Library/Application Support/Octant/"
-      echo "Octant server service: $(cat "$HOME/enable-state")"
-      echo "Manager: launchd (active)"
-      echo "Policy: enabled"
-      exit 1
-    fi
     mkdir -p "$HOME/.config/systemd/user" && echo "[Unit]" > "$HOME/.config/systemd/user/octant.service"
     echo "enabled" ;;
   "server run") exec node "$HOME/temporary-host.cjs" ;;
   "server start")
     rm -f "$HOME/owner-stopped"
-    if [ -d "$HOME/staged-host" ]; then
-      mkdir -p "$HOME/.local/share"
-      mv "$HOME/staged-host" "$HOME/.local/share/octant"
+    if [ "$3" = --create-service ]; then
+      if [ "$(uname -s)" = Darwin ]; then
+        mkdir -p "$HOME/Library/LaunchAgents"
+        (set -C; echo "<plist/>" > "$HOME/Library/LaunchAgents/app.octant.server.plist") || exit 1
+        cp -R "$HOME/staged-host/." "$HOME/Library/Application Support/Octant/"
+        if [ -f "$HOME/degraded" ]; then echo "Octant server service: degraded"; exit 1; fi
+      else
+        mkdir -p "$HOME/.config/systemd/user" "$HOME/.local/share"
+        (set -C; echo "[Unit]" > "$HOME/.config/systemd/user/octant.service") || exit 1
+        mv "$HOME/staged-host" "$HOME/.local/share/octant"
+      fi
     fi
     service_report ;;
   "server status")
@@ -888,8 +888,7 @@ describe("permanent installation from the SSH review", () => {
     const calls = server.calls();
     expect(calls.trim().split("\n")).toEqual([
       expect.stringMatching(/^server install --artifact /),
-      "server enable",
-      "server start",
+      "server start --create-service",
       "server status",
       "listener enable --hostname 100.101.102.103 --port 8443",
     ]);
@@ -1004,38 +1003,47 @@ describe("permanent installation from the SSH review", () => {
     expect(existsSync(join(server.state, "ssh-sessions"))).toBe(false);
   }, 30_000);
 
-  it.each(["starting", "degraded", "changed descriptor"])(
-    "waits only for the original launchd job during bootstrap (%s)",
+  it.each(["ready", "degraded", "changed descriptor"])(
+    "requires the new launchd job to be ready and unchanged (%s)",
     async (condition) => {
       const server = standInServer(["100.101.102.103"], "darwin");
       const setup = setUp({ server, placed: "none" });
       signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.3", 1, "preview", "darwin");
-      writeFileSync(
-        join(server.home, "enable-state"),
-        condition === "degraded" ? "degraded" : "starting",
-      );
+      if (condition === "degraded") writeFileSync(join(server.home, "degraded"), "");
       if (condition === "changed descriptor") writeFileSync(join(server.home, "swap-job"), "");
       const { install, inspect } = sshClient(setup);
       const progress = await install();
       const calls = server.calls().trim().split("\n");
       expect(calls.slice(0, 2)).toEqual([
         expect.stringMatching(/^server install /),
-        "server enable",
+        "server start --create-service",
       ]);
-      if (condition === "starting") {
+      if (condition === "ready") {
         expect(progress.state).toBe("installed");
         expect(calls.slice(2)).toEqual([
-          "server status",
           "server status",
           "listener enable --hostname 100.101.102.103 --port 8443",
         ]);
       } else {
-        expect(progress.steps.find(({ step }) => step === "start")?.state).toBe("failed");
+        const failed = condition === "degraded" ? "start" : "listen";
+        expect(progress.steps.find(({ step }) => step === failed)?.state).toBe("failed");
         expect(calls.slice(2)).toEqual(condition === "degraded" ? [] : ["server status"]);
-        expect((await inspect()).canRetryInstall).toBeUndefined();
+        if (condition === "degraded") expect((await inspect()).canRetryInstall).toBeUndefined();
       }
     },
   );
+
+  it("refuses an older signed build before installation without falling back to a replacing start", async () => {
+    const setup = setUp();
+    writeFileSync(join(setup.server.home, "old-cli"), "");
+    const progress = await sshClient(setup).install();
+    expect(progress.steps.find(({ step }) => step === "install")).toMatchObject({
+      state: "failed",
+      message: expect.stringContaining("Use a newer signed Octant build"),
+    });
+    expect(existsSync(join(setup.server.state, "install"))).toBe(false);
+    expect(setup.server.calls()).toBe("");
+  });
 
   it("never switches an existing service to another version, even if installed after review", async () => {
     const setup = setUp();
@@ -1138,6 +1146,7 @@ describe("permanent installation from the SSH review", () => {
     writeFileSync(failure, "");
     expect((await install()).steps.find(({ step }) => step === "listen")?.state).toBe("failed");
     expect(setup.store.memberComputers()).toEqual([]);
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
     const before = setup.server.calls();
     rmSync(failure);
     const second = sshClient(
@@ -1210,6 +1219,17 @@ describe("permanent installation from the SSH review", () => {
     expect((await inspect()).canRetryInstall).toBeUndefined();
     expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
     expect(setup.server.calls()).not.toContain("listener enable");
+  });
+
+  it("refuses a changed local archive even when the same version is still signed", async () => {
+    const setup = setUp();
+    const { install, ask, adopt } = sshClient(setup);
+    writeFileSync(join(setup.server.home, "listen-fails"), "");
+    expect((await install()).steps.find(({ step }) => step === "listen")?.state).toBe("failed");
+    const before = setup.server.calls();
+    signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.3", 2);
+    expect(await ask(adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(setup.server.calls()).toBe(before);
   });
 
   it("refuses a retry when the installed build changed after review", async () => {
