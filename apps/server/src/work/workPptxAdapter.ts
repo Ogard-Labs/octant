@@ -330,7 +330,9 @@ function parseSlideXml(xml: string): SlideContent {
  * part or the slide-id list is missing so the caller can fall back to
  * filename-sort ordering.
  */
-function resolveSlideOrderFromPresentation(entries: Map<string, Uint8Array>): string[] | undefined {
+function resolveSlideOrderFromPresentation(
+  entries: ReadonlyMap<string, Uint8Array>,
+): string[] | undefined {
   const presData = entries.get("ppt/presentation.xml");
   if (presData === undefined) return undefined;
   const list = ooxmlFirstElement(textDecoder.decode(presData), "p:sldIdLst");
@@ -347,17 +349,22 @@ function resolveSlideOrderFromPresentation(entries: Map<string, Uint8Array>): st
   return Array.from(paths);
 }
 
-export function decodeEditableSlides(bytes: Uint8Array): string | undefined {
-  return decodePptx(bytes, "edit");
+export function decodeEditableSlides(entries: ReadonlyMap<string, Uint8Array>): string | undefined {
+  return decodeSlideParts(entries, "edit");
 }
 
-function decodePptx(bytes: Uint8Array, mode: "edit" | "export" = "export"): string | undefined {
-  let entries: Map<string, Uint8Array>;
+function decodePptx(bytes: Uint8Array): string | undefined {
   try {
-    entries = readWorkZip(bytes);
+    return decodeSlideParts(readWorkZip(bytes), "export");
   } catch {
     return undefined;
   }
+}
+
+function decodeSlideParts(
+  entries: ReadonlyMap<string, Uint8Array>,
+  mode: "edit" | "export",
+): string | undefined {
   const slidePattern = /^ppt\/slides\/slide(\d+)\.xml$/;
   const orderedPaths = resolveSlideOrderFromPresentation(entries);
   let slideXmls: string[];

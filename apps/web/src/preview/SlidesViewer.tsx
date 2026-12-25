@@ -129,10 +129,12 @@ export function SlidesViewer(props: {
             {current} / {slideCount}
           </span>
         </div>
-        {slideText.trim() && (
+        {props.chunks.some(
+          (chunk) => chunk.descriptor.kind === "slides" && chunk.descriptor.slide === current,
+        ) && (
           <OfficeEditButton
             manifest={props.manifest}
-            selection={{ kind: "slides", slide: current }}
+            selection={{ kind: "slides", slide: current, notes: speakerNotes ?? "" }}
           />
         )}
         <DocumentQuote

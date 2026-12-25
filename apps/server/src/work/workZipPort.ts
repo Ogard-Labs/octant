@@ -342,7 +342,10 @@ function readEntries(bytes: Uint8Array, records?: ZipRecord[]): Map<string, Uint
 
 export interface WorkZipRevision {
   readonly entries: ReadonlyMap<string, Uint8Array>;
-  readonly replace: (changes: ReadonlyMap<string, Uint8Array>) => Uint8Array;
+  readonly replace: (
+    changes: ReadonlyMap<string, Uint8Array>,
+    additions?: readonly WorkZipEntry[],
+  ) => Uint8Array;
 }
 
 /**
@@ -354,14 +357,19 @@ export function openWorkZipRevision(bytes: Uint8Array): WorkZipRevision {
   const entries = readEntries(bytes, records);
   return {
     entries,
-    replace(changes) {
+    replace(changes, additions = []) {
       for (const name of changes.keys()) {
         if (!entries.has(name)) throw new Error("Cannot add a ZIP entry during revision");
       }
+      if (entries.size + additions.length > MAX_WORK_ZIP_ENTRY_COUNT)
+        throw new Error("Too many ZIP entries");
+      // Generate only the new records. Their central offsets are rebased below.
+      const added: ZipRecord[] = [];
+      if (additions.length) readEntries(writeWorkZip(additions), added);
       const locals: Uint8Array[] = [];
       const directory: Uint8Array[] = [];
       let offset = 0;
-      for (const record of records) {
+      for (const record of [...records, ...added]) {
         const central = Buffer.from(record.centralHeader);
         central.writeUInt32LE(offset, 42);
         directory.push(central);
@@ -381,10 +389,21 @@ export function openWorkZipRevision(bytes: Uint8Array): WorkZipRevision {
         offset += header.length + payload.length;
       }
       const end = Buffer.from(bytes.subarray(-22));
+      end.writeUInt16LE(directory.length, 8);
+      end.writeUInt16LE(directory.length, 10);
+      end.writeUInt32LE(
+        directory.reduce((size, record) => size + record.length, 0),
+        12,
+      );
       end.writeUInt32LE(offset, 16);
       const result = Buffer.concat([...locals, ...directory, end]);
       const reopened = readEntries(result, []);
-      if (entries.size !== reopened.size) throw new Error("Changed ZIP entry count");
+      if (entries.size + additions.length !== reopened.size)
+        throw new Error("Unexpected ZIP entry count");
+      for (const { name, data } of additions) {
+        const saved = reopened.get(name);
+        if (!saved || Buffer.compare(saved, data) !== 0) throw new Error("Unexpected ZIP addition");
+      }
       for (const [name, original] of entries) {
         const saved = reopened.get(name);
         if (!saved || Buffer.compare(saved, changes.get(name) ?? original) !== 0)

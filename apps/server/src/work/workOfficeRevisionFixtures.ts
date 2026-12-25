@@ -321,3 +321,42 @@ export function presentationParts(): Parts {
   );
   return parts;
 }
+
+/** The first slide is slide2, and its notes occupy the name slide1 might otherwise use. */
+export function speakerNotesParts(): Parts {
+  const parts = presentationParts();
+  const name = "ppt/notesSlides/notesSlide1.xml";
+  parts.delete("ppt/notesSlides/notesSlide2.xml");
+  for (const path of ["[Content_Types].xml", "ppt/slides/_rels/slide2.xml.rels"])
+    substitute(parts, path, "notesSlide2.xml", "notesSlide1.xml");
+  relate(
+    parts,
+    "ppt/notesSlides/_rels/notesSlide1.xml.rels",
+    "rId1",
+    "slide",
+    "../slides/slide2.xml",
+  );
+  const shape = (id: number, type: string, content: string) =>
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${type}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="${type}" idx="${id - 2}"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${content}</p:txBody></p:sp>`;
+  parts.set(
+    name,
+    encoder.encode(
+      `<p:notes xmlns:p="${presentation}" xmlns:a="${drawing}"><p:cSld><p:spTree>` +
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' +
+        shape(2, "sldImg", "<a:p/>") +
+        shape(
+          3,
+          "body",
+          '<a:p><a:r><a:rPr b="1"/><a:t>Discuss</a:t></a:r></a:p><a:p><a:r><a:t>Revenue</a:t></a:r></a:p>',
+        ) +
+        shape(
+          4,
+          "sldNum",
+          '<a:p><a:fld id="{D928BE42-9A22-47F6-913D-89D41C16EEAE}" type="slidenum"><a:t>1</a:t></a:fld></a:p>',
+        ) +
+        shape(5, "ftr", "<a:p><a:r><a:t>Revenue</a:t></a:r></a:p>") +
+        "</p:spTree></p:cSld></p:notes>",
+    ),
+  );
+  return parts;
+}

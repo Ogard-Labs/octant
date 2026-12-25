@@ -6,7 +6,7 @@ export type OfficeSelection =
       readonly column: number;
       readonly address: string;
     }
-  | { readonly kind: "slides"; readonly slide: number };
+  | { readonly kind: "slides"; readonly slide: number; readonly notes: string };
 
 export function selectionLabel(selection: OfficeSelection): string {
   switch (selection.kind) {
@@ -21,6 +21,7 @@ export function selectionLabel(selection: OfficeSelection): string {
 
 interface Field {
   readonly label: string;
+  readonly speakerNotes?: true;
   readonly start: number;
   readonly end: number;
   readonly value: string;
@@ -52,30 +53,55 @@ function cell(source: string, selection: Extract<OfficeSelection, { kind: "workb
   return [];
 }
 
+const notePrefix = "\n> ";
+
+function slideFields(source: string, slide: number): Field[] {
+  const separator = "\n---\n";
+  let start = 0;
+  for (let i = 1; i < slide; i++) {
+    const at = source.indexOf(separator, start);
+    if (at < 0) return [];
+    start = at + separator.length;
+  }
+  const next = source.indexOf(separator, start);
+  const end = next < 0 ? source.length : next;
+  const content = source.slice(start, end);
+  const notes = content.indexOf(notePrefix);
+  const body = notes < 0 ? content : content.slice(0, notes);
+  const fields: Field[] = [];
+  let bullet = 0;
+  let offset = start;
+  if (body) {
+    for (const line of body.split("\n")) {
+      if (fields.length >= 128 || !/^[#-] /.test(line)) return [];
+      const label = line.startsWith("# ") ? "Title" : "Line " + ++bullet;
+      fields.push({ label, start: offset + 2, end: offset + line.length, value: line.slice(2) });
+      offset += line.length + 1;
+    }
+  }
+  fields.push({
+    label: "Speaker notes",
+    speakerNotes: true,
+    start: start + body.length,
+    end,
+    value: notes < 0 ? "" : content.slice(notes + notePrefix.length).replaceAll(notePrefix, "\n"),
+  });
+  return fields;
+}
+
 /** Only complete source returned for this exact preview can supply edit offsets. */
 export function officeFields(source: string, selection: OfficeSelection): Field[] {
   if (selection.kind === "workbook") return cell(source, selection);
-  const lines: Field[] = [];
-  let slide = 1;
-  let bullet = 0;
+  if (selection.kind === "slides") return slideFields(source, selection.slide);
   let line = 0;
   for (let start = 0; start <= source.length; line++) {
     const newline = source.indexOf("\n", start);
     const end = newline === -1 ? source.length : newline;
-    const content = source.slice(start, end);
-    if (selection.kind === "document") {
-      if (line === selection.index)
-        return [{ label: selectionLabel(selection), start, end, value: content }];
-    } else if (content === "---") {
-      if (++slide > selection.slide) break;
-    } else if (slide === selection.slide) {
-      if (lines.length >= 128 || !/^[#-] /.test(content)) return [];
-      const label = content.startsWith("# ") ? "Title" : "Line " + ++bullet;
-      lines.push({ label, start: start + 2, end, value: content.slice(2) });
-    }
+    if (line === selection.index)
+      return [{ label: selectionLabel(selection), start, end, value: source.slice(start, end) }];
     start = end + 1;
   }
-  return lines;
+  return [];
 }
 
 export function replaceOfficeField(
@@ -85,8 +111,10 @@ export function replaceOfficeField(
   value: string,
 ): string {
   const next =
-    selection.kind === "workbook" && /[",\n\r]/.test(value)
-      ? '"' + value.replaceAll('"', '""') + '"'
-      : value;
+    field.speakerNotes && value
+      ? notePrefix + value.replaceAll("\n", notePrefix)
+      : selection.kind === "workbook" && /[",\n\r]/.test(value)
+        ? '"' + value.replaceAll('"', '""') + '"'
+        : value;
   return source.slice(0, field.start) + next + source.slice(field.end);
 }

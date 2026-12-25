@@ -34,6 +34,7 @@ import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import {
   wordParts,
   presentationParts,
+  speakerNotesParts,
   workbookParts,
   packageBytes,
   substitute,
@@ -736,4 +737,276 @@ it("omits a synthetic title for a table-only slide but keeps a real Untitled tit
     "# Untitled\n---\n# Last heading\n- Fixed",
   );
   expect((await open()).text).toBe(text);
+});
+
+const notesPath = "ppt/notesSlides/notesSlide1.xml";
+const notesLink = "ppt/slides/_rels/slide2.xml.rels";
+const deckText = "# First\n- Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+
+it("edits only the linked notes body in presentation order and reopens its exact reviewed text", async () => {
+  const parts = speakerNotesParts();
+  const { open, send, preview, path } = file("pptx", parts);
+  const source = await open();
+  expect(source.text).toBe(deckText);
+  const before = await preview();
+  expect(before.content[0]).toMatchObject({ speakerNotes: "Discuss\nRevenue" });
+  const text = deckText.replace("Discuss", "R&D <test> 😃");
+  const result = await send({ revision: source.revision, text });
+  expect(result).toMatchObject({ kind: "saved", text });
+  expect(result).toEqual({ ...(await open()), kind: "saved" });
+  const bytes = readFileSync(path);
+  expect(getWorkFormatAdapter("pptx")?.decode(bytes)).toBe(
+    "# First\n- Revenue\n---\n# Last\n- Fixed",
+  );
+  substitute(parts, notesPath, "Discuss", "R&amp;D &lt;test&gt; 😃");
+  const reopened = readWorkZip(bytes);
+  expect([...reopened.keys()]).toEqual([...parts.keys()]);
+  for (const [name, part] of parts) expect(Buffer.compare(reopened.get(name)!, part), name).toBe(0);
+  expect((await preview()).content).toEqual([
+    { ...before.content[0], speakerNotes: "R&D <test> 😃\nRevenue" },
+    before.content[1],
+  ]);
+  expect(await send({ revision: source.revision, text: deckText })).toEqual({ kind: "conflict" });
+  expect(readFileSync(path)).toEqual(bytes);
+});
+
+it("adds notes on the slide without a notes part, preserving the occupied name and the other slide", async () => {
+  const parts = speakerNotesParts();
+  const { open, send, path, preview } = file("pptx", parts);
+  const source = await open();
+  const text = deckText + "\n> ---\n> # Heading\n> - After & before";
+  expect(await send({ revision: source.revision, text })).toMatchObject({ kind: "saved", text });
+  expect((await open()).text).toBe(text);
+  const reopened = readWorkZip(readFileSync(path));
+  for (const [name, part] of parts)
+    if (name !== "[Content_Types].xml")
+      expect(Buffer.compare(reopened.get(name)!, part), name).toBe(0);
+  expect((await preview()).content[1]).toMatchObject({
+    speakerNotes: "---\n# Heading\n- After & before",
+  });
+  const next = await open();
+  expect((await send({ revision: next.revision, text: deckText })).kind).toBe("saved");
+  expect((await preview()).content[1]).not.toHaveProperty("speakerNotes");
+  expect((await open()).text).toBe(deckText);
+});
+
+it("fills an empty notes body without replacing the paragraph's end formatting", async () => {
+  const parts = speakerNotesParts();
+  substitute(
+    parts,
+    notesPath,
+    '<a:r><a:rPr b="1"/><a:t>Discuss</a:t></a:r></a:p><a:p><a:r><a:t>Revenue</a:t></a:r>',
+    '<a:endParaRPr lang="nb-NO"/>',
+  );
+  const { open, send, path } = file("pptx", parts);
+  const source = await open();
+  expect((await send({ revision: source.revision, text: deckText })).kind).toBe("saved");
+  expect((await open()).text).toBe(deckText);
+  expect(new TextDecoder().decode(readWorkZip(readFileSync(path)).get(notesPath))).toContain(
+    '<a:endParaRPr lang="nb-NO"/>',
+  );
+});
+
+it("reuses the notes master, keeps existing relationship IDs and matches its placeholder indexes", async () => {
+  const parts = speakerNotesParts();
+  const presentation = "http://schemas.openxmlformats.org/presentationml/2006/main";
+  const type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const master = "ppt/notesMasters/custom.xml";
+  const rels = "ppt/slides/_rels/slide1.xml.rels";
+  const existing = `<Relationship Id="rId1" Type="${type}/slide" Target="slide2.xml"/>`;
+  parts.set(
+    rels,
+    Buffer.from(
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${existing}</Relationships>`,
+    ),
+  );
+  parts.set(
+    master,
+    Buffer.from(
+      `<p:notesMaster xmlns:p="${presentation}"><p:cSld><p:spTree>` +
+        '<p:sp><p:nvSpPr><p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr></p:sp>' +
+        '<p:sp><p:nvSpPr><p:nvPr><p:ph type="body" idx="8"/></p:nvPr></p:nvSpPr></p:sp>' +
+        "</p:spTree></p:cSld></p:notesMaster>",
+    ),
+  );
+  substitute(
+    parts,
+    "[Content_Types].xml",
+    "</Types>",
+    `<Override PartName="/${master}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/></Types>`,
+  );
+  substitute(
+    parts,
+    "ppt/presentation.xml",
+    "<p:sldIdLst>",
+    '<p:notesMasterIdLst><p:notesMasterId r:id="rId4"/></p:notesMasterIdLst><p:sldIdLst>',
+  );
+  substitute(
+    parts,
+    "ppt/_rels/presentation.xml.rels",
+    "</Relationships>",
+    `<Relationship Id="rId4" Type="${type}/notesMaster" Target="notesMasters/custom.xml"/></Relationships>`,
+  );
+  substitute(
+    parts,
+    "ppt/notesSlides/_rels/notesSlide1.xml.rels",
+    "</Relationships>",
+    `<Relationship Id="rId2" Type="${type}/notesMaster" Target="../notesMasters/custom.xml"/></Relationships>`,
+  );
+  const { open, send, path } = file("pptx", parts);
+  const { revision } = await open();
+  expect((await send({ revision, text: deckText + "\n> Finish" })).kind).toBe("saved");
+  const reopened = readWorkZip(readFileSync(path));
+  const xml = (name: string) => new TextDecoder().decode(reopened.get(name));
+  expect(xml(rels)).toContain(existing + '<Relationship Id="rId2"');
+  expect(xml("ppt/notesSlides/notesSlide2.xml")).toContain('type="body" idx="8"');
+  expect(xml("ppt/notesSlides/_rels/notesSlide2.xml.rels")).toContain(
+    'Target="../notesMasters/custom.xml"',
+  );
+  for (const [name, part] of parts)
+    if (name !== "[Content_Types].xml" && name !== rels)
+      expect(Buffer.compare(reopened.get(name)!, part), name).toBe(0);
+});
+
+it.each([
+  [
+    "a text lock",
+    'name="body"/><p:cNvSpPr><a:spLocks noGrp="1"',
+    'name="body"/><p:cNvSpPr><a:spLocks noTextEdit="1"',
+  ],
+  ["two bodies", 'type="ftr"', 'type="body"'],
+  [
+    "a field",
+    '<a:r><a:rPr b="1"/><a:t>Discuss</a:t></a:r>',
+    '<a:fld type="date"><a:t>Discuss</a:t></a:fld>',
+  ],
+  ["a change spanning styles", "Discuss</a:t>", "Dis</a:t></a:r><a:r><a:t>cuss</a:t>"],
+  ["an inherited hyperlink", '<a:rPr b="1"/>', '<a:rPr b="1"><a:hlinkClick/></a:rPr>'],
+])("leaves the package intact for %s in the notes body", async (_, before, after) => {
+  const parts = speakerNotesParts();
+  substitute(parts, notesPath, before, after);
+  const { open, send, path, bytes } = file("pptx", parts);
+  const source = await open();
+  expect(
+    await send({ revision: source.revision, text: source.text.replace("Discuss", "Explain") }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it.each(["shared", "backlink", "duplicate", "external", "dangling"])(
+  "refuses a %s notes relationship",
+  async (kind) => {
+    const parts = speakerNotesParts();
+    if (kind === "shared") parts.set("ppt/slides/_rels/slide1.xml.rels", parts.get(notesLink)!);
+    if (kind === "backlink")
+      substitute(parts, "ppt/notesSlides/_rels/notesSlide1.xml.rels", "slide2.xml", "slide1.xml");
+    if (kind === "external")
+      substitute(parts, notesLink, 'Id="rId1"', 'Id="rId1" TargetMode="External"');
+    if (kind === "dangling") substitute(parts, notesLink, "notesSlide1.xml", "notesSlide42.xml");
+    if (kind === "duplicate")
+      substitute(
+        parts,
+        notesLink,
+        "</Relationships>",
+        '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/></Relationships>',
+      );
+    const { send, path, bytes } = file("pptx", parts);
+    const source = await send();
+    if (source.kind === "ready")
+      expect(
+        (await send({ revision: source.revision, text: deckText.replace("Discuss", "Explain") }))
+          .kind,
+      ).toBe("unsupported");
+    else expect(source.kind).toBe("unsupported");
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  },
+);
+
+it("rejects an unreviewed slide edit alongside notes and checks Work authority before writing", async () => {
+  const { open, send, path, bytes, authority, scope } = file("pptx", speakerNotesParts());
+  const { revision } = await open();
+  const text = deckText.replace("Discuss", "Explain");
+  for (const mixed of [
+    text + "\n> Other",
+    text.replace("First", "Title"),
+    text.replace("Explain", "\u0000"),
+  ])
+    expect((await send({ revision, text: mixed })).kind).toBe("unsupported");
+  expect((await send({ revision, text }, { ...authority, posture: "plan" })).kind).toBe(
+    "unauthorized",
+  );
+  scope.mockReturnValue(undefined);
+  expect((await send({ revision, text })).kind).toBe("unauthorized");
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it.each(["slide", "deck"])(
+  "counts UTF-8 text and notes for the whole %s before replacing the original",
+  async (limit) => {
+    const parts = speakerNotesParts();
+    const slideBytes = Buffer.byteLength("First\nRevenue\nRevenue\nRevenue");
+    const other = Buffer.byteLength("Last\nFixed");
+    const cap = limit === "slide" ? 256 * 1024 : 100;
+    const { open, send, path, preview } = file("pptx", parts, limit === "slide" ? 4_194_304 : cap);
+    const source = await open();
+    const note = "x".repeat(cap - slideBytes - (limit === "slide" ? 0 : other) - 4) + "😃";
+    const text = deckText.replace("Discuss\n> Revenue", note);
+    expect((await send({ revision: source.revision, text })).kind).toBe("saved");
+    const saved = readFileSync(path);
+    const current = await open();
+    expect(current.text).toBe(text);
+    expect((await preview()).content[0]).toMatchObject({ speakerNotes: note });
+    expect((await send({ revision: current.revision, text: text.replace("😃", "😃x") })).kind).toBe(
+      "unsupported",
+    );
+    expect(readFileSync(path)).toEqual(saved);
+    expect((await open()).revision).toBe(current.revision);
+  },
+);
+
+it("keeps unchanged formatted notes paragraphs intact when inserting a first line", async () => {
+  const parts = speakerNotesParts();
+  const { open, send, path } = file("pptx", parts);
+  const { revision } = await open();
+  const text = deckText.replace("> Discuss", "> First cue\n> Discuss");
+  expect((await send({ revision, text })).kind).toBe("saved");
+  substitute(
+    parts,
+    notesPath,
+    '<a:p><a:r><a:rPr b="1"/>',
+    '<a:p><a:r><a:t>First cue</a:t></a:r></a:p><a:p><a:r><a:rPr b="1"/>',
+  );
+  expect(
+    Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+  ).toBe(0);
+});
+
+it("fills a linked placeholder that has no text body without creating a second notes page", async () => {
+  const parts = speakerNotesParts();
+  substitute(
+    parts,
+    notesPath,
+    '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr b="1"/><a:t>Discuss</a:t></a:r></a:p><a:p><a:r><a:t>Revenue</a:t></a:r></a:p></p:txBody>',
+    "",
+  );
+  const { open, send, path, preview } = file("pptx", parts);
+  const { revision } = await open();
+  expect((await send({ revision, text: deckText })).kind).toBe("saved");
+  expect((await preview()).content[0]).toMatchObject({ speakerNotes: "Discuss\nRevenue" });
+  expect([...readWorkZip(readFileSync(path)).keys()]).toEqual([...parts.keys()]);
+});
+
+it("refuses clipped original notes even when the visible prefix looks editable", async () => {
+  const { send, bytes, path } = file("pptx", speakerNotesParts(), 30);
+  expect((await send()).kind).toBe("unsupported");
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("does not attach a second notes page when an orphan still links back to the slide", async () => {
+  const parts = speakerNotesParts();
+  parts.delete(notesLink);
+  const { send, open, bytes, path } = file("pptx", parts);
+  const { revision } = await open();
+  expect((await send({ revision, text: deckText })).kind).toBe("unsupported");
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
 });
