@@ -915,8 +915,12 @@ host that could miss the handoff evidence.
   Code checkout is itself a change. Staging, unstaging or committing edits
   counts as a change, even when the files on disk stay the same. If a Code
   provider works outside the observed checkout, Octant keeps the usual
-  alerts. Work compares folder metadata before and after the turn as well
-  as observing events. An incomplete comparison keeps notifications on.
+  alerts. Code and Work compare folder metadata before and after the turn.
+  This covers ignored files and changes inside submodules that a Git
+  checkpoint misses, and Work file events that might arrive late. The
+  comparison reads no file contents. It uses the folder listing limits
+  (1,000 entries and eight levels) and a two-second budget. Incomplete
+  observations keep notifications on.
   Only after [automatic settlement](workspace.md) succeeds does Octant
   suppress the thread and routine completion alerts. The global switch,
   **Never settle automatically**, pins and other holds still apply. A

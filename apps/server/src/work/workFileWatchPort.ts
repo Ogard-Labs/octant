@@ -36,6 +36,23 @@ export interface WorkFileWatchPort {
 }
 
 /**
+ * Git's own checkpoint covers its index and worktree. Also compare ignored
+ * files and the contents of nested checkouts, including their metadata.
+ * Only each checkout's own .git directory or worktree pointer is exempt.
+ */
+export async function codeCheckoutMetadata(
+  roots: readonly string[],
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  if (roots.length === 0) return;
+  try {
+    return await snapshot(roots, signal, "code");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * fs.watch has no delivery barrier. Compare metadata on both sides of an
  * opted-in run, including hidden names, without reading or retaining file
  * contents. A partial walk can never confirm an empty observation.
@@ -43,6 +60,7 @@ export interface WorkFileWatchPort {
 async function snapshot(
   roots: readonly string[],
   signal: AbortSignal,
+  scope: "work" | "code" = "work",
 ): Promise<string | undefined> {
   const deadline = AbortSignal.timeout(2_000);
   const hash = createHash("sha256");
@@ -50,6 +68,7 @@ async function snapshot(
   if (queue.length > MAX_WORK_FILE_LISTING_ENTRIES) return;
   for (const { root, path, depth } of queue) {
     if (signal.aborted || deadline.aborted) return;
+    if (scope === "code" && (await liveWorkFilesystem.lstat(path)).isSymbolicLink) return;
     const entry = await resolveContainedWorkPath(liveWorkFilesystem, root, path);
     if (!entry || entry.canonical !== path || entry.stat.changedAt === undefined) return;
     const { stat } = entry;
@@ -72,7 +91,13 @@ async function snapshot(
     for (const name of names) {
       if (!name || name === "." || name === ".." || name.includes("/") || name.includes("\uFFFD"))
         return;
-      queue.push({ root, path: joinWorkPath(path, name), depth: depth + 1 });
+      const child = joinWorkPath(path, name);
+      if (scope === "code" && depth === 0 && name === ".git") {
+        const admin = await liveWorkFilesystem.lstat(child);
+        if (!admin.isDirectory && !admin.isFile) return;
+        continue;
+      }
+      queue.push({ root, path: child, depth: depth + 1 });
     }
   }
   return signal.aborted || deadline.aborted ? undefined : hash.digest("hex");

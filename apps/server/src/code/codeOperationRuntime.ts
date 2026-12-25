@@ -274,6 +274,7 @@ import type { TurnAcceptance } from "../hostDrain";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import { WorkTurnFileObserver, type WorkTurnObservation } from "../work/workTurnFileObserver";
+import { codeCheckoutMetadata } from "../work/workFileWatchPort";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import { isRoutineHostScope } from "../routineHostScope";
 import { isCoordinatorHostTurn } from "../wiring/threadSecrets";
@@ -816,6 +817,7 @@ export interface CodeOperationRuntimeOptions {
    * the instance it already built for the listing surface.
    */
   readonly repositoryTestDiscovery?: Pick<RepositoryTestDiscoveryService, "discover">;
+  readonly checkoutMetadata?: typeof codeCheckoutMetadata;
   readonly gitObservationPort?: Pick<GitObservationPort, "observe"> &
     Partial<Pick<GitObservationPort, "readCapturedFile" | "readCommittedTextFile">> &
     Partial<
@@ -4720,6 +4722,7 @@ interface ActiveTurn {
   changedFilesObserved?: true;
   /** A claimed change conflicts with an empty final tree, even if later reverted. */
   providerClaimedChanges?: true;
+  readonly quietBaseline?: string;
   readonly hookFileObservation?: WorkTurnObservation;
   readonly hookRootCurrent?: () => boolean;
   /**
@@ -5821,6 +5824,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         input.checkoutRoot,
       );
     }
+    // Git excludes ignored files and does not capture edits inside a submodule.
+    // Only opted-in local turns need an independent metadata comparison.
+    const quietBaseline =
+      input.routineRun?.quietWhenNothingToDo === true &&
+      !remoteThread &&
+      mayWriteToRepository(input.thread.executionPolicy) &&
+      providerRoot === input.checkoutRoot &&
+      extraFolders.length === 0 &&
+      (linkedCheckpoints?.length ?? 1) === 1 + (input.thread.linkedCheckouts?.length ?? 0) &&
+      folderCurrent?.() !== false &&
+      input.admissionCurrent?.() !== false
+        ? await (this.#options.checkoutMetadata ?? codeCheckoutMetadata)(
+            linkedCheckpoints?.map((entry) => entry.checkoutRoot) ?? [input.checkoutRoot],
+            AbortSignal.timeout(2_000),
+          ).catch(() => undefined)
+        : undefined;
     if (revision !== undefined && this.#options.outlivingSessions !== undefined) {
       // A cancelled start may settle after a later turn has already finished.
       // Do not stop that turn's session on the stale start's behalf.
@@ -5980,6 +5999,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // folder watcher has not fired since the provider was acquired.
     if (revision !== undefined && folderCurrent !== undefined) inputGuards.push(folderCurrent);
     const active: ActiveTurn = {
+      ...(quietBaseline === undefined ? {} : { quietBaseline }),
       ...(hookRootCurrent === undefined ? {} : { hookRootCurrent }),
       ...(hookFileObservation === undefined ? {} : { hookFileObservation }),
       ...(releaseDrain === undefined ? {} : { releaseDrain }),
@@ -11111,6 +11131,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     };
   }
 
+  async #quietMetadataMatches(active: ActiveTurn): Promise<boolean> {
+    if (active.quietBaseline === undefined || active.abort.signal.aborted) return false;
+    const current = await this.#captureRootCurrent(active, () =>
+      this.#captureIdentityCurrent(active, true),
+    );
+    if (!current?.()) return false;
+    const after = await (this.#options.checkoutMetadata ?? codeCheckoutMetadata)(
+      active.linkedCheckpoints?.map((entry) => entry.checkoutRoot) ?? [active.checkoutRoot],
+      active.abort.signal,
+    );
+    return current() && after === active.quietBaseline;
+  }
+
   async #recordChangedFiles(active: ActiveTurn): Promise<void> {
     if (active.changedFilesRecording !== undefined) return active.changedFilesRecording;
     active.changedFilesRecording = (async () => {
@@ -11119,6 +11152,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // best-effort subset of repositories or an excluded pull cannot give it.
         const recordEmpty =
           active.routineRun?.quietWhenNothingToDo === true &&
+          active.quietBaseline !== undefined &&
           active.providerClaimedChanges !== true &&
           active.serverPlacement === undefined &&
           active.serverTools === undefined &&
@@ -11169,7 +11203,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           }
           const changedFiles =
             turnChangedFilesAcrossRepositories(groups) ??
-            (recordEmpty && groups.length === 1 + (active.thread.linkedCheckouts?.length ?? 0)
+            (recordEmpty &&
+            groups.length === 1 + (active.thread.linkedCheckouts?.length ?? 0) &&
+            (await this.#quietMetadataMatches(active))
               ? { files: [], total: 0, truncated: false }
               : undefined);
           if (changedFiles === undefined) return;
@@ -11190,7 +11226,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             (changedFiles.total === 0 &&
               (!completeRoot ||
                 active.reviewTreesUnchanged !== true ||
-                active.reviewLatest?.incoming !== undefined))
+                active.reviewLatest?.incoming !== undefined ||
+                !(await this.#quietMetadataMatches(active))))
           )
             return;
           const frame = this.#appendTurnEvent(active, {
@@ -11235,7 +11272,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           turnChangedFiles(result.changes) ??
           (completeRoot &&
           result.incoming === undefined &&
-          checkoutUnchanged(startCheckpoint, result.snapshot)
+          checkoutUnchanged(startCheckpoint, result.snapshot) &&
+          (await this.#quietMetadataMatches(active))
             ? { files: [], total: 0, truncated: false }
             : undefined);
         if (changedFiles === undefined) return;

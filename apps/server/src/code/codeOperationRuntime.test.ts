@@ -7653,6 +7653,8 @@ describe("CodeOperationRuntime", () => {
     "staged only",
     "staged only with diff",
     "new commit",
+    "ignored file",
+    "incomplete scan with diff",
     "unchanged with diff",
     "outside provider folder",
   ])(
@@ -7662,9 +7664,11 @@ describe("CodeOperationRuntime", () => {
       const connection = providerConnection(queue);
       let index = "e".repeat(40);
       let head = "a".repeat(40);
+      let metadata: string | undefined = "unchanged";
       const fixture = runtimeFixture({
         provider: providerDriver(connection),
         gitIndex: () => index,
+        checkoutMetadata: async () => metadata,
         ...(evidence === "new commit" ? { gitHead: () => head } : {}),
         ...(evidence === "outside provider folder"
           ? {
@@ -7716,6 +7720,8 @@ describe("CodeOperationRuntime", () => {
         await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
         if (evidence.startsWith("staged only")) index = "f".repeat(40);
         if (evidence === "new commit") head = "b".repeat(40);
+        if (evidence === "ignored file") metadata = "changed";
+        if (evidence === "incomplete scan with diff") metadata = undefined;
         if (evidence === "conflicting claim") {
           await Effect.runPromise(
             Queue.offer(
@@ -18323,6 +18329,7 @@ function runtimeFixture(options: {
   gitTreeDiff?: GitObservationPort["readTreeDiff"];
   gitIndex?: () => string;
   gitHead?: () => string;
+  checkoutMetadata?: () => Promise<string | undefined>;
   /** Commits that came in during the turn. Setting it gives the starting capture a HEAD. */
   gitIncoming?: GitObservationPort["readIncoming"];
   liveGit?: { readonly observation: GitObservationPort; readonly mutation: GitMutationPort };
@@ -19006,6 +19013,7 @@ function runtimeFixture(options: {
     },
     ...(options.pullRequestPort === undefined ? {} : { pullRequestPort: options.pullRequestPort }),
     ...(options.linkedIssues === undefined ? {} : { linkedIssues: options.linkedIssues }),
+    ...(options.checkoutMetadata && { checkoutMetadata: options.checkoutMetadata }),
     gitObservationPort: options.liveGit?.observation ?? {
       observe: async (root, _signal, observationOptions) =>
         options.gitObservationAt?.(root, observationOptions) ??
