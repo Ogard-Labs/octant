@@ -92,10 +92,14 @@
   2026-11-28). From one confirmation in Settings › Updates (**Update all
   computers…**), a person sees every connected computer's Octant and provider
   CLI versions — desktop apps and headless servers alike — or a concrete skip
-  reason. Headless is never a skip reason; valid reasons are offline,
-  connecting, incompatible, already updating, no permission, hub-introduced
+  reason. A failed Octant update check on a connected computer leaves its
+  update status unknown. Show that the check failed even when a provider
+  CLI can still update. Reserve “offline” for a lost connection or an
+  unreachable computer. Other skip reasons include connecting, incompatible,
+  already updating, no permission, hub-introduced
   (**Pair this computer to update it.**), a release ring that publishes no
-  headless build, or an older host without the update route. Preserve the
+  headless build, or an older host without the update route. Being headless
+  alone never prevents an update. Preserve the
   [compatibility recovery guidance](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy)
   in the fleet row, including which side needs updating and the local command
   when the host needs it. One drain choice (**Wait up to N minutes for

@@ -467,7 +467,9 @@ preference, reveals, clipboard actions, host commands or saved data.
   and description references, including while loading and after a failure.
   Scan version summaries, provider labels, offered notes and history. Keep
   step states and fixed skip reasons visible, including when only provider
-  CLIs update. A note with extra host text is private. Hide free-form errors and
+  CLIs update. If Octant could not check for updates, show that fixed
+  explanation without inferring that the computer is offline. A note with
+  extra host text is private. Hide free-form errors and
   progress details in full because they can repeat a different SSH alias.
   Selection, confirmation, retry and rollback use the original IDs, versions
   and requests. This scope leaves editable schedule and pin drafts and
