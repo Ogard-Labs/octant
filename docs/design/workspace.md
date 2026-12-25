@@ -2460,6 +2460,9 @@ those between edits. Refuse reordered matches or a change in the number of
 identical cues when a matching cue remains, since the editor cannot tell
 which formatting to retain. Edit the intervening text by position. Clear text
 in place and reuse cleared runs and empty paragraphs before adding new ones.
+When filling only some of the cleared paragraphs or empty placeholders,
+require matching paragraph and run formatting among the candidates. Within
+an empty paragraph, fill the first run only if all runs have the same style.
 Each nonempty line represents one paragraph. Do not infer blank lines that
 the preview omits. Refuse ambiguous or shared notes, locked text, fields,
 links on the shape or its text, embedded breaks and changes spanning

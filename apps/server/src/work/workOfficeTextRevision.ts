@@ -4,7 +4,6 @@ import {
   type OfficeNode,
   editOfficeAttribute,
   editText,
-  escapeOfficeText,
   officeAttribute,
   officeChild,
   officeDescendants,
@@ -149,6 +148,16 @@ function paragraphRuns(
   return runs;
 }
 
+// Only a single formatting group can own new text in an empty notes paragraph.
+export function emptyNoteRun(paragraph: OfficeNode): TextRun | undefined {
+  const runs = paragraphRuns(paragraph, [...officeDescendants(paragraph, "a:t")], "a");
+  const first = runs[0];
+  requireOffice(
+    runs.every((run) => run.end === 0 && run.format !== undefined && run.format === first?.format),
+  );
+  return first;
+}
+
 export function editParagraph(
   paragraph: OfficeNode,
   next: string,
@@ -163,18 +172,7 @@ export function editParagraph(
     return;
   }
   if (text === next) return;
-  const runs = paragraphRuns(paragraph, nodes, prefix);
-  const only = runs.length === 1 ? runs[0] : undefined;
-  if (only?.node.name === "a:t" && only.node.openEnd === only.node.end) {
-    requireOffice(only.format !== undefined);
-    edits.push({
-      start: only.node.end - 2,
-      end: only.node.end,
-      replacement: ">" + escapeOfficeText(next) + "</a:t>",
-    });
-    return;
-  }
-  editRuns(text, runs, next, edits, allowJoining);
+  editRuns(text, paragraphRuns(paragraph, nodes, prefix), next, edits, allowJoining);
 }
 
 /**

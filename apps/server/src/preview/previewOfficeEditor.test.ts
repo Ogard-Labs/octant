@@ -1115,3 +1115,72 @@ it("retains repeated cues in order and refuses an ambiguous deletion", async () 
     Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
   ).toBe(0);
 });
+
+it("refuses to guess between differently styled paragraphs after deleting and clearing cues", async () => {
+  const { open, send, path } = file("pptx", speakerNotesParts());
+  const revenue = deckText.replace("\n> Discuss", "");
+  for (const text of [revenue, revenue.replace("\n> Revenue", "")]) {
+    const { revision } = await open();
+    expect((await send({ revision, text })).kind).toBe("saved");
+  }
+  const cleared = await open();
+  const bytes = readFileSync(path);
+  expect((await send({ revision: cleared.revision, text: revenue })).kind).toBe("unsupported");
+  expect(readFileSync(path)).toEqual(bytes);
+  expect((await open()).revision).toBe(cleared.revision);
+  expect((await send({ revision: cleared.revision, text: deckText })).kind).toBe("saved");
+});
+
+it("accepts a partial refill when the cleared paragraphs have the same style", async () => {
+  const parts = speakerNotesParts();
+  substitute(parts, notesPath, '<a:rPr b="1"/>', "");
+  const { open, send, path } = file("pptx", parts);
+  const { revision } = await open();
+  const text = deckText.replace("\n> Discuss\n> Revenue", "");
+  expect((await send({ revision, text })).kind).toBe("saved");
+  const restored = deckText.replace("\n> Discuss", "");
+  expect((await send({ revision: (await open()).revision, text: restored })).kind).toBe("saved");
+  substitute(parts, notesPath, ">Revenue<", "><");
+  substitute(parts, notesPath, ">Discuss<", ">Revenue<");
+  expect(
+    Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+  ).toBe(0);
+});
+
+it.each([
+  [
+    "different paragraph defaults",
+    '<a:p><a:pPr lvl="1"/><a:r><a:t/></a:r></a:p><a:p><a:r><a:t/></a:r></a:p>',
+  ],
+  ["different empty placeholders", '<a:p/><a:p><a:endParaRPr b="1"/></a:p>'],
+  ["different runs", '<a:p><a:r><a:rPr b="1"/><a:t/></a:r><a:r><a:rPr i="1"/><a:t/></a:r></a:p>'],
+])("refuses to choose between %s when filling a single notes line", async (_, body) => {
+  const parts = speakerNotesParts();
+  substitute(
+    parts,
+    notesPath,
+    '<a:p><a:r><a:rPr b="1"/><a:t>Discuss</a:t></a:r></a:p><a:p><a:r><a:t>Revenue</a:t></a:r></a:p>',
+    body,
+  );
+  const { open, send, path, bytes } = file("pptx", parts);
+  const { revision } = await open();
+  expect((await send({ revision, text: deckText.replace("\n> Discuss", "") })).kind).toBe(
+    "unsupported",
+  );
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("fills adjacent identically styled self-closing note runs without collapsing either run", async () => {
+  const parts = speakerNotesParts();
+  const empty = '<a:r><a:rPr b="1"/><a:t/></a:r>';
+  substitute(parts, notesPath, '<a:r><a:rPr b="1"/><a:t>Discuss</a:t></a:r>', empty.repeat(2));
+  const { open, send, path } = file("pptx", parts);
+  const { revision } = await open();
+  const text = deckText.replace("Discuss", "Q&A <now>");
+  expect((await send({ revision, text })).kind).toBe("saved");
+  expect((await open()).text).toBe(text);
+  substitute(parts, notesPath, "<a:t/>", "<a:t>Q&amp;A &lt;now&gt;</a:t>");
+  expect(
+    Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
+  ).toBe(0);
+});

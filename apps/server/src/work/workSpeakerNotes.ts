@@ -1,8 +1,14 @@
 import type { OfficePackage } from "./workOfficePackage";
-import { editParagraph, plainDrawingFormat, slideShapeTree } from "./workOfficeTextRevision";
+import {
+  editParagraph,
+  emptyNoteRun,
+  plainDrawingFormat,
+  slideShapeTree,
+} from "./workOfficeTextRevision";
 import {
   type OfficeEdit,
   type OfficeNode,
+  editText,
   escapeOfficeText,
   officeAttribute,
   officeChild,
@@ -46,10 +52,23 @@ function placeholder(root: OfficeNode, type: "body" | "sldImg") {
   return { shape, ph };
 }
 
+function emptyFormat(paragraph: OfficeNode): string {
+  const properties = paragraph.children
+    .filter((node) => node.name !== "a:r")
+    .map((node) => node.xml.slice(node.start, node.end));
+  return JSON.stringify([[...paragraph.attributes], properties, emptyNoteRun(paragraph)?.format]);
+}
+
 function fillParagraph(paragraph: OfficeNode, line: string): OfficeEdit {
-  requireOffice(
-    paragraph.children.every((child) => child.name === "a:pPr" || child.name === "a:endParaRPr"),
-  );
+  const text = emptyNoteRun(paragraph)?.node;
+  if (text) {
+    if (text.openEnd !== text.end) return editText(text, line);
+    return {
+      start: text.end - 2,
+      end: text.end,
+      replacement: ">" + escapeOfficeText(line) + "</a:t>",
+    };
+  }
   const run = noteRun(line);
   if (paragraph.openEnd === paragraph.end)
     return { start: paragraph.end - 2, end: paragraph.end, replacement: ">" + run + "</a:p>" };
@@ -125,6 +144,14 @@ function changeBody(file: OfficePackage, name: string, original: string, lines: 
       else if (hasRun) cleared++;
     }
     const slots = { run: Math.min(available, cleared), paragraph: available - cleared };
+    // A partial refill loses the association between lines and their old
+    // paragraphs. Only choose by position when every candidate looks alike.
+    for (const kind of ["run", "paragraph"] as const) {
+      if (slots[kind] <= 0) continue;
+      const choices = gap.filter(({ text, hasRun }) => !text && hasRun === (kind === "run"));
+      if (slots[kind] < choices.length)
+        requireOffice(new Set(choices.map(({ node }) => emptyFormat(node))).size === 1);
+    }
     for (const { node, text, hasRun } of gap) {
       if (!text) {
         const kind = hasRun ? "run" : "paragraph";
@@ -133,7 +160,7 @@ function changeBody(file: OfficePackage, name: string, original: string, lines: 
       }
       const line = next < nextEnd ? lines[next++] : "";
       requireOffice(line !== undefined);
-      if (hasRun) editParagraph(node, line, edits);
+      if (text) editParagraph(node, line, edits);
       else edits.push(fillParagraph(node, line));
     }
     if (next < nextEnd) {
