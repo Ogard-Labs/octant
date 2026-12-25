@@ -2128,7 +2128,8 @@ the check that the new member is the person's own.
     or a name.
   - Every device connected to a host reads its alerts on
     `GET /api/new-device-alerts`: a window, a device the person paired and a
-    hub guest; an agent grant is no device and is refused. **Remove** stays
+    hub guest; an agent grant is no device and is refused. A device that paired
+    directly is told of the others there and not of itself. **Remove** stays
     with a window on the host and an owner device with an unlock; any other
     device is told where to go. A window can also dismiss a direct pairing's
     alert, and a device that loses its standing takes its alert with it.

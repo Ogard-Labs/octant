@@ -13,6 +13,7 @@ import type {
   CloudDocumentScope,
   CloudDocumentAccess,
 } from "./cloudDocumentTypes";
+import { at, book, content, files, graph, item, mail } from "./graphDocumentAdapter.test-support";
 
 async function withJournal(
   directory: string,
@@ -429,6 +430,13 @@ it("holds both sides of an interrupted copy across restarts and releases them to
   await withJournal(directory, (journal) => {
     expect(journal.pending(sourceKey)).toBe(copy.operationId);
     expect(journal.pending(originalKey)).toBe(copy.operationId);
+    expect(
+      journal.recorded?.(copy.operationId, copy.scopeDigest, copy.bindingDigest, sourceKey),
+    ).toEqual({
+      kind: "copy",
+      outcome: "unconfirmed",
+      peerBindingDigest: copy.originalBindingDigest,
+    });
     expect(journal.claim({ ...copy, operationId: randomUUID(), sourceKey: otherKey })).toBe(false);
     expect(journal.claim({ ...copy, operationId: randomUUID(), originalKey: otherKey })).toBe(
       false,
@@ -447,6 +455,172 @@ it("holds both sides of an interrupted copy across restarts and releases them to
     expect(journal.claim({ ...copy, operationId: randomUUID(), sourceKey: otherKey })).toBe(true);
   });
 });
+
+it.each([
+  ["work", "attachment"],
+  ["code", "destination"],
+] as const)(
+  "checks an Outlook copy to OneDrive in %s only after restoring the %s grant",
+  async (mode, lost) => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-attachment-copy-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const scope: CloudDocumentScope = {
+      mode,
+      principalId: randomUUID(),
+      projectId: randomUUID(),
+      threadId: randomUUID(),
+      bindingId: randomUUID(),
+      actor: "person",
+    };
+    const attachment = at(
+      { ...mail, registration: "mail-app" },
+      {
+        kind: "attachment",
+        account: "mail-user",
+        message: "message-1",
+        item: "attachment-1",
+      },
+    );
+    const destination = { ...files, registration: "files-app" };
+    const grants = new Map<string, CloudDocumentAccess>([
+      ["attachment", attachment],
+      ["destination", destination],
+    ]);
+    let canReadBack = false;
+    const { adapter, calls } = graph((request) => {
+      if (request.url.endsWith("/$value")) return content();
+      if (request.url.includes("/me/messages/"))
+        return Response.json({
+          id: attachment.source.item,
+          size: book.byteLength,
+          "@odata.type": "#microsoft.graph.fileAttachment",
+        });
+      if (request.method === "PUT") return Response.json(item, { status: 201 });
+      if (request.url.endsWith("/content"))
+        return canReadBack ? content() : new Response(null, { status: 503 });
+      return Response.json(item);
+    });
+    const host = (journal: CloudDocumentJournal) =>
+      createCloudDocumentOperations({
+        journal,
+        adapter,
+        authorize: (_scope, ref) => grants.get(ref),
+        copyRefs: () => grants,
+        issueRef: (_scope, ref, child) => {
+          const parent = grants.get(ref);
+          if (!parent) return;
+          grants.set("created", {
+            ...parent,
+            source: child.source,
+            permission: "read-only",
+            exclusiveCreate: false,
+          });
+          return "created";
+        },
+      });
+    const operationId = randomUUID();
+    const check = { operationId, opaqueRef: lost === "attachment" ? "destination" : "attachment" };
+    const renewed = {
+      ...(lost === "attachment" ? attachment : destination),
+      generation: 3,
+      connectionId: randomUUID(),
+    };
+    const peer = { operationId, opaqueRef: "reconnected" };
+    const uploads = () => calls.filter((request) => request.method === "PUT");
+    await withJournal(directory, async (journal) => {
+      const service = host(journal);
+      const opened = await service.open(scope, { opaqueRef: "attachment" });
+      if (opened.outcome !== "opened") throw new Error("Expected a readable attachment.");
+      const copy = {
+        operationId,
+        opaqueRef: "attachment",
+        revision: opened.revision,
+        destinationRef: "destination",
+        name: item.name,
+        format: "xlsx",
+        edit: { kind: "bytes", bytes: book },
+      } as const;
+      expect(await service.saveCopy(scope, copy)).toEqual({ outcome: "unconfirmed" });
+      expect(service.draft(scope, copy)).toMatchObject({ operationId, edit: copy.edit });
+      expect(calls[0]?.headers.get("authorization")).toBe("Bearer fixture-outlook");
+      expect(uploads()).toHaveLength(1);
+      expect(uploads()[0]?.headers.get("authorization")).toBe("Bearer fixture-onedrive");
+      expect(uploads()[0]?.url).toContain(
+        "/drives/b!work/items/folder:/Budget.xlsx:/content?@microsoft.graph.conflictBehavior=fail",
+      );
+      expect(calls.at(-1)?.url).toContain("/drives/b!work/items/book!1/content");
+      expect(await service.saveCopy(scope, { ...copy, operationId: randomUUID() })).toEqual({
+        outcome: "refused",
+      });
+
+      const before = calls.length;
+      canReadBack = true;
+      // A fresh host has the journal entry but no receipt to verify or bytes to replay.
+      const restarted = host(journal);
+      expect(await restarted.reconcile(scope, check)).toEqual({ outcome: "unconfirmed" });
+      grants.delete(lost);
+      if (lost === "destination") grants.delete("created");
+      expect(await service.reconcile(scope, check)).toEqual({ outcome: "refused" });
+      expect(await restarted.reconcile(scope, check)).toEqual({ outcome: "refused" });
+      grants.set(peer.opaqueRef, at(renewed, { account: "different-user" }));
+      expect(await service.reconcile(scope, check)).toEqual({ outcome: "refused" });
+      grants.set(peer.opaqueRef, { ...renewed, registration: "other-app" });
+      expect(await service.reconcile(scope, check)).toEqual({ outcome: "refused" });
+      expect(calls).toHaveLength(before);
+
+      if (lost === "destination") {
+        grants.delete(peer.opaqueRef);
+        const hidden = await restarted.open(scope, check);
+        expect(hidden).toMatchObject({ outcome: "opened", canCopy: false, canSave: false });
+        expect(hidden).not.toHaveProperty("pendingOperationId");
+        expect(hidden).not.toHaveProperty("draft");
+        grants.set("destination", destination);
+        const restored = await restarted.open(scope, check);
+        expect(restored).toMatchObject({ pendingOperationId: operationId, canCopy: false });
+        expect(restored).not.toHaveProperty("draft");
+        expect(await restarted.reconcile(scope, check)).toEqual({ outcome: "unconfirmed" });
+        grants.delete("destination");
+      }
+      grants.set(peer.opaqueRef, renewed);
+      const recoveryStart = calls.length;
+      const saved = await service.reconcile(scope, check);
+      expect(saved).toMatchObject({ outcome: "saved", opaqueRef: "created" });
+      expect(service.draft(scope, lost === "attachment" ? peer : check)).toBeUndefined();
+      expect(await service.reconcile(scope, peer)).toEqual(saved);
+      expect(
+        calls
+          .slice(recoveryStart)
+          .map((request) => [request.method, new URL(request.url).pathname]),
+      ).toEqual([
+        ["GET", "/v1.0/drives/b!work/items/book!1"],
+        ["GET", "/v1.0/drives/b!work/items/book!1/content"],
+        ["GET", "/v1.0/drives/b!work/items/book!1"],
+      ]);
+      grants.delete(peer.opaqueRef);
+      if (lost === "destination") grants.delete("created");
+      expect(await service.reconcile(scope, check)).toEqual({ outcome: "refused" });
+    });
+    const after = calls.length;
+    await withJournal(directory, async (journal, records) => {
+      const service = host(journal);
+      expect(await service.reconcile(scope, check)).toEqual({ outcome: "refused" });
+      grants.set(peer.opaqueRef, { ...renewed, generation: 4 });
+      expect(await service.reconcile(scope, check)).toEqual({ outcome: "refused" });
+      grants.set(peer.opaqueRef, renewed);
+      grants.set("ambiguous", renewed);
+      expect(await service.reconcile(scope, check)).toEqual({ outcome: "refused" });
+      grants.delete("ambiguous");
+      for (const request of [check, peer])
+        expect(await service.reconcile(scope, request)).toEqual({
+          outcome: "confirmed",
+          operation: "copy",
+        });
+      expect(records()).not.toMatch(/mail-user|work-user|attachment-1|Budget\.xlsx|fixture-/);
+    });
+    expect(calls).toHaveLength(after);
+    expect(uploads()).toHaveLength(1);
+  },
+);
 
 it("recovers a verified save only for the authorized source and returns status alone after restart", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octant-save-success-"));

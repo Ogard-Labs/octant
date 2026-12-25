@@ -365,12 +365,11 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       }
     }
     const change = pending ? drafts.get(pending)?.change : undefined;
-    // The write barrier applies across grants. Only disclose an operation to
-    // its owner, or to its exact journaled binding after a host restart.
-    const pendingOperationId = change
-      ? owns(change) && pending
-      : pending &&
-        journal.pending(key, scopeDigest(scope), { bindingDigest: bindingDigest(access) });
+    // Keep the write barrier even when the operation is hidden. After a
+    // restart, disclosing the pending ID requires the same grants as a check.
+    const showPending = change
+      ? owns(change)
+      : pending && authorizedRecord(scope, opaqueRef, pending, access)?.outcome === "unconfirmed";
     const canCopy =
       pending === undefined &&
       snapshot.canCopy &&
@@ -389,7 +388,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       canSave,
       canCopy,
       ...(canCopy && format !== undefined ? { copyFormat: format } : {}),
-      ...(pendingOperationId ? { pendingOperationId } : {}),
+      ...(showPending && pending ? { pendingOperationId: pending } : {}),
       ...(proposal ? { draft: proposal } : {}),
     };
   }
@@ -639,7 +638,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
         !authorized() ||
         journal.pending(targetKey) !== undefined ||
         journal.pending(originalKey) !== undefined ||
-        journal.completed?.(operationId, scopeDigest(scope), bindingDigest(original)) !==
+        journal.recorded?.(operationId, scopeDigest(scope), bindingDigest(original)) !==
           undefined ||
         Array.from(drafts.values()).some(
           (stored) => stored.outcome === "unconfirmed" && stored.change.originalKey === originalKey,
@@ -743,6 +742,31 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     return retained && retained.change.scope !== owner(scope) ? undefined : pending;
   }
 
+  function authorizedRecord(
+    scope: CloudDocumentScope,
+    opaqueRef: string,
+    operationId: string,
+    current: CloudDocumentAccess,
+  ) {
+    const recorded = journal.recorded?.(
+      operationId,
+      scopeDigest(scope),
+      bindingDigest(current),
+      sourceKey(current.source),
+    );
+    if (!recorded) return;
+    const action = current.source.kind === "folder" ? "create" : "read";
+    if (recorded.kind === "copy") {
+      const peer = uniqueCopyPeer(
+        scope,
+        action === "create" ? "read" : "create",
+        (candidate) => bindingDigest(candidate) === recorded.peerBindingDigest,
+      );
+      if (!peer) return;
+    }
+    if (stillAllowed(options, scope, opaqueRef, action, current)) return recorded;
+  }
+
   function recordedResult(
     scope: CloudDocumentScope,
     opaqueRef: string,
@@ -753,40 +777,24 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       current = resolve(options, scope, opaqueRef, "create");
       if (current?.source.kind !== "folder") return refused;
     }
-    const digest = scopeDigest(scope);
-    const completed = journal.completed?.(operationId, digest, bindingDigest(current));
-    if (!completed)
-      return journal.pending(sourceKey(current.source), digest, {
-        bindingDigest: bindingDigest(current),
-      }) === operationId
-        ? unconfirmed
-        : refused;
-    if (completed.outcome === "conflict") return conflict;
-    if (completed.outcome === "refused") {
-      const action = current.source.kind === "folder" ? "create" : "read";
-      if (completed.kind === "copy") {
-        const peer = uniqueCopyPeer(
-          scope,
-          action === "create" ? "read" : "create",
-          (candidate) => bindingDigest(candidate) === completed.peerBindingDigest,
-        );
-        if (!peer) return refused;
-      }
-      if (!stillAllowed(options, scope, opaqueRef, action, current)) return refused;
-      return { outcome: "write-refused", operation: completed.kind };
-    }
-    const selection = selections.get(completed.verifiedRevision);
+    const recorded = authorizedRecord(scope, opaqueRef, operationId, current);
+    if (!recorded) return refused;
+    if (recorded.outcome === "conflict") return conflict;
+    if (recorded.outcome === "unconfirmed") return unconfirmed;
+    if (recorded.outcome === "refused")
+      return { outcome: "write-refused", operation: recorded.kind };
+    const selection = selections.get(recorded.verifiedRevision);
     if (selection && selection.scope === owner(scope)) {
       const item = resolve(options, scope, selection.opaqueRef, "read");
       if (item && bindingKey(item) === selection.binding)
         return {
           outcome: "saved",
           opaqueRef: selection.opaqueRef,
-          revision: completed.verifiedRevision,
+          revision: recorded.verifiedRevision,
         };
     }
     // After restart the receipt proves success, but cannot mint a fresh selection.
-    return { outcome: "confirmed", operation: completed.kind };
+    return { outcome: "confirmed", operation: recorded.kind };
   }
 
   function uniqueCopyPeer(

@@ -91,8 +91,12 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
       }
       return head.pending;
     },
-    completed(operationId, scopeDigest, bindingDigest) {
-      const { record } = latest("cloud-receipt:" + operationId);
+    recorded(operationId, scopeDigest, bindingDigest, sourceKey) {
+      // A restart may leave only dispatch. A receipt, when present, owns
+      // the bindings that verified this operation after any reconnect.
+      const receipt = latest("cloud-receipt:" + operationId).record;
+      const record =
+        receipt ?? (sourceKey ? latest("cloud-source:" + sourceKey).record : undefined);
       if (
         record?.operationId !== operationId ||
         record.scopeDigest !== scopeDigest ||
@@ -103,20 +107,20 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
       // can resolve a lost conflict reply without keeping the proposed content.
       if (record.kind === "create" && record.outcome === "conflict")
         return { kind: "create", outcome: "conflict" };
-      if (record.outcome === "refused") {
-        if (record.kind !== "copy") return { kind: record.kind, outcome: "refused" };
-        if (!record.originalBindingDigest) return undefined;
-        return {
-          kind: "copy",
-          outcome: "refused",
-          peerBindingDigest:
-            record.bindingDigest === bindingDigest
-              ? record.originalBindingDigest
-              : record.bindingDigest,
-        };
-      }
+      const peer =
+        record.bindingDigest === bindingDigest
+          ? record.originalBindingDigest
+          : record.bindingDigest;
+      const target =
+        record.kind === "copy"
+          ? peer && { kind: record.kind, peerBindingDigest: peer }
+          : { kind: record.kind };
+      if (!target) return undefined;
+      if (record.outcome === "dispatch" || record.outcome === "unconfirmed")
+        return { ...target, outcome: "unconfirmed" };
+      if (record.outcome === "refused") return { ...target, outcome: "refused" };
       if (record.outcome !== "saved" || !record.verifiedRevision) return undefined;
-      return { kind: record.kind, outcome: "saved", verifiedRevision: record.verifiedRevision };
+      return { ...target, outcome: "saved", verifiedRevision: record.verifiedRevision };
     },
     claim(input) {
       return journal.transaction(() => {

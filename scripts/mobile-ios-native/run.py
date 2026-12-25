@@ -247,7 +247,11 @@ try:
                  "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
                  # A Release build makes every architecture; the Simulator runs one.
                  "ONLY_ACTIVE_ARCH=YES",
-                 "CODE_SIGNING_ALLOWED=NO"], timeout=3300)
+                 # Ad hoc, with no account or certificate: the live app's
+                 # keychain needs the entitlements that signing links in.
+                 "CODE_SIGNING_ALLOWED=YES", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=-",
+                 "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER="],
+                timeout=3300)
         finally:
             factory.unlink()
     if os.environ.get("OCTANT_KEEP_SIMULATOR_APP") == "1":
@@ -329,6 +333,7 @@ try:
         ("large-text", "accessibility-extra-large", "light", "testLargeTextEntryAndReply"),
         ("dark", "large", "dark", "testDarkPlacesAndMenus"),
         ("host-updates", "large", "light", "testInterruptedLinuxHostUpdates"),
+        ("way-in", "large", "light", "testWayInKeepsItsQuestionAndWhatWasTyped"),
     ):
         # Set on the device: the test process's own switch left the app light.
         run(["xcrun", "simctl", "ui", device, "appearance", appearance], timeout=120)

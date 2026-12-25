@@ -73,6 +73,8 @@ export function useReviewDraft(
   const placed = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const pageScroll = {
     ref: page,
+    // The system's limit brings a place saved past the end of a shorter page back to its end.
+    scrollToOverflowEnabled: false,
     scrollEventThrottle: 100,
     onContentSizeChange: () => {
       if (!canRecord || !observed || !page.current || placed.current === page.current) return;

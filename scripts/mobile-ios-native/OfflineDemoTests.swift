@@ -410,6 +410,106 @@ final class OfflineDemoTests: XCTestCase {
         }
     }
 
+    /// The live app from its first screen to Octant Connect's first question.
+    /// Nothing is contacted: the address is only typed.
+    @MainActor
+    func testWayInKeepsItsQuestionAndWhatWasTyped() {
+        enrollFace()
+        app.launch()
+        tap(element("mobile-entry-connect"))
+        let address = element("mobile-connect-address")
+        unlock(to: address)
+        let question = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "Where is your Octant Connect?")
+        ).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 15))
+        let atRest = settledTop(question)
+        let keyboard = app.keyboards.firstMatch
+        gesture("connect-address-tap", until: keyboard) { tap(address) }
+        // The page once jumped up behind the bar as the keyboard opened.
+        let answering = settledTop(question)
+        address.typeText("connect.example")
+        let evidence = XCTAttachment(screenshot: app.screenshot())
+        evidence.name = "Octant Connect address above the system keyboard"
+        evidence.lifetime = .keepAlways
+        add(evidence)
+        XCTAssertEqual(answering, atRest, accuracy: 1)
+        XCTAssertLessThanOrEqual(address.frame.maxY, keyboard.frame.minY)
+        // The app locks in the background, which closes every screen.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        unlock(to: address)
+        let returned = XCTAttachment(screenshot: app.screenshot())
+        returned.name = "Octant Connect address after leaving the app"
+        returned.lifetime = .keepAlways
+        add(returned)
+        // A page the lock had left alone would bring its keyboard back.
+        _ = settledTop(address)
+        XCTAssertFalse(keyboard.exists)
+        XCTAssertEqual(address.value as? String, "connect.example")
+        app.terminate()
+    }
+
+    /// Where a control rests once whatever moves it has stopped.
+    @MainActor
+    private func settledTop(_ control: XCUIElement) -> CGFloat {
+        var top = control.frame.minY
+        for _ in 0..<20 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            let next = control.frame.minY
+            if abs(next - top) < 0.5 { return next }
+            top = next
+        }
+        return top
+    }
+
+    private func symbol<T>(_ name: String, as _: T.Type) -> T? {
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: T.self) }
+    }
+
+    /// The Simulator's Features menu posts these for Face ID; no test API does.
+    private func post(_ topic: String) {
+        let post = symbol("notify_post", as: (@convention(c) (UnsafePointer<CChar>) -> UInt32).self)
+        XCTAssertEqual(post?(topic), 0, "The Simulator refused \(topic).")
+    }
+
+    private func enrollFace() {
+        let topic = "com.apple.BiometricKit.enrollmentChanged"
+        var token: Int32 = 0
+        let check = symbol(
+            "notify_register_check",
+            as: (@convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<Int32>) -> UInt32).self
+        )
+        let set = symbol("notify_set_state", as: (@convention(c) (Int32, UInt64) -> UInt32).self)
+        XCTAssertEqual(check?(topic, &token), 0)
+        XCTAssertEqual(set?(token, 1), 0)
+        post(topic)
+    }
+
+    /// Past the app's own lock: allows Face ID the first time it asks, then
+    /// shows the enrolled face until the screen behind the lock is there. A
+    /// quick return asks for nothing.
+    @MainActor
+    private func unlock(to screen: XCUIElement) {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let lock = element("mobile-vault-locked")
+        let end = Date().addingTimeInterval(45)
+        while Date() < end && !screen.exists {
+            let alert = system.alerts.firstMatch
+            if alert.exists && alert.label.contains("Face ID") {
+                alert.buttons.allElementsBoundByIndex.first { ["OK", "Allow"].contains($0.label) }?.tap()
+            } else if lock.exists {
+                // The lock asks by itself. A face shown before it asks is not
+                // seen, so it is shown again, and nothing on the lock is
+                // read: it can be gone before the answer.
+                post("com.apple.BiometricKit_Sim.pearl.match")
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTAssertTrue(screen.waitForExistence(timeout: 15), "Still locked; \(screenFacts())")
+    }
+
     /// Drives the app through steps a person writes, for looking at a screen by
     /// hand on another Mac. The acceptance run gives none, and skips it.
     @MainActor

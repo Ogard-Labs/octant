@@ -15,6 +15,7 @@ import {
 } from "@octant/domain/octant-connect-policy";
 import { ConnectStep, StepButton, StepField, StepLinks } from "./ConnectStep";
 import { openConnectTrip } from "./connectTrip";
+import { keepSignInDraft, signInDraft } from "./signInDraft";
 import { refusalWords, useStep } from "./useStep";
 
 export type PhoneSignIn = Pick<
@@ -45,14 +46,17 @@ export function ConnectSignIn(props: {
 }) {
   const { connect, status } = props;
   const { failed, signIn, signedIn } = status;
-  const [about, setAbout] = useState<ConnectAbout>();
+  const [kept] = useState(() => signInDraft(connect));
+  const [about, setAbout] = useState<ConnectAbout | undefined>(kept?.about);
   // A sign-in that ended starts from what it was made with, so the person need not find it again.
-  const [address, setAddress] = useState(() =>
-    connectAddressName(signIn?.address ?? signedIn?.address ?? ""),
+  const [address, setAddress] = useState(
+    () => kept?.address ?? connectAddressName(signIn?.address ?? signedIn?.address ?? ""),
   );
-  const [email, setEmail] = useState<string>(() =>
-    signIn?.via.kind === "email" ? signIn.via.email : (signedIn?.email ?? ""),
+  const [email, setEmail] = useState<string>(
+    () =>
+      kept?.email ?? (signIn?.via.kind === "email" ? signIn.via.email : (signedIn?.email ?? "")),
   );
+  useEffect(() => keepSignInDraft(connect, { address, about, email }));
   // Asking again makes the code before it useless, which its mail does not say.
   const [renewed, setRenewed] = useState(false);
 

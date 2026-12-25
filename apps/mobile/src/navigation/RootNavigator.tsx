@@ -1740,6 +1740,11 @@ function MobileNavigator(
   // accept the phone on a computer.
   const takeWelcomeChoice = useWelcomeChoice();
   const wayInOpened = useRef(false);
+  // A return after the lock may already show it.
+  const onWayIn =
+    props.initialStack?.pages.some(
+      ({ params }) => (params as MobileStackParams["settings"])?.page?.kind === "connect",
+    ) === true;
   const linked =
     pendingDeepLinkRow !== undefined ||
     pendingComputersLink !== undefined ||
@@ -1759,7 +1764,7 @@ function MobileNavigator(
       open("pair", { entryMode: "scan" });
       return;
     }
-    if (connect === undefined) return;
+    if (connect === undefined || onWayIn) return;
     if (chosen === "connect") {
       open("settingsTopic", { page: { kind: "connect" } });
       return;
@@ -1785,6 +1790,7 @@ function MobileNavigator(
     hostsLoaded,
     linked,
     navigation,
+    onWayIn,
     openPadSubpage,
     ready,
     takeWelcomeChoice,
