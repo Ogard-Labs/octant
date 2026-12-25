@@ -306,7 +306,7 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         fingerprint: body.deviceKeyFingerprint,
       };
       return Response.json({
-        kind: "claimed",
+        kind: "pending",
         ticketId: body.ticketId,
         hostId,
         deviceLabel: body.deviceLabel,
