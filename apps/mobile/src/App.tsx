@@ -67,7 +67,7 @@ function ThemedShell(props: {
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
-  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
+  const { colors, increasedContrast, scheme } = useTheme();
   const appearance = useAppearance();
   const { width } = useWindowDimensions();
   const wide = showsColumns(width);
@@ -76,17 +76,13 @@ function ThemedShell(props: {
     customImageUri: appearance.preferences.customImageUri,
     increasedContrast,
   });
-  // Paint one full-window ScreenCanvas at the shell root on wide workbenches
-  // and whenever the top demo/mock banner is shown so the active theme and
-  // background extend all the way to y = 0 behind the status bar and banner.
-  // Narrow live phones keep ScreenCanvas per native tab inside UITabBarController
-  // (which already starts at y = 0 without a duplicate background GL layer).
-  const rootGround = wide || props.mockScenario !== undefined;
-  const topStripBackground = hasPicture
-    ? reduceTransparency
-      ? colors.stageVeilDense
-      : colors.stageVeil
-    : colors.canvas;
+  // Paint one full-window ScreenCanvas at the shell root on wide workbenches so
+  // backgrounds and shader effects run unbroken from y = 0 behind the status
+  // bar, sidebar, stage, and right rail. Narrow phones render one ScreenCanvas
+  // per native tab inside PlaceStack (wrapping both the optional demo banner
+  // and Stack.Navigator) so the ground runs seamlessly from y = 0 behind the
+  // Dynamic Island and header with zero horizontal seam.
+  const rootGround = wide;
 
   // Keep the Android edge-to-edge window background aligned with the active
   // light/dark theme so system bars and predictive back reveals never flash.
@@ -100,9 +96,6 @@ function ThemedShell(props: {
         safeArea: {
           flex: 1,
           backgroundColor: rootGround && hasPicture ? "transparent" : colors.canvas,
-        },
-        mockBannerSafeArea: {
-          backgroundColor: topStripBackground,
         },
         mockBannerWrap: {
           alignSelf: "center",
@@ -132,12 +125,12 @@ function ThemedShell(props: {
           fontWeight: "500",
         },
       }),
-    [colors, hasPicture, rootGround, topStripBackground],
+    [colors, hasPicture, rootGround],
   );
 
   const mockBanner =
     props.mockScenario === undefined ? undefined : (
-      <SafeAreaView edges={["top"]} style={wide ? undefined : styles.mockBannerSafeArea}>
+      <SafeAreaView edges={["top"]}>
         <View accessibilityRole="text" style={styles.mockBannerWrap}>
           <LiquidGlassSurface
             contentStyle={styles.mockBanner}
@@ -170,11 +163,10 @@ function ThemedShell(props: {
   const shellContent = (
     <View style={styles.safeArea}>
       <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
-      {wide ? null : mockBanner}
       <RootNavigator
         unlockLocation={props.unlockLocation}
         onDeepLinkConsumed={props.onDeepLinkConsumed}
-        {...(wide && mockBanner !== undefined ? { stageBanner: mockBanner } : {})}
+        {...(mockBanner === undefined ? {} : { stageBanner: mockBanner })}
         {...(props.pendingDeepLinkRow === undefined
           ? {}
           : { pendingDeepLinkRow: props.pendingDeepLinkRow })}

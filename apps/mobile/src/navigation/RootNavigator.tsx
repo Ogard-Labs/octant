@@ -175,6 +175,10 @@ const Places = createPlaceTabNavigator();
 const Stack = createNativeStackNavigator<MobileStackParams>();
 const PadStage = createNativeStackNavigator<PadStageParams>();
 
+/** Carries the optional demo/mock top pill into narrow PlaceStacks without
+ *  pushing the tab's ScreenCanvas down below a separate top strip. */
+const StageBannerContext = createContext<ReactNode | undefined>(undefined);
+
 interface PadOpenThread {
   readonly row: MobileInboxRow;
   readonly focusTurnId?: string | undefined;
@@ -702,83 +706,88 @@ const PUSHED_EDGES: ReadonlyArray<Edge> =
 function PlaceStack(props: { readonly place: Destination }) {
   const appearance = useAppearance();
   const { colors, increasedContrast } = useTheme();
+  const stageBanner = useContext(StageBannerContext);
+  const focused = useIsFocused();
   const hasPicture = hasActiveGroundPicture({
     picture: appearance.preferences.picture,
     customImageUri: appearance.preferences.customImageUri,
     increasedContrast,
   });
   return (
-    <Stack.Navigator
-      initialRouteName={`${props.place}Root`}
-      screenLayout={({ children, route }) => (
-        <ScreenCanvas
-          customImageUri={appearance.preferences.customImageUri}
-          effect={appearance.preferences.effect}
-          picture={appearance.preferences.picture}
-        >
-          <SafeAreaView
-            edges={[...(route.name === `${props.place}Root` ? ROOT_EDGES : PUSHED_EDGES)]}
-            style={styles.fill}
-          >
-            {children}
-          </SafeAreaView>
-        </ScreenCanvas>
-      )}
-      screenOptions={{
-        headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
-        contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
-        // On Liquid Glass the bar has no fill: the system draws its items on glass
-        // and fades what scrolls under them (the scroll edge effect), which the
-        // page's colour hid. An unset colour is the theme's card, which the
-        // system bar draws opaque, so the fill is cleared outright. The system
-        // fades only a list it finds as the screen's first view, which each
-        // screen's `ScreenBody` keeps it. Older systems and Android keep the
-        // page's colour behind the bar unless a background picture is active.
-        headerStyle: {
-          backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
-        },
-        ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
-        headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
-        headerLargeTitleStyle: { color: colors.textStrong },
-        headerBackButtonDisplayMode: "minimal",
-        headerShadowVisible: false,
-      }}
+    <ScreenCanvas
+      customImageUri={appearance.preferences.customImageUri}
+      effect={appearance.preferences.effect}
+      picture={appearance.preferences.picture}
     >
-      {props.place === "settings" ? (
-        <Stack.Screen
-          component={SettingsRootRoute}
-          initialParams={{}}
-          name="settingsRoot"
-          options={PLACE_OPTIONS}
-        />
-      ) : props.place === "threads" ? (
-        <Stack.Screen component={ThreadsRoute} name="threadsRoot" options={PLACE_OPTIONS} />
-      ) : props.place === "prs" ? (
-        <Stack.Screen component={PullRequestsRoute} name="prsRoot" options={PLACE_OPTIONS} />
-      ) : props.place === "activity" ? (
-        <Stack.Screen component={ActivityRoute} name="activityRoot" options={PLACE_OPTIONS} />
-      ) : props.place === "todos" ? (
-        <Stack.Screen component={TodosRoute} name="todosRoot" options={PLACE_OPTIONS} />
-      ) : (
-        <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
-      )}
-      <Stack.Screen component={ArchivedRoute} name="archived" />
-      {props.place === "activity" ? null : (
-        <Stack.Screen component={ActivityRoute} name="activity" />
-      )}
-      <Stack.Screen component={CountedRoute} name="counted" />
-      <Stack.Screen component={PullRequestRoute} name="pullRequest" />
-      <Stack.Screen component={ThreadRoute} name="thread" />
-      {props.place === "settings" ? null : (
-        <Stack.Screen component={SettingsRoute} name="settings" options={ROOT_OPTIONS} />
-      )}
-      <Stack.Screen component={SettingsRoute} name="settingsTopic" options={ROOT_OPTIONS} />
-      <Stack.Screen component={PairRoute} name="pair" />
-      {props.place === "todos" ? null : <Stack.Screen component={TodosRoute} name="todos" />}
-      <Stack.Screen component={NewThreadRoute} name="newThread" />
-      <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
-      <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
-    </Stack.Navigator>
+      {focused ? stageBanner : null}
+      <View style={styles.fill}>
+        <Stack.Navigator
+          initialRouteName={`${props.place}Root`}
+          screenLayout={({ children, route }) => (
+            <SafeAreaView
+              edges={[...(route.name === `${props.place}Root` ? ROOT_EDGES : PUSHED_EDGES)]}
+              style={styles.fill}
+            >
+              {children}
+            </SafeAreaView>
+          )}
+          screenOptions={{
+            headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
+            contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
+            // On Liquid Glass the bar has no fill: the system draws its items on glass
+            // and fades what scrolls under them (the scroll edge effect), which the
+            // page's colour hid. An unset colour is the theme's card, which the
+            // system bar draws opaque, so the fill is cleared outright. The system
+            // fades only a list it finds as the screen's first view, which each
+            // screen's `ScreenBody` keeps it. Older systems and Android keep the
+            // page's colour behind the bar unless a background picture is active.
+            headerStyle: {
+              backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
+            },
+            ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
+            headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
+            headerLargeTitleStyle: { color: colors.textStrong },
+            headerBackButtonDisplayMode: "minimal",
+            headerShadowVisible: false,
+          }}
+        >
+          {props.place === "settings" ? (
+            <Stack.Screen
+              component={SettingsRootRoute}
+              initialParams={{}}
+              name="settingsRoot"
+              options={PLACE_OPTIONS}
+            />
+          ) : props.place === "threads" ? (
+            <Stack.Screen component={ThreadsRoute} name="threadsRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "prs" ? (
+            <Stack.Screen component={PullRequestsRoute} name="prsRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "activity" ? (
+            <Stack.Screen component={ActivityRoute} name="activityRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "todos" ? (
+            <Stack.Screen component={TodosRoute} name="todosRoot" options={PLACE_OPTIONS} />
+          ) : (
+            <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
+          )}
+          <Stack.Screen component={ArchivedRoute} name="archived" />
+          {props.place === "activity" ? null : (
+            <Stack.Screen component={ActivityRoute} name="activity" />
+          )}
+          <Stack.Screen component={CountedRoute} name="counted" />
+          <Stack.Screen component={PullRequestRoute} name="pullRequest" />
+          <Stack.Screen component={ThreadRoute} name="thread" />
+          {props.place === "settings" ? null : (
+            <Stack.Screen component={SettingsRoute} name="settings" options={ROOT_OPTIONS} />
+          )}
+          <Stack.Screen component={SettingsRoute} name="settingsTopic" options={ROOT_OPTIONS} />
+          <Stack.Screen component={PairRoute} name="pair" />
+          {props.place === "todos" ? null : <Stack.Screen component={TodosRoute} name="todos" />}
+          <Stack.Screen component={NewThreadRoute} name="newThread" />
+          <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
+          <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
+        </Stack.Navigator>
+      </View>
+    </ScreenCanvas>
   );
 }
 
@@ -1915,22 +1924,23 @@ function MobileNavigator(
   );
   const theme = useMemo(() => {
     const base = scheme === "dark" ? DarkTheme : DefaultTheme;
-    // On wide screens with an active background picture, one outer ScreenCanvas
-    // sits behind the entire workbench; keep the native stack container clear so
-    // the background flows across sidebar, stage, and controls without a slab.
-    const transparentWorkbench = wide && backgroundActive;
+    // With an active background picture, one outer ScreenCanvas sits behind
+    // PadWorkbench (wide) or PlaceStack (narrow); keep the native stack
+    // container clear so the unbroken background shines from y = 0 through the
+    // header and content without a slab or top seam.
+    const transparentGround = backgroundActive;
     return {
       ...base,
       colors: {
         ...base.colors,
         primary: colors.accent,
-        background: transparentWorkbench ? "transparent" : colors.canvas,
+        background: transparentGround ? "transparent" : colors.canvas,
         // The bar is the page's own colour, so nothing shows through a title.
-        card: transparentWorkbench ? "transparent" : colors.canvas,
+        card: transparentGround ? "transparent" : colors.canvas,
         text: colors.textPrimary,
       },
     };
-  }, [backgroundActive, colors, scheme, wide]);
+  }, [backgroundActive, colors, scheme]);
 
   return (
     <View style={styles.fill} testID="octant-mobile-shell">
@@ -2072,7 +2082,9 @@ function MobileNavigator(
                         width={width}
                       />
                     ) : (
-                      <PlacesShell navigation={navigation} />
+                      <StageBannerContext.Provider value={props.stageBanner}>
+                        <PlacesShell navigation={navigation} />
+                      </StageBannerContext.Provider>
                     )}
                   </NavigationContainer>
                 </ThreadSheetProvider>

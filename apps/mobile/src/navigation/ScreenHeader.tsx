@@ -274,10 +274,10 @@ export function ScreenHeader(props: {
       title,
       ...(leading
         ? {
-            // The list runs under a place's large name, where the system's soft
-            // edge is faintest: a group's label read through "Threads" (iOS
-            // 27.2). The hard edge sets the list off behind the name.
-            scrollEdgeEffects: { top: "hard" },
+            // Keep iOS 27's progressive soft scroll edge so the bar stays
+            // seamless over themed backgrounds at rest and softly fades rows
+            // scrolling underneath the place title.
+            scrollEdgeEffects: { top: "soft" },
             headerTitle: "",
             unstable_headerLeftItems: () => [
               {
