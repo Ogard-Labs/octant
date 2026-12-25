@@ -8,9 +8,23 @@ import {
 
 type RegisteredSchema = Schema.Codec<unknown, unknown, never, never>;
 
-interface RegisteredSchemas {
-  readonly current: RegisteredSchema;
-  readonly persisted: RegisteredSchema;
+type DecodePayload = (payload: unknown) => unknown;
+
+interface RegisteredDecoders {
+  readonly current: DecodePayload;
+  readonly persisted: DecodePayload;
+}
+
+function payloadDecoder(schema: Schema.Top): DecodePayload {
+  // Most registered events do not occur in a given store. Build once on
+  // first use, without preparing the entire catalog on a verified restart.
+  let decode: DecodePayload | undefined;
+  return (payload) => {
+    decode ??= Schema.decodeUnknownSync(Schema.make<RegisteredSchema>(schema.ast), {
+      onExcessProperty: "error",
+    });
+    return decode(payload);
+  };
 }
 
 export interface EventRegistration {
@@ -19,7 +33,7 @@ export interface EventRegistration {
 }
 
 export class EventRegistry {
-  readonly #schemas = new Map<string, RegisteredSchemas>();
+  readonly #decoders = new Map<string, RegisteredDecoders>();
   readonly #versionsByName = new Map<string, Set<number>>();
 
   register<
@@ -34,13 +48,14 @@ export class EventRegistry {
     },
   ): EventRegistry {
     const key = this.#key(eventName, eventVersion);
-    if (this.#schemas.has(key)) {
+    if (this.#decoders.has(key)) {
       throw new DuplicateEventRegistration({ eventName, eventVersion });
     }
 
-    this.#schemas.set(key, {
-      current: Schema.make<RegisteredSchema>(schema.ast),
-      persisted: Schema.make<RegisteredSchema>((options?.persistedSchema ?? schema).ast),
+    const current = payloadDecoder(schema);
+    this.#decoders.set(key, {
+      current,
+      persisted: options === undefined ? current : payloadDecoder(options.persistedSchema),
     });
     const versions = this.#versionsByName.get(eventName) ?? new Set<number>();
     versions.add(eventVersion);
@@ -71,20 +86,20 @@ export class EventRegistry {
     eventName: string,
     eventVersion: number,
     payload: unknown,
-    mode: keyof RegisteredSchemas,
+    mode: keyof RegisteredDecoders,
   ): unknown {
     const versions = this.#versionsByName.get(eventName);
     if (versions === undefined) {
       throw new UnknownEventName({ eventName });
     }
 
-    const schemas = this.#schemas.get(this.#key(eventName, eventVersion));
-    if (schemas === undefined) {
+    const decoders = this.#decoders.get(this.#key(eventName, eventVersion));
+    if (decoders === undefined) {
       throw new UnsupportedEventVersion({ eventName, eventVersion });
     }
 
     try {
-      return Schema.decodeUnknownSync(schemas[mode], { onExcessProperty: "error" })(payload);
+      return decoders[mode](payload);
     } catch {
       throw new EventPayloadInvalid({ eventName, eventVersion });
     }

@@ -3,10 +3,6 @@ import { createChatClient, type ChatClient } from "@octant/client-runtime/chat-c
 import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import type { FederatedHostTransportSlot } from "@octant/client-runtime/host-federation-transports";
 import {
-  pairedComputerReadItems,
-  type PairedComputerReadItem,
-} from "@octant/client-runtime/paired-computer-reads";
-import {
   createPendingRequestClient,
   PendingRequestClientFailure,
 } from "@octant/client-runtime/pending-request-client";
@@ -15,6 +11,7 @@ import {
   createWorkThreadClient,
   type WorkThreadClient,
 } from "@octant/client-runtime/work-thread-client";
+import type { PendingRequestList } from "@octant/contracts/pending-requests";
 import type { CodeNavigation } from "@octant/contracts/code";
 
 // The paired Code surface already reads navigation every five seconds. The
@@ -42,6 +39,7 @@ const sources = new WeakMap<RemoteSessionBridge, Source>();
 
 interface PairedNavigation {
   readonly port: Source["port"];
+  readonly invalidate: () => void;
   readonly isCurrent: (slot: FederatedHostTransportSlot | undefined) => boolean;
   readonly code: CodeClient;
   readonly chat: Pick<ChatClient, "navigation">;
@@ -50,8 +48,9 @@ interface PairedNavigation {
   readonly listProjects: ProjectClient["bootstrap"];
   readonly forTodos: () => Promise<CodeNavigation>;
   readonly refresh: () => Promise<CodeNavigation>;
-  readonly forSidebar: (hostId: string) => Promise<{
-    readonly items: ReadonlyArray<PairedComputerReadItem>;
+  readonly forSidebar: () => Promise<{
+    readonly navigation: CodeNavigation;
+    readonly pendingRequests: PendingRequestList | undefined;
     readonly requestStatus: "ready" | "denied" | "unavailable";
   }>;
 }
@@ -114,10 +113,16 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
 
   const reader: PairedNavigation = {
     port,
+    // A ready transport can resume with the same session object. Never let
+    // it join a Project or navigation read from before the disconnect.
+    invalidate() {
+      if (session && readers.get(session) === reader) readers.delete(session);
+    },
     isCurrent: (slot) =>
       slot?.state.kind === "ready" &&
       slot.bridge === bridge &&
       session !== undefined &&
+      readers.get(session) === reader &&
       bridge.connection()?.session() === session,
     get code() {
       return (code ??= createCodeClient({ ...port, threadEvents: "poll" }));
@@ -140,7 +145,7 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
     },
     refresh: () => readFor(),
     forTodos: () => readFor("todos"),
-    async forSidebar(hostId) {
+    async forSidebar() {
       // Joining navigation never suppresses the independent Inbox read.
       const read = readFor("sidebar");
       const [navigation, pendingRequests] = await Promise.all([read, readRequests()]);
@@ -149,11 +154,8 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
       const newer = latest && latest.read !== read ? latest : undefined;
       newer?.usedBy.add("sidebar");
       return {
-        items: pairedComputerReadItems({
-          hostId,
-          navigation: newer ? await newer.read : navigation,
-          pendingRequests: pendingRequests.status === "ready" ? pendingRequests.list : undefined,
-        }),
+        navigation: newer ? await newer.read : navigation,
+        pendingRequests: pendingRequests.status === "ready" ? pendingRequests.list : undefined,
         requestStatus: pendingRequests.status,
       };
     },

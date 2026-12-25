@@ -2592,7 +2592,10 @@ describe("WorkTurnRuntime", () => {
         sessionId: ids.session as never,
         ...body,
       }) as unknown as ProviderRuntimeEvent;
-    const driverStreaming = (events: ProviderRuntimeEvent[]): ProviderDriver => ({
+    const driverStreaming = (
+      events: ProviderRuntimeEvent[],
+      overrides: Partial<ProviderConnection> = {},
+    ): ProviderDriver => ({
       kind: "openai-compatible",
       probe: () => Effect.die("unused"),
       acquire: () =>
@@ -2606,6 +2609,7 @@ describe("WorkTurnRuntime", () => {
           answerApproval: () => Effect.void,
           answerUserInput: () => Effect.void,
           answerTool: () => Effect.void,
+          ...overrides,
         } as never),
     });
     /** Reads the clock at the moments the runtime asks: turn start, prompt sent, turn end. */
@@ -2756,6 +2760,51 @@ describe("WorkTurnRuntime", () => {
           fullAccess: true,
         },
       ]);
+    });
+
+    it("keeps the strict inactivity deadline when an owned session never acknowledges Stop", async () => {
+      const controller = new AbortController();
+      const interrupt = vi.fn(() => Effect.never);
+      const stop = vi.fn(() => Effect.void);
+      const runtime = new WorkTurnRuntime({ timeoutMs: 150 });
+      const outcome = await runtime.run({
+        command: command(),
+        providerSessionId: ids.session as never,
+        projectRoot: "/tmp/work-project",
+        driver: driverStreaming([], {
+          subscribe: Effect.succeed(Stream.never),
+          send: () => Effect.sync(() => controller.abort()),
+          interrupt,
+          forceStop: () => Effect.void,
+          stop,
+        }),
+        signal: controller.signal,
+      });
+      expect(outcome).toMatchObject({
+        kind: "waiting",
+        failure: { category: "interrupted", message: expect.stringContaining("timed out") },
+      });
+      expect(interrupt).toHaveBeenCalledOnce();
+      expect(stop).toHaveBeenCalledOnce();
+      expect(runtime.canForceStop(String(ids.request))).toBe(false);
+    });
+
+    it("keeps the reply if a late Stop arrives while the session is closing", async () => {
+      const controller = new AbortController();
+      const outcome = await new WorkTurnRuntime().run({
+        command: command(),
+        providerSessionId: ids.session as never,
+        projectRoot: "/tmp/work-project",
+        driver: driverStreaming(
+          [event(1, { kind: "text-delta", text: "Done" }), event(2, { kind: "completed" })],
+          {
+            stop: () => Effect.sync(() => controller.abort()).pipe(Effect.andThen(Effect.yieldNow)),
+          },
+        ),
+        signal: controller.signal,
+      });
+      expect(controller.signal.aborted).toBe(true);
+      expect(outcome).toEqual({ kind: "completed", response: "Done" });
     });
 
     it("ends the live turn even when the turn was cancelled before it began", async () => {

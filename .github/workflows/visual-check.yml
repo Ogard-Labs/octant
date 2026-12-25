@@ -18,12 +18,20 @@ on:
   push:
     branches: [main]
     paths:
+      - apps/server/package.json
+      - apps/server/src/browser/hostChromium.ts
+      - apps/server/src/browser/hostChromium.smoke.ts
       - apps/web/**
       - packages/theme/**
       - packages/contracts/src/theme.ts
+      - package.json
+      - bun.lock
       - DESIGN.md
       - .github/workflows/visual-check.yml
       - .github/workflows/ci-scope.yml
+      - scripts/package-desktop.ts
+      - scripts/smoke-packaged-chromium.ts
+      - scripts/verify-headless-build.ts
       - scripts/ci-scope.ts
   schedule:
     # Mondays, UTC: every scene, as a manual run draws them.
@@ -179,14 +187,8 @@ jobs:
         env:
           OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
         run: bun apps/server/src/canvas/htmlVisualBrowser.smoke.ts
-      - name: Install the Chromium headless shell pinned by Playwright
-        run: node node_modules/playwright-core/cli.js install chromium --only-shell
-      - name: Check connector apps in browser, phone and desktop frames
-        run: |
-          bun build apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts \
-            --target=node --format=esm --external=playwright-core \
-            --outfile apps/server/dist/canvasConnectorAppBrowser.smoke.mjs
-          node apps/server/dist/canvasConnectorAppBrowser.smoke.mjs
+      - name: Check first-use Chromium install, offline restart and connector apps
+        run: bun scripts/smoke-packaged-chromium.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

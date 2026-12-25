@@ -1,8 +1,10 @@
+import * as pairedReads from "@octant/client-runtime/paired-computer-reads";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import { createHostReadModelCache } from "@octant/client-runtime/host-federation-merged-reads";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { useRemoteTodoProjects } from "../todos/useRemoteTodoProjects";
 import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
 import { pairedComputerNavigation } from "./pairedComputerNavigation";
 import { createRefreshTicks, usePairedComputerReads } from "./usePairedComputerReads";
@@ -73,10 +75,14 @@ function computer(number: number) {
       ? Response.json({ code: "invalid", message: "No." }, { status: 404 })
       : Response.json({ requests: [], truncated: false }),
   );
+  const projects = vi.fn(async () =>
+    Response.json({ active: [], archived: [], availability: [], memory: [] }),
+  );
   const connection = {
     session: vi.fn().mockReturnValue({}),
     renewIfSpent: async () => undefined,
     authenticatedFetch: async ({ path, query }: { path: string; query?: string }) => {
+      if (path === "/api/projects/bootstrap") return projects();
       if (path === "/api/code/navigation") return read(query);
       if (path === "/api/pending-requests") return pending(query);
       throw new Error("Unexpected read " + path);
@@ -90,6 +96,7 @@ function computer(number: number) {
     displayName: "Computer",
     bridge,
     connection,
+    projects,
     read,
     pending,
   };
@@ -163,26 +170,54 @@ it("only shares concurrent project discovery reads, keeping command refreshes in
   expect(bootstrap).toHaveBeenCalledTimes(3);
 });
 
+it("does not reuse a pending Project read after reconnect when only the project list is mounted", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const transports = { list: () => [host], get: () => host } as unknown as HostFederationTransports;
+  const surface = createPairedComputerCodeClients(host.bridge);
+  const delayed = Promise.withResolvers<Response>();
+  host.projects.mockImplementationOnce(() => delayed.promise);
+  const { rerender } = renderHook(
+    (revision) => useRemoteTodoProjects(transports, revision, undefined),
+    { initialProps: 0 },
+  );
+  await advance();
+  expect(host.projects).toHaveBeenCalledOnce();
+  host.state.kind = "stale";
+  rerender(1);
+  host.state.kind = "ready";
+  rerender(2);
+  await advance();
+  expect(host.projects).toHaveBeenCalledTimes(2);
+  delayed.resolve(Response.json({ active: [], archived: [], availability: [], memory: [] }));
+  await advance();
+  await surface.project.bootstrap();
+  expect(host.projects).toHaveBeenCalledTimes(3);
+  await surface.code.navigation();
+  await pairedComputerNavigation(host.bridge).forTodos();
+  expect(host.read).toHaveBeenCalledOnce();
+});
+
 it("shares one navigation read between To-dos and the sidebar in either order for one session", async () => {
   vi.useFakeTimers();
   const host = computer(1);
   const reader = pairedComputerNavigation(host.bridge);
-  await Promise.all([reader.forTodos(), reader.forSidebar(host.hostId)]);
+  await Promise.all([reader.forTodos(), reader.forSidebar()]);
   expect(host.read).toHaveBeenCalledTimes(1);
   expect(host.pending).toHaveBeenCalledTimes(2);
-  await reader.forSidebar(host.hostId);
+  await reader.forSidebar();
   await reader.forTodos();
   expect(host.read).toHaveBeenCalledTimes(2);
   expect(host.pending).toHaveBeenCalledTimes(3);
   await reader.refresh();
-  await Promise.all([reader.forTodos(), reader.forSidebar(host.hostId)]);
+  await Promise.all([reader.forTodos(), reader.forSidebar()]);
   expect(host.read).toHaveBeenCalledTimes(3);
   await reader.refresh();
   await advance(5_001);
   await reader.forTodos();
   expect(host.read).toHaveBeenCalledTimes(5);
   host.connection.session.mockReturnValue({});
-  await pairedComputerNavigation(host.bridge).forSidebar(host.hostId);
+  await pairedComputerNavigation(host.bridge).forSidebar();
   expect(host.read).toHaveBeenCalledTimes(6);
   expect(host.read).toHaveBeenLastCalledWith(undefined);
 });
@@ -247,6 +282,31 @@ it("keeps healthy computers and live work current during a slow read and ignores
   expect(slow.read).toHaveBeenCalledTimes(2);
   unmount();
   expect(listeners.size).toBe(0);
+});
+
+it("reads again on reconnect and rejects a late Inbox answer even when the same session resumes", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const { result, changed } = mount(host);
+  await advance();
+  const before = pairedComputerNavigation(host.bridge);
+  const delayed = Promise.withResolvers<Response>();
+  host.pending.mockImplementationOnce(() => delayed.promise);
+  await advance(15_000);
+  host.state.kind = "stale";
+  changed();
+  expect(result.current.items[0]?.readOnly).toBe(true);
+  host.state.kind = "ready";
+  host.read.mockResolvedValueOnce(navigation("Reconnected"));
+  changed();
+  await advance();
+  expect(pairedComputerNavigation(host.bridge)).not.toBe(before);
+  expect(host.read).toHaveBeenCalledTimes(3);
+  expect(host.read).toHaveBeenLastCalledWith(undefined);
+  expect(result.current.items[0]).toMatchObject({ title: "Reconnected", readOnly: false });
+  delayed.resolve(approval());
+  await advance();
+  expect(result.current.items).toMatchObject([{ kind: "thread", title: "Reconnected" }]);
 });
 
 it("drops a removed pairing immediately and never republishes a late response", async () => {
@@ -417,18 +477,25 @@ it("reports an unavailable first request read and clears it on a successful empt
   expect(host.read).toHaveBeenCalledTimes(3);
 });
 
-it("bounds idle sidebar traffic per computer over visible and hidden minutes", async () => {
-  vi.useFakeTimers();
-  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-  const hosts = [computer(1), computer(2), computer(3)];
-  for (const host of hosts) {
+async function serveUnchangedNavigation(
+  slots: ReturnType<typeof computer>[],
+  threadsPerHost: number,
+) {
+  const sample = await navigation("Paired thread").json();
+  const value = {
+    ...sample,
+    threads: Array.from({ length: threadsPerHost }, (_, index) => ({
+      ...sample.threads[0],
+      id: `60000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    })),
+  };
+  for (const host of slots) {
     const cursor = host.hostId;
-    const response = await navigation(host.displayName).json();
     host.read.mockImplementation(async (query) => {
-      if (!query) return navigation(host.displayName);
+      if (!query) return Response.json(value, { headers: { "x-octant-list-changes": "1" } });
       return Response.json(
         query === "?changes=start"
-          ? { kind: "full", cursor, value: response }
+          ? { kind: "full", cursor, value }
           : {
               kind: "delta",
               base: cursor,
@@ -441,6 +508,13 @@ it("bounds idle sidebar traffic per computer over visible and hidden minutes", a
     });
     host.pending.mockImplementation(async () => Response.json({ requests: [], truncated: false }));
   }
+}
+
+it("bounds idle sidebar traffic per computer over visible and hidden minutes", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const hosts = [computer(1), computer(2), computer(3)];
+  await serveUnchangedNavigation(hosts, 1);
   const { result } = mount(...hosts);
   await advance();
   expect(result.current.items).toHaveLength(hosts.length);
@@ -473,6 +547,73 @@ it("bounds idle sidebar traffic per computer over visible and hidden minutes", a
     expect(host.read).not.toHaveBeenCalled();
     expect(host.pending).not.toHaveBeenCalled();
   }
+});
+
+it("skips projecting unchanged large lists without missing new asks, activity or a fresh session", async () => {
+  vi.useFakeTimers();
+  const project = vi.spyOn(pairedReads, "pairedComputerReadItems");
+  const slots = [computer(1), computer(2), computer(3)];
+  await serveUnchangedNavigation(slots, 2_000);
+  const { result, changed } = mount(...slots);
+  await advance(15_000);
+  expect(result.current.items).toHaveLength(6000);
+  expect(project).toHaveBeenCalledTimes(6);
+  project.mockClear();
+  // The open To-dos page follows the same computers every 30 seconds.
+  for (let tick = 0; tick < 2; tick += 1) {
+    await advance(30_000);
+    await Promise.all(slots.map((host) => pairedComputerNavigation(host.bridge).forTodos()));
+  }
+  for (const host of slots) {
+    expect(host.read).toHaveBeenCalledTimes(6);
+    expect(host.pending).toHaveBeenCalledTimes(6);
+  }
+  expect(project.mock.calls.length).toBe(0);
+  const [host] = slots;
+  if (!host) throw new Error("Missing computer");
+  host.pending.mockImplementation(async () => approval());
+  await advance(15_000);
+  expect(project).toHaveBeenCalledTimes(1);
+  expect(result.current.items.some((entry) => entry.kind === "approval")).toBe(true);
+
+  host.read.mockResolvedValueOnce(
+    Response.json({
+      kind: "delta",
+      base: host.hostId,
+      cursor: host.hostId,
+      value: { threads: [], runtime: [{ threadId, executing: true }] },
+      order: {},
+      removed: {},
+    }),
+  );
+  await advance(15_000);
+  expect(project).toHaveBeenCalledTimes(2);
+  const firstThread = () =>
+    result.current.items.find(
+      (row) => row.ref.hostId === host.hostId && row.ref.entityId === threadId,
+    )?.payload;
+  expect(firstThread()).toMatchObject({ state: "working" });
+
+  const lastTurnAt = "2026-11-20T09:30:00.000Z";
+  host.read.mockResolvedValueOnce(
+    Response.json({
+      kind: "delta",
+      base: host.hostId,
+      cursor: host.hostId,
+      value: { threads: [], runtime: [], activity: [{ threadId, lastSequence: 1, lastTurnAt }] },
+      order: {},
+      removed: {},
+    }),
+  );
+  await advance(15_000);
+  expect(project).toHaveBeenCalledTimes(3);
+  expect(firstThread()).toMatchObject({ state: "working", updatedAt: lastTurnAt });
+
+  host.connection.session.mockReturnValue({});
+  changed();
+  await advance();
+  expect(project).toHaveBeenCalledTimes(4);
+  expect(firstThread()).toMatchObject({ state: "idle" });
 });
 
 it("keeps hidden windows quiet and resumes with a fresh read", async () => {
