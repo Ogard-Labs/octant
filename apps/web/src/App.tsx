@@ -9741,8 +9741,12 @@ function LaunchedShell(
             : { model: { providerInstanceId: model.providerInstanceId, modelId: model.modelId } }),
         });
         if (projectOpenRequest.current !== request) return;
-        if (opened.kind !== "work-project-conversation-opened") {
-          throw new Error("The Work Project conversation could not be opened.");
+        if (!("kind" in opened) || opened.kind !== "work-project-conversation-opened") {
+          throw new Error(
+            "message" in opened
+              ? opened.message
+              : "The Work Project conversation could not be opened.",
+          );
         }
         failedProjectAutoOpens.current.delete(project.id);
         workNavigation.applyThread(opened.thread);
