@@ -1,3 +1,4 @@
+import type { WaitingAskListener } from "../waitingAsk";
 import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-access-policy";
 import type { ApprovalOutsideContent, EventActor, WindowId } from "@octant/contracts";
 import {
@@ -94,7 +95,7 @@ export class ExtensionToolApprovalService {
        * An ask began to wait. Wired at composition to the paired phones'
        * notifications; it names the thread and the ask and nothing of its content.
        */
-      readonly onAsked?: (ask: { readonly threadId: string; readonly askId: string }) => void;
+      readonly onAsked?: WaitingAskListener;
     },
   ) {}
 
@@ -241,7 +242,10 @@ export class ExtensionToolApprovalService {
         check.unref();
       }
       this.options.onChanged?.();
-      this.options.onAsked?.({ threadId: view.threadId, askId: approvalId });
+      this.options.onAsked?.(
+        { threadId: view.threadId, askId: approvalId },
+        () => this.#pending.get(approvalId) === pending,
+      );
       if (onAbort !== undefined) input.signal?.addEventListener("abort", onAbort, { once: true });
       if (input.signal?.aborted) settle(false);
     });

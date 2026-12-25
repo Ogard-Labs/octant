@@ -1,3 +1,4 @@
+import type { WaitingAskListener } from "../waitingAsk";
 import type { WindowId } from "@octant/contracts";
 
 interface ThreadScope {
@@ -16,7 +17,7 @@ export interface ServiceOfferServiceOptions {
   readonly uuid: () => string;
   readonly now: () => number;
   readonly onChanged?: () => void;
-  readonly onAsked?: (ask: { readonly threadId: string; readonly askId: string }) => void;
+  readonly onAsked?: WaitingAskListener;
 }
 
 interface PendingOffer<View, Outcome> {
@@ -61,7 +62,10 @@ export class ServiceOfferService<View extends OfferView, Outcome> {
       this.#pending.set(key, { view, windowId: input.windowId, settle });
       signal?.addEventListener("abort", onAbort, { once: true });
       this.#options.onChanged?.();
-      this.#options.onAsked?.({ threadId: String(view.scopeId), askId: key });
+      this.#options.onAsked?.(
+        { threadId: String(view.scopeId), askId: key },
+        () => this.#pending.get(key)?.view === view,
+      );
     });
   }
 

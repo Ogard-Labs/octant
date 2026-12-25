@@ -97,6 +97,8 @@ export interface DirectPushSendInput {
   /** The phone's APNs hex token or FCM registration token. */
   readonly token: string;
   readonly message: CheckedPushMessageV2;
+  /** Recheck the sender switch and any pending request after credential and token lookups. */
+  readonly requestCurrent?: () => boolean;
 }
 
 /**
@@ -453,7 +455,8 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
 
   const sendApple = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
     const credential = await options.credentials.apple();
-    if (credential === undefined) return { outcome: "unavailable" };
+    if (credential === undefined || input.requestCurrent?.() === false)
+      return { outcome: "unavailable" };
     // The token is a path segment: only what Apple issues (hexadecimal) may reach it.
     if (!/^[0-9a-fA-F]{1,512}$/.test(input.token)) return { outcome: "destination-gone" };
     const jwt = appleJwt(credential);
@@ -662,8 +665,10 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
 
   const sendGoogle = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
     const credential = await options.credentials.google();
-    if (credential === undefined) return { outcome: "unavailable" };
+    if (credential === undefined || input.requestCurrent?.() === false)
+      return { outcome: "unavailable" };
     const accessToken = await googleAccessToken(credential);
+    if (input.requestCurrent?.() === false) return { outcome: "unavailable" };
     if (accessToken === undefined) return failed("fcm-token-refused");
     const body =
       input.message.type === "alert"

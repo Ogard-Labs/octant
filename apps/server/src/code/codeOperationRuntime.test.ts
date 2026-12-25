@@ -5766,7 +5766,23 @@ describe("CodeOperationRuntime", () => {
       expect(frames.filter((frame) => frame.event.kind === "input-requested")).toHaveLength(2);
     });
 
-    await fixture.runtime.execute(
+    const question = {
+      threadId,
+      operationId: startOperation,
+      ask: "input",
+      requestId: "answered-question",
+    } as const;
+    const open = fixture.runtime.hasOpenTurnRequest;
+    if (!open) throw new Error("Expected live turn requests.");
+    expect(open(question)).toBe(true);
+    expect(open({ ...question, threadId: "another-thread" })).toBe(false);
+    expect(open({ ...question, operationId: operationId(41) })).toBe(false);
+    expect(open({ ...question, ask: "approval" })).toBe(false);
+    const acknowledgement = Promise.withResolvers<void>();
+    vi.mocked(connection.answerUserInput).mockReturnValueOnce(
+      Effect.promise(() => acknowledgement.promise),
+    );
+    const answering = fixture.runtime.execute(
       windowId,
       {
         kind: "answer-provider-input",
@@ -5778,6 +5794,15 @@ describe("CodeOperationRuntime", () => {
       } as never,
       { initiator: "user" },
     );
+    try {
+      await vi.waitFor(() => expect(connection.answerUserInput).toHaveBeenCalledOnce());
+      expect(await settled()).toEqual([]);
+      expect(open(question)).toBe(false);
+      expect(open({ ...question, requestId: "left-question" })).toBe(true);
+    } finally {
+      acknowledgement.resolve();
+    }
+    await answering;
     expect(await settled()).toEqual([
       {
         kind: "input-settled",
@@ -5903,6 +5928,16 @@ describe("CodeOperationRuntime", () => {
         { initiator: "user" },
       )
       .catch(() => undefined);
+    const open = (ask: "input" | "approval", requestId: string) =>
+      fixture.runtime.hasOpenTurnRequest?.({
+        threadId,
+        operationId: startOperation,
+        ask,
+        requestId,
+      });
+    expect(open("input", "unsent-question")).toBe(false);
+    expect(open("approval", unsentApprovalId)).toBe(false);
+    expect(open("approval", approvalId)).toBe(true);
     await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
 
     await vi.waitFor(async () =>
@@ -7158,6 +7193,14 @@ describe("CodeOperationRuntime", () => {
       ).toMatchObject({ kind: "provider-turn-state", failure: { category: "invalid" } });
       expect(connection.answerUserInput).not.toHaveBeenCalled();
       expect(fixture.runtime.turnAwaitsPerson?.(String(threadId))).toBe(true);
+      expect(
+        fixture.runtime.hasOpenTurnRequest?.({
+          threadId,
+          operationId: operation,
+          ask: "input",
+          requestId: command.requestId,
+        }),
+      ).toBe(true);
       const response = JSON.stringify({
         version: 1,
         answers: [{ questionId: "q0", selectedOptionIds: ["pdf", "text"] }],
@@ -8705,6 +8748,7 @@ describe("CodeOperationRuntime", () => {
 
   it("keeps an approval the agent cannot take as asked pending, journals no approval, and still takes a denial", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const acknowledgement = Promise.withResolvers<void>();
     const refusal =
       "The agent only offers Always allow here. Approve it for this session, or deny it.";
     const connection = {
@@ -8712,7 +8756,7 @@ describe("CodeOperationRuntime", () => {
       answerApproval: vi.fn((input: { readonly approved: boolean }) =>
         input.approved
           ? Effect.fail({ category: "unsupported" as const, message: refusal })
-          : Effect.void,
+          : Effect.promise(() => acknowledgement.promise),
       ),
     };
     const fixture = runtimeFixture({ provider: providerDriver(connection) });
@@ -8758,12 +8802,27 @@ describe("CodeOperationRuntime", () => {
       await expect(answer("approved", 94)).resolves.toMatchObject({
         failure: { message: refusal },
       });
+      if (approvalId === undefined) throw new Error("Expected an approval.");
+      const approval = {
+        threadId,
+        operationId: startOperation,
+        ask: "approval",
+        requestId: approvalId,
+      } as const;
+      expect(fixture.runtime.hasOpenTurnRequest?.(approval)).toBe(true);
       expect(
         (await operationEvents(fixture.runtime, startOperation)).some(
           (event) => event.kind === "approval-answered",
         ),
       ).toBe(false);
-      await expect(answer("denied", 95)).resolves.toMatchObject({
+      const denying = answer("denied", 95);
+      try {
+        await vi.waitFor(() => expect(connection.answerApproval).toHaveBeenCalledTimes(2));
+        expect(fixture.runtime.hasOpenTurnRequest?.(approval)).toBe(false);
+      } finally {
+        acknowledgement.resolve();
+      }
+      await expect(denying).resolves.toMatchObject({
         kind: "provider-turn-state",
         state: "running",
       });

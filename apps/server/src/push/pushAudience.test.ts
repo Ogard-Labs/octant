@@ -321,4 +321,16 @@ describe("host phone audience", () => {
     await consented.transport.send({ destination, message });
     expect(consented.send).toHaveBeenCalledWith({ destination, message });
   });
+  it("keeps a lost handoff reply unconfirmed when the approval has since settled", async () => {
+    const { transport, send, hand } = setup();
+    let pending = true;
+    hand.mockImplementationOnce(async () => {
+      pending = false;
+      return { status: "unreachable" };
+    });
+    expect(
+      await transport.send({ destination, message, pendingRequest: true, current: () => pending }),
+    ).toEqual({ kind: "failed", retryable: false, category: "delivery-unconfirmed" });
+    expect(send).not.toHaveBeenCalled();
+  });
 });

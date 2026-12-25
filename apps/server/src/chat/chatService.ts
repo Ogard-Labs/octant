@@ -2401,6 +2401,18 @@ export class ChatService {
     return threads;
   }
 
+  /** Whether this thread's live attempt can still take this question's answer. */
+  hasOpenQuestion(input: {
+    readonly threadId: string;
+    readonly attemptId: string;
+    readonly requestId: string;
+  }): boolean {
+    return (
+      this.#turns.current(input.threadId, input.attemptId)?.signal.aborted === false &&
+      this.#turnRunner.hasOpenQuestion(input.attemptId, input.requestId)
+    );
+  }
+
   /**
    * Questions running or restart-restored attempts in this host are parked on,
    * each with what `answer-chat-turn-question` needs. Only threads the Chat
