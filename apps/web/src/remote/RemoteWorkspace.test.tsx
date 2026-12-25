@@ -3144,7 +3144,9 @@ describe("RemoteWorkspace", () => {
 
     const playbooksButton = await screen.findByRole("button", { name: "Playbooks" });
     await user.click(playbooksButton);
-    await waitFor(() => expect(read).toHaveBeenCalledWith(String(coordinator.id)));
+    await waitFor(() =>
+      expect(read).toHaveBeenCalledWith(String(coordinator.id), expect.any(AbortSignal)),
+    );
     unmount();
 
     render(
