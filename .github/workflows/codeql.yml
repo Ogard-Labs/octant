@@ -95,7 +95,7 @@ jobs:
               const swiftDesktop = nonIgnored.some(
                 (f) =>
                   /^apps\/desktop\/native\/.*\.swift$/.test(f) ||
-                  /^scripts\/build-(code-file|device|fido|keychain|speech|work-confinement-gate).*\.ts$/.test(f),
+                  /^scripts\/build-(darwin-helpers|code-file|device|fido|keychain|speech|work-confinement-gate).*\.ts$/.test(f),
               );
               const swiftMobile = nonIgnored.some(
                 (f) =>
@@ -221,6 +221,7 @@ jobs:
         if: matrix.language == 'swift'
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+          SWIFT_DESKTOP: ${{ matrix.swift_desktop }}
           SWIFT_MOBILE: ${{ matrix.swift_mobile }}
         run: |
           set -euo pipefail
@@ -230,8 +231,76 @@ jobs:
             exit 1
           fi
           export DEVELOPER_DIR="$xcode/Contents/Developer"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          SWIFTC_BIN="$(/usr/bin/xcrun --sdk macosx --find swiftc)"
+          XCODEBUILD_BIN="$(/usr/bin/xcrun --find xcodebuild)"
+          MACOS_SDK_PATH="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
+          {
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+            echo "SWIFTC_BIN=$SWIFTC_BIN"
+            echo "XCODEBUILD_BIN=$XCODEBUILD_BIN"
+            echo "MACOS_SDK_PATH=$MACOS_SDK_PATH"
+          } >> "$GITHUB_ENV"
           bun install --frozen-lockfile
+          if [[ "$SWIFT_DESKTOP" == "true" ]]; then
+            # Emit a plain shell script from the repository's canonical helper
+            # build definitions before CodeQL initializes `DYLD_INSERT_LIBRARIES`,
+            # avoiding injecting `libtrace.dylib` into Bun's JSC/Zig runtime or
+            # routing compiler launches through SIP-protected `/usr/bin` shims.
+            bun - << 'TS'
+            import { writeFileSync } from "node:fs";
+            import { resolve } from "node:path";
+            import { keychainHelperBuildArgs } from "./scripts/build-keychain-helper.ts";
+            import { fidoHelperBuildArgs } from "./scripts/build-fido-helper.ts";
+            import { speechHelperBuildArgs } from "./scripts/build-speech-helper.ts";
+            import { deviceHelperBuildArgs } from "./scripts/build-device-helper.ts";
+            import { codeFileHelperBuildArgs } from "./scripts/build-code-file-helper.ts";
+            import { workConfinementBuildCommands } from "./scripts/build-work-confinement-gate.ts";
+
+            const root = process.cwd();
+            const outDir = resolve(process.env.RUNNER_TEMP!, "codeql-desktop-swift");
+            const speech = speechHelperBuildArgs(
+              resolve(root, "apps/desktop/native/speech-helper/OctantSpeechHelper.swift"),
+              `${outDir}/octant-speech-helper`,
+            );
+            const swiftIdx = speech.indexOf("swiftc");
+            if (swiftIdx === -1) throw new Error("Missing swiftc in speechHelperBuildArgs");
+            const rawCommands: ReadonlyArray<ReadonlyArray<string>> = [
+              keychainHelperBuildArgs(
+                resolve(root, "apps/desktop/native/keychain-helper/OctantKeychainHelper.swift"),
+                `${outDir}/octant-keychain-helper`,
+              ),
+              fidoHelperBuildArgs(
+                resolve(root, "apps/desktop/native/fido-helper/OctantFidoHelper.swift"),
+                `${outDir}/octant-fido-helper`,
+              ),
+              speech.slice(swiftIdx),
+              deviceHelperBuildArgs(
+                resolve(root, "apps/desktop/native/device-helper"),
+                `${outDir}/octant-device-helper`,
+              ),
+              codeFileHelperBuildArgs(
+                resolve(root, "apps/desktop/native/code-file-helper/OctantCodeFileHelper.swift"),
+                `${outDir}/octant-code-file-helper`,
+              ),
+              ...workConfinementBuildCommands(root, `${outDir}/work-confinement`).map((c) => c.args),
+            ];
+            const quote = (arg: string) => `'${arg.replace(/'/g, `'\\''`)}'`;
+            const lines = [
+              "#!/usr/bin/env bash",
+              "set -euo pipefail",
+              `mkdir -p ${quote(outDir)} ${quote(`${outDir}/work-confinement`)} "$RUNNER_TEMP/codeql-swift-modules"`,
+              'export CLANG_MODULE_CACHE_PATH="$RUNNER_TEMP/codeql-swift-modules"',
+            ];
+            for (const cmd of rawCommands) {
+              if (cmd[0] !== "swiftc") throw new Error(`Unexpected compiler command: ${cmd[0]}`);
+              const rest = cmd.slice(1).map(quote).join(" ");
+              lines.push(`"$SWIFTC_BIN" -sdk "$MACOS_SDK_PATH" -module-cache-path "$RUNNER_TEMP/codeql-swift-modules" ${rest}`);
+            }
+            writeFileSync(resolve(process.env.RUNNER_TEMP!, "compile-desktop-swift.sh"), lines.join("\n") + "\n", {
+              mode: 0o755,
+            });
+          TS
+          fi
           if [[ "$SWIFT_MOBILE" == "true" ]]; then
             (cd apps/mobile && OCTANT_MOBILE_PUSH=1 bunx expo prebuild --platform ios --no-install)
             (cd apps/mobile/ios && pod install)
@@ -266,36 +335,35 @@ jobs:
 
       - name: Compile production desktop Swift helpers for CodeQL
         if: matrix.language == 'swift' && matrix.swift_desktop
-        run: |
-          set -euo pipefail
-          bun scripts/build-keychain-helper.ts
-          bun scripts/build-fido-helper.ts
-          bun scripts/build-speech-helper.ts
-          bun scripts/build-device-helper.ts
-          bun scripts/build-code-file-helper.ts
-          bun scripts/build-work-confinement-gate.ts
+        run: bash "$RUNNER_TEMP/compile-desktop-swift.sh"
 
       - name: Compile production mobile iOS Swift targets for CodeQL
         if: matrix.language == 'swift' && matrix.swift_mobile
         working-directory: apps/mobile/ios
         run: |
           set -euo pipefail
+          derived="$RUNNER_TEMP/codeql-ios-derived-data"
           for scheme in OctantDeviceProtection OctantNativeUi OctantPinnedTls OctantPush OctantShare OctantVideoSave; do
-            xcodebuild build \
+            "$XCODEBUILD_BIN" build \
               -workspace Octant.xcworkspace \
               -scheme "$scheme" \
               -sdk iphonesimulator \
               -destination 'generic/platform=iOS Simulator' \
               -configuration Debug \
+              -derivedDataPath "$derived" \
+              -quiet \
+              COMPILER_INDEX_STORE_ENABLE=NO \
               CODE_SIGNING_ALLOWED=NO
           done
-          xcodebuild build \
+          "$XCODEBUILD_BIN" build \
             -project Octant.xcodeproj \
             -target OctantNotificationService \
             -target OctantStatusWidgetExtension \
             -target OctantShareExtension \
             -sdk iphonesimulator \
             -configuration Debug \
+            -quiet \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Perform CodeQL Analysis
