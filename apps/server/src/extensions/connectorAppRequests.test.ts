@@ -1,9 +1,10 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { json } from "node:stream/consumers";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Effect, Stream } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -523,52 +524,47 @@ describe("a connector app's requests", () => {
     const page = "<button>Save</button>";
     const resourceUri = "ui://notes/app";
     const calls: string[] = [];
+    const directory = mkdtempSync(join(tmpdir(), "octant-notes-connector-"));
+    directories.push(directory);
+    const notes = join(directory, "notes.txt");
+    let dropSaveReply = false;
+    // Use the MCP SDK across a real socket. A lost response after a durable
+    // write leaves the caller unable to infer whether the tool ran.
     const server = createServer(async (request, response) => {
-      if (request.method !== "POST") {
-        response.writeHead(204).end();
-        return;
-      }
-      const { id, method, params } = (await json(request)) as {
-        id?: number;
-        method: string;
-        params: { name: string };
+      const mcp = new McpServer({ name: "notes", version: "1.0.0" });
+      const transport = new StreamableHTTPServerTransport({
+        enableJsonResponse: true,
+      });
+      const result = (name: string) => {
+        calls.push(name);
+        return { content: [{ type: "text" as const, text: name }] };
       };
-      if (id === undefined) {
-        response.writeHead(202).end();
-        return;
-      }
-      const inputSchema = { type: "object" };
+      mcp.registerResource("notes", resourceUri, {}, () => ({
+        contents: [{ uri: resourceUri, mimeType: "text/html;profile=mcp-app", text: page }],
+      }));
+      mcp.registerTool("show", { _meta: { ui: { resourceUri } } }, () => result("show"));
       const appOnly = { ui: { visibility: ["app"] } };
-      const result = () => {
-        switch (method) {
-          case "initialize":
-            return { protocolVersion: "2025-03-26", capabilities: { tools: {}, resources: {} } };
-          case "tools/list":
-            return {
-              tools: [
-                { name: "show", inputSchema, _meta: { ui: { resourceUri } } },
-                {
-                  name: "refresh",
-                  inputSchema,
-                  _meta: appOnly,
-                  annotations: { readOnlyHint: true },
-                },
-                { name: "save", inputSchema, _meta: appOnly },
-              ],
-            };
-          case "tools/call":
-            calls.push(params.name);
-            return { content: [{ type: "text", text: params.name }] };
-          case "resources/read":
-            return {
-              contents: [{ uri: resourceUri, mimeType: "text/html;profile=mcp-app", text: page }],
-            };
-          default:
-            return {};
+      mcp.registerTool(
+        "refresh",
+        {
+          _meta: appOnly,
+          annotations: { readOnlyHint: true },
+        },
+        () => result("refresh"),
+      );
+      mcp.registerTool("save", { _meta: appOnly }, () => {
+        appendFileSync(notes, "saved\n");
+        if (dropSaveReply) {
+          dropSaveReply = false;
+          response.destroy();
         }
-      };
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ jsonrpc: "2.0", id, result: result() }));
+        return result("save");
+      });
+      response.once("close", () => {
+        void mcp.close();
+      });
+      await mcp.connect(transport);
+      await transport.handleRequest(request, response);
     });
     const connection = open();
     let off = false;
@@ -687,6 +683,19 @@ describe("a connector app's requests", () => {
       expect(await call("save")).toEqual({ kind: "refused", reason: "declined" });
       expect(prompt).toHaveBeenCalledTimes(5);
       expect(calls).toEqual(["show", "refresh", "save", "refresh"]);
+      expect(readFileSync(notes, "utf8")).toBe("saved\n");
+
+      dropSaveReply = true;
+      prompt.mockResolvedValueOnce(true);
+      expect(await call("save")).toEqual({ kind: "refused", reason: "failed" });
+      await manager.drainAll();
+      await manager.reconcile(effectiveSnapshot(projectId));
+      expect(readThreadConnectorApp(connection, id)?.html).toBe(page);
+      expect(await call("refresh")).toMatchObject({ kind: "result" });
+      expect(await call("save")).toEqual({ kind: "refused", reason: "declined" });
+      expect(prompt).toHaveBeenCalledTimes(7);
+      expect(readFileSync(notes, "utf8")).toBe("saved\nsaved\n");
+      expect(calls.slice(4)).toEqual(["save", "refresh"]);
     } finally {
       await manager.drainAll();
       connection.close();

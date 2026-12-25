@@ -7,6 +7,8 @@ import {
 } from "@octant/contracts";
 import { Effect, Exit, Scope, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import { HTML_VISUAL_TOOL_NAME } from "../canvas/htmlVisualTools";
+import { seatmeterVisual, verifySavedVisualReply } from "./visualReply.test-support";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { MemoryNativeHarnessTranscriptStore } from "../harness/nativeHarnessTranscriptStore";
 import { makeOllamaDriver } from "./ollamaDriver";
@@ -558,6 +560,42 @@ describe("Ollama Verify tools", () => {
     );
     expect(result).toEqual({ instanceId, modelId, appManagedTools: "unsupported" });
   });
+
+  it.each(["chat", "work", "code"] as const)(
+    "saves and reopens a visual from a native tool call in %s",
+    async (mode) => {
+      const requests: unknown[] = [];
+      const fixture = driver(
+        service(["completion", "tools"], (body) => {
+          requests.push(body);
+          return requests.length === 1
+            ? reply({
+                content: "",
+                tool_calls: [
+                  { function: { name: HTML_VISUAL_TOOL_NAME, arguments: seatmeterVisual } },
+                ],
+              })
+            : reply({ content: "Published." });
+        }),
+      );
+      await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
+      fixture.registry.setVerifiedToolModels(instanceId, [modelId]);
+      await verifySavedVisualReply(fixture.driver, instanceId, root, mode);
+      expect(requests).toHaveLength(2);
+      expect(requests[0]).toMatchObject({
+        tools: expect.arrayContaining([
+          expect.objectContaining({
+            function: expect.objectContaining({ name: HTML_VISUAL_TOOL_NAME }),
+          }),
+        ]),
+      });
+      expect(requests[1]).toMatchObject({
+        messages: expect.arrayContaining([
+          expect.objectContaining({ role: "tool", content: expect.stringContaining("rendered") }),
+        ]),
+      });
+    },
+  );
 
   it("verifies a model that calls the echo tool in one request", async () => {
     const bodies: unknown[] = [];
