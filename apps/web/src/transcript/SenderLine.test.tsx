@@ -12,6 +12,7 @@ import {
 } from "../agents/agentThreadMessage.test-support";
 import { listsOf, threadOnComputer } from "../threadReferences/threadReferenceLists.test-support";
 import { ReadingThreadContext } from "./messageSenders";
+import { TranscriptDisplayMaskContext } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import { SenderLine, SentMessageLines } from "./SenderLine";
 
@@ -76,6 +77,26 @@ function draw(
 afterEach(() => vi.restoreAllMocks());
 
 describe("a message somebody else wrote", () => {
+  it("keeps the whole masked address out of an agent's preview, accessible name and opened reply", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const text = "Check [the **guide**](https://hidden.test/target) for ops@bu**ild**er.";
+    draw(
+      <TranscriptDisplayMaskContext value={{ enabled: true }}>
+        <SenderLine prompt={text} sender={{ ...fromThread, text }} />
+      </TranscriptDisplayMaskContext>,
+    );
+    const line = screen.getByRole("button", { name: /Check the guide for ••••\./ });
+    expect(document.body.innerHTML).not.toMatch(/ops@|\*\*ild|hidden\.test/);
+    await user.click(line);
+    expect(screen.getByText("guide").tagName).toBe("STRONG");
+    expect(document.body).toHaveTextContent("Check the guide for ••••.");
+    expect(document.body.innerHTML).not.toMatch(/ops@|>ild<|hidden\.test/);
+    expect(screen.queryByRole("link")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Check [the **guide**](https://••••/target) for ••••.");
+  });
+
   it("is one button that says who, that an agent wrote it, and how it begins", () => {
     draw(<SenderLine at={undefined} prompt={framed} sender={fromThread} />);
     const line = screen.getByRole("button", {

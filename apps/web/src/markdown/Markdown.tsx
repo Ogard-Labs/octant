@@ -11,6 +11,7 @@ import {
   type HeldPullRequestFact,
 } from "../code/PullRequestReferenceCatalog";
 import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
+import type { MarkdownNode } from "./parseMarkdownTree";
 import { citedFileFromCode, citedFileFromHref, type CitedFile } from "./citedFile";
 import {
   Children,
@@ -262,6 +263,26 @@ export function settledMarkdownBlocks(body: string): ReadonlyArray<string> {
 }
 
 const remarkPlugins = [remarkGfm];
+
+/** Render an already projected tree with the normal components. Parsing
+ * substitutions as Markdown again could turn a hidden URL into prose. */
+export function StaticMarkdown(props: { readonly tree: MarkdownNode; readonly className: string }) {
+  return (
+    <div className={props.className}>
+      <TextTransform value={renderDiffCounts}>
+        <TaskCheckboxToggle value={undefined}>
+          <StillText value={true}>
+            <ReactMarkdown
+              components={components}
+              remarkPlugins={[() => () => props.tree]}
+              urlTransform={() => ""}
+            />
+          </StillText>
+        </TaskCheckboxToggle>
+      </TextTransform>
+    </div>
+  );
+}
 
 /**
  * Applies the transform to this part's own text and leaves everything else

@@ -21,6 +21,7 @@ import type {
 import { useContext, useId, useState, type ReactNode } from "react";
 import { ResultDisclosure } from "../agents/AgentRunResults";
 import { ChatRichText } from "../chat/ChatRichText";
+import { StaticMarkdown } from "../markdown/Markdown";
 import { ProjectMark } from "../projects/ProjectMark";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { useThreadReferences } from "../threadReferences/useThreadReferences";
@@ -38,7 +39,7 @@ import {
   Users,
   type IconComponent,
 } from "../ui/icons";
-import { useTranscriptDisplayMask } from "./displayMask";
+import { useTranscriptDisplayMask, useTranscriptMarkdown } from "./displayMask";
 import {
   listedMessageThread,
   ReadingThreadContext,
@@ -176,7 +177,8 @@ export function SenderLine(props: SenderMessageProps) {
   const mask = useTranscriptDisplayMask();
   const timestampFormat = useTimestampFormat();
   const written = messageSenderText(sender, props.prompt);
-  const text = written === undefined ? undefined : (mask?.(written) ?? written);
+  const display = useTranscriptMarkdown(messageSenderIsAgent(sender) ? written : undefined);
+  const text = written === undefined ? undefined : (display?.text ?? mask?.(written) ?? written);
   const words = messageSenderFirstWords(sender, text);
   const note = messageHostNote(sender, props.prompt);
   const label = messageSenderLabel(sender, title, words);
@@ -199,7 +201,11 @@ export function SenderLine(props: SenderMessageProps) {
         </p>
       ) : messageSenderIsAgent(sender) ? (
         <div className="sender-line__reply">
-          <ChatRichText body={text} />
+          {display ? (
+            <StaticMarkdown tree={display.tree} className="chat-rich-text" />
+          ) : (
+            <ChatRichText body={text} />
+          )}
         </div>
       ) : (
         <p className="sender-line__text">{text}</p>
@@ -213,7 +219,7 @@ export function SenderLine(props: SenderMessageProps) {
         </div>
       )}
       <Foot
-        copy={text}
+        copy={display?.source ?? text}
         meta={props.arrived === undefined ? meta : `${meta} · Sent ${props.arrived}`}
         from={senderThread(sender)}
       />

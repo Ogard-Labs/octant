@@ -204,6 +204,7 @@ describe("ChatTranscript", () => {
     const prompt = `🚀 Ask Demo Person at ada@example.test about ${key}`;
     const reply = [
       "See [the report](https://private.example.test/log) for `192.0.2.5`.",
+      "Contact ops@bu**ild**er.",
       "",
       "```diff",
       "--- a/.env",
@@ -252,6 +253,7 @@ describe("ChatTranscript", () => {
     const code = () => container.querySelector("pre code")?.textContent;
     const unmaskedCode = code();
     expect(unmaskedCode).toContain(`+APP_TOKEN=${key}`);
+    expect(container.textContent).toContain("Contact ops@builder.");
     expect(screen.getByText(prompt)).toBeVisible();
     expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute(
       "href",
@@ -261,6 +263,7 @@ describe("ChatTranscript", () => {
     rerender(transcript(true));
     expect(screen.getByText("🚀 Ask •••• at •••• about ••••")).toBeVisible();
     expect(screen.getByText("the report", { exact: false })).toBeVisible();
+    expect(container.textContent).toContain("Contact ••••.");
     expect(screen.queryByRole("link", { name: "the report" })).toBeNull();
     expect(code()).toBe("--- a/.env\n+++ b/.env\n-APP_••••\n+APP_••••\n VERSION=1.2.3");
     for (const raw of [
@@ -280,6 +283,7 @@ describe("ChatTranscript", () => {
     expect(onRewindTurn).toHaveBeenCalledWith({ turnId: ids.turn, prompt, removedTurns: 1 });
 
     rerender(transcript(false));
+    expect(container.textContent).toContain("Contact ops@builder.");
     expect(screen.getByText(prompt)).toBeVisible();
     expect(code()).toBe(unmaskedCode);
     expect(screen.getByRole("link", { name: "the report" })).toHaveAttribute(

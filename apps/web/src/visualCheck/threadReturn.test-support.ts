@@ -15,6 +15,18 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
   const atEnd = () => scroll.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
   for (const width of [WIDE.width, 320]) {
     await page.setViewportSize({ width, height: WIDE.height });
+    const reply = probe.locator(".chat-rich-text");
+    for (const state of ["original", "masked", "restored"]) {
+      const masked = state === "masked";
+      await page.evaluate((enabled) => window.maskTranscriptReply(enabled), masked);
+      const expected = masked ? "•••• at ••••" : "ops@builder at $12.50";
+      await reply.getByText("Review", { exact: true }).waitFor();
+      await expect.poll(() => reply.innerText()).toBe(`Review the report for ${expected}/hr.`);
+      expect(await reply.getByRole("link").count()).toBe(masked ? 0 : 1);
+      if (masked) expect(await reply.innerHTML()).not.toMatch(/hidden\.test|ops@|ild|12|50/);
+      expect(await reply.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: resolve(artifacts, `transcript-${state}-${width}.png`) });
+    }
     await page.evaluate(() => window.showThreadReturn("read"));
     await probe.locator('[data-line="79"]').waitFor();
     await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
