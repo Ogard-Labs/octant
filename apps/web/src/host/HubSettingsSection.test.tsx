@@ -1361,7 +1361,7 @@ describe("HubSettingsSection offers", () => {
     );
   });
 
-  it("shows a spoke its proposals with Apply and Dismiss, and offers no Apply for a routine", async () => {
+  it("allows a spoke to dismiss old plugin offers and apply supported proposals", async () => {
     const user = userEvent.setup();
     const { calls } = renderHub({
       status: {
@@ -1372,6 +1372,11 @@ describe("HubSettingsSection offers", () => {
           proposals: [
             {
               offerId: OFFER,
+              offer: { kind: "agent-profile", displayName: "Reviewer" },
+              expiresAt: "2026-11-05T00:00:00.000Z",
+            },
+            {
+              offerId: "77777777-7777-4777-8777-777777777777",
               offer: { kind: "plugin", catalogId: "octant", entryId: "review-helper" },
               expiresAt: "2026-11-05T00:00:00.000Z",
             },
@@ -1388,12 +1393,11 @@ describe("HubSettingsSection offers", () => {
 
     const list = await screen.findByRole("list", { name: "Proposals from the hub" });
     expect(
-      within(list).getByText(
-        "Install review-helper from the octant catalog. It arrives untrusted and switched off.",
-      ),
+      within(list).getByText("The plugin “review-helper” is no longer available."),
     ).toBeVisible();
+    expect(screen.queryByRole("switch", { name: /Plugin install/ })).not.toBeInTheDocument();
     expect(within(list).getAllByRole("button", { name: "Apply" })).toHaveLength(1);
-    expect(within(list).getAllByRole("button", { name: "Dismiss" })).toHaveLength(2);
+    expect(within(list).getAllByRole("button", { name: "Dismiss" })).toHaveLength(3);
     await user.click(within(list).getByRole("button", { name: "Apply" }));
 
     await waitFor(() =>
@@ -1415,7 +1419,7 @@ describe("HubSettingsSection offers", () => {
     });
 
     const toggle = await screen.findByRole("switch", {
-      name: "Plugin install (untrusted and off)",
+      name: "Agent profile (no secrets)",
     });
     expect(toggle).not.toBeChecked();
     expect(
@@ -1425,7 +1429,7 @@ describe("HubSettingsSection offers", () => {
 
     await waitFor(() =>
       expect(calls.find((call) => call.operation === "provision-auto-apply")?.body).toEqual({
-        kind: "plugin",
+        kind: "agent-profile",
         enabled: true,
       }),
     );

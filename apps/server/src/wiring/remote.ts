@@ -402,7 +402,6 @@ export type RemoteDependencies = {
     | "chatAttachmentStore"
     | "credentialBroker"
     | "credentialResolver"
-    | "extensionApiService"
     | "generatedImageStore"
     | "videoJobService"
     | "imageJobService"
@@ -604,7 +603,6 @@ export function wireRemote(deps: RemoteDependencies) {
     credentialBroker,
     credentialResolver,
     externalContentIngestionStore,
-    extensionApiService,
     evictGeneratedImageScope,
     generatedImageStore,
     videoJobService,
@@ -1414,7 +1412,6 @@ export function wireRemote(deps: RemoteDependencies) {
         currentRing: () => persistence.readShellSettings()?.settings.releaseRing,
         setReleaseRing: (ring) => shellService.setReleaseRing(ring),
       },
-      extensions: { execute: (command) => extensionApiService.execute(command) },
       profiles: agentProfileService,
       providers: providerService,
       userScopeRef: OCTANT_LOCAL_ACTOR_ID,

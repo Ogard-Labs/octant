@@ -8,11 +8,10 @@ import {
   publicEntranceDropsHeader,
   signatureHeaderDroppedMessage,
   type AppReleaseRing,
-  type HubAutoApplyKind,
   type HubGrantItem,
   type PeerReadThreadsDepth,
 } from "@octant/contracts";
-import { publicFrontOrigin } from "@octant/domain";
+import { isAutoApplyKind, publicFrontOrigin } from "@octant/domain";
 import { diskEncryptionWarning, type DiskEncryption } from "./diskEncryption";
 import {
   failureMessage,
@@ -22,6 +21,8 @@ import {
 } from "./localControl";
 import type { HubBootService, HubBootServicePlan, ServiceCommandRunner } from "./serviceManager";
 import { renderTerminalQr } from "./terminalQr";
+
+type AutoApplyKind = (typeof HUB_AUTO_APPLY_KINDS)[number];
 
 export type HubCliCommand =
   | { readonly action: "setup"; readonly mode: "status" | "on" | "off" }
@@ -70,7 +71,7 @@ export type HubCliCommand =
   /** On a spoke: applies or dismisses a proposal, and sets which kinds apply on arrival. */
   | { readonly action: "apply"; readonly offerId: string; readonly projectId?: string }
   | { readonly action: "dismiss"; readonly offerId: string }
-  | { readonly action: "auto-apply"; readonly kind: HubAutoApplyKind; readonly enabled: boolean }
+  | { readonly action: "auto-apply"; readonly kind: AutoApplyKind; readonly enabled: boolean }
   | { readonly action: "stand-in"; readonly step: "join-code" }
   | { readonly action: "stand-in"; readonly step: "remove"; readonly member: string }
   /**
@@ -148,21 +149,14 @@ export type HubCliCommand =
     };
 
 /**
- * What `octant hub offer` is given: an update channel (with, if wanted, the file
- * holding the signed feed document to mirror), a catalog plugin by reference, or
- * a JSON file of the profile, endpoint row, or routine fields.
+ * `octant hub offer` takes an update channel with an optional signed feed to
+ * mirror, or a JSON file containing a profile, endpoint row, or routine.
  */
 export type OfferSource =
   | {
       readonly kind: "update-channel";
       readonly channel: AppReleaseRing;
       readonly mirrorFeedFile?: string;
-    }
-  | {
-      readonly kind: "plugin";
-      readonly catalogId: string;
-      readonly entryId: string;
-      readonly digest: string;
     }
   | { readonly kind: "agent-profile" | "model-endpoint" | "routine"; readonly file: string };
 
@@ -319,7 +313,7 @@ export function resolveHubCliCommand(
       return { action, enabled: setting === "on" };
     }
     case "offer": {
-      const [kind, first, second, third] = rest;
+      const [kind, first] = rest;
       if (kind === "update-channel") {
         if (rest.length !== 2 || !only("mirror") || !isRing(first)) return undefined;
         const mirror = flags.mirror;
@@ -332,13 +326,6 @@ export function resolveHubCliCommand(
             ...(mirror === undefined ? {} : { mirrorFeedFile: mirror }),
           },
         };
-      }
-      if (kind === "plugin") {
-        if (rest.length !== 4 || !only() || second === undefined || third === undefined) {
-          return undefined;
-        }
-        if (first === undefined) return undefined;
-        return { action, offer: { kind, catalogId: first, entryId: second, digest: third } };
       }
       if (kind === "agent-profile" || kind === "model-endpoint" || kind === "routine") {
         if (rest.length !== 2 || !only() || first === undefined) return undefined;
@@ -1201,15 +1188,6 @@ async function offerBody(
               offer: { kind: offer.kind, channel: offer.channel, mirror: true },
               mirrorFeed: JSON.parse(await read(offer.mirrorFeedFile)),
             };
-      case "plugin":
-        return {
-          offer: {
-            kind: offer.kind,
-            catalogId: offer.catalogId,
-            entryId: offer.entryId,
-            expectedDigest: offer.digest,
-          },
-        };
       default: {
         const fields: unknown = JSON.parse(await read(offer.file));
         if (typeof fields !== "object" || fields === null || Array.isArray(fields)) {
@@ -1288,11 +1266,7 @@ async function runDismiss(input: Input, offerId: string): Promise<number> {
   return 0;
 }
 
-async function runAutoApply(
-  input: Input,
-  kind: HubAutoApplyKind,
-  enabled: boolean,
-): Promise<number> {
+async function runAutoApply(input: Input, kind: AutoApplyKind, enabled: boolean): Promise<number> {
   const response = await post(input, "/api/desktop/hub/provision/auto-apply", { kind, enabled });
   if (!isOk(response, "changed")) return refusal(input, response, "Octant refused to change that.");
   input.stdout.write(
@@ -2307,7 +2281,11 @@ function provisionOf(value: unknown): HubStatusOutput["provision"] {
   });
   return {
     hub: { enabled, offers },
-    spoke: { offering, autoApply: stringList(field(spoke, "autoApply")), proposals },
+    spoke: {
+      offering,
+      autoApply: stringList(field(spoke, "autoApply")).filter(isAutoApplyKind),
+      proposals,
+    },
   };
 }
 

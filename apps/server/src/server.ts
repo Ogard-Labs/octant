@@ -4238,7 +4238,6 @@ export function startOctantServer(
       credentialBroker,
       credentialResolver,
       externalContentIngestionStore,
-      extensionApiService,
       generatedImageStore,
       videoJobService,
       debugConfigurationApprovals,

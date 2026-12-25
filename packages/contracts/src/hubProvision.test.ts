@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { Schema } from "effect";
+import { PersistedHubMembershipChangedPayload } from "./hubMembership";
+import { ComputerLinkAccess } from "./computerLinks";
 import {
   decodeHubAutoApplyRequest,
   decodeHubOfferBody,
@@ -90,8 +93,37 @@ describe("a hub offer", () => {
     ).toThrow();
   });
 
-  it("lets only an update channel, a plugin, and a profile apply on arrival", () => {
+  it("decodes old plugin deliveries, audit records, and automatic setup preferences", () => {
+    const offerId = "55555555-5555-4555-8555-555555555555";
+    const offer = {
+      kind: "plugin",
+      catalogId: "octant",
+      entryId: "review-helper",
+      expectedDigest: `sha256:${"a".repeat(64)}`,
+    };
+    const change = {
+      actingPrincipal: { kind: "local-window" },
+      change: "provision-applied",
+      offerId,
+      provisionKind: "plugin",
+      provisionMode: "auto",
+    };
+    const access = {
+      incoming: "off",
+      outgoing: false,
+      projects: [],
+      sendMoves: false,
+      receiveMoves: false,
+      receiveSetup: true,
+      autoApplySetup: ["update-channel", "plugin", "agent-profile"],
+    };
+    expect(decodeHubOfferDelivery({ offerId, offer })).toEqual({ offerId, offer });
+    expect(Schema.decodeUnknownSync(PersistedHubMembershipChangedPayload)(change)).toEqual(change);
+    expect(Schema.decodeUnknownSync(ComputerLinkAccess)(access)).toEqual(access);
     expect(decodeHubAutoApplyRequest({ kind: "plugin", enabled: true })).toBeDefined();
+  });
+
+  it("rejects automatic setup requests for endpoints and routines", () => {
     expect(() => decodeHubAutoApplyRequest({ kind: "routine", enabled: true })).toThrow();
     expect(() => decodeHubAutoApplyRequest({ kind: "model-endpoint", enabled: true })).toThrow();
   });

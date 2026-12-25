@@ -153,6 +153,8 @@ describe("MachineConnectionsMap", () => {
     const access = {
       incoming: "view",
       inactivityDays: 30,
+      receiveSetup: true,
+      autoApplySetup: ["plugin", "agent-profile"],
       offerWake: "nudge",
       useWake: "lan",
       offerPush: true,
@@ -189,6 +191,8 @@ describe("MachineConnectionsMap", () => {
     render(<MachineConnectionsMap hub={hub} />);
     expect(await screen.findByText(/Last used/)).toHaveTextContent("30 days without use");
     expect(screen.getByRole("heading", { name: "Links saved on this computer (1)" })).toBeVisible();
+    expect(screen.getByText(/Last used/)).toHaveTextContent("Automatically apply agent-profile");
+    expect(screen.getByText(/Last used/)).not.toHaveTextContent("plugin");
     expect(screen.getByText(/Last used/)).toHaveTextContent("Send automation reminders");
     expect(screen.getByText(/Last used/)).toHaveTextContent("Receive Wake on LAN and reminders");
     expect(screen.getByText(/Last used/)).toHaveTextContent(
@@ -516,9 +520,10 @@ describe("MachineConnectionsMap", () => {
       );
       expect(approve).toBeDisabled();
       await user.click(screen.getByLabelText("Allow Laptop to offer setup to Studio"));
-      await user.click(
-        screen.getByLabelText("Automatically install untrusted plugins from Laptop"),
-      );
+      expect(
+        screen.queryByLabelText(/Automatically install untrusted plugins/),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByLabelText("Automatically add agent profiles from Laptop"));
       await user.click(approve);
       expect(await screen.findByText(/Access changed/)).toBeVisible();
       expect(writes).toMatchObject([
@@ -528,7 +533,7 @@ describe("MachineConnectionsMap", () => {
             incoming: "off",
             outgoing: false,
             receiveSetup: true,
-            autoApplySetup: ["plugin"],
+            autoApplySetup: ["agent-profile"],
           },
         },
       ]);
