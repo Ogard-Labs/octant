@@ -38,13 +38,13 @@ export interface ServerProjectsClientOptions {
 export interface ServerProjectsClient {
   read(signal?: AbortSignal): Promise<ServerProjectsView>;
   check?(input: RemoteSetupCheckInput, signal?: AbortSignal): Promise<RemoteSetupCheckResult>;
-  previewRead?(projectId: string): Promise<ServerPreviewView | null>;
+  previewRead?(projectId: string, signal?: AbortSignal): Promise<ServerPreviewView | null>;
   previewCommand?(command: ServerPreviewCommand): Promise<ServerPreviewResult>;
   /** A raw TCP forward to this computer's loopback; only a window on this computer has one. */
-  forwardRead?(projectId: string): Promise<ServerPortForwardView | null>;
+  forwardRead?(projectId: string, signal?: AbortSignal): Promise<ServerPortForwardView | null>;
   forwardCommand?(command: ServerPortForwardCommand): Promise<ServerPortForwardResult>;
   /** The TCP ports the login serves from the Project's folder on its server; a window on this computer only. */
-  listeners?(projectId: string): Promise<ServerProjectListenerList>;
+  listeners?(projectId: string, signal?: AbortSignal): Promise<ServerProjectListenerList>;
   /** Machines in the person's cloud account; admitted for local windows and person-paired devices. */
   cloudMachinesRead?(signal?: AbortSignal): Promise<CloudMachinesView>;
   cloudMachinesCommand?(command: CloudMachinesCommand): Promise<CloudMachinesCommandResult>;
@@ -121,9 +121,9 @@ export function createServerProjectsClient(
         ),
       );
     },
-    async previewRead(projectId) {
+    async previewRead(projectId, signal) {
       const body = await send(
-        { method: "GET" },
+        { method: "GET", ...(signal === undefined ? {} : { signal }) },
         `/api/server-project-preview?projectId=${encodeURIComponent(projectId)}`,
       );
       const view = (body as { view?: unknown }).view;
@@ -137,9 +137,9 @@ export function createServerProjectsClient(
         ),
       );
     },
-    async forwardRead(projectId) {
+    async forwardRead(projectId, signal) {
       const body = await send(
-        { method: "GET" },
+        { method: "GET", ...(signal === undefined ? {} : { signal }) },
         `/api/server-project-forward?projectId=${encodeURIComponent(projectId)}`,
       );
       const view = (body as { view?: unknown }).view;
@@ -153,10 +153,10 @@ export function createServerProjectsClient(
         ),
       );
     },
-    async listeners(projectId) {
+    async listeners(projectId, signal) {
       return decodeHostAnswer(ServerProjectListenerList)(
         await send(
-          { method: "GET" },
+          { method: "GET", ...(signal === undefined ? {} : { signal }) },
           `${SERVER_PROJECT_LISTENERS_PATH}?projectId=${encodeURIComponent(projectId)}`,
         ),
       );
