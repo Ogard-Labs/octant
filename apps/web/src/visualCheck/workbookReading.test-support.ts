@@ -104,6 +104,29 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await reachable(page, "1:0");
       await page.keyboard.press("ArrowRight");
       await reachable(page, "1:1");
+      await probe.getByRole("tab", { name: "Rates" }).click();
+      await probe.getByRole("gridcell", { name: "35", exact: true }).click();
+      const edit = probe.getByRole("button", { name: "Edit A1" });
+      if (mode === "work") {
+        await edit.click();
+        const dialog = page.getByRole("dialog", { name: "Edit A1 on sheet 2" });
+        const field = dialog.getByRole("textbox", { name: "Proposed change" });
+        expect(await field.inputValue()).toBe("35");
+        await field.fill("36");
+        expect(await dialog.getByRole("button", { name: "Save", exact: true }).isEnabled()).toBe(
+          true,
+        );
+        expect(
+          await dialog.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({ path: resolve(artifacts, `workbook-edit-${scheme}.png`) });
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog.waitFor({ state: "hidden" });
+      } else {
+        expect(await edit.count()).toBe(0);
+      }
       await verifySheetRange(page, artifacts, scheme, width);
     }
   }
