@@ -50,16 +50,18 @@ export async function editPreviewOffice(input: OfficeEditInput): Promise<Preview
       if (!current()) return { kind: "unauthorized" };
       const binding = JSON.stringify([scope, root, directory, relativePath, input.request.target]);
       const code = input.code;
-      if (input.request.change && code?.checkout.kind === "managed-worktree") {
-        // Take the receipt once, after the file queue. Revalidation inside
-        // the save only reads ownership and never tries to take it again.
-        const result = await code.publication?.withReceipt?.(
-          async (): Promise<PreviewTextReply> => {
-            if (!current() || !(await input.current()) || !(await code.revalidate()) || !current())
+      if (input.request.change && code) {
+        // Wait for the file queue and any managed receipt before taking
+        // the checkout. The last step never waits for another overwrite.
+        const managed = code.checkout.kind === "managed-worktree";
+        const save = () =>
+          code.withCheckout(async (): Promise<PreviewTextReply> => {
+            if (!current()) return { kind: "unauthorized" };
+            if (managed && (!(await input.current()) || !(await code.revalidate()) || !current()))
               return { kind: "unauthorized" };
             return editCurrent(input, binding, current);
-          },
-        );
+          });
+        const result = managed ? await code.publication?.withReceipt?.(save) : await save();
         return result ?? { kind: "unavailable" };
       }
       return await editCurrent(input, binding, current);

@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   decodeCodeCheckoutId,
+  decodeCodeCheckoutIdentity,
   decodeCodeThread,
   decodeCodeThreadId,
   decodePreviewCodeFileRequest,
@@ -29,6 +30,10 @@ import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
 import { CodeContentStore } from "../code/codeContentStore";
+import {
+  CodeOperationService,
+  type CodeOperationServiceOptions,
+} from "../code/codeOperationService";
 import { CodeService, type CodePersistencePort } from "../code/codeService";
 import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
 import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
@@ -62,18 +67,28 @@ async function fixture(
   options: {
     readonly maxRenderBytes?: number;
     readonly managed?: boolean;
+    readonly primary?: boolean;
     readonly withoutLock?: boolean;
+    readonly withoutRegistry?: boolean;
   } = {},
 ) {
   const { maxRenderBytes = 4_194_304, managed = false } = options;
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "code-office-")));
   onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
   const root = managed ? join(folder, "checkout") : folder;
-  const { code, owner, context, checkout } = documentTask(
-    "code",
-    folder,
-    managed ? "managed-worktree" : undefined,
-  );
+  const {
+    code,
+    owner,
+    context,
+    checkout: initial,
+  } = documentTask("code", folder, managed ? "managed-worktree" : undefined);
+  const checkout = options.primary
+    ? decodeCodeCheckoutIdentity({
+        ...initial,
+        kind: "existing-worktree",
+        head: { kind: "branch", name: "feature", oid: "a".repeat(40) },
+      })
+    : initial;
   const work = documentTask("work", root).owner;
   const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();
   const state = {
@@ -109,7 +124,7 @@ async function fixture(
       modifiedNanoseconds: String(stat.mtimeNs),
     };
   });
-  const probes = { git: vi.fn<() => void>(), directory: vi.fn<() => void>() };
+  const probes = { git: vi.fn<() => void | Promise<void>>(), directory: vi.fn<() => void>() };
   const load = async (receiptId: string): Promise<ManagedWorktreeReceipt | undefined> =>
     checkout.kind !== "managed-worktree" || receiptId !== checkout.ownershipReceiptId
       ? undefined
@@ -164,7 +179,7 @@ async function fixture(
           reportedPath: folder,
           head: "a".repeat(40),
           detached: false,
-          branch: "refs/heads/main",
+          branch: "refs/heads/" + (managed ? "main" : state.branch),
         };
         const observed = {
           status: "available" as const,
@@ -173,17 +188,19 @@ async function fixture(
           commonDirectory: join(folder, ".git"),
           objectDirectory: join(folder, ".git/objects"),
           checkout: main,
-          worktrees: [
-            main,
-            {
-              ...main,
-              canonicalPath: root,
-              reportedPath: root,
-              branch: "refs/heads/" + state.branch,
-            },
-          ],
+          worktrees: !managed
+            ? [main]
+            : [
+                main,
+                {
+                  ...main,
+                  canonicalPath: root,
+                  reportedPath: root,
+                  branch: "refs/heads/" + state.branch,
+                },
+              ],
         };
-        probes.git();
+        await probes.git();
         return observed;
       },
     },
@@ -211,7 +228,7 @@ async function fixture(
     clock: () => now,
   });
   const resolve = async (id: WindowId, request: PreviewCodeFileRequest) => {
-    if (managed) return codeService.resolvePreviewFile(id, request);
+    if (managed || options.primary) return codeService.resolvePreviewFile(id, request);
     if (!state.canRead) return;
     return {
       port: liveCodeTestSourcePort,
@@ -222,7 +239,83 @@ async function fixture(
       ...(state.helper && { codeEdit: { checkout, current: () => state.canEdit, inspect } }),
     };
   };
-  const files = new CodeFilePreviews({ hostId, uuid: randomUUID, resolve });
+  const switchBranch = vi.fn(async () => {
+    state.branch = "other";
+    return { status: "applied" as const, oid: "b".repeat(40), branch: state.branch };
+  });
+  const operationPorts: Partial<CodeOperationServiceOptions> = {
+    authority: {
+      readThread: () => state.thread,
+      readCheckout: () => checkout,
+      canAccessProject: () => true,
+      approvalContextDigest: () => "a".repeat(64),
+      resolveCheckoutRoot: () => ({
+        checkoutRoot: root,
+        shell: "/bin/sh",
+        environment: {},
+        credentialReferences: [],
+      }),
+    },
+    approvals: { validate: async () => true },
+    git: {
+      observe: vi.fn(),
+      stage: vi.fn(),
+      unstage: vi.fn(),
+      discard: vi.fn(),
+      commit: vi.fn(),
+      push: vi.fn(),
+      switchBranch,
+      pull: async () => ({ status: "applied" }),
+    },
+    turns: {
+      start: vi.fn(),
+      answerInput: vi.fn(),
+      answerApproval: vi.fn(),
+      cancel: vi.fn(),
+      turnRunningIn: () => false,
+    },
+    events: {
+      replay: () => ({ status: "ok", frames: [], nextCursor: 0 }),
+      append: vi.fn(),
+      historyForThread: vi.fn(),
+      summaryForThread: vi.fn(),
+    },
+  };
+  const operations = new CodeOperationService(operationPorts as CodeOperationServiceOptions);
+  const switchCheckout = () =>
+    operations.execute(
+      windowId,
+      {
+        kind: "switch-git-branch",
+        operationId: randomUUID(),
+        threadId: code.id,
+        checkoutId: checkout.id,
+        gitOperationId: randomUUID(),
+        branch: "other",
+        expectedStateToken: "f".repeat(64),
+        dirty: "refuse",
+      },
+      { initiator: "user" },
+    );
+  const pull = (checkoutRoot = root) =>
+    operations.pullProjectFolder({
+      checkoutId: randomUUID(),
+      checkoutRoot,
+      remote: "origin",
+      expectedHeadOid: "a".repeat(40),
+      expectedStateToken: "f".repeat(64),
+      git: "host",
+      timeoutMs: 1000,
+    });
+  const files = new CodeFilePreviews({
+    hostId,
+    uuid: randomUUID,
+    resolve,
+    ...(!options.withoutRegistry && {
+      withOfficeSave: <T>(folder: string, save: () => Promise<T>) =>
+        operations.withOfficeSave(folder, save),
+    }),
+  });
   const target = await files.mint(windowId, choice);
   if (!target) throw new Error("Expected a Code file");
   const service = new PreviewService({
@@ -271,6 +364,9 @@ async function fixture(
   }
   return {
     root,
+    switchBranch,
+    switchCheckout,
+    pull,
     checkout,
     reclaim,
     probes,
@@ -289,6 +385,102 @@ async function fixture(
     open,
   };
 }
+
+it.each(["primary", "managed"] as const)(
+  "refuses an Octant branch switch after the final Git snapshot of a %s save",
+  async (kind) => {
+    const { open, send, probes, state, inspect, switchCheckout, switchBranch } = await fixture(
+      "Draft.docx",
+      undefined,
+      { [kind]: true },
+    );
+    const { revision, text } = await open();
+    inspect.mockClear();
+    let confirmedDirectory = false;
+    let switched: Awaited<ReturnType<typeof switchCheckout>> | undefined;
+    probes.directory.mockImplementation(() => {
+      if (inspect.mock.calls.length === 2) confirmedDirectory = true;
+    });
+    probes.git.mockImplementation(async () => {
+      if (confirmedDirectory && !switched) switched = await switchCheckout();
+    });
+    const result = await send({ revision, text: text.replace("Draft", "Final") });
+    expect(switched).toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
+    expect(switchBranch).not.toHaveBeenCalled();
+    expect(state.branch).toBe("feature");
+    expect(result.kind).toBe("saved");
+    expect((await open()).text).toContain("Final");
+    expect(await switchCheckout()).toMatchObject({
+      kind: "git-mutation-state",
+      state: "completed",
+    });
+  },
+);
+
+it.each(["primary", "managed"] as const)(
+  "refuses a %s save while a previously admitted branch switch owns the checkout",
+  async (kind) => {
+    const { open, send, inspect, switchCheckout, switchBranch, bytes, path } = await fixture(
+      "Draft.docx",
+      undefined,
+      { [kind]: true },
+    );
+    const { revision, text } = await open();
+    inspect.mockClear();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    switchBranch.mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      return { status: "applied", oid: "b".repeat(40), branch: "other" };
+    });
+    const switching = switchCheckout();
+    try {
+      await Promise.race([started.promise, switching]);
+      expect(switchBranch).toHaveBeenCalledTimes(1);
+      expect(await send({ revision, text: text.replace("Draft", "Final") })).toEqual({
+        kind: "unavailable",
+      });
+    } finally {
+      release.resolve();
+      await switching;
+    }
+    expect(inspect).not.toHaveBeenCalled();
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+  },
+);
+
+it("excludes pulls by root through failed publication and staging cleanup, then releases it", async () => {
+  const { open, send, pull, root, bytes, path } = await fixture("Draft.docx", undefined, {
+    managed: true,
+  });
+  const { revision, text } = await open();
+  const remove = liveWorkFilesystem.removeRevision;
+  if (!remove) throw new Error("Expected guarded cleanup");
+  const results: string[] = [];
+  vi.spyOn(liveWorkFilesystem, "publishFile").mockImplementationOnce(async () => {
+    results.push((await pull()).status, (await pull(dirname(root))).status);
+    throw new Error("Cannot publish");
+  });
+  vi.spyOn(liveWorkFilesystem, "removeRevision").mockImplementationOnce(async (input) => {
+    results.push((await pull()).status);
+    return remove(input);
+  });
+  expect((await send({ revision, text: text.replace("Draft", "Final") })).kind).toBe("failed");
+  expect(results).toEqual(["busy", "applied", "busy"]);
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+  expect(readdirSync(root)).toEqual(["Draft.docx"]);
+  expect(await pull()).toEqual({ status: "applied" });
+});
+
+it("does not open an editor without the checkout overwrite registry", async () => {
+  const { send, inspect } = await fixture("Draft.docx", undefined, {
+    primary: true,
+    withoutRegistry: true,
+  });
+  expect(await send()).toEqual({ kind: "unavailable" });
+  expect(inspect).not.toHaveBeenCalled();
+});
 
 it.each(["git", "directory"] as const)(
   "refuses lost ownership during the final production %s probe",
@@ -352,8 +544,8 @@ it("queues cleanup on the managed receipt until publication finishes without re-
   expect(await send()).toEqual({ kind: "unavailable" });
 });
 
-it("rechecks ownership after waiting for cleanup to release the receipt", async () => {
-  const { state, checkout, reclaim, inspect, open, send, bytes, path } = await fixture(
+it("waits for cleanup without holding the checkout, then rechecks ownership", async () => {
+  const { state, checkout, reclaim, inspect, open, send, bytes, path, pull } = await fixture(
     "Draft.docx",
     undefined,
     { managed: true },
@@ -370,6 +562,7 @@ it("rechecks ownership after waiting for cleanup to release the receipt", async 
   const pending = send({ revision, text: text.replace("Draft", "Final") });
   try {
     await vi.waitFor(() => expect(hold).toHaveBeenCalledTimes(1));
+    expect(await pull()).toEqual({ status: "applied" });
     expect(inspect).not.toHaveBeenCalled();
   } finally {
     release.resolve();

@@ -2453,13 +2453,18 @@ ownership after each inspection. Refuse editing if the helper or checkout
 proof is unavailable. This keeps Code's device and link checks while using
 the same guarded package replacement as Work.
 
-For a managed worktree, take the same receipt lock as cleanup and restore
-after reaching the front of the file queue. Refuse a save if the wait times
-out. Recheck ownership under the lock and hold it through publication and
-staging cleanup. For every Git checkout, check the branch or detached head
-again after the final directory probe, then confirm any ownership record.
-Other Git clients can still switch branches between that observation and
-the filesystem replacement because they do not use Octant's receipt lock.
+When saving in Code, wait for the file queue first. In managed worktrees,
+then take the receipt lock shared with cleanup and restore. Refuse if that
+wait times out. For every checkout, reserve the resolved root in the same
+registry as branch switches, pulls, restores and discards. Refuse immediately
+if another overwrite holds the root, even through a different Project.
+Recheck authority under these locks and hold them through publication and
+staging cleanup. This keeps Octant from switching branches during a save.
+
+For every Git checkout, check the branch or detached head again after the
+final directory probe, then confirm any ownership record. External Git
+clients do not use Octant's registry and can still switch branches between
+that observation and the filesystem replacement.
 
 Use the [structural checks below](#legacy-work-office-revisions) even for a
 simple file. Never rebuild an ordinary file from plain text. Preserve the

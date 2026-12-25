@@ -9,6 +9,7 @@ import type {
 import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
 import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
 import type { CodeFileMetadata } from "../code/codeFileService";
+import type { CodeOperationService } from "../code/codeOperationService";
 import type { CodeFileRootResolution } from "../code/codeService";
 import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
@@ -20,6 +21,7 @@ interface CheckoutFile extends Pick<CodeFileRootResolution, "publication"> {
 }
 
 export interface CodeOfficeEdit extends CheckoutFile {
+  readonly withCheckout: <T>(save: () => Promise<T>) => Promise<T | undefined>;
   readonly revalidate: () => Promise<boolean>;
 }
 
@@ -42,15 +44,22 @@ type ResolveFile = (
  * Keep just its identity. Each delivery gets fresh bytes through Code's confined reader. */
 export class CodeFilePreviews {
   readonly #resolve: ResolveFile;
+  readonly #withOfficeSave: CodeOperationService["withOfficeSave"] | undefined;
   readonly #refs: FilePreviewRefs<{
     readonly windowId: WindowId;
     readonly choice: PreviewCodeFileRequest;
     readonly identity: string;
   }>;
 
-  constructor(options: FilePreviewRefsOptions & { readonly resolve: ResolveFile }) {
+  constructor(
+    options: FilePreviewRefsOptions & {
+      readonly resolve: ResolveFile;
+      readonly withOfficeSave?: CodeOperationService["withOfficeSave"] | undefined;
+    },
+  ) {
     this.#refs = new FilePreviewRefs(options);
     this.#resolve = options.resolve;
+    this.#withOfficeSave = options.withOfficeSave;
   }
 
   async mint(
@@ -104,9 +113,11 @@ export class CodeFilePreviews {
     };
     if (result.status === "read") {
       const edit = placed.codeEdit;
+      const withOfficeSave = this.#withOfficeSave;
       const confinedRead = Buffer.from(result.bytes);
       if (
         !edit ||
+        !withOfficeSave ||
         (edit.checkout.kind !== "plain-folder" && !edit.publication) ||
         (edit.checkout.kind === "managed-worktree" && !edit.publication?.withReceipt) ||
         edit.checkout.id !== record.choice.checkoutId ||
@@ -137,6 +148,7 @@ export class CodeFilePreviews {
         confinedRead,
         codeEdit: {
           ...edit,
+          withCheckout: <T>(save: () => Promise<T>) => withOfficeSave(placed.folder, save),
           inspect: async () => (await resolveEdit())?.inspect(),
           revalidate: async () => (await resolveEdit()) !== undefined,
         },

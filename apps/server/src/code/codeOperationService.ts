@@ -2200,6 +2200,16 @@ export class CodeOperationService {
   }
 
   /**
+   * A manual Office save shares the root with Git overwrites, even across
+   * Projects with different checkout ids. Register before the callback starts.
+   * A busy save must never run later against a different branch.
+   */
+  async withOfficeSave<T>(checkoutRoot: string, save: () => Promise<T>): Promise<T | undefined> {
+    if (this.#overwriteInFlight(checkoutRoot) !== undefined) return undefined;
+    return this.#overwriteCheckout(checkoutRoot, Promise.resolve().then(save));
+  }
+
+  /**
    * The host's automatic pull of a Project's own folder after a background
    * fetch. It takes the same per-checkout Git queue as the person's Pull and
    * registers as an overwrite of the folder, so a switch, restore or Pull
@@ -6924,16 +6934,27 @@ export class CodeOperationService {
         "Bringing a run home is unavailable.",
       );
     }
+    // This writes the Project's checkout. An Office save there can have
+    // passed its last check even if the base still looks clean to Git.
+    if (this.#overwriteInFlight(base.checkoutRoot) !== undefined)
+      return this.#failed(
+        command.operationId,
+        "conflict",
+        "Another operation is overwriting this checkout. Wait for it to finish, then merge.",
+      );
     return this.#gitMutation(
       command.operationId,
       command.gitOperationId,
       "merge-run",
-      await merge({
-        checkoutRoot: base.checkoutRoot,
-        branch: command.confirmation.branch,
-        authority: command.authorization.kind === "approved" ? "approved" : "full-access",
-        executionPolicy: thread.executionPolicy,
-      }),
+      await this.#overwriteCheckout(
+        base.checkoutRoot,
+        merge({
+          checkoutRoot: base.checkoutRoot,
+          branch: command.confirmation.branch,
+          authority: command.authorization.kind === "approved" ? "approved" : "full-access",
+          executionPolicy: thread.executionPolicy,
+        }),
+      ),
     );
   }
 

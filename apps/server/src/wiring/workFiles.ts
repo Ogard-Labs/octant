@@ -388,6 +388,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
   const codeFiles = new CodeFilePreviews({
     hostId: previewHostId,
     uuid: randomUUID,
+    withOfficeSave: deps.codeOperationRuntime?.withOfficeSave,
     async resolve(windowId, request) {
       const project = persistence.readProject(request.projectId);
       if (
