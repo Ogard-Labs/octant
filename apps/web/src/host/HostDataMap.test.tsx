@@ -65,7 +65,7 @@ const populated: HostDataMap = {
         kind: "known",
         category: "marketplace-fetches",
         leavesMachine: true,
-        purpose: "Skill search talks to skills.sh and npm when you search the marketplace.",
+        purpose: "Provider version checks and package downloads contact registries or publishers.",
       },
     ],
   },

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH,
   decodeExtensionCommand,
   decodeExtensionCommandResult,
   decodeUserAddedMcpServerRequest,
@@ -13,21 +12,14 @@ import {
   decodeMcpServerConnectionRequest,
 } from "./extensionRpc";
 
-describe("installing a skill in one step", () => {
-  const install = {
-    kind: "install-skill",
-    extensionId: "15000000-0000-4000-8000-000000000001",
-    packageId: "15000000-0000-4000-8000-000000000002",
-    version: "1.0.0",
-    digest: `sha256:${"a".repeat(64)}`,
-  };
-
-  it("turns a skill on only together with trusting it", () => {
-    expect(decodeExtensionCommand({ ...install, trust: true, enable: true })).toMatchObject({
-      enable: true,
-    });
-    expect(() => decodeExtensionCommand({ ...install, enable: true })).toThrow();
-  });
+it.each([
+  { kind: "search-catalog", query: "build" },
+  { kind: "search-skills", query: "review" },
+  { kind: "resolve-npm-package", packageName: "demo" },
+  { kind: "check-npm-update", extensionId: "15000000-0000-4000-8000-000000000001" },
+  { kind: "inspect-package", source: { kind: "catalog", catalogId: "curated", entryId: "demo" } },
+])("refuses the retired marketplace request $kind", (command) => {
+  expect(() => decodeExtensionCommand(command)).toThrow();
 });
 
 describe("the server connection contract", () => {
@@ -238,28 +230,19 @@ describe("extension RPC contracts", () => {
   });
 
   it.each([
-    { kind: "search-catalog", query: "build", cursor: "next-1" },
-    { kind: "search-skills", query: "review", cursor: "next-1" },
-    {
-      kind: "preview-skill",
-      source: { kind: "catalog", catalogId: "curated", entryId: "review-skill" },
-    },
     {
       kind: "preview-package",
-      source: { kind: "catalog", catalogId: "curated", entryId: "build-tools" },
+      source: { kind: "local-folder", sourceRef: "local-tools" },
     },
     {
       kind: "inspect-package",
-      source: { kind: "catalog", catalogId: "curated", entryId: "build-tools" },
+      source: { kind: "local-folder", sourceRef: "local-tools" },
       expectedDigest: digest,
     },
     { kind: "install-package", extensionId, packageId, version: "1.0.0", digest },
     { kind: "update-package", extensionId, packageId, version: "1.1.0", digest },
     { kind: "rollback-package", extensionId, packageId, version: "1.0.0", digest },
     { kind: "uninstall-package", extensionId, packageId },
-    { kind: "install-skill", extensionId, packageId, version: "1.0.0", digest },
-    { kind: "update-skill", extensionId, packageId, version: "1.1.0", digest },
-    { kind: "remove-skill", extensionId, packageId },
     { kind: "reconcile-skills" },
     {
       kind: "set-source-trust",
@@ -317,31 +300,6 @@ describe("extension RPC contracts", () => {
         server: { ...server.server, headers: [{ name: "bad header", value: "x", secret: false }] },
       }),
     ).toThrow();
-  });
-
-  it("decodes an npm lookup and an update check, and refuses a field it does not know", () => {
-    const lookup = { kind: "resolve-npm-package", packageName: "@scope/demo", range: "^1.2.0" };
-    expect(decodeExtensionCommand(lookup).kind).toBe("resolve-npm-package");
-    expect(decodeExtensionCommand({ kind: "resolve-npm-package", packageName: "demo" }).kind).toBe(
-      "resolve-npm-package",
-    );
-    expect(() => decodeExtensionCommand({ ...lookup, registry: "https://example.test" })).toThrow();
-    // An update names the installed package; it never carries a registry of its own.
-    expect(decodeExtensionCommand({ ...lookup, updateOf: extensionId }).kind).toBe(
-      "resolve-npm-package",
-    );
-    expect(() => decodeExtensionCommand({ ...lookup, updateOf: "not-an-id" })).toThrow();
-    expect(decodeExtensionCommand({ kind: "check-npm-update", extensionId }).kind).toBe(
-      "check-npm-update",
-    );
-    expect(
-      decodeExtensionCommandResult({
-        kind: "npm-update-checked",
-        extensionId,
-        installedVersion: "1.0.0",
-        available: "1.1.0",
-      }).kind,
-    ).toBe("npm-update-checked");
   });
 
   it("records an npm source as a package, an exact version, a registry, and a SHA-2 integrity", () => {
@@ -497,43 +455,7 @@ describe("extension RPC contracts", () => {
     });
   });
 
-  it("carries bounded skill instructions into the pre-trust package preview", () => {
-    const entry = {
-      skill: {
-        qualifiedId: `catalog:skills:review:${digest}`,
-        name: "review",
-        sourceKind: "catalog",
-        digest,
-        available: true,
-      },
-      source: { kind: "catalog", catalogId: "skills", entryId: "review" },
-      version: "1.0.0",
-      displayName: "Review",
-      provenance: { publisher: "Example", reviewed: false },
-    };
-    const preview = {
-      entry,
-      extensionId,
-      packageId,
-      license: { kind: "spdx", identifier: "MIT" },
-      instructions: "Review the complete change before trusting this skill.",
-      diagnostics: [],
-    };
-    expect(decodeExtensionCommandResult({ kind: "skill-package-preview", preview })).toMatchObject({
-      preview: { instructions: preview.instructions },
-    });
-    expect(() =>
-      decodeExtensionCommandResult({
-        kind: "skill-package-preview",
-        preview: {
-          ...preview,
-          instructions: "x".repeat(MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH + 1),
-        },
-      }),
-    ).toThrow();
-  });
-
-  it("returns typed catalog and inspection data without package bytes or private paths", () => {
+  it("returns typed inspection data without package bytes or private paths", () => {
     const entry = {
       extensionId,
       packageId,
@@ -541,15 +463,8 @@ describe("extension RPC contracts", () => {
       displayName: "Build Tools",
       version: "1.0.0",
       digest,
-      source: { kind: "catalog", catalogId: "curated", entryId: "build-tools" },
+      source: { kind: "local-folder", sourceRef: "local-tools" },
     };
-    expect(
-      decodeExtensionCommandResult({
-        kind: "catalog-search-results",
-        entries: [entry],
-        nextCursor: "next-2",
-      }).kind,
-    ).toBe("catalog-search-results");
     expect(
       decodeExtensionCommandResult({
         kind: "package-inspected",
@@ -568,11 +483,11 @@ describe("extension RPC contracts", () => {
     const entry = {
       extensionId,
       packageId,
-      slug: "build-ios-apps",
-      displayName: "Build iOS Apps",
+      slug: "build-tools",
+      displayName: "Build Tools",
       version: "0.1.2",
       digest,
-      source: { kind: "catalog", catalogId: "octant-curated", entryId: "build-ios-apps" },
+      source: { kind: "local-folder", sourceRef: "local-tools" },
     };
     const result = decodeExtensionCommandResult({
       kind: "package-preview",
@@ -580,9 +495,9 @@ describe("extension RPC contracts", () => {
     });
     if (result.kind !== "package-preview") throw new Error("Expected a package preview.");
     expect(result.preview.review.provenance).toEqual({
-      canonicalUrl: "https://github.com/openai/plugins",
-      publisher: "OpenAI",
-      sourceCommit: "cd0fccd4ed62dded584c16246685b232d7bfe7f6",
+      canonicalUrl: "https://example.test/tools",
+      publisher: "Example",
+      sourceCommit: "ab3a3f7a9327c1ab",
       reviewed: true,
       reviewedAt: "2026-07-30T00:00:00.000Z",
     });
@@ -592,44 +507,18 @@ describe("extension RPC contracts", () => {
       modes: ["chat", "work", "code"],
       providerFamilies: [],
     });
-    expect(result.preview.review.declaredCapabilities).toEqual([
-      "credentials",
-      "instructions",
-      "mcp",
-      "shell",
-    ]);
-    expect(result.preview.review.components).toHaveLength(2);
-    expect(result.preview.review.components[0]?.instructions).toBe(
-      "Review the complete bundled skill before trust.",
-    );
-    expect(result.preview.review.components[1]).toEqual({
-      id: "mcp-xcodebuildmcp",
+    expect(result.preview.review.declaredCapabilities).toEqual(["credentials", "mcp", "shell"]);
+    expect(result.preview.review.components).toHaveLength(1);
+    expect(result.preview.review.components[0]).toEqual({
+      id: "mcp-tools",
       kind: "mcp-server",
-      displayName: "xcodebuildmcp",
+      displayName: "tools",
       declaredCapabilities: ["mcp", "shell", "credentials"],
     });
     expect(() =>
       decodeExtensionCommandResult({
         kind: "package-preview",
         preview: { entry, diagnostics: [] },
-      }),
-    ).toThrow();
-    expect(() =>
-      decodeExtensionCommandResult({
-        kind: "package-preview",
-        preview: {
-          entry,
-          review: {
-            ...reviewFixture,
-            components: [
-              {
-                ...reviewFixture.components[0],
-                instructions: "x".repeat(MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH + 1),
-              },
-            ],
-          },
-          diagnostics: [],
-        },
       }),
     ).toThrow();
     expect(() =>
@@ -701,11 +590,11 @@ describe("extension RPC contracts", () => {
 });
 
 const reviewFixture = {
-  description: "Build, refine, and debug iOS apps with App Intents, SwiftUI, and Xcode workflows.",
+  description: "Local MCP tools.",
   provenance: {
-    canonicalUrl: "https://github.com/openai/plugins",
-    publisher: "OpenAI",
-    sourceCommit: "cd0fccd4ed62dded584c16246685b232d7bfe7f6",
+    canonicalUrl: "https://example.test/tools",
+    publisher: "Example",
+    sourceCommit: "ab3a3f7a9327c1ab",
     reviewed: true,
     reviewedAt: "2026-07-30T00:00:00.000Z",
   },
@@ -715,19 +604,12 @@ const reviewFixture = {
     modes: ["chat", "work", "code"],
     providerFamilies: [],
   },
-  declaredCapabilities: ["credentials", "instructions", "mcp", "shell"],
+  declaredCapabilities: ["credentials", "mcp", "shell"],
   components: [
     {
-      id: "skill-swiftui-ui-patterns",
-      kind: "skill-instructions",
-      displayName: "swiftui-ui-patterns",
-      declaredCapabilities: ["instructions"],
-      instructions: "Review the complete bundled skill before trust.",
-    },
-    {
-      id: "mcp-xcodebuildmcp",
+      id: "mcp-tools",
       kind: "mcp-server",
-      displayName: "xcodebuildmcp",
+      displayName: "tools",
       declaredCapabilities: ["mcp", "shell", "credentials"],
     },
   ],

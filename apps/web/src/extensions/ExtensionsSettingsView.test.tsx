@@ -225,7 +225,7 @@ function client(
         kind: "extension-command-failed",
         failure: {
           category: "unavailable",
-          message: "Local plugin import is not configured in this test.",
+          message: "Local package import is not configured in this test.",
         },
       };
       results.push(result);
@@ -233,51 +233,6 @@ function client(
     }),
     execute: vi.fn(async (command: ExtensionCommand) => {
       calls.push(command);
-      if (command.kind === "search-catalog") {
-        const result: ExtensionCommandResult = {
-          kind: "catalog-search-results",
-          entries: [
-            {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: "1.2.0" as never,
-              digest: digest as never,
-              source: {
-                kind: "catalog",
-                catalogId: "octant" as never,
-                entryId: "build-helper" as never,
-              },
-            },
-          ],
-        };
-        results.push(result);
-        return result;
-      }
-      if (command.kind === "inspect-package") {
-        const result: ExtensionCommandResult = {
-          kind: "package-inspected",
-          preview: {
-            entry: {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: "1.2.0" as never,
-              digest: digest as never,
-              source: {
-                kind: "plugin-package",
-                sourceRef: "catalog:octant:build-helper" as never,
-              },
-            },
-            review: previewReview(),
-            diagnostics: [],
-          },
-        };
-        results.push(result);
-        return result;
-      }
       if (command.kind === "uninstall-package") {
         const result: ExtensionCommandResult = {
           kind: "extension-state-updated",
@@ -296,18 +251,22 @@ function client(
   } as never;
 }
 
-/* The Installed / Marketplace view switch is a segmented choice at the first
-   section's head; its two buttons are read through the group so a button
-   elsewhere that mentions the marketplace cannot be mistaken for it. */
 function viewButton(name: RegExp) {
   return within(screen.getByRole("group", { name: "View" })).getByRole("button", { name });
 }
 
-async function findViewButton(name: RegExp) {
-  return within(await screen.findByRole("group", { name: "View" })).getByRole("button", { name });
-}
-
 describe("ExtensionsSettingsView", () => {
+  it("keeps folder skills and Connectors available without marketplace actions", async () => {
+    const c = client();
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
+    await screen.findByText("Build Helper");
+    expect(viewButton(/installed/i)).toHaveAttribute("aria-pressed", "true");
+    expect(viewButton(/connectors/i)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /marketplace/i })).toBeNull();
+    expect(c.calls).toEqual([{ kind: "reconcile-skills" }]);
+    expect(c.effectiveState).not.toHaveBeenCalled();
+  });
+
   it("keeps installed controls mounted while a lifecycle change refreshes the snapshot", async () => {
     const c = client();
     const pending = Promise.withResolvers<ExtensionSnapshot>();
@@ -315,9 +274,7 @@ describe("ExtensionsSettingsView", () => {
       .fn()
       .mockResolvedValueOnce(installedSnapshot())
       .mockReturnValueOnce(pending.promise);
-    render(
-      <ExtensionsSettingsView initialView="installed" client={{ ...c, snapshot }} scope={scope} />,
-    );
+    render(<ExtensionsSettingsView initialView="installed" client={{ ...c, snapshot }} />);
     const title = await screen.findByText("Build Helper");
     fireEvent.click(screen.getByRole("button", { name: /trust source/i }));
     await waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
@@ -329,9 +286,7 @@ describe("ExtensionsSettingsView", () => {
 
   it("uses open collection sections for installed packages and standalone skills", async () => {
     const c = client({ snapshot: installedSnapshot({ activation: baseActivation() }) });
-    const { container } = render(
-      <ExtensionsSettingsView initialView="installed" client={c} scope={scope} />,
-    );
+    const { container } = render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Extension packages" })).toBeVisible(),
@@ -351,7 +306,7 @@ describe("ExtensionsSettingsView", () => {
       componentEffectiveState: { kind: "effective" } as never,
     });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     expect(screen.getByText("1.2.0")).toBeInTheDocument();
@@ -360,21 +315,10 @@ describe("ExtensionsSettingsView", () => {
     expect(screen.getByRole("status", { name: /effective/i })).toBeInTheDocument();
   });
 
-  it("still lists installed packages when the scope's effective state cannot be read", async () => {
-    const c = client();
-    c.effectiveState = vi.fn(async () => {
-      throw new Error("Package source is unavailable.");
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    expect(screen.queryByText("Extensions are unavailable.")).not.toBeInTheDocument();
-  });
-
   it("hides uninstalled lifecycle tombstones from the Installed tab", async () => {
     const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     await waitFor(() =>
       expect(screen.getByText("No extension packages are installed.")).toBeInTheDocument(),
@@ -439,7 +383,7 @@ describe("ExtensionsSettingsView", () => {
     } as unknown as ExtensionSnapshot;
     const c = client({ snapshot });
 
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     await waitFor(() => expect(screen.getByText("Project review")).toBeInTheDocument());
     expect(screen.getByText("Global review")).toBeInTheDocument();
@@ -497,13 +441,7 @@ describe("ExtensionsSettingsView", () => {
       projectSkillsInUse: [{ name: "review", used: projectSkillId, gaveWay: globalSkillId }],
     } as unknown as ExtensionSnapshot;
 
-    render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={client({ snapshot })}
-        scope={scope}
-      />,
-    );
+    render(<ExtensionsSettingsView initialView="installed" client={client({ snapshot })} />);
 
     expect(
       await screen.findByRole("status", { name: "Project skill in use: review" }),
@@ -610,7 +548,7 @@ describe("ExtensionsSettingsView", () => {
     } as unknown as ExtensionSnapshot;
     const c = client({ snapshot });
 
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     await waitFor(() => expect(screen.getByText("Claude root review")).toBeInTheDocument());
     expect(screen.getByText("Project skill · Needs review")).toBeInTheDocument();
@@ -652,7 +590,7 @@ describe("ExtensionsSettingsView", () => {
     }));
     const c = client({ snapshot: { ...base, skills } as unknown as ExtensionSnapshot });
 
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     await screen.findByText("Skill 0");
     const list = screen.getByRole("list", { name: "Standalone skills" });
@@ -703,7 +641,7 @@ describe("ExtensionsSettingsView", () => {
       }),
     });
 
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     const enable = await screen.findByRole("switch", { name: "Enable Review helper" });
     expect(enable).toHaveAttribute("aria-checked", "false");
@@ -720,7 +658,7 @@ describe("ExtensionsSettingsView", () => {
       }),
     });
 
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     const disable = await screen.findByRole("switch", { name: "Enable Review helper" });
     expect(disable).toHaveAttribute("aria-checked", "true");
@@ -742,7 +680,7 @@ describe("ExtensionsSettingsView", () => {
         effectiveState: { kind: "blocked", reason: "host-prohibited" },
       }),
     });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     const toggle = await screen.findByRole("switch", { name: "Enable Review helper" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -752,7 +690,7 @@ describe("ExtensionsSettingsView", () => {
   it("shows an honest blocked state and reason when a component is not effective", async () => {
     const snapshot = installedSnapshot();
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
 
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     expect(screen.getByRole("status", { name: /blocked/i })).toBeInTheDocument();
@@ -782,7 +720,7 @@ describe("ExtensionsSettingsView", () => {
       });
       document.body.innerHTML = "";
       const c = client({ snapshot });
-      render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+      render(<ExtensionsSettingsView initialView="installed" client={c} />);
       await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
       expect(screen.getByText(new RegExp(state, "i"))).toBeInTheDocument();
     }
@@ -797,7 +735,7 @@ describe("ExtensionsSettingsView", () => {
         publisher: { pinned, selected, held: "publisher-changed" },
       }),
     });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     const keys = screen.getByLabelText("Publisher keys");
@@ -841,7 +779,7 @@ describe("ExtensionsSettingsView", () => {
         },
       }),
     });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     const notice = screen.getByRole("status", { name: "Updated" });
@@ -867,7 +805,7 @@ describe("ExtensionsSettingsView", () => {
   it("shows the key a first signed version carries and says trusting the source pins it", async () => {
     const selected = `ed25519:${"b".repeat(64)}`;
     const c = client({ snapshot: installedSnapshot({ publisher: { selected } }) });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     expect(screen.getByText(/Trusting this source pins the key below/)).toBeInTheDocument();
@@ -884,7 +822,7 @@ describe("ExtensionsSettingsView", () => {
         publisher: { pinned, held: "publisher-changed" },
       }),
     });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     expect(screen.getByText(/This version is unsigned/)).toBeInTheDocument();
@@ -901,7 +839,7 @@ describe("ExtensionsSettingsView", () => {
         publisher: { pinned, selected, held: "publisher-changed" },
       }),
     });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     expect(screen.getByRole("button", { name: "Trust source" })).toBeDisabled();
@@ -916,7 +854,7 @@ describe("ExtensionsSettingsView", () => {
         publisher: { pinned, selected, held: "publisher-changed" },
       }),
     });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     expect(screen.getByRole("button", { name: "Revoke trust" })).toBeEnabled();
@@ -939,7 +877,7 @@ describe("ExtensionsSettingsView", () => {
         ],
       }),
     });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     expect(screen.getAllByText(/Another publisher signed/)).toHaveLength(1);
@@ -948,7 +886,7 @@ describe("ExtensionsSettingsView", () => {
 
   it("trusts, enables the plugin, enables the component, and uninstalls through the client", async () => {
     const c = client();
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
 
     // Wait for the refreshed snapshot and the command to settle before the next action.
@@ -1010,7 +948,7 @@ describe("ExtensionsSettingsView", () => {
       ],
     } as ExtensionSnapshot;
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     const card = (await screen.findByText("GitHub")).closest("li");
     if (card === null) throw new Error("The GitHub card is missing.");
     expect(within(card).getByText("Built into Octant")).toBeInTheDocument();
@@ -1040,7 +978,7 @@ describe("ExtensionsSettingsView", () => {
       componentEffectiveState: { kind: "blocked", reason: "quarantined" } as never,
     });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: /enable plugin/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /enable component/i })).toBeDisabled();
@@ -1063,7 +1001,7 @@ describe("ExtensionsSettingsView", () => {
       componentEffectiveState: { kind: "blocked", reason: "quarantined" } as never,
     });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     const disablePluginButton = screen.getByRole("button", { name: /disable plugin/i });
     expect(disablePluginButton).not.toBeDisabled();
@@ -1094,7 +1032,7 @@ describe("ExtensionsSettingsView", () => {
       componentEffectiveState: { kind: "blocked", reason: "draining" } as never,
     });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     const disableComponentButton = screen.getByRole("button", { name: /disable component/i });
     expect(disableComponentButton).not.toBeDisabled();
@@ -1128,7 +1066,7 @@ describe("ExtensionsSettingsView", () => {
       componentEffectiveState: { kind: "blocked", reason: "broken" } as never,
     });
     const c = client({ snapshot });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     const revokeButton = screen.getByRole("button", { name: /revoke trust/i });
     expect(revokeButton).not.toBeDisabled();
@@ -1138,494 +1076,6 @@ describe("ExtensionsSettingsView", () => {
         c.calls.some((command) => command.kind === "set-source-trust" && command.trusted === false),
       ).toBe(true),
     );
-  });
-
-  it("marks the current view in the Installed / Marketplace switch", async () => {
-    render(<ExtensionsSettingsView initialView="installed" client={client()} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    expect(viewButton(/installed/i)).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(viewButton(/marketplace/i));
-    expect(viewButton(/marketplace/i)).toHaveAttribute("aria-pressed", "true");
-    expect(viewButton(/installed/i)).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("keeps each marketplace search hint short enough to read whole at phone width", async () => {
-    render(<ExtensionsSettingsView initialView="installed" client={client()} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-
-    // Observed at 390px: a field beside Run search has room for about 27
-    // characters, and "Search the extension catalog" (28) was cut off. The
-    // section title already says which catalog the field searches.
-    const hints = [
-      await screen.findByRole("searchbox", { name: /search marketplace/i }),
-      screen.getByRole("searchbox", { name: /search skills\.sh and npm/i }),
-    ].map((field) => field.getAttribute("placeholder") ?? "");
-    expect(hints).toEqual(["Search the catalog", "Search skills.sh and npm"]);
-    for (const hint of hints) expect(hint.length).toBeLessThanOrEqual(24);
-  });
-
-  it("searches the marketplace, inspects a package, then requires explicit confirmation before install", async () => {
-    const c = client();
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    // Step 1: inspect — no install yet.
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-    await waitFor(() =>
-      expect(c.calls.some((command) => command.kind === "inspect-package")).toBe(true),
-    );
-    // Install must NOT fire automatically after inspection.
-    expect(c.calls.some((command) => command.kind === "install-package")).toBe(false);
-
-    // Step 2: user reviews the preview, then confirms install.
-    const confirmButton = await screen.findByRole("button", { name: /confirm install/i });
-    fireEvent.click(confirmButton);
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "install-package" &&
-            command.version === "1.2.0" &&
-            command.trust === undefined,
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("installs untrusted on Confirm install and installs and trusts on Install and trust", async () => {
-    const c = client();
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-
-    fireEvent.click(await screen.findByRole("button", { name: /install and trust/i }));
-    await waitFor(() =>
-      expect(
-        c.calls.some((command) => command.kind === "install-package" && command.trust === true),
-      ).toBe(true),
-    );
-    expect(c.calls.filter((command) => command.kind === "set-source-trust")).toHaveLength(0);
-  });
-
-  it("installs, trusts and turns on with one confirmation, sent as one install command", async () => {
-    const c = client();
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-
-    fireEvent.click(await screen.findByRole("button", { name: "Install, trust and turn on" }));
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "install-package" && command.trust === true && command.enable === true,
-        ),
-      ).toBe(true),
-    );
-    expect(
-      c.calls.filter(
-        (command) => command.kind === "set-source-trust" || command.kind === "set-plugin-desired",
-      ),
-    ).toHaveLength(0);
-  });
-
-  it("clears stale catalog cards before a later marketplace search fails", async () => {
-    let searches = 0;
-    const c = client();
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        searches += 1;
-        if (searches === 1) {
-          return {
-            kind: "catalog-search-results",
-            entries: [
-              {
-                extensionId: extensionId as never,
-                packageId: packageId as never,
-                slug: "build-helper" as never,
-                displayName: "Build Helper",
-                version: "1.2.0" as never,
-                digest: digest as never,
-                source: {
-                  kind: "catalog",
-                  catalogId: "octant" as never,
-                  entryId: "build-helper" as never,
-                },
-              },
-            ],
-          } as ExtensionCommandResult;
-        }
-        return {
-          kind: "extension-command-failed",
-          failure: { category: "unavailable", message: "Catalog search unavailable." },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    fireEvent.click(await findViewButton(/marketplace/i));
-    const search = screen.getByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    expect(
-      await screen.findByRole("button", { name: /inspect build helper/i }),
-    ).toBeInTheDocument();
-
-    fireEvent.change(search, { target: { value: "missing" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    expect(await screen.findByText("Catalog search unavailable.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /inspect build helper/i })).toBeNull();
-  });
-
-  it("clears catalog cards when a refreshed effective snapshot becomes offline", async () => {
-    const available = client();
-    const view = render(
-      <ExtensionsSettingsView initialView="installed" client={available} scope={scope} />,
-    );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    const search = screen.getByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    expect(
-      await screen.findByRole("button", { name: /inspect build helper/i }),
-    ).toBeInTheDocument();
-
-    const snapshot = installedSnapshot();
-    const offline = client({
-      snapshot,
-      effective: effectiveSnapshot(snapshot, { catalogStatus: "offline" }),
-    });
-    view.rerender(
-      <ExtensionsSettingsView initialView="installed" client={offline} scope={scope} />,
-    );
-
-    fireEvent.click(await findViewButton(/marketplace/i));
-    expect(await screen.findByRole("status", { name: /catalog unavailable/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /inspect build helper/i })).toBeNull();
-  });
-
-  it("labels npm Agent Plugins catalog entries with the npm source", async () => {
-    const c = client();
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        return {
-          kind: "catalog-search-results",
-          entries: [
-            {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "demo-plugin" as never,
-              displayName: "Demo Plugin",
-              version: "1.2.3" as never,
-              digest: digest as never,
-              source: {
-                kind: "catalog",
-                catalogId: "npm-agent-plugins" as never,
-                entryId: "npkg" as never,
-              },
-            },
-          ],
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    fireEvent.click(await findViewButton(/marketplace/i));
-    const search = screen.getByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "demo" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-
-    const inspect = await screen.findByRole("button", { name: /inspect demo plugin/i });
-    const card = inspect.closest("li");
-    expect(card).not.toBeNull();
-    expect(card).toHaveTextContent("npm · Agent Plugins");
-    expect(card).toHaveTextContent("v1.2.3");
-  });
-
-  it("names npm Agent Plugin packages in the empty catalog search state", async () => {
-    const c = client();
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        return { kind: "catalog-search-results", entries: [] } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    fireEvent.click(await findViewButton(/marketplace/i));
-    const search = screen.getByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "nothing" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-
-    expect(
-      await screen.findByText(/npm packages published with the agent-plugin keywords/i),
-    ).toBeInTheDocument();
-  });
-
-  it("does not issue install-package when inspection fails and surfaces honest diagnostics", async () => {
-    const c = client();
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        return {
-          kind: "catalog-search-results",
-          entries: [
-            {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: "1.2.0" as never,
-              digest: digest as never,
-              source: {
-                kind: "catalog",
-                catalogId: "octant" as never,
-                entryId: "build-helper" as never,
-              },
-            },
-          ],
-        } as ExtensionCommandResult;
-      }
-      if (command.kind === "inspect-package") {
-        return {
-          kind: "extension-command-failed",
-          failure: {
-            category: "incompatible" as never,
-            message: "Package manifest declares unsupported platform.",
-          },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-    await waitFor(() =>
-      expect(c.calls.some((command) => command.kind === "inspect-package")).toBe(true),
-    );
-    // No install should be issued when inspection fails.
-    expect(c.calls.some((command) => command.kind === "install-package")).toBe(false);
-    // The failure category and message must be surfaced honestly.
-    await waitFor(() => expect(screen.getByText(/^incompatible$/i)).toBeInTheDocument());
-    expect(screen.getByText(/package manifest declares unsupported platform/i)).toBeInTheDocument();
-    // No confirm-install button should appear after a failed inspection.
-    expect(screen.queryByRole("button", { name: /confirm install/i })).toBeNull();
-  });
-
-  it("shows preview capabilities, provenance, and diagnostics after inspection before confirming install", async () => {
-    const c = client();
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        return {
-          kind: "catalog-search-results",
-          entries: [
-            {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: "1.2.0" as never,
-              digest: digest as never,
-              source: {
-                kind: "catalog",
-                catalogId: "octant" as never,
-                entryId: "build-helper" as never,
-              },
-            },
-          ],
-        } as ExtensionCommandResult;
-      }
-      if (command.kind === "inspect-package") {
-        return {
-          kind: "package-inspected",
-          preview: {
-            entry: {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: "1.2.0" as never,
-              digest: digest as never,
-              source: {
-                kind: "plugin-package",
-                sourceRef: "catalog:octant:build-helper" as never,
-              },
-            },
-            review: previewReview(),
-            diagnostics: [
-              { code: "capability-notice" as never, message: "Requests MCP server access." },
-            ],
-          },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-    // Preview diagnostics must be visible before the confirm button.
-    await waitFor(() =>
-      expect(screen.getByText(/requests mcp server access/i)).toBeInTheDocument(),
-    );
-    expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
-  });
-
-  it("shows the curated Build iOS Apps source, license, compatibility, and capabilities before install", async () => {
-    const c = client();
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        return {
-          kind: "catalog-search-results",
-          entries: [
-            {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-ios-apps" as never,
-              displayName: "Build iOS Apps",
-              version: "0.1.2" as never,
-              digest: digest as never,
-              source: {
-                kind: "catalog",
-                catalogId: "octant-curated" as never,
-                entryId: "build-ios-apps" as never,
-              },
-            },
-          ],
-        } as ExtensionCommandResult;
-      }
-      if (command.kind === "inspect-package") {
-        return {
-          kind: "package-inspected",
-          preview: {
-            entry: {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-ios-apps" as never,
-              displayName: "Build iOS Apps",
-              version: "0.1.2" as never,
-              digest: digest as never,
-              source: {
-                kind: "plugin-package",
-                sourceRef: "catalog:octant-curated:build-ios-apps" as never,
-              },
-            },
-            review: previewReview({
-              description:
-                "Build, refine, and debug iOS apps with App Intents, SwiftUI, and Xcode workflows.",
-              provenance: {
-                canonicalUrl: "https://github.com/openai/plugins",
-                publisher: "OpenAI",
-                sourceCommit: "cd0fccd4ed62dded584c16246685b232d7bfe7f6",
-                reviewed: true,
-                reviewedAt: "2026-07-30T00:00:00.000Z",
-              },
-              compatibility: {
-                platforms: ["macos"],
-                modes: ["chat", "work", "code"],
-                providerFamilies: [],
-              },
-              declaredCapabilities: ["instructions"],
-              components: [
-                {
-                  id: "skill-swiftui-ui-patterns",
-                  kind: "skill-instructions",
-                  displayName: "swiftui-ui-patterns",
-                  declaredCapabilities: ["instructions"],
-                },
-              ],
-            } as never),
-            diagnostics: [],
-          },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "ios" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText("Build iOS Apps")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: /inspect build ios apps/i }));
-    await waitFor(() =>
-      expect(screen.getByText(/app intents, swiftui, and xcode workflows/i)).toBeInTheDocument(),
-    );
-    // Reviewable upstream source and provenance before installation.
-    expect(screen.getByText("OpenAI")).toBeInTheDocument();
-    expect(screen.getByText("https://github.com/openai/plugins")).toBeInTheDocument();
-    expect(screen.getByText(/cd0fccd4/)).toBeInTheDocument();
-    expect(screen.getByText(/reviewed/i)).toBeInTheDocument();
-    // License, version, digest, and compatibility before installation.
-    expect(screen.getByText("MIT")).toBeInTheDocument();
-    expect(screen.getByText("0.1.2")).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(digest.slice(0, 20)))).toBeInTheDocument();
-    expect(screen.getByText("macos")).toBeInTheDocument();
-    expect(screen.getByText(/all providers/i)).toBeInTheDocument();
-    // Declared capabilities and every contributed component before installation.
-    // The MCP component with a floating @latest executable is permanently
-    // unavailable; only skill-instructions contribute.
-    expect(screen.getByText("instructions")).toBeInTheDocument();
-    expect(screen.getByText("swiftui-ui-patterns")).toBeInTheDocument();
-    expect(screen.queryByText("xcodebuildmcp")).not.toBeInTheDocument();
-    expect(screen.queryByText(/mcp-server/)).not.toBeInTheDocument();
-    // Installation still requires explicit confirmation; it is never implicit.
-    expect(c.calls.some((command) => command.kind === "install-package")).toBe(false);
-    expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
-  });
-
-  it("reports an offline catalog and disables marketplace search", async () => {
-    const snapshot = installedSnapshot();
-    const c = client({
-      snapshot,
-      effective: effectiveSnapshot(snapshot, { catalogStatus: "offline" }),
-    });
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-    expect(await screen.findByRole("status", { name: /catalog unavailable/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /run search/i })).toBeDisabled();
   });
 
   it("shows an actionable failure category when a lifecycle command fails", async () => {
@@ -1640,7 +1090,7 @@ describe("ExtensionsSettingsView", () => {
       }
       return { kind: "extension-state-updated", snapshot } as ExtensionCommandResult;
     }) as never;
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
     const uninstallFailureDialog = await screen.findByRole("dialog", { name: /uninstall/i });
@@ -1662,7 +1112,7 @@ describe("ExtensionsSettingsView", () => {
         }
       })();
     }) as never;
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     const line = await screen.findByText("Extensions could not be read.");
     expect(line).toHaveAttribute("role", "status");
     expect(screen.queryByText(/private transport detail/i)).toBeNull();
@@ -1670,853 +1120,23 @@ describe("ExtensionsSettingsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(c.snapshot).toHaveBeenCalledTimes(2));
   });
-
-  it("clears the preview and blocks stale confirm when a new search returns a different version/digest for the same extension/package IDs", async () => {
-    const digestA = `sha256:${"a".repeat(64)}`;
-    const digestB = `sha256:${"b".repeat(64)}`;
-    const versionA = "1.2.0";
-    const versionB = "2.0.0";
-    let searchCallCount = 0;
-    const c = client();
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        searchCallCount++;
-        const isSecondSearch = searchCallCount === 2;
-        const result: ExtensionCommandResult = {
-          kind: "catalog-search-results",
-          entries: [
-            {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: (isSecondSearch ? versionB : versionA) as never,
-              digest: (isSecondSearch ? digestB : digestA) as never,
-              source: {
-                kind: "catalog",
-                catalogId: "octant" as never,
-                entryId: "build-helper" as never,
-              },
-            },
-          ],
-        };
-        c.results.push(result);
-        return result;
-      }
-      if (command.kind === "inspect-package") {
-        // Return the preview matching the source/digest that was inspected.
-        const inspectedDigest = command.expectedDigest;
-        const inspectedVersion = inspectedDigest === digestA ? versionA : versionB;
-        const result: ExtensionCommandResult = {
-          kind: "package-inspected",
-          preview: {
-            entry: {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: inspectedVersion as never,
-              digest: inspectedDigest as never,
-              source: {
-                kind: "plugin-package",
-                sourceRef: "catalog:octant:build-helper" as never,
-              },
-            },
-            review: previewReview(),
-            diagnostics: [],
-          },
-        };
-        c.results.push(result);
-        return result;
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-
-    // First search: returns version A / digest A.
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText(versionA)).toBeInTheDocument());
-
-    // Inspect version A.
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-    await waitFor(() => expect(c.calls.some((cmd) => cmd.kind === "inspect-package")).toBe(true));
-    // Preview with "Confirm install" should be visible.
-    expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
-
-    // Second search: returns version B / digest B for the SAME extension/package IDs.
-    fireEvent.change(search, { target: { value: "build helper" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText(versionB)).toBeInTheDocument());
-
-    // The old preview (for version A) must be gone — no "Confirm install" button.
-    expect(screen.queryByRole("button", { name: /confirm install/i })).toBeNull();
-
-    // No install-package should have been issued with the stale version A.
-    expect(c.calls.some((cmd) => cmd.kind === "install-package" && cmd.version === versionA)).toBe(
-      false,
-    );
-    // No install-package should have been issued at all (no auto-install).
-    expect(c.calls.some((cmd) => cmd.kind === "install-package")).toBe(false);
-
-    // User must re-inspect version B before confirming.
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: /confirm install/i }));
-    await waitFor(() =>
-      expect(
-        c.calls.some((cmd) => cmd.kind === "install-package" && cmd.version === versionB),
-      ).toBe(true),
-    );
-  });
-
-  it("prevents double-submit of the confirm install button", async () => {
-    const c = client();
-    let installCallCount = 0;
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-catalog") {
-        return {
-          kind: "catalog-search-results",
-          entries: [
-            {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: "1.2.0" as never,
-              digest: digest as never,
-              source: {
-                kind: "catalog",
-                catalogId: "octant" as never,
-                entryId: "build-helper" as never,
-              },
-            },
-          ],
-        } as ExtensionCommandResult;
-      }
-      if (command.kind === "inspect-package") {
-        return {
-          kind: "package-inspected",
-          preview: {
-            entry: {
-              extensionId: extensionId as never,
-              packageId: packageId as never,
-              slug: "build-helper" as never,
-              displayName: "Build Helper",
-              version: "1.2.0" as never,
-              digest: digest as never,
-              source: {
-                kind: "plugin-package",
-                sourceRef: "catalog:octant:build-helper" as never,
-              },
-            },
-            review: previewReview(),
-            diagnostics: [],
-          },
-        } as ExtensionCommandResult;
-      }
-      if (command.kind === "install-package") {
-        installCallCount++;
-        // Simulate a slow install that hasn't resolved yet.
-        return new Promise<ExtensionCommandResult>(() => undefined);
-      }
-      return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-    fireEvent.click(viewButton(/marketplace/i));
-
-    const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-    fireEvent.change(search, { target: { value: "build" } });
-    fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-    await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("button", { name: /inspect build helper/i }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument(),
-    );
-
-    const confirmButton = screen.getByRole("button", { name: /confirm install/i });
-    // Click confirm once — this starts the install.
-    fireEvent.click(confirmButton);
-    // The button should now be disabled to prevent double-submit.
-    await waitFor(() => expect(confirmButton).toBeDisabled());
-    // Click again — this must not produce a second install-package call.
-    fireEvent.click(confirmButton);
-
-    // Wait a tick to let any potential second call propagate.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(installCallCount).toBe(1);
-  });
-
-  it.each([
-    [
-      "allows the canonical catalog → plugin-package inspection",
-      { kind: "plugin-package", sourceRef: "catalog:octant:build-helper" },
-      true,
-    ],
-    [
-      "rejects a local-folder that spoofs the canonical catalog reference",
-      { kind: "local-folder", sourceRef: "catalog:octant:build-helper" },
-      false,
-    ],
-    [
-      "rejects a noncanonical plugin-package reference",
-      { kind: "plugin-package", sourceRef: "octant:build-helper" },
-      false,
-    ],
-  ] as const)(
-    "enforces source-kind-safe catalog/search→inspection identity: %s",
-    async (_label, previewSource, expectConfirm) => {
-      const c = client();
-      c.execute = vi.fn(async (command: ExtensionCommand) => {
-        c.calls.push(command);
-        if (command.kind === "search-catalog") {
-          return {
-            kind: "catalog-search-results",
-            entries: [
-              {
-                extensionId: extensionId as never,
-                packageId: packageId as never,
-                slug: "build-helper" as never,
-                displayName: "Build Helper",
-                version: "1.2.0" as never,
-                digest: digest as never,
-                source: {
-                  kind: "catalog",
-                  catalogId: "octant" as never,
-                  entryId: "build-helper" as never,
-                },
-              },
-            ],
-          } as ExtensionCommandResult;
-        }
-        if (command.kind === "inspect-package") {
-          return {
-            kind: "package-inspected",
-            preview: {
-              entry: {
-                extensionId: extensionId as never,
-                packageId: packageId as never,
-                slug: "build-helper" as never,
-                displayName: "Build Helper",
-                version: "1.2.0" as never,
-                digest: digest as never,
-                source: previewSource as never,
-              },
-              review: previewReview(),
-              diagnostics: [],
-            },
-          } as ExtensionCommandResult;
-        }
-        return { kind: "extension-state-updated", snapshot: installedSnapshot() } as never;
-      }) as never;
-
-      render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-      await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-      fireEvent.click(viewButton(/marketplace/i));
-
-      const search = await screen.findByRole("searchbox", { name: /search marketplace/i });
-      fireEvent.change(search, { target: { value: "build" } });
-      fireEvent.click(screen.getByRole("button", { name: /run search/i }));
-      await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
-
-      const inspectButton = screen.getByRole("button", { name: /inspect build helper/i });
-      fireEvent.click(inspectButton);
-      await waitFor(() => expect(inspectButton).not.toBeDisabled());
-      if (expectConfirm) {
-        expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
-      } else {
-        expect(screen.queryByRole("button", { name: /confirm install/i })).toBeNull();
-      }
-      // No automatic install should be issued in any case.
-      expect(c.calls.some((cmd) => cmd.kind === "install-package")).toBe(false);
-    },
-  );
-
-  it("searches, previews, and installs a standalone skill without trusting or enabling it", async () => {
-    const qualifiedId = `catalog:frontend-design:${digest}` as NonNullable<
-      ExtensionSnapshot["skills"]
-    >[number]["skill"]["qualifiedId"];
-    const source = {
-      kind: "catalog" as const,
-      catalogId: "skills-sh" as never,
-      entryId: "frontend-design" as never,
-    };
-    const entry = {
-      skill: {
-        qualifiedId,
-        name: "frontend-design",
-        sourceKind: "catalog" as const,
-        digest: digest as never,
-        available: true,
-      },
-      source,
-      version: "1.0.0" as never,
-      displayName: "Frontend Design",
-      description: "Design distinctive production interfaces.",
-      provenance: {
-        canonicalUrl: "https://skills.sh/example/frontend-design",
-        publisher: "Example Publisher",
-        reviewed: false,
-      },
-    };
-    let installed = false;
-    const emptySnapshot = {
-      ...installedSnapshot({ activation: baseActivation({ installed: false }) }),
-      packages: [],
-      skills: [],
-    } as unknown as ExtensionSnapshot;
-    const installedSkillSnapshot = {
-      ...emptySnapshot,
-      skills: [
-        {
-          ...entry,
-          contentBytes: 256,
-          reviewed: false,
-          desiredEnabled: false,
-          effectiveState: { kind: "blocked", reason: "untrusted" },
-        },
-      ],
-    } as unknown as ExtensionSnapshot;
-    const c = client({ snapshot: emptySnapshot });
-    c.snapshot = vi.fn(async () => (installed ? installedSkillSnapshot : emptySnapshot)) as never;
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-skills") {
-        return { kind: "skill-search-results", entries: [entry] } as ExtensionCommandResult;
-      }
-      if (command.kind === "preview-skill") {
-        return {
-          kind: "skill-package-preview",
-          preview: {
-            entry,
-            extensionId: extensionId as never,
-            packageId: packageId as never,
-            license: { kind: "spdx", identifier: "MIT" },
-            instructions: "Follow the full frontend review checklist before changing code.",
-            diagnostics: [],
-          },
-        } as ExtensionCommandResult;
-      }
-      if (command.kind === "install-skill") {
-        installed = true;
-        return {
-          kind: "extension-state-updated",
-          snapshot: installedSkillSnapshot,
-        } as ExtensionCommandResult;
-      }
-      if (command.kind === "reconcile-skills") {
-        return {
-          kind: "extension-state-updated",
-          snapshot: installed ? installedSkillSnapshot : emptySnapshot,
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: emptySnapshot } as ExtensionCommandResult;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.change(screen.getByRole("searchbox", { name: /search skills\.sh and npm/i }), {
-      target: { value: "frontend" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /search skills/i }));
-
-    expect(await screen.findByText("Frontend Design")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /preview frontend design/i }));
-    expect(
-      await screen.findByRole("button", { name: /confirm skill install/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Skill package preview")).toHaveTextContent("LicenseMIT");
-    expect(screen.getByLabelText("Skill package preview")).toHaveTextContent(
-      "Follow the full frontend review checklist before changing code.",
-    );
-    expect(
-      screen.getByText(/Choose whether to trust and turn it on as you install it\./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Install, trust and turn on skill" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /confirm skill install/i }));
-
-    await waitFor(() =>
-      expect(c.calls).toContainEqual({
-        kind: "install-skill",
-        extensionId,
-        packageId,
-        version: "1.0.0",
-        digest,
-      }),
-    );
-    fireEvent.click(viewButton(/installed/i));
-    expect(await screen.findByText("1 need review")).toBeInTheDocument();
-    expect(screen.queryByText("Blocked — Untrusted")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show details for Frontend Design" }));
-    expect(screen.getByText("Blocked — Untrusted")).toBeInTheDocument();
-    expect(screen.getByText("Disabled")).toBeInTheDocument();
-  });
-
-  it("updates a standalone skill when the preview matches an installed package identity", async () => {
-    const snapshot = installedSnapshot();
-    const entry = {
-      skill: {
-        qualifiedId: `catalog:frontend-design:${digest}` as never,
-        name: "frontend-design",
-        sourceKind: "catalog" as const,
-        digest: digest as never,
-        available: true,
-      },
-      source: {
-        kind: "catalog" as const,
-        catalogId: "npm-skills" as never,
-        entryId: "frontend-design-v2" as never,
-      },
-      version: "2.0.0" as never,
-      displayName: "Frontend Design",
-      provenance: { reviewed: false },
-    };
-    const c = client({ snapshot });
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-skills") {
-        return { kind: "skill-search-results", entries: [entry] } as ExtensionCommandResult;
-      }
-      if (command.kind === "preview-skill") {
-        return {
-          kind: "skill-package-preview",
-          preview: {
-            entry,
-            extensionId: extensionId as never,
-            packageId: packageId as never,
-            license: { kind: "spdx", identifier: "MIT" },
-            diagnostics: [],
-          },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot } as ExtensionCommandResult;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.change(screen.getByRole("searchbox", { name: /search skills\.sh and npm/i }), {
-      target: { value: "frontend" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /search skills/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /preview frontend design/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /confirm skill update/i }));
-
-    await waitFor(() =>
-      expect(c.calls).toContainEqual({
-        kind: "update-skill",
-        extensionId,
-        packageId,
-        version: "2.0.0",
-        digest,
-      }),
-    );
-    expect(c.calls.some((command) => command.kind === "install-skill")).toBe(false);
-  });
-
-  it("does not offer an update for the exact installed skill version and digest", async () => {
-    const snapshot = installedSnapshot();
-    const entry = {
-      skill: {
-        qualifiedId: `catalog:frontend-design:${digest}` as never,
-        name: "frontend-design",
-        sourceKind: "catalog" as const,
-        digest: digest as never,
-        available: true,
-      },
-      source: {
-        kind: "catalog" as const,
-        catalogId: "npm-skills" as never,
-        entryId: "frontend-design-current" as never,
-      },
-      version: "1.2.0" as never,
-      displayName: "Frontend Design",
-      provenance: { reviewed: false },
-    };
-    const c = client({ snapshot });
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-skills") {
-        return { kind: "skill-search-results", entries: [entry] } as ExtensionCommandResult;
-      }
-      if (command.kind === "preview-skill") {
-        return {
-          kind: "skill-package-preview",
-          preview: {
-            entry,
-            extensionId: extensionId as never,
-            packageId: packageId as never,
-            license: { kind: "spdx", identifier: "MIT" },
-            diagnostics: [],
-          },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot } as ExtensionCommandResult;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.change(screen.getByRole("searchbox", { name: /search skills\.sh and npm/i }), {
-      target: { value: "frontend" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /search skills/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /preview frontend design/i }));
-
-    expect(await screen.findByRole("button", { name: /skill already installed/i })).toBeDisabled();
-    expect(
-      c.calls.some(
-        (command) => command.kind === "install-skill" || command.kind === "update-skill",
-      ),
-    ).toBe(false);
-  });
-
-  it("clears stale skill results before a later search fails", async () => {
-    const emptySnapshot = {
-      ...installedSnapshot({ activation: baseActivation({ installed: false }) }),
-      packages: [],
-      skills: [],
-    } as unknown as ExtensionSnapshot;
-    let searches = 0;
-    const c = client({ snapshot: emptySnapshot });
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      c.calls.push(command);
-      if (command.kind === "search-skills") {
-        searches += 1;
-        if (searches === 1) {
-          return {
-            kind: "skill-search-results",
-            entries: [
-              {
-                skill: {
-                  qualifiedId: `catalog:react:${digest}` as never,
-                  name: "react",
-                  sourceKind: "catalog",
-                  digest: digest as never,
-                  available: true,
-                },
-                source: {
-                  kind: "catalog",
-                  catalogId: "skills-sh" as never,
-                  entryId: "react" as never,
-                },
-                version: "1.0.0" as never,
-                displayName: "React Skill",
-                provenance: { reviewed: false },
-              },
-            ],
-          } as ExtensionCommandResult;
-        }
-        return {
-          kind: "extension-command-failed",
-          failure: { category: "unavailable", message: "Search unavailable." },
-        } as ExtensionCommandResult;
-      }
-      return { kind: "extension-state-updated", snapshot: emptySnapshot } as ExtensionCommandResult;
-    }) as never;
-
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    fireEvent.click(await findViewButton(/marketplace/i));
-    const search = screen.getByRole("searchbox", { name: /search skills\.sh and npm/i });
-    fireEvent.change(search, { target: { value: "react" } });
-    fireEvent.click(screen.getByRole("button", { name: /search skills/i }));
-    expect(await screen.findByText("React Skill")).toBeInTheDocument();
-
-    fireEvent.change(search, { target: { value: "missing" } });
-    fireEvent.click(screen.getByRole("button", { name: /search skills/i }));
-    expect(await screen.findByText("Search unavailable.")).toBeInTheDocument();
-    expect(screen.queryByText("React Skill")).toBeNull();
-  });
-
-  it("does not contact skill registries when marketplace fetches are off", async () => {
-    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const c = client({ snapshot });
-
-    render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={c}
-        marketplaceFetchesEnabled={false}
-        scope={scope}
-        sources={
-          <div data-setting-id="marketplace-fetches">
-            <button type="button">Marketplace fetches</button>
-          </div>
-        }
-      />,
-    );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    expect(
-      screen.getByText(/Marketplace fetches are off, so nothing here can/),
-    ).toBeInTheDocument();
-    // Sources stand on Installed alone.
-    expect(screen.queryByRole("button", { name: "Marketplace fetches" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /search skills/i })).toBeDisabled();
-    expect(c.calls.map((command) => command.kind)).not.toContain("search-skills");
-    expect(c.calls.map((command) => command.kind)).not.toContain("inspect-package");
-    expect(c.calls.map((command) => command.kind)).not.toContain("preview-skill");
-    // The line's button lands on the switch that holds the Marketplace back.
-    fireEvent.click(screen.getByRole("button", { name: "Open Sources" }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Marketplace fetches" })).toHaveFocus(),
-    );
-  });
 });
 
-describe("local Agent Plugin import", () => {
+describe("local Code package import", () => {
   it("does not expose a renderer-entered local filesystem path", async () => {
     const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
     const c = client({ snapshot });
 
-    render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
+    render(<ExtensionsSettingsView initialView="installed" client={c} />);
     await waitFor(() =>
       expect(screen.getByText("No extension packages are installed.")).toBeInTheDocument(),
     );
-    fireEvent.click(viewButton(/marketplace/i));
     expect(
-      screen.queryByRole("textbox", { name: /local agent plugin folder path/i }),
+      screen.queryByRole("textbox", { name: /local package folder path/i }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /import local agent plugin/i }),
+      screen.queryByRole("button", { name: /add language server or debug adapter/i }),
     ).not.toBeInTheDocument();
-  });
-
-  it("consumes the native folder picker's opaque receipt", async () => {
-    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const c = client({ snapshot });
-    c.importLocalPluginReceipt = vi.fn(async () => ({
-      kind: "package-inspected",
-      preview: {
-        entry: {
-          extensionId: extensionId as never,
-          packageId: packageId as never,
-          slug: "hello-plugin" as never,
-          displayName: "hello-plugin",
-          version: "1.0.0" as never,
-          digest: digest as never,
-          source: {
-            kind: "local-folder",
-            sourceRef: "local-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as never,
-          },
-        },
-        review: previewReview({
-          description: "Browsed Agent Plugin",
-          declaredCapabilities: ["instructions"],
-          components: [
-            {
-              id: "review",
-              kind: "skill-instructions",
-              displayName: "Review",
-              declaredCapabilities: ["instructions"],
-              instructions: "Inspect the complete diff before making changes.",
-            },
-          ],
-        } as never),
-        diagnostics: [
-          {
-            code: "skill-invalid" as never,
-            message: "Skipped an invalid sibling skill before installation.",
-          },
-        ],
-      },
-    })) as never;
-    const receiptId = "R".repeat(43);
-    const pickLocalPluginFolder = vi.fn(async () => ({
-      receiptId,
-      displayName: "browsed-plugin",
-    }));
-
-    render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={c}
-        pickLocalPluginFolder={pickLocalPluginFolder}
-        scope={scope}
-      />,
-    );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.click(await screen.findByRole("button", { name: /import local agent plugin/i }));
-    await waitFor(() => expect(pickLocalPluginFolder).toHaveBeenCalled());
-    await waitFor(() => expect(c.importLocalPluginReceipt).toHaveBeenCalledWith(receiptId));
-    expect(
-      await screen.findByText(/skipped an invalid sibling skill before installation/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Inspect the complete diff before making changes.")).toBeVisible();
-    expect(screen.getByText(/bundled skill instructions/i)).toBeVisible();
-  });
-
-  async function reviewOutsideDriver(stoppedAt?: "trust" | "enable") {
-    const snapshot = installedSnapshot({ activation: baseActivation({ installed: false }) });
-    const c = client({ snapshot });
-    c.importLocalPluginReceipt = vi.fn(async () => ({
-      kind: "package-inspected",
-      preview: {
-        entry: {
-          extensionId: extensionId as never,
-          packageId: packageId as never,
-          slug: "loopback-chat" as never,
-          displayName: "Loopback chat",
-          version: "0.1.0" as never,
-          digest: digest as never,
-          source: {
-            kind: "local-folder",
-            sourceRef: "local-dddddddddddddddddddddddddddddddd" as never,
-          },
-        },
-        review: previewReview({
-          declaredCapabilities: [],
-          components: [
-            {
-              id: "driver",
-              kind: "provider-driver",
-              displayName: "Loopback chat",
-              declaredCapabilities: [],
-            },
-          ],
-        } as never),
-        diagnostics: [],
-      },
-    })) as never;
-    const execute = c.execute;
-    c.execute = vi.fn(async (command: ExtensionCommand) => {
-      const result = await execute(command);
-      return command.kind === "install-package" &&
-        stoppedAt !== undefined &&
-        result.kind === "extension-state-updated"
-        ? { ...result, stoppedAt }
-        : result;
-    });
-    render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={c}
-        pickLocalPluginFolder={vi.fn(async () => ({
-          receiptId: "R".repeat(43),
-          displayName: "loopback-chat",
-        }))}
-        scope={scope}
-      />,
-    );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.click(await screen.findByRole("button", { name: /import local agent plugin/i }));
-    await screen.findByRole("button", { name: "Install and trust" });
-    return c;
-  }
-
-  it("installs, trusts and switches on an outside driver from one review that shows its digest", async () => {
-    const c = await reviewOutsideDriver();
-    const review = screen.getByLabelText("Package inspection preview");
-    // The one confirmation shows what is trusted: publisher, digest, and the driver.
-    expect(review).toHaveTextContent(digest);
-    expect(review).toHaveTextContent("Example Publisher");
-    expect(review).toHaveTextContent("provider-driver");
-    expect(review).toHaveTextContent(
-      /installs this driver, trusts it at this digest and switches it on/i,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Install and trust" }));
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "install-package" &&
-            command.trust === true &&
-            command.enable === true &&
-            command.digest === digest,
-        ),
-      ).toBe(true),
-    );
-    // The host runs the steps; the window sends no separate trust or enable.
-    expect(
-      c.calls.filter(
-        (command) =>
-          command.kind === "set-source-trust" ||
-          command.kind === "set-plugin-desired" ||
-          command.kind === "set-component-desired",
-      ),
-    ).toHaveLength(0);
-  });
-
-  it("keeps Confirm install as its own step for an outside driver", async () => {
-    const c = await reviewOutsideDriver();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm install" }));
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "install-package" &&
-            command.trust === undefined &&
-            command.enable === undefined,
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("says which step stopped the outside driver flow and what still stands", async () => {
-    await reviewOutsideDriver("trust");
-    fireEvent.click(screen.getByRole("button", { name: "Install and trust" }));
-    expect(
-      await screen.findByText(/installed, but Octant refused to trust its source/i),
-    ).toBeVisible();
-  });
-
-  it("does not switch on an ordinary plugin from Install and trust", async () => {
-    const c = client({
-      snapshot: installedSnapshot({ activation: baseActivation({ installed: false }) }),
-    });
-    c.importLocalPluginReceipt = vi.fn(async () => ({
-      kind: "package-inspected",
-      preview: {
-        entry: {
-          extensionId: extensionId as never,
-          packageId: packageId as never,
-          slug: "hello-plugin" as never,
-          displayName: "hello-plugin",
-          version: "1.0.0" as never,
-          digest: digest as never,
-          source: {
-            kind: "local-folder",
-            sourceRef: "local-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as never,
-          },
-        },
-        review: previewReview(),
-        diagnostics: [],
-      },
-    })) as never;
-    render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={c}
-        pickLocalPluginFolder={vi.fn(async () => ({
-          receiptId: "R".repeat(43),
-          displayName: "hello-plugin",
-        }))}
-        scope={scope}
-      />,
-    );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.click(await screen.findByRole("button", { name: /import local agent plugin/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Install and trust" }));
-    await waitFor(() =>
-      expect(
-        c.calls.some(
-          (command) =>
-            command.kind === "install-package" &&
-            command.trust === true &&
-            command.enable === undefined,
-        ),
-      ).toBe(true),
-    );
   });
 
   async function reviewLanguageServer(launchClass: "static" | "repo-tooling") {
@@ -2564,11 +1184,11 @@ describe("local Agent Plugin import", () => {
         initialView="installed"
         client={c}
         pickLocalPluginFolder={async () => ({ receiptId: "R".repeat(43), displayName: "lua" })}
-        scope={scope}
       />,
     );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.click(await screen.findByRole("button", { name: /import local agent plugin/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /add language server or debug adapter/i }),
+    );
 
     const review = await screen.findByLabelText("Language server review");
     expect(within(review).getByText("bin/lua-language-server")).toBeVisible();
@@ -2576,7 +1196,32 @@ describe("local Agent Plugin import", () => {
     expect(within(review).getByText("lua")).toBeVisible();
     expect(within(review).getByText(launchClass)).toBeVisible();
     expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
+    expect(c.importLocalPluginReceipt).toHaveBeenCalledWith("R".repeat(43));
+    return c;
   }
+
+  it.each([
+    ["Confirm install", undefined, undefined],
+    ["Install and trust", true, undefined],
+    ["Install, trust and turn on", true, true],
+  ] as const)(
+    "asks for only the chosen Code package steps with %s",
+    async (action, trust, enable) => {
+      const c = await reviewLanguageServer("static");
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      await waitFor(() =>
+        expect(c.calls.find((command) => command.kind === "install-package")).toEqual({
+          kind: "install-package",
+          extensionId,
+          packageId,
+          version: "1.0.0",
+          digest,
+          trust,
+          enable,
+        }),
+      );
+    },
+  );
 
   it("names a language server's binary, digest, languages, and class, and what it cannot do, before install", async () => {
     await reviewLanguageServer("static");
@@ -2632,11 +1277,11 @@ describe("local Agent Plugin import", () => {
         initialView="installed"
         client={c}
         pickLocalPluginFolder={async () => ({ receiptId: "R".repeat(43), displayName: "debugpy" })}
-        scope={scope}
       />,
     );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.click(await screen.findByRole("button", { name: /import local agent plugin/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /add language server or debug adapter/i }),
+    );
 
     const review = await screen.findByLabelText("Debug adapter review");
     expect(within(review).getByText("bin/adapter")).toBeVisible();
@@ -2650,6 +1295,8 @@ describe("local Agent Plugin import", () => {
       ),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
+    expect(c.importLocalPluginReceipt).toHaveBeenCalledWith("R".repeat(43));
+    return c;
   });
 
   it("shows declared attach bodies and the unconfined Full-access note in a debug adapter review", async () => {
@@ -2703,11 +1350,11 @@ describe("local Agent Plugin import", () => {
         initialView="installed"
         client={c}
         pickLocalPluginFolder={async () => ({ receiptId: "R".repeat(43), displayName: "node-dbg" })}
-        scope={scope}
       />,
     );
-    fireEvent.click(await findViewButton(/marketplace/i));
-    fireEvent.click(await screen.findByRole("button", { name: /import local agent plugin/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /add language server or debug adapter/i }),
+    );
 
     const review = await screen.findByLabelText("Debug adapter review");
     expect(
@@ -2754,7 +1401,6 @@ describe("Use in a Project", () => {
       <ExtensionsSettingsView
         initialView="installed"
         client={{ ...c, projectPins, toolGrantsAvailable: true }}
-        scope={scope}
       />,
     );
     await screen.findByText("Build Helper");
@@ -2795,7 +1441,6 @@ describe("Use in a Project", () => {
           })) as never,
           toolGrantsAvailable: true,
         }}
-        scope={scope}
       />,
     );
     const styles = readFileSync(
@@ -2869,7 +1514,6 @@ describe("Connector setup", () => {
       <ExtensionsSettingsView
         initialView="connectors"
         client={{ ...client(), addUserMcpServer, toolGrantsAvailable: true }}
-        scope={scope}
       />,
     );
     await user.click(await screen.findByRole("button", { name: /^Connect GitHub$/ }));
@@ -2923,7 +1567,7 @@ describe("Sign in to a server you added", () => {
       };
       const pane = (enabled: boolean) => (
         <SettingsDisplayMaskContext value={{ enabled }}>
-          <ExtensionsSettingsView initialView="installed" client={host} scope={scope} />
+          <ExtensionsSettingsView initialView="installed" client={host} />
         </SettingsDisplayMaskContext>
       );
       const mounted = render(pane(false));
@@ -2963,7 +1607,6 @@ describe("Sign in to a server you added", () => {
       <ExtensionsSettingsView
         initialView="installed"
         client={{ ...client({ snapshot }), mcpServerSignIn, toolGrantsAvailable: true }}
-        scope={scope}
       />,
     );
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeVisible();
@@ -3010,11 +1653,7 @@ describe("Sign in to a server you added", () => {
       ],
     } as never;
     const { container } = render(
-      <ExtensionsSettingsView
-        initialView="installed"
-        client={client({ snapshot })}
-        scope={scope}
-      />,
+      <ExtensionsSettingsView initialView="installed" client={client({ snapshot })} />,
     );
     await screen.findByText("Docs search", { selector: ".extcard-name" });
     const cards = [...container.querySelectorAll("li.extcard")].map((card) => [
@@ -3034,7 +1673,6 @@ describe("Sign in to a server you added", () => {
       <ExtensionsSettingsView
         initialView="installed"
         client={{ ...client(), mcpServerSignIn, toolGrantsAvailable: false }}
-        scope={scope}
       />,
     );
     await screen.findByText("Build Helper");
@@ -3045,7 +1683,7 @@ describe("Sign in to a server you added", () => {
   it("opens on the Library, trusts an installed package from its card, and contacts no registry", async () => {
     const user = userEvent.setup();
     const c = client({ snapshot: installedSnapshot() });
-    render(<ExtensionsSettingsView client={c} scope={scope} />);
+    render(<ExtensionsSettingsView client={c} />);
     await user.click(await screen.findByRole("button", { name: "Build Helper" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Trust this source" }));
@@ -3054,7 +1692,6 @@ describe("Sign in to a server you added", () => {
         expect.objectContaining({ kind: "set-source-trust", trusted: true }),
       ),
     );
-    expect(c.calls.some((call) => call.kind === "search-catalog")).toBe(false);
   });
 
   it("offers Claude and Codex as a view of its own, from the Library, when the panel is given", async () => {
@@ -3063,7 +1700,6 @@ describe("Sign in to a server you added", () => {
       <ExtensionsSettingsView
         accountTools={<p>Account tools panel</p>}
         client={client({ snapshot: installedSnapshot() })}
-        scope={scope}
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Add it to an account" }));
@@ -3073,9 +1709,7 @@ describe("Sign in to a server you added", () => {
   });
 
   it("shows no Claude and Codex view when no panel is given", async () => {
-    render(
-      <ExtensionsSettingsView client={client({ snapshot: installedSnapshot() })} scope={scope} />,
-    );
+    render(<ExtensionsSettingsView client={client({ snapshot: installedSnapshot() })} />);
     await screen.findByRole("button", { name: "Build Helper" });
     expect(screen.queryByRole("button", { name: "Claude and Codex" })).toBeNull();
   });

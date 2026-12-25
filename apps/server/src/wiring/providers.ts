@@ -281,12 +281,7 @@ import { observeSkillFolderSettings } from "../extensions/skillFolderSettingsRec
 import { createThreadSkillDiscoveryRootProvider } from "../extensions/threadSkillDiscoveryRootProvider";
 import { StandaloneSkillService } from "../extensions/standaloneSkillService";
 import { ShellSettingsStandaloneSkillActivationStore } from "../extensions/standaloneSkillActivationStore";
-import { createCompositeSkillMarketplace } from "../extensions/compositeSkillMarketplace";
-import { CodexPluginPackageResolver } from "../extensions/codexPluginResolver";
-import { NpmAgentPluginMarketplace } from "../extensions/npmAgentPluginMarketplace";
-import { NpmPackageSource } from "../extensions/npmPackageSource";
-import { readUserNpmConfig } from "../extensions/npmRegistryConfig";
-import { createDefaultCodexPluginPackageSources } from "../extensions/curatedBuildIosAppsCatalog";
+import { ExtensionPackageResolver } from "../extensions/extensionPackageResolver";
 import { AgentPluginMcpSessionManager } from "../extensions/agentPluginMcpSessionManager";
 import { LocalPluginFolderRegistry } from "../extensions/localPluginFolderRegistry";
 import { createConnectorPackageInstaller } from "../extensions/connectorPackageInstall";
@@ -1116,20 +1111,12 @@ export function wireProviders(deps: ProvidersDependencies) {
       },
     };
     const skillDiscoveryService = new SkillDiscoveryService({ roots: extensionSkillRoots });
-    const isMarketplaceFetchAllowed = () =>
+    const isPackageFetchAllowed = () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .marketplaceFetchesEnabled;
-    const skillMarketplace =
-      options.skillMarketplace ??
-      createCompositeSkillMarketplace({
-        appVersion: version,
-        platform: process.platform,
-        isMarketplaceFetchAllowed,
-      });
     const standaloneSkillService = new StandaloneSkillService({
       discovery: skillDiscoveryService,
       lifecycle: extensionLifecycleService,
-      marketplace: skillMarketplace,
       activationStore: new ShellSettingsStandaloneSkillActivationStore({ persistence }),
     });
     const refreshStandaloneSkills: () => Promise<void> = async () => {
@@ -1192,7 +1179,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       registry: userAddedPluginRegistry,
       installPackage: createConnectorPackageInstaller({
         fetch: globalThis.fetch,
-        isFetchAllowed: isMarketplaceFetchAllowed,
+        isFetchAllowed: isPackageFetchAllowed,
       }),
       ...(options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
         ? {}
@@ -1296,16 +1283,9 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const extensionPackageResolver =
       options.extensionPackageResolver ??
-      new CodexPluginPackageResolver({
-        ...(options.codexPluginPackageSources ?? createDefaultCodexPluginPackageSources()),
+      new ExtensionPackageResolver({
         localFolderRegistry: localPluginFolderRegistry,
         userAddedRegistry: userAddedPluginRegistry,
-        isMarketplaceFetchAllowed,
-        agentPluginCatalog: new NpmAgentPluginMarketplace({
-          appVersion: version,
-          platform: process.platform,
-          isMarketplaceFetchAllowed,
-        }),
       });
     // A pin offers a plugin on every Work or Code turn in one Project. The
     // turn's extension resolver turns each pinned id into a selection against
@@ -1513,9 +1493,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       policy: options.extensionActivationPolicy ?? persistedExtensionActivationPolicy,
       compatibility: (packageState) =>
         isExtensionCompatibilityCompatible(packageState.compatibility, version, process.platform),
-      catalogStatus:
-        options.extensionCatalogStatus ??
-        (() => (extensionPackageResolver.searchCatalog === undefined ? "offline" : "available")),
+      catalogStatus: () => "offline",
     });
     const extensionApiService = new ExtensionApiService({
       lifecycle: extensionLifecycleService,
@@ -1527,18 +1505,6 @@ export function wireProviders(deps: ProvidersDependencies) {
         uuid: randomUUID,
         clock: () => new Date().toISOString(),
         actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
-      }),
-      // Packages from the npm registry the person's own npm settings name.
-      // The registry address is read from those settings at each lookup;
-      // nothing else in them is read.
-      npmSource: new NpmPackageSource({
-        appVersion: version,
-        platform: process.platform,
-        isMarketplaceFetchAllowed,
-        readRegistryConfig: async () => ({
-          env: process.env,
-          ...(await readUserNpmConfig(homedir(), process.env)),
-        }),
       }),
       activation: {
         resolve: (snapshot, query) =>
@@ -2388,14 +2354,14 @@ export function wireProviders(deps: ProvidersDependencies) {
         root: acpAgentRoot(instance.id),
       });
     const acpAgentInstallPorts = makeAcpAgentInstallPorts({
-      fetchesAllowed: isMarketplaceFetchAllowed,
+      fetchesAllowed: isPackageFetchAllowed,
       confinement: makeProcessConfinementLive(),
       clock: () => new Date().toISOString(),
     });
     const cliInstaller = makeProviderCliInstaller(
       makeProviderCliInstallLivePorts({
         dataDirectory: providerDataDirectory,
-        isFetchAllowed: isMarketplaceFetchAllowed,
+        isFetchAllowed: isPackageFetchAllowed,
         scan: async () => (await discoveryService.scan()).candidates,
         log: (line) => console.info(`[providers] ${line}`),
       }),
@@ -2406,7 +2372,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const providerService = new ProviderService({
       acpHome,
       ...(acpProcess.prepareAccountSignIn ? { acpSignInPlatform: process.platform } : {}),
-      latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
+      latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isPackageFetchAllowed }),
       cliInstaller,
       acpAgentInstall: {
         install: (instance) =>

@@ -697,15 +697,15 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it("registers marketplace fetches with the Skills & Extensions it governs", () => {
+  it("registers package downloads under Skills & Extensions", () => {
     const skills = octantSettingsRegistry.sections.find((s) => s.id === "skills");
     const marketplace = skills?.settings.find((s) => s.id === "marketplace-fetches");
     expect(marketplace).toEqual({
       id: "marketplace-fetches",
-      label: "Marketplace fetches",
+      label: "Package downloads",
       scope: "host",
       keywords:
-        "marketplace fetches skills npm github registry catalog search inspect install privacy off",
+        "package downloads providers connectors npm github registry check install privacy off",
     });
   });
 
@@ -747,11 +747,11 @@ describe("octantSettingsRegistry", () => {
     ).toBe(false);
   });
 
-  it("registers the Skills & Extensions section with marketplace/installed keywords", () => {
+  it("registers the Skills & Extensions section with Connector and installed keywords", () => {
     const skills = octantSettingsRegistry.sections.find((s) => s.id === "skills");
     expect(skills?.label).toBe("Skills & Extensions");
     expect(skills?.scope).toBe("host");
-    expect(skills?.keywords).toMatch(/marketplace/);
+    expect(skills?.keywords).toMatch(/connectors/);
     expect(skills?.keywords).toMatch(/installed/);
   });
 

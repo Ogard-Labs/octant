@@ -2705,7 +2705,7 @@ describe("SettingsView", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("switch", { name: /marketplace/i })).toHaveFocus();
+    expect(screen.getByRole("switch", { name: /package downloads/i })).toHaveFocus();
   });
 
   it("opens Appearance on the background's source for a link written when Background was a page", () => {

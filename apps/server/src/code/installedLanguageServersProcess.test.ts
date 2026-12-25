@@ -29,7 +29,7 @@ import {
 import type { PrincipalKind } from "@octant/domain";
 import type { ExtensionCommandResult, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/language-server-package";
-import { CodexPluginPackageResolver } from "../extensions/codexPluginResolver";
+import { ExtensionPackageResolver } from "../extensions/extensionPackageResolver";
 import { ExtensionApiService } from "../extensions/extensionApiService";
 import {
   ExtensionLifecycleService,
@@ -295,7 +295,7 @@ async function host(
   const folders = new LocalPluginFolderRegistry();
   const extensions = new ExtensionApiService({
     lifecycle,
-    resolver: new CodexPluginPackageResolver({ localFolderRegistry: folders }),
+    resolver: new ExtensionPackageResolver({ localFolderRegistry: folders }),
   });
 
   const checkout = join(root, "checkout");

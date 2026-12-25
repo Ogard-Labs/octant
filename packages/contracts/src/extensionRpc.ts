@@ -8,7 +8,6 @@ import { AggregateVersion, EventVersion, GlobalSequence, UtcTimestamp } from "./
 import {
   ExtensionActivationScope,
   ExtensionCapability,
-  ExtensionCatalogId,
   ExtensionCatalogEpoch,
   ExtensionComponentId,
   ExtensionComponentKind,
@@ -28,7 +27,6 @@ import {
   ExtensionProvenance,
   ExtensionSelection,
   ExtensionPublisherKeyFingerprint,
-  SourceQualifiedSkill,
   SourceQualifiedSkillId,
   StandaloneSkillRecord,
 } from "./extensions";
@@ -47,11 +45,6 @@ import { SecretStoreItemReference, SecretStoreKind } from "./secretStores";
 
 const boundedText = (maximumLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maximumLength));
-const opaqueCursor = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.isMaxLength(256),
-  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-);
 const packageTarget = {
   extensionId: ToolExtensionId,
   packageId: ExtensionPackageId,
@@ -269,7 +262,7 @@ export const decodeUserAddedMcpServerRequest = Schema.decodeUnknownSync(
 );
 
 /**
- * MCP servers and plugins another agent tool on this computer already knows,
+ * MCP servers another agent tool on this computer already knows,
  * listed for the person to add. The listing carries no path and no value:
  * an opaque id names each item, and the host keeps what it points at.
  */
@@ -323,19 +316,10 @@ export const DiscoveredMcpServer = Schema.Struct({
   secretNames: Schema.Array(boundedText(128)).check(Schema.isMaxLength(32)),
 });
 export type DiscoveredMcpServer = typeof DiscoveredMcpServer.Type;
-export const DiscoveredPlugin = Schema.Struct({
-  id: discoveredId,
-  origin: DiscoveredAgentToolingOrigin,
-  name: boundedText(128),
-  version: Schema.optional(boundedText(64)),
-  format: Schema.Literals(["agent-plugins", "codex-plugin", "claude-plugin"]),
-  /** Whether the other tool has it switched on. */
-  enabledThere: Schema.Boolean,
-});
-export type DiscoveredPlugin = typeof DiscoveredPlugin.Type;
 export const DiscoveredAgentToolingListing = Schema.Struct({
   servers: Schema.Array(DiscoveredMcpServer).check(Schema.isMaxLength(256)),
-  plugins: Schema.Array(DiscoveredPlugin).check(Schema.isMaxLength(256)),
+  /** Earlier clients expect this array when listing configured MCP servers. */
+  plugins: Schema.Array(Schema.Never),
   /** What was found but cannot be offered, in plain words. */
   notes: Schema.Array(boundedText(256)).check(Schema.isMaxLength(64)),
 });
@@ -795,7 +779,6 @@ export const DiscoveredAgentToolingRequest = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("list") }),
   Schema.Struct({ kind: Schema.Literal("compaction-defaults") }),
   Schema.Struct({ kind: Schema.Literal("add-server"), id: discoveredId }),
-  Schema.Struct({ kind: Schema.Literal("import-plugin"), id: discoveredId }),
 ]);
 export type DiscoveredAgentToolingRequest = typeof DiscoveredAgentToolingRequest.Type;
 export const decodeDiscoveredAgentToolingRequest = Schema.decodeUnknownSync(
@@ -803,38 +786,15 @@ export const decodeDiscoveredAgentToolingRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+const RegisteredPackageSource = ExtensionSource.check(
+  Schema.makeFilter((source) => source.kind === "local-folder" || source.kind === "user-added"),
+);
+
 export const ExtensionCommand = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("search-catalog"),
-    query: boundedText(256),
-    catalogId: Schema.optional(ExtensionCatalogId),
-    cursor: Schema.optional(opaqueCursor),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("search-skills"),
-    query: boundedText(256),
-    cursor: Schema.optional(opaqueCursor),
-  }),
-  Schema.Struct({ kind: Schema.Literal("preview-skill"), source: ExtensionSource }),
-  Schema.Struct({ kind: Schema.Literal("preview-package"), source: ExtensionSource }),
-  Schema.Struct({
-    kind: Schema.Literal("resolve-npm-package"),
-    packageName: boundedText(214),
-    range: Schema.optional(boundedText(128)),
-    /**
-     * The installed package this lookup is an update of. The host then asks
-     * the registry that package was installed from, whatever the npm settings
-     * name now, and refuses a result that is not the same package.
-     */
-    updateOf: Schema.optional(ToolExtensionId),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("check-npm-update"),
-    extensionId: ToolExtensionId,
-  }),
+  Schema.Struct({ kind: Schema.Literal("preview-package"), source: RegisteredPackageSource }),
   Schema.Struct({
     kind: Schema.Literal("inspect-package"),
-    source: ExtensionSource,
+    source: RegisteredPackageSource,
     expectedDigest: Schema.optional(ExtensionContentDigest),
   }),
   Schema.Struct({
@@ -850,14 +810,6 @@ export const ExtensionCommand = Schema.Union([
     restoreTrust: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({ kind: Schema.Literal("uninstall-package"), ...packageTarget }),
-  Schema.Struct({
-    kind: Schema.Literal("install-skill"),
-    ...versionedTarget,
-    trust: Schema.optional(Schema.Boolean),
-    enable: Schema.optional(Schema.Boolean),
-  }).check(Schema.makeFilter((install) => install.enable !== true || install.trust === true)),
-  Schema.Struct({ kind: Schema.Literal("update-skill"), ...versionedTarget }),
-  Schema.Struct({ kind: Schema.Literal("remove-skill"), ...packageTarget }),
   Schema.Struct({ kind: Schema.Literal("reconcile-skills") }),
   Schema.Struct({
     kind: Schema.Literal("review-skill"),
@@ -984,8 +936,6 @@ export const ExtensionCatalogEntry = Schema.Struct({
 });
 export type ExtensionCatalogEntry = typeof ExtensionCatalogEntry.Type;
 
-export const MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH = 128 * 1024;
-
 /**
  * A file inside the package, named by its package-relative path: never an
  * absolute path, a `.` or `..` segment, or a backslash, so the review names
@@ -1048,7 +998,6 @@ export const ExtensionPackageReviewComponent = Schema.Struct({
   kind: ExtensionComponentKind,
   displayName: boundedText(128),
   declaredCapabilities: Schema.Array(ExtensionCapability).check(Schema.isMaxLength(32)),
-  instructions: Schema.optional(boundedText(MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH)),
   languageServer: Schema.optional(ExtensionPackageReviewLanguageServer),
   debugAdapter: Schema.optional(ExtensionPackageReviewDebugAdapter),
 });
@@ -1074,26 +1023,6 @@ export const ExtensionPackagePreview = Schema.Struct({
 });
 export type ExtensionPackagePreview = typeof ExtensionPackagePreview.Type;
 
-export const SkillMarketplaceEntry = Schema.Struct({
-  skill: SourceQualifiedSkill,
-  source: ExtensionSource,
-  version: ExtensionPackageVersion,
-  displayName: boundedText(128),
-  description: Schema.optional(boundedText(2048)),
-  provenance: ExtensionProvenance,
-});
-export type SkillMarketplaceEntry = typeof SkillMarketplaceEntry.Type;
-
-export const SkillPackagePreview = Schema.Struct({
-  entry: SkillMarketplaceEntry,
-  extensionId: ToolExtensionId,
-  packageId: ExtensionPackageId,
-  license: ExtensionLicense,
-  instructions: Schema.optional(boundedText(MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH)),
-  diagnostics: Schema.Array(ExtensionDiagnostic).check(Schema.isMaxLength(128)),
-});
-export type SkillPackagePreview = typeof SkillPackagePreview.Type;
-
 export const ExtensionCommandFailure = Schema.Struct({
   category: Schema.Literals([
     "invalid",
@@ -1115,33 +1044,12 @@ export type ExtensionCommandFailure = typeof ExtensionCommandFailure.Type;
 
 export const ExtensionCommandResult = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("catalog-search-results"),
-    entries: Schema.Array(ExtensionCatalogEntry).check(Schema.isMaxLength(256)),
-    nextCursor: Schema.optional(opaqueCursor),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("skill-search-results"),
-    entries: Schema.Array(SkillMarketplaceEntry).check(Schema.isMaxLength(256)),
-    nextCursor: Schema.optional(opaqueCursor),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("skill-package-preview"),
-    preview: SkillPackagePreview,
-  }),
-  Schema.Struct({
     kind: Schema.Literal("package-preview"),
     preview: ExtensionPackagePreview,
   }),
   Schema.Struct({
     kind: Schema.Literal("package-inspected"),
     preview: ExtensionPackagePreview,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("npm-update-checked"),
-    extensionId: ToolExtensionId,
-    installedVersion: ExtensionPackageVersion,
-    /** The newest version the registry offers, when it is newer than the installed one. */
-    available: Schema.optional(ExtensionPackageVersion),
   }),
   Schema.Struct({
     kind: Schema.Literal("extension-state-updated"),

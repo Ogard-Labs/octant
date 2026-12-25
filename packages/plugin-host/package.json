@@ -37,8 +37,7 @@
   },
   "dependencies": {
     "@octant/contracts": "workspace:*",
-    "@octant/plugin-api": "workspace:*",
-    "yaml": "catalog:"
+    "@octant/plugin-api": "workspace:*"
   },
   "devDependencies": {
     "tsdown": "0.22.5",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createExtensionClient } from "@octant/client-runtime/extension-client";
@@ -155,7 +155,6 @@ describe.each(["slack", "github-oauth", "github-repositories"] as const)(
         <LibraryView
           items={items}
           {...(opened === undefined ? {} : { initialDetailId: opened })}
-          marketplaceFetchesEnabled={false}
           disabled={false}
           localHost={localHost}
           connectClient={setup.client}

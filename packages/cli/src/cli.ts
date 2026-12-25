@@ -61,7 +61,7 @@ import {
 import { resolveInstalledCliVersion } from "./installedArtifact";
 import { spawn } from "node:child_process";
 import { lstat, readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   openLocalControlSession,
   type LocalControlSession,
@@ -69,12 +69,6 @@ import {
 } from "./localControl";
 import { resolveProjectCliCommand, runProjectCliCommand } from "./projectCommand";
 import { resolveSettingsCliCommand, runSettingsCliCommand } from "./settingsCommand";
-import { runPluginAuthoringCommand } from "./pluginAuthoring";
-import {
-  isPluginAuthoringCommand,
-  resolvePluginCliCommand,
-  runPluginCliCommand,
-} from "./pluginCommand";
 import { resolveTriageCommand, runLocalDiagnosticsTriage } from "./diagnosticsTriage";
 import { resolveDiagnosticsCliCommand, runDiagnosticsCliCommand } from "./diagnosticsCommand";
 import {
@@ -702,29 +696,6 @@ export async function runCli(
     }
     return await withLocalControlSession(context, (session) =>
       runSettingsCliCommand({
-        command,
-        session,
-        stdout: process.stdout,
-        stderr: process.stderr,
-      }),
-    );
-  }
-  if (args.command === "plugin") {
-    const command = resolvePluginCliCommand(args.positional, args.flags);
-    if (command === undefined) {
-      printUsage(context.identity);
-      return 1;
-    }
-    if (isPluginAuthoringCommand(command)) {
-      return await runPluginAuthoringCommand({
-        command,
-        cwd: process.cwd(),
-        stdout: process.stdout,
-        stderr: process.stderr,
-      });
-    }
-    return await withLocalControlSession(context, (session) =>
-      runPluginCliCommand({
         command,
         session,
         stdout: process.stdout,
@@ -1614,10 +1585,6 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
     octant:
       "settings sandbox on|off [--work]  (whether new Full access threads keep the sandbox, Code unless --work; additional folder/network limits follow Settings > Permissions > Protections)",
   },
-  { octant: "plugin install npm:<package>[@<version or range>]" },
-  { octant: "plugin check-update <package>" },
-  { octant: "plugin create <name> [--mcp-url <https address>]" },
-  { octant: "plugin check <folder>" },
   { octant: "account list" },
   { octant: "account add claude|codex [--name <name>] [--no-sign-in]" },
   { octant: "account sign-in|status <account>" },

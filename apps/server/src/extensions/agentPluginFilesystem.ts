@@ -5,10 +5,7 @@ import { join, relative, resolve, sep } from "node:path";
 import {
   AgentPluginsError,
   fail,
-  loadAgentPluginFromEntries,
-  looksLikeAgentPlugin,
   type AgentPluginsPackageEntry,
-  type LoadedAgentPlugin,
 } from "@octant/plugin-host/agent-plugins";
 
 const DEFAULT_MAX_ENTRIES = 4_096;
@@ -19,13 +16,6 @@ export interface LoadAgentPluginDirectoryOptions {
   readonly maximumEntries?: number;
   readonly maximumFileBytes?: number;
   readonly maximumTotalBytes?: number;
-}
-
-export interface LoadedAgentPluginDirectory {
-  readonly pluginRoot: string;
-  readonly entries: ReadonlyArray<AgentPluginsPackageEntry>;
-  readonly plugin: LoadedAgentPlugin;
-  readonly archiveBytes: number;
 }
 
 /**
@@ -43,31 +33,7 @@ export interface ReadPluginDirectory {
   readonly archiveBytes: number;
 }
 
-/**
- * Load an Agent Plugin from a real filesystem directory.
- * Enforces filesystem-resolved containment: every package path must remain
- * inside the realpath-resolved plugin root after resolving symlinks.
- */
-export async function loadAgentPluginDirectory(
-  directoryPath: string,
-  options: LoadAgentPluginDirectoryOptions = {},
-): Promise<LoadedAgentPluginDirectory> {
-  const read = await readPluginDirectory(directoryPath, options);
-  if (!looksLikeAgentPlugin(read.entries)) {
-    fail(
-      "manifest-schema",
-      "Directory is not an Agent Plugins package (missing root plugin.json with supported $schema).",
-    );
-  }
-  const plugin = loadAgentPluginFromEntries(read.entries);
-  return { ...read, plugin };
-}
-
-/**
- * Reads a plugin folder's files with the same bounds and symlink rules the
- * Agent Plugins loader applies, without deciding what format it is: a loader
- * for another tool's layout builds its package from these entries.
- */
+/** Read a bounded package directory without following links outside its root. */
 export async function readPluginDirectory(
   directoryPath: string,
   options: LoadAgentPluginDirectoryOptions = {},

@@ -61,7 +61,7 @@ describe("bundled, provider-native, and plugin-contributed source collisions", (
   const bundled = skill(`bundled:app:review:${digestA}`, "bundled");
   const providerNative = skill(`provider-native:openai:review:${digestB}`, "provider-native");
   const pluginContributed = skill(
-    `plugin-package:build-ios-apps:review:${digestC}`,
+    `plugin-package:legacy-tools:review:${digestC}`,
     "plugin-package",
   );
   const agentsDir = skill(

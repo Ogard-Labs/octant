@@ -313,22 +313,13 @@ describe("the library model", () => {
             alsoFound: [{ origin: "opencode", scope: "user" }],
           },
         ],
-        plugins: [
-          {
-            id: "p1",
-            origin: "codex",
-            name: "Review",
-            format: "codex-plugin",
-            enabledThere: false,
-          },
-        ],
+        plugins: [],
         notes: [],
       },
     });
     expect(items.map((item) => [item.name, item.provider, item.state])).toEqual([
       ["Paper", "Every provider", "available"],
       ["files", "Claude Code", "available"],
-      ["Review", "Codex", "available"],
     ]);
     expect(items.find((item) => item.name === "files")?.source).toBe(
       "Found in Claude Code, OpenCode",

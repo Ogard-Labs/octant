@@ -259,9 +259,9 @@ import { AppUpdateSettings } from "../settings/AppUpdateSettings";
 import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
 import {
-  MarketplaceFetchDisclosure,
-  MarketplaceFetchSettings,
-} from "../settings/MarketplaceFetchSettings";
+  PackageDownloadDisclosure,
+  PackageDownloadSettings,
+} from "../settings/PackageDownloadSettings";
 import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings";
 import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
@@ -2180,7 +2180,7 @@ function ActiveSectionContent({
         </div>
       );
     case "skills":
-      // Marketplace fetches is this host's own switch, so it stays reachable
+      // Package downloads is this host's own switch, so it stays reachable
       // while the extension catalog is loading or unavailable.
       return (
         <SkillsSection
@@ -2805,7 +2805,7 @@ function NotificationsSection({
 }
 
 /**
- * Skills & Extensions with its skill folders and marketplace switch. The count
+ * Skills & Extensions with its skill folders and package download switch. The count
  * of saved skill-folder changes tells the extension list to discover again once
  * the host holds the new folders, not while the save is still in flight.
  */
@@ -2851,7 +2851,6 @@ function SkillsSection({
                 ),
               })}
           {...(otherComputers === undefined ? {} : { otherComputers })}
-          marketplaceFetchesEnabled={props.settings.marketplaceFetchesEnabled}
           skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
           showHeading={false}
           {...(props.providerToolingClient === undefined || props.providerController === undefined
@@ -2932,20 +2931,20 @@ function SkillSourcesSection({
     >
       <div className="setgroup">
         <SettingRow
-          description="Searching for skills and extensions asks outside registries."
+          description="Allow provider version checks and downloads for providers and Connectors."
           focused={focusedSetting === settingId("marketplace-fetches")}
-          label="Marketplace fetches"
+          label="Package downloads"
           scope="host"
           settingId="marketplace-fetches"
         >
-          <MarketplaceFetchSettings
+          <PackageDownloadSettings
             enabled={props.settings.marketplaceFetchesEnabled}
             onEnabledChange={(enabled) =>
               props.onSettingsChange({ marketplaceFetchesEnabled: enabled })
             }
           />
         </SettingRow>
-        <MarketplaceFetchDisclosure />
+        <PackageDownloadDisclosure />
       </div>
       <SkillFolderSettingsPanel
         {...(props.pickSkillFolder === undefined ? {} : { pickFolder: props.pickSkillFolder })}

@@ -43,7 +43,7 @@ interface LocalPluginFolderPickerOptions<TWindow extends OwnedWindowPort> {
 }
 
 /**
- * Native directory picker for Agent Plugins import or an explicit skill-folder purpose.
+ * Native directory picker for local Code packages or an explicit skill-folder purpose.
  * Exchanges the native filesystem selection for a short-lived server receipt.
  * The renderer receives only the opaque window-bound receipt and display name;
  * selecting a skill folder cannot authorize plugin inspection or installation.
@@ -67,7 +67,7 @@ export function createLocalPluginFolderPicker<TWindow extends OwnedWindowPort>(
     const window = options.resolveOwnedWindow(event.sender);
     if (window === undefined || window.isDestroyed()) {
       throw new LocalPluginFolderPickerError(
-        "Octant rejected an unauthorized local plugin folder request.",
+        "Octant rejected an unauthorized local folder request.",
       );
     }
 
@@ -80,9 +80,7 @@ export function createLocalPluginFolderPicker<TWindow extends OwnedWindowPort>(
             : ["openDirectory", "dontAddToRecent"],
       });
     } catch {
-      throw new LocalPluginFolderPickerError(
-        "Octant could not open the local plugin folder picker.",
-      );
+      throw new LocalPluginFolderPickerError("Octant could not open the local folder picker.");
     }
     if (selection.canceled) return Object.freeze({ kind: "cancelled" });
     if (window.isDestroyed() || options.resolveOwnedWindow(event.sender) !== window)
@@ -92,7 +90,7 @@ export function createLocalPluginFolderPicker<TWindow extends OwnedWindowPort>(
     const path = selection.filePaths.length === 1 ? selection.filePaths[0] : undefined;
     if (path === undefined || path.length === 0) {
       throw new LocalPluginFolderPickerError(
-        "Octant did not receive a valid local plugin folder selection.",
+        "Octant did not receive a valid local folder selection.",
       );
     }
     let response: Response;
@@ -119,7 +117,7 @@ export function createLocalPluginFolderPicker<TWindow extends OwnedWindowPort>(
     }
     if (response.status !== 201) {
       throw new LocalPluginFolderPickerError(
-        "Octant could not authorize the selected local plugin folder.",
+        "Octant could not authorize the selected local folder.",
       );
     }
     if (window.isDestroyed() || options.resolveOwnedWindow(event.sender) !== window)

@@ -10,7 +10,6 @@ import type {
   ConnectorAccessView,
   DiscoveredAgentToolingListing,
   ExtensionCommandFailure,
-  ExtensionPackagePreview,
 } from "@octant/contracts/extension-rpc";
 import { BookOpen, Check, Puzzle, Search, HostTower, X } from "../ui/icons";
 import {
@@ -46,8 +45,6 @@ import { ConnectionStatus, connectionNeedsAttention } from "./ServerConnections"
 import {
   ALL_PROVIDERS,
   LIBRARY_KIND_LABEL,
-  abilitiesFor,
-  authorityFor,
   featuredItems,
   filterLibrary,
   groupLibrary,
@@ -99,17 +96,8 @@ const AUTHORITY_DOTS: Readonly<Record<AuthorityLevel, number>> = {
 
 const HANDOFF_ACTION: Readonly<Record<LibraryHandoff, string>> = {
   connectors: "Connect…",
-  marketplace: "Review in Marketplace",
   installed: "Open in Installed",
 };
-
-/** What a Marketplace item's review is doing, kept by the screen that fetches it. */
-export interface LibraryInspection {
-  readonly itemId: string;
-  readonly status: "loading" | "ready" | "failed";
-  readonly preview?: ExtensionPackagePreview;
-  readonly message?: string;
-}
 
 export interface LibraryViewProps {
   readonly items: ReadonlyArray<LibraryItem>;
@@ -120,7 +108,6 @@ export interface LibraryViewProps {
   readonly loading?: boolean;
   /** The local scan of Claude Code and Codex failed or has not answered. */
   readonly scanFailed?: boolean;
-  readonly marketplaceFetchesEnabled: boolean;
   readonly disabled: boolean;
   readonly busyExtensionId?: string | undefined;
   readonly onOpen: (target: LibraryHandoff, item: LibraryItem) => void;
@@ -141,15 +128,6 @@ export interface LibraryViewProps {
   readonly otherComputers?: HostFederationTransports;
   /** Told after a connector was added, so the installed set is read again. */
   readonly onConnected?: () => void;
-  /** Reads what a Marketplace item holds; installing waits for it. */
-  readonly onInspect?: (item: LibraryItem) => void;
-  readonly inspection?: LibraryInspection | undefined;
-  /**
-   * Installs a reviewed Marketplace item: `turn-on` also trusts it and turns
-   * it on under the same confirmation, `install` adds it and nothing more.
-   */
-  readonly onInstall?: (item: LibraryItem, steps: "install" | "turn-on") => void;
-  readonly installing?: boolean;
   /**
    * The connectors the host offers in every new thread, by extension id, as
    * its snapshot lists them. A device that cannot change the mark shows it.
@@ -173,9 +151,6 @@ function resolveOpen(
   if (openId === undefined) return undefined;
   const exact = items.find((item) => item.id === openId);
   if (exact !== undefined) return exact;
-  if (openId.startsWith("marketplace:")) {
-    return items.find((item) => item.id === `package:${openId.slice("marketplace:".length)}`);
-  }
   if (openId.startsWith("connector:")) {
     const connectorId = openId.slice("connector:".length);
     return items.find((item) => item.connectorId === connectorId && item.id.startsWith("package:"));
@@ -452,12 +427,6 @@ export function LibraryView(props: LibraryViewProps) {
             </OctantButton>
           </p>
         )}
-        {!props.marketplaceFetchesEnabled ? (
-          <p className="library__note" role="status">
-            Marketplace fetches are off, so Marketplace search finds nothing new. Installed items
-            and the connector list still show.
-          </p>
-        ) : null}
         {props.scanFailed === true ? (
           <p className="library__note" role="status">
             Octant could not look for tools already set up in Claude Code and Codex on this
@@ -552,14 +521,11 @@ export function LibraryView(props: LibraryViewProps) {
             connectFailure={failure}
             disabled={props.disabled}
             fresh={open.connectorId === undefined ? undefined : fresh[open.connectorId]}
-            inspection={props.inspection?.itemId === open.id ? props.inspection : undefined}
-            installing={props.installing === true}
             item={displayItem(open)}
             localHost={props.localHost === true}
             {...(props.otherComputers === undefined
               ? {}
               : { otherComputers: props.otherComputers })}
-            marketplaceFetchesEnabled={props.marketplaceFetchesEnabled}
             newThreadOffers={props.newThreadOffers}
             key={open.connectorId ?? open.id}
             options={options}
@@ -579,8 +545,6 @@ export function LibraryView(props: LibraryViewProps) {
             }}
             onClose={closeDetail}
             onConnect={(secret) => connect(open, secret)}
-            onInspect={() => props.onInspect?.(open)}
-            onInstall={(steps) => props.onInstall?.(open, steps)}
             onOpen={(target) => {
               closeDetail();
               props.onOpen(target, open);
@@ -884,13 +848,8 @@ interface LibraryDetailProps {
   readonly connectClient: LibraryViewProps["connectClient"];
   readonly connectFailure: ExtensionCommandFailure | undefined;
   readonly fresh: FreshConnection | undefined;
-  readonly inspection: LibraryInspection | undefined;
-  readonly installing: boolean;
-  readonly marketplaceFetchesEnabled: boolean;
   readonly onClose: () => void;
   readonly onConnect: (secret?: string) => Promise<boolean>;
-  readonly onInspect: () => void;
-  readonly onInstall: (steps: "install" | "turn-on") => void;
   readonly onOpen: (target: LibraryHandoff) => void;
   readonly onTrust: (trusted: boolean) => void;
   readonly onPluginDesired: (desired: boolean) => void;
@@ -1160,11 +1119,7 @@ function LibraryDetail(props: LibraryDetailProps) {
   const catalogEntry = item.connectorId === undefined ? undefined : connectorById(item.connectorId);
   const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
   const keyErrorId = `${titleId}-key-error`;
-  const reviewable = available && item.marketplaceExtensionId !== undefined;
-  const preview = props.inspection?.status === "ready" ? props.inspection.preview : undefined;
-  const capabilities = preview?.review.declaredCapabilities;
-  const authority = capabilities === undefined ? item.authority : authorityFor(capabilities);
-  const abilities = capabilities === undefined ? item.abilities : abilitiesFor(capabilities);
+  const { authority, abilities } = item;
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
   const google =
@@ -1344,41 +1299,6 @@ function LibraryDetail(props: LibraryDetailProps) {
           Vendor setup guide
         </a>
       )}
-      {props.inspection?.status === "loading" ? (
-        <p className="library__note" role="status">
-          Reading what it holds…
-        </p>
-      ) : null}
-      {preview === undefined ? null : (
-        <section aria-label="What it holds" className="library-detail__review">
-          <h4 className="library-detail__label">What it holds</h4>
-          <ul className="library-detail__list">
-            {preview.review.components.map((component) => (
-              <li key={component.id}>
-                {component.displayName} <span className="oct-meta">{component.kind}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="library-detail__meta">
-            {preview.review.provenance.publisher === undefined
-              ? ""
-              : `Publisher ${preview.review.provenance.publisher} · `}
-            {preview.review.provenance.reviewed ? "Source reviewed" : "Source not reviewed"}
-          </p>
-          {preview.diagnostics.length === 0 ? null : (
-            <ul className="library-detail__list">
-              {preview.diagnostics.map((diagnostic) => (
-                <li key={diagnostic.code}>{diagnostic.message}</li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-      {props.inspection?.status === "failed" ? (
-        <OctantAlert tone="warning">
-          {props.inspection.message ?? "It could not be read."}
-        </OctantAlert>
-      ) : null}
       {props.connectFailure === undefined ? null : (
         <OctantAlert tone="warning">
           {display.text(props.connectFailure.message, "host")}
@@ -1571,38 +1491,6 @@ function LibraryDetail(props: LibraryDetailProps) {
             {props.connecting ? "Connecting…" : "Connect"}
           </OctantButton>
         ) : null}
-        {reviewable && preview === undefined ? (
-          <OctantButton
-            disabled={
-              !props.marketplaceFetchesEnabled ||
-              props.disabled ||
-              props.inspection?.status === "loading"
-            }
-            onClick={props.onInspect}
-            type="button"
-          >
-            Review before installing
-          </OctantButton>
-        ) : null}
-        {reviewable && preview !== undefined ? (
-          <>
-            <OctantButton
-              disabled={props.installing || props.disabled}
-              onClick={() => props.onInstall("turn-on")}
-              type="button"
-            >
-              {props.installing ? "Installing…" : "Install, trust and turn on"}
-            </OctantButton>
-            <OctantButton
-              disabled={props.installing || props.disabled}
-              onClick={() => props.onInstall("install")}
-              type="button"
-              variant="outline"
-            >
-              Install only
-            </OctantButton>
-          </>
-        ) : null}
         {ref !== undefined && next === "trust" ? (
           <OctantButton disabled={locked} onClick={() => props.onTrust(true)} type="button">
             Trust this source
@@ -1623,7 +1511,7 @@ function LibraryDetail(props: LibraryDetailProps) {
             Turn off
           </OctantButton>
         ) : null}
-        {available && !connector && !reviewable && !localSetup ? (
+        {available && !connector && !localSetup ? (
           <OctantButton onClick={() => props.onOpen(item.handoff)} type="button">
             {HANDOFF_ACTION[item.handoff]}
           </OctantButton>
@@ -1647,11 +1535,9 @@ function LibraryDetail(props: LibraryDetailProps) {
             ? props.localHost
               ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation. Tool calls still follow the thread's approval policy."
               : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
-            : reviewable
-              ? "Install, trust and turn on does all three after this one confirmation. Install only adds it, and you trust it and turn it on as separate steps afterwards."
-              : ref === undefined
-                ? "Installing never trusts or turns anything on by itself. You confirm each step, except a server you add directly, whose confirmation covers those steps."
-                : "Tool calls follow the thread's approval policy, including approvals you chose to remember."}
+            : ref === undefined
+              ? "Installing never trusts or turns anything on by itself. You confirm each step, except a server you add directly, whose confirmation covers those steps."
+              : "Tool calls follow the thread's approval policy, including approvals you chose to remember."}
       </p>
     </OctantDialog>
   );
