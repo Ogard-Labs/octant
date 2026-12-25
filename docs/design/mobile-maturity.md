@@ -1268,7 +1268,8 @@ accepts no other type.
   and Project on that computer. Without a matching profile, use the
   existing defaults. Among matching profiles prefer immediate, then grouped,
   then off. Quiet hours follow each computer's local clock, including
-  overnight intervals. Decisions can still alert immediately. Suppressed
+  overnight intervals. Only a profile that allows decisions through quiet
+  hours can deliver a matching request then. Suppressed
   alerts are not replayed. Group completions over a minute per computer
   and device. Recheck eligibility before sending a count-only summary
   under the usual delivery limits. Automation and live status are separate.
@@ -1291,6 +1292,18 @@ accepts no other type.
   builder, secret check, per-device rate limit, and transport, deliver to all
   standing devices whose preferences allow the kind, and write
   `remote.push-delivery-recorded@1` per device for runs with a `threadId`.
+- For an ordinary thread's approval or question, including a card held by
+  a host service, give the person three seconds to answer. A matching
+  task follow ends at the request, even if the phone stays quiet. The
+  delay does not hold up other alerts. Recheck that the same request is
+  unanswered, the thread is readable and the registration still stands.
+  Check the phone's switches and quiet hours on both sides of the delay.
+  Skip the alert if a live desktop window shows this computer's conversation
+  in a visible pane of the active mode. Saved layouts, hidden panes and
+  browser sessions do not count. Another app can cover the window without
+  changing this check. Keep these checks local, including before
+  handing off to a linked sender. A parked turn without a question,
+  Automation and live status keep their own delivery rules.
 - An approval-needed notification is sent whether or not the approval is
   remotely answerable; the thread screen states which. The host never sends a
   notification to a device whose authority could not read that thread.

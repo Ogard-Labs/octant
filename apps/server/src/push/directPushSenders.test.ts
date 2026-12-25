@@ -19,6 +19,7 @@ import {
   buildPushAlert,
 } from "@octant/domain/push-notification-policy";
 import { createDirectPushSender, DIRECT_PUSH_ORIGINS } from "./directPushSenders";
+import { createDirectPushDeliveryTransport } from "./directPushDeliveryTransport";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -524,6 +525,48 @@ describe("which actions an alert offers", () => {
       occurredAt,
       heldSecrets: { status: "ready", values: [] },
     });
+
+  it("withdraws a request answered while loading the Apple key or obtaining the Google token", async () => {
+    let pending = true;
+    const apns = await startFakeApns();
+    const oauth = await startFakeHttpServer(() => {
+      pending = false;
+      return { status: 200, body: { access_token: "t", expires_in: 3600 } };
+    });
+    const fcm = await startFakeHttpServer(() => ({ status: 200, body: {} }));
+    const sender = createDirectPushSender({
+      credentials: {
+        apple: async () => {
+          pending = false;
+          return apple;
+        },
+        google: async () => google,
+      },
+      environment: () => "production",
+      now: () => Date.parse(occurredAt),
+      origins: { apnsProduction: apns.origin, googleTokenService: oauth.origin, fcm: fcm.origin },
+    });
+    const transport = createDirectPushDeliveryTransport({
+      sender,
+      pushSender: {
+        enabled: () => true,
+        hasAnyCredentialSync: () => true,
+        hasCredentialSync: () => true,
+      },
+    });
+    for (const platform of ["ios", "android"] as const) {
+      pending = true;
+      await transport.send({
+        destination: { deviceId: "phone", platform, token: "a".repeat(64) },
+        message: alertOf("waiting"),
+        pendingRequest: true,
+        current: () => pending,
+      });
+      expect(pending).toBe(false);
+    }
+    expect(apns.requests).toHaveLength(0);
+    expect(fcm.requests).toHaveLength(0);
+  });
 
   it("marks approval and waiting alerts with their category on Apple and Google and changes nothing else in the payload", async () => {
     const apns = await startFakeApns(200);

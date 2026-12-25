@@ -2963,6 +2963,8 @@ export function startOctantServer(
     );
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
+        shellService,
+        windowAuthorityStore,
         holdCompletion: (threadId, turnId, deliver) =>
           automationScheduler.holdThreadCompletion(threadId, turnId, deliver),
         chatHiddenThreadIds,

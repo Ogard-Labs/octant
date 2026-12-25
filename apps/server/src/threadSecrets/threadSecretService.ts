@@ -1,3 +1,4 @@
+import type { WaitingAskListener } from "../waitingAsk";
 import type {
   CredentialRequestReference,
   CredentialRequestResolution,
@@ -141,9 +142,7 @@ export interface ThreadSecretServiceOptions {
       ) => boolean)
     | undefined;
   /** A card began to wait. Names the thread and the card and nothing of its content. */
-  readonly onAsked?:
-    | ((ask: { readonly threadId: string; readonly askId: string }) => void)
-    | undefined;
+  readonly onAsked?: WaitingAskListener | undefined;
   /**
    * Authoritative thread outside-content taint version. Merged into every
    * caller's authority (including handle consumers) unless the caller already
@@ -1064,7 +1063,10 @@ export class ThreadSecretService {
           signal?.addEventListener("abort", stop, { once: true });
           this.#changed();
           this.#attempt(() =>
-            this.#options.onAsked?.({ threadId: cardThreadOf(caller), askId: id }),
+            this.#options.onAsked?.(
+              { threadId: cardThreadOf(caller), askId: id },
+              () => this.#pending.get(id) === pending,
+            ),
           );
           if (caller.signal.aborted || signal?.aborted === true) stop();
         }),

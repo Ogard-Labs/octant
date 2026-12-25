@@ -1,3 +1,4 @@
+import type { WaitingAskListener } from "../waitingAsk";
 import {
   decodeMemoryEntryId,
   decodeProjectId,
@@ -65,7 +66,7 @@ export function createProjectMemoryAccess(input: {
   readonly uuid: () => string;
   readonly now: () => number;
   readonly onChanged?: () => void;
-  readonly onAsked?: (ask: { readonly threadId: string; readonly askId: string }) => void;
+  readonly onAsked?: WaitingAskListener;
 }): ProjectMemoryAccess {
   const proposals = new ProjectMemoryProposalService({
     uuid: input.uuid,

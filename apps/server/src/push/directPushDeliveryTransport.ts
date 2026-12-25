@@ -5,7 +5,6 @@
 import type {
   LiveActivityChannelSendResult,
   LiveActivityChannelTransport,
-  PushDeliverySendResult,
   PushDeliveryTransport,
 } from "../automation/pushDeliveryTransport";
 import type { DirectPushSender, LiveActivityChannelSendResult as Sent } from "./directPushSenders";
@@ -81,7 +80,7 @@ export function createDirectPushDeliveryTransport(
       options.pushSender.enabled() && options.pushSender.hasAnyCredentialSync()
         ? "available"
         : "unavailable",
-    async send({ destination, message }) {
+    async send({ destination, message, pendingRequest, current }) {
       if (!options.pushSender.enabled()) {
         return { kind: "failed", retryable: false, category: "provider-unavailable" };
       }
@@ -89,6 +88,7 @@ export function createDirectPushDeliveryTransport(
         platform: destination.platform,
         token: destination.token,
         message,
+        ...(pendingRequest && current ? { requestCurrent: current } : {}),
       });
       switch (result.outcome) {
         case "accepted":

@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
-import { decodeStableHostId, type UtcTimestamp } from "@octant/contracts";
+import { describe, expect, it, vi } from "vitest";
+import { decodeStableHostId, decodeWindowId, type UtcTimestamp } from "@octant/contracts";
+import { defaultWindowWorkspace } from "@octant/domain";
 import type { CheckedPushMessageV2 } from "@octant/domain/push-notification-policy";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
@@ -127,6 +128,8 @@ describe("wireThreadNotifications live-status precedence", () => {
           Effect.gen(function* () {
             const notifications = yield* wireThreadNotifications({
               persistence: persistence as never,
+              windowAuthorityStore: { listDesktopWindowIds: () => [] },
+              shellService: { readBootstrap: () => undefined },
               hasPushStanding: () => true,
               heldSecretValues: { read: async () => ({ status: "ready", values: [] }) } as never,
               pushComputerLabel: () => "Studio Mac",
@@ -228,7 +231,10 @@ describe("wireThreadNotifications live-status precedence", () => {
             expect(afterSettled.rows.every((row) => row.status === "working")).toBe(true);
 
             // 3. In-memory waiting ask on a running Code thread also takes precedence over working.
-            notifications.notifyWaitingAsk({ threadId: codeThreadId, askId: "browser-ask-1" });
+            notifications.notifyWaitingAsk(
+              { threadId: codeThreadId, askId: "browser-ask-1" },
+              () => true,
+            );
             yield* Effect.promise(() => notifications.liveStatusNotifications.flush());
 
             const afterInMemoryAsk = lastLive();
@@ -251,4 +257,162 @@ describe("wireThreadNotifications live-status precedence", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+it("releases only unanswered requests outside the open native conversation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "octant-notify-requests-"));
+  const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
+  const deviceId = "22222222-2222-4222-8222-222222222222";
+  const work = "33333333-3333-4333-8333-333333333333";
+  const code = "44444444-4444-4444-8444-444444444444";
+  const chat = "55555555-5555-4555-8555-555555555555";
+  const windowId = decodeWindowId("66666666-6666-4666-8666-666666666666");
+  const workspace = defaultWindowWorkspace(windowId);
+  const store = createPushNotificationTokenStore({
+    dataDirectory: dir,
+    journal: {
+      append: (_entry, hooks) => {
+        hooks?.beforeEvents?.({} as never);
+        return { globalSequences: [1], aggregateVersion: 1 } as never;
+      },
+      aggregateVersions: () => [],
+    },
+    uuid: () => "00000000-0000-4000-8000-000000000001",
+    hostActorId: "00000000-0000-4000-8000-000000000002",
+  });
+  store.register({
+    hostId,
+    deviceId,
+    platform: "ios",
+    token: "phone-token",
+    preferences: {
+      approvalNeeded: true,
+      waiting: true,
+      failure: true,
+      completion: true,
+      threadTitles: false,
+    },
+    now: new Date().toISOString(),
+  });
+  const sent: Array<CheckedPushMessageV2> = [];
+  let native = false;
+  const current = {
+    ...workspace,
+    activeMode: "code",
+    layouts: {
+      ...workspace.layouts,
+      code: { kind: "pane", surface: { kind: "code-overview", threadId: code } },
+    },
+  };
+  const thread = (id: string) => ({
+    id,
+    title: "Private",
+    lifecycle: "active",
+    projectId: "project",
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { threadNotifications: service, notifyWaitingAsk } = yield* wireThreadNotifications(
+            {
+              persistence: {
+                readShellSettings: () => undefined,
+                readProjects: () => [],
+                readChatThread: (id: string) => (id === chat ? thread(id) : undefined),
+                readCodeThread: (id: string) => (id === code ? thread(id) : undefined),
+                journal: {
+                  subscribeCommitted: () => () => {},
+                  append: () => ({ globalSequences: [1], aggregateVersion: 1 }),
+                  replayAggregate: () => [],
+                },
+              } as never,
+              workThreadProjection: {
+                read: (id: string) => (id === work ? thread(id) : undefined),
+              } as never,
+              workCoordinatorProjection: new WorkCoordinatorProjection(),
+              windowAuthorityStore: {
+                listDesktopWindowIds: () => (native ? [windowId] : []),
+              },
+              shellService: { readBootstrap: () => ({ workspace: current }) as never },
+              hasPushStanding: () => true,
+              heldSecretValues: { read: async () => ({ status: "ready", values: [] }) } as never,
+              pushComputerLabel: () => "Studio Mac",
+              pushDeliveryTransport: {
+                providerDelivery: () => "available",
+                send: async ({ message }) => {
+                  sent.push(message);
+                  return { kind: "delivered" };
+                },
+              },
+              pushNotificationTokenStore: store,
+              pushRateWindows: new RemotePushRateWindows(),
+              pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
+              chatHiddenThreadIds: () => new Set(),
+            },
+          );
+          const commit = (eventName: string, payload: unknown, aggregateId = code) =>
+            service.onCommittedAppend({ events: [{ eventName, payload, aggregateId }] });
+          const operation = (event: unknown) =>
+            commit("code.operation-event-recorded@1", { threadId: code, event });
+          const question = (requestId: string) =>
+            commit("chat.attempt-updated@1", {
+              attempt: {
+                threadId: chat,
+                id: "attempt",
+                outcome: "waiting",
+                pendingQuestion: { requestId },
+              },
+            });
+          const request = { threadId: work, requestId: "work-1", detail: { kind: "approval" } };
+          const advance = (ms: number) =>
+            Effect.promise(async () => {
+              await service.flush();
+              vi.advanceTimersByTime(ms);
+              await service.flush();
+            });
+
+          commit("work.request-recorded@1", { kind: "requested", request });
+          operation({ kind: "approval-requested", approvalId: "approval-1" });
+          operation({ kind: "input-requested", requestId: "reused" });
+          commit("native-harness-approval-asked@1", { id: "harness-1" });
+          commit("native-harness-question-asked@1", { id: "harness-2" });
+          operation({ kind: "input-requested", requestId: "harness-2", harness: true });
+          question("first");
+          let pending = true;
+          notifyWaitingAsk({ threadId: work, askId: "local" }, () => pending);
+          yield* advance(2_000);
+          expect(sent).toEqual([]);
+
+          pending = false;
+          commit("work.request-recorded@1", { kind: "resolved", request });
+          operation({ kind: "owner-approval-settled", approvalId: "approval-1" });
+          operation({ kind: "input-settled", ask: "question", requestId: "reused" });
+          operation({ kind: "input-requested", requestId: "reused" });
+          commit("native-harness-approval-settled@1", { approvalId: "harness-1" });
+          commit("native-harness-question-settled@1", { questionId: "harness-2" });
+          question("replacement");
+          yield* advance(1_000);
+          expect(sent).toEqual([]);
+          yield* advance(2_000);
+          expect(sent).toMatchObject([
+            { alert: { threadId: code, kind: "waiting" } },
+            { alert: { threadId: chat, kind: "waiting" } },
+          ]);
+
+          operation({ kind: "approval-requested", approvalId: "visible" });
+          notifyWaitingAsk({ threadId: work, askId: "unanswered" }, () => true);
+          yield* advance(1_000);
+          native = true;
+          yield* advance(2_000);
+          expect(sent).toHaveLength(3);
+          expect(sent.at(-1)).toMatchObject({ alert: { threadId: work, kind: "approval-needed" } });
+        }),
+      ),
+    );
+  } finally {
+    vi.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

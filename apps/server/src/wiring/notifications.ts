@@ -5,10 +5,12 @@ import {
   decodeCodeThreadId,
   decodeWorkThreadId,
   decodeHostPushReceivingDevicesV1,
+  LOCAL_HOST_ID,
+  type WorkspaceLayoutNode,
   type LiveStatusRowState,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { defaultShellSettings, enabledModes } from "@octant/domain";
+import { activePaneContext, defaultShellSettings, enabledModes } from "@octant/domain";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { readLastPushDeliveryPerDevice } from "../persistence/pushDeliveryRecentProjection";
 import {
@@ -26,7 +28,9 @@ import {
   threadNotificationFactOf,
   type ThreadNotificationDeliveryOptions,
 } from "../remote/threadNotificationDeliveryService";
-import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import type { WaitingAskListener } from "../waitingAsk";
+import type { WindowAuthorityStore } from "../windowAuthorityStore";
+import { OCTANT_LOCAL_ACTOR_ID, type ShellServiceApi } from "../shellService";
 import type { ServerStart } from "./serverShape";
 import type { AutomationWiring } from "./automation";
 import type { ChatWiring } from "./chat";
@@ -45,6 +49,8 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
   Pick<FoundationsWiring, "workThreadProjection" | "workCoordinatorProjection"> & {
+    readonly windowAuthorityStore: Pick<WindowAuthorityStore, "listDesktopWindowIds">;
+    readonly shellService: Pick<ShellServiceApi, "readBootstrap">;
     readonly holdCompletion?: ThreadNotificationDeliveryOptions["holdCompletion"];
     readonly liveTurns?: Pick<LiveTurnRegistry, "read"> &
       Partial<Pick<LiveTurnRegistry, "subscribeProgress">>;
@@ -155,6 +161,32 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       return undefined;
     };
 
+    // Only a bootstrapped desktop with a current registration can show a
+    // local conversation. Saved layouts, other modes and hidden panes cannot.
+    const openOnDesktop: ThreadNotificationDeliveryOptions["openOnDesktop"] = (threadId, mode) =>
+      deps.windowAuthorityStore.listDesktopWindowIds().some((windowId) => {
+        const workspace = deps.shellService.readBootstrap(windowId)?.workspace;
+        if (
+          workspace?.activeMode !== mode ||
+          activePaneContext(workspace, mode).host !== LOCAL_HOST_ID
+        )
+          return false;
+        const showsThread = (layout: WorkspaceLayoutNode): boolean => {
+          if (layout.kind === "split")
+            return showsThread(layout.first) || showsThread(layout.second);
+          if (workspace.focusedPaneId && layout.paneId !== workspace.focusedPaneId) return false;
+          const { surface } = layout;
+          return (
+            (surface.kind === "chat-thread" ||
+              surface.kind === "work-thread" ||
+              surface.kind === "code-overview") &&
+            surface.threadId === threadId &&
+            (!("hostId" in surface) || !surface.hostId || surface.hostId === LOCAL_HOST_ID)
+          );
+        };
+        return showsThread(workspace.layouts[mode]);
+      });
+
     // Outstanding asks (approvals and user-input requests) take precedence over
     // a still-registered live turn in Work, Code, and Chat because
     // `LiveTurnRegistry` keeps the turn entry alive while paused on the person.
@@ -176,7 +208,10 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         asks = new Map();
         pendingAsksByThread.set(threadId, asks);
       }
-      asks.set(askKey, { status, updatedAt: updatedAt as UtcTimestamp });
+      const entry = { status, updatedAt: updatedAt as UtcTimestamp };
+      asks.set(askKey, entry);
+      // A provider may reuse an id. Only this occurrence can release its alert.
+      return () => pendingAsksByThread.get(threadId)?.get(askKey) === entry;
     };
 
     const clearPendingAsk = (threadId: string, askKey: string) => {
@@ -189,7 +224,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     const clearPendingAsksWithPrefix = (threadId: string, prefix: string) => {
       const asks = pendingAsksByThread.get(threadId);
       if (asks === undefined) return;
-      for (const key of [...asks.keys()]) {
+      for (const key of asks.keys()) {
         if (key.startsWith(prefix)) asks.delete(key);
       }
       if (asks.size === 0) pendingAsksByThread.delete(threadId);
@@ -235,14 +270,10 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       return typeof field === "string" && field.length > 0 ? field : undefined;
     };
 
-    const observeCommittedEvent = (
-      event: {
-        readonly eventName: string;
-        readonly aggregateId: string;
-        readonly payload: unknown;
-      },
-      nowIso: string,
-    ): void => {
+    const observeCommittedEvent: ThreadNotificationDeliveryOptions["observeCommittedEvent"] = (
+      event,
+    ) => {
+      const nowIso = new Date().toISOString();
       switch (event.eventName) {
         case "work.request-recorded@1": {
           const kind = stringField(event.payload, "kind");
@@ -253,9 +284,9 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (kind === "requested") {
             const detailKind = stringField(recordField(request, "detail"), "kind");
             if (detailKind === "approval") {
-              addPendingAsk(threadId, `work:${requestId}`, "approval-needed", nowIso);
+              return addPendingAsk(threadId, `work:${requestId}`, "approval-needed", nowIso);
             } else if (detailKind === "user-input") {
-              addPendingAsk(threadId, `work:${requestId}`, "needs-input", nowIso);
+              return addPendingAsk(threadId, `work:${requestId}`, "needs-input", nowIso);
             }
           } else if (kind !== undefined) {
             clearPendingAsk(threadId, `work:${requestId}`);
@@ -295,7 +326,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (kind === "approval-requested") {
             const approvalId = stringField(frame, "approvalId");
             if (approvalId !== undefined) {
-              addPendingAsk(threadId, `code-approval:${approvalId}`, "approval-needed", nowIso);
+              return addPendingAsk(
+                threadId,
+                `code-approval:${approvalId}`,
+                "approval-needed",
+                nowIso,
+              );
             }
           } else if (kind === "approval-answered" || kind === "owner-approval-settled") {
             const approvalId = stringField(frame, "approvalId");
@@ -303,9 +339,11 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
               clearPendingAsk(threadId, `code-approval:${approvalId}`);
             }
           } else if (kind === "input-requested") {
+            // A harness question also has its own ask and settlement events.
+            if (recordField(frame, "harness") === true) return;
             const requestId = stringField(frame, "requestId");
             if (requestId !== undefined) {
-              addPendingAsk(threadId, `code-input:${requestId}`, "needs-input", nowIso);
+              return addPendingAsk(threadId, `code-input:${requestId}`, "needs-input", nowIso);
             }
           } else if (kind === "input-settled") {
             // An ask settled while its turn runs on (an answer that could not
@@ -323,7 +361,15 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
               clearAllPendingAsks(threadId);
             }
           } else if (kind === "operation-result") {
-            clearAllPendingAsks(threadId);
+            const result = recordField(frame, "result");
+            if (
+              stringField(result, "kind") === "provider-turn-state" &&
+              ["completed", "failed", "interrupted", "ambiguous"].includes(
+                stringField(result, "state") ?? "",
+              )
+            ) {
+              clearAllPendingAsks(threadId);
+            }
           }
           return;
         }
@@ -352,24 +398,24 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         case "native-harness-approval-asked@1": {
           const id = stringField(event.payload, "id");
           if (id !== undefined) {
-            addPendingAsk(event.aggregateId, `harness:${id}`, "approval-needed", nowIso);
+            return addPendingAsk(event.aggregateId, `harness:${id}`, "approval-needed", nowIso);
           }
           return;
         }
         case "native-harness-approval-settled@1": {
-          const id = stringField(event.payload, "id");
+          const id = stringField(event.payload, "approvalId");
           if (id !== undefined) clearPendingAsk(event.aggregateId, `harness:${id}`);
           return;
         }
         case "native-harness-question-asked@1": {
           const id = stringField(event.payload, "id");
           if (id !== undefined) {
-            addPendingAsk(event.aggregateId, `harness:${id}`, "needs-input", nowIso);
+            return addPendingAsk(event.aggregateId, `harness:${id}`, "needs-input", nowIso);
           }
           return;
         }
         case "native-harness-question-settled@1": {
-          const id = stringField(event.payload, "id");
+          const id = stringField(event.payload, "questionId");
           if (id !== undefined) clearPendingAsk(event.aggregateId, `harness:${id}`);
           return;
         }
@@ -378,6 +424,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const threadId = stringField(attempt, "threadId");
           const outcome = stringField(attempt, "outcome");
           if (threadId === undefined || outcome === undefined) return;
+          clearPendingAsksWithPrefix(threadId, "chat:");
           if (outcome === "completed") {
             clearAllPendingAsks(threadId);
             recordOutcome(threadId, "done", nowIso);
@@ -388,6 +435,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             clearAllPendingAsks(threadId);
           } else if (outcome === "waiting") {
             recordOutcome(threadId, "needs-input", nowIso);
+            const id = stringField(recordField(attempt, "pendingQuestion"), "requestId");
+            if (id) return addPendingAsk(threadId, `chat:${id}`, "needs-input", nowIso);
           }
           return;
         }
@@ -533,6 +582,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       rateWindows: pushRateWindows,
       hasStanding: hasPushStanding,
       readThread,
+      observeCommittedEvent,
+      openOnDesktop,
       turnStartedAt: (threadId) => liveTurns?.read(threadId)?.turnStartedAt,
       computerLabel: pushComputerLabel,
       readHeldSecrets: () => heldSecretValues.read(),
@@ -618,22 +669,18 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       liveStatusNotifications.refreshAll(),
     );
     const unsubscribe = persistence.journal.subscribeCommitted((append) => {
-      const nowIso = new Date().toISOString();
-      for (const event of append.events) {
-        observeCommittedEvent(event, nowIso);
-      }
       threadNotifications.onCommittedAppend(append);
       liveStatusNotifications.onCommittedAppend(append);
     });
 
-    const notifyWaitingAsk = (ask: { readonly threadId: string; readonly askId: string }): void => {
+    const notifyWaitingAsk: WaitingAskListener = (ask, isPending) => {
       addPendingAsk(
         ask.threadId,
         `waiting:${ask.askId}`,
         "approval-needed",
         new Date().toISOString(),
       );
-      threadNotifications.notifyWaitingAsk(ask);
+      threadNotifications.notifyWaitingAsk(ask, isPending);
       liveStatusNotifications.refreshAll();
     };
 
@@ -643,6 +690,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         clearInterval(followClock);
         clearTimeout(resumeLiveStatus);
         unsubscribeProgress?.();
+        threadNotifications.stop();
         liveStatusNotifications.stop();
       }),
     );

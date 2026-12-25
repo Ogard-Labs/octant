@@ -80,6 +80,7 @@ function host(
   const state = {
     now: 1_000_000,
     asked: [] as Array<{ readonly threadId: string; readonly askId: string }>,
+    isPending: () => false,
     changes: 0,
     authority: { mode: "code", strict: false, commandsConfined: false } as
       | ThreadSecretAuthority
@@ -109,7 +110,10 @@ function host(
     ...(read === undefined ? {} : { readReference: (reference) => read(reference.reference) }),
     ...(options.remembered === undefined ? {} : { remembered: options.remembered }),
     ...(options.readThreadTaint === undefined ? {} : { readThreadTaint: options.readThreadTaint }),
-    onAsked: (ask) => state.asked.push(ask),
+    onAsked: (ask, isPending) => {
+      state.asked.push(ask);
+      state.isPending = isPending;
+    },
     onChanged: () => {
       state.changes += 1;
     },
@@ -387,6 +391,7 @@ describe("the card", () => {
     const context = host();
     await grant(context);
     const asked = context.service.request(context.caller, request({ name: "OTHER" }));
+    expect(context.state.isPending()).toBe(true);
     await context.service.answer(
       WINDOW,
       THREAD,
@@ -394,6 +399,7 @@ describe("the card", () => {
       { paired: false },
     );
     await asked;
+    expect(context.state.isPending()).toBe(false);
     const view = decodeThreadSecretsView(context.service.view(WINDOW, THREAD));
     expect(view.requests.map(({ name, state }) => [name, state])).toEqual([
       ["DEPLOY_TOKEN", "saved"],

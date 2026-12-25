@@ -106,6 +106,11 @@ function host(overrides: Partial<ThreadNotificationDeliveryOptions> = {}) {
     journal,
     registrations,
     transport,
+    observeCommittedEvent: () => () => true,
+    openOnDesktop: () => false,
+    schedule: (run, delay) => {
+      if (delay === 3_000) run();
+    },
     hasStanding: () => true,
     readThread: (threadId) => {
       const mode = modes[threadId];
@@ -236,6 +241,142 @@ const facts = {
 };
 
 describe("ordinary-thread notifications", () => {
+  it("waits off the delivery queue, consumes the matching follow and leaves its replacement alone", async () => {
+    const pending: Array<() => void> = [];
+    const { register, registrations, service, receipts } = host({
+      schedule: (run, delay) => {
+        expect(delay).toBe(3_000);
+        pending.push(run);
+      },
+    });
+    register(phone);
+    const device = { hostId, deviceId: phone };
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    service.onCommittedAppend(facts.codeQuestion("question-1"));
+    service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(receipts().at(-1)?.kind).toBe("completion"));
+    expect(receipts()).toHaveLength(1);
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    expect(pending).toHaveLength(1);
+    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    pending[0]?.();
+    service.onCommittedAppend(facts.workFailed());
+    await vi.waitFor(() => expect(receipts().at(-1)?.kind).toBe("failure"));
+    expect(receipts()).toHaveLength(2);
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+  });
+
+  it("checks the same request again after reading secrets and when a sender rechecks consent", async () => {
+    let current = true;
+    const scheduled: Array<() => void> = [];
+    const admission: Array<boolean | undefined> = [];
+    const transport = createRecordingPushDeliveryTransport({
+      send: async (input) => {
+        admission.push(input.current?.());
+        current = false;
+        admission.push(input.current?.());
+        return { kind: "failed", retryable: false, category: "destination-without-standing" };
+      },
+    });
+    let reads = 0;
+    const { register, service, receipts } = host({
+      transport,
+      schedule: (run) => scheduled.push(run),
+      observeCommittedEvent: () => () => current,
+      readHeldSecrets: async () => {
+        if (++reads === 1) current = false;
+        return { status: "ready", values: [] };
+      },
+    });
+    register(phone);
+    service.onCommittedAppend(facts.codeApproval());
+    await service.flush();
+    scheduled.shift()?.();
+    await service.flush();
+    expect(reads).toBe(1);
+    expect(transport.sent).toHaveLength(0);
+    current = true;
+    service.onCommittedAppend(facts.codeQuestion("question-2"));
+    await service.flush();
+    scheduled.shift()?.();
+    await service.flush();
+    expect(admission).toEqual([true, false]);
+    expect(receipts()).toEqual([]);
+  });
+
+  it("checks quiet hours before and after the delay, respecting the decision exception", async () => {
+    let time = "21:59";
+    const scheduled: Array<() => void> = [];
+    const filterId = "10000000-0000-4000-8000-000000000001";
+    const { service, registrations, receipts } = host({
+      clock: () => new Date(`2026-10-26T${time}:59`).toISOString(),
+      readThread: () => ({
+        mode: "code",
+        title: "Title",
+        filters: [{ id: filterId, name: "View", mode: "code", projectIds: [] }],
+      }),
+      schedule: (run) => scheduled.push(run),
+    });
+    const register = (immediateDecisions: boolean) =>
+      registrations.register({
+        hostId,
+        deviceId: phone,
+        platform: "ios",
+        token: "phone-token",
+        now,
+        preferences: allKinds,
+        viewProfiles: [
+          {
+            filterId,
+            profile: {
+              completions: "immediate",
+              quietHours: { start: "22:00", end: "07:00", immediateDecisions },
+            },
+          },
+        ],
+      });
+    register(false);
+    service.onCommittedAppend(facts.codeApproval());
+    await service.flush();
+    expect(scheduled).toHaveLength(1);
+    time = "22:00";
+    scheduled[0]?.();
+    service.onCommittedAppend(facts.codeQuestion("during-quiet"));
+    await service.flush();
+    expect(receipts()).toEqual([]);
+    expect(scheduled).toHaveLength(1);
+    register(true);
+    service.onCommittedAppend(facts.codeQuestion("allowed"));
+    await service.flush();
+    expect(scheduled).toHaveLength(2);
+    scheduled[1]?.();
+    await vi.waitFor(() => expect(receipts()).toMatchObject([{ kind: "waiting" }]));
+  });
+
+  it("rechecks standing and phone switches per device before spending the request budget", async () => {
+    const scheduled: Array<() => void> = [];
+    const rateWindows = new RemotePushRateWindows();
+    const admit = vi.spyOn(rateWindows, "admit");
+    let revoked = false;
+    const { register, service, receipts, transport } = host({
+      schedule: (run) => scheduled.push(run),
+      hasStanding: (_, deviceId) => !(revoked && deviceId === tablet),
+      rateWindows,
+    });
+    register(phone);
+    register(tablet);
+    service.onCommittedAppend(facts.workApproval());
+    await service.flush();
+    expect(scheduled).toHaveLength(2);
+    register(phone, { ...allKinds, approvalNeeded: false });
+    revoked = true;
+    for (const run of scheduled) run();
+    await service.flush();
+    expect(admit).not.toHaveBeenCalled();
+    expect(transport?.sent).toEqual([]);
+    expect(receipts()).toEqual([]);
+  });
+
   it.each(["grouped", "rate-limited"])(
     "does not describe a %s elapsed alert as a finished thread",
     async (reason) => {
@@ -391,7 +532,7 @@ describe("ordinary-thread notifications", () => {
     service.onCommittedAppend(facts.workApproval());
     service.onCommittedAppend(facts.workFailed());
     await vi.waitFor(() =>
-      expect(receipts().map((row) => row.kind)).toEqual(["approval-needed", "failure"]),
+      expect(receipts().map((row) => row.kind)).toEqual(["failure", "approval-needed"]),
     );
     expect(held).toHaveLength(1);
     held[0]?.();
@@ -420,7 +561,7 @@ describe("ordinary-thread notifications", () => {
       receipts()
         .filter((r) => r.deviceId === phone)
         .map((r) => r.kind),
-    ).toEqual(["failure", "approval-needed", "completion"]);
+    ).toEqual(["failure", "completion", "approval-needed"]);
   });
 
   it("stops on a match even when a device setting suppresses the alert", async () => {
@@ -488,10 +629,10 @@ describe("ordinary-thread notifications", () => {
     });
     expect(alerts.map(({ kind, mode, threadId }) => ({ kind, mode, threadId }))).toEqual([
       { kind: "completion", mode: "chat", threadId: chatThread },
-      { kind: "approval-needed", mode: "chat", threadId: chatThread },
       { kind: "failure", mode: "work", threadId: workThread },
-      { kind: "approval-needed", mode: "work", threadId: workThread },
       { kind: "waiting", mode: "code", threadId: codeThread },
+      { kind: "approval-needed", mode: "chat", threadId: chatThread },
+      { kind: "approval-needed", mode: "work", threadId: workThread },
     ]);
     for (const alert of alerts) {
       expect(alert.version).toBe(2);
@@ -599,8 +740,8 @@ describe("ordinary-thread notifications", () => {
     service.onCommittedAppend(facts.codeQuestion("provider-question-2"));
     service.onCommittedAppend(facts.codeApproval());
     const ask = { threadId: workThread, askId: "f1000000-0000-4000-8000-000000000001" };
-    service.notifyWaitingAsk(ask);
-    service.notifyWaitingAsk(ask);
+    service.notifyWaitingAsk(ask, () => true);
+    service.notifyWaitingAsk(ask, () => true);
     await vi.waitFor(() => expect(receipts()).toHaveLength(5));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(transport?.sent).toHaveLength(5);
@@ -651,7 +792,7 @@ describe("ordinary-thread notifications", () => {
     let visible = true;
     const { registrations, register, service, transport } = host({
       clock: () => new Date(at).toISOString(),
-      schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
+      schedule: (run, delayMs) => (delayMs === 3_000 ? run() : scheduled.push({ run, delayMs })),
       readThread: (id) =>
         visible && id === chatThread
           ? { mode: "chat", title: "Private title", filters }

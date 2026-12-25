@@ -452,6 +452,14 @@ export class WindowAuthorityStore {
     return [...this.#capabilityByWindow.keys()];
   }
 
+  /** Both desktop bridges bind a renderer identity. Browser launch sessions do not. */
+  listDesktopWindowIds(rawNow: number = Date.now()): ReadonlyArray<WindowId> {
+    this.#removeExpired(this.#clampNow(rawNow));
+    return [...this.#byCapability.values()]
+      .filter((record) => record.rendererIdentity !== undefined)
+      .map((record) => record.windowId);
+  }
+
   /**
    * Fail closed on issuing or extending a window-authority capability while
    * the shared clock posture is `recovery-required`. Minting from a clamped
