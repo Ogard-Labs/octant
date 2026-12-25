@@ -1174,7 +1174,11 @@ describe("CodeThreadMetadataService cached Git observation", () => {
     expect(view.threads[0]!.changedFiles).not.toHaveProperty("deletions");
   });
 
-  it("reports committedAhead in coordinatorEvidence when a worker committed its changes and left a clean working tree", () => {
+  it("preserves committedChanges in coordinatorEvidence through summarizeThreadHistory when a worker commits and leaves a clean working tree", () => {
+    const intermediateObservation = {
+      ...(journaledGitObserved() as Record<string, unknown>),
+      head: { kind: "branch", name: "feature/x", oid: "c".repeat(40) },
+    } as never;
     const cleanFinalObservation = {
       ...(journaledGitObserved() as Record<string, unknown>),
       head: { kind: "branch", name: "feature/x", oid: "b".repeat(40) },
@@ -1188,38 +1192,65 @@ describe("CodeThreadMetadataService cached Git observation", () => {
     });
     const thread = input().thread;
 
-    // Case 1: completed commit mutation + clean final observation (no PR).
-    const withCommitMutation = service.coordinatorEvidence(thread, () => ({
-      status: "ok",
-      frames: [
-        frame(
-          {
-            kind: "operation-result",
-            result: {
-              kind: "git-mutation-state",
-              operationId: ids.operation,
-              gitOperationId: ids.operation,
-              mutation: "commit",
-              state: "completed",
-            } as never,
-          },
-          now,
-          1,
-        ),
-        frame({ kind: "operation-result", result: cleanFinalObservation }, now, 2),
-      ],
-    }));
-    expect(withCommitMutation).toEqual({ committedAhead: 1 });
+    // Case 1: completed commit mutations + clean final observation (no PR), across full and summarized history.
+    const commitFrames = [
+      frame(
+        {
+          kind: "operation-result",
+          result: {
+            kind: "git-mutation-state",
+            operationId: ids.operation,
+            gitOperationId: ids.operation,
+            mutation: "commit",
+            state: "completed",
+          } as never,
+        },
+        now,
+        1,
+      ),
+      frame(
+        {
+          kind: "operation-result",
+          result: {
+            kind: "git-mutation-state",
+            operationId: ids.operation,
+            gitOperationId: ids.operation,
+            mutation: "commit",
+            state: "completed",
+          } as never,
+        },
+        now,
+        2,
+      ),
+      frame({ kind: "operation-result", result: cleanFinalObservation }, now, 3),
+    ];
+    for (const frames of [commitFrames, summarizeThreadHistory(commitFrames)]) {
+      expect(service.coordinatorEvidence(thread, () => ({ status: "ok", frames }))).toEqual({
+        committedChanges: true,
+      });
+    }
 
-    // Case 2: HEAD OID moved between git-observed frames (e.g. shell commit) + clean working tree.
-    const withMovedHead = service.coordinatorEvidence(thread, () => ({
-      status: "ok",
-      frames: [
-        frame({ kind: "operation-result", result: journaledGitObserved() }, now, 1),
-        frame({ kind: "operation-result", result: cleanFinalObservation }, now, 2),
-      ],
-    }));
-    expect(withMovedHead).toEqual({ committedAhead: 1 });
+    // Case 2: HEAD OID moved across git-observed frames (e.g. shell commit) + clean final working tree,
+    // preserved through summarizeThreadHistory and incremental re-summarization.
+    const movedHeadFrames = [
+      frame({ kind: "operation-result", result: journaledGitObserved() }, now, 1),
+      frame({ kind: "operation-result", result: intermediateObservation }, now, 2),
+      frame({ kind: "operation-result", result: cleanFinalObservation }, now, 3),
+    ];
+    const summarizedMoved = summarizeThreadHistory(movedHeadFrames);
+    for (let split = 0; split <= movedHeadFrames.length; split += 1) {
+      expect(
+        summarizeThreadHistory([
+          ...summarizeThreadHistory(movedHeadFrames.slice(0, split)),
+          ...movedHeadFrames.slice(split),
+        ]),
+      ).toEqual(summarizedMoved);
+    }
+    for (const frames of [movedHeadFrames, summarizedMoved]) {
+      expect(service.coordinatorEvidence(thread, () => ({ status: "ok", frames }))).toEqual({
+        committedChanges: true,
+      });
+    }
   });
 });
 

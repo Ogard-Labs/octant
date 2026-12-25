@@ -2802,6 +2802,7 @@ export class CoordinatorService {
     const hasCachedChanges =
       (evidence?.changedFiles ?? 0) > 0 ||
       (evidence?.committedAhead ?? 0) > 0 ||
+      evidence?.committedChanges === true ||
       evidence?.pullRequest?.state === "open" ||
       evidence?.pullRequest?.state === "draft";
     const committedAhead = hasCachedChanges

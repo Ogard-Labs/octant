@@ -367,6 +367,7 @@ export interface CoordinatorEvidenceFacts {
   readonly insertions?: number;
   readonly deletions?: number;
   readonly committedAhead?: number;
+  readonly committedChanges?: true;
 }
 
 /** Formats closed-set host evidence for a single roster or notice line. */
@@ -393,6 +394,8 @@ export function formatCoordinatorEvidenceFacts(
   if (evidence.committedAhead !== undefined && evidence.committedAhead > 0) {
     const noun = evidence.committedAhead === 1 ? "commit" : "commits";
     parts.push(`${String(evidence.committedAhead)} ${noun} ahead`);
+  } else if (evidence.committedChanges === true) {
+    parts.push("committed changes");
   }
   return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
 }
