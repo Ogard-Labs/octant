@@ -592,10 +592,8 @@ const timer = setInterval(() => {
     // button is found by its accessibility description (click-described, which
     // keeps the unique-target, window and hit-owner checks). Escape is not
     // used: while the Settings search holds a query it clears the query first.
-    const leaveSettings = async (stage: string) => {
-      await observeUntil(`${stage}-observe`, (snapshot) => hasText(snapshot, "Settings"));
-      await nativeInput(stage, "click-described", "Back");
-    };
+    // The stage before has seen the page, whose name can be scrolled away.
+    const leaveSettings = (stage: string) => nativeInput(stage, "click-described", "Back");
     const SettingsRow = Schema.Struct({ payload_json: Schema.String });
     const Settings = Schema.Struct({ enabled: Schema.Boolean, serviceUrl: Schema.String });
     const waitForSettings = (enabled: boolean) =>
