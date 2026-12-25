@@ -4086,6 +4086,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly requireGitRepository?: boolean;
       readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
       readonly bundledLanguageServer?: boolean;
+      readonly codeToolchains?: CodeBootstrap["settings"]["codeToolchains"];
       readonly androidEmulatorSnapshotBoot?: boolean;
       readonly defaultAutoApprove?: boolean;
       readonly autoReviewer?: AutoReviewer;
@@ -5068,6 +5069,7 @@ export function useCodeController(options: CodeControllerOptions) {
     turnUsageLimit,
     latestProviderTurnOperationId,
     restartCutOffTurnOperationId,
+    readCodeToolchains: client.readCodeToolchains,
     updateSettings,
   });
 }
@@ -5081,8 +5083,10 @@ export type CodeController = Omit<
   | "editorDraftSlot"
   | "officeOpen"
   | "recoveringTranscript"
+  | "readCodeToolchains"
 > & {
   readonly officeOpen?: CodeControllerResult["officeOpen"];
+  readonly readCodeToolchains?: CodeControllerResult["readCodeToolchains"];
   readonly recoveringTranscript?: boolean;
   /** Optional for injected fixtures, which offer no decline reason on their asks. */
   readonly declineProviderApproval?: CodeControllerResult["declineProviderApproval"];

@@ -13,6 +13,7 @@ export * from "./homeWidgets";
 export * from "./codeOperations";
 export * from "./codeDebug";
 export * from "./codeLanguage";
+export * from "./codeToolchain";
 export * from "./threadBoard";
 export * from "./threadBoardPullRequests";
 export * from "./threadTouchedIssues";

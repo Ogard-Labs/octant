@@ -1390,6 +1390,7 @@ function ActiveSectionContent({
               focusedSetting={focusedSetting}
               onUpdate={props.codeController.updateSettings}
               part="editor"
+              readCodeToolchains={props.codeController.readCodeToolchains}
               settings={props.codeController.bootstrap.settings}
             />
           )}

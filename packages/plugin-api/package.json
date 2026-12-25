@@ -16,8 +16,6 @@
     "./desktop-provider": "./src/desktopProvider.ts",
     "./desktop-provider-conformance": "./src/desktopProviderConformance.ts",
     "./provider-driver-catalog": "./src/providerDriverCatalog.ts",
-    "./language-server-package": "./src/languageServerPackage.ts",
-    "./debug-adapter-package": "./src/debugAdapterPackage.ts",
     "./credential-request": "./src/credentialRequest.ts",
     "./code-tools": "./src/codeTools.ts",
     "./media-tools": "./src/mediaTools.ts",

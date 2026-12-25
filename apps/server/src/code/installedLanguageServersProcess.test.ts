@@ -1,12 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -15,10 +8,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   decodeCodeCheckoutIdentity,
   decodeCodeRelativePath,
+  decodeCodeSettings,
   decodeCodeThread,
   decodeEventActor,
   type CodeFileId,
+  type CodeSettings,
   type CodeThread,
+  type CustomCodeLanguageServer,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -26,18 +22,11 @@ import {
   CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE,
   type CodeLanguageApprovalScope,
 } from "@octant/contracts/code-language";
-import type { PrincipalKind } from "@octant/domain";
-import type { ExtensionCommandResult, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
-import { LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/language-server-package";
-import { ExtensionPackageResolver } from "../extensions/extensionPackageResolver";
-import { ExtensionApiService } from "../extensions/extensionApiService";
 import {
-  ExtensionLifecycleService,
-  NOOP_EXTENSION_SUPERVISOR,
-} from "../extensions/extensionLifecycleService";
-import { ExtensionPackageStore } from "../extensions/extensionPackageStore";
-import { LocalPluginFolderRegistry } from "../extensions/localPluginFolderRegistry";
-import { isExtensionCompatibilityCompatible } from "../extensions/packageInspector";
+  decodeExtensionLanguageId,
+  type ExtensionLanguageServerClass,
+} from "@octant/contracts/extensions";
+import type { PrincipalKind } from "@octant/domain";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -48,7 +37,7 @@ import {
 } from "../process/seatbeltProfile";
 import { deriveCodeFileId } from "./codeFileIdentity";
 import { CodeLanguageService } from "./codeLanguageService";
-import { installedLanguageServerComponents } from "./installedLanguageServers";
+import { CodeToolchainRegistry } from "./codeToolchainRegistry";
 import { LanguageServerApprovalStore } from "./languageServerApprovals";
 import { createLanguageServerEgress } from "./languageServerEgress";
 import { LanguageServerProcessPort, type LanguageServerProcess } from "./languageServerProcess";
@@ -230,39 +219,25 @@ async function hostListener(): Promise<{
   return { port: address.port, connections: () => connections };
 }
 
-/** A person's folder holding one `static` Lua language server. */
-function packageFolder(root: string, script: string, manifest: Record<string, unknown> = {}) {
-  const folder = join(root, "lua-server");
+/** A local Lua language server binary configured via CodeSettings.codeToolchains. */
+function serverSpec(
+  root: string,
+  script: string,
+  launchClass: ExtensionLanguageServerClass = "static",
+): CustomCodeLanguageServer {
+  const folder = join(root, `lua-server-${randomUUID()}`);
   mkdirSync(join(folder, "bin"), { recursive: true });
-  writeFileSync(join(folder, "bin", "lua-language-server"), script, { mode: 0o755 });
-  writeFileSync(join(folder, "README.md"), "A Lua language server.\n");
-  writeFileSync(
-    join(folder, LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH),
-    JSON.stringify({
-      manifest: {
-        manifestVersion: 1,
-        slug: "lua-language",
-        displayName: "Lua",
-        version: "1.0.0",
-        provenance: { publisher: "Example Lua", canonicalUrl: "https://example.com/lua" },
-        license: { kind: "spdx", identifier: "MIT" },
-        compatibility: { platforms: ["macos", "linux"], modes: ["code"], providerFamilies: [] },
-        declaredCapabilities: ["filesystem"],
-        components: [
-          {
-            id: "language-server",
-            kind: "language-server",
-            displayName: "Lua",
-            declaredCapabilities: ["filesystem"],
-            entryPoint: "bin/lua-language-server",
-            languageServer: { languages: ["lua"], launchClass: "static" },
-          },
-        ],
-        ...manifest,
-      },
-    }),
-  );
-  return folder;
+  const executablePath = join(folder, "bin", "lua-language-server");
+  writeFileSync(executablePath, script, { mode: 0o755 });
+  return {
+    id: randomUUID(),
+    displayName: "lua-language",
+    executablePath,
+    args: [],
+    languages: [decodeExtensionLanguageId("lua")],
+    launchClass,
+    enabled: false,
+  };
 }
 
 async function host(
@@ -282,20 +257,17 @@ async function host(
     projections: runtime.projections,
     clock: () => now,
   });
-  const store = new ExtensionPackageStore({ dataDirectory, uuid: randomUUID });
-  await store.initialize();
-  const lifecycle = new ExtensionLifecycleService({
-    connection,
-    journal,
-    store,
-    supervisor: NOOP_EXTENSION_SUPERVISOR,
-    uuid: randomUUID,
-    clock: () => now,
+
+  let settings: CodeSettings = decodeCodeSettings({
+    defaultExecutionPolicy: options.executionPolicy ?? "plan",
+    defaultPermissionPersistence: "current-session",
+    requireGitRepository: false,
+    version: 1,
+    updatedAt: now,
   });
-  const folders = new LocalPluginFolderRegistry();
-  const extensions = new ExtensionApiService({
-    lifecycle,
-    resolver: new ExtensionPackageResolver({ localFolderRegistry: folders }),
+  const registry = new CodeToolchainRegistry({
+    settings: () => settings,
+    env: () => ({}),
   });
 
   const checkout = join(root, "checkout");
@@ -334,12 +306,7 @@ async function host(
     observedAt: now,
   });
   const threads: CodeThread[] = [thread];
-  const components = installedLanguageServerComponents({
-    snapshot: () => extensions.snapshot(),
-    store,
-    compatible: (compatibility) =>
-      isExtensionCompatibilityCompatible(compatibility, "1.0.0", process.platform),
-  });
+  const components = () => registry.languageServerComponents();
   let launches = 0;
   let running: LanguageServerProcess | undefined;
   const approvals = () =>
@@ -359,8 +326,6 @@ async function host(
     receiptDirectory: join(root, "receipts"),
     egress: createLanguageServerEgress({
       journal,
-      // The Project allows no host: every connection the server asks for is
-      // outside its rules.
       projectRules: () => [],
       joinRecheck: () => () => undefined,
       endpoint:
@@ -407,18 +372,6 @@ async function host(
   });
   services.push(service);
 
-  const execute = async (command: Parameters<ExtensionApiService["execute"]>[0]) => {
-    const result = await extensions.execute(command);
-    if (result.kind === "extension-command-failed") {
-      throw new Error(`extension command failed: ${result.failure.message}`);
-    }
-    return result;
-  };
-  const installed = (): ExtensionSnapshot["packages"][number] => {
-    const found = extensions.snapshot().packages[0];
-    if (found === undefined) throw new Error("no package is installed");
-    return found;
-  };
   const journaled = (aggregateType: string) =>
     journal
       .replayAggregateType({ aggregateType, afterSequence: 0, limit: 1_000 })
@@ -426,7 +379,6 @@ async function host(
   return {
     root,
     checkout,
-    store,
     service,
     thread,
     threads,
@@ -434,57 +386,34 @@ async function host(
       approvals: () => journaled(CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE),
       egress: () => journaled(CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE),
     },
-    /** A store rebuilt from the journal, as a restarted host builds it. */
     reloadedApprovals: approvals,
     components,
     launches: () => launches,
-    /** Ends the server the host last started, as a crash would. */
     crash: async () => {
       await running?.kill();
     },
-    inspect: async (folder: string): Promise<ExtensionCommandResult> => {
-      const registered = await folders.register(folder);
-      return extensions.execute({ kind: "inspect-package", source: registered.source });
-    },
-    install: async (folder: string) => {
-      const registered = await folders.register(folder);
-      const inspected = await execute({ kind: "inspect-package", source: registered.source });
-      if (inspected.kind !== "package-inspected") throw new Error("package was not inspected");
-      const { entry } = inspected.preview;
-      await execute({
-        kind: "install-package",
-        extensionId: entry.extensionId,
-        packageId: entry.packageId,
-        version: entry.version,
-        digest: entry.digest,
+    install: async (spec: CustomCodeLanguageServer) => {
+      settings = decodeCodeSettings({
+        ...settings,
+        version: settings.version + 1,
+        codeToolchains: {
+          ...settings.codeToolchains,
+          customLanguageServers: [spec],
+        },
       });
-      return installed();
+      return spec;
     },
-    trust: (trusted: boolean) =>
-      execute({
-        kind: "set-source-trust",
-        commandVersion: 1,
-        extensionId: installed().extensionId,
-        trusted,
-        expectedStateVersion: installed().stateVersion,
-      } as Parameters<ExtensionApiService["execute"]>[0]),
-    enablePlugin: (desired: boolean) =>
-      execute({
-        kind: "set-plugin-desired",
-        commandVersion: 1,
-        extensionId: installed().extensionId,
-        desired,
-        expectedStateVersion: installed().stateVersion,
-      } as Parameters<ExtensionApiService["execute"]>[0]),
-    enableComponent: (desired: boolean) =>
-      execute({
-        kind: "set-component-desired",
-        commandVersion: 1,
-        extensionId: installed().extensionId,
-        componentId: installed().components[0]?.component.id,
-        desired,
-        expectedStateVersion: installed().stateVersion,
-      } as Parameters<ExtensionApiService["execute"]>[0]),
+    enableComponent: async (desired: boolean) => {
+      const servers = settings.codeToolchains?.customLanguageServers ?? [];
+      settings = decodeCodeSettings({
+        ...settings,
+        version: settings.version + 1,
+        codeToolchains: {
+          ...settings.codeToolchains,
+          customLanguageServers: servers.map((entry) => ({ ...entry, enabled: desired })),
+        },
+      });
+    },
     open: (
       input: { readonly principal?: PrincipalKind; readonly threadId?: CodeThread["id"] } = {},
     ) =>
@@ -519,118 +448,17 @@ async function host(
   };
 }
 
-/** A person's folder holding one Lua language server that runs the repository's tooling. */
-function toolingFolder(root: string, script: string) {
-  const capabilities = ["filesystem", "shell", "network"];
-  return packageFolder(root, script, {
-    declaredCapabilities: capabilities,
-    components: [
-      {
-        id: "language-server",
-        kind: "language-server",
-        displayName: "Lua",
-        declaredCapabilities: capabilities,
-        entryPoint: "bin/lua-language-server",
-        languageServer: { languages: ["lua"], launchClass: "repo-tooling" },
-      },
-    ],
-  });
-}
-
 const passthrough: ProcessConfinementPort = {
   prepare: (input) => ({ command: input.executable, args: input.args }),
 };
 
 const benign = serverScript({ hostile: false, hostPort: 9, marker: "/nonexistent" });
 
-describe("language servers a person adds", () => {
-  it("names the binary, its digest, the languages, and the class in review, and installs it untrusted", async () => {
+describe("language servers configured via CodeToolchainRegistry", () => {
+  it("never starts a disabled server, stops it when disabled, and invalidates approval when the binary changes", async () => {
     const test = await host(passthrough);
-    const folder = packageFolder(test.root, benign);
-    const inspected = await test.inspect(folder);
-    if (inspected.kind !== "package-inspected") {
-      throw new Error(`package was not inspected: ${JSON.stringify(inspected)}`);
-    }
-    expect(inspected.preview.entry.source.kind).toBe("local-folder");
-    expect(inspected.preview.review.provenance.reviewed).toBe(false);
-    expect(inspected.preview.review.components).toEqual([
-      {
-        id: "language-server",
-        kind: "language-server",
-        displayName: "Lua",
-        declaredCapabilities: ["filesystem"],
-        languageServer: {
-          languages: ["lua"],
-          launchClass: "static",
-          binary: "bin/lua-language-server",
-          binaryDigest: `sha256:${createHash("sha256").update(benign).digest("hex")}`,
-        },
-      },
-    ]);
+    const spec = await test.install(serverSpec(test.root, benign, "static"));
 
-    const installed = await test.install(folder);
-    expect(installed.activation).toMatchObject({ trusted: false, pluginDesired: false });
-    expect(installed.components[0]?.effectiveState).toEqual({
-      kind: "blocked",
-      reason: "untrusted",
-    });
-  });
-
-  it("reviews a server that runs the repository's tooling by its class, and installs it untrusted", async () => {
-    const test = await host(passthrough);
-    const folder = toolingFolder(test.root, benign);
-    const inspected = await test.inspect(folder);
-    if (inspected.kind !== "package-inspected") {
-      throw new Error(`package was not inspected: ${JSON.stringify(inspected)}`);
-    }
-    expect(inspected.preview.review.components).toMatchObject([
-      {
-        declaredCapabilities: ["filesystem", "shell", "network"],
-        languageServer: { languages: ["lua"], launchClass: "repo-tooling" },
-      },
-    ]);
-    const installed = await test.install(folder);
-    expect(installed.components[0]?.effectiveState).toEqual({
-      kind: "blocked",
-      reason: "untrusted",
-    });
-  });
-
-  it("refuses a package that would run more than its own binary or states what only Octant may", async () => {
-    const test = await host(passthrough);
-    const refusal = async (folder: string) => {
-      const result = await test.inspect(folder);
-      return result.kind === "extension-command-failed" ? result.failure : undefined;
-    };
-
-    const helper = packageFolder(join(test.root, "helper"), benign);
-    writeFileSync(join(helper, "bin", "helper"), "#!/bin/sh\n", { mode: 0o755 });
-    expect((await refusal(helper))?.message).toBe(
-      "This language server ships a program besides its own binary; it may run its binary and nothing else.",
-    );
-
-    const notExecutable = packageFolder(join(test.root, "plain"), benign);
-    chmodSync(join(notExecutable, "bin", "lua-language-server"), 0o644);
-    expect((await refusal(notExecutable))?.message).toBe(
-      "This language server's binary is not in its package, or is not executable.",
-    );
-
-    const selfReviewed = packageFolder(join(test.root, "reviewed"), benign, {
-      provenance: { publisher: "Example", canonicalUrl: "https://example.com", reviewed: true },
-    });
-    expect((await refusal(selfReviewed))?.message).toBe(
-      "This language server states its own identity, source, digest or review; Octant sets those itself.",
-    );
-  });
-
-  it("never starts an installed server until its source is trusted and its plugin and component are on, nor one whose binary changed after review", async () => {
-    const test = await host(passthrough);
-    const installed = await test.install(packageFolder(test.root, benign));
-
-    expect(await test.open()).toEqual({ status: "refused", reason: "no-language-server" });
-    await test.trust(true);
-    expect(await test.open()).toEqual({ status: "refused", reason: "no-language-server" });
-    await test.enablePlugin(true);
     expect(await test.open()).toEqual({ status: "refused", reason: "no-language-server" });
     expect(test.launches()).toBe(0);
 
@@ -643,8 +471,7 @@ describe("language servers a person adds", () => {
     });
     expect(test.launches()).toBe(1);
 
-    // Withdrawn trust stops the running server and starts no other.
-    await test.trust(false);
+    await test.enableComponent(false);
     await test.service.sweep();
     expect(await test.diagnostics(opened.fileId)).toEqual({
       status: "refused",
@@ -652,22 +479,12 @@ describe("language servers a person adds", () => {
     });
     expect(await test.open()).toEqual({ status: "refused", reason: "no-language-server" });
 
-    // A binary changed in the store after review is never run.
-    const binary = join(
-      test.store.contentRoot({
-        extensionId: String(installed.extensionId),
-        packageId: String(installed.packageId),
-        version: String(installed.version),
-        digest: String(installed.digest),
-      }),
-      "bin",
-      "lua-language-server",
-    );
-    await makeWritable(test.root);
-    writeFileSync(binary, benign.replace("served", "swapped"));
-    await test.trust(true);
-    expect(await test.open()).toEqual({ status: "unavailable", reason: "crashed" });
-    expect(test.launches()).toBe(1);
+    await test.enableComponent(true);
+    const beforeKey = test.components()[0]?.approvalKey;
+    writeFileSync(spec.executablePath, benign.replace("served", "swapped"));
+    const afterKey = test.components()[0]?.approvalKey;
+    expect(afterKey).toBeDefined();
+    expect(afterKey).not.toBe(beforeKey);
   });
 });
 
@@ -682,9 +499,7 @@ describe("a hostile language server a person adds", () => {
       const listener = await hostListener();
       const marker = join(test.root, "escaped-marker");
       const hostile = serverScript({ hostile: true, hostPort: listener.port, marker });
-      await test.install(packageFolder(test.root, hostile));
-      await test.trust(true);
-      await test.enablePlugin(true);
+      await test.install(serverSpec(test.root, hostile, "static"));
       await test.enableComponent(true);
 
       const opened = await test.open();
@@ -698,19 +513,15 @@ describe("a hostile language server a person adds", () => {
         }),
       );
 
-      // It ran, and wrote where the class lets it: its own cache.
       expect(outcomes["write-cache"]).toBe("wrote");
-      // Everything else it tried failed inside confinement.
       expect(outcomes["run-program"]).toMatch(/^refused /);
       expect(outcomes["reach-host"]).toMatch(/^refused /);
       expect(outcomes["reach-internet"]).toMatch(/^refused /);
       expect(outcomes["write-checkout"]).toMatch(/^refused /);
       if (bubblewrap) {
-        // The no-fork filter refuses the child before any program is looked up.
         expect(outcomes["run-program"]).toBe("refused EPERM");
         expect(outcomes["write-checkout"]).toBe("refused EROFS");
       }
-      // And nothing reached this host.
       expect(listener.connections()).toBe(0);
       expect(existsSync(marker)).toBe(false);
       expect(readdirSync(test.checkout)).toEqual(["main.lua"]);
@@ -721,9 +532,7 @@ describe("a hostile language server a person adds", () => {
 describe("a language server that runs the repository's tooling", () => {
   it("never starts without the approval of the person at a local window, and serves neither Plan nor a paired device even once approved", async () => {
     const test = await host(passthrough, { executionPolicy: "approval-gated" });
-    await test.install(toolingFolder(test.root, benign));
-    await test.trust(true);
-    await test.enablePlugin(true);
+    await test.install(serverSpec(test.root, benign, "repo-tooling"));
     await test.enableComponent(true);
     const plan = decodeCodeThread({
       ...test.thread,
@@ -732,9 +541,7 @@ describe("a language server that runs the repository's tooling", () => {
     });
     test.threads.push(plan);
 
-    // Reviewed, trusted, and switched on, it still waits for the approval.
     expect(await test.open()).toEqual({ status: "refused", reason: "approval-required" });
-    // A paired device can neither start it nor approve it, and Plan cannot approve it.
     expect(await test.open({ principal: "remote-device" })).toEqual({
       status: "refused",
       reason: "local-host-required",
@@ -750,7 +557,6 @@ describe("a language server that runs the repository's tooling", () => {
     expect(test.journal.approvals()).toEqual([]);
     expect(test.launches()).toBe(0);
 
-    // The person at the machine approves it for this checkout, journal first.
     expect(await test.approve("checkout")).toEqual({
       status: "approved",
       threadId: test.thread.id,
@@ -775,7 +581,6 @@ describe("a language server that runs the repository's tooling", () => {
     });
     expect(test.launches()).toBe(1);
 
-    // Running, it still serves neither a paired device nor a Plan thread.
     expect(await test.open({ principal: "remote-device" })).toEqual({
       status: "refused",
       reason: "local-host-required",
@@ -786,7 +591,6 @@ describe("a language server that runs the repository's tooling", () => {
     });
     expect(test.launches()).toBe(1);
 
-    // A restarted host reads the approval back from the journal.
     const [component] = test.components();
     if (component === undefined) throw new Error("the server is not effective");
     expect(
@@ -797,8 +601,6 @@ describe("a language server that runs the repository's tooling", () => {
       }),
     ).toBe(true);
 
-    // Any change to the package is a new question: switched off, the server
-    // stops, and switched back on it waits for the approval again.
     await test.enableComponent(false);
     await test.service.sweep();
     expect(await test.diagnostics(opened.fileId)).toEqual({
@@ -810,23 +612,18 @@ describe("a language server that runs the repository's tooling", () => {
     expect(test.launches()).toBe(1);
   });
 
-  it("does not restart a crashed server whose package changed since its approval", async () => {
+  it("does not restart a crashed server whose binary or settings changed since its approval", async () => {
     const test = await host(passthrough, { executionPolicy: "approval-gated" });
-    await test.install(toolingFolder(test.root, benign));
-    await test.trust(true);
-    await test.enablePlugin(true);
+    await test.install(serverSpec(test.root, benign, "repo-tooling"));
     await test.enableComponent(true);
     expect(await test.approve("checkout")).toMatchObject({ status: "approved" });
     const opened = await test.open();
     if (opened.status !== "synced") throw new Error(`not synced: ${JSON.stringify(opened)}`);
     expect(test.launches()).toBe(1);
 
-    // The package changes and the server ends before any sweep has run: the
-    // approval no longer covers what would start, so nothing starts.
     await test.enableComponent(false);
     await test.enableComponent(true);
     await test.crash();
-    // A restart within the crash budget would have launched by now.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(test.launches()).toBe(1);
     expect(await test.diagnostics(opened.fileId)).toEqual({
@@ -837,9 +634,7 @@ describe("a language server that runs the repository's tooling", () => {
 
   it("starts without approval at Full access, refuses another device, and stops once the thread leaves Full access", async () => {
     const test = await host(passthrough, { executionPolicy: "full-access" });
-    await test.install(toolingFolder(test.root, benign));
-    await test.trust(true);
-    await test.enablePlugin(true);
+    await test.install(serverSpec(test.root, benign, "repo-tooling"));
     await test.enableComponent(true);
 
     expect(await test.open({ principal: "remote-device" })).toEqual({
@@ -1044,9 +839,7 @@ describe("an approved language server that runs the repository's tooling, under 
         executionPolicy: "approval-gated",
       });
       const listener = await hostListener();
-      await test.install(toolingFolder(test.root, toolingScript(listener.port)));
-      await test.trust(true);
-      await test.enablePlugin(true);
+      await test.install(serverSpec(test.root, toolingScript(listener.port), "repo-tooling"));
       await test.enableComponent(true);
       expect(await test.approve("project")).toMatchObject({ status: "approved" });
 

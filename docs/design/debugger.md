@@ -25,15 +25,20 @@ session, the thread's authority, or the adapter's approval ends. A
 configuration found in the repository is a proposal. It runs only after the
 person confirms it.
 
-## Component and package
+## Adapter discovery and configuration
 
-- **Kind.** A new executable component kind, `debug-adapter`, on the same
-  activation ladder as `language-server`. It is `mode-prohibited` in Chat and
-  Work and quarantined until reviewed.
-- **Declaration.** A `debug-adapter` component carries
-  `debugAdapter: { runtimes, launchArguments, importTypes, debugPorts,
-childSessions?, childAnnouncement? }`, present exactly when the kind is
-  `debug-adapter`. Unknown fields are refused on decode.
+- **Host PATH presets and custom adapters.** Extension packages for debug
+  adapters (`octant-debug-adapter.json`) are retired; historical journal
+  records remain decodable and resolve as `host-prohibited`. Instead,
+  `apps/server/src/code/codeToolchainRegistry.ts` detects built-in host PATH
+  presets (`debugpy-adapter`, `js-debug-adapter`/`vscode-js-debug`, `dlv dap`,
+  `lldb-dap`/`lldb-vscode`/`codelldb`) without auto-installing anything, and
+  loads host-owner custom debug adapters from `CodeSettings.codeToolchains`,
+  configured in **Settings › Editor & terminal** from a local window only
+  (paired devices, hub-introduced devices, and agent sessions receive 403).
+- **Declaration.** Each preset or custom adapter carries an
+  `ExtensionDebugAdapterDeclaration` (`{ runtimes, launchArguments, importTypes, debugPorts, childSessions?, childAnnouncement?, attach? }`).
+  Unknown fields are refused on decode.
   - `runtimes`: 1 to 8 Octant runtime identifiers
     (`^[a-z][a-z0-9-]{0,31}$`, such as `node`, `python`, `native`). They label
     the adapter in the configuration picker and choose nothing.
@@ -53,39 +58,19 @@ childSessions?, childAnnouncement? }`, present exactly when the kind is
     exactly when `childSessions` is `1`): whether the adapter also debugs the
     program's child processes, and how it announces one
     ([Child processes](#child-processes)).
-- **Package.** As a user-added language server is (slice 5): a local folder
-  with `octant-debug-adapter.json` at its root holding `{ manifest }`, imported
-  from Settings › Skills & Extensions › Marketplace with the native folder
-  picker. The host states the identity, digest, source, and review state, and
-  refuses an author who writes them. A folder holding another Octant package
-  document is refused as both. The package holds exactly one `debug-adapter`
-  component, Code only, for no provider family, with no contributions, and
-  declares at most the `filesystem`, `shell`, and `network` capabilities. Its
-  binary is its only executable file; the adapter may still run programs the
-  capsule can see, such as a runtime on the system path, because the program
-  being debugged needs them. The package store's bounds apply.
-- **Updates.** Adding the kind, changing `launchArguments`, raising
-  `debugPorts` or `childSessions`, or changing `childAnnouncement` is a
-  capability expansion: quarantine, trust and switches cleared. Changing
-  `runtimes` or `importTypes` is not.
-- **Review.** The inspection preview names the binary, its own SHA-256 digest,
-  the runtimes, the `launch` body with its placeholders, whether it uses a
-  debug port, and whether it also debugs the program's child processes and
-  how it announces one, and says that the adapter runs programs from the checkout, can
-  write the checkout, reaches only the hosts the thread's network rules allow,
-  and never runs in Plan (not built yet: today the copy also says never for a
-  paired device or for an agent).
-- **Verified at every start.** As slice 5: the stored version verifies against
-  its digest before the binary path is resolved, and a changed binary does not
-  run.
+- **Verified at every start.** Every resolved binary is canonicalized with
+  `realpath` and hashed with SHA-256. The digest and `CodeSettings.version`
+  form the `packageState` a debug-configuration confirmation covers, so any
+  binary change or toolchain setting edit invalidates prior confirmations and
+  forces re-confirmation. Right before launch, `executable()` re-hashes the
+  file and aborts launch if the digest changed on disk. Disabling or changing
+  an adapter in `CodeSettings` immediately sweeps and stops active sessions.
 
-**Decision DB1: no bundled adapter
-first.** Debug adapters arrive only as user-added packages until a real one has
-passed the container and Mac smokes. Recommended because each language's
-adapter needs its own runtime, licence review, and size budget, and the seam
-can be proven with a fixture adapter. Rejected: bundling a JavaScript adapter
-now (it needs a Node runtime outside the package and adds a large dependency
-before the seam is proven); bundling a native adapter now (see DB6).
+**Supersedes Decision DB1 (no extension-package wrapper required):** Built-in
+presets are still never bundled or auto-installed by Octant; they detect
+standard adapters already installed on host `PATH`, and users may configure
+custom absolute binary paths directly in **Settings › Editor & terminal**
+without authoring an extension package.
 
 ## Debug configurations
 

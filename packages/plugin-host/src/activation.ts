@@ -81,6 +81,8 @@ export function isExtensionComponentModeSafe(
 /** Retired stored component kinds remain decodable on replay but are never admitted at runtime. */
 const RETIRED_STORED_COMPONENT_KINDS: ReadonlySet<ExtensionComponent["kind"]> = new Set([
   "provider-driver",
+  "language-server",
+  "debug-adapter",
   "canvas-export-target",
   "cloud-machine-target",
   "media-tool",

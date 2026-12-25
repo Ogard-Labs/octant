@@ -27,14 +27,6 @@ import {
 } from "./extensionLifecycleService";
 import { MarketplaceFetchesDisabledError } from "./marketplaceHttps";
 import type { ExtensionDebugAdapterDeclaration } from "@octant/contracts/extensions";
-import {
-  DebugAdapterPackageRefusedError,
-  debugAdapterPackageRefusalMessage,
-} from "./debugAdapterPackage";
-import {
-  LanguageServerPackageRefusedError,
-  languageServerPackageRefusalMessage,
-} from "./languageServerPackage";
 import { StandaloneSkillService } from "./standaloneSkillService";
 import type { BundledPluginSwitchStore } from "./bundledPluginSwitchStore";
 
@@ -374,12 +366,6 @@ export class ExtensionApiService {
       }
       if (error instanceof MarketplaceFetchesDisabledError) {
         return failure("blocked", error.message);
-      }
-      if (error instanceof DebugAdapterPackageRefusedError) {
-        return failure("invalid", debugAdapterPackageRefusalMessage(error.reason));
-      }
-      if (error instanceof LanguageServerPackageRefusedError) {
-        return failure("invalid", languageServerPackageRefusalMessage(error.reason));
       }
       if (error instanceof ExtensionInspectionError || error instanceof AgentPluginIngestionError) {
         return failure("invalid", "Package inspection failed.");

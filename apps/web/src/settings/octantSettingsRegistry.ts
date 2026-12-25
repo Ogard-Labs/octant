@@ -1546,6 +1546,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "language services language server typescript javascript type errors diagnostics problems go to definition lsp editor bundled",
         },
         {
+          id: settingId("code-toolchains-language-servers"),
+          label: "Language servers",
+          scope: "host",
+          keywords:
+            "language server lsp pyright python rust-analyzer rust gopls go sourcekit-lsp swift custom binary path toolchain",
+        },
+        {
+          id: settingId("code-toolchains-debug-adapters"),
+          label: "Debug adapters",
+          scope: "host",
+          keywords:
+            "debug adapter debugger dap debugpy python js-debug node dlv delve go lldb-dap codelldb breakpoints attach custom binary path toolchain",
+        },
+        {
           id: settingId("code-editor-executable"),
           label: "External editor",
           scope: "app",

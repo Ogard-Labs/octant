@@ -23,6 +23,7 @@ import {
 } from "./theme";
 import {
   ExtensionComponentId,
+  ExtensionComponentQualifiedId,
   ExtensionContentDigest,
   ExtensionPackageId,
   ExtensionPackageVersion,
@@ -30,9 +31,15 @@ import {
   ExtensionPublisherKeyFingerprint,
   extensionSemverPattern,
 } from "./extensionIdentity";
+import {
+  ExtensionDebugAdapterDeclaration,
+  ExtensionLanguageId,
+  ExtensionLanguageServerDeclaration,
+} from "./codeToolchainDeclarations";
 
 export {
   ExtensionComponentId,
+  ExtensionComponentQualifiedId,
   ExtensionContentDigest,
   ExtensionNpmPackageName,
   ExtensionNpmSource,
@@ -41,6 +48,24 @@ export {
   ExtensionPublisherKeyFingerprint,
   OfferedExtensionIds,
 } from "./extensionIdentity";
+export {
+  EXTENSION_DEBUG_ATTACH_PORT_PLACEHOLDERS,
+  EXTENSION_DEBUG_ATTACH_PROCESS_PLACEHOLDERS,
+  EXTENSION_DEBUG_LAUNCH_PLACEHOLDERS,
+  ExtensionDebugAdapterDeclaration,
+  ExtensionDebugAttachDeclaration,
+  ExtensionDebugAttachPortArguments,
+  ExtensionDebugAttachProcessArguments,
+  ExtensionDebugChildAnnouncement,
+  ExtensionDebugImportType,
+  ExtensionDebugLaunchArguments,
+  ExtensionDebugRuntimeId,
+  ExtensionLanguageId,
+  ExtensionLanguageServerClass,
+  ExtensionLanguageServerDeclaration,
+  MAX_EXTENSION_DEBUG_LAUNCH_ARGUMENTS_BYTES,
+  type ExtensionDebugLaunchValue,
+} from "./codeToolchainDeclarations";
 
 const boundedToken = (maximumLength: number) =>
   Schema.Trimmed.check(
@@ -83,25 +108,6 @@ export const ExtensionManifestVersion = Schema.Int.pipe(
   Schema.brand("ExtensionManifestVersion"),
 );
 export type ExtensionManifestVersion = typeof ExtensionManifestVersion.Type;
-const isToolExtensionId = Schema.is(ToolExtensionId);
-const isExtensionComponentId = Schema.is(ExtensionComponentId);
-export const ExtensionComponentQualifiedId = Schema.Trimmed.pipe(
-  Schema.check(
-    Schema.isNonEmpty(),
-    Schema.isMaxLength(128),
-    Schema.makeFilter((value) => {
-      const separator = value.indexOf("/");
-      return (
-        separator > 0 &&
-        value.indexOf("/", separator + 1) === -1 &&
-        isToolExtensionId(value.slice(0, separator)) &&
-        isExtensionComponentId(value.slice(separator + 1))
-      );
-    }),
-  ),
-  Schema.brand("ExtensionComponentQualifiedId"),
-);
-export type ExtensionComponentQualifiedId = typeof ExtensionComponentQualifiedId.Type;
 export const SourceQualifiedSkillId = Schema.Trimmed.pipe(
   Schema.check(
     Schema.isNonEmpty(),
@@ -333,301 +339,6 @@ export const ExtensionSkillName = Schema.Trimmed.check(
   Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,63}$/),
 );
 export type ExtensionSkillName = typeof ExtensionSkillName.Type;
-
-/**
- * How a language server is confined. `static` reads the checkout and writes
- * only its own cache, execs nothing but its own binary, and has no network.
- * `repo-tooling` may run the repository's own tooling, so it is approved,
- * refused in Plan, and confined as a terminal is. The class is the whole
- * grant: a server that declares `static` and needs more fails rather than
- * getting more. Canonical: docs/design/language-services.md § Launch classes.
- */
-export const ExtensionLanguageServerClass = Schema.Literals(["static", "repo-tooling"]);
-export type ExtensionLanguageServerClass = typeof ExtensionLanguageServerClass.Type;
-
-/** A Language Server Protocol language identifier, such as `typescript`. */
-export const ExtensionLanguageId = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,63}$/)),
-  Schema.brand("ExtensionLanguageId"),
-);
-export type ExtensionLanguageId = typeof ExtensionLanguageId.Type;
-
-export const ExtensionLanguageServerDeclaration = Schema.Struct({
-  languages: Schema.Array(ExtensionLanguageId).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
-  launchClass: ExtensionLanguageServerClass,
-});
-export type ExtensionLanguageServerDeclaration = typeof ExtensionLanguageServerDeclaration.Type;
-
-/**
- * An Octant runtime label for a debug adapter, such as `node`, `python`, or
- * `native`. It names the adapter in the configuration picker and chooses
- * nothing. Canonical: docs/design/language-services.md § Component and package.
- */
-export const ExtensionDebugRuntimeId = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,31}$/)),
-  Schema.brand("ExtensionDebugRuntimeId"),
-);
-export type ExtensionDebugRuntimeId = typeof ExtensionDebugRuntimeId.Type;
-
-/**
- * The `type` of an entry in an imported repository launch file that this
- * adapter may be proposed for. A matching label only: it starts nothing.
- */
-export const ExtensionDebugImportType = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
-  Schema.brand("ExtensionDebugImportType"),
-);
-export type ExtensionDebugImportType = typeof ExtensionDebugImportType.Type;
-
-/**
- * The values Octant fills into a debug adapter's `launch` body, each from a
- * configuration it has checked or a port it chose. A string in the body is
- * either a literal or exactly one of these, whole.
- */
-export const EXTENSION_DEBUG_LAUNCH_PLACEHOLDERS = [
-  "{{program}}",
-  "{{args}}",
-  "{{cwd}}",
-  "{{env}}",
-  "{{stopOnEntry}}",
-  "{{debugPort}}",
-] as const;
-/**
- * The values Octant fills into a debug adapter's process-attach body, each
- * from a running process it inspected and contained in the checkout or its
- * extra folders. A string is either a literal or exactly one of these, whole.
- */
-export const EXTENSION_DEBUG_ATTACH_PROCESS_PLACEHOLDERS = [
-  "{{processId}}",
-  "{{program}}",
-  "{{cwd}}",
-] as const;
-/**
- * The values Octant fills into a debug adapter's port-attach body, each from
- * a loopback listener whose owning process passed the same checks. A string
- * is either a literal or exactly one of these, whole.
- */
-export const EXTENSION_DEBUG_ATTACH_PORT_PLACEHOLDERS = [
-  "{{host}}",
-  "{{port}}",
-  "{{processId}}",
-  "{{program}}",
-  "{{cwd}}",
-] as const;
-export const MAX_EXTENSION_DEBUG_LAUNCH_ARGUMENTS_BYTES = 8 * 1024;
-const MAX_DEBUG_LAUNCH_ARGUMENTS_DEPTH = 16;
-const debugLaunchPlaceholders: ReadonlySet<string> = new Set(EXTENSION_DEBUG_LAUNCH_PLACEHOLDERS);
-const debugAttachProcessPlaceholders: ReadonlySet<string> = new Set(
-  EXTENSION_DEBUG_ATTACH_PROCESS_PLACEHOLDERS,
-);
-const debugAttachPortPlaceholders: ReadonlySet<string> = new Set(
-  EXTENSION_DEBUG_ATTACH_PORT_PLACEHOLDERS,
-);
-
-export type ExtensionDebugLaunchValue =
-  | null
-  | boolean
-  | number
-  | string
-  | ReadonlyArray<ExtensionDebugLaunchValue>
-  | { readonly [key: string]: ExtensionDebugLaunchValue };
-type DebugLaunchObject = { readonly [key: string]: ExtensionDebugLaunchValue };
-
-/**
- * Whether a string names a placeholder only partly: braces that are not
- * exactly one whole placeholder. Refused so a configuration's text is never
- * spliced into a longer value or into a key.
- */
-function holdsPartialPlaceholder(value: string, allowed: ReadonlySet<string>): boolean {
-  return (value.includes("{{") || value.includes("}}")) && !allowed.has(value);
-}
-
-function isDebugArgumentsValue(
-  value: unknown,
-  depth: number,
-  allowed: ReadonlySet<string>,
-): value is ExtensionDebugLaunchValue {
-  if (value === null || typeof value === "boolean") return true;
-  if (typeof value === "number") return Number.isFinite(value);
-  if (typeof value === "string") return !holdsPartialPlaceholder(value, allowed);
-  if (typeof value !== "object" || depth > MAX_DEBUG_LAUNCH_ARGUMENTS_DEPTH) return false;
-  if (Array.isArray(value)) {
-    return value.every((entry) => isDebugArgumentsValue(entry, depth + 1, allowed));
-  }
-  return isDebugArgumentsObject(value, depth, allowed);
-}
-
-function isDebugArgumentsObject(
-  value: object,
-  depth: number,
-  allowed: ReadonlySet<string>,
-): value is DebugLaunchObject {
-  if (Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return false;
-  const descriptors = Object.getOwnPropertyDescriptors(value);
-  return Reflect.ownKeys(value).every((key) => {
-    // `__proto__` arrives as an own key from parsed JSON, and a decoder or a
-    // later spread would turn it into a prototype rather than a value.
-    if (
-      typeof key !== "string" ||
-      key === "__proto__" ||
-      key.includes("{{") ||
-      key.includes("}}")
-    ) {
-      return false;
-    }
-    const descriptor = descriptors[key];
-    return (
-      descriptor !== undefined &&
-      "value" in descriptor &&
-      isDebugArgumentsValue(descriptor.value, depth + 1, allowed)
-    );
-  });
-}
-
-function placeholdersIn(
-  value: ExtensionDebugLaunchValue,
-  allowed: ReadonlySet<string>,
-  found: Set<string>,
-): Set<string> {
-  if (typeof value === "string") {
-    if (allowed.has(value)) found.add(value);
-  } else if (Array.isArray(value)) {
-    for (const entry of value) placeholdersIn(entry, allowed, found);
-  } else if (typeof value === "object" && value !== null) {
-    for (const entry of Object.values(value)) placeholdersIn(entry, allowed, found);
-  }
-  return found;
-}
-
-function isBoundedDebugArguments(
-  input: unknown,
-  allowed: ReadonlySet<string>,
-): input is DebugLaunchObject {
-  if (typeof input !== "object" || input === null || !isDebugArgumentsObject(input, 0, allowed)) {
-    return false;
-  }
-  const encoded = JSON.stringify(input);
-  return new TextEncoder().encode(encoded).byteLength <= MAX_EXTENSION_DEBUG_LAUNCH_ARGUMENTS_BYTES;
-}
-
-function isDebugLaunchArguments(input: unknown): input is DebugLaunchObject {
-  return isBoundedDebugArguments(input, debugLaunchPlaceholders);
-}
-
-function isDebugAttachProcessArguments(input: unknown): input is DebugLaunchObject {
-  return (
-    isBoundedDebugArguments(input, debugAttachProcessPlaceholders) &&
-    placeholdersIn(input, debugAttachProcessPlaceholders, new Set()).has("{{processId}}")
-  );
-}
-
-function isDebugAttachPortArguments(input: unknown): input is DebugLaunchObject {
-  return (
-    isBoundedDebugArguments(input, debugAttachPortPlaceholders) &&
-    placeholdersIn(input, debugAttachPortPlaceholders, new Set()).has("{{port}}")
-  );
-}
-
-/**
- * The body of the Debug Adapter Protocol `launch` request this adapter needs,
- * as a JSON object of at most 8 KiB. Octant fills only the placeholders, each
- * as a whole value, so nothing a configuration holds reaches another key.
- */
-export const ExtensionDebugLaunchArguments = Schema.declare(isDebugLaunchArguments);
-export type ExtensionDebugLaunchArguments = typeof ExtensionDebugLaunchArguments.Type;
-
-/**
- * The body of a Debug Adapter Protocol `attach` request by process id, as a
- * JSON object of at most 8 KiB containing `{{processId}}`.
- */
-export const ExtensionDebugAttachProcessArguments = Schema.declare(isDebugAttachProcessArguments);
-export type ExtensionDebugAttachProcessArguments = typeof ExtensionDebugAttachProcessArguments.Type;
-
-/**
- * The body of a Debug Adapter Protocol `attach` request by loopback port, as a
- * JSON object of at most 8 KiB containing `{{port}}`.
- */
-export const ExtensionDebugAttachPortArguments = Schema.declare(isDebugAttachPortArguments);
-export type ExtensionDebugAttachPortArguments = typeof ExtensionDebugAttachPortArguments.Type;
-
-/**
- * Optional attach bodies beside `launchArguments`. An adapter that declares no
- * `attach` body is never used to attach, and one without `portArguments` is
- * never used to attach by loopback port. Canonical:
- * docs/design/language-services.md § Attach to a running process.
- */
-export const ExtensionDebugAttachDeclaration = Schema.Struct({
-  /** Sent on DAP `attach` when attaching by process id; must contain `{{processId}}`. */
-  processArguments: Schema.optional(ExtensionDebugAttachProcessArguments),
-  /** Sent on DAP `attach` when attaching by loopback port; must contain `{{port}}`. */
-  portArguments: Schema.optional(ExtensionDebugAttachPortArguments),
-}).check(
-  Schema.makeFilter(
-    (attach) => attach.processArguments !== undefined || attach.portArguments !== undefined,
-  ),
-);
-export type ExtensionDebugAttachDeclaration = typeof ExtensionDebugAttachDeclaration.Type;
-
-/**
- * How an adapter that debugs the program's children announces one on the
- * session's own connection: the standard `startDebugging` request, or one
- * event of the adapter's own (debugpy's `debugpyAttach`). Canonical:
- * docs/design/language-services.md § Child processes.
- */
-export const ExtensionDebugChildAnnouncement = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("start-debugging") }),
-  Schema.Struct({
-    kind: Schema.Literal("event"),
-    event: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]{0,63}$/)),
-  }),
-]);
-export type ExtensionDebugChildAnnouncement = typeof ExtensionDebugChildAnnouncement.Type;
-
-/**
- * What a `debug-adapter` component needs to start a session. The adapter and
- * the program it launches share one confined capsule, so the declaration has
- * no field that widens confinement; `debugPorts` only asks for one loopback
- * port to reach the program, `childSessions` for the host-chosen ports a
- * child's connection uses, and `attach` for the bodies used when attaching to
- * a running process at Full access. Canonical: docs/design/language-services.md
- * § Component and package, § Child processes, and § Attach to a running process.
- */
-export const ExtensionDebugAdapterDeclaration = Schema.Struct({
-  runtimes: Schema.Array(ExtensionDebugRuntimeId).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(8),
-  ),
-  launchArguments: ExtensionDebugLaunchArguments,
-  importTypes: Schema.Array(ExtensionDebugImportType).check(Schema.isMaxLength(8)),
-  debugPorts: Schema.Literals([0, 1]),
-  /** `1` when the adapter also debugs the child processes of the program it starts. */
-  childSessions: Schema.optional(Schema.Literals([0, 1])),
-  /** Present exactly when `childSessions` is `1`. */
-  childAnnouncement: Schema.optional(ExtensionDebugChildAnnouncement),
-  /** Optional DAP `attach` request bodies for PID and/or loopback port attach. */
-  attach: Schema.optional(ExtensionDebugAttachDeclaration),
-}).check(
-  Schema.makeFilter((declaration) => {
-    const placeholders = placeholdersIn(
-      declaration.launchArguments,
-      debugLaunchPlaceholders,
-      new Set(),
-    );
-    // The body must run the program the person confirmed, and a port is
-    // declared exactly when the body hands it to the adapter: an unfilled
-    // port is a grant nothing uses, and an undeclared one is never chosen.
-    // A child announcement is named exactly when children are declared, so
-    // the review card never shows one without the other.
-    return (
-      placeholders.has("{{program}}") &&
-      placeholders.has("{{debugPort}}") === (declaration.debugPorts === 1) &&
-      (declaration.childAnnouncement !== undefined) === (declaration.childSessions === 1)
-    );
-  }),
-);
-export type ExtensionDebugAdapterDeclaration = typeof ExtensionDebugAdapterDeclaration.Type;
 
 /** Explicit egress scope shown with an export approval; no ambient network is granted. */
 export const ExtensionCanvasExportDeclaration = Schema.Struct({
@@ -1590,5 +1301,17 @@ export const decodeStandaloneSkillRecord = Schema.decodeUnknownSync(
 );
 export const decodeExtensionComponentQualifiedId = Schema.decodeUnknownSync(
   ExtensionComponentQualifiedId,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeExtensionLanguageId = Schema.decodeUnknownSync(
+  ExtensionLanguageId,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeExtensionPackageVersion = Schema.decodeUnknownSync(
+  ExtensionPackageVersion,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeExtensionDebugAdapterDeclaration = Schema.decodeUnknownSync(
+  ExtensionDebugAdapterDeclaration,
   STRICT_DECODE_OPTIONS,
 );

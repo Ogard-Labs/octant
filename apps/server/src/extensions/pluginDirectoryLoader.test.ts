@@ -56,29 +56,6 @@ describe("loading a package folder", () => {
     expect(text(loaded.entries, "skills/greet/SKILL.md")).toContain("Say hi.");
   });
 
-  it("reads language-server and debug-adapter package folders and refuses mixing them", async () => {
-    const lsp = await folder({
-      "octant-language-server.json": "{}",
-      "plugin.json": JSON.stringify({ name: "lsp", version: "1.0.0" }),
-    });
-    expect((await loadPluginDirectory(lsp)).format).toBe("language-server-package");
-
-    const dap = await folder({
-      "octant-debug-adapter.json": "{}",
-      "plugin.json": JSON.stringify({ name: "debugger", version: "1.0.0" }),
-      ".mcp.json": JSON.stringify({ mcpServers: {} }),
-    });
-    const loaded = await loadPluginDirectory(dap);
-    expect(loaded.format).toBe("debug-adapter-package");
-    expect(loaded.notes).toEqual([]);
-
-    const both = await folder({
-      "octant-language-server.json": "{}",
-      "octant-debug-adapter.json": "{}",
-    });
-    await expect(loadPluginDirectory(both)).rejects.toThrow(/one package document/);
-  });
-
   it.each([
     ["plain folder", { "README.md": "nothing here" }],
     [
@@ -90,6 +67,8 @@ describe("loading a package folder", () => {
       { ".codex-plugin/plugin.json": JSON.stringify({ name: "github", version: "1.0.0" }) },
     ],
     ["outside provider driver folder", { "octant-provider-driver.json": "{}" }],
+    ["language server package folder", { "octant-language-server.json": "{}" }],
+    ["debug adapter package folder", { "octant-debug-adapter.json": "{}" }],
     ["media tool package folder", { "octant-media-tool.json": "{}" }],
     ["Canvas export package folder", { "octant-canvas-export.json": "{}" }],
     ["cloud machine package folder", { "octant-cloud-machine.json": "{}" }],

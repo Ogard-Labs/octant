@@ -109,30 +109,14 @@ export class LocalPluginFolderRegistry {
       kind: entry.kind === "directory" ? "directory" : "file",
       ...(entry.content === undefined ? {} : { content: entry.content }),
     }));
-    const packageInput: PluginPackageInput =
-      loaded.format === "language-server-package" || loaded.format === "debug-adapter-package"
-        ? {
-            layout: loaded.format,
-            source,
-            format: "directory",
-            archiveBytes: loaded.archiveBytes,
-            entries: loaded.entries.map((entry) => ({
-              path: entry.path,
-              kind: entry.kind === "directory" ? "directory" : "file",
-              ...(entry.content === undefined ? {} : { content: entry.content }),
-              ...(entry.executable === true ? { executable: true } : {}),
-            })),
-            appVersion: this.#appVersion,
-            platform: this.#platform,
-          }
-        : {
-            source,
-            format: "directory",
-            archiveBytes: loaded.archiveBytes,
-            entries,
-            appVersion: this.#appVersion,
-            platform: this.#platform,
-          };
+    const packageInput: PluginPackageInput = {
+      source,
+      format: "directory",
+      archiveBytes: loaded.archiveBytes,
+      entries,
+      appVersion: this.#appVersion,
+      platform: this.#platform,
+    };
     const registered: RegisteredLocalPluginFolder = {
       source,
       absolutePath: loaded.pluginRoot,

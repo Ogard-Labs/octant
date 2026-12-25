@@ -229,8 +229,10 @@ import {
   type CodeThreadView,
   type WindowId,
   decodeCodeArchivedThreads,
+  decodeCodeToolchainInventory,
   decodeCodeTranscriptSearch,
   type CodeThread,
+  type CodeToolchainInventory,
   type CodeTranscriptSearch,
 } from "@octant/contracts";
 import {
@@ -829,6 +831,8 @@ export interface CodeRouteDependencies {
     CodeDebugService,
     "configurations" | "approve" | "start" | "attach" | "session"
   >;
+  /** Read-only host PATH & configured Code toolchain inventory for Settings › Editor & terminal. */
+  readonly readCodeToolchains?: () => CodeToolchainInventory;
   /**
    * Authorized Code Home activity reads; absent on a host without the
    * journal-backed history, which then answers `unavailable` rather than 404.
@@ -1114,6 +1118,20 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "settings":
           requireMethodAndEmptyQuery(request, url, "GET");
           return jsonResponse(dependencies.service.settings(), 200, origin);
+        case "toolchains":
+          requireMethodAndEmptyQuery(request, url, "GET");
+          if (dependencies.readCodeToolchains === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Code toolchains are unavailable." },
+              503,
+              origin,
+            );
+          }
+          return jsonResponse(
+            decodeCodeToolchainInventory(dependencies.readCodeToolchains()),
+            200,
+            origin,
+          );
         case "bootstrap":
           requireMethodAndEmptyQuery(request, url, "GET");
           return jsonResponse(
@@ -1401,6 +1419,24 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               {
                 category: "unauthorized",
                 message: "Also clone .env files is set at a window on this computer.",
+              },
+              403,
+              origin,
+            );
+          }
+          // Which host binaries run as Code language servers or debug adapters
+          // is configured only from a window on this computer, never by a
+          // paired device or an agent.
+          if (
+            command?.kind === "update-code-settings" &&
+            command.codeToolchains !== undefined &&
+            (callerKind !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Code language servers and debug adapters are configured from a window on this computer.",
               },
               403,
               origin,
@@ -3712,6 +3748,7 @@ type MatchedRoute =
         | "navigation"
         | "archived"
         | "settings"
+        | "toolchains"
         | "transcript-search"
         | "commands"
         | "terminal-inspection"
@@ -3925,6 +3962,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/bootstrap") return { kind: "bootstrap" };
   if (pathname === "/api/code/navigation") return { kind: "navigation" };
   if (pathname === "/api/code/settings") return { kind: "settings" };
+  if (pathname === "/api/code/toolchains") return { kind: "toolchains" };
   if (pathname === "/api/code/archived") return { kind: "archived" };
   if (pathname === "/api/code/transcript-search") return { kind: "transcript-search" };
   if (pathname === "/api/code/commands") return { kind: "commands" };

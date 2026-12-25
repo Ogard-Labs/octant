@@ -88,16 +88,14 @@ import { createLiveDebugAttachTargetInspector } from "../code/debugAttachTargetI
 import { DebugConfigurationApprovalStore } from "../code/debugConfigurationApprovals";
 import { createDebugSessionEgress } from "../code/debugSessionEgress";
 import { DebugSessionRecords } from "../code/debugSessionRecords";
-import { installedDebugAdapterComponents } from "../code/installedDebugAdapters";
+import { CodeToolchainRegistry } from "../code/codeToolchainRegistry";
 import { CodeLanguageService, type CodeLanguageServerComponent } from "../code/codeLanguageService";
 import { LanguageServerApprovalStore } from "../code/languageServerApprovals";
 import { createLanguageServerEgress } from "../code/languageServerEgress";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { LanguageServerProcessPort } from "../code/languageServerProcess";
 import { managedThreadFolder } from "../code/managedCodeThreadCreation";
-import { installedLanguageServerComponents } from "../code/installedLanguageServers";
 import { projectTypeScriptServerBinary } from "../code/projectTypeScriptToolchain";
-import { isExtensionCompatibilityCompatible } from "../extensions/packageInspector";
 import { EXTENSION_AGGREGATE_TYPE } from "../persistence/extensionProjection";
 import { readDeviceRegistration } from "../persistence/remoteAccessProjection";
 import {
@@ -262,8 +260,6 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     contributeCodeTools,
     registerCodeEditDiagnostics,
     codeWorkingDirectoryProbePath,
-    extensionLifecycleService,
-    extensionPackageStore,
     externalContentIngestionStore,
     externalLinkedWorktrees,
     gitObservationPort,
@@ -278,7 +274,6 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     routeCodeService,
     terminalProcessPort,
     toolEgressRules,
-    version,
     windowAuthorityStore,
   } = deps;
   // A file in a Project's extra folder is named by absolute path and resolves
@@ -817,15 +812,14 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     // it reads as unavailable on an install that has no binary for this host.
     // A server a person installed serves only once it is reviewed and switched
     // on, and after the bundled one for a language both declare.
+    const bundledTypeScriptBinary = resolveBundledTypeScriptServerBinary();
     const bundledLanguageServers = bundledLanguageServerComponents(
-      resolveBundledTypeScriptServerBinary(),
+      bundledTypeScriptBinary,
       () => persistence.readCodeSettings()?.settings.bundledLanguageServer !== false,
     );
-    const installedLanguageServers = installedLanguageServerComponents({
-      snapshot: () => extensionLifecycleService.snapshot(),
-      store: extensionPackageStore,
-      compatible: (compatibility) =>
-        isExtensionCompatibilityCompatible(compatibility, version, process.platform),
+    const codeToolchains = new CodeToolchainRegistry({
+      settings: () => persistence.readCodeSettings()?.settings,
+      bundledTypeScriptAvailable: () => bundledTypeScriptBinary !== undefined,
     });
     // A `repo-tooling` server needs a person's journaled approval for its
     // checkout or Project, and reaches the network only through its own
@@ -919,7 +913,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       threadTainted: (threadId) =>
         toolEgressRules.threadTainted(String(threadId)) ||
         toolEgressRules.threadTainted(strictThreadOf(String(threadId))),
-      components: () => [...bundledLanguageServers("effective"), ...installedLanguageServers()],
+      components: () => [
+        ...bundledLanguageServers("effective"),
+        ...codeToolchains.languageServerComponents(),
+      ],
       turnedOffComponents: () => bundledLanguageServers("turned-off"),
       // Read on every request, so the Project's choice holds from the event
       // that journals it.
@@ -1065,12 +1062,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         resolveRoot: resolveCodeOrChildRoot,
       },
       approvals: debugConfigurationApprovals,
-      adapters: installedDebugAdapterComponents({
-        snapshot: () => extensionLifecycleService.snapshot(),
-        store: extensionPackageStore,
-        compatible: (compatibility) =>
-          isExtensionCompatibilityCompatible(compatibility, version, process.platform),
-      }),
+      adapters: () => codeToolchains.debugAdapterComponents(),
       processes: {
         launch: (input) => debugProcesses.launch(input),
         launchAttach: (input) => debugProcesses.launchAttach(input),
@@ -1363,6 +1355,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       ...(projectTerminals === undefined ? {} : { projectTerminals }),
       language: languageService,
       debug: debugService,
+      readCodeToolchains: () => codeToolchains.inventory(),
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
       maxFileBodySize: MAX_CODE_FILE_BODY_SIZE,

@@ -1,27 +1,14 @@
 import type { ExtensionCatalogEntry, ExtensionCommand } from "@octant/contracts/extension-rpc";
 import type { ExtensionSource } from "@octant/contracts/extensions";
 import { normalizeAgentPluginPackage, type AgentPluginPackageInput } from "./agentPluginIngestion";
-import {
-  DebugAdapterPackageRefusedError,
-  readDebugAdapterPackage,
-  type DebugAdapterPackageInput,
-} from "./debugAdapterPackage";
 import type { ExtensionPackageResolverPort } from "./extensionApiService";
-import {
-  LanguageServerPackageRefusedError,
-  readLanguageServerPackage,
-  type LanguageServerPackageInput,
-} from "./languageServerPackage";
 import type { ResolvedExtensionPackage } from "./packageInspector";
 
-export type PluginPackageInput =
-  | AgentPluginPackageInput
-  | LanguageServerPackageInput
-  | DebugAdapterPackageInput;
+export type PluginPackageInput = AgentPluginPackageInput;
 
 export interface ExtensionPackageResolverOptions {
   readonly localFolders?: ReadonlyMap<string, PluginPackageInput>;
-  /** Resolves registered local folders (language server / debug adapter packages until migrated). */
+  /** Resolves registered local folders for internal host-managed packages. */
   readonly localFolderRegistry?: {
     get(sourceRef: string): { readonly packageInput: PluginPackageInput } | undefined;
   };
@@ -49,7 +36,7 @@ export class ExtensionPackageResolver implements ExtensionPackageResolverPort {
     _signal?: AbortSignal,
   ): Promise<ResolvedExtensionPackage> {
     const input = this.#resolveInput(command.source);
-    return normalizePluginPackage({
+    return normalizeAgentPluginPackage({
       ...input,
       expectedDigest: command.expectedDigest ?? input.expectedDigest,
     });
@@ -81,20 +68,6 @@ export class ExtensionPackageResolver implements ExtensionPackageResolverPort {
     }
     throw new Error("Plugin source is unsupported.");
   }
-}
-
-function normalizePluginPackage(input: PluginPackageInput): ResolvedExtensionPackage {
-  if ("layout" in input) {
-    if (input.layout === "debug-adapter-package") {
-      const reading = readDebugAdapterPackage(input);
-      if (reading.status === "refused") throw new DebugAdapterPackageRefusedError(reading.reason);
-      return reading.resolved;
-    }
-    const reading = readLanguageServerPackage(input);
-    if (reading.status === "refused") throw new LanguageServerPackageRefusedError(reading.reason);
-    return reading.resolved;
-  }
-  return normalizeAgentPluginPackage(input);
 }
 
 function sameSource(left: ExtensionSource, right: ExtensionSource): boolean {
