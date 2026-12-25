@@ -193,6 +193,8 @@ import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
+import { OutlivingSessions } from "../providers/outlivingSessions";
+import * as sandboxRuntimePolicy from "../process/sandboxRuntimePolicy";
 import { CodeProjectAccess } from "../codeProjectAccess";
 import { codeSiblingThreadSource } from "../siblingThreads/codeSiblingThreadSource";
 import {
@@ -2417,55 +2419,96 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
-  it("keeps a terminal outcome when Stop reaches the controller while the provider session closes", async () => {
-    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-    const stopping = Promise.withResolvers<void>();
-    const connection = {
-      ...providerConnection(queue),
-      stop: vi.fn(() => Effect.promise(() => stopping.promise)),
-    };
-    const settled = vi.fn(() => Promise.resolve());
-    const fixture = runtimeFixture({
-      provider: providerDriver(connection),
-      onProjectHookTurnSettled: settled,
-    });
-    try {
-      const start = operationId(4_325);
-      await fixture.runtime.execute(windowId, {
-        kind: "start-provider-turn",
-        operationId: start,
-        threadId,
-        checkoutId,
-        sessionId,
-        prompt: fixture.prompt,
+  it.each(["default", "Project"] as const)(
+    "keeps a terminal outcome when Stop arrives while the provider session closes with the %s GitHub login",
+    async (login) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const stopping = Promise.withResolvers<void>();
+      const connection = {
+        ...providerConnection(queue),
+        stop: vi.fn(() => Effect.promise(() => stopping.promise)),
+      };
+      const profile = { host: "github.com", login: "work" } as const;
+      const github = { host: profile.host, configDirectory: "/private/selected" };
+      const cleanup = vi.fn();
+      const launch = vi.fn(async () => ({ github, cleanup }));
+      const keeper = new OutlivingSessions({
+        idleLimitMs: () => null,
+        startRuntimeTurn: async () => ({ status: "started" }),
       });
-      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
-      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
-      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
-      await expect(
-        fixture.runtime.execute(windowId, {
-          kind: "cancel-provider-turn",
-          operationId: operationId(4_326),
+      if (login === "Project") {
+        const sandbox = vi.spyOn(sandboxRuntimePolicy, "beginSandboxTurn").mockReturnValueOnce({
+          status: "admitted",
+          turn: { strict: false, summary: "", current: () => true, end: () => undefined },
+        });
+        onTestFinished(() => sandbox.mockRestore());
+      }
+      const settled = vi.fn(() => Promise.resolve());
+      const fixture = runtimeFixture({
+        ...(login === "Project"
+          ? {
+              provider: {
+                ...providerDriver(connection),
+                kind: "codex",
+                conversationOwnership: "provider",
+              },
+              readProject: () => decodeProject({ ...runtimeProject(), githubProfile: profile }),
+              resolveStrict: () => false,
+              githubAccounts: { launch },
+              outlivingSessions: keeper,
+            }
+          : { provider: providerDriver(connection) }),
+        onProjectHookTurnSettled: settled,
+      });
+      try {
+        const start = operationId(4_325);
+        await fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: start,
           threadId,
           checkoutId,
-          turnOperationId: start,
-        }),
-      ).resolves.toMatchObject({
-        state: "failed",
-        failure: { message: "That turn has already ended." },
-      });
-      expect(connection.interrupt).not.toHaveBeenCalled();
-      stopping.resolve();
-      await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
-      const events = await operationEvents(fixture.runtime, start);
-      expect(terminalStates(events)).toEqual(["completed"]);
-      expect(events.some((event) => event.kind === "conversation-turn-stop-requested")).toBe(false);
-    } finally {
-      stopping.resolve();
-      await fixture.runtime.close();
-      fixture.close();
-    }
-  });
+          sessionId,
+          prompt: fixture.prompt,
+        });
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+        await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
+        if (login === "Project") {
+          expect(launch).toHaveBeenCalledWith(profile, expect.any(AbortSignal));
+          expect(vi.mocked(connection.start).mock.calls[0]?.[0].ownChannels?.github).toEqual(
+            github,
+          );
+          expect(cleanup).not.toHaveBeenCalled();
+        }
+        await expect(
+          fixture.runtime.execute(windowId, {
+            kind: "cancel-provider-turn",
+            operationId: operationId(4_326),
+            threadId,
+            checkoutId,
+            turnOperationId: start,
+          }),
+        ).resolves.toMatchObject({
+          state: "failed",
+          failure: { message: "That turn has already ended." },
+        });
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        stopping.resolve();
+        await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+        if (login === "Project") expect(cleanup).toHaveBeenCalledOnce();
+        const events = await operationEvents(fixture.runtime, start);
+        expect(terminalStates(events)).toEqual(["completed"]);
+        expect(events.some((event) => event.kind === "conversation-turn-stop-requested")).toBe(
+          false,
+        );
+      } finally {
+        stopping.resolve();
+        await fixture.runtime.close();
+        await keeper.close();
+        fixture.close();
+      }
+    },
+  );
 
   it("answers a read at once once the turn ended waiting for a reply, while its session still stops", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -13358,6 +13401,13 @@ describe("CodeOperationRuntime", () => {
   });
 
   describe("pull-request actions beyond the title and body", () => {
+    const target = {
+      projectId: thread().projectId,
+      host: "github.com",
+      owner: "octant",
+      name: "octant",
+      number: 7,
+    };
     const remotes = [
       {
         name: "origin",
@@ -13486,10 +13536,7 @@ describe("CodeOperationRuntime", () => {
       });
       expect(approvedFixture.actions.editLabels).toHaveBeenCalledWith(
         {
-          host: "github.com",
-          owner: "octant",
-          name: "octant",
-          number: 7,
+          ...target,
           add: ["bug"],
           remove: ["wip"],
         },
@@ -13789,11 +13836,11 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(154),
       });
       expect(actions.comment).toHaveBeenCalledWith(
-        { host: "github.com", owner: "octant", name: "octant", number: 7, body: "Looks right." },
+        { ...target, body: "Looks right." },
         expect.any(AbortSignal),
       );
       expect(actions.replyToReviewThread).toHaveBeenCalledWith(
-        expect.objectContaining({ threadNodeId: "PRRT_abc", body: "Fixed in the next commit." }),
+        { ...target, threadNodeId: "PRRT_abc", body: "Fixed in the next commit." },
         expect.any(AbortSignal),
       );
       fixture.close();
@@ -13857,10 +13904,7 @@ describe("CodeOperationRuntime", () => {
           const retried = await fixture.runtime.execute(windowId, { ...comment, ...scope(157) });
 
           expect(retried).toMatchObject({ kind: "pull-request-state", state: "existing" });
-          expect(actions.ownComments).toHaveBeenCalledWith(
-            { host: "github.com", owner: "octant", name: "octant", number: 7 },
-            expect.any(AbortSignal),
-          );
+          expect(actions.ownComments).toHaveBeenCalledWith(target, expect.any(AbortSignal));
           expect(actions.comment).toHaveBeenCalledTimes(posts);
           expect(onPullRequest).toEqual(["Looks right."]);
           expect(latestState(fixture, 155)).toBe(earlierSettled);
@@ -13962,10 +14006,7 @@ describe("CodeOperationRuntime", () => {
           });
           expect(actions.ownComments).toHaveBeenCalledWith(
             {
-              host: "github.com",
-              owner: "octant",
-              name: "octant",
-              number: 7,
+              ...target,
               threadNodeId: "PRRT_abc",
             },
             expect.any(AbortSignal),
@@ -14061,7 +14102,7 @@ describe("CodeOperationRuntime", () => {
           { signal: new AbortController().signal },
         );
         expect(actions.ownComments).toHaveBeenCalledWith(
-          { host: "github.com", owner: "octant", name: "octant", number: 5 },
+          { ...target, number: 5 },
           expect.any(AbortSignal),
         );
         expect(locate).not.toHaveBeenCalled();
@@ -14235,10 +14276,7 @@ describe("CodeOperationRuntime", () => {
       });
       expect(merged.actions.merge).toHaveBeenCalledWith(
         {
-          host: "github.com",
-          owner: "octant",
-          name: "octant",
-          number: 7,
+          ...target,
           method: "squash",
           headSha: head,
         },
@@ -14585,28 +14623,7 @@ describe("CodeOperationRuntime", () => {
         connection = providerConnection(queue);
       const entered = Promise.withResolvers<void>(),
         credential = Promise.withResolvers<string>();
-      let project = decodeProject({
-        id: thread().projectId,
-        type: "code",
-        name: "Project",
-        lifecycle: "active",
-        pinned: false,
-        rank: "0/1",
-        version: 1,
-        createdAt: now,
-        updatedAt: now,
-        binding: { canonicalRoot: "/repo" },
-        codeAccessPersistence: "current-session",
-        bindingHistory: [
-          {
-            revisionId: thread().bindingRevisionId,
-            revision: 1,
-            currentBinding: { canonicalRoot: "/repo" },
-            actor: { kind: "local-user", actorId: windowId },
-            changedAt: now,
-          },
-        ],
-      });
+      let project = runtimeProject();
       const resolveScope = createProductFeedbackThreadScope({
         readCodeThread: (id) => (id === threadId ? thread() : undefined),
         readWorkThread: () => undefined,
@@ -18435,6 +18452,7 @@ function runtimeFixture(options: {
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
   readProject?: Parameters<typeof createCodeOperationRuntime>[0]["readProject"];
+  githubAccounts?: Parameters<typeof createCodeOperationRuntime>[0]["githubAccounts"];
   firstRunSessionAccounts?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["firstRunSessionAccounts"];
@@ -19007,6 +19025,7 @@ function runtimeFixture(options: {
       ? {}
       : { readProjectExtraFolders: options.readProjectExtraFolders }),
     ...(options.readProject === undefined ? {} : { readProject: options.readProject }),
+    ...(options.githubAccounts === undefined ? {} : { githubAccounts: options.githubAccounts }),
     ...(options.firstRunSessionAccounts === undefined
       ? {}
       : { firstRunSessionAccounts: options.firstRunSessionAccounts }),
@@ -19325,6 +19344,31 @@ function terminalStates(events: ReadonlyArray<OperationFrame["event"]>): Readonl
 
 function providerDriver(connection: ProviderConnection): ProviderDriver {
   return { acquire: () => Effect.succeed(connection) } as unknown as ProviderDriver;
+}
+
+function runtimeProject() {
+  return decodeProject({
+    id: thread().projectId,
+    type: "code",
+    name: "Project",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/1",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    binding: { canonicalRoot: "/repo" },
+    codeAccessPersistence: "current-session",
+    bindingHistory: [
+      {
+        revisionId: thread().bindingRevisionId,
+        revision: 1,
+        currentBinding: { canonicalRoot: "/repo" },
+        actor: { kind: "local-user", actorId: windowId },
+        changedAt: now,
+      },
+    ],
+  });
 }
 
 function thread(): CodeThread {
