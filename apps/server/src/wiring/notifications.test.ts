@@ -150,6 +150,12 @@ describe("wireThreadNotifications live-status precedence", () => {
               },
             });
 
+            const codeEvent = (event: unknown) => ({
+              eventName: "code.operation-event-recorded@1",
+              aggregateId: "turn",
+              payload: { threadId: codeThreadId, operationId: "turn", event },
+            });
+
             // 1. Both Work and Code turns are live and paused on pending asks.
             committedListener?.({
               events: [
@@ -165,14 +171,7 @@ describe("wireThreadNotifications live-status precedence", () => {
                     },
                   },
                 },
-                {
-                  eventName: "code.operation-event-recorded@1",
-                  aggregateId: codeThreadId,
-                  payload: {
-                    threadId: codeThreadId,
-                    event: { kind: "input-requested", requestId: "q-1" },
-                  },
-                },
+                codeEvent({ kind: "input-requested", requestId: "q-1" }),
               ],
             });
             yield* Effect.promise(() => notifications.liveStatusNotifications.flush());
@@ -199,6 +198,30 @@ describe("wireThreadNotifications live-status precedence", () => {
               { threadId: codeThreadId, status: "needs-input" },
             ]);
 
+            // The provider can withdraw just one ask without a turn update.
+            committedListener?.({
+              events: [
+                codeEvent({
+                  kind: "input-settled",
+                  ask: "question",
+                  requestId: "q-1",
+                  resolution: "undelivered",
+                }),
+              ],
+            });
+            yield* Effect.promise(() => notifications.liveStatusNotifications.flush());
+            expect(lastLive().counts).toEqual({ needsYou: 1, failed: 0, working: 1, done: 0 });
+
+            const redraw = () =>
+              Effect.promise(async () => {
+                notifications.liveStatusNotifications.refreshDevice({
+                  hostId,
+                  deviceId,
+                  forceRedraw: true,
+                });
+                await notifications.liveStatusNotifications.flush();
+                return lastLive();
+              });
             // 2. Both asks settle while the turns remain registered in LiveTurnRegistry.
             committedListener?.({
               events: [
@@ -214,31 +237,19 @@ describe("wireThreadNotifications live-status precedence", () => {
                     },
                   },
                 },
-                {
-                  eventName: "code.operation-event-recorded@1",
-                  aggregateId: codeThreadId,
-                  payload: {
-                    threadId: codeThreadId,
-                    event: { kind: "operation-state", state: "running" },
-                  },
-                },
+                codeEvent({ kind: "input-requested", requestId: "q-2" }),
+                codeEvent({ kind: "operation-state", state: "running" }),
               ],
             });
-            notifications.liveStatusNotifications.refreshDevice({
-              hostId,
-              deviceId,
-              forceRedraw: true,
-            });
-            yield* Effect.promise(() => notifications.liveStatusNotifications.flush());
-
-            const afterSettled = lastLive();
+            const afterSettled = yield* redraw();
             expect(afterSettled.counts).toEqual({ needsYou: 0, failed: 0, working: 2, done: 0 });
             expect(afterSettled.rows.every((row) => row.status === "working")).toBe(true);
 
             // 3. In-memory waiting ask on a running Code thread also takes precedence over working.
+            let browserPending = true;
             notifications.notifyWaitingAsk(
               { threadId: codeThreadId, askId: "browser-ask-1" },
-              () => true,
+              () => browserPending,
             );
             yield* Effect.promise(() => notifications.liveStatusNotifications.flush());
 
@@ -252,6 +263,59 @@ describe("wireThreadNotifications live-status precedence", () => {
             expect(afterInMemoryAsk.rows.find((row) => row.threadId === codeThreadId)?.status).toBe(
               "approval-needed",
             );
+
+            // The child still needs a reply after the parent completes. The
+            // host-held approval also stays current until its owner lets go.
+            activeTurns.clear();
+            committedListener?.({
+              events: [
+                {
+                  eventName: "native-harness-question-asked@1",
+                  aggregateId: workThreadId,
+                  payload: { id: "child-question", source: { runId: "child" } },
+                },
+                {
+                  eventName: "work.turn-updated@1",
+                  aggregateId: "work-parent",
+                  payload: { threadId: workThreadId, turnId: "work-parent", status: "completed" },
+                },
+                {
+                  eventName: "code.runtime-work-updated@1",
+                  aggregateId: codeThreadId,
+                  payload: {
+                    work: {
+                      id: "turn",
+                      threadId: codeThreadId,
+                      kind: "provider-turn",
+                      state: "completed",
+                    },
+                  },
+                },
+              ],
+            });
+            const afterParents = yield* redraw();
+            expect(afterParents.rows).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({ threadId: workThreadId, status: "needs-input" }),
+                expect.objectContaining({ threadId: codeThreadId, status: "approval-needed" }),
+              ]),
+            );
+            browserPending = false;
+            committedListener?.({
+              events: [
+                {
+                  eventName: "native-harness-question-settled@1",
+                  aggregateId: workThreadId,
+                  payload: { questionId: "child-question", status: "cancelled" },
+                },
+              ],
+            });
+            expect((yield* redraw()).counts).toEqual({
+              needsYou: 0,
+              failed: 0,
+              working: 0,
+              done: 2,
+            });
 
             return true;
           }),
@@ -369,8 +433,12 @@ it("releases only unanswered requests outside the open native conversation", asy
           );
           const commit = (eventName: string, payload: unknown, aggregateId = code) =>
             service.onCommittedAppend({ events: [{ eventName, payload, aggregateId }] });
-          const operation = (event: unknown) =>
-            commit("code.operation-event-recorded@1", { threadId: code, event });
+          const operation = (event: unknown, operationId = "turn") =>
+            commit(
+              "code.operation-event-recorded@1",
+              { threadId: code, operationId, event },
+              operationId,
+            );
           const question = (requestId: string) =>
             commit("chat.attempt-updated@1", {
               attempt: {
@@ -405,6 +473,18 @@ it("releases only unanswered requests outside the open native conversation", asy
           operation({ kind: "owner-approval-settled", approvalId: "approval-1" });
           operation({ kind: "input-settled", ask: "question", requestId: "reused" });
           operation({ kind: "input-requested", requestId: "reused" });
+          operation({ kind: "input-settled", ask: "question", requestId: "reused" }, "old-turn");
+          commit("code.runtime-work-updated@1", {
+            work: { id: "old-turn", threadId: code, kind: "provider-turn", state: "interrupted" },
+          });
+          // A refused answer has its own operation, separate from the turn.
+          operation(
+            {
+              kind: "operation-result",
+              result: { kind: "provider-turn-state", operationId: "old-answer", state: "failed" },
+            },
+            "old-answer",
+          );
           commit("native-harness-approval-settled@1", { approvalId: "harness-1" });
           commit("native-harness-question-settled@1", { questionId: "harness-2" });
           question("replacement");
@@ -432,6 +512,31 @@ it("releases only unanswered requests outside the open native conversation", asy
           yield* advance(2_000);
           expect(sent).toHaveLength(4);
           expect(sent.at(-1)).toMatchObject({ alert: { threadId: code, kind: "approval-needed" } });
+
+          native = false;
+          const source = { runId: "child" };
+          commit("native-harness-question-asked@1", { id: "child-question", source });
+          commit("native-harness-approval-asked@1", { id: "child-approval", source }, chat);
+          commit("native-harness-question-asked@1", { id: "cancelled", source }, work);
+          commit(
+            "native-harness-question-settled@1",
+            { questionId: "cancelled", status: "cancelled" },
+            work,
+          );
+          commit("chat.attempt-updated@1", {
+            attempt: { threadId: chat, id: "attempt", outcome: "cancelled" },
+          });
+          yield* advance(1_000);
+          operation({ kind: "approval-requested", approvalId: "parent-approval" });
+          operation({ kind: "input-requested", requestId: "parent-question" });
+          operation({ kind: "operation-state", state: "completed" });
+          yield* advance(2_000);
+          expect(sent.slice(4)).toMatchObject([
+            { alert: { threadId: code, kind: "waiting" } },
+            { alert: { threadId: chat, kind: "approval-needed" } },
+          ]);
+          yield* advance(1_000);
+          expect(sent).toHaveLength(6);
         }),
       ),
     );

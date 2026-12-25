@@ -197,6 +197,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     interface PendingAskEntry {
       readonly status: PendingAskKind;
       readonly updatedAt: UtcTimestamp;
+      readonly isPending?: () => boolean;
     }
     const pendingAsksByThread = new Map<string, Map<string, PendingAskEntry>>();
 
@@ -205,13 +206,18 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       askKey: string,
       status: PendingAskKind,
       updatedAt: string,
+      isPending?: () => boolean,
     ) => {
       let asks = pendingAsksByThread.get(threadId);
       if (asks === undefined) {
         asks = new Map();
         pendingAsksByThread.set(threadId, asks);
       }
-      const entry = { status, updatedAt: updatedAt as UtcTimestamp };
+      const entry = {
+        status,
+        updatedAt: updatedAt as UtcTimestamp,
+        ...(isPending ? { isPending } : {}),
+      };
       asks.set(askKey, entry);
       // A provider may reuse an id. Only this occurrence can release its alert.
       return () => pendingAsksByThread.get(threadId)?.get(askKey) === entry;
@@ -219,9 +225,11 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
 
     const clearPendingAsk = (threadId: string, askKey: string) => {
       const asks = pendingAsksByThread.get(threadId);
-      if (asks === undefined) return;
-      asks.delete(askKey);
+      if (!asks?.delete(askKey)) return;
       if (asks.size === 0) pendingAsksByThread.delete(threadId);
+      // Code answers and withdrawals can be the last event while a turn
+      // continues, and do not themselves trigger a live-status refresh.
+      liveStatusNotifications.refreshAll();
     };
 
     const clearPendingAsksWithPrefix = (threadId: string, prefix: string) => {
@@ -233,8 +241,20 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (asks.size === 0) pendingAsksByThread.delete(threadId);
     };
 
-    const clearAllPendingAsks = (threadId: string) => {
-      pendingAsksByThread.delete(threadId);
+    // A child or terminal can hold an ask on the thread beyond the parent's
+    // turn. Only the service holding it knows when it has gone away.
+    const pruneSettledHostAsks = () => {
+      let changed = false;
+      for (const [threadId, asks] of pendingAsksByThread) {
+        for (const [key, entry] of asks) {
+          if (entry.isPending?.() === false) {
+            asks.delete(key);
+            changed = true;
+          }
+        }
+        if (asks.size === 0) pendingAsksByThread.delete(threadId);
+      }
+      return changed;
     };
 
     const pendingAskOf = (threadId: string): PendingAskEntry | undefined => {
@@ -242,6 +262,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (asks === undefined || asks.size === 0) return undefined;
       let fallback: PendingAskEntry | undefined;
       for (const entry of asks.values()) {
+        if (entry.isPending?.() === false) continue;
         if (entry.status === "approval-needed") return entry;
         fallback ??= entry;
       }
@@ -296,26 +317,15 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           return;
         }
-        case "work.turn-accepted@1": {
-          const threadId = stringField(event.payload, "threadId");
-          if (threadId !== undefined) clearPendingAsksWithPrefix(threadId, "waiting:");
-          return;
-        }
         case "work.turn-updated@1": {
           if (recordField(event.payload, "carried") === true) return;
           const threadId = stringField(event.payload, "threadId");
           const status = stringField(event.payload, "status");
           if (threadId === undefined || status === undefined) return;
-          if (status === "running") {
-            clearPendingAsksWithPrefix(threadId, "waiting:");
-          } else if (status === "completed") {
-            clearAllPendingAsks(threadId);
-            recordOutcome(threadId, "done", nowIso);
-          } else if (status === "failed") {
-            clearAllPendingAsks(threadId);
-            recordOutcome(threadId, "failed", nowIso);
-          } else if (status === "cancelled") {
-            clearAllPendingAsks(threadId);
+          if (status === "completed" || status === "failed" || status === "cancelled") {
+            clearPendingAsksWithPrefix(threadId, "work:");
+            if (status === "cancelled") observedOutcomes.delete(threadId);
+            else recordOutcome(threadId, status === "completed" ? "done" : "failed", nowIso);
           } else if (status === "waiting") {
             recordOutcome(threadId, "needs-input", nowIso);
           }
@@ -326,12 +336,16 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const frame = recordField(event.payload, "event");
           const kind = stringField(frame, "kind");
           if (threadId === undefined || kind === undefined) return;
+          // Even an answer command gets a provider-turn-state result. It
+          // can end only its own operation, never the turn that asked.
+          const operationId = stringField(event.payload, "operationId") ?? event.aggregateId;
+          const owner = `code:${operationId}:`;
           if (kind === "approval-requested") {
             const approvalId = stringField(frame, "approvalId");
             if (approvalId !== undefined) {
               return addPendingAsk(
                 threadId,
-                `code-approval:${approvalId}`,
+                `${owner}approval:${approvalId}`,
                 "approval-needed",
                 nowIso,
               );
@@ -339,29 +353,27 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           } else if (kind === "approval-answered" || kind === "owner-approval-settled") {
             const approvalId = stringField(frame, "approvalId");
             if (approvalId !== undefined) {
-              clearPendingAsk(threadId, `code-approval:${approvalId}`);
+              clearPendingAsk(threadId, `${owner}approval:${approvalId}`);
             }
           } else if (kind === "input-requested") {
             // A harness question also has its own ask and settlement events.
             if (recordField(frame, "harness") === true) return;
             const requestId = stringField(frame, "requestId");
             if (requestId !== undefined) {
-              return addPendingAsk(threadId, `code-input:${requestId}`, "needs-input", nowIso);
+              return addPendingAsk(threadId, `${owner}input:${requestId}`, "needs-input", nowIso);
             }
           } else if (kind === "input-settled") {
             // An ask settled while its turn runs on (an answer that could not
             // be sent, a withdrawn approval) stops asking now, not at turn end.
             const requestId = stringField(frame, "requestId");
-            const prefix =
-              stringField(frame, "ask") === "approval" ? "code-approval" : "code-input";
-            if (requestId !== undefined) clearPendingAsk(threadId, `${prefix}:${requestId}`);
+            const ask = stringField(frame, "ask") === "approval" ? "approval" : "input";
+            if (requestId !== undefined) clearPendingAsk(threadId, `${owner}${ask}:${requestId}`);
           } else if (kind === "operation-state") {
             const state = stringField(frame, "state");
             if (state === "running") {
-              clearPendingAsksWithPrefix(threadId, "code-input:");
-              clearPendingAsksWithPrefix(threadId, "waiting:");
+              clearPendingAsksWithPrefix(threadId, `${owner}input:`);
             } else if (state === "completed" || state === "failed" || state === "interrupted") {
-              clearAllPendingAsks(threadId);
+              clearPendingAsksWithPrefix(threadId, owner);
             }
           } else if (kind === "operation-result") {
             const result = recordField(frame, "result");
@@ -371,7 +383,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
                 stringField(result, "state") ?? "",
               )
             ) {
-              clearAllPendingAsks(threadId);
+              clearPendingAsksWithPrefix(threadId, owner);
             }
           }
           return;
@@ -381,23 +393,24 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (stringField(work, "kind") !== "provider-turn") return;
           const threadId = stringField(work, "threadId");
           const state = stringField(work, "state");
-          if (threadId === undefined || state === undefined) return;
+          const operationId = stringField(work, "id");
+          if (threadId === undefined || state === undefined || operationId === undefined) return;
+          const owner = `code:${operationId}:`;
           if (state === "running") {
-            clearPendingAsksWithPrefix(threadId, "code-input:");
-            clearPendingAsksWithPrefix(threadId, "waiting:");
-          } else if (state === "completed") {
-            clearAllPendingAsks(threadId);
-            recordOutcome(threadId, "done", nowIso);
-          } else if (state === "failed") {
-            clearAllPendingAsks(threadId);
-            recordOutcome(threadId, "failed", nowIso);
+            clearPendingAsksWithPrefix(threadId, `${owner}input:`);
+          } else if (state === "completed" || state === "failed") {
+            clearPendingAsksWithPrefix(threadId, owner);
+            recordOutcome(threadId, state === "completed" ? "done" : "failed", nowIso);
           } else if (state === "interrupted" || state === "ambiguous") {
-            clearAllPendingAsks(threadId);
+            clearPendingAsksWithPrefix(threadId, owner);
+            observedOutcomes.delete(threadId);
           } else if (state === "waiting") {
             recordOutcome(threadId, "needs-input", nowIso);
           }
           return;
         }
+        // Harness asks share the parent thread, but a child may still be
+        // waiting after the parent finishes. Each has its own settlement.
         case "native-harness-approval-asked@1": {
           const id = stringField(event.payload, "id");
           if (id !== undefined) {
@@ -425,21 +438,21 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         case "chat.attempt-updated@1": {
           const attempt = recordField(event.payload, "attempt");
           const threadId = stringField(attempt, "threadId");
+          const attemptId = stringField(attempt, "id");
           const outcome = stringField(attempt, "outcome");
-          if (threadId === undefined || outcome === undefined) return;
-          clearPendingAsksWithPrefix(threadId, "chat:");
+          if (threadId === undefined || attemptId === undefined || outcome === undefined) return;
+          const askKey = `chat:${attemptId}`;
+          clearPendingAsk(threadId, askKey);
           if (outcome === "completed") {
-            clearAllPendingAsks(threadId);
             recordOutcome(threadId, "done", nowIso);
           } else if (outcome === "failed") {
-            clearAllPendingAsks(threadId);
             recordOutcome(threadId, "failed", nowIso);
-          } else if (outcome === "cancelled") {
-            clearAllPendingAsks(threadId);
+          } else if (outcome === "cancelled" || outcome === "interrupted") {
+            observedOutcomes.delete(threadId);
           } else if (outcome === "waiting") {
             recordOutcome(threadId, "needs-input", nowIso);
             const id = stringField(recordField(attempt, "pendingQuestion"), "requestId");
-            if (id) return addPendingAsk(threadId, `chat:${id}`, "needs-input", nowIso);
+            if (id) return addPendingAsk(threadId, askKey, "needs-input", nowIso);
           }
           return;
         }
@@ -661,7 +674,10 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     });
 
     // A long-running turn need not produce a journal or progress event.
-    const followClock = setInterval(() => threadNotifications.checkElapsed(), 10_000);
+    const followClock = setInterval(() => {
+      threadNotifications.checkElapsed();
+      if (pruneSettledHostAsks()) liveStatusNotifications.refreshAll();
+    }, 10_000);
     followClock.unref();
     // A card this host started before it stopped is still on the phone. Pick it
     // up once the push credentials have been read, so it is updated or ended
@@ -682,6 +698,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         `waiting:${ask.askId}`,
         "approval-needed",
         new Date().toISOString(),
+        isPending,
       );
       threadNotifications.notifyWaitingAsk(ask, isPending);
       liveStatusNotifications.refreshAll();
