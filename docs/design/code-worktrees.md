@@ -1386,6 +1386,11 @@ ordered simulation results. Compare the values of each step in a fixed
 field order. Only the digest crosses the boundary for host identities and
 temporary tree IDs. An unavailable Git answer never counts as a clean result.
 
+The [recovery simulation](agent-runs.md#integrate-selected-branches) also
+checks the destination against an independent host record for the exact
+reviewed order. This in-memory record stays outside the Board query and
+response. The rehearsal creates no destination worktree or ownership receipt.
+
 ## Host reads of a bound root
 
 - **Host reads of a bound root.** Every read, listing, and search the host

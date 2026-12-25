@@ -519,6 +519,10 @@ export interface BranchIntegrationProgress {
   readonly steps: ReadonlyArray<IntegrationObservation>;
 }
 
+/** Retained by the host for the original review, independently of recovered progress. */
+type ExpectedDestination = IntegrationScope &
+  BranchIntegrationProgress["destination"] & { readonly revision: CodeDigest };
+
 export type BranchIntegrationAssessment =
   | { readonly kind: "refused"; readonly reason: "selection" | "destination" }
   | { readonly kind: "refused"; readonly reason: "evidence"; readonly step: number }
@@ -590,6 +594,7 @@ function validTreeChain({
 export function assessBranchIntegrationProgress(
   recheck: BranchIntegrationRecheck,
   progress: BranchIntegrationProgress,
+  expectedDestination: ExpectedDestination | undefined,
 ): BranchIntegrationAssessment {
   if (recheck.kind !== "checked") return { kind: "refused", reason: "selection" };
   const { preview: current, trees, sourceReceipts } = recheck;
@@ -606,8 +611,14 @@ export function assessBranchIntegrationProgress(
   if (control !== "active") return { kind: "held", reason: control };
   const { base, sources } = current;
   if (
+    !expectedDestination ||
+    expectedDestination.revision !== current.revision ||
+    !sameScope(expectedDestination, current) ||
     !destination?.checkoutId ||
     !destination.receiptId ||
+    destination.checkoutId !== expectedDestination.checkoutId ||
+    destination.receiptId !== expectedDestination.receiptId ||
+    destination.branch !== expectedDestination.branch ||
     checkout?.kind !== "managed-worktree" ||
     checkout.availability !== "available" ||
     checkout.id !== destination.checkoutId ||
