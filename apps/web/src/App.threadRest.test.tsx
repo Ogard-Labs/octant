@@ -95,6 +95,13 @@ describe("thread rest from the sidebar", () => {
     await import("./projects/ThreadSnoozeDialog");
   });
 
+  async function renderCodeWorkspace(api: CodeClient) {
+    render(shell(api));
+    // The sidebar can appear before the initial workspace takes focus and closes an open menu.
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await act(() => vi.dynamicImportSettled());
+  }
+
   it("validates a custom local wake time before snoozing the selected thread", async () => {
     const api: CodeClient = {
       ...codes(),
@@ -220,7 +227,7 @@ describe("thread rest from the sidebar", () => {
         message: "The checks already finished.",
       });
 
-      render(shell(api));
+      await renderCodeWorkspace(api);
       const sidebar = await screen.findByRole("navigation", { name: "Projects" });
       const row = await within(sidebar).findByRole("button", { name: /Check the build/ });
       expect(api.queryProjectPullRequests).not.toHaveBeenCalledWith(scoped);
@@ -238,13 +245,15 @@ describe("thread rest from the sidebar", () => {
         await screen.findByRole(role, { name: /^Until checks finish/ }, snoozeDialogWait),
       );
       expect(api.queryProjectPullRequests).toHaveBeenCalledWith(scoped);
+      await waitFor(() =>
+        expect(api.execute).toHaveBeenCalledExactlyOnceWith({
+          kind: "snooze-code-thread-until-checks",
+          threadId: other.id,
+          expectedVersion: other.version,
+          target: { ...repository, forge, host, number: 12, headSha },
+        }),
+      );
       expect(await screen.findByText("The checks already finished.")).toBeVisible();
-      expect(api.execute).toHaveBeenCalledExactlyOnceWith({
-        kind: "snooze-code-thread-until-checks",
-        threadId: other.id,
-        expectedVersion: other.version,
-        target: { ...repository, forge, host, number: 12, headSha },
-      });
       expect(api.executeOperation).not.toHaveBeenCalled();
       expect(api.refreshProjectPullRequests).not.toHaveBeenCalled();
     },
@@ -330,11 +339,7 @@ describe("thread rest from the sidebar", () => {
         throw { category: "invalid", message: "This thread is waiting on you." };
       }),
     };
-    render(shell(codeApi));
-
-    // Let the initial workspace take focus before opening the row menu.
-    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await act(() => vi.dynamicImportSettled());
+    await renderCodeWorkspace(codeApi);
     const row = within(await screen.findByRole("navigation", { name: "Projects" })).getByRole(
       "button",
       { name: /Controller foundation/ },
