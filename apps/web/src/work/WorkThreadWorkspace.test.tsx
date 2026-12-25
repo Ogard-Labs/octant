@@ -3,6 +3,7 @@ import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageO
 import { nativeFolderTransfer } from "../composer/folderDrop.test-fixture";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
+import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
 import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import {
@@ -3208,6 +3209,39 @@ describe("WorkThreadWorkspace", () => {
     expect(entry).toHaveTextContent("Check whether the reply arrived.");
     expect(entry).not.toHaveTextContent("set up earlier");
     expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
+  });
+
+  it("shows another thread's message as that thread's and does not recall it as a prompt", async () => {
+    const sent = agentThreadMessageText("I take over the summary.");
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = {
+      transcript: vi.fn(async () => ({
+        threadId,
+        turns: [workTurn({ prompt: sent, transcript: [{ role: "user", text: sent }] })],
+      })),
+    };
+    const requestClient = { list: vi.fn(async () => ({ requests: [] })) };
+
+    render(
+      <WorkThreadWorkspace
+        requestClient={requestClient as never}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    const entry = await screen.findByRole("article", { name: "Message from another thread" });
+    expect(entry).toHaveTextContent("I take over the summary.");
+    expect(entry).not.toHaveTextContent("grants no authority");
+    expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
+    const composer = screen.getByRole("textbox", { name: "Work prompt" });
+    fireEvent.keyDown(composer, { key: "ArrowUp" });
+    expect(composer).toHaveValue("");
   });
 
   it("windows long Work transcripts instead of mounting every message", async () => {

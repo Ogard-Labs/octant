@@ -68,19 +68,25 @@ function splitAtFences(text: string): ReadonlyArray<ReplySegment> {
   return runs;
 }
 
-/**
- * A reply as prose for the system's text and code for its own block. With
- * `citedFiles`, a file the reply links or names in inline code becomes a link
- * that opens it (see `citedFilePathFromReplyLink`).
- */
-export function replySegments(
-  text: string,
-  options?: { readonly citedFiles?: boolean },
-): ReadonlyArray<ReplySegment> {
+export interface ReplyLinks {
+  /**
+   * A file the reply links or names in inline code becomes a link that opens
+   * it (see `citedFilePathFromReplyLink`).
+   */
+  readonly citedFiles?: boolean;
+  /**
+   * Whether this phone lists a thread, so a link that names it can open it (see
+   * `threadIdFromReplyLink`). A link to any other thread reads as its words.
+   */
+  readonly listsThread?: (threadId: string) => boolean;
+}
+
+/** A reply as prose for the system's text and code for its own block. */
+export function replySegments(text: string, options?: ReplyLinks): ReadonlyArray<ReplySegment> {
   return splitAtFences(text).flatMap((run): ReadonlyArray<ReplySegment> => {
     if (run.kind === "code") return [run];
     const written = run.markdown.replace(/^\n+|\s+$/g, "");
-    const markdown = withoutRemoteMedia(withFileLinks(written, options?.citedFiles === true));
+    const markdown = withoutRemoteMedia(withLinksSettled(written, options ?? {}));
     return markdown.length === 0 ? [] : [{ kind: "prose", markdown }];
   });
 }
@@ -163,8 +169,20 @@ function withoutOtherSchemes(markdown: string): string {
  */
 const CITED_FILE_LINK = "#octant-file-";
 
-// A link or a picture with its target, or a code span; whichever starts first.
-const LINK_OR_CODE = /(!?)\[([^[\]\n]{0,300})\]\(([^()\n]{1,4100})\)|(`+)([^`\n]{1,4100}?)\4(?!`)/g;
+/** A thread link's target as this view writes it: `octant:` would read as another app's address. */
+const THREAD_LINK = "#octant-thread-";
+const THREAD_ID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+
+// A link to a thread, whose title may hold brackets of its own; a link or a
+// picture with its target; or a code span. Whichever starts first.
+const LINK_OR_CODE = new RegExp(
+  [
+    `\\[((?:[^[\\]\\n]|\\[[^[\\]\\n]{0,300}\\]){1,300})\\]\\(octant:thread/(${THREAD_ID})\\)`,
+    /(!?)\[([^[\]\n]{0,300})\]\(([^()\n]{1,4100})\)/.source,
+    "(`+)([^`\\n]{1,4100}?)\\6(?!`)",
+  ].join("|"),
+  "g",
+);
 // What Markdown accepts between a link's parentheses: an address, bare or in
 // angle brackets, and a title.
 const TARGET = /^\s*(?:<([^<>]*)>|([^\s<>]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*$/;
@@ -172,13 +190,14 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const LIST_MARK = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
 
 /**
- * Settles what each link that is not to a web page does. With `citedFiles`, the
- * files a reply cites become links to them: a link whose target is a path, and
- * inline code that reads as one with a folder (`src/app.ts:42`). Every other
- * link to a path or a place in the page opens nothing here, so it reads as its
- * words. Code the prose still holds stays as it was written.
+ * Settles what each link that is not to a web page does. A thread this phone
+ * lists is a link that opens it. With `citedFiles`, the files a reply cites
+ * become links to them: a link whose target is a path, and inline code that
+ * reads as one with a folder (`src/app.ts:42`). Every other link to a thread, a
+ * path or a place in the page opens nothing here, so it reads as its words.
+ * Code the prose still holds stays as it was written.
  */
-function withFileLinks(markdown: string, citedFiles: boolean): string {
+function withLinksSettled(markdown: string, links: ReplyLinks): string {
   let fence: string | undefined;
   let list = false;
   return markdown
@@ -190,22 +209,30 @@ function withFileLinks(markdown: string, citedFiles: boolean): string {
       if (LIST_MARK.test(line)) list = true;
       else if (/^\S/.test(line)) list = false;
       const indentedCode = !list && /^(?: {4}|\t)/.test(line);
-      return indentedCode ? line : lineWithFileLinks(line, citedFiles);
+      return indentedCode ? line : lineWithLinksSettled(line, links);
     })
     .join("\n");
 }
 
-function lineWithFileLinks(line: string, citedFiles: boolean): string {
+function lineWithLinksSettled(line: string, links: ReplyLinks): string {
+  const citedFiles = links.citedFiles === true;
   return line.replace(
     LINK_OR_CODE,
     (
       whole: string,
+      threadTitle: string | undefined,
+      threadId: string | undefined,
       bang: string | undefined,
       words: string | undefined,
       target: string | undefined,
       ticks: string | undefined,
       code: string | undefined,
     ) => {
+      if (threadTitle !== undefined && threadId !== undefined) {
+        return links.listsThread?.(threadId) === true
+          ? `[${threadTitle}](${THREAD_LINK}${threadId})`
+          : threadTitle;
+      }
       if (ticks !== undefined) {
         const file = citedFiles && code !== undefined ? citedFileFromCode(code) : undefined;
         return file === undefined ? whole : `[${whole}](${citedFileLink(file.path)})`;
@@ -227,6 +254,11 @@ function citedFileLink(path: string): string {
     byte.toString(16).padStart(2, "0"),
   ).join("");
   return `${CITED_FILE_LINK}${hex}`;
+}
+
+/** The thread a link this view made opens, or nothing for any other link. */
+export function threadIdFromReplyLink(url: string): string | undefined {
+  return url.startsWith(THREAD_LINK) ? url.slice(THREAD_LINK.length) : undefined;
 }
 
 /** The path a file link this view made opens, or nothing for any other link. */

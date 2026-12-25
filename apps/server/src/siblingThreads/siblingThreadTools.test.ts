@@ -147,6 +147,7 @@ interface HarnessOptions {
   readonly helper?: boolean;
   /** The turn runs for a device paired below the person's own grant. */
   readonly deviceRestricted?: boolean;
+  readonly messaging?: Parameters<typeof createThreadsTools>[0]["messaging"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -279,6 +280,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
       ...(options.callerAccess === undefined ? {} : { callerAccess: options.callerAccess }),
       ...(options.helper === undefined ? {} : { helper: options.helper }),
+      ...(options.messaging === undefined ? {} : { messaging: options.messaging }),
       ...(options.deviceRestricted === undefined
         ? {}
         : { deviceRestricted: options.deviceRestricted }),
@@ -1245,6 +1247,24 @@ describe("the sibling threads tool", () => {
     });
   });
 
+  it("tells a turn that may message and settle threads how to take over another's work", async () => {
+    const actions = { lifecycle: {} as never, messaging: {} as never };
+    for (const mode of ["work", "code"] as const) {
+      const read = async (options: HarnessOptions) => {
+        const { tools, call } = harness({ mode, ...options });
+        const answer = (await call({ operation: "help" })).result as { readonly help: string };
+        return { description: tools.definitions[0]?.description, help: answer.help };
+      };
+      const offered = await read(actions);
+      expect(offered.description).toContain("before taking over another thread's work");
+      expect(offered.help).toContain("To take over another thread's work");
+      expect(offered.help.includes("merge its committed branch")).toBe(mode === "code");
+      const restricted = await read({ ...actions, deviceRestricted: true });
+      expect(restricted.description).not.toContain("taking over");
+      expect(restricted.help).not.toContain("To take over");
+    }
+  });
+
   it("answers help with the usage of exactly the operations this turn is offered", async () => {
     const { tools, call } = harness({ mode: "work" });
 
@@ -1642,6 +1662,44 @@ describe("acting on another computer's threads", () => {
     threadId: remoteThread,
     projectId: projectA,
     memberId: memberX as never,
+  });
+
+  it("says how to take over a thread on another computer only where this turn may reach one", async () => {
+    for (const mode of ["work", "code"] as const) {
+      const help = async (options: {
+        readonly members: ReadonlyArray<string>;
+        readonly held?: string;
+      }) => {
+        const { call } = harness({
+          mode,
+          lifecycle: {} as never,
+          messaging: {} as never,
+          remoteActions: {
+            members: () =>
+              options.members.map((memberId) => ({ memberId: memberId as never, name: "Studio" })),
+            captureLink: () => () => true,
+            grant: async () => ({ status: "refused", kind: "unsupported" }),
+            act: async () => ({ status: "refused", kind: "unsupported" }),
+            recordSent: () => undefined,
+          },
+          ...(options.held === undefined
+            ? {}
+            : {
+                memberStart: () => ({ memberId: options.held ?? "", fenced: true }),
+                memberActs: () => "auto" as const,
+              }),
+        });
+        return ((await call({ operation: "help" })).result as { readonly help: string }).help;
+      };
+      const linked = await help({ members: [memberX] });
+      expect(linked).toContain("For a thread on another computer");
+      expect(linked.includes("fetch that branch and merge it here")).toBe(mode === "code");
+      expect(linked.includes("attach does not cross")).toBe(mode === "work");
+      expect(await help({ members: [] })).not.toContain("For a thread on another computer");
+      expect(await help({ members: [memberY], held: memberX })).not.toContain(
+        "For a thread on another computer",
+      );
+    }
   });
 
   it("sends a message on another computer's thread to that computer with the turn's level, and marks the caller before it reads the answer", async () => {

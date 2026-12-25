@@ -103,7 +103,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_thread_repositories:
     "Use octant_thread_repositories for files and diffs in checkouts explicitly granted to this thread.",
   octant_threads:
-    "See, search, message, launch, organize, configure, fork, queue, or inspect worktrees across threads with octant_threads.",
+    "See, search, message, launch, organize, configure, fork, queue, or inspect worktrees across threads with octant_threads. Link a thread in a reply as [title](octant:thread/<thread id>).",
   octant_transcribe: TRANSCRIBE_TOOL_HOST_LINE,
   octant_workflows:
     "Start, follow, signal or cancel this Project's enabled workflows, or validate a workflow file, with octant_workflows; write one with the writing-workflows skill.",
@@ -121,7 +121,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
  * coordinator's `octant_threads` also starts worker threads.
  */
 const COORDINATOR_THREADS_LINE =
-  "As this Project's coordinator, start worker threads with octant_threads, and see and message the Project's other threads with it.";
+  "As this Project's coordinator, start worker threads with octant_threads, and see and message the Project's other threads with it. Link a thread in a reply as [title](octant:thread/<thread id>).";
 
 /**
  * Where `octant_credential` takes thread secrets, a password manager's value is

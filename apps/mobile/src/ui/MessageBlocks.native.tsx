@@ -4,7 +4,8 @@ import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
 import { fonts, radii, space, typography, useTheme, type ThemeColors } from "../../design-system";
 import { PlainBlocks, ReplyCode, replyCodeLine, type MessageBlocksProps } from "./PlainBlocks";
-import { citedFilePathFromReplyLink, replySegments } from "./replyMarkdown";
+import { citedFilePathFromReplyLink, replySegments, threadIdFromReplyLink } from "./replyMarkdown";
+import { ThreadLinksContext } from "./threadLinks";
 import { useIncreasedContrast } from "./useIncreasedContrast";
 import { useLinkOffer } from "./useLinkOffer";
 
@@ -159,13 +160,20 @@ function Reply(props: MessageBlocksProps) {
   const disabled = useContext(MessageActionsDisabledContext);
   const openCitedFile = props.onOpenCitedFile;
   const citesFiles = openCitedFile !== undefined;
+  const threads = useContext(ThreadLinksContext);
   const segments = useMemo(
-    () => replySegments(props.text, { citedFiles: citesFiles }),
-    [citesFiles, props.text],
+    () =>
+      replySegments(props.text, {
+        citedFiles: citesFiles,
+        listsThread: (threadId) => threads.titleOf(threadId) !== undefined,
+      }),
+    [citesFiles, props.text, threads],
   );
   const pressLink = (url: string) => {
     const path = citedFilePathFromReplyLink(url);
-    if (path !== undefined && openCitedFile !== undefined) openCitedFile(path);
+    const threadId = threadIdFromReplyLink(url);
+    if (threadId !== undefined) threads.open(threadId);
+    else if (path !== undefined && openCitedFile !== undefined) openCitedFile(path);
     else offerLink(url);
   };
   // The iOS inline-code renderer reads UIApplication during off-main layout.
