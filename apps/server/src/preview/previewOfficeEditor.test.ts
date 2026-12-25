@@ -807,9 +807,11 @@ it("fills an empty notes body without replacing the paragraph's end formatting",
   );
 });
 
-it("reuses the notes master, keeps existing relationship IDs and matches its placeholder indexes", async () => {
+function notesMasterParts(link = "") {
   const parts = speakerNotesParts();
+  substitute(parts, notesPath, 'type="body" idx="1"', 'type="body" idx="8"');
   const presentation = "http://schemas.openxmlformats.org/presentationml/2006/main";
+  const drawing = "http://schemas.openxmlformats.org/drawingml/2006/main";
   const type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const master = "ppt/notesMasters/custom.xml";
   const rels = "ppt/slides/_rels/slide1.xml.rels";
@@ -823,10 +825,12 @@ it("reuses the notes master, keeps existing relationship IDs and matches its pla
   parts.set(
     master,
     Buffer.from(
-      `<p:notesMaster xmlns:p="${presentation}"><p:cSld><p:spTree>` +
+      `<p:notesMaster xmlns:p="${presentation}" xmlns:a="${drawing}"><p:cSld><p:spTree>` +
         '<p:sp><p:nvSpPr><p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr></p:sp>' +
         '<p:sp><p:nvSpPr><p:nvPr><p:ph type="body" idx="8"/></p:nvPr></p:nvSpPr></p:sp>' +
-        "</p:spTree></p:cSld></p:notesMaster>",
+        '</p:spTree></p:cSld><p:notesStyle><a:lvl1pPr><a:defRPr i="1">' +
+        link +
+        "</a:defRPr></a:lvl1pPr></p:notesStyle></p:notesMaster>",
     ),
   );
   substitute(
@@ -853,6 +857,11 @@ it("reuses the notes master, keeps existing relationship IDs and matches its pla
     "</Relationships>",
     `<Relationship Id="rId2" Type="${type}/notesMaster" Target="../notesMasters/custom.xml"/></Relationships>`,
   );
+  return { parts, rels, existing, master };
+}
+
+it("reuses the notes master, keeps existing relationship IDs and matches its placeholder indexes", async () => {
+  const { parts, rels, existing } = notesMasterParts();
   const { open, send, path } = file("pptx", parts);
   const { revision } = await open();
   expect((await send({ revision, text: deckText + "\n> Finish" })).kind).toBe("saved");
@@ -866,6 +875,31 @@ it("reuses the notes master, keeps existing relationship IDs and matches its pla
   for (const [name, part] of parts)
     if (name !== "[Content_Types].xml" && name !== rels)
       expect(Buffer.compare(reopened.get(name)!, part), name).toBe(0);
+});
+
+it.each(["hlinkClick", "hlinkMouseOver"])(
+  "refuses to edit or add notes with a %s action inherited from the notes master",
+  async (link) => {
+    const { parts } = notesMasterParts(
+      `<a:${link} action="ppaction://hlinkshowjump?jump=firstslide"/>`,
+    );
+    const { open, send, path, bytes } = file("pptx", parts);
+    const { revision } = await open();
+    for (const text of [deckText.replace("> Revenue", "> Forecast"), deckText + "\n> Finish"])
+      expect(await send({ revision, text })).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+    expect((await open()).revision).toBe(revision);
+  },
+);
+
+it("edits notes with plain master defaults and preserves the master's exact bytes", async () => {
+  const { parts, master } = notesMasterParts();
+  const { open, send, path } = file("pptx", parts);
+  const { revision } = await open();
+  const text = deckText.replace("> Revenue", "> Forecast");
+  expect((await send({ revision, text })).kind).toBe("saved");
+  expect((await open()).text).toBe(text);
+  expect(Buffer.compare(readWorkZip(readFileSync(path)).get(master)!, parts.get(master)!)).toBe(0);
 });
 
 it.each([

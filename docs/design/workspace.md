@@ -2466,8 +2466,9 @@ Otherwise a revised line between candidates can inherit the wrong style. Within
 an empty paragraph, fill the first run only if all runs have the same style.
 Each nonempty line represents one paragraph. Do not infer blank lines that
 the preview omits. Refuse ambiguous or shared notes, locked text, fields,
-links on the shape or its text, embedded breaks and changes spanning
-different styles.
+embedded breaks and changes spanning different styles. Refuse links on
+the shape or its text. Check every level of the notes master’s default
+text styles too, since new and edited paragraphs can inherit those links.
 
 If the slide has no notes part, allocate an unused part name and relationship
 ID. Add the notes part, its slide backlink, a link to the existing notes master

@@ -30,6 +30,11 @@ function noteBody(lines: readonly string[]): string {
   return "<p:txBody><a:bodyPr/><a:lstStyle/>" + noteParagraphs(lines) + "</p:txBody>";
 }
 
+function requireNoLinks(node: OfficeNode): void {
+  for (const link of ["a:hlinkClick", "a:hlinkHover", "a:hlinkMouseOver"])
+    requireOffice(officeDescendants(node, link).next().done);
+}
+
 function placeholder(root: OfficeNode, type: "body" | "sldImg") {
   const tree = slideShapeTree(root);
   const matches = [...officeDescendants(root, "p:ph")].filter(
@@ -44,8 +49,11 @@ function placeholder(root: OfficeNode, type: "body" | "sldImg") {
   const properties = officeChild(officeChild(shape, "p:nvSpPr"), "p:nvPr");
   requireOffice(officeChild(properties, "p:ph") === ph);
   if (type === "body") {
-    for (const link of ["a:hlinkClick", "a:hlinkHover", "a:hlinkMouseOver"])
-      requireOffice(officeDescendants(shape, link).next().done);
+    requireNoLinks(shape);
+    // Notes can inherit a link from a master list level outside the placeholder.
+    if (root.name === "p:notesMaster") {
+      for (const style of officeDescendants(root, "p:notesStyle")) requireNoLinks(style);
+    }
     for (const lock of officeDescendants(shape, "a:spLocks"))
       requireOffice(["0", "false"].includes(lock.attributes.get("noTextEdit") ?? "0"));
   }
