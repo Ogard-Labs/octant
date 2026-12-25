@@ -620,6 +620,9 @@ export class CoordinatorService {
       return refusedAnswer("policy", "The start input is invalid or over its bounds.");
     }
     const caller = this.#ports.readThread(input.callerThreadId);
+    if (caller !== undefined && this.#isCoordinatorDone(caller)) {
+      return refusedAnswer("policy", "This coordinator is marked Done.");
+    }
     if (
       input.assignmentId !== undefined &&
       caller !== undefined &&
@@ -2758,6 +2761,7 @@ export class CoordinatorService {
         worker === undefined ||
         worker.lifecycle !== "active" ||
         coordinator === undefined ||
+        this.#isCoordinatorDone(coordinator) ||
         !this.#readsAsCoordinator(coordinator) ||
         !isLocalWorker(worker, coordinator)
       ) {
@@ -2787,6 +2791,7 @@ export class CoordinatorService {
       return;
     }
     if (
+      this.#isCoordinatorDone(coordinator) ||
       worker.coordinatorChoice?.role === "slow" ||
       worker.coordinatorChoice?.reviewedProviderKind !== undefined ||
       worker.lifecycle !== "active"
@@ -2977,18 +2982,26 @@ export class CoordinatorService {
    * Strict, marks, and model availability always hold; blocks and notifies the
    * coordinator if a dependency is missing or archived without settling.
    */
+  #isCoordinatorDone(coordinator: CodeThread): boolean {
+    return coordinator.completedAt !== undefined || coordinator.markedDoneAt !== undefined;
+  }
+
   async #processStagedStarts(): Promise<void> {
     for (const item of this.#openStagedAll()) {
       if (this.#dispatchingStaged.has(item.stagedStartId)) continue;
       const coordinator = this.#ports.readThread(item.coordinatorThreadId);
+      const coordinatorDone = coordinator !== undefined && this.#isCoordinatorDone(coordinator);
       if (
         coordinator === undefined ||
         coordinator.lifecycle !== "active" ||
+        coordinatorDone ||
         String(coordinator.projectId) !== item.projectId ||
         !this.#readsAsCoordinator(coordinator)
       ) {
         this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "cancelled", {
-          reason: "Coordinator is no longer active.",
+          reason: coordinatorDone
+            ? "Coordinator is marked Done."
+            : "Coordinator is no longer active.",
         });
         continue;
       }
@@ -3056,13 +3069,48 @@ export class CoordinatorService {
             typeof answer.result.reference === "string"
               ? answer.result.reference
               : undefined;
+          const firstTurn =
+            typeof answer.result === "object" &&
+            answer.result !== null &&
+            "firstTurn" in answer.result &&
+            typeof answer.result.firstTurn === "string"
+              ? answer.result.firstTurn
+              : undefined;
+          const resultMessage =
+            typeof answer.result === "object" &&
+            answer.result !== null &&
+            "message" in answer.result &&
+            typeof answer.result.message === "string"
+              ? answer.result.message
+              : undefined;
           const workerThreadId = reference?.split("@")[0];
-          this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
-            ...(workerThreadId === undefined ? {} : { workerThreadId }),
-          });
-          if (reference !== undefined) {
-            alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
+          if (firstTurn === "not-started") {
+            const reason =
+              resultMessage ?? "The worker was created, but its first turn did not start.";
+            this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "blocked", {
+              ...(workerThreadId === undefined ? {} : { workerThreadId }),
+              reason,
+            });
+            alerts.push(
+              reference === undefined
+                ? `- staged start ${item.stagedStartId} created a worker whose first turn did not start: ${reason}`
+                : `- staged start ${item.stagedStartId} created ${reference}, but its first turn did not start: ${reason}`,
+            );
             this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+            await this.#maybeWake(item.coordinatorThreadId, item.coordinatorThreadId, 0, {
+              kind: "notice",
+              playbook: true,
+            }).catch((error: unknown) =>
+              this.#ports.onError?.("A wake turn failed to start.", error),
+            );
+          } else {
+            this.#settleStagedStart(item.coordinatorThreadId, item.stagedStartId, "dispatched", {
+              ...(workerThreadId === undefined ? {} : { workerThreadId }),
+            });
+            if (reference !== undefined) {
+              alerts.push(`- staged start ${item.stagedStartId} dispatched as ${reference}`);
+              this.#stagedAlerts.set(item.coordinatorThreadId, alerts);
+            }
           }
         }
       } finally {

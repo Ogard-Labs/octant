@@ -2265,6 +2265,154 @@ describe("coordinator playbook runs", () => {
     expect(openStaged.size).toBe(1);
   });
 
+  it("cancels queued staged starts when the coordinator is marked Done", async () => {
+    const settledEvents: Array<{ readonly outcome: string; readonly reason?: string }> = [];
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          settledEvents.push({
+            outcome: settled.outcome,
+            ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+          });
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "After Done worker",
+        prompt: "Must not start once coordinator is Done.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    // Mark the coordinator Done before the prerequisite settles.
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, { coordinator: true, completedAt: now, markedDoneAt: now }),
+    );
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    expect(h.executed).toHaveLength(0);
+    expect(openStaged.size).toBe(0);
+    expect(settledEvents).toEqual([
+      { outcome: "cancelled", reason: "Coordinator is marked Done." },
+    ]);
+  });
+
+  it("reports and wakes the coordinator when a dispatched staged worker's first turn is refused", async () => {
+    const settledEvents: Array<{
+      readonly outcome: string;
+      readonly workerThreadId?: string;
+      readonly reason?: string;
+    }> = [];
+    const openStaged = new Map<string, QueuedCoordinatorStart>();
+    const h = harness(false, {
+      stagedStarts: {
+        queued: (coordinatorThreadId, item) => {
+          openStaged.set(item.stagedStartId, {
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
+          });
+        },
+        settled: (_coordinatorThreadId, settled) => {
+          settledEvents.push({
+            outcome: settled.outcome,
+            ...(settled.workerThreadId === undefined
+              ? {}
+              : { workerThreadId: settled.workerThreadId }),
+            ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+          });
+          openStaged.delete(settled.stagedStartId);
+        },
+        open: () => [...openStaged.values()],
+        openFor: (coordinatorThreadId) =>
+          [...openStaged.values()].filter(
+            (entry) => entry.coordinatorThreadId === coordinatorThreadId,
+          ),
+      },
+      startHostTurn: async (threadId) => {
+        if (String(threadId) !== COORDINATOR) {
+          return { status: "refused", message: "Provider is busy." };
+        }
+        return { status: "started", operationId: "op-wake-not-started" };
+      },
+    });
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Staged turn refusal worker",
+        prompt: "Wait then try to start.",
+        after: [`${WORKER}@${PROJECT}`],
+      }),
+    );
+    expect(queued.isError).toBe(false);
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+    );
+    h.states.set(WORKER, "idle");
+    h.states.set(COORDINATOR, "idle");
+    await h.service.sweep();
+
+    expect(settledEvents).toHaveLength(1);
+    expect(settledEvents[0]).toMatchObject({
+      outcome: "blocked",
+      reason: expect.stringContaining("Provider is busy."),
+    });
+    expect(settledEvents[0]?.workerThreadId).toBeDefined();
+    const context = h.service.contextFor(COORDINATOR) ?? "";
+    expect(context).toContain("first turn did not start");
+    expect(context).toContain("Provider is busy.");
+  });
+
   it("retains a staged start in durable storage until worker creation finishes and recovers idempotently after restart", async () => {
     const openStaged = new Map<string, QueuedCoordinatorStart>();
     let releaseFirstCreate: (() => void) | undefined;

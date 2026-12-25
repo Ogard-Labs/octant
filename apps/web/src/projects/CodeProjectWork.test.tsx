@@ -420,12 +420,16 @@ describe("the Project report", () => {
     const baseThread = threads[0]!;
     const codeThreads = [
       ...threads,
-      { ...baseThread, id: otherCoordinatorId, title: "Focused coordinator", coordinator: true },
+      {
+        ...baseThread,
+        id: otherCoordinatorId,
+        title: "Focused coordinator",
+        coordinator: true as const,
+      },
       {
         ...baseThread,
         id: formerCoordinatorId,
         title: "Former coordinator",
-        coordinator: undefined,
       },
       {
         ...baseThread,
@@ -441,7 +445,7 @@ describe("the Project report", () => {
           workerId: worker.threadId,
           operationId: "00000000-0000-4000-8000-000000000041",
           sequence: 41,
-          reportedAt: "2026-11-10T00:05:00.000Z",
+          updatedAt: "2026-11-10T00:05:00.000Z",
           title: worker.title,
           state: "completed",
           summary: "Finished under focused coordinator.",
@@ -450,7 +454,7 @@ describe("the Project report", () => {
           workerId: formerWorkerId,
           operationId: "00000000-0000-4000-8000-000000000042",
           sequence: 42,
-          reportedAt: "2026-11-10T00:04:00.000Z",
+          updatedAt: "2026-11-10T00:04:00.000Z",
           title: "Former worker",
           state: "completed",
           summary: "Finished under former coordinator.",
@@ -486,7 +490,6 @@ describe("the Project report", () => {
             ...worker,
             threadId: formerCoordinatorId,
             title: "Former coordinator",
-            coordinator: false,
             coordinatorThreadId: undefined,
           },
           { ...worker, coordinatorThreadId: otherCoordinatorId },

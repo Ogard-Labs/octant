@@ -318,15 +318,21 @@ export function CodeProjectWork(props: {
     if (ownerId === undefined) return false;
     if (ownerId === conversationId) return true;
     const ownerSummary = byId.get(ownerId);
-    return ownerSummary !== undefined && ownerSummary.coordinator === true;
+    return (
+      ownerSummary !== undefined &&
+      ownerSummary.lifecycle === "active" &&
+      ownerSummary.completedAt === undefined &&
+      ownerSummary.markedDone !== true &&
+      ownerSummary.coordinator === true
+    );
   };
-  const reviewCoordinatorFor = (workerId: CodeThreadId): CodeThread | undefined => {
+  const reviewCoordinatorFor = (
+    workerId: CodeThreadId,
+  ): Pick<CodeThread, "id" | "checkoutId"> | undefined => {
     if (!hasActiveOwnerCoordinator(workerId)) return undefined;
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === undefined) return undefined;
-    return props.codeThreads?.find(
-      (candidate) => String(candidate.id) === String(ownerId) && candidate.lifecycle === "active",
-    );
+    return props.codeThreads?.find((candidate) => String(candidate.id) === String(ownerId));
   };
   const requestReview =
     props.onRequestReview ??
