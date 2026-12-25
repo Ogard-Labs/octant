@@ -13,7 +13,11 @@ ManifestDPIAware true
 ; HKCU, so the installer never asks for administrator rights and never
 ; touches another user's files.
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+!ifdef FAST_COMPRESSION
+  SetCompressor zlib
+!else
+  SetCompressor /SOLID lzma
+!endif
 
 !include LogicLib.nsh
 !include FileFunc.nsh
