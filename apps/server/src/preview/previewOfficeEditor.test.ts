@@ -42,7 +42,7 @@ import {
 import { readWorkZip } from "../work/workZipPort";
 import { MAX_PREVIEW_CHUNK_TEXT_BYTES } from "./previewFormatBudget";
 import { PreviewService, type PreviewAuthorityContext } from "./previewService";
-import { buildXlsxFixture } from "./previewTestFixtures";
+import { buildReviewWorkbookFixture, buildXlsxFixture } from "./previewTestFixtures";
 
 let root: string;
 const windowId = decodeWindowId(randomUUID());
@@ -369,6 +369,25 @@ it("allows edits in a partial Excel preview without losing another visible row",
   expect((await edit("Én")).kind).toBe("saved");
   expect((await open()).text).toBe("Én\nTwo\nThree");
   expect((await preview()).content).toMatchObject([{ rows: [["Én"], ["Two"]] }]);
+});
+
+it("allows the last visible Excel row to fill the render budget before an empty sheet", async () => {
+  const parts = readWorkZip(buildReviewWorkbookFixture());
+  const first = "xl/worksheets/sheet1.xml";
+  const second = "xl/worksheets/sheet2.xml";
+  const input = readWorkZip(buildXlsxFixture([["A"]])).get(first);
+  const empty = readWorkZip(buildXlsxFixture([])).get(first);
+  if (!input || !empty) throw new Error("Missing test worksheet");
+  parts.set(first, input);
+  parts.set(second, empty);
+  const { open, send, preview, path } = file("xlsx", parts, 3);
+  const source = await open();
+  expect((await preview()).content).toMatchObject([{ rows: [["A"]] }, { rows: [] }]);
+
+  expect((await send({ revision: source.revision, text: "é" })).kind).toBe("saved");
+  expect((await open()).text).toBe("é");
+  expect((await preview()).content).toMatchObject([{ rows: [["é"]] }]);
+  expect(readWorkZip(readFileSync(path)).get(second)).toEqual(empty);
 });
 
 it("keeps later Excel sheets visible when dates, formula details and frozen panes share the render limit", async () => {

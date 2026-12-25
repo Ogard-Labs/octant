@@ -450,8 +450,9 @@ export function visibleWorkbookRows(
   const parsed = parseWorkbook(bytes, budget, "document");
   if (!parsed) return undefined;
   const rows: number[] = [];
-  for (const { descriptor } of workbookWindows(parsed, budget, true)) {
-    rows[descriptor.worksheet - 1] = descriptor.endRow;
+  for (const { descriptor, payload } of workbookWindows(parsed, budget, true)) {
+    // The descriptor names row 1 even for a worksheet with no rows.
+    rows[descriptor.worksheet - 1] = payload.rows.length ? descriptor.endRow : 0;
   }
   return rows;
 }
