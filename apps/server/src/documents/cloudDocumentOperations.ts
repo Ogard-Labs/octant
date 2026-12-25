@@ -289,6 +289,21 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     return { operationId, edit: copyEdit(edit), revision, outcome };
   }
 
+  // The draft itself includes the operation ID. A pending copy made with
+  // independent grants must stay hidden until the destination is authorized too.
+  function canRevealDraft(
+    scope: CloudDocumentScope,
+    opaqueRef: string,
+    { change, outcome }: Retained,
+  ) {
+    return (
+      outcome !== "unconfirmed" ||
+      change.kind !== "copy" ||
+      change.sharedGrant ||
+      copyPair(scope, opaqueRef, change) !== undefined
+    );
+  }
+
   function draft(scope: CloudDocumentScope, { opaqueRef, operationId }: Recover) {
     const access = resolve(options, scope, opaqueRef, "read");
     const stored = drafts.get(operationId);
@@ -297,7 +312,8 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       !stored ||
       stored.change.scope !== owner(scope) ||
       stored.change.originalKey !== sourceKey(access.source) ||
-      stored.change.originalIdentity !== recoveryIdentity(access)
+      stored.change.originalIdentity !== recoveryIdentity(access) ||
+      !canRevealDraft(scope, opaqueRef, stored)
     )
       return undefined;
     return asDraft(stored);
@@ -321,7 +337,11 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     const interrupted =
       anchor === undefined && scope.actor === "person"
         ? Array.from(drafts.values()).find(
-            ({ change, outcome }) => outcome === "unconfirmed" && owns(change),
+            (stored) =>
+              stored.outcome === "unconfirmed" &&
+              anchorOf(stored.change.edit) !== undefined &&
+              owns(stored.change) &&
+              canRevealDraft(scope, opaqueRef, stored),
           )
         : undefined;
     const snapshot = await read(
@@ -335,10 +355,14 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     if (!snapshot || !stillAllowed(options, scope, opaqueRef, "read", access)) return refused;
     const { version, content, format } = snapshot;
     const pending = journal.pending(key);
+    const current = pending ? drafts.get(pending) : undefined;
+    // Keep the write barrier even when the operation is hidden.
+    const showPending = current
+      ? owns(current.change) && canRevealDraft(scope, opaqueRef, current)
+      : pending && authorizedRecord(scope, opaqueRef, pending, access)?.outcome === "unconfirmed";
     const retained = Array.from(drafts.values()).findLast(
       ({ change }) =>
-        (!pending || change.operationId === pending) &&
-        owns(change) &&
+        (pending ? showPending && change.operationId === pending : owns(change)) &&
         anchorOf(change.edit) === anchorOf(content),
     );
     let proposal = retained && asDraft(retained);
@@ -368,12 +392,6 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
         };
       }
     }
-    const change = pending ? drafts.get(pending)?.change : undefined;
-    // Keep the write barrier even when the operation is hidden. After a
-    // restart, disclosing the pending ID requires the same grants as a check.
-    const showPending = change
-      ? owns(change)
-      : pending && authorizedRecord(scope, opaqueRef, pending, access)?.outcome === "unconfirmed";
     const canCopy =
       pending === undefined &&
       snapshot.canCopy &&
