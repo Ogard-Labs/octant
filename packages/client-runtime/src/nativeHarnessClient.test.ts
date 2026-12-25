@@ -69,6 +69,86 @@ describe("native harness client", () => {
     expect(result).toMatchObject({ kind: "routing-refused", reason: "stale-version" });
   });
 
+  it("sends the choice for helpers of started threads only with a change that makes it, and reads it back", async () => {
+    const sent: unknown[] = [];
+    const subject = client(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as { helpersOfStartedThreads?: string };
+      sent.push(body);
+      return Response.json({
+        kind: "routing-settings",
+        settings: {
+          configuration: { slots: [], jobSlots: [] },
+          helpersOfStartedThreads: body.helpersOfStartedThreads ?? "model-roles",
+          version: sent.length,
+          updatedAt: "2026-09-05T12:00:00.000Z",
+        },
+      });
+    });
+    const configuration = { slots: [], jobSlots: [] };
+    expect(
+      await subject.updateRouting({
+        configuration,
+        helpersOfStartedThreads: "model-roles",
+        expectedVersion: 0,
+      }),
+    ).toMatchObject({
+      kind: "routing-settings",
+      settings: { helpersOfStartedThreads: "model-roles", version: 1 },
+    });
+    expect(await subject.updateRouting({ configuration, expectedVersion: 1 })).toMatchObject({
+      kind: "routing-settings",
+      settings: { helpersOfStartedThreads: "model-roles", version: 2 },
+    });
+    expect(sent).toEqual([
+      { configuration, helpersOfStartedThreads: "model-roles", expectedVersion: 0 },
+      { configuration, expectedVersion: 1 },
+    ]);
+  });
+
+  it("sends the switch for a thread's own choice of its agents' model only with a change that makes it, and reads it back", async () => {
+    const sent: unknown[] = [];
+    const subject = client(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as { helperModelsPerThread?: boolean };
+      sent.push(body);
+      return Response.json({
+        kind: "routing-settings",
+        settings: {
+          configuration: { slots: [], jobSlots: [] },
+          helperModelsPerThread: body.helperModelsPerThread ?? true,
+          version: sent.length,
+          updatedAt: "2026-09-05T12:00:00.000Z",
+        },
+      });
+    });
+    const configuration = { slots: [], jobSlots: [] };
+    expect(
+      await subject.updateRouting({
+        configuration,
+        helperModelsPerThread: true,
+        expectedVersion: 0,
+      }),
+    ).toMatchObject({
+      kind: "routing-settings",
+      settings: { helperModelsPerThread: true, version: 1 },
+    });
+    expect(await subject.updateRouting({ configuration, expectedVersion: 1 })).toMatchObject({
+      kind: "routing-settings",
+      settings: { helperModelsPerThread: true, version: 2 },
+    });
+    expect(
+      await subject.updateRouting({
+        configuration,
+        helperModelsPerThread: false,
+        expectedVersion: 2,
+      }),
+    ).toMatchObject({ kind: "routing-settings", settings: { helperModelsPerThread: false } });
+    expect(sent).toEqual([
+      { configuration, helperModelsPerThread: true, expectedVersion: 0 },
+      { configuration, expectedVersion: 1 },
+      { configuration, helperModelsPerThread: false, expectedVersion: 2 },
+    ]);
+  });
+
   it("reports an unauthorized session read as a typed failure", async () => {
     const subject = client(async () => Response.json({ error: "no" }, { status: 401 }));
     await expect(subject.session("00000000-0000-4000-8000-000000000020")).rejects.toBeInstanceOf(

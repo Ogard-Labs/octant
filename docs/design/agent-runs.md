@@ -290,7 +290,11 @@ disabled accounts (`disabled`, `not-ready`, `tools-unsupported`, `project-policy
 provider profile names, IDs, driver kinds, and model IDs/labels (bounding model
 lists to 25 per provider with `omittedModels` when `search` is omitted), reports
 the parent's `inheritedProviderInstanceId`, `inheritedModelId`, `inheritedReasoning`,
-and `inheritedOptions`, and exposes full per-model `options` (`effort`,
+and `inheritedOptions`, says in `targetSelection.unnamed` what a helper that names
+no model runs on in this thread (`model-roles`, `thread-model`, or `picked-model`
+with `pickedModel` naming the one account, model and reasoning level the person
+picked for this thread's agents; `roleSlots` is true only for the first), and
+exposes full per-model `options` (`effort`,
 `thought_level`, `thinking`, `reasoning`, selection enums, and boolean toggles).
 Explicit `delegate` targets accept either an exact `providerInstanceId` or a unique
 case-insensitive profile `displayName`, plus validated per-model `options` (including
@@ -302,10 +306,55 @@ Link thread actions (`thread.member-action-sent@1`), supporting `status`, `wait`
 (single `runId` or mixed local/remote `runIds`), `steer`, `follow-up`, `cancel`,
 and non-secret `answer` with outside-content marking and framing. A provider that can answer counts even when its catalog is
 degraded (a Foundry deployment its models route does not list); a direct
-endpoint model is a target only once its tools are verified. With no explicit target, both harnesses use the same role-to-slot
-mapping and host/Project model slots (Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was). An unconfigured route can inherit the
-authorized parent target; a configured but unavailable or disallowed route does
-not bypass its settings. The selected target and routing decisions remain
+endpoint model is a target only once its tools are verified. With no explicit target, what
+runs the helper depends on the thread (maintainer decision, 2026-12-23). In a
+thread that reads as a coordinator and in a worker a coordinator started, both
+harnesses use the same role-to-slot mapping and host/Project model slots
+(Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard
+problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was).
+In any other thread, a Chat thread and one a routine started included, the
+helper runs on the thread's own provider, model and options, judged by an
+explicit target's checks, and is refused with the reason when it cannot run:
+no role is walked and nothing falls through to one. The person's
+**Agents in threads you start** in Settings › Orchestration (**Use the
+thread's model**, the default, or **Use model roles**) routes those threads'
+helpers by the roles too. The host decides this at each helper start from its
+own records: whether the thread reads as a coordinator, the worker lineage it
+recorded when a coordinator started the thread (kept after that coordinator
+stops coordinating), and the saved choice. No tool input or client value
+reaches the decision, an explicit target wins in every thread, and a helper
+that names a role (`modelRole`, below) is routed by that role in every thread
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). With
+**Choose agent models per thread** on, a Chat, Work or Code thread a person
+started may carry its own choice, set in its model picker's
+[Agents row](thread-view.md#agents-row), and the order at a helper's start is
+then: an explicit target, a named role, the thread's choice, and last
+**Agents in threads you start** (maintainer decision, 2026-12-23). The
+thread's choice is the thread's model, model roles, or one picked model. A
+picked model stands in for an explicit target the agent did not give: it is
+judged by an explicit target's checks, the helper's reasoning level is the one
+the agent asks for or else the picked one, and like an explicit target it
+journals no route decision. When it cannot run the helper the delegation is
+refused with `delegate-picked-model-unavailable`, naming the model, its
+provider and the check it failed, and no other model is tried. A coordinator
+and a worker never read such a choice, and a stored one is not read while the
+switch is off. Where roles
+route it, a helper
+with no explicit target runs on any enabled provider's model, as one with an
+explicit target does (maintainer decision, 2026-12-23): the walk of the role's
+models judges each by an explicit target's checks (its provider ready, allowed
+by the Project's policy, carrying Octant's tools at the helper's level, and the
+model offering the reasoning level asked for) and steps past one that fails,
+with its reason in the journaled route decision. Octant Harness's own rule,
+which skips a model the harness cannot run itself, does not apply, since a
+helper is a managed child run on its own provider's runtime
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). An unconfigured route inherits the
+authorized parent target on any provider, judged the same way; a configured but unavailable or disallowed route does
+not bypass its settings. Either way the thread's own model is journaled as an
+`inherited-parent` route decision that names the job's role as the one that
+chose nothing. When no model can run the helper the delegation is
+refused (`delegate-route-no-eligible-candidate`) with each model and the check
+it failed, and the agent may name a model. The selected target and routing decisions remain
 visible. Off, paused, and unauthorized parents cannot start helpers. A parent
 that read outside content can: at Full access delegation is not refused and
 the mark follows into the child; outside Strict it is not refused at any
@@ -319,6 +368,47 @@ asks through the host's single-use approval card on the thread (class
 `agents.delegate`), which every thread's composer shows, ended with the tool
 call that asked; a Work routine run, which nobody can answer, still refuses.
 The reviewer at Auto does not answer in the person's place.
+
+`delegate` also takes one optional `modelRole`, the id of a model role, and the
+host then picks the helper's model from that role (maintainer decision,
+2026-12-23). It resolves the role's list with the walk a routed helper takes:
+the Project's choice for the role, then Settings'; the main model first; a
+fallback when the main one cannot run the helper; the role's breaker and
+cooldowns; each model judged by an explicit target's checks; and a journaled
+route decision naming the role. A role with no models resolves as an
+unconfigured role does: Builder's list, then the thread's own model. It works
+in every thread that can start a helper, one where model roles otherwise route
+no helper included, because the call names the role. It only picks the model:
+the helper's `role` still decides what the helper may do, and mode, admission,
+level, worktree, limits and the outside-content rules are unchanged. A helper
+may name Scout (`task`), Quick edit (`quick`), Builder (`default`), Hard
+problems (`deep`), Reviewer (`slow`) and any role of the person's own, by its
+id. Sees images and Advisor do other jobs and Settings hides Planner and Small
+jobs, so those four ids read as unknown; a
+[review flow](review-flows.md#modelrole-on-delegate)'s check is never offered
+them either, from the same list. Three refusals carry a message the agent can
+act on:
+
+- `delegate-model-role-unknown`: no role a helper may name has that id. The
+  answer lists the ids that do, in `modelRoles`.
+- `delegate-model-role-conflict`: `modelRole` came with `providerInstanceId` or
+  `modelId`, or with a linked computer (`member`), because a computer's model
+  roles never cross a link. Nothing is sent to that computer.
+- `delegate-model-role-asks-first`: the role the walk reads has **Ask before
+  using** (the named role, or Builder where the named role has no models), so
+  no helper starts on it unasked. The message tells the agent to tell the
+  person; no approval card is raised.
+
+A role none of whose models can run the helper is refused with the route's own
+codes, as a helper with no named model is. `capabilities` lists `modelRoles`
+beside `roles`: each role a helper may name, with its `id`, its `name` as
+Settings shows it and `ready`, true when a model the role resolves to can run a
+helper now at the default helper level. Readiness is judged as `delegate`
+judges the role, apart from **Ask before using**, which `delegate` answers with
+its own refusal. An answer for a linked computer (`member`) lists none. The
+tool's help says to pass `modelRole` when a review flow's stage names it and,
+in a thread a person started, only when the person names the role, as it passes
+a model only when the person tags one.
 
 A finished child's result reaches its parent as a queued delivery turn, or,
 while the parent's turn is running on a runtime that steers (Claude Code,

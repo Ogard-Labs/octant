@@ -122,16 +122,35 @@ export const ADVISOR_ROLE: ModelRolePresentation = {
     "A second model reviews each turn and can pause the run for you. It costs one extra request per turn.",
 };
 
-export function rolePresentation(id: string): ModelRolePresentation {
+function builtInRolePresentation(id: string): ModelRolePresentation | undefined {
   return (
     MODEL_ROLES.find((role) => role.id === id) ??
     (id === ADVISOR_ROLE.id ? ADVISOR_ROLE : undefined) ??
-    HIDDEN_ROLE_PRESENTATIONS.find((role) => role.id === id) ?? {
-      id,
-      label: id,
-      meaning: "A custom role.",
-    }
+    HIDDEN_ROLE_PRESENTATIONS.find((role) => role.id === id)
   );
+}
+
+export function rolePresentation(id: string): ModelRolePresentation {
+  return builtInRolePresentation(id) ?? { id, label: id, meaning: "A custom role." };
+}
+
+/**
+ * A role as this host's person sees it: a role of their own shows the name
+ * they gave it, and its id where it has none.
+ */
+export function rolePresentationIn(
+  configuration: Pick<NativeHarnessRoutingConfiguration, "slots">,
+  id: string,
+): ModelRolePresentation {
+  const builtIn = builtInRolePresentation(id);
+  if (builtIn !== undefined) return builtIn;
+  const label = configuration.slots.find((slot) => String(slot.id) === id)?.label;
+  return { id, label: label ?? id, meaning: "A custom role." };
+}
+
+/** Whether the role is one of the person's own: removing its last model removes the role. */
+export function isOwnModelRole(id: string): boolean {
+  return builtInRolePresentation(id) === undefined;
 }
 
 /** What an empty role does, in the words its chooser shows. */

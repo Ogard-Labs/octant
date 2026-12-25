@@ -2106,23 +2106,21 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         action === "save-docx"
       ) {
         setHtmlFileBusy(false);
-        if (action !== "save-csv") {
-          // A save can outlive this tab or finish after a different version
-          // was selected. Only follow the version that the edit just saved.
-          if (
-            activeClientRef.current !== props.client ||
-            activeCanvasIdRef.current !== props.tab.canvasId
-          )
-            return;
-          const current = selectedVersionIdRef.current;
-          if (current === undefined) return;
-          if (
-            requestedPick !== versionPick.current ||
-            (current !== selectedVersionId && current !== lastCommitRef.current?.versionId)
-          ) {
-            setHtmlFileMessage("The Canvas changed. Choose the version to review again.");
-            return;
-          }
+        // A save can outlive this tab or finish after a different version
+        // was selected. Only follow the version that the edit just saved.
+        if (
+          activeClientRef.current !== props.client ||
+          activeCanvasIdRef.current !== props.tab.canvasId
+        )
+          return;
+        const current = selectedVersionIdRef.current;
+        if (current === undefined) return;
+        if (
+          requestedPick !== versionPick.current ||
+          (current !== selectedVersionId && current !== lastCommitRef.current?.versionId)
+        ) {
+          setHtmlFileMessage("The Canvas changed. Choose the version to review again.");
+          return;
         }
         setDialog(action);
         return;

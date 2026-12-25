@@ -397,6 +397,101 @@ describe("a coordinator's proposal chosen from the roles", () => {
     expect(stale).toMatchObject({ status: "refused", reason: "proposal-changed" });
   });
 
+  function proposeWithFlow(world: ReturnType<typeof fixture>, flow?: string) {
+    const thread = world.createdThreads.get(ids.thread);
+    if (thread === undefined) throw new Error("Expected the fixture thread");
+    world.createdThreads.set(ids.thread, { ...thread, coordinator: true });
+    const proposed = world.service.proposeForCoordinator(threadId, draft, {
+      executionPolicy: "approval-gated",
+      providerInstanceId: ids.provider,
+      modelId: "model-1",
+      choice: deepChoice,
+      modelName: "Model One",
+      ...(flow === undefined ? {} : { flow }),
+    });
+    if (proposed.status !== "proposed") throw new Error("Expected proposal");
+    return proposed.proposal;
+  }
+
+  it("carries the review flow a start named and starts the worker with it", async () => {
+    const world = fixture();
+    const proposal = proposeWithFlow(world, "Security");
+    expect(proposal.workerOptions).toMatchObject({ flow: "Security", choice: deepChoice });
+    await world.service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: proposal.id,
+      expectedVersion: 1,
+      creation: managedCreation(),
+    });
+    expect(world.contexts[0]).toMatchObject({
+      coordinatorThreadId: ids.thread,
+      coordinatorFlow: "Security",
+      coordinatorChoice: deepChoice,
+    });
+  });
+
+  it("starts a worker with no review flow from a proposal that names none", async () => {
+    const world = fixture();
+    const proposal = proposeWithFlow(world);
+    expect(proposal.workerOptions).not.toHaveProperty("flow");
+    await world.service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: proposal.id,
+      expectedVersion: 1,
+      creation: managedCreation(),
+    });
+    expect(world.contexts[0]).toMatchObject({ coordinatorThreadId: ids.thread });
+    expect(world.contexts[0]).not.toHaveProperty("coordinatorFlow");
+  });
+
+  it("keeps the review flow when the person chooses Use Builder instead", async () => {
+    const world = fixture({
+      rechooseAsBuilder: () => ({
+        status: "chosen",
+        resolved: {
+          providerInstanceId: ids.provider,
+          modelId: "builder-model",
+          choice: { role: "default", rank: "main" },
+          modelName: "Builder Model",
+        },
+      }),
+    });
+    const proposal = proposeWithFlow(world, "Security");
+    const outcome = await world.service.resolveProposal(windowId, {
+      kind: "use-builder-for-planner-work-proposal",
+      proposalId: proposal.id,
+      expectedVersion: 1,
+    });
+    expect(outcome).toMatchObject({
+      status: "rechosen",
+      proposal: { workerOptions: { flow: "Security", modelId: "builder-model" } },
+    });
+  });
+
+  it("rebuilds a proposal's review flow from the journal", () => {
+    const world = fixture();
+    const proposal = proposeWithFlow(world, "Security");
+    rebuildProjection({
+      connection: world.persistence.connection,
+      journal: world.persistence.journal,
+      projection: new CodeProjection(),
+      clock: () => now,
+    });
+    const replayed = new CodePlannerService({
+      persistence: world.persistence,
+      uuid: () => crypto.randomUUID(),
+      clock: () => now,
+      canAccessProject: () => true,
+      createThread: async () => {
+        throw new Error("unused");
+      },
+      isMarkedWithOutsideContent: () => false,
+    });
+    expect(replayed.assignmentProposal(proposal.id)?.workerOptions).toMatchObject({
+      flow: "Security",
+    });
+  });
+
   it("refuses Use Builder instead on a proposal whose model was not chosen from the roles", async () => {
     const world = fixture({
       rechooseAsBuilder: () => ({ status: "refused", message: "unused" }),

@@ -18,11 +18,57 @@ import {
   canvasDocxPreview,
   canvasEditableDeck,
   canvasEditablePptxPreview,
+  canvasSpreadsheetCsvPreview,
   canvasSpreadsheetXlsxPreview,
 } from "@octant/domain";
 import { bytesToBase64 } from "../preview/renderedFileKind";
 import { budgetWorkbook, canvasFixture, earlierSpreadsheetDocument } from "./test-fixtures";
 import { saveCanvasHtmlFile } from "./canvasHtmlFile";
+
+it("requires a CSV review and refuses substitutions before creating a browser download", async () => {
+  const { definition, forecast } = earlierSpreadsheetDocument("csv");
+  const sheet = forecast.sheets.find(({ sheetId }) => sheetId === "costs");
+  if (!sheet) throw new Error("Expected the costs worksheet.");
+  const preview = canvasSpreadsheetCsvPreview(forecast, sheet.sheetId, definition.title);
+  if (preview.kind !== "ready") throw new Error("Expected a CSV preview.");
+  const versionId = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
+  const request = {
+    schemaVersion: 1,
+    kind: "canvas-html-file",
+    canvasId,
+    versionId,
+    form: "csv",
+    csv: { blockId: forecast.blockId, sheetId: sheet.sheetId },
+  } as const;
+  const result = {
+    kind: "ready-binary",
+    canvasId,
+    versionId,
+    fileName: "Earlier report.csv",
+    mimeType: "text/csv;charset=utf-8",
+    base64: btoa("Net\r\n50\r\n"),
+  } as const;
+  const load = vi.fn(async () => result);
+  expect(await saveCanvasHtmlFile(load, request)).toContain("Review the CSV file");
+  expect(load).not.toHaveBeenCalled();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    for (const mismatch of [
+      { canvasId: roadmapCanvasId },
+      { versionId: decodeCanvasVersionId("44444444-4444-4444-8444-444444444444") },
+      { mimeType: "text/plain" },
+      { fileName: "Other.csv" },
+      { base64: btoa("Net\r\n25\r\n") },
+    ]) {
+      expect(
+        await saveCanvasHtmlFile(async () => ({ ...result, ...mismatch }), request, preview),
+      ).toMatch(/selected version|differs from the preview/);
+    }
+    expect(click).not.toHaveBeenCalled();
+  } finally {
+    click.mockRestore();
+  }
+});
 
 it("refuses a missing Excel review or a substituted workbook before browser handoff", async () => {
   const { definition, forecast } = earlierSpreadsheetDocument("xlsx");

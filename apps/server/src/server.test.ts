@@ -28,6 +28,9 @@ import {
   type ProviderDriverKind,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
 } from "@octant/contracts";
+import { decodeChangeReviewFlows } from "@octant/contracts/review-flows";
+import { builtInModelRoleName } from "@octant/domain/model-role-names";
+import { reviewFlowsBlockLength } from "@octant/domain/review-flows-policy";
 import {
   Persistence,
   PersistenceStartupFailed,
@@ -258,6 +261,97 @@ describe("startOctantServer", () => {
             commands: 0,
             agents: 0,
             reason: "paused",
+          });
+        }),
+      ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),
+    );
+  });
+
+  it("measures a review flows save with the names the host's model roles carry at that save", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-server-review-flows-"));
+    directories.push(directory);
+    let route: ((request: Request) => Response | Promise<Response>) | undefined;
+    const headers = {
+      "x-octant-window-capability": "A".repeat(43),
+      "content-type": "application/json",
+    };
+    const call = async (path: string, init?: RequestInit) =>
+      assertResponse(await route?.(new Request(`http://127.0.0.1:13773${path}`, init)));
+    const put = (path: string, body: unknown) =>
+      Effect.promise(() => call(path, { method: "PUT", headers, body: JSON.stringify(body) }));
+    const liveQa = {
+      id: "live-qa",
+      candidates: [{ hostId: randomUUID(), providerInstanceId: randomUUID(), modelId: "model-a" }],
+    };
+    const checkedLive = {
+      flows: [
+        {
+          name: "Normal",
+          when: "Most changes.",
+          steps: [
+            [{ kind: "build", modelRole: "default" }],
+            [{ kind: "role-check", name: "Live", modelRole: "live-qa" }],
+          ],
+        },
+      ],
+      otherChecks: [],
+    };
+    const underItsId = reviewFlowsBlockLength(
+      decodeChangeReviewFlows({ expectedVersion: 0, document: checkedLive }).document,
+      (modelRole) => builtInModelRoleName(modelRole) ?? modelRole,
+    );
+    const fitsUnderItsId = {
+      expectedVersion: 0,
+      document: { ...checkedLive, bounds: { blockCharacters: underItsId } },
+    };
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startOctantServer({
+            hostname: "127.0.0.1",
+            port: 0,
+            desktopBridgeSecret: "desktop-secret",
+            serve: (options) => {
+              route = options.fetch;
+              return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
+            },
+          });
+          const registered = yield* Effect.promise(() =>
+            call("/api/desktop/window-authorities", {
+              method: "POST",
+              headers: { "x-octant-desktop-secret": "desktop-secret" },
+              body: JSON.stringify({ windowId: randomUUID(), capability: "A".repeat(43) }),
+            }),
+          );
+          expect(registered.status).toBe(204);
+          const named = yield* put("/api/native-harness/routing", {
+            expectedVersion: 0,
+            configuration: {
+              slots: [{ ...liveQa, label: "Live QA in a real browser window" }],
+              jobSlots: [],
+            },
+          });
+          expect(named.status).toBe(200);
+
+          // The block prints the role's name, which is longer than its id.
+          const refused = yield* put("/api/review-flows", fitsUnderItsId);
+          expect(refused.status).toBe(409);
+          expect(yield* Effect.promise(() => refused.json())).toMatchObject({
+            reason: "bound-exceeded",
+            bound: "blockCharacters",
+          });
+
+          // Once the role reads under its id again, the same save fits.
+          const unnamed = yield* put("/api/native-harness/routing", {
+            expectedVersion: 1,
+            configuration: { slots: [liveQa], jobSlots: [] },
+          });
+          expect(unnamed.status).toBe(200);
+          const saved = yield* put("/api/review-flows", fitsUnderItsId);
+          expect(saved.status).toBe(200);
+          expect(yield* Effect.promise(() => saved.json())).toMatchObject({
+            kind: "review-flows",
+            version: 1,
           });
         }),
       ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),

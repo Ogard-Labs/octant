@@ -117,6 +117,9 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
         ...(input.composer.modelOptionValues === undefined
           ? {}
           : { modelOptionValues: input.composer.modelOptionValues }),
+        ...(input.composer.helperModel === undefined
+          ? {}
+          : { helperModel: input.composer.helperModel }),
         executionPolicy: input.composer.executionPolicy,
         permissionPersistence: input.composer.permissionPersistence,
         ...(input.composer.autoApprove === true ? { autoApprove: true } : {}),
@@ -184,6 +187,9 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
         ...(input.composer.modelOptionValues === undefined
           ? {}
           : { modelOptionValues: input.composer.modelOptionValues }),
+        ...(input.composer.helperModel === undefined
+          ? {}
+          : { helperModel: input.composer.helperModel }),
         executionPolicy: input.composer.executionPolicy,
         permissionPersistence: input.composer.permissionPersistence,
         ...(input.composer.autoApprove === true ? { autoApprove: true } : {}),

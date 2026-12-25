@@ -107,7 +107,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ComposerModelPicker } from "../../providers/ComposerModelPicker";
+import {
+  ComposerModelPicker,
+  type ComposerAgentsChoice,
+} from "../../providers/ComposerModelPicker";
+import { useAgentsModelSettings } from "../../providers/agentsModelSettings";
 import { providerFamilyForThread } from "../../providers/providerFamily";
 import { ComposerStartTray } from "../../composer/ComposerStartTray";
 import { ThreadComposer } from "../../composer/ThreadComposer";
@@ -212,6 +216,11 @@ export interface CodeComposerAdapterProps {
   readonly onCreateThread: (
     input: CodeComposerSubmitInput,
   ) => boolean | void | Promise<boolean | void>;
+  /**
+   * The new thread's choice of its agents' model, for the picker's Agents
+   * row. Absent where the form starts a coordinator or a worker.
+   */
+  readonly agentsChoice?: ComposerAgentsChoice | undefined;
   readonly onCancel: () => void;
   readonly creating?: boolean;
   readonly errorMessage?: string;
@@ -313,6 +322,8 @@ export interface CodeComposerSubmitInput {
   readonly typedByPerson?: true;
   readonly workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice;
   readonly modelOptionValues?: ProviderModelOptionValues;
+  /** The person's choice of the model the new thread's agents run on. */
+  readonly helperModel?: import("@octant/contracts").ThreadHelperModel;
   readonly computerUseSelection?: ExtensionSelection;
   readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
   readonly prompt: string;
@@ -1180,6 +1191,13 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const modelLabel = (selection: ModelPickerSelection | undefined): string =>
     draftStartModelLabel(providerGroups, selection);
 
+  // A thread on another computer follows that computer's settings, so the
+  // row is not offered there. A choice made before Choose agent models per
+  // thread was turned off is kept and not sent.
+  const agentsModelSettings = useAgentsModelSettings();
+  const agentsChoice = isServer ? undefined : props.agentsChoice;
+  const agentsModelToSend =
+    agentsModelSettings?.perThread === true ? agentsChoice?.choice : undefined;
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -1263,6 +1281,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         ...(draftGeneration === undefined ? {} : { draftGeneration }),
         ...typedClaim,
         modelOptionValues,
+        ...(agentsModelToSend === undefined ? {} : { helperModel: agentsModelToSend }),
         ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
         executionPolicy,
         permissionPersistence: isServer || isScratch ? "current-session" : permissionPersistence,
@@ -1300,6 +1319,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             if (created === false) loadBranchNames();
             else if (draftGeneration === drafts?.generation(draftScope ?? "code"))
               images.consume(staged);
+            // A new thread starts at Use Settings: the choice leaves with the
+            // thread that was started with it.
+            if (created !== false) agentsChoice?.onChange(undefined);
             return created;
           })
           .finally(() => {
@@ -1331,6 +1353,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             extensionDraft.clear();
             threadMentions.clear();
             if (sentSource !== undefined) props.stashSource?.change(undefined);
+            void agentsChoice?.onChange(undefined);
             setShortId(newShortId());
           },
         },
@@ -1412,6 +1435,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       canSubmit,
       trimmed,
       modelOptionValues,
+      agentsModelToSend,
+      agentsChoice,
       executionPolicy,
       autoApprove,
       permissionPersistence,
@@ -2002,6 +2027,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                         executionPolicy,
                       }}
                       disabled={props.creating === true || submitting}
+                      agentsChoice={agentsChoice}
                       modelOptionValues={modelOptionValues}
                       onModelOptionChange={(id, value) => {
                         const remaining = Object.fromEntries(

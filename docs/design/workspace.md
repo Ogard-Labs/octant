@@ -897,12 +897,17 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
-  Builder. Settings › Code › Coordinators holds **Starting workers**, **Show workers**
+  Builder. Settings › Orchestration › Coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
   for approval) and its own **Show workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
-- **Show workers.** Settings › Code › Coordinators › **Show workers** is one
+  Under **Models** the same overview holds the Project's **Review flows**
+  choice, **Use Settings** or **Off**, drawn as the roles above it are and
+  read-only where they are: an archived Project and a stale snapshot. A
+  refused choice says so in place of its one-line description
+  ([Review flows: A Project's choice](review-flows.md#a-projects-choice)).
+- **Show workers.** Settings › Orchestration › Coordinators › **Show workers** is one
   select among the page's selects, **Nowhere else** by default: **In the
   sidebar** (workers listed folded under their coordinator), **On the board**
   (worker cards and the Coordinator filter) or **Sidebar and board**. Two
@@ -921,7 +926,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   It opens a panel beside the transcript or a sheet on a narrow window. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
-  **Wake when a message arrives**. Requests stay
+  **Wake when a message arrives**. **Model routing…** opens a dialog with this
+  coordinator's own models per role and its review flows choices
+  ([Coordinator threads: A coordinator's own choices](coordinator-threads.md#a-coordinators-own-choices));
+  it loads on first open and returns focus to the menu's button. On a
+  designated planner it only shows what is in force, and the Project
+  conversation's pane header carries the menu with that one item, read-only
+  too. Requests stay
   above the composer. The panel loads on first open. **Playbooks** opens
   a dialog with each live run of this
   coordinator (its steps in order with their state in words and, for a done
@@ -941,8 +952,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   heading gives the group's state and count once. Idle workers in Working
   keep their own **Idle** label. Each row has the title, the model
   (with the same fallback or chosen note as the Agents dock's worker row), the
+  [review flow](coordinator-threads.md#a-workers-review-flow) it was started
+  with when it has one, the
   pull request link when there is one, and when it last changed; a row opens
-  the worker. A worker waiting on a person is always under Needs you, whatever
+  the worker. The flow is the name alone, one more quiet fact on the row's
+  line after the model, shortened the way the model is, with the full name on
+  hover and "Review flow:" before it for a screen reader. It is where a person
+  sees which flow a proposed worker carried, since the proposal's card does
+  not show it. A worker waiting on a person is always under Needs you, whatever
   else is true of it. The panel reads the same window thread list the Agents
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
@@ -1810,6 +1827,21 @@ destination that supports the displayed format. **Check result** checks an
 unconfirmed operation without sending it again. Changing the active pane,
 binding or grant retires the previous view. Cloud documents stay out of
 Canvas, artifacts and replicas.
+
+For Google Docs and Slides, show the opened paragraph number or shape ID
+with its text. Explain that page or slide layout and formatting are omitted.
+Keep the opened text in place while another address is typed. Only **Open
+selection** or Enter in the address field requests that selection. In the
+read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
+the selection without moving focus.
+
+For OneDrive files and mail attachments, show the byte count and read-only
+status. Show plain text only for valid UTF-8 up to 65,536 bytes without a
+null character. Otherwise say the preview is unavailable. Keep markup and
+links inert. Never start a browser session or fetch external content to
+fill in a preview. Let Tab reach the text and Shift+Tab return to the
+controls. Wrap long lines and scroll within the reading area. With the
+plain-text preview focused, Home and End move to its first and last lines.
 
 Show an opened Google Sheets range as a read-only table. Use only the
 returned anchor and text. Typing another address or moving between cells

@@ -8,20 +8,18 @@ import {
   type CanvasHtmlFileForm,
 } from "@octant/contracts/canvas-export";
 import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
-import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import {
   buildCanvasDocx,
   buildCanvasEditablePptx,
   canvasEditableDeck,
   canvasEditablePptxFileName,
   type CanvasEditableDeck,
+  buildCanvasSpreadsheetCsv,
   buildCanvasSpreadsheetXlsx,
   canvasDocxFileName,
-  canvasExportStem,
   canvasPaperLook,
   canvasShareActiveBlocks,
-  canvasSpreadsheetXlsxDownloadName,
-  serializeCanvasSpreadsheetCsv,
+  canvasSpreadsheetFileName,
 } from "@octant/domain";
 
 type EditableFormat = Extract<CanvasHtmlFileForm, "docx" | "xlsx" | "csv" | "pptx">;
@@ -40,27 +38,29 @@ interface EditableFile {
   readonly bytes: Uint8Array;
 }
 
+function tooLarge(format: EditableFormat): CanvasExportRefusal {
+  return {
+    kind: "refused",
+    code: "too-large",
+    message: `The ${format.toUpperCase()} file exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
+  };
+}
+
 function editableFile(
   title: string,
   format: EditableFormat,
   bytes: Uint8Array,
 ): EditableFile | CanvasExportRefusal {
-  if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
-    return {
-      kind: "refused",
-      code: "too-large",
-      message: `The ${format.toUpperCase()} file exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
-    };
-  }
+  if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) return tooLarge(format);
   const fileName =
     format === "docx"
       ? canvasDocxFileName(title)
       : format === "pptx"
         ? canvasEditablePptxFileName(title)
-        : `${isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas"}.${format}`;
+        : canvasSpreadsheetFileName(title, format);
   return {
     kind: "rendered",
-    fileName: format === "xlsx" ? canvasSpreadsheetXlsxDownloadName(fileName) : fileName,
+    fileName,
     mimeType: mimeTypes[format],
     bytes,
   };
@@ -137,15 +137,16 @@ export function renderCanvasEditableExport(
     if (format === "xlsx") {
       bytes = buildCanvasSpreadsheetXlsx(spreadsheet, modifiedAt, look);
     } else {
-      const text = serializeCanvasSpreadsheetCsv(spreadsheet, choice.csv?.sheetId);
-      if (text === undefined) {
+      const csv = buildCanvasSpreadsheetCsv(spreadsheet, choice.csv?.sheetId);
+      if (csv.kind === "too-large") return tooLarge(format);
+      if (csv.kind === "unavailable") {
         return {
           kind: "refused",
           code: "unavailable",
           message: "The selected worksheet is unavailable in this workbook.",
         };
       }
-      bytes = new TextEncoder().encode(text);
+      bytes = new TextEncoder().encode(csv.text);
     }
   }
   return editableFile(definition.title, format, bytes);

@@ -855,8 +855,8 @@ prompt is therefore built to be appended, never rewritten:
     (`renderProviderTurnPrompt`). Octant Harness instead makes `instructions`
     and `skill-instructions` its system prompt, followed by
     the person's own instructions (`person-instructions`,
-    `project-instructions`, `orchestration-instructions`), and renders the
-    rest this way.
+    `project-instructions`, `orchestration-instructions`) and then
+    `review-flows`, and renders the rest this way.
   - _Measured_ against local stand-in endpoints (Codex 0.120.0 through
     0.164.0; Claude Code 2.1.211 and 2.1.318): placement, persistence across
     resume and compaction, size limits, and that consecutive requests share a
@@ -865,7 +865,10 @@ prompt is therefore built to be appended, never rewritten:
   `skill-instructions`, which carry Octant's instructions and skills,
   `person-instructions`, `project-instructions` and
   `orchestration-instructions`, the person's own instructions for Octant,
-  keyed so an edit is a revision, `project-memory`
+  keyed so an edit is a revision, `review-flows`, which Octant writes from the
+  person's [review flows](review-flows.md#how-a-turn-receives-it) under one
+  fixed key (`octant-review-flows`) for a coordinator and for a worker started
+  with a flow, `project-memory`
   and `work-item`) that the session
   already holds are left out of the turn; per-turn blocks (messages, summaries,
   mentions, issue context, handoffs, and `turn-instructions`, Octant's
@@ -875,9 +878,12 @@ prompt is therefore built to be appended, never rewritten:
   carries a `key`: a newer version under the same key is sent and appended
   after the older one, which counts as a revision rather than a withdrawal, so
   nothing else is restated. When a held standing block is no longer part of
-  the turn's context at all (a deselected skill), the whole context is sent
+  the turn's context at all (a deselected skill, or review flows the person
+  deleted or turned off for the Project), the whole context is sent
   again behind a fixed note that it replaces all earlier Octant context, so a
-  stale copy never stands alone. The rule is `providerTurnContextDelta` in
+  stale copy never stands alone. The review flows block names roles and never
+  models, so a change to a role's models sends nothing. The rule is
+  `providerTurnContextDelta` in
   `@octant/provider-sdk/chat-conformance`.
 - **Orientation and order.** Every mode on every provider opens Octant's
   instructions with one fixed orientation block per mode

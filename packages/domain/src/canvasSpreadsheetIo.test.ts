@@ -9,6 +9,7 @@ import {
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import {
   buildCanvasSpreadsheetXlsx,
+  canvasSpreadsheetCsvPreview,
   canvasSpreadsheetXlsxPreview,
   parseCanvasSpreadsheetCsv,
   parseCanvasSpreadsheetXlsx,
@@ -41,6 +42,62 @@ function sampleSpreadsheet() {
 }
 
 describe("canvasSpreadsheetIo", () => {
+  it("samples CSV records after redaction and checks bytes beyond the sample", () => {
+    const base = sampleSpreadsheet();
+    const book = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...base.sheets[0],
+          rows: [
+            { id: "first", cells: ["Café,\r\nOslo", 1] },
+            { id: "second", cells: ["/private/notes.txt", 2] },
+            { id: "third", cells: ["=literal", 3] },
+            { id: "last", cells: ["Hidden", 4] },
+          ],
+        },
+      ],
+    });
+    const preview = canvasSpreadsheetCsvPreview(book, "s1", "/private/notes.txt");
+    if (preview.kind !== "ready") throw new Error("Expected a CSV preview.");
+    const first = 'Item,Amount\r\n"Café,\r\nOslo",1\r\n[redacted],2\r\n\'=literal,3';
+    expect(preview.fileName).toBe("canvas.csv");
+    expect(preview.sample).toBe(first + "\n…");
+    const bytes = (end: string) => new TextEncoder().encode(first + "\r\nHidden," + end);
+    expect(preview.byteLength).toBe(bytes("4\r\n").length);
+    expect(preview.matches(bytes("4\r\n"))).toBe(true);
+    expect(preview.matches(bytes("5\r\n"))).toBe(false);
+    expect(preview.matches(bytes("4"))).toBe(false);
+    expect(canvasSpreadsheetCsvPreview(book, "missing", "Costs")).toEqual({ kind: "unavailable" });
+  });
+
+  it("keeps the reviewed CSV filename well formed when the stem ends inside an emoji", () => {
+    const title = "a".repeat(79) + "😃";
+    const preview = canvasSpreadsheetCsvPreview(sampleSpreadsheet(), "s1", title);
+    if (preview.kind !== "ready") throw new Error("Expected a CSV preview.");
+    expect(preview.fileName).toBe("a".repeat(79) + "\uFFFD.csv");
+  });
+
+  it("bounds the UTF-8 CSV before offering a download with repeated formula results", () => {
+    const base = sampleSpreadsheet();
+    const book = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...base.sheets[0],
+          rows: [
+            { id: "first", cells: ["é".repeat(32_000)] },
+            ...Array.from({ length: 115 }, (_, i) => ({
+              id: `copy${i}`,
+              cells: [{ formula: "=A1" }],
+            })),
+          ],
+        },
+      ],
+    });
+    expect(canvasSpreadsheetCsvPreview(book, "s1", "Costs")).toEqual({ kind: "too-large" });
+  });
+
   it("samples the outgoing cells, including safe cross-sheet results, and verifies every sheet", () => {
     const base = sampleSpreadsheet();
     const sheet = base.sheets[0];

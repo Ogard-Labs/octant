@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { NativeHarnessRouter } from "./nativeHarnessRouter";
 import type { OneShotOutcome } from "./nativeHarnessSingleShot";
 import { createNativeHarnessSecondOpinionPort } from "./nativeHarnessSecondOpinion";
 
@@ -127,6 +128,59 @@ describe("second opinion", () => {
     const { ask, reportFailure } = fixture({ route: () => selected(primary), ...input } as never);
     expect(await ask({ question: "Is this safe?" })).toBeUndefined();
     expect(reportFailure).not.toHaveBeenCalled();
+  });
+
+  it("steps past an Advisor model the harness cannot run and asks the next one", async () => {
+    const journal: unknown[] = [];
+    const complete = vi.fn(
+      async (_request: unknown): Promise<OneShotOutcome> => ({
+        status: "completed",
+        text: "Keep it small.",
+      }),
+    );
+    const ask = createNativeHarnessSecondOpinionPort(
+      {
+        router: new NativeHarnessRouter({
+          store: {
+            host: () =>
+              ({
+                configuration: {
+                  slots: [{ id: "advisor", candidates: [primary, backup] }],
+                  jobSlots: [],
+                },
+                version: 1,
+                updatedAt: "2026-10-06T12:00:00.000Z",
+              }) as never,
+            projectOverride: () => undefined,
+          },
+          isReady: () => true,
+          // The first model is on a provider that is not an Octant Harness endpoint.
+          canRunInHarness: (candidate) =>
+            candidate.providerInstanceId !== primary.providerInstanceId,
+        }),
+        sessions: {
+          ensure: vi.fn(() => ({}) as never),
+          recordRouteDecision: (_threadId: string, decision: unknown) => {
+            journal.push(decision);
+          },
+        },
+        resolveDriver: () => ({}) as never,
+        scratchRoot: "/scratch",
+        uuid: () => "00000000-0000-4000-8000-000000000042",
+        complete: complete as never,
+      },
+      scope,
+    );
+    expect(await ask({ question: "Should I split this diff?" })).toBe("Keep it small.");
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ modelId: "advisor-backup" }));
+    expect(journal).toMatchObject([
+      {
+        kind: "failure-fallback",
+        candidate: backup,
+        rejected: [{ candidate: primary, reasons: ["not-harness-runnable"] }],
+      },
+    ]);
   });
 
   it("stops waiting when the turn is cancelled and does not blame the model", async () => {

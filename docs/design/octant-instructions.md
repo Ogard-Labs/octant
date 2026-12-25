@@ -107,6 +107,16 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   a running session is sent its whole standing context again without the text
   (the rule in Held standing context), so a cleared rule never stands alone in
   its history.
+- **Review flows come after them.** A coordinator, and a worker started with a
+  flow, also get one `review-flows` block, which Octant writes from the
+  person's [review flows](review-flows.md#how-a-turn-receives-it). It is
+  placed after `orchestration-instructions`, so after everything the person
+  wrote in words, and before person memory. It follows the same rules as the
+  three texts: standing under one fixed key, added to Octant Harness's system
+  prompt after them, sent on the turns Octant starts, listed in the inspector
+  as Review flows, and counted with Octant's instructions in a Code window.
+  No other thread gets it: a worker started without a flow, a helper, and a
+  Chat or Work thread.
 
 ## Authority
 
@@ -143,7 +153,11 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 - Export my data carries them: an `instructions` page with your instructions
   and orchestration, and bounded `project-instructions` pages with each
   Project's text that is not empty, since a host can hold more Projects than
-  one page carries.
+  one page carries. After them it carries the person's review flows as one
+  `review-flows` page with the whole record (the flows, the other checks, the
+  bounds and Use flows in), with anything in a name, a "when" line or a note
+  that looks like a secret redacted as it is everywhere in the export. A
+  Project's own Review flows choice is a Code setting and is not in the page.
 - Deleting a Project deletes its Project instructions. A Project is archived
   rather than removed, so this is the Project-scoped purge that already erases
   Project memory: it erases the `project-instructions` aggregate from the

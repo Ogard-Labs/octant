@@ -119,4 +119,20 @@ describe("the Workers panel's rows", () => {
       "Sonnet 5.5",
     ]);
   });
+
+  it("carries the review flow a worker was started with, and none for a worker started without one", () => {
+    const rows = coordinatorWorkerRows(
+      [
+        worker({ id: "flow", coordinatorFlow: "Security", updatedAt: "2" as never }),
+        worker({ id: "plain", updatedAt: "1" as never }),
+      ],
+      "c",
+      () => "Sonnet 5.5",
+    );
+    expect(rows.map((row) => [row.threadId, row.flow])).toEqual([
+      ["flow", "Security"],
+      ["plain", undefined],
+    ]);
+    expect(rows[1]).not.toHaveProperty("flow");
+  });
 });

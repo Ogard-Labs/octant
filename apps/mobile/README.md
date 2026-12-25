@@ -169,8 +169,9 @@ and no Internet permission. The runner removes its own install and temporary
 build tree, leaving the emulator and its settings as supplied.
 
 The test enters the offline demo and opens **Settings → Linux Studio →
-Updates**. It scrolls controls above the tab bar, taps each update twice
-and loses the start reply. The next inspection simulates a session change
+Updates**. It checks the computer name on Updates and Reconnect and scrolls
+the last policy choice above the tab bar and floating New button. It taps
+each update twice and loses the start reply. The next inspection simulates a session change
 that pauses polling. **Retry status** must trigger a fresh inspection before
 the app goes into the background and reconnects on return. The in-memory host requires
 one start and status reads for that request. It rolls 2.0.0 back to 1.0.0 with data restored,

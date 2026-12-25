@@ -21,7 +21,7 @@ export function navigatorSnapshot(
 ): NavigatorAssistantSnapshot {
   return {
     status: "ready",
-    settingsTarget: { section: "harness", setting: "default-model" },
+    settingsTarget: { section: "navigator", setting: "default-model" },
     threadId: NAVIGATOR_THREAD_ID,
     transcript: [],
     defaultProvider: { providerInstanceId: NAVIGATOR_PROVIDER_ID, modelId: "model-a" },

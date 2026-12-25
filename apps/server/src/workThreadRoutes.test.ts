@@ -445,6 +445,93 @@ describe("Work thread routes", () => {
     );
   });
 
+  it("takes the model a thread's agents run on only from the person, at a change and at a start", async () => {
+    const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
+    const route = routeFixture({ execute });
+    const remoteDeviceId = "73000000-0000-4000-8000-000000000020";
+    const post = (command: Record<string, unknown>) =>
+      request("/api/work/threads/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+    const from = (
+      command: Record<string, unknown>,
+      principal: { readonly origin: string; readonly admittedBy?: "host-person" | "hub-roster" },
+    ) => {
+      const remote = post(command);
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "73000000-0000-4000-8000-000000000021" as never,
+          ...principal,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return remote;
+    };
+    const create = {
+      kind: "create-work-thread",
+      threadId,
+      projectId,
+      title: "Draft brief",
+      providerInstanceId: "73000000-0000-4000-8000-000000000004",
+      modelId: "model-a",
+      hostId: "local",
+      bindingRevisionId: "72000000-0000-4000-8000-000000000008",
+    };
+    const commands = [
+      {
+        kind: "set-work-thread-helper-model",
+        threadId,
+        expectedVersion: 1,
+        helperModel: { kind: "thread-model" },
+      },
+      // Returning to Use Settings is the person's change too.
+      { kind: "set-work-thread-helper-model", threadId, expectedVersion: 1 },
+      { ...create, helperModel: { kind: "thread-model" } },
+    ];
+    for (const command of commands) {
+      for (const principal of [
+        { origin: "https://octant.invalid", admittedBy: "hub-roster" },
+        { origin: "https://octant.invalid" },
+        { origin: AGENT_ACCESS_ORIGIN },
+      ] as const) {
+        const refused = await route(from(command, principal));
+        expect(refused?.status).toBe(403);
+        expect(await refused?.json()).toEqual({
+          category: "unauthorized",
+          message:
+            "Only you, from a window or a device you paired, can choose the model a thread's agents run on.",
+        });
+      }
+    }
+    expect(execute).not.toHaveBeenCalled();
+
+    for (const command of commands) {
+      for (const person of [
+        post(command),
+        from(command, { origin: "https://octant.invalid", admittedBy: "host-person" }),
+      ]) {
+        expect((await route(person))?.status).toBe(200);
+        expect(execute).toHaveBeenLastCalledWith(
+          expect.anything(),
+          expect.objectContaining({ kind: command.kind }),
+          expect.objectContaining({ fromPerson: true }),
+        );
+      }
+    }
+    // Only a command that sets the choice carries the mark.
+    expect((await route(post(create)))?.status).toBe(200);
+    expect((execute.mock.lastCall as ReadonlyArray<unknown> | undefined)?.[2]).not.toHaveProperty(
+      "fromPerson",
+    );
+  });
+
   it("refuses a hub-introduced device raising a Work thread or the Work default to Full access, and lets it lower one", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
     const route = routeFixture({ execute });

@@ -1,6 +1,7 @@
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   WorkThreadFailure as WorkThreadFailureSchema,
@@ -50,6 +51,7 @@ import {
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsRestricted,
   boundPrincipalIsAgent,
+  boundPrincipalIsThePerson,
   readPrincipalRouteContext,
 } from "./principalRouteContext";
 import { eventActorForPrincipal } from "./principalEventActor";
@@ -676,10 +678,25 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
           origin,
         );
       }
+      // Which model a thread's agents run on is the person's choice, at a
+      // window on this host or on a device they paired. An agent's grant and a
+      // hub-introduced device may change a thread's model, never this.
+      const setsHelperModel =
+        command.kind === "set-work-thread-helper-model" ||
+        (command.kind === "create-work-thread" && command.helperModel !== undefined);
+      const fromPerson = boundPrincipalIsThePerson(request);
+      if (setsHelperModel && !fromPerson) {
+        return failureResponse(
+          { category: "unauthorized", message: THREAD_HELPER_MODEL_REFUSALS["not-a-person"] },
+          403,
+          origin,
+        );
+      }
       return jsonResponse(
         decodeWorkThreadCommandResult(
           await dependencies.service.execute(authenticatedWindowId, command, {
             actor: eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
+            ...(setsHelperModel && fromPerson ? { fromPerson: true as const } : {}),
           }),
         ),
         200,

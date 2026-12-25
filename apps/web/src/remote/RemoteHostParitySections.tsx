@@ -11,8 +11,8 @@ import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-syn
 import { LOCAL_HOST_ID, type CodeSettings, type SettingsSettingId } from "@octant/contracts";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { createAgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
-import { AgentRunSettingsPanel } from "../agents/AgentRunSettingsPanel";
-import { NativeHarnessRoutingPanel } from "../harness/NativeHarnessRoutingPanel";
+import { createReviewFlowsClient } from "@octant/client-runtime/review-flows-client";
+import { OrchestrationRolesAndFlows } from "../reviewFlows/OrchestrationRolesAndFlows";
 import { modelRolePickerGroups, modelRoleProviderOptions } from "../harness/modelRoleOptions";
 import { NavigatorAssistantSettingsView } from "../settings/NavigatorAssistantSettingsView";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -83,29 +83,72 @@ export function RemoteComputerPreferences(
   );
 }
 
-interface RemoteModelsProps extends RemoteSettingsProps {
-  readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
+interface RemoteRolesProps extends RemoteSettingsProps {
   readonly onOpenProviders: () => void;
 }
 
+interface RemoteModelsProps extends RemoteRolesProps {
+  readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
+}
+
+/** The paired browser's Orchestration: this computer's model roles, review flows and agents. */
+export function RemoteHostOrchestration(
+  props: RemoteRolesProps & { readonly providerClient: ProviderClient },
+) {
+  const controller = useProviderController({ client: props.providerClient, hostBridge: null });
+  return <RemoteOrchestrationSettings {...props} providerController={controller} />;
+}
+
+/** The paired browser's Navigator & background tasks. */
 export function RemoteHostAutomaticModels(
   props: RemoteModelsProps & { readonly providerClient: ProviderClient },
 ) {
   const controller = useProviderController({ client: props.providerClient, hostBridge: null });
-  return <RemoteHarnessSettings {...props} providerController={controller} />;
+  return <RemoteNavigatorSettings {...props} providerController={controller} />;
 }
 
-export function RemoteHarnessSettings(
-  props: RemoteModelsProps & { readonly providerController: ProviderController },
+/**
+ * Model roles, review flows and agents on the selected computer. Coordinators
+ * and playbooks are left out: each is set on the computer it runs on.
+ */
+export function RemoteOrchestrationSettings(
+  props: RemoteRolesProps & { readonly providerController: ProviderController },
 ) {
-  const { port, codeClient, providerController, onOpenProviders, focusedSetting } = props;
-  const shell = useRemoteShellSettings(port);
+  const { port, providerController, onOpenProviders, focusedSetting } = props;
   const routing = useMemo(() => createNativeHarnessClient(port), [port]);
+  // That computer's flows, through its own route, under the rule its model
+  // roles follow: its person at Full access reads and changes them.
+  const reviewFlows = useMemo(() => createReviewFlowsClient(port), [port]);
   const agents = useMemo(() => {
     // Playbook settings require additional routes on the host.
     const { current, update } = createAgentRunSettingsClient(port);
     return { current, update };
   }, [port]);
+
+  return (
+    <div className="settings-section-stack" id="settings-remote-orchestration">
+      {/* The routing table is evaluated by the selected computer, where its own endpoints are local. */}
+      <OrchestrationRolesAndFlows
+        agentRunSettingsClient={agents}
+        focusedSetting={focusedSetting}
+        groups={modelRolePickerGroups(providerController)}
+        hostId={LOCAL_HOST_ID}
+        onOpenModelEndpoints={onOpenProviders}
+        onVerifyTools={providerController.verifyModelTools}
+        providers={modelRoleProviderOptions(providerController)}
+        reviewFlowsClient={reviewFlows}
+        routingClient={routing}
+      />
+    </div>
+  );
+}
+
+/** Navigator's model and the automatic model calls on the selected computer. */
+export function RemoteNavigatorSettings(
+  props: RemoteModelsProps & { readonly providerController: ProviderController },
+) {
+  const { port, codeClient, providerController, onOpenProviders, focusedSetting } = props;
+  const shell = useRemoteShellSettings(port);
   const personMemoryClient = useMemo(() => createPersonMemoryClient(port), [port]);
   const [codeSettings, setCodeSettings] = useState<CodeSettings>();
 
@@ -139,20 +182,6 @@ export function RemoteHarnessSettings(
 
   return (
     <div className="settings-section-stack" id="settings-remote-automatic-models">
-      {/* The routing table is evaluated by the selected computer, where its own endpoints are local. */}
-      <NativeHarnessRoutingPanel
-        client={routing}
-        hostId={LOCAL_HOST_ID}
-        groups={modelRolePickerGroups(providerController)}
-        providers={modelRoleProviderOptions(providerController)}
-        onOpenModelEndpoints={onOpenProviders}
-        onVerifyTools={providerController.verifyModelTools}
-        focused={focusedSetting === "model-roles"}
-      />
-      <AgentRunSettingsPanel
-        client={agents}
-        focused={focusedSetting === "subagent-creation-posture"}
-      />
       <SettingsProblem state={shell} />
       {shell.settings === undefined ? null : (
         <div inert={shell.busy} aria-busy={shell.busy}>

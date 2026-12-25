@@ -1,0 +1,86 @@
+import type { CloudDocumentEdit } from "@octant/contracts/cloud-documents";
+import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeProjectId } from "@octant/contracts/projects";
+import { createRoot } from "react-dom/client";
+import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
+import DocumentModule from "../dockModules/DocumentModule";
+import { IconDefaults } from "../ui/IconDefaults";
+
+const host = document.createElement("div");
+host.className = "visual-check";
+host.dataset.cloudProbe = "";
+document.getElementById("root")?.setAttribute("hidden", "");
+document.body.append(host);
+const root = createRoot(host);
+
+declare global {
+  interface Window {
+    showCloudDocument: (mode: "work" | "code", title: string, content: CloudDocumentEdit) => void;
+  }
+}
+
+// Only a second open of the exact selection returns the long paragraph or shape.
+window.showCloudDocument = (mode, title, content) => {
+  const bytes = content.kind === "bytes";
+  const refused = async () => ({ outcome: "refused" }) as const;
+  const documents: CloudDocuments = {
+    scopeKey: title,
+    roots: [
+      {
+        opaqueRef: "files",
+        label: bytes ? "OneDrive" : "Drive",
+        route: bytes ? "Microsoft" : "Personal",
+        account: "Lea",
+        service: "files",
+        access: "read-only",
+      },
+    ],
+    destinations: [],
+    client: {
+      browse: async ({ opaqueRef }) =>
+        opaqueRef === "files"
+          ? { outcome: "listed", items: [{ kind: "document", title, opaqueRef: "report" }] }
+          : refused(),
+      open: async ({ opaqueRef, anchor }) => {
+        if (
+          opaqueRef !== "report" ||
+          (anchor !== undefined && (bytes || anchor !== content.anchor))
+        )
+          return refused();
+        return {
+          outcome: "opened",
+          revision: "30000000-0000-4000-8000-000000000003",
+          content:
+            bytes || anchor !== undefined
+              ? content
+              : {
+                  kind: content.kind,
+                  anchor: content.kind === "paragraph" ? "1" : "title",
+                  text: "Overview",
+                },
+          canSave: false,
+          canCopy: false,
+        };
+      },
+      save: refused,
+      saveCopy: refused,
+      reconcile: refused,
+    },
+  };
+  root.render(
+    <IconDefaults>
+      <DocumentModule
+        subject={{
+          mode,
+          projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
+          threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000002"),
+          ...(mode === "code"
+            ? { checkoutId: decodeCodeCheckoutId("20000000-0000-4000-8000-000000000004") }
+            : {}),
+        }}
+        cloudDocuments={documents}
+        onOpenFile={() => undefined}
+      />
+    </IconDefaults>,
+  );
+};

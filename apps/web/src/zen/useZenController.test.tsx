@@ -1568,7 +1568,7 @@ describe("useZenController focus zone", () => {
         initialProps: {
           navigatorAssistantState: {
             kind: "unconfigured",
-            settingsTarget: { section: "harness", setting: "default-model" },
+            settingsTarget: { section: "navigator", setting: "default-model" },
           },
         },
       },
@@ -1587,7 +1587,7 @@ describe("useZenController focus zone", () => {
         kind: "ready",
         snapshot: {
           status: "ready",
-          settingsTarget: { section: "harness", setting: "default-model" },
+          settingsTarget: { section: "navigator", setting: "default-model" },
           threadId: null,
           transcript: [],
           defaultProvider: { providerInstanceId: providerA as never, modelId: "model-a" as never },
@@ -1607,7 +1607,7 @@ describe("useZenController focus zone", () => {
         kind: "ready",
         snapshot: {
           status: "ready",
-          settingsTarget: { section: "harness", setting: "default-model" },
+          settingsTarget: { section: "navigator", setting: "default-model" },
           threadId: "00000000-0000-4000-8000-000000000950" as never,
           transcript: [],
           defaultProvider: { providerInstanceId: providerB as never, modelId: "model-b" as never },
@@ -1817,7 +1817,7 @@ describe("useZenController focus zone", () => {
       kind: "ready",
       snapshot: {
         status: "ready",
-        settingsTarget: { section: "harness", setting: "default-model" },
+        settingsTarget: { section: "navigator", setting: "default-model" },
         threadId: "00000000-0000-4000-8000-000000000950" as never,
         transcript: [],
         defaultProvider: {
@@ -1987,7 +1987,7 @@ describe("useZenController focus zone", () => {
       kind: "ready",
       snapshot: {
         status: "ready",
-        settingsTarget: { section: "harness", setting: "default-model" },
+        settingsTarget: { section: "navigator", setting: "default-model" },
         threadId: "00000000-0000-4000-8000-000000000950" as never,
         transcript: [],
         defaultProvider: {
@@ -2116,7 +2116,7 @@ describe("useZenController focus zone", () => {
           kind: "ready",
           snapshot: {
             status: "ready",
-            settingsTarget: { section: "harness", setting: "default-model" },
+            settingsTarget: { section: "navigator", setting: "default-model" },
             threadId: "00000000-0000-4000-8000-000000000951" as never,
             transcript: [],
             defaultProvider: {

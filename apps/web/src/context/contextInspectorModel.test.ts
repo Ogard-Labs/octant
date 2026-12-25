@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { contextFixture } from "./contextFixtures";
 import {
+  CONTEXT_CATEGORY_ORDER,
   autoCompactRoom,
   compactTokenCount,
+  contextCategoryLabel,
   contextCompositionEntries,
   contextCategoryTone,
   contextEntryControls,
@@ -169,6 +171,40 @@ describe("context inspector presentation model", () => {
       },
     });
     expect(optional.manifestState).toBe("included");
+  });
+
+  it("names the review flows block Review flows, after Orchestration and before person memory, in a tone apart from both", () => {
+    expect(contextCategoryLabel("review-flows")).toBe("Review flows");
+    const at = CONTEXT_CATEGORY_ORDER.indexOf("review-flows");
+    expect(CONTEXT_CATEGORY_ORDER[at - 1]).toBe("orchestration-instructions");
+    expect(CONTEXT_CATEGORY_ORDER[at + 1]).toBe("person-memory");
+    const tone = contextCategoryTone("review-flows");
+    expect(tone).toBeDefined();
+    expect(tone).not.toBe(contextCategoryTone("orchestration-instructions"));
+    expect(tone).not.toBe(contextCategoryTone("person-memory"));
+
+    // A planned thread that carries the block lists it under that name.
+    const fixture = contextFixture();
+    const latestSent = fixture.latestSent;
+    const [request, listed] = latestSent?.manifest.entries ?? [];
+    if (latestSent === undefined || request === undefined || listed === undefined)
+      throw new Error("Fixture is incomplete");
+    const withFlows = {
+      ...fixture,
+      latestSent: {
+        ...latestSent,
+        manifest: {
+          ...latestSent.manifest,
+          entries: [
+            request,
+            { ...listed, category: "review-flows" as const, label: "Review flows" },
+          ],
+        },
+      },
+    };
+    expect(
+      contextWindowModel(withFlows).segments.find((segment) => segment.key === "review-flows"),
+    ).toMatchObject({ label: "Review flows", tone });
   });
 
   it("keeps omitted plan entries out of the visible context composition", () => {

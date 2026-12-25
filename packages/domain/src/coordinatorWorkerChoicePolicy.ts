@@ -1,5 +1,6 @@
 import {
   nativeHarnessSlotCandidateKey,
+  type CoordinatorModelRoleChoice,
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerChoiceRank,
   type CoordinatorWorkerRole,
@@ -10,6 +11,7 @@ import {
   type NativeHarnessSlot,
   type NativeHarnessSlotCandidate,
 } from "@octant/contracts";
+import { modelRoleListInForce } from "./nativeHarnessRoutingPolicy";
 
 /**
  * Which model a coordinator's worker starts on (docs/design/coordinator-threads.md,
@@ -57,10 +59,14 @@ export interface WorkerChoiceFacts {
   readonly seesImagesAvailable: boolean;
 }
 
-/** Settings' roles and the Project's own choice; a role the Project lists wins. */
+/**
+ * Settings' roles, the Project's own choice and the coordinator's own. A role
+ * the coordinator chose models for wins, then one the Project lists.
+ */
 export interface WorkerRoles {
   readonly host: NativeHarnessRoutingConfiguration;
   readonly project?: NativeHarnessRoutingConfiguration | undefined;
+  readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
 }
 
 export interface WorkerChoiceRequest {
@@ -79,6 +85,11 @@ export interface WorkerChoiceRequest {
   readonly model?: string | undefined;
   readonly needsImages?: boolean | undefined;
   readonly why?: string | undefined;
+  /**
+   * The Build role of the review flow the start names. It stands in for the
+   * role `size` picks and is the person's setting, so it needs no `why`.
+   */
+  readonly flowBuildRole?: CoordinatorWorkerRole | undefined;
 }
 
 export interface WorkerCandidateVerdict {
@@ -156,15 +167,15 @@ const BORROWS: Readonly<Record<CoordinatorWorkerRole, ReadonlyArray<CoordinatorW
   slow: ["default", "deep"],
 };
 
-/** The role's list: the Project's when it chose one for this role, else Settings'. */
+/**
+ * The role's list: the coordinator's when it chose one for this role, else
+ * the Project's, else Settings'.
+ */
 export function effectiveWorkerRoleSlot(
   roles: WorkerRoles,
   role: string,
 ): NativeHarnessSlot | undefined {
-  return (
-    roles.project?.slots.find((slot) => String(slot.id) === role) ??
-    roles.host.slots.find((slot) => String(slot.id) === role)
-  );
+  return modelRoleListInForce(role, roles);
 }
 
 /**
@@ -194,12 +205,17 @@ export function workerModelHandles(
   }));
 }
 
-/** The role a request asks for before any list is read. */
+/**
+ * The role a request asks for before any list is read: the Build role of the
+ * flow it names, else the role `size` picks.
+ */
 export function requestedWorkerRole(request: {
   readonly task: CoordinatorWorkerTask;
   readonly size: CoordinatorWorkerSize;
   readonly risk?: "high" | undefined;
+  readonly flowBuildRole?: CoordinatorWorkerRole | undefined;
 }): CoordinatorWorkerRole {
+  if (request.flowBuildRole !== undefined) return request.flowBuildRole;
   if (request.task === "review") return request.risk === "high" ? "deep" : "slow";
   switch (request.size) {
     case "quick":

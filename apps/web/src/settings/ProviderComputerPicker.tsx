@@ -85,7 +85,8 @@ function remoteStatusSuffix(state: FederatedTransportState): string {
 export function ProviderComputerPicker(props: {
   readonly settingId:
     | "providers-computer"
-    | "harness-computer"
+    | "orchestration-computer"
+    | "navigator-computer"
     | "threads-computer"
     | "compaction-computer";
   readonly focused?: boolean;
@@ -93,7 +94,12 @@ export function ProviderComputerPicker(props: {
   readonly remoteSlots: ReadonlyArray<FederatedHostTransportSlot>;
   readonly selectedHostId: string;
   readonly selectedRemote: FederatedHostTransportSlot | undefined;
-  readonly subject: "providers" | "harness settings" | "thread rules" | "compaction settings";
+  readonly subject:
+    | "providers"
+    | "orchestration settings"
+    | "Navigator and background task settings"
+    | "thread rules"
+    | "compaction settings";
   readonly onSelect: (hostId: string) => void;
 }) {
   if (props.remoteSlots.length === 0) return null;

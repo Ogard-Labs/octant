@@ -28,6 +28,8 @@ import type {
   ProviderSessionResume,
   ProviderSessionStart,
 } from "@octant/provider-sdk/driver";
+import { isNativeHarnessDriverKind, modelRolesRouteHelpers } from "@octant/domain";
+import { modelRolesForHelpers } from "@octant/domain/model-role-names";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { createNativeHarnessConnection } from "../harness/nativeHarnessLoop";
 import { NativeHarnessRouter } from "../harness/nativeHarnessRouter";
@@ -46,6 +48,7 @@ import {
 import { agentResultDeliveryBatchPrompt } from "./agentResultDeliveryPrompt";
 import { validateAgentResultDelivery } from "./agentResultDeliveryBatch";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
+import type { AgentsToolUnavailableTarget } from "./agentRunDelegation";
 import { AgentRunEventStore } from "./agentRunEventStore";
 import { AgentRunLiveConversationStore } from "./agentRunLiveConversationStore";
 import { createAgentsManagedTools } from "./agentRunManagedTools";
@@ -260,6 +263,19 @@ function fixture(
   childHarness: Harness,
   spendCeiling?: AgentRunSessionRuntimeOptions["spendCeiling"],
   toolsUnsupportedOn?: StandIn,
+  /**
+   * The Scout role's models in order, which route a research helper started
+   * with no named model; none sets up no role at all. `leftOut` names
+   * stand-ins that are no helper's target, and why. The parent is a thread a
+   * person started, so the roles route its helper only under `helpers`, unless
+   * `coordinatorSide` makes it a coordinator or a coordinator's worker.
+   */
+  routing?: {
+    readonly roles: ReadonlyArray<StandIn>;
+    readonly helpers?: "model-roles";
+    readonly coordinatorSide?: true;
+    readonly leftOut?: Partial<Record<StandIn, AgentsToolUnavailableTarget["reason"]>>;
+  },
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-cross-harness-"));
   const connection = openSqlite(join(directory, "events.sqlite3"));
@@ -395,14 +411,35 @@ function fixture(
       recovery: false,
     }),
   };
+  const scoutModels = (routing?.roles ?? []).map((name) =>
+    decodeNativeHarnessSlotCandidate({
+      hostId: "local",
+      providerInstanceId: standIns[name].instanceId,
+      modelId: standIns[name].modelId,
+    }),
+  );
   const settings = decodeNativeHarnessRoutingSettings({
-    configuration: { slots: [{ id: "default", candidates: [parent] }], jobSlots: [] },
+    configuration: {
+      slots:
+        routing === undefined
+          ? [{ id: "default", candidates: [parent] }]
+          : scoutModels.length === 0
+            ? []
+            : [{ id: NATIVE_HARNESS_BUILT_IN_SLOTS.task, candidates: scoutModels }],
+      jobSlots: [],
+    },
+    ...(routing?.helpers === undefined ? {} : { helpersOfStartedThreads: routing.helpers }),
     version: 1,
     updatedAt: now,
   });
   const router = new NativeHarnessRouter({
     store: { host: () => settings, projectOverride: () => undefined },
     isReady: () => true,
+    // As the host wires it: Octant Harness itself runs only a model endpoint.
+    canRunInHarness: (candidate) => {
+      const name = standInFor(candidate.providerInstanceId);
+      return name !== undefined && isNativeHarnessDriverKind(standIns[name].driverKind);
+    },
   });
   const sessions = new NativeHarnessSessionStore({
     journal,
@@ -419,37 +456,55 @@ function fixture(
     windowId: String(ids.window),
     uuid: randomUUID,
     listTargets: () =>
-      standInNames.map((name) => ({
-        providerInstanceId: String(standIns[name].instanceId),
-        modelIds: [standIns[name].modelId],
-        displayName: `Fixture ${name}`,
-        driverKind: standIns[name].driverKind,
-      })),
+      standInNames
+        .filter((name) => routing?.leftOut?.[name] === undefined)
+        .map((name) => ({
+          providerInstanceId: String(standIns[name].instanceId),
+          modelIds: [standIns[name].modelId],
+          displayName: `Fixture ${name}`,
+          driverKind: standIns[name].driverKind,
+        })),
+    listUnavailableTargets: () =>
+      standInNames.flatMap((name) => {
+        const reason = routing?.leftOut?.[name];
+        return reason === undefined
+          ? []
+          : [
+              {
+                providerInstanceId: String(standIns[name].instanceId),
+                displayName: `Fixture ${name}`,
+                driverKind: standIns[name].driverKind,
+                reason,
+              },
+            ];
+      }),
   };
-  // Both parent harnesses delegate through the same `octant_agents` tool; an
-  // Octant Harness lead's role routing is journaled on its harness session.
+  // Both parent harnesses delegate through the same `octant_agents` tool, and
+  // a routed helper's decision is journaled on the thread's harness session.
   const tools = createAgentsManagedTools({
     ...common,
     isTainted: () => false,
     authorizeCancel: () => true,
     recordResultIngestion: () => true,
-    ...(parentHarness === "Octant Harness"
-      ? {
-          routing: {
-            router,
-            recordDecision: (_parent: unknown, decision: NativeHarnessRouteDecision) => {
-              sessions.ensure({
-                threadId: String(ids.thread),
-                mode: "chat",
-                projectId: undefined,
-                leadSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.default,
-                lead: parent,
-              });
-              sessions.recordRouteDecision(String(ids.thread), decision);
-            },
-          },
-        }
-      : {}),
+    routing: {
+      router,
+      modelRolesApply: () =>
+        modelRolesRouteHelpers({
+          coordinatorSide: routing?.coordinatorSide === true,
+          helpersOfStartedThreads: settings.helpersOfStartedThreads,
+        }),
+      modelRoles: () => modelRolesForHelpers(settings.configuration),
+      recordDecision: (_parent: unknown, decision: NativeHarnessRouteDecision) => {
+        sessions.ensure({
+          threadId: String(ids.thread),
+          mode: "chat",
+          projectId: undefined,
+          leadSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.default,
+          lead: parent,
+        });
+        sessions.recordRouteDecision(String(ids.thread), decision);
+      },
+    },
   });
 
   // The parent admission port is a fixture sink. Actual mode turn admission,
@@ -558,6 +613,13 @@ function fixture(
           modelId: target.modelId,
         }),
       }),
+    /** Starts a helper with no named model, as an agent that leaves the choice to Octant does. */
+    delegateRouted: (task: string) =>
+      tools.execute({
+        name: "octant_agents",
+        inputJson: JSON.stringify({ operation: "delegate", role: "research", task }),
+      }),
+    journaledRoutes: () => sessions.read(String(ids.thread))?.routes ?? [],
     delegateTo: (task: string, to: Harness | StandIn) => {
       const standIn = standIns[to in standIns ? (to as StandIn) : harnessStandIn[to as Harness]];
       return tools.execute({
@@ -959,6 +1021,133 @@ describe("cross-harness delegation with fixture provider transports", () => {
         expect(settled[index]?.text).toContain(expectedReply(name));
       });
       expect(subject.drivers.acp.started).toHaveLength(0);
+    } finally {
+      await subject.close();
+    }
+  });
+
+  async function expectRoutedHelperRanOnProviderRuntime(
+    subject: ReturnType<typeof fixture>,
+    outcome: Awaited<ReturnType<ReturnType<typeof fixture>["delegateRouted"]>>,
+  ) {
+    expect(outcome.result).toMatchObject({
+      status: "accepted",
+      target: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+    });
+    const runId = (outcome.result as { runId: AgentRunId }).runId;
+    await expect.poll(() => subject.provider.started.length).toBe(1);
+    expect(subject.provider.started[0]?.modelId).toBe(standIns.codex.modelId);
+    for (const name of standInNames)
+      if (name !== "codex") expect(subject.drivers[name].acquired).toHaveLength(0);
+    subject.release();
+    await expect.poll(() => subject.persistence.getById(runId)?.lifecycleStatus).toBe("completed");
+    expect(subject.persistence.resultText(runId)).toContain("Fixture provider reply (codex)");
+  }
+
+  it("runs a helper started with no named model on its role's model on a provider that is not an Octant Harness endpoint, where model roles route the thread's helpers", async () => {
+    const subject = fixture("Octant Harness", "Octant Harness", undefined, undefined, {
+      roles: ["codex", "openai-compatible"],
+      helpers: "model-roles",
+    });
+    try {
+      const outcome = await subject.delegateRouted("Check the routed source");
+      await expectRoutedHelperRanOnProviderRuntime(subject, outcome);
+      expect(subject.journaledRoutes()).toMatchObject([
+        {
+          kind: "primary",
+          job: "researcher",
+          slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+          candidate: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+          rejected: [],
+        },
+      ]);
+    } finally {
+      await subject.close();
+    }
+  });
+
+  it("runs a coordinator's or its worker's helper on the role's model while helpers of started threads keep the thread's model", async () => {
+    const subject = fixture("Octant Harness", "Octant Harness", undefined, undefined, {
+      roles: ["codex", "openai-compatible"],
+      coordinatorSide: true,
+    });
+    try {
+      const outcome = await subject.delegateRouted("Check the routed source");
+      await expectRoutedHelperRanOnProviderRuntime(subject, outcome);
+      expect(subject.journaledRoutes()).toMatchObject([
+        {
+          kind: "primary",
+          job: "researcher",
+          slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+          candidate: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+        },
+      ]);
+    } finally {
+      await subject.close();
+    }
+  });
+
+  it("steps past a role's model that is no helper's target, journals why, and runs the helper on the next one", async () => {
+    const subject = fixture("Octant Harness", "Octant Harness", undefined, undefined, {
+      roles: ["acp", "claude", "codex"],
+      leftOut: { acp: "tools-unsupported", claude: "project-policy" },
+      helpers: "model-roles",
+    });
+    try {
+      const outcome = await subject.delegateRouted("Check the routed source");
+      await expectRoutedHelperRanOnProviderRuntime(subject, outcome);
+      expect(subject.journaledRoutes()).toMatchObject([
+        {
+          kind: "failure-fallback",
+          slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+          candidate: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+          rejected: [
+            { candidate: { providerInstanceId: ids.acp }, reasons: ["capability-incompatible"] },
+            { candidate: { providerInstanceId: ids.claude }, reasons: ["project-incompatible"] },
+          ],
+        },
+      ]);
+    } finally {
+      await subject.close();
+    }
+  });
+
+  it("gives a helper of a thread a person started the thread's own model while a role is set up on another model", async () => {
+    const subject = fixture("provider harness", "provider harness", undefined, undefined, {
+      roles: ["openai-compatible", "claude"],
+    });
+    try {
+      const outcome = await subject.delegateRouted("Check with the thread's own model");
+      await expectRoutedHelperRanOnProviderRuntime(subject, outcome);
+      expect(subject.journaledRoutes()).toMatchObject([
+        {
+          kind: "inherited-parent",
+          job: "researcher",
+          requestedSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+          candidate: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+          rejected: [],
+        },
+      ]);
+    } finally {
+      await subject.close();
+    }
+  });
+
+  it("gives a helper its thread's own model when the thread runs on a provider that is not an Octant Harness endpoint and no role is set up", async () => {
+    const subject = fixture("provider harness", "provider harness", undefined, undefined, {
+      roles: [],
+    });
+    try {
+      const outcome = await subject.delegateRouted("Check with the thread's own model");
+      await expectRoutedHelperRanOnProviderRuntime(subject, outcome);
+      expect(subject.journaledRoutes()).toMatchObject([
+        {
+          kind: "inherited-parent",
+          requestedSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+          candidate: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+          rejected: [],
+        },
+      ]);
     } finally {
       await subject.close();
     }

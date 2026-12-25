@@ -17,6 +17,7 @@ import {
 import type { ScriptedWorkflowToolSource } from "../scriptedWorkflows/scriptedWorkflowTools";
 import { turnScopeCurrent } from "../turnScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
+import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CodeService } from "../code/codeService";
@@ -355,6 +356,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "threadFollowUpSuggestions"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
+    | "nativeHarnessRoutingStore"
   > &
   Pick<
     HarnessStateWiring,
@@ -818,6 +820,8 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadService = new WorkThreadService({
       newThreadOfferIds: deps.newThreadOfferIds,
       moveHeld: (id) => threadMoveHeld(persistence.journal, id),
+      helperModelRolesSetUp: () =>
+        helperModelRolesSetUp(deps.nativeHarnessRoutingStore.host().configuration),
       workflowOwnerOfTurn: (threadId, turnId) => {
         const owner = scriptedWorkflowTurnOwner(
           persistence.scriptedWorkflowProjection,

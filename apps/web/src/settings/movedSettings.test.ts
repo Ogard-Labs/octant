@@ -278,10 +278,34 @@ describe("a link written for an earlier Settings layout", () => {
     ["host", "save-diagnostics", "diagnostics"],
     ["host", "export-diagnostics", "diagnostics"],
     ["host", "journal-growth", "diagnostics"],
+    // Octant Harness held what every provider uses.
+    ["harness", "model-roles", "orchestration"],
+    ["harness", "subagent-creation-posture", "orchestration"],
+    ["harness", "subagent-working-minutes", "orchestration"],
+    ["harness", "playbook-steps", "orchestration"],
+    ["harness", "default-model", "navigator"],
+    ["harness", "automatic-model-thread-title", "navigator"],
+    ["harness", "automatic-model-judge", "navigator"],
+    ["providers", "automatic-model-judge", "navigator"],
+    ["code", "code-coordinator-starting", "orchestration"],
+    ["code", "code-coordinator-show-workers", "orchestration"],
+    ["code", "code-coordinator-open-workers", "orchestration"],
   ] as const)("lands %s's %s on %s, the page that holds it now", (page, setting, holder) => {
     const link = currentSettingsLink({ section: page, setting: settingId(setting) });
     expect(link).toEqual({ section: holder, setting });
     expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
+  });
+
+  it("opens Orchestration for a link to the Octant Harness page, and its Computer row", () => {
+    expect(currentSettingsLink({ section: "harness" })).toEqual({ section: "orchestration" });
+    const computer = currentSettingsLink({
+      section: "harness",
+      setting: settingId("harness-computer"),
+    });
+    expect(computer).toEqual({ section: "orchestration", setting: "orchestration-computer" });
+    expect(resolveDeepLink(octantSettingsRegistry, capabilities, computer)?.settingId).toBe(
+      "orchestration-computer",
+    );
   });
 
   it("opens Experimental for a link to the Public entrance page and Notifications for its own", () => {

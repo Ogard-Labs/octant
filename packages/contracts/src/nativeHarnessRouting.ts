@@ -25,6 +25,12 @@ import { ProviderInstanceId, ProviderModelId } from "./providers";
 /** Same ceiling as a multi-model pool: these are the same candidate lists. */
 export const MAX_NATIVE_HARNESS_SLOT_CANDIDATES = 16;
 export const MAX_NATIVE_HARNESS_SLOTS = 32;
+/**
+ * A role's name is shown in a table row, a select and a stage box, and is
+ * carried in the review flows block of every session that reads a flow naming
+ * the role, so it is one short line.
+ */
+export const MAX_NATIVE_HARNESS_SLOT_LABEL_LENGTH = 40;
 
 /**
  * Built-in routing slot ids. `plan` and `smol` stay in the wire schema so
@@ -115,9 +121,21 @@ function uniqueCandidates(candidates: ReadonlyArray<NativeHarnessSlotCandidate>)
  * with the next model when its own stops. Coordinator workers and the harness
  * resolver both read these flags. Absent means the default, so settings
  * stored before the flags existed decode unchanged.
+ *
+ * `label` is the name the person gave a role of their own, so "Live QA" does
+ * not read as `live-qa`. Absent reads as the id. A built-in role keeps its
+ * built-in name whatever this holds. The id never changes: renaming a role
+ * changes only its label.
  */
 export const NativeHarnessSlot = Schema.Struct({
   id: NativeHarnessSlotId,
+  label: Schema.optional(
+    Schema.Trimmed.check(
+      Schema.isNonEmpty(),
+      Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOT_LABEL_LENGTH),
+      Schema.isPattern(/^[^\n\r]*$/),
+    ),
+  ),
   candidates: Schema.Array(NativeHarnessSlotCandidate).check(
     Schema.isMinLength(1),
     Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOT_CANDIDATES),
@@ -188,13 +206,36 @@ export const DEFAULT_NATIVE_HARNESS_JOB_SLOTS: ReadonlyArray<NativeHarnessJobSlo
 ];
 
 /**
+ * Which model runs a helper started with no named model, in a thread a person
+ * starts. A coordinator's helpers and its workers' helpers are routed by model
+ * roles whatever this says. A person who asked one thread for a change did
+ * not ask Octant to pick other models for it, so the default keeps the helper
+ * on the thread's own provider, model and options.
+ */
+export const HelpersOfStartedThreads = Schema.Literals(["thread-model", "model-roles"]);
+export type HelpersOfStartedThreads = typeof HelpersOfStartedThreads.Type;
+
+export const DEFAULT_HELPERS_OF_STARTED_THREADS: HelpersOfStartedThreads = "thread-model";
+
+/**
  * The host default. A Project override may narrow it but never exceed it.
  *
  * A Project override is per role: a slot the override lists replaces the
  * host's slot for that role, and a role it does not list uses the host's.
+ *
+ * `helpersOfStartedThreads` is the person's choice for every thread they
+ * start. Absent means `DEFAULT_HELPERS_OF_STARTED_THREADS`, so settings stored
+ * before it existed decode unchanged.
+ *
+ * `helperModelsPerThread` is the switch that lets one such thread differ: on,
+ * a thread's own choice (`ThreadHelperModel`) is read before
+ * `helpersOfStartedThreads`. Absent means off, so settings stored before it
+ * existed decode unchanged, and a choice kept on a thread is not read.
  */
 export const NativeHarnessRoutingSettings = Schema.Struct({
   configuration: NativeHarnessRoutingConfiguration,
+  helpersOfStartedThreads: Schema.optional(HelpersOfStartedThreads),
+  helperModelsPerThread: Schema.optional(Schema.Boolean),
   version: AggregateVersion,
   updatedAt: UtcTimestamp,
 });
@@ -221,8 +262,15 @@ export const NativeHarnessProjectRoutingOverride = Schema.Struct({
 });
 export type NativeHarnessProjectRoutingOverride = typeof NativeHarnessProjectRoutingOverride.Type;
 
+/**
+ * One change to the host's roles. `helpersOfStartedThreads` and
+ * `helperModelsPerThread` absent each keep the stored choice, so a change to
+ * a role never resets either.
+ */
 export const UpdateNativeHarnessRoutingSettings = Schema.Struct({
   configuration: NativeHarnessRoutingConfiguration,
+  helpersOfStartedThreads: Schema.optional(HelpersOfStartedThreads),
+  helperModelsPerThread: Schema.optional(Schema.Boolean),
   expectedVersion: AggregateVersion,
 });
 export type UpdateNativeHarnessRoutingSettings = typeof UpdateNativeHarnessRoutingSettings.Type;
@@ -280,10 +328,12 @@ export const NativeHarnessRouteFailureReason = Schema.Literals([
 export type NativeHarnessRouteFailureReason = typeof NativeHarnessRouteFailureReason.Type;
 
 /**
- * Why the harness skipped a role's candidate. A role may hold any connected
- * provider's model, because coordinator workers run as ordinary Code threads;
- * the harness runs only its own endpoints, so it steps past the rest with
- * `not-harness-runnable` and never runs them itself.
+ * Why a walk of a role's models stepped past a candidate. A role may hold any
+ * connected provider's model, because coordinator workers run as ordinary Code
+ * threads and a helper runs on its own provider's runtime; the harness runs
+ * only its own endpoints, so in its own model calls it steps past the rest
+ * with `not-harness-runnable` and never runs them itself. A helper's route
+ * never carries that reason.
  */
 export const NativeHarnessCandidateRejectionReason = Schema.Union([
   MultiModelCandidateRejectionReason,
@@ -326,7 +376,11 @@ export const NativeHarnessRouteDecision = Schema.Union([
   Schema.Struct({
     ...RouteDecisionFields,
     kind: Schema.Literal("inherited-parent"),
-    /** The unconfigured role slot; this does not claim a configured selection. */
+    /**
+     * The job's role slot, which chose nothing: it is unconfigured, or model
+     * roles do not apply to the thread. This does not claim a configured
+     * selection.
+     */
     requestedSlotId: NativeHarnessSlotId,
     candidate: NativeHarnessSlotCandidate,
   }),

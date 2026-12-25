@@ -19,7 +19,7 @@ export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "code",
   "worktrees",
   "providers",
-  "harness",
+  "orchestration",
   "compaction",
   "voice",
   "computer-use",

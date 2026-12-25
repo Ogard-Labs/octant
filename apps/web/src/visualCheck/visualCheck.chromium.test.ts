@@ -12,6 +12,7 @@ import type { PictureChange, PictureReport } from "./pictureReport.test-support"
 import { verifyThreadReturn } from "./threadReturn.test-support";
 import { verifyPdfReading } from "./pdfReading.test-support";
 import { verifyWorkbookReading } from "./workbookReading.test-support";
+import { verifyCloudDocumentReading } from "./cloudDocumentReading.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
 import { inShard, picturesOf, visualShard, visualShots, WIDE } from "./sceneList";
 import type { SceneMeta, VisualShot } from "./sceneList";
@@ -159,7 +160,12 @@ interface Base {
 }
 
 /** The checks of reading and returning; each part of a run takes its share of them. */
-const READING_CHECKS = [verifyThreadReturn, verifyPdfReading, verifyWorkbookReading];
+const READING_CHECKS = [
+  verifyThreadReturn,
+  verifyPdfReading,
+  verifyWorkbookReading,
+  verifyCloudDocumentReading,
+];
 
 it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
   "draws the key screens whole, and the way the base draws them",

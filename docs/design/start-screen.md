@@ -398,6 +398,31 @@ title bar and rows) stood here before, and the column jumped when the composer
 replaced it. The words stay for assistive technology, which cannot see the
 shape.
 
+### The agents' model
+
+With **Choose agent models per thread** on, a start screen's model picker
+offers the [Agents row](thread-view.md#agents-row) as an open thread's does: on
+Chat's welcome and on the Chat, Work and Code drafts (maintainer decision,
+2026-12-23). There is no thread to save on yet, so the window holds the choice
+for that start screen. It stays while the screen is covered by Settings or
+another pane, and it is not part of a saved draft. The creation command
+carries it beside the thread's model, so the agents the first message starts
+already follow it.
+
+The computer checks the choice at creation as it checks a later change
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). Only the
+person may send it, from a local window or a device they paired. Model roles
+with no role set up, or a picked model whose provider account is not on this
+computer, refuses the creation with the same words, before a thread or a
+worktree is made. A thread an agent, a routine or an automation starts carries
+no choice, and a creation command from one that names a choice is refused
+rather than started without it, so nothing is dropped unsaid.
+
+Once the thread is created the start screen's choice is cleared and the next
+new thread starts at **Use Settings**. A choice made before the switch was
+turned off is not sent. A draft on another computer's Project, a Project
+overview's quick start and a coordinator's start offer no row.
+
 ### Interrupted first messages
 
 New thread and Project starts pause if the
@@ -713,7 +738,7 @@ appears when the agent marked the decision urgent; it is the agent's claim and
 changes no order. **Add note** reveals a short text field. The note goes with
 the chosen option when sent, and Escape closes it. Number keys type into
 the field rather than pick. When the person has chosen a
-second-opinion model (Settings › Octant Harness › Automatic model calls,
+second-opinion model (Settings › Navigator & background tasks › Automatic model calls,
 off by default), a decision also shows who asked and who reviewed: inside the
 recommended option's button, under its detail, a small muted line with the
 asking thread's provider mark and model and "· asking thread", and inside the
@@ -1518,7 +1543,7 @@ if the draft already holds a source.
 
 Profile, the mode switches, and Navigator are not first-run steps. Profile
 lives in Settings › General, Appearance in Settings › Appearance, and
-Navigator's models in a section of Settings › Octant Harness. No display name is inferred from the OS account. Continue retains
+Navigator's models in a section of Settings › Navigator & background tasks. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
 The rail uses an icon and a short label for each destination. The current

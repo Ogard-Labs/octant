@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_HELPERS_OF_STARTED_THREADS,
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
   DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS,
   NATIVE_HARNESS_BUILT_IN_SLOT_IDS,
@@ -7,6 +8,7 @@ import {
   decodeNativeHarnessProjectRoutingCommand,
   decodeNativeHarnessRouteDecision,
   decodeNativeHarnessRoutingConfiguration,
+  decodeNativeHarnessRoutingSettings,
   decodeNativeHarnessSlot,
   decodeNativeHarnessSlotId,
   decodeUpdateNativeHarnessRoutingSettings,
@@ -147,6 +149,46 @@ describe("native harness routing commands", () => {
         configuration: { slots: [], jobSlots: [] },
         expectedVersion: 4,
         vendorPriority: ["anyone"],
+      }),
+    ).toThrow();
+  });
+
+  it("decodes settings stored before the choice for helpers of started threads existed, and reads the thread's model as its default", () => {
+    const stored = { configuration: { slots: [], jobSlots: [] }, version: 3, updatedAt: at };
+    const settings = decodeNativeHarnessRoutingSettings(stored);
+    expect(settings).toEqual(stored);
+    expect(settings.helpersOfStartedThreads ?? DEFAULT_HELPERS_OF_STARTED_THREADS).toBe(
+      "thread-model",
+    );
+    expect(DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS).not.toHaveProperty("helpersOfStartedThreads");
+    for (const choice of ["thread-model", "model-roles"] as const)
+      expect(
+        decodeNativeHarnessRoutingSettings({ ...stored, helpersOfStartedThreads: choice })
+          .helpersOfStartedThreads,
+      ).toBe(choice);
+    expect(() =>
+      decodeNativeHarnessRoutingSettings({ ...stored, helpersOfStartedThreads: "per-thread" }),
+    ).toThrow();
+  });
+
+  it("carries that choice in a change only when the change makes it", () => {
+    const roleOnly = decodeUpdateNativeHarnessRoutingSettings({
+      configuration: { slots: [], jobSlots: [] },
+      expectedVersion: 4,
+    });
+    expect(roleOnly).not.toHaveProperty("helpersOfStartedThreads");
+    expect(
+      decodeUpdateNativeHarnessRoutingSettings({
+        configuration: { slots: [], jobSlots: [] },
+        helpersOfStartedThreads: "model-roles",
+        expectedVersion: 4,
+      }).helpersOfStartedThreads,
+    ).toBe("model-roles");
+    expect(() =>
+      decodeUpdateNativeHarnessRoutingSettings({
+        configuration: { slots: [], jobSlots: [] },
+        helpersOfStartedThreads: true,
+        expectedVersion: 4,
       }),
     ).toThrow();
   });

@@ -173,6 +173,9 @@ function hostFor(state: ThreadState = {}) {
       isReady: () => true,
       now: () => Date.parse("2026-10-03T10:00:00.000Z"),
     }),
+    coordinatorModelRoles: () => undefined,
+    unnamedHelperModel: () => ({ kind: "thread-model" }),
+    modelRoles: () => [],
     recordRouteDecision: () => undefined,
     parentPaused: () => state.paused === true,
     outsideContentGatesHelpers: () => state.outsideContent === true,
@@ -329,7 +332,7 @@ describe("the agent a person starts from a side task", () => {
         kind: "refused",
         reason: "unavailable",
         message:
-          "Agents are turned off. Turn them on in Settings → Octant Harness → Agents, or do it here.",
+          "Agents are turned off. Turn them on in Settings → Orchestration → Agents, or do it here.",
       });
       expect(host.commands).toEqual([]);
     });
@@ -475,6 +478,7 @@ describe("a refused start, in words for the person at the card", () => {
     "helper-runs-refused",
     "invalid-delegation",
     "delegate-target-unavailable",
+    "delegate-picked-model-unavailable",
     "level-above-parent",
     "reviewer-unavailable",
     "unsupported",
@@ -502,7 +506,7 @@ describe("a refused start, in words for the person at the card", () => {
     "authority-widening",
     "fallback-forbidden",
   ])("writes its own sentence for %s, never the wording meant for the thread's agent", (reason) => {
-    const modelFacing = "Subagents are turned off in Settings → Octant Harness → Agents.";
+    const modelFacing = "Subagents are turned off in Settings → Orchestration → Agents.";
     for (const refusal of [refusedFor(reason), refusedFor(reason, " "), refusedFor(reason, "")]) {
       expect(refusal.reason).toBe("unavailable");
       expect(refusal.message.trim()).toBe(refusal.message);

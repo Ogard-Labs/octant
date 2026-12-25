@@ -127,6 +127,8 @@ describe("fleetUpdatePolicy", () => {
     // that its desktop app itself is updated on that machine.
     const studio = plan.machines.find((machine) => machine.hostId === "remote-studio");
     expect(studio?.disposition).toBe("will-update");
+    expect(studio?.skipReason).toBeUndefined();
+    expect(studio?.octantSkipReason).toBe("remote-desktop-not-yet-supported");
     expect(studio?.octantNote).toBe("Update on that machine.");
   });
 
