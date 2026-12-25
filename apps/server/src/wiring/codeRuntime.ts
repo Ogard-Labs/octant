@@ -4147,6 +4147,34 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
       readThreads: persistence.readCodeCoordinatorThreads,
+      readProjectThreads: (projectId) =>
+        persistence
+          .readCodeThreads()
+          .filter(
+            (thread) =>
+              String(thread.projectId) === String(projectId) && thread.lifecycle !== "archived",
+          ),
+      threadEvidence: (threads) => {
+        const ids = threads.map((thread) => thread.id);
+        let summaries: ReturnType<typeof codeBoardEventStore.summariesForThreads> | undefined;
+        try {
+          summaries = codeBoardEventStore.summariesForThreads(ids);
+        } catch {
+          return new Map();
+        }
+        const facts = new Map<
+          string,
+          NonNullable<ReturnType<typeof codeThreadMetadataService.coordinatorEvidence>>
+        >();
+        for (const thread of threads) {
+          const item = codeThreadMetadataService.coordinatorEvidence(
+            thread,
+            (id) => summaries.get(String(id)) ?? codeBoardEventStore.summaryForThread(id),
+          );
+          if (item !== undefined) facts.set(String(thread.id), item);
+        }
+        return facts;
+      },
       readProject: (projectId) => persistence.readProject(projectId),
       readSettings: () => persistence.readCodeSettings()?.settings,
       readReviewFlows: () => reviewFlows.document(),

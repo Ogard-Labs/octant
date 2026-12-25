@@ -43,6 +43,7 @@ import {
   describeWorkerCandidateRejection,
   effectiveWorkerRoleSlot,
   evaluateCoordinatorDoneWhen,
+  formatCoordinatorEvidenceFacts,
   nextCoordinatorDoneWhenCheck,
   nextWorkerFallback,
   readsAsCoordinator,
@@ -61,6 +62,7 @@ import {
   type CoordinatorDoneWhenPullRequestFact,
   type CoordinatorDoneWhenScheduleState,
   type CoordinatorDoneWhenThreadFact,
+  type CoordinatorEvidenceFacts,
   type MessageWakeDefaults,
   type OfferedProviderModels,
   type WorkerCandidateVerdict,
@@ -114,6 +116,19 @@ export interface CoordinatorServicePorts {
   readonly readThread: (threadId: string) => CodeThread | undefined;
   /** Includes coordinators, designated planners and all workers, even archived workers. */
   readonly readThreads: () => ReadonlyArray<CodeThread>;
+  /**
+   * All non-archived Code threads of one Project, used by the lasting Project
+   * conversation to report Project-wide work without widening authority over
+   * other coordinators' workers. Falls back to `readThreads()` when absent.
+   */
+  readonly readProjectThreads?: (projectId: ProjectId) => ReadonlyArray<CodeThread>;
+  /**
+   * Closed-set host facts (cached PR/check status and changed-file counts) for
+   * roster and notice lines. Never carries titles or agent-written text.
+   */
+  readonly threadEvidence?: (
+    threads: ReadonlyArray<CodeThread>,
+  ) => ReadonlyMap<string, CoordinatorEvidenceFacts>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readSettings: () => CodeSettings | undefined;
   /**
@@ -1321,11 +1336,21 @@ export class CoordinatorService {
   contextFor(threadId: string): string | undefined {
     const coordinator = this.#ports.readThread(threadId);
     if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
+    const isProjectConv = this.#ports.isProjectConversation?.(coordinator) === true;
     const workers = this.#rosterOf(coordinator);
-    const rows = workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS).map((worker) => {
+    const listedWorkers = workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS);
+    const otherProjectThreads = isProjectConv ? this.#otherProjectWork(coordinator) : [];
+    const evidenceTargets: CodeThread[] = [...listedWorkers, ...otherProjectThreads];
+    const evidenceById =
+      evidenceTargets.length === 0 ? undefined : this.#ports.threadEvidence?.(evidenceTargets);
+    const rows = listedWorkers.map((worker) => {
       const state = this.#workerState(worker);
-      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")} (updated ${worker.updatedAt})`;
+      const evidence = formatCoordinatorEvidenceFacts(evidenceById?.get(String(worker.id)));
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${evidence} (updated ${worker.updatedAt})`;
     });
+    const otherProjectRows = isProjectConv
+      ? this.#formatOtherProjectWork(coordinator, otherProjectThreads, evidenceById)
+      : [];
     const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
     this.#notices.delete(threadId);
@@ -1341,7 +1366,7 @@ export class CoordinatorService {
     return [
       "Coordinator roster, written by Octant from its own records (no agent wrote this).",
       "This turn is read-only: start workers with octant_threads start and message them with send.",
-      ...(this.#ports.isProjectConversation?.(coordinator) === true
+      ...(isProjectConv
         ? [
             "This is the lasting Project conversation. Answer questions inline. Start one worker for each distinct executable task. For revisions, read your existing workers and send the change to its worker. Give each confirmed worker’s title and reference. If approval is pending, say so.",
             "For outcomes, blockers or decisions, combine related results in a concise report and cite each worker reference or evidenced pull request. Identify outstanding decisions and the coordinator responsible. Keep the Project open.",
@@ -1358,6 +1383,7 @@ export class CoordinatorService {
         : `Your workers (reference: state)${workers.length > rows.length ? `, newest ${String(rows.length)} of ${String(workers.length)}` : ""}:`,
       ...rows,
       ...linked,
+      ...otherProjectRows,
       ...(changes.length === 0 ? [] : ["Changes since your last turn:", ...changes]),
       ...(unmetDoneWhen === undefined || unmetDoneWhen.length === 0
         ? []
@@ -2439,6 +2465,64 @@ export class CoordinatorService {
           thread.lifecycle !== "archived",
       )
       .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }
+
+  /**
+   * Non-archived threads in the same Project that belong to another
+   * coordinator or are standalone threads, sorted newest first. Used only for
+   * the lasting Project conversation's read-only Project-wide summary.
+   */
+  #otherProjectWork(coordinator: CodeThread): ReadonlyArray<CodeThread> {
+    const source =
+      this.#ports.readProjectThreads?.(coordinator.projectId) ?? this.#ports.readThreads();
+    return source
+      .filter(
+        (thread) =>
+          String(thread.projectId) === String(coordinator.projectId) &&
+          thread.lifecycle !== "archived" &&
+          String(thread.id) !== String(coordinator.id) &&
+          String(thread.coordinatorThreadId) !== String(coordinator.id),
+      )
+      .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }
+
+  /**
+   * Formats host-fact lines for other coordinators' workers and active
+   * standalone threads in the Project. Never carries titles or agent text.
+   */
+  #formatOtherProjectWork(
+    coordinator: CodeThread,
+    candidates: ReadonlyArray<CodeThread>,
+    evidenceById: ReadonlyMap<string, CoordinatorEvidenceFacts> | undefined,
+  ): ReadonlyArray<string> {
+    const visible: Array<{ readonly thread: CodeThread; readonly line: string }> = [];
+    for (const thread of candidates) {
+      const state = this.#workerState(thread);
+      const evidence = evidenceById?.get(String(thread.id));
+      const evidenceText = formatCoordinatorEvidenceFacts(evidence);
+      const isOtherWorker = thread.coordinatorThreadId !== undefined;
+      const isOtherCoordinator = this.#readsAsCoordinator(thread);
+      const hasActivePullRequest =
+        evidence?.pullRequest?.state === "open" || evidence?.pullRequest?.state === "draft";
+      const isActiveStandalone =
+        !isOtherWorker &&
+        !isOtherCoordinator &&
+        (state === "working" || state === "waiting-for-person" || hasActivePullRequest);
+      if (!isOtherWorker && !isActiveStandalone) continue;
+      const ownerPart = isOtherWorker
+        ? `, coordinator ${String(thread.coordinatorThreadId)}@${String(coordinator.projectId)}`
+        : ", standalone";
+      visible.push({
+        thread,
+        line: `- ${String(thread.id)}@${String(coordinator.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")}${ownerPart}${evidenceText} (updated ${thread.updatedAt})`,
+      });
+    }
+    if (visible.length === 0) return [];
+    const shown = visible.slice(0, MAX_COORDINATOR_ROSTER_ROWS);
+    return [
+      `Other active Project work (read-only; cannot direct other coordinators' workers)${visible.length > shown.length ? `, newest ${String(shown.length)} of ${String(visible.length)}` : ""}:`,
+      ...shown.map((entry) => entry.line),
+    ];
   }
 
   #isPlanner(thread: CodeThread): boolean {

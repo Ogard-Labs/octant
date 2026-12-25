@@ -340,3 +340,43 @@ export function coordinatorNoticeFor(
   if (previous === undefined || previous === next) return false;
   return next !== "working";
 }
+
+/**
+ * Strictly closed-set host facts for one thread in a coordinator's roster or
+ * state notice (never agent-written titles, paths, or summaries, so carrying
+ * them never marks the coordinator as having read outside content).
+ */
+export interface CoordinatorEvidenceFacts {
+  readonly pullRequest?: {
+    readonly number: number;
+    readonly state: "open" | "merged" | "closed" | "draft";
+    readonly checks?: "passing" | "pending" | "failing" | "unknown";
+  };
+  readonly changedFiles?: number;
+  readonly insertions?: number;
+  readonly deletions?: number;
+}
+
+/** Formats closed-set host evidence for a single roster or notice line. */
+export function formatCoordinatorEvidenceFacts(
+  evidence: CoordinatorEvidenceFacts | undefined,
+): string {
+  if (evidence === undefined) return "";
+  const parts: string[] = [];
+  if (evidence.pullRequest !== undefined) {
+    const checks =
+      evidence.pullRequest.checks !== undefined && evidence.pullRequest.checks !== "unknown"
+        ? ` checks:${evidence.pullRequest.checks}`
+        : "";
+    parts.push(`PR #${String(evidence.pullRequest.number)} ${evidence.pullRequest.state}${checks}`);
+  }
+  if (evidence.changedFiles !== undefined && evidence.changedFiles > 0) {
+    const diff =
+      evidence.insertions !== undefined && evidence.deletions !== undefined
+        ? ` +${String(evidence.insertions)}/-${String(evidence.deletions)}`
+        : "";
+    const noun = evidence.changedFiles === 1 ? "file" : "files";
+    parts.push(`${String(evidence.changedFiles)} ${noun}${diff}`);
+  }
+  return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
+}

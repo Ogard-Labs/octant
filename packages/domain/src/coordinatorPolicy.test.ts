@@ -6,6 +6,7 @@ import {
   decideCoordinatorStart,
   coordinatorTurnPosture,
   decideMessageWake,
+  formatCoordinatorEvidenceFacts,
   readsAsCoordinator,
 } from "./coordinatorPolicy";
 import { threadsToolOperations } from "./siblingThreadPolicy";
@@ -332,6 +333,25 @@ describe("waking for a message", () => {
     expect(coordinatorNoticeFor("idle", "done")).toBe(true);
     expect(coordinatorNoticeFor("idle", "working")).toBe(false);
     expect(coordinatorNoticeFor(undefined, "idle")).toBe(false);
+  });
+
+  it("formats closed-set host evidence facts without carrying free text", () => {
+    expect(formatCoordinatorEvidenceFacts(undefined)).toBe("");
+    expect(formatCoordinatorEvidenceFacts({ changedFiles: 0 })).toBe("");
+    expect(
+      formatCoordinatorEvidenceFacts({
+        pullRequest: { number: 42, state: "open", checks: "passing" },
+        changedFiles: 3,
+        insertions: 48,
+        deletions: 12,
+      }),
+    ).toBe(", PR #42 open checks:passing, 3 files +48/-12");
+    expect(
+      formatCoordinatorEvidenceFacts({
+        pullRequest: { number: 7, state: "draft", checks: "unknown" },
+        changedFiles: 1,
+      }),
+    ).toBe(", PR #7 draft, 1 file");
   });
 });
 

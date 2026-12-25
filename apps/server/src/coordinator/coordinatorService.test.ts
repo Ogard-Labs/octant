@@ -1555,4 +1555,116 @@ describe("coordinator playbook runs", () => {
       modelOptionValues: { thought_level: "high" },
     });
   });
+
+  it("includes Project-wide host-fact work and PR evidence in the Project conversation roster without titles", () => {
+    const OTHER_COORD = "20000000-0000-4000-8000-000000000010";
+    const OTHER_WORKER = "20000000-0000-4000-8000-000000000011";
+    const STANDALONE_WORKING = "20000000-0000-4000-8000-000000000012";
+    const STANDALONE_IDLE = "20000000-0000-4000-8000-000000000013";
+    const STANDALONE_WITH_PR = "20000000-0000-4000-8000-000000000014";
+    const evidence = new Map([
+      [
+        WORKER,
+        {
+          pullRequest: { number: 42, state: "open" as const, checks: "passing" as const },
+          changedFiles: 3,
+          insertions: 48,
+          deletions: 12,
+        },
+      ],
+      [
+        OTHER_WORKER,
+        {
+          pullRequest: { number: 43, state: "open" as const, checks: "failing" as const },
+        },
+      ],
+      [
+        STANDALONE_WITH_PR,
+        {
+          pullRequest: { number: 44, state: "draft" as const },
+        },
+      ],
+    ]);
+    const h = harness(true, {
+      isProjectConversation: (thread) => String(thread.id) === COORDINATOR,
+      threadEvidence: () => evidence,
+    });
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        title: "Secret own worker title",
+        updatedAt: "2026-11-10T12:05:00.000Z",
+      }),
+    );
+    h.threads.set(
+      OTHER_COORD,
+      codeThread(OTHER_COORD, {
+        coordinator: true,
+        title: "Secret other coordinator title",
+        updatedAt: "2026-11-10T12:01:00.000Z",
+      }),
+    );
+    h.threads.set(
+      OTHER_WORKER,
+      codeThread(OTHER_WORKER, {
+        coordinatorThreadId: OTHER_COORD,
+        title: "Secret other worker title",
+        updatedAt: "2026-11-10T12:04:00.000Z",
+      }),
+    );
+    h.threads.set(
+      STANDALONE_WORKING,
+      codeThread(STANDALONE_WORKING, {
+        title: "Secret standalone title",
+        updatedAt: "2026-11-10T12:03:00.000Z",
+      }),
+    );
+    h.threads.set(
+      STANDALONE_IDLE,
+      codeThread(STANDALONE_IDLE, {
+        title: "Idle standalone title",
+        updatedAt: "2026-11-10T12:02:00.000Z",
+      }),
+    );
+    h.threads.set(
+      STANDALONE_WITH_PR,
+      codeThread(STANDALONE_WITH_PR, {
+        title: "Standalone PR title",
+        updatedAt: "2026-11-10T12:01:30.000Z",
+      }),
+    );
+    h.states.set(WORKER, "working");
+    h.states.set(OTHER_WORKER, "waiting-for-person");
+    h.states.set(STANDALONE_WORKING, "working");
+    h.states.set(STANDALONE_IDLE, "idle");
+    h.states.set(STANDALONE_WITH_PR, "idle");
+
+    const roster = h.service.contextFor(COORDINATOR);
+    expect(roster).toContain(
+      `- ${WORKER}@${PROJECT}: working, PR #42 open checks:passing, 3 files +48/-12 (updated 2026-11-10T12:05:00.000Z)`,
+    );
+    expect(roster).toContain(
+      "Other active Project work (read-only; cannot direct other coordinators' workers):",
+    );
+    expect(roster).toContain(
+      `- ${OTHER_WORKER}@${PROJECT}: waiting-for-person, coordinator ${OTHER_COORD}@${PROJECT}, PR #43 open checks:failing (updated 2026-11-10T12:04:00.000Z)`,
+    );
+    expect(roster).toContain(
+      `- ${STANDALONE_WORKING}@${PROJECT}: working, standalone (updated 2026-11-10T12:03:00.000Z)`,
+    );
+    expect(roster).toContain(
+      `- ${STANDALONE_WITH_PR}@${PROJECT}: idle, standalone, PR #44 draft (updated 2026-11-10T12:01:30.000Z)`,
+    );
+    // Quiet idle standalone threads with no active PR are omitted to keep the roster focused.
+    expect(roster).not.toContain(STANDALONE_IDLE);
+    // No agent-written titles ever leak into the host-fact roster.
+    expect(roster).not.toContain("Secret");
+
+    // A named coordinator (not the Project conversation) stays scoped to its own workers.
+    const namedRoster = h.service.contextFor(OTHER_COORD);
+    expect(namedRoster).toContain(`${OTHER_WORKER}@${PROJECT}: waiting-for-person`);
+    expect(namedRoster).not.toContain("Other active Project work");
+    expect(namedRoster).not.toContain(WORKER);
+  });
 });
