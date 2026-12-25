@@ -251,11 +251,15 @@ const facts = {
       cursor: 4,
       event: { kind: "approval-requested", approvalId },
     } satisfies Shape<CodeOperationEventFrame>),
-  codeQuestion: (requestId: string) =>
+  codeQuestion: (
+    requestId: string,
+    operationId = "e1000000-0000-4000-8000-000000000001",
+    cursor = 5,
+  ) =>
     committed("code.operation-event-recorded@1", {
       threadId: codeThread,
-      operationId: "e1000000-0000-4000-8000-000000000001",
-      cursor: 5,
+      operationId,
+      cursor,
       event: { kind: "input-requested", requestId },
     } satisfies Shape<CodeOperationEventFrame>),
 };
@@ -427,6 +431,37 @@ describe("ordinary-thread notifications", () => {
       "waiting",
       "completion",
     ]);
+  });
+
+  it("delivers each Code question occurrence once even when the provider reuses its id", async () => {
+    const { register, registrations, service, receipts, options } = host();
+    const device = { hostId, deviceId: phone };
+    register(phone);
+    const first = facts.codeQuestion("reused");
+    service.onCommittedAppend(first);
+    await flushRequests(service);
+    expect(receipts()).toHaveLength(1);
+
+    const restarted = new ThreadNotificationDeliveryService(options);
+    const anotherTurn = "e1000000-0000-4000-8000-000000000002";
+    const second = facts.codeQuestion("reused", anotherTurn, 5);
+    const third = facts.codeQuestion("reused", anotherTurn, 8);
+    for (const [previous, next] of [
+      [first, second],
+      [second, third],
+    ] as const) {
+      registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+      restarted.onCommittedAppend(previous);
+      await flushRequests(restarted);
+      expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+      restarted.onCommittedAppend(next);
+      await flushRequests(restarted);
+      expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    }
+    restarted.onCommittedAppend(third);
+    await flushRequests(restarted);
+    expect(receipts().map((row) => row.kind)).toEqual(["waiting", "waiting", "waiting"]);
+    expect(JSON.stringify(receipts())).not.toContain("reused");
   });
 
   it("waits off the delivery queue, consumes the matching follow and leaves its replacement alone", async () => {

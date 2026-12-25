@@ -1294,16 +1294,21 @@ accepts no other type.
   `remote.push-delivery-recorded@1` per device for runs with a `threadId`.
 - For an ordinary thread's approval or question, including a card held by
   a host service, give the person three seconds to answer. A matching
-  task follow ends at the request, even if the phone stays quiet. The
-  delay does not hold up other alerts. Recheck that the same request is
+  task follow ends at the request, even if the phone stays quiet. A
+  repeated Code question ID can represent a new request. Identify the
+  question by operation and frame, so replaying the same frame cannot
+  consume another follow. In Chat, distinguish questions within the
+  same attempt, including their position in a set. Keep these identifiers
+  out of the phone payload and delivery record.
+  The delay does not hold up other alerts. Recheck that the same request is
   unanswered, the thread is readable and the registration still stands.
   Check the phone's switches and quiet hours on both sides of the delay.
   Skip the alert if a live desktop window shows this computer's conversation
   in the focused or active pane of the active mode. The host knows the
   split but not the window width. An inactive pane can be hidden on a
   narrow desktop, so it never suppresses an alert, even in a wide split.
-  Saved layouts and browser sessions do not count. Another app can cover the window without
-  changing this check. Keep these checks local, including before
+  Saved layouts and browser sessions do not count. Another app can cover
+  the window without changing this check. Keep these checks local, including before
   handing off to a linked sender. A parked turn without a question,
   Automation and live status keep their own delivery rules.
 - An approval-needed notification is sent whether or not the approval is

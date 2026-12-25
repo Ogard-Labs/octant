@@ -124,7 +124,7 @@ interface ThreadNotificationFact {
   readonly threadId: string;
   readonly kind: RemotePushNotificationKind;
   readonly runId: string;
-  /** A Chat attempt may ask several questions, including a numbered set. */
+  /** Phone receipts distinguish questions even when a provider reuses a request id. */
   readonly questionKey?: string;
   /** Only a matching task follow can receive these additional events. */
   readonly taskUpdate?: TaskUpdate;
@@ -222,6 +222,8 @@ const RequestId = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
 );
 const CodeOperationEventRecorded = Schema.Struct({
   threadId: Id,
+  operationId: Schema.optional(Id),
+  cursor: Schema.optional(Schema.Int),
   event: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("approval-requested"),
@@ -399,7 +401,20 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
       const frame = read(CodeOperationEventRecorded, event.payload);
       if (frame === undefined) return undefined;
       if (frame.event.kind === "input-requested") {
-        return fact(frame.threadId, "waiting", frame.event.requestId, "question");
+        // Replaying the same frame must leave a later follow intact. A new
+        // frame in this turn or another can ask under the same provider id.
+        const { requestId } = frame.event;
+        return {
+          threadId: frame.threadId,
+          kind: "waiting",
+          runId: requestId,
+          input: { requestId, kind: "question" },
+          questionKey: JSON.stringify([
+            frame.operationId ?? event.aggregateId,
+            requestId,
+            frame.cursor,
+          ]),
+        };
       }
       return {
         threadId: frame.threadId,
