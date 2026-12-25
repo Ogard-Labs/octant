@@ -93,7 +93,7 @@ function isResearchRole(role: string): boolean {
  * user = control-fill bubble; assistant = reasoning and tool rows, then bare prose.
  */
 export const MessageBubble = memo(function MessageBubble(props: MessageBubbleProps) {
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   const user = isUserRole(props.role);
   const research = isResearchRole(props.role);
   // A long press shows the row on platforms that say when their menu opens.
@@ -181,14 +181,15 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
           minHeight: transcriptTarget,
           justifyContent: "center",
         },
-        // A person's message: the control fill, no accent and no outline; the
-        // reply beside it is bare prose.
+        // A person's message: the control fill, no accent and no outline at rest;
+        // Increased Contrast adds a strong border (DESIGN.md › Transcript).
         bubbleUser: {
           backgroundColor: colors.userBubble,
+          ...(increasedContrast ? { borderWidth: 1, borderColor: colors.hairlineStrong } : null),
         },
         prose: { width: "100%" },
       }),
-    [colors],
+    [colors, increasedContrast],
   );
 
   if (user) {

@@ -6,9 +6,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import * as Clipboard from "expo-clipboard";
 import {
   changeMobileCanvasTag,
@@ -640,7 +640,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                   <Text style={[styles.rowHeading, { color: colors.textStrong }]}>
                     {MOBILE_COPY.canvasNetworkTitle}
                   </Text>
-                  <Switch
+                  <ThemeSwitch
                     accessibilityLabel={MOBILE_COPY.canvasNetworkTitle}
                     disabled={networkBusy}
                     onValueChange={(next) => void handleToggleNetwork(next)}

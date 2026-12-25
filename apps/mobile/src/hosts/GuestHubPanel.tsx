@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import {
   joinHubAsGuest,
   type GuestJoinRefusal,
@@ -287,7 +288,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           {props.unlockKey === undefined ? null : (
             <View style={styles.switchRow}>
               <Text style={styles.body}>This is an owner code</Text>
-              <Switch
+              <ThemeSwitch
                 accessibilityLabel="This is an owner code"
                 onValueChange={setAsOwner}
                 testID="mobile-guest-hub-owner"

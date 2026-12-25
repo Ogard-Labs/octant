@@ -1,7 +1,8 @@
 import { mobileId } from "../runtime/mobileId";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   browseMobileFolders,
@@ -1485,7 +1486,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                     Turn off to clone to disk only without creating Code Projects.
                   </Text>
                 </View>
-                <Switch
+                <ThemeSwitch
                   onValueChange={setAddAsCodeProjects}
                   testID="mobile-clone-add-projects-switch"
                   value={addAsCodeProjects}

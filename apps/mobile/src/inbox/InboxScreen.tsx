@@ -298,9 +298,10 @@ export function InboxScreen(props: {
         }
         header={
           <>
-            <ThreadListNotices />
+            <ThreadListNotices inset={embedded} />
             <OutboxEntry onOpenThread={props.onOpenThread} />
             <FilterChips
+              inset={embedded}
               onSelect={(chosen) => keep({ filter: chosen })}
               options={MOBILE_INBOX_FILTERS.map((option) => ({
                 id: option.id,

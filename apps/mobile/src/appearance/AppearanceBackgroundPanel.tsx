@@ -126,8 +126,12 @@ function Dial(props: DialProps) {
           alignItems: "center",
           justifyContent: "center",
           borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
           backgroundColor: colors.control,
         },
+        dialButtonPressed: { backgroundColor: colors.controlPressed },
+        dialButtonDisabled: { opacity: 0.35 },
         dialButtonLabel: {
           color: colors.textPrimary,
           fontSize: typography.title.fontSize,
@@ -142,6 +146,8 @@ function Dial(props: DialProps) {
       }),
     [colors],
   );
+  const lessDisabled = props.value <= (props.min ?? EFFECT_MIN);
+  const moreDisabled = props.value >= EFFECT_MAX;
   return (
     <View style={styles.dialRow} testID={props.testID}>
       <Text style={styles.dialLabel}>{props.label}</Text>
@@ -149,10 +155,13 @@ function Dial(props: DialProps) {
         <Pressable
           accessibilityLabel={`${MOBILE_COPY.backgroundDialLess} ${props.label.toLowerCase()}`}
           accessibilityRole="button"
-          disabled={props.value <= (props.min ?? EFFECT_MIN)}
+          disabled={lessDisabled}
           hitSlop={6}
           onPress={() => props.onChange(props.value - 1)}
-          style={styles.dialButton}
+          style={({ pressed }) => [
+            styles.dialButton,
+            lessDisabled ? styles.dialButtonDisabled : pressed ? styles.dialButtonPressed : null,
+          ]}
           testID={`${props.testID}-less`}
         >
           <Text style={styles.dialButtonLabel}>−</Text>
@@ -169,10 +178,13 @@ function Dial(props: DialProps) {
         <Pressable
           accessibilityLabel={`${MOBILE_COPY.backgroundDialMore} ${props.label.toLowerCase()}`}
           accessibilityRole="button"
-          disabled={props.value >= EFFECT_MAX}
+          disabled={moreDisabled}
           hitSlop={6}
           onPress={() => props.onChange(props.value + 1)}
-          style={styles.dialButton}
+          style={({ pressed }) => [
+            styles.dialButton,
+            moreDisabled ? styles.dialButtonDisabled : pressed ? styles.dialButtonPressed : null,
+          ]}
           testID={`${props.testID}-more`}
         >
           <Text style={styles.dialButtonLabel}>+</Text>

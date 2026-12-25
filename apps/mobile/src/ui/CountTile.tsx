@@ -29,7 +29,7 @@ export interface CountTileProps {
  * screen. Stacked, a tile is one row: icon, label, count.
  */
 export function CountTile(props: CountTileProps) {
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   // A place with nothing in it steps back to a plain glass tile in the muted
   // ink, so the tiles that do hold something are what the eye lands on.
   const quiet = props.count === 0;
@@ -114,7 +114,7 @@ export function CountTile(props: CountTileProps) {
         contentStyle={styles.face}
         interactive
         radius={radii.md}
-        tintColor={quiet ? undefined : withAlpha(props.hue, 0.1)}
+        tintColor={quiet || increasedContrast ? undefined : withAlpha(props.hue, 0.1)}
       >
         {content}
       </LiquidGlassSurface>

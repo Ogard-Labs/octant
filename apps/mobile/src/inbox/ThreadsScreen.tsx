@@ -420,7 +420,7 @@ export function ThreadsScreen(props: {
         contentContainerStyle={styles.content}
         header={
           <>
-            <ThreadListNotices />
+            <ThreadListNotices inset={embedded} />
             {/* A phone opens here. The iPad draws them on its overview, beside this sidebar. */}
             {embedded
               ? null

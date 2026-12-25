@@ -54,7 +54,7 @@ export interface PadControlsProps {
  * iPad. Home is the stage itself while no thread is open, so it has no button.
  */
 export function PadControls(props: PadControlsProps) {
-  const { colors, reduceTransparency, scheme } = useTheme();
+  const { accentStyle, colors, increasedContrast, reduceTransparency, scheme } = useTheme();
   const short = useWindowDimensions().height < SHORT_WINDOW_HEIGHT;
   // A press still reaches 44 points through each button's slop.
   const roundSize = short ? 40 : 48;
@@ -110,7 +110,11 @@ export function PadControls(props: PadControlsProps) {
         },
         placeChosen: {
           backgroundColor:
-            scheme === "dark" ? withAlpha(colors.textPrimary, 0.14) : withAlpha(colors.ink, 0.08),
+            accentStyle === "mono" || increasedContrast
+              ? scheme === "dark"
+                ? withAlpha(colors.textPrimary, 0.14)
+                : withAlpha(colors.ink, 0.08)
+              : withAlpha(colors.accent, scheme === "dark" ? 0.18 : 0.12),
         },
         badge: {
           position: "absolute",
@@ -120,12 +124,12 @@ export function PadControls(props: PadControlsProps) {
           height: 17,
           borderRadius: radii.pill,
           paddingHorizontal: 4,
-          backgroundColor: colors.send,
+          backgroundColor: colors.primary,
           alignItems: "center",
           justifyContent: "center",
         },
         badgeText: {
-          color: colors.sendLabel,
+          color: colors.switchThumbOn,
           fontSize: typography.micro.fontSize,
           fontWeight: "700",
           fontVariant: ["tabular-nums"],
@@ -142,9 +146,11 @@ export function PadControls(props: PadControlsProps) {
         },
       }),
     [
+      accentStyle,
       colors,
       columnBackground,
       gap,
+      increasedContrast,
       placeSize,
       props.bottomInset,
       props.topInset,

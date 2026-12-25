@@ -1,8 +1,9 @@
 import { changeMobileTodos, readMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import type { Todo, TodoCommand, TodoListView } from "@octant/contracts/todos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
+import { Icon } from "../ui/Icon";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -44,7 +45,8 @@ export interface TodosScreenProps {
  * it does not let change the list) is shown as it said it.
  */
 export function TodosScreen(props: TodosScreenProps) {
-  const { colors } = useTheme();
+  const { colors, surfaceStyle } = useTheme();
+  const glass = surfaceStyle === "glass";
   const { transport, hosts } = useMobileSession();
   const [view, setView] = useState<TodoListView>();
   const [problem, setProblem] = useState<string>();
@@ -165,17 +167,40 @@ export function TodosScreen(props: TodosScreenProps) {
     () =>
       StyleSheet.create({
         shell: { flex: 1, backgroundColor: "transparent" },
-        body: { paddingBottom: mobileSpacing.xl },
-        add: {
+        body: { paddingTop: mobileSpacing.sm, paddingBottom: mobileSpacing.xl },
+        column: {
+          width: "100%",
+          maxWidth: 720,
+          alignSelf: "center",
+        },
+        addRow: {
           marginHorizontal: mobileSpacing.md,
           marginBottom: mobileSpacing.md,
-          height: 44,
-          paddingHorizontal: 12,
-          borderRadius: radii.sm,
-          backgroundColor: colors.control,
-          color: colors.textPrimary,
-          fontSize: mobileTypography.pageTitle.fontSize,
+          minHeight: 48,
+          paddingLeft: 14,
+          paddingRight: 8,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          borderRadius: radii.md,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: glass ? colors.glassStroke : colors.hairline,
+          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceElevatedSolid,
         },
+        add: {
+          flex: 1,
+          minHeight: 44,
+          color: colors.textPrimary,
+          fontSize: mobileTypography.body.fontSize,
+          paddingVertical: 10,
+        },
+        addButton: {
+          minWidth: 44,
+          minHeight: 44,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        addButtonPressed: { opacity: 0.6 },
         actions: { paddingBottom: mobileSpacing.lg },
         note: {
           ...mobileTypography.detail,
@@ -184,7 +209,7 @@ export function TodosScreen(props: TodosScreenProps) {
           marginBottom: mobileSpacing.md,
         },
       }),
-    [colors],
+    [colors, glass],
   );
 
   const link = async (todo: Todo, thread: MobileStartedThread) => {
@@ -217,39 +242,63 @@ export function TodosScreen(props: TodosScreenProps) {
     />
   );
 
+  const canQuickAdd =
+    transport !== undefined && view !== undefined && !busy && text.trim().length > 0;
   return (
     <ScreenBody style={styles.shell} testID="mobile-todos">
       <ScreenHeader subtitle={hostName} title={MOBILE_SCREEN_TITLES.todos} />
-      <ScrollView contentContainerStyle={styles.body}>
-        <TextInput
-          accessibilityLabel={MOBILE_COPY.todosNew}
-          editable={transport !== undefined}
-          onChangeText={(next) => {
-            props.onDraftChange(next);
-            if (view !== undefined) setProblem(undefined);
-          }}
-          onSubmitEditing={() => void add()}
-          placeholder={MOBILE_COPY.todosNew}
-          placeholderTextColor={colors.textTertiary}
-          returnKeyType="done"
-          style={styles.add}
-          testID="mobile-todos-add"
-          value={text}
-        />
-        {problem === undefined ? null : (
-          <Text accessibilityRole="alert" style={styles.note}>
-            {problem}
-          </Text>
-        )}
-        {transport === undefined ? (
-          <Text style={styles.note}>{MOBILE_COPY.todosNoComputer}</Text>
-        ) : view === undefined ? (
-          problem === undefined ? (
-            <Text style={styles.note}>{MOBILE_COPY.todosLoading}</Text>
-          ) : null
-        ) : sections.open.length + sections.done.length === 0 ? (
-          <Text style={styles.note}>{MOBILE_COPY.todosEmpty}</Text>
-        ) : (
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <View style={styles.column}>
+          <View style={styles.addRow}>
+            <Icon color={colors.textTertiary} name="add-circle-outline" size={20} />
+            <TextInput
+              accessibilityLabel={MOBILE_COPY.todosNew}
+              editable={transport !== undefined}
+              onChangeText={(next) => {
+                props.onDraftChange(next);
+                if (view !== undefined) setProblem(undefined);
+              }}
+              onSubmitEditing={() => void add()}
+              placeholder={MOBILE_COPY.todosNew}
+              placeholderTextColor={colors.textTertiary}
+              returnKeyType="done"
+              style={styles.add}
+              testID="mobile-todos-add"
+              value={text}
+            />
+            {canQuickAdd ? (
+              <Pressable
+                accessibilityLabel="Add to-do"
+                accessibilityRole="button"
+                onPress={() => void add()}
+                style={({ pressed }) => [
+                  styles.addButton,
+                  pressed ? styles.addButtonPressed : null,
+                ]}
+                testID="mobile-todos-add-submit"
+              >
+                <Icon color={colors.accent} name="arrow-up-circle" size={24} />
+              </Pressable>
+            ) : null}
+          </View>
+          {problem === undefined ? null : (
+            <Text accessibilityRole="alert" style={styles.note}>
+              {problem}
+            </Text>
+          )}
+          {transport === undefined ? (
+            <Text style={styles.note}>{MOBILE_COPY.todosNoComputer}</Text>
+          ) : view === undefined ? (
+            problem === undefined ? (
+              <Text style={styles.note}>{MOBILE_COPY.todosLoading}</Text>
+            ) : null
+          ) : sections.open.length + sections.done.length === 0 ? (
+            <Text style={styles.note}>{MOBILE_COPY.todosEmpty}</Text>
+          ) : null}
+        </View>
+        {transport !== undefined &&
+        view !== undefined &&
+        sections.open.length + sections.done.length > 0 ? (
           <>
             {sections.open.length === 0 ? null : (
               <ListSection testID="mobile-todos-open" title={MOBILE_COPY.todosOpen}>
@@ -262,7 +311,7 @@ export function TodosScreen(props: TodosScreenProps) {
               </ListSection>
             )}
           </>
-        )}
+        ) : null}
       </ScrollView>
       <BottomSheet
         onClose={() => setActionTodo(undefined)}

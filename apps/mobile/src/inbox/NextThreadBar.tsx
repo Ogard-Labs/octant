@@ -58,6 +58,7 @@ export function NextThreadBar(props: {
           borderBottomColor: colors.hairline,
         },
         inline: { flex: 1, paddingHorizontal: 0, borderBottomWidth: 0 },
+        pressed: { backgroundColor: colors.controlHover },
         text: {
           flex: 1,
           color: colors.textPrimary,
@@ -74,7 +75,11 @@ export function NextThreadBar(props: {
       accessibilityLabel={label}
       accessibilityRole="button"
       onPress={props.onOpen}
-      style={[styles.bar, props.inline ? styles.inline : null]}
+      style={({ pressed }) => [
+        styles.bar,
+        props.inline ? styles.inline : null,
+        pressed ? styles.pressed : null,
+      ]}
       testID="mobile-thread-next"
     >
       <Text
@@ -125,6 +130,7 @@ export function DecisionReviewHint(props: {
       style={{
         color: props.openPull ? colors.accent : colors.textSecondary,
         fontSize: typography.detail.fontSize,
+        paddingHorizontal: space.md,
         paddingVertical: space.md,
       }}
     >
@@ -141,18 +147,21 @@ export function DecisionReviewBar({ label, action, onPress }: DecisionReviewCont
       accessibilityRole="button"
       accessibilityLabel={`${label}. ${action}`}
       onPress={onPress}
-      style={{
-        minHeight: NEXT_THREAD_HEIGHT,
-        paddingHorizontal: space.md,
-        paddingVertical: space.sm,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        flexWrap: "wrap",
-        gap: space.sm,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: colors.hairline,
-      }}
+      style={({ pressed }) => [
+        {
+          minHeight: NEXT_THREAD_HEIGHT,
+          paddingHorizontal: space.md,
+          paddingVertical: space.sm,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: space.sm,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
+        },
+        pressed ? { backgroundColor: colors.controlHover } : null,
+      ]}
     >
       <Text
         accessibilityLiveRegion="polite"

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { ChipStrip } from "./ChipStrip";
+import { SIDEBAR_ROW } from "./sidebarRow";
 
 export interface FilterChipsProps<Id extends string> {
   readonly options: ReadonlyArray<{
@@ -12,17 +13,24 @@ export interface FilterChipsProps<Id extends string> {
   }>;
   readonly selected: Id;
   readonly onSelect: (id: Id) => void;
+  /** Inside the workbench's sidebar, aligned with sidebar rows and brand wordmark. */
+  readonly inset?: boolean | undefined;
   readonly testID: string;
 }
 
 /** One choice among a few, each with how many it holds. */
 export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
   const { colors } = useTheme();
+  const inset = props.inset === true;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         row: { flexGrow: 0 },
-        content: { gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+        content: {
+          gap: space.sm,
+          paddingHorizontal: inset ? SIDEBAR_ROW.edge : space.md,
+          paddingVertical: space.sm,
+        },
         chip: {
           minHeight: 34,
           flexDirection: "row",
@@ -51,7 +59,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
         // reading ink there.
         countSelected: { color: colors.textPrimary },
       }),
-    [colors],
+    [colors, inset],
   );
   return (
     <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>

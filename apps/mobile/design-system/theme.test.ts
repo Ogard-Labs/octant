@@ -151,9 +151,39 @@ describe("mobile theme resolution", () => {
           expect(contrastRatio(resolved.accentForeground, resolved.accent)).toBeGreaterThanOrEqual(
             4.5,
           );
+          expect(contrastRatio(resolved.switchThumbOn, resolved.primary)).toBeGreaterThanOrEqual(
+            4.5,
+          );
+          expect(
+            contrastRatio(resolved.switchThumbOff, resolved.switchTrackOff),
+          ).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(resolved.sendLabel, resolved.send)).toBeGreaterThanOrEqual(4.5);
         }
       }
+    }
+  });
+
+  it("resolves solid opaque surface tokens in flat mode and under Increased Contrast", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const glass = colorsForScheme(scheme, "colour", undefined, { surfaceStyle: "glass" });
+      expect(glass.surface).toContain("rgba(");
+      expect(glass.surfaceElevated).toContain("rgba(");
+      expect(glass.assistantBubble).toContain("rgba(");
+
+      const flat = colorsForScheme(scheme, "colour", undefined, { surfaceStyle: "flat" });
+      expect(flat.surface).toBe(flat.surfaceElevatedSolid);
+      expect(flat.surfaceElevated).toBe(flat.composer);
+      expect(flat.assistantBubble).toBe(flat.surfaceSolid);
+      expect(flat.surface).not.toContain("rgba(");
+
+      const hc = colorsForScheme(scheme, "colour", undefined, {
+        surfaceStyle: "glass",
+        increasedContrast: true,
+      });
+      expect(hc.surface).toBe(hc.surfaceElevatedSolid);
+      expect(hc.surfaceElevated).toBe(hc.composer);
+      expect(hc.assistantBubble).toBe(hc.surfaceSolid);
+      expect(contrastRatio(hc.switchThumbOn, hc.primary)).toBeGreaterThanOrEqual(4.5);
     }
   });
 

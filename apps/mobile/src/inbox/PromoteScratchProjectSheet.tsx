@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Switch, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import {
   fetchMobileProjectSummary,
   promoteMobileScratchProject,
@@ -100,7 +101,7 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
           <Text style={[styles.switchLabel, { color: colors.textPrimary }]}>
             {MOBILE_COPY.promoteScratchInitGit}
           </Text>
-          <Switch
+          <ThemeSwitch
             accessibilityLabel={MOBILE_COPY.promoteScratchInitGit}
             disabled={busy}
             onValueChange={setInitializeGit}

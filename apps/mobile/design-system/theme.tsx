@@ -129,6 +129,7 @@ export function ThemeProvider(props: {
     const colors = colorsForScheme(scheme, accentStyle, undefined, {
       presetId: themePresetId,
       increasedContrast,
+      surfaceStyle,
     });
     return {
       preference: props.preference,
@@ -169,7 +170,10 @@ export function PairedPalette(props: {
     const surfaceStyle: SurfaceStylePreference =
       local.reduceTransparency || increasedContrast ? "flat" : local.surfaceStyle;
     const backgroundActive = increasedContrast ? false : local.backgroundActive;
-    const colors = colorsForScheme(local.scheme, accentStyle, settings, { increasedContrast });
+    const colors = colorsForScheme(local.scheme, accentStyle, settings, {
+      increasedContrast,
+      surfaceStyle,
+    });
     return {
       ...local,
       accentStyle,
@@ -201,7 +205,10 @@ export function CanvasLookPalette(props: {
   const look = useMemo(() => canvasLookThemeSettings(props.brand), [props.brand]);
   const value = useMemo<ThemeContextValue | undefined>(() => {
     if (look === undefined) return undefined;
-    const colors = colorsForScheme(look.scheme, "colour", look.settings);
+    const colors = colorsForScheme(look.scheme, "colour", look.settings, {
+      increasedContrast: local.increasedContrast,
+      surfaceStyle: local.surfaceStyle,
+    });
     return {
       ...local,
       scheme: look.scheme,

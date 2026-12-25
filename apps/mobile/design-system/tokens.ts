@@ -10,7 +10,11 @@ import { THEME_PRESETS, type ThemePreset } from "@octant/theme";
 import { withAlpha } from "./tone";
 import { getDefaultToken, MONO_STYLE_TOKENS } from "@octant/theme/tokens";
 import type { GroundPicture } from "./groundPrint";
-import type { AccentStylePreference, MobileThemePresetId } from "./themeTypes";
+import type {
+  AccentStylePreference,
+  MobileThemePresetId,
+  SurfaceStylePreference,
+} from "./themeTypes";
 
 /** The workspace and controls share desktop paints. Native bars own their material. */
 export type ThemeScheme = "light" | "dark";
@@ -120,6 +124,10 @@ export type ThemeColors = {
   /** Ink drawn on top of `accent` when a small control fills with it (e.g. a task checkbox). */
   accentForeground: string;
   accentMuted: string;
+  /** High-contrast switch track/knob tokens (`primary` on, `switchTrackOff` off). */
+  switchTrackOff: string;
+  switchThumbOn: string;
+  switchThumbOff: string;
   /** Ink drawn on top of solid status or palette fills (`danger`, `success`, `merged`, `palette*`). */
   statusForeground: string;
   danger: string;
@@ -159,6 +167,7 @@ export type ThemeColors = {
 export interface ThemeColorOptions {
   readonly presetId?: MobileThemePresetId | undefined;
   readonly increasedContrast?: boolean | undefined;
+  readonly surfaceStyle?: SurfaceStylePreference | undefined;
 }
 
 function shared(role: string, scheme: ThemeScheme): string {
@@ -182,10 +191,12 @@ function resolveMobileColors(
   accentStyle: AccentStylePreference,
   resolved?: ResolvedTheme,
   increasedContrast = false,
+  surfaceStyle: SurfaceStylePreference = "glass",
 ): ThemeColors {
   const token = (role: string) => resolved?.tokens[role] ?? shared(role, scheme);
   const light = scheme === "light";
   const mono = accentStyle === "mono" || increasedContrast;
+  const solidSurfaces = surfaceStyle === "flat" || increasedContrast;
 
   const rawWorkspace = token("workspace");
   const rawAppBackground = token("app-background");
@@ -245,6 +256,9 @@ function resolveMobileColors(
   const link = mono ? strong : readableAccent(token("accent-text"), scheme, grounds);
   const accent = mono ? strong : link;
   const accentForeground = pickContrastInk(accent, light ? "#0d0d0f" : "#0b0b0c", "#ffffff");
+  const switchTrackOff = light ? token("divider-strong") : controlPressed;
+  const switchThumbOn = pickContrastInk(primary, "#0b0b0c", "#ffffff");
+  const switchThumbOff = pickContrastInk(switchTrackOff, "#0b0b0c", "#ffffff");
   const sendLabel = pickContrastInk(strong, "#0b0b0c", "#ffffff");
   const statusForeground = light ? shared("accent-foreground", "light") : "#0b0b0c";
 
@@ -313,7 +327,7 @@ function resolveMobileColors(
     onBubbleMuted: secondary,
     onBubbleFill: withAlpha(strong, light ? 0.06 : 0.07),
     onBubbleStroke: withAlpha(strong, light ? 0.1 : 0.12),
-    assistantBubble: withAlpha(card, 0.78),
+    assistantBubble: solidSurfaces ? card : withAlpha(card, 0.78),
     control,
     controlHover,
     controlPressed,
@@ -330,6 +344,9 @@ function resolveMobileColors(
     accent,
     accentForeground,
     accentMuted: secondary,
+    switchTrackOff,
+    switchThumbOn,
+    switchThumbOff,
     statusForeground,
     danger,
     success,
@@ -339,8 +356,8 @@ function resolveMobileColors(
     backdrop: light ? "rgba(0, 0, 0, 0.30)" : "rgba(0, 0, 0, 0.58)",
     border,
     separator: borderStrong,
-    surface: glassFillRegular,
-    surfaceElevated: glassFillThick,
+    surface: solidSurfaces ? elevated : glassFillRegular,
+    surfaceElevated: solidSurfaces ? composer : glassFillThick,
     composer,
     decision,
     surfaceSolid: card,
@@ -375,6 +392,9 @@ export function colorsForScheme(
 ): ThemeColors {
   const increasedContrast =
     options?.increasedContrast === true || settings?.increasedContrast === true;
+  const surfaceStyle: SurfaceStylePreference = increasedContrast
+    ? "flat"
+    : (options?.surfaceStyle ?? "glass");
   if (settings) {
     // Follow the computer's palette for the phone's current appearance. Mode,
     // wallpaper, type size and transparency remain native to this device.
@@ -384,7 +404,7 @@ export function colorsForScheme(
     const resolved = resolveEffectiveTokens(effectiveSettings, scheme === "dark");
     const effectiveAccent: AccentStylePreference =
       settings.style === "mono" || increasedContrast ? "mono" : "colour";
-    return resolveMobileColors(scheme, effectiveAccent, resolved, increasedContrast);
+    return resolveMobileColors(scheme, effectiveAccent, resolved, increasedContrast, surfaceStyle);
   }
 
   const presetId = options?.presetId;
@@ -398,13 +418,13 @@ export function colorsForScheme(
       darkPresetId: presetId,
     });
     const resolved = resolveEffectiveTokens(localSettings, scheme === "dark");
-    return resolveMobileColors(scheme, accentStyle, resolved, increasedContrast);
+    return resolveMobileColors(scheme, accentStyle, resolved, increasedContrast, surfaceStyle);
   }
 
-  if (accentStyle === "colour" && !increasedContrast) {
+  if (accentStyle === "colour" && !increasedContrast && surfaceStyle === "glass") {
     return scheme === "dark" ? darkColors : lightColors;
   }
-  return resolveMobileColors(scheme, accentStyle, undefined, increasedContrast);
+  return resolveMobileColors(scheme, accentStyle, undefined, increasedContrast, surfaceStyle);
 }
 
 export const space = {

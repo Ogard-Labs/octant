@@ -14,7 +14,7 @@ import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { StartChoices } from "../connect/StartChoices";
 import { CountTile } from "../ui/CountTile";
-import { GroupHeading } from "../ui/GroupHeading";
+import { ListSection } from "../ui/NativeChrome";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
@@ -51,7 +51,7 @@ const STAGE_RECENT_LIMIT = 3;
 
 export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
-  const { colors } = useTheme();
+  const { backgroundActive, colors } = useTheme();
   const { connect, hosts, hostsLoaded, health, transports } = useMobileSession();
   const { loading, refreshIfStale } = useMobileThreads();
   const { rows } = useThreadViews().focus;
@@ -94,8 +94,8 @@ export function HomeScreen(props: HomeScreenProps) {
           alignSelf: "center",
           gap: space.md,
         },
-        stageCard: {
-          marginHorizontal: 0,
+        computersSection: {
+          marginTop: space.md,
         },
         tiles: {
           flexDirection: stacked ? "column" : "row",
@@ -130,6 +130,10 @@ export function HomeScreen(props: HomeScreenProps) {
           gap: 12,
           paddingHorizontal: space.md,
         },
+        computerRule: {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
+        },
         pressed: { backgroundColor: colors.controlHover },
         computerIcon: {
           width: 36,
@@ -148,15 +152,21 @@ export function HomeScreen(props: HomeScreenProps) {
         computerState: { flexDirection: "row", alignItems: "center", gap: 6 },
         computerDetail: {
           flex: 1,
-          color: colors.textTertiary,
+          color: backgroundActive ? colors.textSecondary : colors.textTertiary,
           fontSize: typography.caption.fontSize,
         },
         dot: { width: 7, height: 7, borderRadius: radii.pill },
-        add: { color: colors.accent, fontSize: typography.body.fontSize, fontWeight: "500" },
+        add: {
+          flex: 1,
+          color: colors.accent,
+          fontSize: typography.body.fontSize,
+          fontWeight: "500",
+        },
         seeAll: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
+        seeAllPressed: { opacity: 0.6 },
         seeAllLabel: { color: colors.accent, fontSize: typography.detail.fontSize },
       }),
-    [colors, embedded, stacked],
+    [backgroundActive, colors, embedded, stacked],
   );
 
   return (
@@ -256,7 +266,7 @@ export function HomeScreen(props: HomeScreenProps) {
                     accessibilityRole="button"
                     hitSlop={8}
                     onPress={props.onOpenThreads}
-                    style={styles.seeAll}
+                    style={({ pressed }) => [styles.seeAll, pressed ? styles.seeAllPressed : null]}
                     testID="mobile-home-see-all"
                   >
                     <Text style={styles.seeAllLabel}>{MOBILE_COPY.homeSeeAll}</Text>
@@ -265,73 +275,84 @@ export function HomeScreen(props: HomeScreenProps) {
               ) : null}
 
               {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
-              <GroupHeading label={MOBILE_COPY.workspaces} />
-              <View style={embedded ? styles.stageCard : undefined}>
-                {hosts.map((host) => {
-                  const kind = health.find((entry) => entry.hostId === host.hostId);
-                  const ready = kind?.kind === "ready";
-                  const detail = `${mobileHostHealthLabel(kind?.kind ?? "idle")}${
-                    kind?.detail !== undefined ? ` · ${kind.detail}` : ""
-                  }`;
-                  return (
+              <View style={styles.computersSection}>
+                <ListSection title={MOBILE_COPY.workspaces}>
+                  {hosts.map((host) => {
+                    const kind = health.find((entry) => entry.hostId === host.hostId);
+                    const ready = kind?.kind === "ready";
+                    const detail = `${mobileHostHealthLabel(kind?.kind ?? "idle")}${
+                      kind?.detail !== undefined ? ` · ${kind.detail}` : ""
+                    }`;
+                    return (
+                      <Pressable
+                        accessibilityLabel={`${host.label}, ${detail}`}
+                        accessibilityRole="button"
+                        key={host.hostId}
+                        onPress={() => props.onOpenWorkspace(host.hostId)}
+                        style={({ pressed }) => [
+                          styles.computer,
+                          styles.computerRule,
+                          pressed ? styles.pressed : null,
+                        ]}
+                        testID={`mobile-workspace-${host.hostId}`}
+                      >
+                        <View style={styles.computerIcon}>
+                          <Icon color={colors.textSecondary} name="desktop-outline" size={18} />
+                        </View>
+                        <View style={styles.computerBody}>
+                          <Text numberOfLines={1} style={styles.computerName}>
+                            {host.label}
+                          </Text>
+                          <View style={styles.computerState}>
+                            <View
+                              style={[
+                                styles.dot,
+                                {
+                                  backgroundColor: ready
+                                    ? colors.success
+                                    : hostToneColor(kind?.kind ?? "idle"),
+                                },
+                              ]}
+                            />
+                            <Text numberOfLines={1} style={styles.computerDetail}>
+                              {detail}
+                            </Text>
+                          </View>
+                        </View>
+                        <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
+                      </Pressable>
+                    );
+                  })}
+                  {props.onOpenCloneRepos !== undefined && hosts.length > 0 ? (
                     <Pressable
-                      accessibilityLabel={`${host.label}, ${detail}`}
                       accessibilityRole="button"
-                      key={host.hostId}
-                      onPress={() => props.onOpenWorkspace(host.hostId)}
-                      style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
-                      testID={`mobile-workspace-${host.hostId}`}
+                      onPress={() => props.onOpenCloneRepos?.()}
+                      style={({ pressed }) => [
+                        styles.computer,
+                        styles.computerRule,
+                        pressed ? styles.pressed : null,
+                      ]}
+                      testID="mobile-home-clone-repos"
                     >
                       <View style={styles.computerIcon}>
-                        <Icon color={colors.textSecondary} name="desktop-outline" size={18} />
+                        <Icon color={colors.accent} name="git-branch-outline" size={18} />
                       </View>
-                      <View style={styles.computerBody}>
-                        <Text numberOfLines={1} style={styles.computerName}>
-                          {host.label}
-                        </Text>
-                        <View style={styles.computerState}>
-                          <View
-                            style={[
-                              styles.dot,
-                              {
-                                backgroundColor: ready
-                                  ? colors.success
-                                  : hostToneColor(kind?.kind ?? "idle"),
-                              },
-                            ]}
-                          />
-                          <Text numberOfLines={1} style={styles.computerDetail}>
-                            {detail}
-                          </Text>
-                        </View>
-                      </View>
+                      <Text style={styles.add}>{MOBILE_COPY.cloneRepositories}</Text>
+                      <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
                     </Pressable>
-                  );
-                })}
-                {props.onOpenCloneRepos !== undefined && hosts.length > 0 ? (
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => props.onOpenCloneRepos?.()}
+                    onPress={props.onAddWorkspace}
                     style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
-                    testID="mobile-home-clone-repos"
+                    testID="mobile-workspace-add"
                   >
                     <View style={styles.computerIcon}>
-                      <Icon color={colors.accent} name="git-branch-outline" size={18} />
+                      <Icon color={colors.accent} name="add" size={20} />
                     </View>
-                    <Text style={styles.add}>{MOBILE_COPY.cloneRepositories}</Text>
+                    <Text style={styles.add}>{MOBILE_COPY.addWorkspace}</Text>
                   </Pressable>
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={props.onAddWorkspace}
-                  style={({ pressed }) => [styles.computer, pressed ? styles.pressed : null]}
-                  testID="mobile-workspace-add"
-                >
-                  <View style={styles.computerIcon}>
-                    <Icon color={colors.accent} name="add" size={20} />
-                  </View>
-                  <Text style={styles.add}>{MOBILE_COPY.addWorkspace}</Text>
-                </Pressable>
+                </ListSection>
               </View>
             </View>
           )}

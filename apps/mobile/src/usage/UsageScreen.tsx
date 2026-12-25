@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileUsageAccount, MobileUsageWindowRow } from "@octant/client-runtime";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -130,6 +131,10 @@ export function UsageScreen() {
           paddingVertical: mobileSpacing.sm,
           gap: mobileSpacing.sm,
         },
+        accountRule: {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
+        },
         accountName: {
           color: colors.textPrimary,
           fontSize: mobileTypography.rowLabel.fontSize,
@@ -208,6 +213,7 @@ export function UsageScreen() {
             style={{
               height: 6,
               width: `${Math.max(2, row.usedPercent)}%`,
+              borderRadius: radii.pill,
               backgroundColor: barColor(row.level),
               opacity: row.old === true ? 0.5 : 1,
             }}
@@ -222,10 +228,11 @@ export function UsageScreen() {
     computerId: string,
     account: MobileUsageAccount,
     names: UsageAccountNames,
+    last: boolean,
   ) => (
     <View
       key={account.providerInstanceId}
-      style={styles.account}
+      style={[styles.account, last ? null : styles.accountRule]}
       testID={`mobile-usage-account-${computerId}-${account.providerInstanceId}`}
     >
       <Text accessibilityRole="header" style={styles.accountName}>
@@ -257,6 +264,7 @@ export function UsageScreen() {
               void load(true).finally(() => setRefreshing(false));
             }}
             refreshing={refreshing}
+            tintColor={colors.textSecondary}
           />
         }
       >
@@ -282,8 +290,13 @@ export function UsageScreen() {
                 ) : computer.accounts.length === 0 ? (
                   <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
                 ) : (
-                  computer.accounts.map((account) =>
-                    accountBlock(host.hostId, account, computer.names),
+                  computer.accounts.map((account, index) =>
+                    accountBlock(
+                      host.hostId,
+                      account,
+                      computer.names,
+                      index === computer.accounts.length - 1,
+                    ),
                   )
                 )}
               </ListSection>
@@ -312,8 +325,13 @@ export function UsageScreen() {
               ) : spokeUsage.accounts.length === 0 ? (
                 <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
               ) : (
-                spokeUsage.accounts.map((account) =>
-                  accountBlock(spoke.memberId, account, spokeUsage.names),
+                spokeUsage.accounts.map((account, index) =>
+                  accountBlock(
+                    spoke.memberId,
+                    account,
+                    spokeUsage.names,
+                    index === spokeUsage.accounts.length - 1,
+                  ),
                 )
               )}
             </ListSection>
@@ -327,7 +345,7 @@ export function UsageScreen() {
           >
             <View style={styles.widgetRow}>
               <Text style={styles.widgetLabel}>{MOBILE_COPY.usageWidgetSwitch}</Text>
-              <Switch
+              <ThemeSwitch
                 accessibilityLabel={MOBILE_COPY.usageWidgetSwitch}
                 onValueChange={changeWidget}
                 testID="mobile-usage-widget-switch"

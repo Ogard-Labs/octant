@@ -101,11 +101,15 @@ function actionsSignature(actions: ReadonlyArray<ScreenHeaderAction>): string {
  * of that colour above it.
  */
 export function UnderBarFade(props: { readonly top: 0 | "100%" }) {
-  const { backgroundActive, colors } = useTheme();
+  const { backgroundActive, colors, reduceTransparency } = useTheme();
   return (
     <LinearGradient
       colors={[
-        backgroundActive ? withAlpha(colors.canvas, 0.72) : colors.canvas,
+        backgroundActive
+          ? reduceTransparency
+            ? colors.stageVeilDense
+            : withAlpha(colors.canvas, 0.72)
+          : colors.canvas,
         withAlpha(colors.canvas, 0),
       ]}
       pointerEvents="none"
@@ -137,7 +141,7 @@ export function StageHeaderBar(props: {
   /** Since last visit, at the bar's foot whether or not the bar is folded. */
   readonly catchUp?: ReactNode;
 }) {
-  const { backgroundActive: hasPicture, colors } = useTheme();
+  const { backgroundActive: hasPicture, colors, reduceTransparency } = useTheme();
   const topInset = props.controls.topInset ?? 0;
   const focused = useIsFocused();
   const actions = props.actions ?? [];
@@ -173,7 +177,9 @@ export function StageHeaderBar(props: {
         solid: {
           backgroundColor: hasPicture
             ? floating
-              ? withAlpha(colors.canvas, 0.72)
+              ? reduceTransparency
+                ? colors.stageVeilDense
+                : withAlpha(colors.canvas, 0.72)
               : "transparent"
             : colors.canvas,
         },
@@ -182,7 +188,7 @@ export function StageHeaderBar(props: {
         title: { ...typography.pageTitle, color: colors.textStrong },
         subtitle: { ...typography.meta, color: colors.textSecondary },
       }),
-    [colors, floating, hasPicture, reading, topInset],
+    [colors, floating, hasPicture, reading, reduceTransparency, topInset],
   );
   return (
     <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>
@@ -285,7 +291,7 @@ export function StageEmptyState(props: {
         ctaPressed: { opacity: 0.82 },
         ctaDisabled: { opacity: 0.4 },
         ctaLabel: {
-          color: colors.canvas,
+          color: colors.proceedLabel,
           fontSize: typography.body.fontSize,
           fontWeight: "600",
         },
@@ -303,7 +309,7 @@ export function StageEmptyState(props: {
       <Text style={styles.body}>{props.body}</Text>
       {props.actionLabel !== undefined && props.onAction !== undefined ? (
         <View style={styles.ctaWrap}>
-          <LiquidGlassSurface interactive radius={radii.pill} tintColor={colors.ink}>
+          <LiquidGlassSurface interactive radius={radii.pill} tintColor={colors.proceedFill}>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: props.actionDisabled === true }}
