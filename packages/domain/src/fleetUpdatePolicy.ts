@@ -7,12 +7,12 @@ import { isNewerProviderRelease } from "./providerPolicy";
  * and provider CLIs across connected computers from one confirmation.
  *
  * A connected headless server is never skipped merely because it has no
- * desktop app: every skip reason below names a concrete connectivity,
- * permission, ring, or install-path fact.
+ * desktop app. A failed update check does not establish a connection failure.
  */
 
 export const FLEET_UPDATE_SKIP_REASONS = [
   "offline",
+  "check-unavailable",
   "connecting",
   "no-permission",
   "pair-to-update",
@@ -29,6 +29,7 @@ export type FleetUpdateSkipReason = (typeof FLEET_UPDATE_SKIP_REASONS)[number];
 
 const SKIP_MESSAGES: Readonly<Record<FleetUpdateSkipReason, string>> = {
   offline: "This computer is offline.",
+  "check-unavailable": "Octant could not check updates on this computer.",
   connecting: "Still connecting to this computer.",
   "no-permission": "This device does not have permission to update this computer.",
   "pair-to-update": "Pair this computer to update it.",
@@ -279,6 +280,12 @@ function connectionSkipReason(
 function octantSkipForHost(
   host: FleetUpdateHostInventory,
 ): { readonly reason: FleetUpdateSkipReason; readonly message: string } | undefined {
+  if ("state" in host.octant && host.octant.state === "unavailable") {
+    return {
+      reason: "check-unavailable",
+      message: host.octant.message ?? fleetUpdateSkipMessage("check-unavailable"),
+    };
+  }
   if (host.octant.kind === "ssh-member") {
     switch (host.octant.state) {
       case "ring-no-headless-build":
@@ -310,11 +317,6 @@ function octantSkipForHost(
         return {
           reason: "no-permission",
           message: host.octant.message ?? fleetUpdateSkipMessage("no-permission"),
-        };
-      case "unavailable":
-        return {
-          reason: "offline",
-          message: host.octant.message ?? fleetUpdateSkipMessage("offline"),
         };
       case "update-available":
       case "up-to-date":
@@ -361,7 +363,6 @@ function octantSkipForHost(
           message: host.octant.message ?? fleetUpdateSkipMessage("no-permission"),
         };
       case "offline":
-      case "unavailable":
         return {
           reason: "offline",
           message: host.octant.message ?? fleetUpdateSkipMessage("offline"),
@@ -405,7 +406,6 @@ function octantSkipForHost(
           message: host.octant.message ?? fleetUpdateSkipMessage("no-permission"),
         };
       case "offline":
-      case "unavailable":
         return {
           reason: "offline",
           message: host.octant.message ?? fleetUpdateSkipMessage("offline"),
