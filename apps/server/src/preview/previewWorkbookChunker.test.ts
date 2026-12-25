@@ -140,18 +140,20 @@ describe("local worksheet panes", () => {
     expect(local[0]).toEqual({
       kind: "workbook",
       worksheetName: "Sheet1",
+      sheetId: 1,
       rows: [["A", "B"]],
       frozenPane,
     });
     expect(local).toHaveLength(3);
     for (const payload of [...local.slice(1), ...chunks(view(xml), 4096, false)]) {
       expect(payload).not.toHaveProperty("frozenPane");
+      expect(payload).not.toHaveProperty("sheetId");
     }
   });
 
   it("keeps cells when optional pane data cannot fit and counts it toward the total when it can", () => {
     expect(chunks(view(frozen), 4)).toEqual([
-      { kind: "workbook", worksheetName: "Sheet1", rows: [["A", "B"]] },
+      { kind: "workbook", worksheetName: "Sheet1", sheetId: 1, rows: [["A", "B"]] },
     ]);
     const size = Buffer.byteLength(JSON.stringify({ frozenPane: { rows: 1, columns: 0 } }));
     const limited = chunks(view(frozen), size + 4);
@@ -621,6 +623,7 @@ describe("produceWorkbookChunks", () => {
     expect(chunks[1]?.payload).toEqual({
       kind: "workbook",
       worksheetName: "Checks & totals",
+      sheetId: 2,
       rows: [
         ["Review results", 42],
         ["Cached", 0],

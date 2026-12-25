@@ -5,6 +5,7 @@ import { usePreviewGridCell } from "./usePreviewGridCell";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildTableViewModel } from "./previewChunkModel";
+import { displayGrid } from "./structuredDisplay";
 
 const PREVIEW_TABLE_VIRTUALIZE_THRESHOLD = 50;
 const PREVIEW_TABLE_ROW_ESTIMATE_PX = 32;
@@ -26,16 +27,21 @@ export function TableViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
-  const title = useFileDisplay().text(props.manifest.target.displayName);
+  const display = useFileDisplay();
+  const title = display.text(props.manifest.target.displayName);
   const model = useMemo(() => buildTableViewModel(props.chunks), [props.chunks]);
+  const rows = useMemo(
+    () => displayGrid(model.rows, String, display) ?? model.rows,
+    [model, display],
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowCount = model.rows.length;
   const columnCount = useMemo(
     () => model.rows.reduce((max, row) => Math.max(max, row.length), 0),
     [model.rows],
   );
-  const header = model.rows[0] ?? [];
-  const body = useMemo(() => model.rows.slice(1), [model.rows]);
+  const header = rows[0] ?? [];
+  const body = useMemo(() => rows.slice(1), [rows]);
   const { activeCell, setActiveCell, pendingFocusRef } = usePreviewGridCell(
     body.length,
     columnCount,

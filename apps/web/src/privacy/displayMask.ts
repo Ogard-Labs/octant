@@ -1,5 +1,6 @@
 import { type ChangeEvent, createContext, useContext, useMemo, useState } from "react";
 import {
+  displayLabelText,
   displayMaskSpans,
   displayText,
   type DisplayMaskOptions,
@@ -66,9 +67,11 @@ export function useFileDisplay() {
   return useMemo(
     () => ({
       enabled: options?.enabled === true,
-      text: (value: string) => displayText(value, options),
+      // File labels and accessible names can collapse whitespace when rendered.
+      text: (value: string) => displayLabelText(value, options),
       host: (value: string) =>
         displayText(value, options?.enabled ? { ...options, sensitiveField: "host" } : options),
+      spans: (value: string) => displayMaskSpans(value, options),
       lines: (value: string) => maskLines(value, displayMaskSpans(value, options)),
     }),
     [options],

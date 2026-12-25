@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import DocumentModule from "../dockModules/DocumentModule";
 import { DockDocumentTool } from "./DockDocumentTool";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
 const checkoutId = "20000000-0000-4000-8000-000000000002" as never;
@@ -29,6 +30,32 @@ function client(text: string) {
 }
 
 describe("the dock Document tool", () => {
+  it("masks the written document path and fallback Markdown while retaining the original editor target", async () => {
+    const codeClient = client("# owner@example.test\n\n[Notes](https://host.internal/private)");
+    const path = "docs/owner@example.test.md";
+    const onOpenFile = vi.fn();
+    const view = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled }}>
+        <DockDocumentTool
+          checkoutId={checkoutId}
+          client={codeClient as never}
+          onOpenFile={onOpenFile}
+          path={path}
+          threadId={threadId}
+        />
+      </FileDisplayMaskContext>
+    );
+    const mounted = render(view(true));
+    expect(await screen.findByRole("article", { name: "docs/••••" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "••••" })).toBeVisible();
+    expect(mounted.container.innerHTML).not.toMatch(/owner@|host\.internal/);
+    fireEvent.click(screen.getByRole("button", { name: "Open in editor" }));
+    expect(onOpenFile).toHaveBeenCalledWith(path);
+    mounted.rerender(view(false));
+    expect(screen.getByRole("article", { name: path })).toBeVisible();
+    expect(codeClient.openFile).toHaveBeenCalledOnce();
+  });
+
   it("reads a Markdown document the thread wrote through the host-authorized file open", async () => {
     const codeClient = client("# Handoff\n\nWhat was **done**.\n");
     render(

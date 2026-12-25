@@ -36,6 +36,7 @@ import {
   presentationParts,
   speakerNotesParts,
   workbookParts,
+  sharedWorkbookParts,
   packageBytes,
   substitute,
 } from "../work/workOfficeRevisionFixtures";
@@ -98,10 +99,14 @@ function file(
     },
     projectRootResolver: { resolve: async () => ({ ok: true, canonicalRoot: root }) },
   });
-  function send(change?: PreviewTextRequest["change"], as = authority) {
+  function send(
+    change?: PreviewTextRequest["change"],
+    as = authority,
+    workbookCell?: PreviewTextRequest["workbookCell"],
+  ) {
     return service.text({
       authority: as,
-      request: { target, ...(change && { change }) },
+      request: { target, ...(change && { change }), ...(workbookCell && { workbookCell }) },
       current: async () => true,
       currentWindow: current,
     });
@@ -312,6 +317,162 @@ it("round-trips styled Word text beside a table and running headers from Canvas"
       { markdown: "Annual **R&D**" },
       { kind: "table", header: ["Team"], rows: [["North"]] },
     ],
+  });
+});
+
+const totalsCell = { worksheet: 2, sheetId: 2, worksheetName: "Totals", row: 2, column: 2 };
+const totalsPath = "xl/worksheets/totals.xml";
+
+it("edits a shared string on a later sheet by relationship and invalidates both sheets' formulas", async () => {
+  const parts = sharedWorkbookParts();
+  const first = "xl/worksheets/sheet1.xml";
+  substitute(parts, first, "<f>B1*2</f><v>38</v>", "<f>LEN(Totals!B2)</f><v>5</v>");
+  substitute(parts, "xl/workbook.xml", 'sheetId="2"', 'sheetId="42"');
+  const cell = { ...totalsCell, sheetId: 42 };
+  const { send, path, preview, open } = file("xlsx", parts);
+  const source = await send(undefined, undefined, cell);
+  if (source.kind !== "ready") throw new Error(source.kind);
+  expect(source.text).toBe("5\nYear,Sales\n2025,19");
+  expect((await preview()).content[1]).toMatchObject({ sheetId: 42, worksheetName: "Totals" });
+  const change = { revision: source.revision, text: source.text.replace("Sales", "Income") };
+  const result = await send(change, undefined, cell);
+  expect(result).toMatchObject({ kind: "saved", text: "\nYear,Income\n2025,19" });
+  expect(result).toEqual({ ...(await send(undefined, undefined, cell)), kind: "saved" });
+  expect((await open()).text).toBe("Sales,19,TRUE,45000,,Sales");
+  substitute(parts, first, "<v>5</v>", "");
+  substitute(parts, totalsPath, "<v>5</v>", "");
+  substitute(parts, totalsPath, '<c r="B2" t="s"><v>1', '<c r="B2" t="s"><v>2');
+  substitute(parts, "xl/sharedStrings.xml", 'uniqueCount="2"', 'uniqueCount="3"');
+  substitute(
+    parts,
+    "xl/sharedStrings.xml",
+    "</sst>",
+    '<si><t xml:space="preserve">Income</t></si></sst>',
+  );
+  substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
+  const saved = readFileSync(path);
+  const reopened = readWorkZip(saved);
+  expect([...reopened.keys()]).toEqual([...parts.keys()]);
+  for (const [name, bytes] of parts)
+    expect(Buffer.from(bytes).equals(reopened.get(name)!), name).toBe(true);
+  expect(await send(change, undefined, cell)).toEqual({ kind: "conflict" });
+  expect(readFileSync(path)).toEqual(saved);
+});
+
+it("binds a workbook revision to one reviewed sheet and input, including on an identical grid", async () => {
+  const parts = workbookParts();
+  const first = "xl/worksheets/sheet1.xml";
+  parts.set(totalsPath, parts.get(first)!);
+  substitute(parts, totalsPath, '<drawing r:id="rId2"/>', "");
+  const { send, open, bytes, path, authority } = file("xlsx", parts);
+  const cell = { ...totalsCell, row: 1 };
+  const source = await send(undefined, undefined, cell);
+  if (source.kind !== "ready") throw new Error(source.kind);
+  const change = { revision: source.revision, text: source.text.replace("19", "20") };
+  expect((await open()).revision).not.toBe(source.revision);
+  expect(await send(change)).toEqual({ kind: "conflict" });
+  expect(
+    await send(change, undefined, { ...cell, worksheet: 1, worksheetName: "Sheet1", sheetId: 1 }),
+  ).toEqual({ kind: "conflict" });
+  expect(await send(change, undefined, { ...cell, column: 1 })).toEqual({ kind: "conflict" });
+  expect(await send(change, { ...authority, posture: "plan" }, cell)).toEqual({
+    kind: "unauthorized",
+  });
+  for (const text of [source.text, change.text].map((value) => value.replace("Label", "Other"))) {
+    expect(await send({ ...change, text }, undefined, cell)).toEqual({ kind: "unsupported" });
+  }
+  for (const invalid of [
+    { worksheet: 1 },
+    { worksheet: 3 },
+    { worksheetName: "Sheet1" },
+    { sheetId: 1 },
+    { column: 5 },
+    { column: 6 },
+  ]) {
+    expect(await send(undefined, undefined, { ...cell, ...invalid })).toEqual({
+      kind: "unsupported",
+    });
+  }
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
+it("does not follow a sheet to a new tab on conflict or redirect a legacy edit", async () => {
+  const parts = workbookParts();
+  const { send, path } = file("xlsx", parts);
+  const source = await send(undefined, undefined, totalsCell);
+  if (source.kind !== "ready") throw new Error(source.kind);
+  const first = '<sheet name="Sheet1" sheetId="1" r:id="rId1"/>';
+  const second = '<sheet name="Totals" sheetId="2" r:id="rId2"/>';
+  substitute(parts, "xl/workbook.xml", first + second, second + first);
+  const reordered = packageBytes(parts);
+  writeFileSync(path, reordered);
+  const change = { revision: source.revision, text: source.text.replace("Sales", "Income") };
+  expect(await send(change, undefined, totalsCell)).toEqual({ kind: "conflict" });
+  expect(await send(undefined, undefined, totalsCell)).toEqual({ kind: "unsupported" });
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path).equals(reordered)).toBe(true);
+  const moved = { ...totalsCell, worksheet: 1 };
+  const current = await send(undefined, undefined, moved);
+  if (current.kind !== "ready") throw new Error(current.kind);
+  expect(current.text).toBe(source.text);
+  const saved = await send({ ...change, revision: current.revision }, undefined, moved);
+  expect(saved).toMatchObject({ kind: "saved", text: "\nYear,Income\n2025,19" });
+});
+
+it.each(["hidden", "veryHidden"])(
+  "refuses a %s worksheet and still allows a visible sheet after it",
+  async (state) => {
+    const parts = workbookParts();
+    substitute(parts, "xl/workbook.xml", 'name="Sheet1"', 'name="Sheet1" state="' + state + '"');
+    const { send, preview, path, bytes } = file("xlsx", parts);
+    expect((await preview()).content[0]).not.toHaveProperty("sheetId");
+    expect((await send()).kind).toBe("unsupported");
+    const hidden = { worksheet: 1, sheetId: 1, worksheetName: "Sheet1", row: 1, column: 1 };
+    expect(await send(undefined, undefined, hidden)).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+    const source = await send(undefined, undefined, totalsCell);
+    if (source.kind !== "ready") throw new Error(source.kind);
+    const change = { revision: source.revision, text: source.text.replace("Sales", "Income") };
+    expect((await send(change, undefined, totalsCell)).kind).toBe("saved");
+  },
+);
+
+it("withholds all Excel edit actions if a later sheet is protected", async () => {
+  const parts = workbookParts();
+  substitute(parts, totalsPath, "</sheetData>", "</sheetData><sheetProtection/>");
+  const { send, preview, path, bytes } = file("xlsx", parts);
+  const sheets = (await preview()).content;
+  expect(sheets).toHaveLength(2);
+  for (const sheet of sheets) expect(sheet).not.toHaveProperty("sheetId");
+  expect(
+    await send(undefined, undefined, {
+      worksheet: 1,
+      sheetId: 1,
+      worksheetName: "Sheet1",
+      row: 1,
+      column: 1,
+    }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
+it.each([
+  ["protection", "<sheetProtection/>"],
+  ["a table", '<tableParts count="1"/>'],
+  ["a merged input", '<mergeCells><mergeCell ref="B2:C2"/></mergeCells>'],
+])("refuses %s on a later worksheet before editing", async (_, xml) => {
+  const parts = workbookParts();
+  substitute(parts, totalsPath, "</sheetData>", "</sheetData>" + xml);
+  const { send, bytes, path } = file("xlsx", parts);
+  expect(await send(undefined, undefined, totalsCell)).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path).equals(bytes)).toBe(true);
+});
+
+it("refuses to read a cell beyond the visible rows and rejects worksheet selection on Word", async () => {
+  const { send } = file("xlsx", workbookParts(), 100);
+  expect(await send(undefined, undefined, totalsCell)).toEqual({ kind: "unsupported" });
+  expect(await file("docx", wordParts()).send(undefined, undefined, totalsCell)).toEqual({
+    kind: "unsupported",
   });
 });
 

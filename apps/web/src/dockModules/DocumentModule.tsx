@@ -44,12 +44,10 @@ type ViewProps = Props & {
 // edit and its authority bound to the selected local file above that wrapper.
 export default function DocumentModule(props: Props) {
   const [preview, publish] = useState<OfficePreview>();
-  const display = useFileDisplay();
   const composer = useContext(DocumentComposerContext);
   const { subject } = props;
   const { target, checkoutPath } = props.localDocuments?.[0] ?? {};
   const editor =
-    !display.enabled &&
     composer?.mode === subject.mode &&
     composer.canEditOffice &&
     target?.kind === "file" &&
@@ -239,7 +237,7 @@ function LocalFileDocument(props: ViewProps & { readonly selected: LocalDocument
           variant="bare"
           options={choices.map((choice) => ({
             id: choice.target.targetId,
-            label: display.text(choice.target.displayName) + " · " + choice.origin,
+            label: display.text(choice.target.displayName) + " · " + display.text(choice.origin),
           }))}
           onValueChange={(id) => {
             const choice = choices.find((item) => item.target.targetId === id);
@@ -250,8 +248,8 @@ function LocalFileDocument(props: ViewProps & { readonly selected: LocalDocument
         <h2 title={display.text(target.displayName)}>{display.text(target.displayName)}</h2>
       )}
       <span className="oct-meta">
-        {choices.length === 1 ? origin + " · " : ""}
-        {publish && !denied ? "Preview" : "Read only"}
+        {choices.length === 1 ? display.text(origin) + " · " : ""}
+        {publish && !denied && !display.enabled ? "Preview" : "Read only"}
       </span>
     </div>
   );

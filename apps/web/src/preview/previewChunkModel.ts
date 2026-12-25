@@ -7,6 +7,8 @@ import type {
   WorkbookFrozenPane,
   WorkbookMergedCells,
 } from "@octant/contracts/previews";
+import type { useFileDisplay } from "../privacy/displayMask";
+import { displaySlices } from "./structuredDisplay";
 
 /**
  * Accumulated PDF view model: per-page extracted text in page order.
@@ -30,6 +32,7 @@ export interface WorkbookViewModel {
   readonly worksheets: ReadonlyArray<{
     readonly number: number;
     readonly name: string;
+    readonly sheetId: number | undefined;
     readonly frozenPane: WorkbookFrozenPane | undefined;
     readonly mergedCells: WorkbookMergedCells | undefined;
     readonly details: ReadonlyMap<string, WorkbookCellDetail>;
@@ -138,6 +141,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
     {
       number: number;
       name: string;
+      sheetId: number | undefined;
       frozenPane: WorkbookFrozenPane | undefined;
       mergedCells: WorkbookMergedCells | undefined;
       rows: Array<readonly WorkbookCellValue[]>;
@@ -153,6 +157,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       entry = {
         number: index,
         name: chunk.payload.worksheetName,
+        sheetId: chunk.payload.sheetId,
         frozenPane: chunk.payload.frozenPane,
         mergedCells: chunk.payload.mergedCells,
         rows: [],
@@ -160,14 +165,20 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       };
       worksheets.set(index, entry);
     }
-    // A gap or repeated window makes absolute merge coordinates ambiguous.
+    // Never address an edit by a shifted row or another sheet's identity.
     if (
-      entry.mergedCells &&
-      (chunk.descriptor.startRow !== entry.rows.length + 1 ||
-        chunk.descriptor.startColumn !== 1 ||
-        chunk.descriptor.endRow !== entry.rows.length + chunk.payload.rows.length)
+      entry.name !== chunk.payload.worksheetName ||
+      (chunk.payload.sheetId !== undefined && chunk.payload.sheetId !== entry.sheetId)
     )
-      entry.mergedCells = "unsupported";
+      entry.sheetId = undefined;
+    if (
+      chunk.descriptor.startRow !== entry.rows.length + 1 ||
+      chunk.descriptor.startColumn !== 1 ||
+      chunk.descriptor.endRow !== entry.rows.length + chunk.payload.rows.length
+    ) {
+      entry.sheetId = undefined;
+      if (entry.mergedCells) entry.mergedCells = "unsupported";
+    }
     for (const row of chunk.payload.rows) entry.rows.push(row);
     for (const detail of chunk.payload.cellDetails ?? []) {
       entry.details.set(`${detail.row - 1}:${detail.column - 1}`, detail);
@@ -179,7 +190,10 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
 
 // Group adjacent paragraphs after ordering all batches. Never allocate
 // padding from a supplied block, table, row, column or indentation number.
-export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): DocumentViewModel {
+export function buildDocumentViewModel(
+  chunks: ReadonlyArray<PreviewChunk>,
+  display: ReturnType<typeof useFileDisplay>,
+): DocumentViewModel {
   const paragraphs = new Map<number, Extract<PreviewChunk["payload"], { kind: "document" }>>();
   for (const chunk of chunks) {
     if (chunk.payload.kind !== "document") continue;
@@ -189,8 +203,16 @@ export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): Doc
   const blocks: DocumentViewModel["blocks"][number][] = [];
   const lists: DocumentList[] = [];
   const selectable: DocumentParagraph[] = [];
-  for (const [index, { text, structure }] of [...paragraphs].sort(([a], [b]) => a - b)) {
-    if (text.trim()) selectable.push({ index, text });
+  const ordered = [...paragraphs].sort(([a], [b]) => a - b);
+  const slice = display.enabled
+    ? displaySlices(ordered.map(([, block]) => block.text).join("\n"), display)
+    : undefined;
+  let offset = 0;
+  for (const [index, { text: original, structure }] of ordered) {
+    // Only the displayed blocks use substitutions. Quote and Edit use the original.
+    if (original.trim()) selectable.push({ index, text: original });
+    const text = slice ? slice(offset, offset + original.length) : original;
+    offset += original.length + 1;
     if (structure?.kind === "list") {
       const { level, id, ordered } = structure;
       while (lists.length && (lists.at(-1)?.level ?? 0) > level) lists.pop();

@@ -4,6 +4,7 @@ import type {
   CloudDocumentEntry,
 } from "@octant/contracts/cloud-documents";
 import { useEffect, useRef, useState } from "react";
+import { useFileDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -38,6 +39,7 @@ export function CloudFolder(
   },
 ) {
   const [term, setTerm] = useState(props.query);
+  const display = useFileDisplay();
   const [fromLink, setFromLink] = useState(false);
   const mail = props.root.service === "mail";
   const label = mail ? "Search mail" : "Search files";
@@ -67,8 +69,9 @@ export function CloudFolder(
             aria-label={label}
             placeholder={label}
             maxLength={256}
-            value={term}
-            onChange={(event) => setTerm(event.currentTarget.value)}
+            value={display.text(term)}
+            readOnly={display.enabled}
+            onChange={display.enabled ? undefined : (event) => setTerm(event.currentTarget.value)}
           />
           <OctantIconButton type="submit" label="Search">
             <Search size={16} aria-hidden="true" />
@@ -103,6 +106,7 @@ export function CloudFolder(
 
 export function CloudEntries(props: Listing & Place) {
   const { client, opaqueRef, query, onChoose } = props;
+  const display = useFileDisplay();
   const [cursor, setCursor] = useState<string>();
   const [page, setPage] = useState<CloudDocumentBrowseResult>();
   useEffect(() => {
@@ -146,7 +150,7 @@ export function CloudEntries(props: Listing & Place) {
                   <div className="cloud-document-row border border-transparent">
                     <Icon size={16} aria-hidden="true" />
                     <span className="min-w-0">
-                      <span>{item.title}</span>
+                      <span>{display.text(item.title)}</span>
                       <span className="oct-meta block">
                         Linked attachment. Open it separately with Files access.
                       </span>
@@ -159,7 +163,7 @@ export function CloudEntries(props: Listing & Place) {
                     onClick={() => onChoose(item)}
                   >
                     <Icon size={16} aria-hidden="true" />
-                    <span>{item.title}</span>
+                    <span>{display.text(item.title)}</span>
                   </OctantButton>
                 )}
               </li>
@@ -228,6 +232,7 @@ function OpenLink(props: {
   const request = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => request.current?.abort(), []);
   const [link, setLink] = useState("");
+  const display = useFileDisplay();
   const [state, setState] = useState<"idle" | "busy" | "refused">("idle");
   const open = async () => {
     if (state === "busy" || !link.trim()) return;
@@ -259,8 +264,9 @@ function OpenLink(props: {
           aria-label="Document link"
           maxLength={2048}
           placeholder="Document link"
-          value={link}
-          onChange={(event) => setLink(event.currentTarget.value)}
+          value={display.enabled && link ? "••••" : link}
+          readOnly={display.enabled}
+          onChange={display.enabled ? undefined : (event) => setLink(event.currentTarget.value)}
           disabled={state === "busy"}
         />
         <OctantButton type="submit" disabled={state === "busy" || !link.trim()}>

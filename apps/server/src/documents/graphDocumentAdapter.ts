@@ -133,15 +133,17 @@ export function createGraphDocumentAdapter(options: GraphDocumentOptions): Graph
       }
     },
     async write(request, signal) {
+      let graph: GraphOperation | undefined;
       try {
-        const graph = graphOperation(options, request.target, signal, false, request.authorized);
+        graph = graphOperation(options, request.target, signal, false, request.authorized);
+        request.observeDispatch?.(graph.hasDispatched);
         const original =
           request.kind === "copy"
             ? graphOperation(options, request.original, signal, false, request.authorized)
             : undefined;
         return await writeDriveFile(graph, request, original);
       } catch {
-        return refused;
+        return graph?.hasDispatched() ? { outcome: "unconfirmed" } : refused;
       }
     },
   };

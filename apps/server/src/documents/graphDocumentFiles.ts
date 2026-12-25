@@ -300,11 +300,22 @@ export async function writeDriveFile(
     )
       return refused;
     if (request.kind === "copy") {
-      if (!original || original.access.plan || !(await original.active()) || !authorized())
-        return refused;
+      if (!original || original.access.plan) return refused;
       if (original.access.source.kind === "attachment") {
-        if (attachmentVersion(bytes) !== request.expectedVersion) return refused;
-      } else if (original.access.source.kind !== "document") return refused;
+        if (
+          attachmentVersion(bytes) !== request.expectedVersion ||
+          !(await original.active()) ||
+          !authorized()
+        )
+          return refused;
+      } else {
+        if (original.access.source.kind !== "document") return refused;
+        // The source can change after the host baseline. Its ETag belongs to the
+        // selected item, never to the exclusive PUT at the new name.
+        const current = await metadata(original);
+        if (!current || !authorized()) return refused;
+        if (current.version !== request.expectedVersion) return { outcome: "conflict" };
+      }
     }
     // PUT defaults to replacement. The fail behavior must be in the URL, never in the body.
     path +=

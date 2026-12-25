@@ -266,6 +266,7 @@ export class PreviewService {
     const path = resolveConfinedPath(sourceRoot, resolution.relativePath);
     if (!path.ok) return { kind: "unavailable" };
     const format = extname(resolution.relativePath).slice(1).toLowerCase();
+    if (request.workbookCell && format !== "xlsx") return { kind: "unsupported" };
     if (format === "docx" || format === "xlsx" || format === "pptx") {
       const window = authority.localWindowId;
       if (!window) return { kind: "unauthorized" };

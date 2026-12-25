@@ -5,8 +5,10 @@ import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
 import { CloudDocumentReader } from "../cloudDocuments/CloudDocumentReader";
 import DocumentModule from "../dockModules/DocumentModule";
+import { DocumentComposerContext } from "../preview/documentComposer";
 import { PreviewWorkspaceTab } from "../preview/PreviewWorkspaceTab";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { IconDefaults } from "../ui/IconDefaults";
 
 const host = document.createElement("div");
@@ -20,6 +22,7 @@ declare global {
   interface Window {
     showWorkbook: (mode: "work" | "code") => void;
     showSheetRange: (anchor: string, text: string) => void;
+    maskSheetRange: (enabled: boolean) => void;
   }
 }
 
@@ -33,7 +36,7 @@ window.showSheetRange = (anchor, text) => {
     access: "read-only",
   } as const;
   const refused = async () => ({ outcome: "refused" }) as const;
-  root.render(
+  const reader = (
     <IconDefaults>
       <CloudDocumentReader
         entry={{ kind: "document", title: "Forecast", opaqueRef: "forecast" }}
@@ -60,8 +63,11 @@ window.showSheetRange = (anchor, text) => {
         onBack={() => undefined}
         onChoose={() => undefined}
       />
-    </IconDefaults>,
+    </IconDefaults>
   );
+  window.maskSheetRange = (enabled) =>
+    root.render(<FileDisplayMaskContext value={{ enabled }}>{reader}</FileDisplayMaskContext>);
+  window.maskSheetRange(false);
 };
 
 // A Work dock and a Code tab reading the same two-window worksheet.
@@ -70,12 +76,24 @@ window.showWorkbook = (mode) => {
   const base = buildManifest({
     kind: "workbook",
     displayName: "Costs.xlsx",
-    bounds: { worksheets: 1, rows: 600, columns: 26 },
+    bounds: { worksheets: 2, rows: 600, columns: 26 },
   });
   const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
   const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
   let opened = false;
   const client: PreviewClient = {
+    text: async ({ workbookCell, change }) => {
+      if (
+        change ||
+        workbookCell?.worksheet !== 2 ||
+        workbookCell.sheetId !== 42 ||
+        workbookCell.worksheetName !== "Rates" ||
+        workbookCell.row !== 1 ||
+        workbookCell.column !== 1
+      )
+        return { kind: "unsupported" };
+      return { kind: "ready", text: "35", revision: "2".repeat(64), fileKey: "1".repeat(64) };
+    },
     open: async () => {
       const sourceVersion = decodePreviewSourceVersion({
         ...base.sourceVersion,
@@ -121,7 +139,7 @@ window.showWorkbook = (mode) => {
           ...buildChunk({
             kind: "workbook",
             sequence,
-            isFinal: sequence === 1,
+            isFinal: false,
             descriptor: {
               kind: "workbook",
               worksheet: 1,
@@ -151,6 +169,23 @@ window.showWorkbook = (mode) => {
           sourceVersion,
         };
       });
+      chunks.push({
+        ...buildChunk({
+          kind: "workbook",
+          sequence: 2,
+          isFinal: true,
+          descriptor: {
+            kind: "workbook",
+            worksheet: 2,
+            startRow: 1,
+            endRow: 1,
+            startColumn: 1,
+            endColumn: 1,
+          },
+          payload: { kind: "workbook", worksheetName: "Rates", sheetId: 42, rows: [[35]] },
+        }),
+        sourceVersion,
+      });
       return { kind: "chunks", chunks };
     },
     refresh: async () => ({ kind: "limited-fidelity", manifest: base }),
@@ -160,13 +195,24 @@ window.showWorkbook = (mode) => {
   root.render(
     <IconDefaults>
       {mode === "work" ? (
-        <DocumentModule
-          subject={{ mode, threadId, projectId: target.projectId }}
-          previewClient={client}
-          localDocuments={[{ target, origin: "Reports" }]}
-          onOpenFile={() => undefined}
-          onOpenPreview={() => undefined}
-        />
+        <DocumentComposerContext
+          value={{
+            mode,
+            threadId,
+            projectId: target.projectId,
+            checkoutId: undefined,
+            canEditOffice: true,
+            append: () => false,
+          }}
+        >
+          <DocumentModule
+            subject={{ mode, threadId, projectId: target.projectId }}
+            previewClient={client}
+            localDocuments={[{ target, origin: "Reports" }]}
+            onOpenFile={() => undefined}
+            onOpenPreview={() => undefined}
+          />
+        </DocumentComposerContext>
       ) : (
         <PreviewWorkspaceTab
           tab={{
