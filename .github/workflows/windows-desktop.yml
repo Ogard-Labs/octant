@@ -46,12 +46,16 @@ jobs:
   scope:
     if: github.event.pull_request.draft != true
     uses: ./.github/workflows/ci-scope.yml
-  package:
+
+  # Stage 1: Build the Stable portable QA archive and owned Windows job launcher
+  # once, then fan out the independent installer, desktop/peer, and Nightly
+  # lifecycle checks in parallel.
+  build-stable:
     needs: scope
     if: github.event.pull_request.draft != true && needs.scope.outputs.windows != 'false'
-    name: Native Windows QA package
+    name: Build Stable Windows QA archive
     runs-on: windows-2025
-    timeout-minutes: 70
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Validate native desktop fixture syntax
@@ -77,11 +81,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-cache-${{ runner.os }}-
+      # Avoid `actions/cache` on `~/.bun/install/cache`: tar restore + save on
+      # Windows NTFS added ~250s per run, slower than installing directly.
       - run: bun install --frozen-lockfile
       - name: Read the pinned Electron version
         id: electron
@@ -110,12 +111,46 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build "$env:RUNNER_TEMP/desktop-owner" --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      # The installer refuses pre-existing app data, so it runs before
-      # the desktop opens a profile. Test the extracted ZIP on this runner
-      # without an artifact upload and a second dependency installation.
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/desktop-owner/Release/octant-windows-desktop-owner.exe" -Destination "out/octant-windows-desktop-owner.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: octant-windows-qa-stage
+          path: |
+            out/Octant-*-win32-x64.zip
+            out/octant-windows-desktop-owner.exe
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: failure() || (github.event_name == 'workflow_dispatch' && !inputs.installer_only)
+        with:
+          name: octant-windows-x64-qa
+          path: out/*-win32-x64.zip
+          if-no-files-found: ${{ job.status == 'failure' && 'warn' || 'error' }}
+          retention-days: 3
+
+  # Stage 2A: Build and exercise the per-user NSIS installer using fast zlib
+  # compression (saving ~5.5 minutes vs single-threaded solid LZMA while signed
+  # release builds retain solid LZMA).
+  installer-qa:
+    needs: [scope, build-stable]
+    if: github.event.pull_request.draft != true && needs.scope.outputs.windows != 'false'
+    name: Windows installer lifecycle QA
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts --filter @octant/scripts --filter @octant/desktop --filter @octant/host-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: octant-windows-qa-stage
+          path: out
       - name: Fetch the pinned NSIS
         run: ./scripts/windows-installer/install-nsis.ps1
-      - name: Unpack the Stable Windows package built above
+      - name: Unpack the Stable Windows package
         run: |
           $octantZip = @(Get-ChildItem -LiteralPath out -Filter 'Octant-*-win32-x64.zip' | Where-Object { $_.Name -notlike 'Octant Nightly-*' })
           if ($octantZip.Count -ne 1) { throw "Expected one Stable Windows package archive, found $($octantZip.Count)" }
@@ -124,9 +159,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path -LiteralPath 'out/installer-source/Octant-win32-x64/Octant.exe')) { throw 'Extracted Stable package is missing Octant.exe' }
       - name: Write the uninstaller
-        run: bun scripts/package-windows-installer.ts uninstaller --package out/installer-source/Octant-win32-x64 --out "out/windows-uninstaller/Uninstall Octant.exe"
+        run: bun scripts/package-windows-installer.ts uninstaller --fast-compression --package out/installer-source/Octant-win32-x64 --out "out/windows-uninstaller/Uninstall Octant.exe"
       - name: Build the installer
-        run: bun scripts/package-windows-installer.ts installer --package out/installer-source/Octant-win32-x64 --uninstaller "out/windows-uninstaller/Uninstall Octant.exe" --out-dir out/windows-installer
+        run: bun scripts/package-windows-installer.ts installer --fast-compression --package out/installer-source/Octant-win32-x64 --uninstaller "out/windows-uninstaller/Uninstall Octant.exe" --out-dir out/windows-installer
       - name: Refuse the unsigned installer the way an update would
         run: |
           $octantInstaller = @(Get-ChildItem -LiteralPath out/windows-installer -Filter '*-win32-x64-setup.exe')
@@ -136,9 +171,44 @@ jobs:
       - name: Install, start, update over and uninstall for this user
         run: |
           $octantInstaller = @(Get-ChildItem -LiteralPath out/windows-installer -Filter '*-win32-x64-setup.exe')
-          ./scripts/smoke-windows-installer.ps1 -Installer $octantInstaller[0].FullName -Launcher "$env:RUNNER_TEMP/desktop-owner/Release/octant-windows-desktop-owner.exe"
+          ./scripts/smoke-windows-installer.ps1 -Installer $octantInstaller[0].FullName -Launcher "$pwd/out/octant-windows-desktop-owner.exe"
+      - uses: actions/upload-artifact@v4
+        if: failure() || github.event_name == 'workflow_dispatch'
+        with:
+          name: octant-windows-x64-installer-unsigned
+          path: out/windows-installer/*-win32-x64-setup.exe
+          if-no-files-found: ${{ job.status == 'failure' && 'warn' || 'error' }}
+          retention-days: 3
+
+  # Stage 2B: Native peer admission, private credential helper, artifact
+  # boundary scan, and Stable desktop launch on an isolated runner.
+  desktop-peer-qa:
+    needs: [scope, build-stable]
+    if: github.event.pull_request.draft != true && needs.scope.outputs.windows != 'false' && !inputs.installer_only
+    name: Windows Stable desktop, credential and peer QA
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile --ignore-scripts --filter @octant/scripts --filter @octant/desktop --filter @octant/server --filter @octant/host-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: octant-windows-qa-stage
+          path: out
+      - name: Unpack the Stable Windows package
+        run: |
+          $octantZip = @(Get-ChildItem -LiteralPath out -Filter 'Octant-*-win32-x64.zip' | Where-Object { $_.Name -notlike 'Octant Nightly-*' })
+          if ($octantZip.Count -ne 1) { throw "Expected one Stable Windows package archive, found $($octantZip.Count)" }
+          tar.exe -xf $octantZip[0].FullName -C out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path -LiteralPath 'out/Octant-win32-x64/Octant.exe')) { throw 'Extracted Stable package is missing Octant.exe' }
       - name: Build the owned native peer mechanism fixture
-        if: ${{ !inputs.installer_only }}
         id: peer_fixture
         run: |
           bun build scripts/windows-desktop-peer/probe.ts --target=node --outfile "$env:RUNNER_TEMP/peer-probe.mjs"
@@ -148,21 +218,17 @@ jobs:
           cmake --build "$env:RUNNER_TEMP/peer-qa" --config Release --target octant-windows-peer-launcher octant-windows-peer-appcontainer octant-windows-desktop-artifact-qa
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Stage unchanged normal Stable bytes under the current user known folder
-        if: ${{ !inputs.installer_only }}
         run: ./scripts/stage-windows-desktop-qa.ps1 -Mode Stable -PackageDirectory "$pwd/out/Octant-win32-x64"
       - name: Load the packaged native runtime
-        if: ${{ !inputs.installer_only }}
         run: bun scripts/smoke-windows-package.ts "$env:OCTANT_WINDOWS_QA_STABLE"
       - name: Exercise the packaged private credential helper with owned synthetic entries
-        if: ${{ !inputs.installer_only }}
         run: bun scripts/smoke-windows-credentials.ts "$env:OCTANT_WINDOWS_QA_STABLE/resources/native/octant-credential-helper.exe"
       - name: Prove native peer admission and reconnect cleanup in all runtimes
-        if: ${{ !inputs.installer_only }}
         run: |
           $env:OCTANT_WINDOWS_PEER_QA_LAUNCHER = Join-Path $env:RUNNER_TEMP 'peer-qa/Release/octant-windows-peer-launcher.exe'
           $env:OCTANT_WINDOWS_PEER_QA_APPCONTAINER = Join-Path $env:RUNNER_TEMP 'peer-qa/Release/octant-windows-peer-appcontainer.exe'
           $octantPeerBinding = Join-Path $env:OCTANT_WINDOWS_QA_STABLE 'resources/native/octant-desktop-peer-windows.node'
-          $octantPeerReader = Join-Path $env:RUNNER_TEMP 'desktop-owner/Release/octant-windows-desktop-owner.exe'
+          $octantPeerReader = Join-Path $pwd 'out/octant-windows-desktop-owner.exe'
           $octantPeerRuntimes = @(
             (Get-Command bun).Source
             (Get-Command node).Source
@@ -192,16 +258,67 @@ jobs:
             }
           }
       - name: Measure and validate the actual packaged artifact boundary
-        if: ${{ !cancelled() && steps.peer_fixture.conclusion == 'success' && steps.portable.conclusion == 'success' && steps.job_fixture.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.peer_fixture.conclusion == 'success' }}
         run: |
           $octantArtifactImage = (Resolve-Path -LiteralPath (Join-Path $env:OCTANT_WINDOWS_QA_STABLE 'Octant.exe')).ProviderPath
-          & "$env:RUNNER_TEMP/desktop-owner/Release/octant-windows-desktop-owner.exe" --profile-user-owner "$env:RUNNER_TEMP/peer-qa/Release/octant-windows-desktop-artifact-qa.exe" $octantArtifactImage artifact scan owned
+          & "$pwd/out/octant-windows-desktop-owner.exe" --profile-user-owner "$env:RUNNER_TEMP/peer-qa/Release/octant-windows-desktop-artifact-qa.exe" $octantArtifactImage artifact scan owned
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Start and attach the normal packaged Windows desktop
-        if: ${{ !inputs.installer_only }}
-        run: ./scripts/run-windows-desktop.ps1 -Launcher "$env:RUNNER_TEMP/desktop-owner/Release/octant-windows-desktop-owner.exe" -PackageDirectory "$env:OCTANT_WINDOWS_QA_STABLE" -OutputDirectory "$env:RUNNER_TEMP/desktop-proof"
+        run: ./scripts/run-windows-desktop.ps1 -Launcher "$pwd/out/octant-windows-desktop-owner.exe" -PackageDirectory "$env:OCTANT_WINDOWS_QA_STABLE" -OutputDirectory "$env:RUNNER_TEMP/desktop-proof"
+      - name: Remove only the joined owned package copies
+        if: ${{ always() && env.OCTANT_WINDOWS_QA_ROOT != '' }}
+        run: ./scripts/stage-windows-desktop-qa.ps1 -Mode Cleanup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: octant-windows-desktop-lifecycle
+          path: ${{ runner.temp }}/desktop-proof
+          if-no-files-found: warn
+          retention-days: 3
+
+  # Stage 2C: Build Nightly (reusing Stable's prebuilt Windows native binaries)
+  # and verify Nightly attaching to Stable in parallel with installer and peer QA.
+  nightly-qa:
+    needs: [scope, build-stable]
+    if: github.event.pull_request.draft != true && needs.scope.outputs.windows != 'false' && !inputs.installer_only
+    name: Windows Nightly client attachment QA
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - name: Read the pinned Electron version
+        id: electron
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).devDependencies.electron
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - name: Prepare the pinned Electron runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
+        run: node scripts/ensure-ci-electron.ts
+      - uses: actions/download-artifact@v4
+        with:
+          name: octant-windows-qa-stage
+          path: out
+      - name: Unpack and stage Stable for Nightly attachment
+        run: |
+          $octantZip = @(Get-ChildItem -LiteralPath out -Filter 'Octant-*-win32-x64.zip' | Where-Object { $_.Name -notlike 'Octant Nightly-*' })
+          if ($octantZip.Count -ne 1) { throw "Expected one Stable Windows package archive, found $($octantZip.Count)" }
+          tar.exe -xf $octantZip[0].FullName -C out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/stage-windows-desktop-qa.ps1 -Mode Stable -PackageDirectory "$pwd/out/Octant-win32-x64"
       - name: Build the normal Windows Nightly QA package
-        if: ${{ !inputs.installer_only }}
         env:
           OCTANT_PACKAGE_TARGET: win32-x64
           OCTANT_PACKAGE_FLAVOR: nightly
@@ -216,36 +333,49 @@ jobs:
           bun scripts/smoke-windows-package.ts (Join-Path $env:OCTANT_WINDOWS_QA_ROOT 'Nightly')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Connect the normal packaged Windows Nightly to Stable
-        if: ${{ !inputs.installer_only }}
-        run: ./scripts/run-windows-desktop.ps1 -Launcher "$env:RUNNER_TEMP/desktop-owner/Release/octant-windows-desktop-owner.exe" -PackageDirectory "$env:OCTANT_WINDOWS_QA_STABLE" -NightlyPackageDirectory "$env:OCTANT_WINDOWS_QA_NIGHTLY" -OutputDirectory "$env:RUNNER_TEMP/nightly-proof"
+        run: ./scripts/run-windows-desktop.ps1 -Launcher "$pwd/out/octant-windows-desktop-owner.exe" -PackageDirectory "$env:OCTANT_WINDOWS_QA_STABLE" -NightlyPackageDirectory "$env:OCTANT_WINDOWS_QA_NIGHTLY" -OutputDirectory "$env:RUNNER_TEMP/nightly-proof"
       - name: Remove only the joined owned package copies
         if: ${{ always() && env.OCTANT_WINDOWS_QA_ROOT != '' }}
         run: ./scripts/stage-windows-desktop-qa.ps1 -Mode Cleanup
       - uses: actions/upload-artifact@v4
-        if: always() && !inputs.installer_only
+        if: always()
         with:
           name: octant-windows-nightly-lifecycle
           path: ${{ runner.temp }}/nightly-proof
           if-no-files-found: warn
           retention-days: 3
       - uses: actions/upload-artifact@v4
-        if: always() && !inputs.installer_only
-        with:
-          name: octant-windows-desktop-lifecycle
-          path: ${{ runner.temp }}/desktop-proof
-          if-no-files-found: warn
-          retention-days: 3
-      - uses: actions/upload-artifact@v4
-        if: failure() || (github.event_name == 'workflow_dispatch' && !inputs.installer_only)
-        with:
-          name: octant-windows-x64-qa
-          path: out/*-win32-x64.zip
-          if-no-files-found: ${{ job.status == 'failure' && 'warn' || 'error' }}
-          retention-days: 3
-      - uses: actions/upload-artifact@v4
         if: failure() || github.event_name == 'workflow_dispatch'
         with:
-          name: octant-windows-x64-installer-unsigned
-          path: out/windows-installer/*-win32-x64-setup.exe
-          if-no-files-found: ${{ job.status == 'failure' && 'warn' || 'error' }}
+          name: octant-windows-x64-nightly-qa
+          path: out/Octant Nightly-*-win32-x64.zip
+          if-no-files-found: warn
           retention-days: 3
+
+  package:
+    needs: [scope, build-stable, installer-qa, desktop-peer-qa, nightly-qa]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.scope.outputs.windows != 'false' }}
+    name: Native Windows QA package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - env:
+          INSTALLER_ONLY: ${{ inputs.installer_only }}
+          BUILD_STABLE: ${{ needs.build-stable.result }}
+          INSTALLER_QA: ${{ needs.installer-qa.result }}
+          DESKTOP_PEER_QA: ${{ needs.desktop-peer-qa.result }}
+          NIGHTLY_QA: ${{ needs.nightly-qa.result }}
+        run: |
+          jq -n -e \
+            --arg only "$INSTALLER_ONLY" \
+            --arg build "$BUILD_STABLE" \
+            --arg installer "$INSTALLER_QA" \
+            --arg peer "$DESKTOP_PEER_QA" \
+            --arg nightly "$NIGHTLY_QA" '
+            ($build == "success") and
+            ($installer == "success") and
+            (if $only == "true"
+              then ($peer == "skipped" and $nightly == "skipped")
+              else ($peer == "success" and $nightly == "success")
+            end)
+          '

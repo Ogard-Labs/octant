@@ -118,4 +118,19 @@ describe("Windows installer builds", () => {
       }),
     ).toThrow(/cannot carry OUT_FILE/);
   });
+
+  it("keeps solid LZMA by default and enables fast zlib compression only when requested", () => {
+    const releaseArgs = makensisArguments({
+      ...common,
+      build: { kind: "installer", signedUninstaller: "D:\\u.exe" },
+    });
+    expect(releaseArgs).not.toContain("-DFAST_COMPRESSION=1");
+
+    const qaArgs = makensisArguments({
+      ...common,
+      fastCompression: true,
+      build: { kind: "installer", signedUninstaller: "D:\\u.exe" },
+    });
+    expect(qaArgs).toContain("-DFAST_COMPRESSION=1");
+  });
 });

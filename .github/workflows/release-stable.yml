@@ -85,8 +85,8 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
-      - run: bun run --cwd apps/desktop build
+      # `package:desktop` builds all workspace apps and compiles native helpers
+      # directly into the bundle, avoiding duplicate builds.
 
       # Values that are not credentials are repository variables rather than
       # secrets: the team id and the identity appear in the signature.

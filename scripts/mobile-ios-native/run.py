@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run native offline-demo acceptance only on an owned ephemeral macOS runner."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,50 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "apps/mobile"
 HELPERS = Path(__file__).resolve().parent
 ACTIVE = set()
+
+SCENARIOS = (
+    ("standard", "large", "light", "testColdDemoReplyForegroundAndReset"),
+    ("large-text", "accessibility-extra-large", "light", "testLargeTextEntryAndReply"),
+    ("dark", "large", "dark", "testDarkPlacesAndMenus"),
+    ("host-updates", "large", "light", "testInterruptedLinuxHostUpdates"),
+    ("way-in", "large", "light", "testWayInKeepsItsQuestionAndWhatWasTyped"),
+)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build-bundle", help="Build once and archive Products + xctestrun to this zip path")
+    parser.add_argument("--prebuilt-bundle", help="Unpack a prebuilt Products + xctestrun zip instead of building")
+    parser.add_argument("--shard", help="Run a 1-based k/n slice of the offline scenarios (e.g. 1/2)")
+    args = parser.parse_args()
+    if args.build_bundle and args.prebuilt_bundle:
+        raise SystemExit("--build-bundle and --prebuilt-bundle are mutually exclusive.")
+    shard_index, shard_total = 1, 1
+    if args.shard:
+        match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", args.shard.strip())
+        if not match:
+            raise SystemExit(f"Invalid --shard {args.shard!r}; expected k/n.")
+        shard_index, shard_total = int(match.group(1)), int(match.group(2))
+        if shard_index > shard_total:
+            raise SystemExit(f"Invalid --shard {args.shard!r}; index exceeds total.")
+    return args, shard_index, shard_total
+
+
+def enable_podfile_ccache(ios_dir):
+    ccache = shutil.which("ccache", path=ENV.get("PATH"))
+    if not ccache:
+        return
+    if "CCACHE_DIR" in ENV:
+        ENV["CCACHE_DIR"] = os.path.expanduser(ENV["CCACHE_DIR"])
+    else:
+        ENV["CCACHE_DIR"] = str(Path.home() / "Library/Caches/ccache")
+    ENV["USE_CCACHE"] = "1"
+    ENV.setdefault("CCACHE_BASEDIR", str(ROOT))
+    props_path = ios_dir / "Podfile.properties.json"
+    props = json.loads(props_path.read_text()) if props_path.is_file() else {}
+    props["apple.ccacheEnabled"] = "true"
+    props_path.write_text(json.dumps(props, indent=2) + "\n")
+    print(f"Enabled ccache ({ccache}) for iOS pod compilation.", flush=True)
 
 
 def interrupted(_number, _frame):
@@ -165,13 +210,14 @@ def set_content_size(device, size):
         run(["xcrun", "simctl", "bootstatus", device, "-b"], timeout=180)
 
 
+args, shard_index, shard_total = parse_args()
 if sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") != "true":
     raise SystemExit("This fixture runs only on an owned ephemeral macOS CI runner.")
 if Path(os.environ.get("GITHUB_WORKSPACE", "")).resolve() != ROOT:
     raise SystemExit("The fixture must run in its checked-out CI workspace.")
 ENV = {name: os.environ[name] for name in (
     "HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "DEVELOPER_DIR", "USER", "LOGNAME",
-    "RUNNER_TRACKING_ID"
+    "RUNNER_TRACKING_ID", "CCACHE_DIR", "CCACHE_BASEDIR", "CCACHE_MAXSIZE", "USE_CCACHE"
 ) if name in os.environ}
 ENV.update(CI="1", GITHUB_ACTIONS="true", EXPO_NO_TELEMETRY="1",
            EXPO_NO_DOTENV="1", EXPO_OFFLINE="1", NODE_ENV="production",
@@ -190,7 +236,12 @@ if not versions:
 ENV["DEVELOPER_DIR"] = str(max(versions)[1] / "Contents/Developer")
 run(["xcodebuild", "-version"])
 work = Path(tempfile.mkdtemp(prefix="octant-ios-demo-", dir=os.environ["RUNNER_TEMP"]))
-derived_data = work / "derived"
+# Fixed owned path across ephemeral runners so clang -I/-F flags inside
+# DerivedData stay deterministic and achieve high ccache hit rates.
+derived_data = Path(os.environ["RUNNER_TEMP"]) / "octant-ios-derived"
+if derived_data.exists():
+    raise RuntimeError("Refusing a pre-existing DerivedData folder.")
+derived_data.mkdir(mode=0o700)
 device = None
 extra_devices = []
 creation_attempted = False
@@ -198,19 +249,6 @@ creation_name = "Octant offline acceptance " + uuid.uuid4().hex
 before_creation = set()
 checks = []
 try:
-    cli = next((path for path in (APP / "node_modules/expo/bin/cli", ROOT / "node_modules/expo/bin/cli") if path.is_file()), None)
-    if cli is None:
-        raise RuntimeError("The pinned Expo CLI is unavailable.")
-    run(["node", str(cli), "prebuild", "--platform", "ios", "--no-install",
-         "--skip-dependency-update", "react,react-native,expo,react-native-web"], cwd=APP, timeout=300)
-    ios = APP / "ios"
-    podfile = ios / "Podfile"
-    helper = str(HELPERS / "prepare.rb")
-    source = str(HELPERS / "OfflineDemoTests.swift")
-    with podfile.open("a") as output:
-        output.write("\nrequire " + json.dumps(helper) + "\n")
-        output.write("OctantOfflineNativeTests.prepare(__dir__, " + json.dumps(source) + ")\n")
-    run(["pod", "install"], cwd=ios, timeout=900)
     available = json.loads(run(["xcrun", "simctl", "list", "devices", "-j"], timeout=180, capture=True))
     before_creation = {entry["udid"] for entries in available["devices"].values() for entry in entries}
     if any(entry.get("name") == creation_name for entries in available["devices"].values() for entry in entries):
@@ -232,31 +270,52 @@ try:
     device = created
     run(["xcrun", "simctl", "boot", device])
     run(["xcrun", "simctl", "bootstatus", device, "-b"], timeout=180)
-    # All scenarios reuse one Release build. A cold hosted build was
-    # still bundling the app near the 45-minute cutoff. Reserve 25 minutes
-    # of the 80-minute job for setup, tests and cleanup.
-    # Only this generated Simulator app can resolve the test factory. Never
-    # overwrite an existing platform implementation or leave one after bundling.
-    factory = APP / "src/demo/offlineMobileDemo.ios.ts"
-    with factory.open("x") as output:
-        try:
-            output.write((HELPERS / factory.name).read_text())
-            output.flush()
-            run(["xcodebuild", "build-for-testing", "-workspace", str(ios / "Octant.xcworkspace"),
-                 "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
-                 "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
-                 # A Release build makes every architecture; the Simulator runs one.
-                 "ONLY_ACTIVE_ARCH=YES",
-                 # Ad hoc, with no account or certificate: the live app's
-                 # keychain needs the entitlements that signing links in.
-                 "CODE_SIGNING_ALLOWED=YES", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=-",
-                 "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER="],
-                timeout=3300)
-        finally:
-            factory.unlink()
-    if os.environ.get("OCTANT_KEEP_SIMULATOR_APP") == "1":
-        # The app and its test runner, before the scenarios, so a failing one
-        # can be looked into by hand.
+
+    ios = APP / "ios"
+    xctestrun_plan = None
+    if args.prebuilt_bundle:
+        bundle_zip = Path(args.prebuilt_bundle).resolve()
+        if not bundle_zip.is_file():
+            raise RuntimeError(f"Prebuilt Simulator bundle not found: {bundle_zip}")
+        build_root = derived_data / "Build"
+        build_root.mkdir(parents=True, exist_ok=True)
+        run(["ditto", "-x", "-k", str(bundle_zip), str(build_root)], timeout=300)
+        plans = sorted((build_root / "Products").glob("*.xctestrun"))
+        if len(plans) != 1:
+            raise RuntimeError(f"Expected one xctestrun plan in prebuilt bundle, found {len(plans)}.")
+        xctestrun_plan = plans[0]
+    else:
+        cli = next((path for path in (APP / "node_modules/expo/bin/cli", ROOT / "node_modules/expo/bin/cli") if path.is_file()), None)
+        if cli is None:
+            raise RuntimeError("The pinned Expo CLI is unavailable.")
+        run(["node", str(cli), "prebuild", "--platform", "ios", "--no-install",
+             "--skip-dependency-update", "react,react-native,expo,react-native-web"], cwd=APP, timeout=300)
+        enable_podfile_ccache(ios)
+        podfile = ios / "Podfile"
+        helper = str(HELPERS / "prepare.rb")
+        source = str(HELPERS / "OfflineDemoTests.swift")
+        with podfile.open("a") as output:
+            output.write("\nrequire " + json.dumps(helper) + "\n")
+            output.write("OctantOfflineNativeTests.prepare(__dir__, " + json.dumps(source) + ")\n")
+        run(["pod", "install"], cwd=ios, timeout=900)
+        factory = APP / "src/demo/offlineMobileDemo.ios.ts"
+        with factory.open("x") as output:
+            try:
+                output.write((HELPERS / factory.name).read_text())
+                output.flush()
+                run(["xcodebuild", "build-for-testing", "-workspace", str(ios / "Octant.xcworkspace"),
+                     "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
+                     "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
+                     "ONLY_ACTIVE_ARCH=YES",
+                     "CODE_SIGNING_ALLOWED=YES", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=-",
+                     "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER="],
+                    timeout=3300)
+            finally:
+                factory.unlink()
+        if shutil.which("ccache", path=ENV.get("PATH")):
+            run(["ccache", "-s"], timeout=30)
+
+    if args.build_bundle or os.environ.get("OCTANT_KEEP_SIMULATOR_APP") == "1":
         products = derived_data / "Build/Products"
         kept = work / "Products"
         for name in ("Octant.app", "OctantOfflineNativeTests-Runner.app"):
@@ -264,102 +323,100 @@ try:
                  str(kept / "Release-iphonesimulator" / name)], timeout=300)
         for plan in products.glob("*.xctestrun"):
             run(["ditto", str(plan), str(kept / "drive.xctestrun")], timeout=60)
-        run(["ditto", "-c", "-k", "--norsrc", "--keepParent", str(kept),
-             str(artifacts / "Octant-simulator.zip")], timeout=300)
-    drive_steps = os.environ.get("OCTANT_DRIVE_STEPS", "")
-    if drive_steps:
-        # A run started by hand drives the app through the given steps instead
-        # of the acceptance scenarios, on each named device kind, and keeps its
-        # screenshots and any crash report for a person to look at.
-        started = time.time()
-        outcomes = []
-        for kind in os.environ.get("OCTANT_DRIVE_DEVICES", "iphone").split(","):
-            kind = kind.strip()
-            target = device
-            if kind == "ipad" and family != "iPad":
-                # The iPhone's runtime: Xcode may not offer a device on another one
-                # as a destination (seen when an iPad came from a newer runtime).
-                tablets = [(runtime, entry) for entry in available["devices"].get(runtime, [])
-                           if entry.get("isAvailable") and entry.get("name", "").startswith("iPad")]
-                if not tablets:
-                    raise RuntimeError("The hosted runner has no available iPad runtime.")
-                tablet_runtime, tablet = tablets[-1]
-                target = run(["xcrun", "simctl", "create", creation_name + " iPad",
-                              tablet["deviceTypeIdentifier"], tablet_runtime], capture=True).strip()
-                if not re.fullmatch(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", target):
-                    raise RuntimeError("The owned iPad Simulator identifier is invalid.")
-                extra_devices.append(target)
-                run(["xcrun", "simctl", "boot", target])
-                run(["xcrun", "simctl", "bootstatus", target, "-b"], timeout=180)
-            elif kind not in ("iphone", "ipad"):
-                raise RuntimeError("Drive devices are iphone and ipad.")
-            ENV["TEST_RUNNER_OCTANT_DRIVE_STEPS"] = drive_steps
-            try:
-                run(["xcodebuild", "test-without-building", "-workspace", str(ios / "Octant.xcworkspace"),
-                     "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
-                     "-destination", "id=" + target, "-derivedDataPath", str(derived_data),
-                     "-resultBundlePath", str(artifacts / ("drive-" + kind + ".xcresult")),
-                     "-parallel-testing-enabled", "NO", "-test-timeouts-enabled", "YES",
-                     "-maximum-test-execution-time-allowance", "600",
-                     "-only-testing:OctantOfflineNativeTests/OfflineDemoTests/testDriveByHand",
-                     "CODE_SIGNING_ALLOWED=NO"], timeout=1800)
-                outcomes.append({"device": kind, "passed": True})
-            except (RuntimeError, subprocess.TimeoutExpired):
-                outcomes.append({"device": kind, "passed": False})
-            finally:
-                del ENV["TEST_RUNNER_OCTANT_DRIVE_STEPS"]
-            # The app's own log says what a crash report leaves out, such as
-            # the reason of an exception a native module threw.
-            try:
-                log = run(["xcrun", "simctl", "spawn", target, "log", "show", "--last", "20m",
-                           "--style", "compact", "--predicate",
-                           'process == "Octant" AND (messageType == error OR messageType == fault'
-                           ' OR subsystem == "com.facebook.react.log")'],
-                          timeout=300, capture=True)
-                (artifacts / ("log-" + kind + ".txt")).write_text(log[-2_000_000:])
-            except (RuntimeError, subprocess.TimeoutExpired):
-                pass
-        reports = Path.home() / "Library/Logs/DiagnosticReports"
-        for report in reports.glob("*.ips") if reports.is_dir() else []:
-            if report.stat().st_mtime >= started and "Octant" in report.name:
-                shutil.copy2(report, artifacts / report.name)
-        (artifacts / "drive.json").write_text(json.dumps({"steps": drive_steps, "runs": outcomes}, indent=2) + "\n")
-        # Recorded first, so the screenshots and logs of a failed drive are kept;
-        # the run still fails.
-        if not all(outcome["passed"] for outcome in outcomes):
-            raise RuntimeError("A hand-driven run failed; drive.json names the device.")
-    for label, size, appearance, method in () if drive_steps else (
-        ("standard", "large", "light", "testColdDemoReplyForegroundAndReset"),
-        ("large-text", "accessibility-extra-large", "light", "testLargeTextEntryAndReply"),
-        ("dark", "large", "dark", "testDarkPlacesAndMenus"),
-        ("host-updates", "large", "light", "testInterruptedLinuxHostUpdates"),
-        ("way-in", "large", "light", "testWayInKeepsItsQuestionAndWhatWasTyped"),
-    ):
-        # Set on the device: the test process's own switch left the app light.
-        run(["xcrun", "simctl", "ui", device, "appearance", appearance], timeout=120)
-        observed_appearance = run(["xcrun", "simctl", "ui", device, "appearance"], timeout=120, capture=True).strip()
-        if observed_appearance != appearance:
-            raise RuntimeError("The owned Simulator did not adopt the requested appearance.")
-        set_content_size(device, size)
-        observed_size = run(["xcrun", "simctl", "ui", device, "content_size"], capture=True).strip()
-        if observed_size != size:
-            raise RuntimeError("The owned Simulator did not adopt the requested system text size.")
-        result = artifacts / (label + ".xcresult")
-        run_scenario(["xcodebuild", "test-without-building", "-workspace", str(ios / "Octant.xcworkspace"),
-             "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
-             "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
-             "-resultBundlePath", str(result),
-             "-parallel-testing-enabled", "NO", "-test-timeouts-enabled", "YES",
-             "-maximum-test-execution-time-allowance", "300",
-             "-only-testing:OctantOfflineNativeTests/OfflineDemoTests/" + method,
-             "CODE_SIGNING_ALLOWED=NO"], label, result)
-        checks.append({"scenario": label, "systemTextSize": observed_size,
-                       "systemAppearance": observed_appearance})
-    (artifacts / "acceptance.json").write_text(json.dumps({
-        "checks": checks, "simulator": device, "runtime": runtime,
-        "nativeUi": True, "screenshotProtectionChanged": False,
-        "pairedVault": "not-run", "physicalDevice": "not-run", "clientStreaming": "not-run",
-    }, indent=2) + "\n")
+        if args.build_bundle:
+            out_zip = Path(args.build_bundle).resolve()
+            out_zip.parent.mkdir(parents=True, exist_ok=True)
+            run(["ditto", "-c", "-k", "--norsrc", "--keepParent", str(kept), str(out_zip)], timeout=300)
+        if os.environ.get("OCTANT_KEEP_SIMULATOR_APP") == "1":
+            run(["ditto", "-c", "-k", "--norsrc", "--keepParent", str(kept),
+                 str(artifacts / "Octant-simulator.zip")], timeout=300)
+
+    if not args.build_bundle:
+        target_args = (["-xctestrun", str(xctestrun_plan)] if xctestrun_plan is not None
+                       else ["-workspace", str(ios / "Octant.xcworkspace"),
+                             "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
+                             "-derivedDataPath", str(derived_data)])
+        drive_steps = os.environ.get("OCTANT_DRIVE_STEPS", "")
+        if drive_steps:
+            started = time.time()
+            outcomes = []
+            for kind in os.environ.get("OCTANT_DRIVE_DEVICES", "iphone").split(","):
+                kind = kind.strip()
+                target = device
+                if kind == "ipad" and family != "iPad":
+                    tablets = [(runtime, entry) for entry in available["devices"].get(runtime, [])
+                               if entry.get("isAvailable") and entry.get("name", "").startswith("iPad")]
+                    if not tablets:
+                        raise RuntimeError("The hosted runner has no available iPad runtime.")
+                    tablet_runtime, tablet = tablets[-1]
+                    target = run(["xcrun", "simctl", "create", creation_name + " iPad",
+                                  tablet["deviceTypeIdentifier"], tablet_runtime], capture=True).strip()
+                    if not re.fullmatch(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", target):
+                        raise RuntimeError("The owned iPad Simulator identifier is invalid.")
+                    extra_devices.append(target)
+                    run(["xcrun", "simctl", "boot", target])
+                    run(["xcrun", "simctl", "bootstatus", target, "-b"], timeout=180)
+                elif kind not in ("iphone", "ipad"):
+                    raise RuntimeError("Drive devices are iphone and ipad.")
+                ENV["TEST_RUNNER_OCTANT_DRIVE_STEPS"] = drive_steps
+                try:
+                    run(["xcodebuild", "test-without-building", *target_args,
+                         "-destination", "id=" + target,
+                         "-resultBundlePath", str(artifacts / ("drive-" + kind + ".xcresult")),
+                         "-parallel-testing-enabled", "NO", "-test-timeouts-enabled", "YES",
+                         "-maximum-test-execution-time-allowance", "600",
+                         "-only-testing:OctantOfflineNativeTests/OfflineDemoTests/testDriveByHand",
+                         "CODE_SIGNING_ALLOWED=NO"], timeout=1800)
+                    outcomes.append({"device": kind, "passed": True})
+                except (RuntimeError, subprocess.TimeoutExpired):
+                    outcomes.append({"device": kind, "passed": False})
+                finally:
+                    del ENV["TEST_RUNNER_OCTANT_DRIVE_STEPS"]
+                try:
+                    log = run(["xcrun", "simctl", "spawn", target, "log", "show", "--last", "20m",
+                               "--style", "compact", "--predicate",
+                               'process == "Octant" AND (messageType == error OR messageType == fault'
+                               ' OR subsystem == "com.facebook.react.log")'],
+                              timeout=300, capture=True)
+                    (artifacts / ("log-" + kind + ".txt")).write_text(log[-2_000_000:])
+                except (RuntimeError, subprocess.TimeoutExpired):
+                    pass
+            reports = Path.home() / "Library/Logs/DiagnosticReports"
+            for report in reports.glob("*.ips") if reports.is_dir() else []:
+                if report.stat().st_mtime >= started and "Octant" in report.name:
+                    shutil.copy2(report, artifacts / report.name)
+            (artifacts / "drive.json").write_text(json.dumps({"steps": drive_steps, "runs": outcomes}, indent=2) + "\n")
+            if not all(outcome["passed"] for outcome in outcomes):
+                raise RuntimeError("A hand-driven run failed; drive.json names the device.")
+
+        selected_scenarios = () if drive_steps else tuple(
+            scenario for idx, scenario in enumerate(SCENARIOS)
+            if idx % shard_total == (shard_index - 1)
+        )
+        for label, size, appearance, method in selected_scenarios:
+            run(["xcrun", "simctl", "ui", device, "appearance", appearance], timeout=120)
+            observed_appearance = run(["xcrun", "simctl", "ui", device, "appearance"], timeout=120, capture=True).strip()
+            if observed_appearance != appearance:
+                raise RuntimeError("The owned Simulator did not adopt the requested appearance.")
+            set_content_size(device, size)
+            observed_size = run(["xcrun", "simctl", "ui", device, "content_size"], capture=True).strip()
+            if observed_size != size:
+                raise RuntimeError("The owned Simulator did not adopt the requested system text size.")
+            result = artifacts / (label + ".xcresult")
+            run_scenario(["xcodebuild", "test-without-building", *target_args,
+                 "-destination", "id=" + device,
+                 "-resultBundlePath", str(result),
+                 "-parallel-testing-enabled", "NO", "-test-timeouts-enabled", "YES",
+                 "-maximum-test-execution-time-allowance", "300",
+                 "-only-testing:OctantOfflineNativeTests/OfflineDemoTests/" + method,
+                 "CODE_SIGNING_ALLOWED=NO"], label, result)
+            checks.append({"scenario": label, "systemTextSize": observed_size,
+                           "systemAppearance": observed_appearance})
+        (artifacts / "acceptance.json").write_text(json.dumps({
+            "checks": checks, "simulator": device, "runtime": runtime,
+            "nativeUi": True, "screenshotProtectionChanged": False,
+            "pairedVault": "not-run", "physicalDevice": "not-run", "clientStreaming": "not-run",
+        }, indent=2) + "\n")
 finally:
     try:
         if creation_attempted and device is None:
@@ -382,12 +439,8 @@ finally:
             try:
                 run(["xcrun", "simctl", "shutdown", device], timeout=120)
             except (RuntimeError, subprocess.TimeoutExpired):
-                # A failed boot or the test runner may already have stopped it,
-                # or a stalled device may not answer shutdown in time. Delete
-                # only the UUID this fixture created, then verify absence.
                 pass
             run(["xcrun", "simctl", "delete", device], timeout=120)
-        # Every Simulator this run created is gone, the drive's iPad too.
         owned = ([device] if device is not None else []) + extra_devices
         if owned:
             remaining = run(["xcrun", "simctl", "list", "devices", "-j"], capture=True)
@@ -400,4 +453,5 @@ finally:
         }) + "\n")
     finally:
         if not ACTIVE:
-            shutil.rmtree(work)
+            shutil.rmtree(work, ignore_errors=True)
+            shutil.rmtree(derived_data, ignore_errors=True)
