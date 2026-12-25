@@ -42,12 +42,18 @@ export const CodeEnvironmentReady = Schema.Struct({
   branch: GitBranchIdentity,
   changes: Schema.Literals(["clean", "dirty"]),
   /**
-   * Lines the working tree adds and removes against its own HEAD. Absent when
+   * Lines the working tree adds and removes against its own HEAD, the lines of
+   * files nobody has added to Git yet included. Absent when
    * the host could not count them, which is not the same as none: a reader is
    * told the tree is dirty either way, and only sees totals that were measured.
    */
   insertions: Schema.optional(NonNegativeInt),
   deletions: Schema.optional(NonNegativeInt),
+  /**
+   * Set when `insertions` leaves out the lines of some new files: they were
+   * past what the host reads for a status, or it could not read them.
+   */
+  newFilesUncounted: Schema.optional(Schema.Literal(true)),
   /** Uncommitted paths in the working tree; absent when status could not be parsed. */
   changedFileCount: Schema.optional(NonNegativeInt),
   /**

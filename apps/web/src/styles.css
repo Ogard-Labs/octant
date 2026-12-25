@@ -1785,7 +1785,14 @@ strong {
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-3);
+  /* The button's own border and 8px inset come off the row's, so its chevron
+     and words start on the lines the rows below draw theirs on. */
+  padding-inline-start: calc(var(--oct-space-4) - var(--oct-space-2) - 1px);
   font-size: var(--oct-type-row-label);
+}
+
+.floating-environment__return > button {
+  gap: var(--oct-space-2);
 }
 
 /* A pane with no title to show has a header of the thread's own controls

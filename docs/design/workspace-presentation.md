@@ -1834,10 +1834,18 @@ technology.
      Both only when true.
    - **Changes** opens Review and says what is uncommitted: `4 files +128 −34`,
      with a real minus sign, the added side in the passing ink, the removed side
-     in the failing ink and a side with nothing on it muted. Git counts no lines
-     for a new or a binary file, so where files changed and both sides are zero,
+     in the failing ink and a side with nothing on it muted. The files and lines
+     are those a turn's own list of changes counts: the lines of files not yet
+     added to Git are in the total, and a new folder counts as the files in it.
+     A binary file has no lines, so where files changed and both sides are zero,
      or no lines were counted, the row says `4 files` and never "+0 −0"; with
-     neither files nor lines counted it says **Uncommitted**. The row reads the
+     neither files nor lines counted it says **Uncommitted**. To keep the
+     reading quick the host counts the lines of at most 200 new files, 2 MB each
+     and 8 MB in all, reads a binary one only far enough to know it is binary,
+     and gives a second to list the files in new folders; a folder it could not
+     list stays one entry. When a new file's lines are left out that way, or
+     could not be read, a muted line under the row says **Lines not counted ·
+     Some new files**, with the bound in its tooltip. The row reads the
      checkout's one Git status observation, on opening the thread and after each
      settled turn. Its name says all of it in words ("Changes, 4 files, 128
      lines added, 34 lines removed. Open Review"). While the host is still

@@ -1,5 +1,5 @@
 import type { CodeEnvironmentObservation } from "@octant/contracts";
-import { ReviewDiff, Plus, TriangleAlert } from "../ui/icons";
+import { FileText, ReviewDiff, Plus, TriangleAlert } from "../ui/icons";
 import type { ReactNode, Ref } from "react";
 import type { CodeEnvironmentControllerStatus } from "./useCodeEnvironmentController";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -77,14 +77,25 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
   const reading = changesReading(props.observation);
   const opens = props.onOpenChanges !== undefined && props.observation.changes !== "clean";
   return (
-    <EnvironmentRow
-      ariaLabel={`Changes, ${reading.spoken}${opens ? ". Open Review" : ""}`}
-      {...(opens ? { onClick: props.onOpenChanges } : {})}
-      detail={reading.value}
-      icon={ReviewDiff}
-      label="Changes"
-      tool="review"
-    />
+    <>
+      <EnvironmentRow
+        ariaLabel={`Changes, ${reading.spoken}${opens ? ". Open Review" : ""}`}
+        {...(opens ? { onClick: props.onOpenChanges } : {})}
+        detail={reading.value}
+        icon={ReviewDiff}
+        label="Changes"
+        tool="review"
+      />
+      {props.observation.changes !== "clean" && props.observation.newFilesUncounted === true ? (
+        <EnvironmentRow
+          detail="Some new files"
+          icon={FileText}
+          label="Lines not counted"
+          muted
+          title="Octant counts the lines of up to 200 new files, 2 MB each and 8 MB in all. Review lists every file."
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -118,9 +129,8 @@ const counted = (count: number, one: string, many: string) =>
 
 /**
  * What the working tree has changed, in the units a reader acts on: the files,
- * then the lines. The lines stand only where the host measured some: new files
- * and binary ones have no counted lines, and "+0 −0" beside "3 files" read as
- * nothing changed.
+ * then the lines. The lines stand only where the host measured some: a binary
+ * file has none, and "+0 −0" beside "3 files" read as nothing changed.
  */
 function changesReading(
   observation: Extract<CodeEnvironmentObservation, { readonly status: "ready" }>,

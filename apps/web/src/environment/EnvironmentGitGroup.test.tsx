@@ -92,13 +92,7 @@ describe("EnvironmentGitGroup", () => {
       "1 file +1 −1",
       "Changes, 1 file, 1 line added, 1 line removed",
     ],
-    // Git counts no lines in a new file or a binary one, so none are claimed.
-    [
-      "only new files",
-      { changedFileCount: 3, insertions: 0, deletions: 0 },
-      "3 files",
-      "Changes, 3 files",
-    ],
+    // A binary or an empty file has no lines, so none are claimed.
     [
       "one binary file only",
       { changedFileCount: 1, insertions: 0, deletions: 0 },
@@ -127,6 +121,23 @@ describe("EnvironmentGitGroup", () => {
     expect(row?.querySelector(".environment-row__detail")?.textContent?.trim()).toBe(drawn);
     expect(screen.getByText(spoken)).toHaveClass("sr-only");
     expect(screen.queryByText(/[+−]0/)).not.toBeInTheDocument();
+  });
+
+  it("says so when the lines of some new files are left out of the total", () => {
+    renderGroup({
+      observation: {
+        ...readyObservation,
+        changedFileCount: 4,
+        insertions: 5,
+        deletions: 9,
+        newFilesUncounted: true,
+      },
+    });
+
+    const note = screen.getByText("Lines not counted").closest("p");
+    expect(note).toHaveTextContent("Some new files");
+    expect(note).toHaveAttribute("data-muted", "true");
+    expect(screen.getByText("Changes").closest("p")).toHaveTextContent("4 files +5 −9");
   });
 
   it("says None on a clean tree even when the host reported zero counts", () => {
