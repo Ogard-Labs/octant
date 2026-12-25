@@ -45,14 +45,19 @@ export function steeredMessageSender(
   return messageSenderOf(entry.sender, entry.body) ?? recordedSteeredSender(entry);
 }
 
-/** What the host asked the agent for after the sender's words, such as a structured result. */
+/**
+ * What the host asked the agent for after the sender's words, such as a
+ * structured result. It is the host's only where the sender's words end inside
+ * the frame: an agent can write text in the host's form, and such a message is
+ * its own words from end to end.
+ */
 export function messageHostNote(
   sender: MessageSender,
   prompt: string | undefined,
 ): string | undefined {
   if (prompt === undefined || !messageSenderIsAgent(sender)) return undefined;
   const message = parseAgentThreadMessage(prompt);
-  return message?.kind === "message" ? message.hostNote : undefined;
+  return message?.kind === "message" && message.text === sender.text ? message.hostNote : undefined;
 }
 
 /** A thread as this client lists it now; a renamed thread reads by its new title. */
@@ -184,15 +189,16 @@ export function messageSenderFirstWords(
 }
 
 /**
- * The words the sender wrote: as the host gave them, else read out of the
- * frame the host put round them, else the whole prompt.
+ * The words the sender wrote, as the record gives them, else the whole stored
+ * prompt. A record without them never has them read out of the prompt: what
+ * stands after a frame the sender wrote itself would then go unseen.
  */
 export function messageSenderText(
   sender: MessageSender,
   prompt: string | undefined,
 ): string | undefined {
   if (sender.textNotKept === true) return undefined;
-  return sender.text ?? messageSenderOf(undefined, prompt)?.text ?? prompt;
+  return sender.text ?? prompt;
 }
 
 /**

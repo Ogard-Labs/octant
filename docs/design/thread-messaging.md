@@ -829,9 +829,12 @@ maintainer decision, 2026-12-23). The transcript draws it
   confirmed by the person: they asked for it, and the words round the answer
   are not theirs.
 
-Rationale: the same framed text can be typed by hand, so a window that
-recognised it could show a person's words as an agent's, or an agent's as the
-person's.
+Rationale: the same framed text can be typed by hand, so reading a sender from
+the text can show a person's words as an agent's. The host's record therefore
+always wins, only a message without one is read from the host's exact words, and
+that reading decides how the message looks and nothing else. An agent can write
+the frame too: what stands after it is **Added by Octant** only where the
+sender's own words end inside the frame.
 
 ## Side Chat reads
 

@@ -155,7 +155,12 @@ describe("a message somebody else wrote", () => {
     const { onOpenElsewhere } = draw(
       <SenderLine
         prompt={agentThreadMessageText("The branch is pushed.", { fromComputer: "Studio" })}
-        sender={{ kind: "computer", threadId: sending, computer: "Studio" }}
+        sender={{
+          kind: "computer",
+          threadId: sending,
+          computer: "Studio",
+          text: "The branch is pushed.",
+        }}
       />,
       { listed: false, elsewhere: true },
     );
