@@ -137,7 +137,6 @@
 }
 
 .sender-line__meta {
-  margin-inline-end: auto;
   padding-inline-start: var(--oct-space-2);
 }
 
