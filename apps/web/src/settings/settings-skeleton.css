@@ -1,0 +1,12 @@
+/* A list before its data arrives: rows at a Settings row's height. It loads with
+   the rows themselves, which a Project's page and a dialog draw outside Settings. */
+.settings-skeleton__rows {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.settings-skeleton__row {
+  display: block;
+  height: 52px;
+  border-radius: var(--oct-radius-sm);
+}

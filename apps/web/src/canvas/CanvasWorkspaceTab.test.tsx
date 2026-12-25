@@ -2006,6 +2006,29 @@ describe("CanvasWorkspaceTab", () => {
     ).toBe("calc(var(--oct-z-sticky) + 1)");
   });
 
+  it("keeps what a suggested change is about in view where the row is narrow", () => {
+    // jsdom has no layout, so this holds the rules. On a phone the answers and
+    // the decision left the label no width: the row said "Rejected" of nothing.
+    // In the side panel the line stands in the tab's own column, where the
+    // toolbar's full width would be the panel's full height.
+    for (const notice of [".canvas-suggestion-notice", ".canvas-workspace-tab__notice"]) {
+      expect(cssDeclarations(`.canvas-workspace-tab > ${notice}`).flex, notice).toBe("none");
+    }
+    expect(cssDeclarations(".canvas-suggestion-review__head")["flex-wrap"]).toBe("wrap");
+    expect(cssDeclarations(".canvas-suggestion-review__label").flex).toBe("1 1 12ch");
+    expect(cssDeclarations(".canvas-suggestion-review__actions")["margin-inline-start"]).toBe(
+      "auto",
+    );
+  });
+
+  it("hides a narrow Studio bar's zoom buttons only where a wheel and keys can zoom", () => {
+    const rules = designStudioCss.replace(/\s+/g, " ");
+    const hidden =
+      ".design-studio__topbar .canvas-board__zoom-group > .shell-icon-button { display: none; }";
+    expect(rules.split(hidden)).toHaveLength(2);
+    expect(rules).toContain(`@media (pointer: fine) { ${hidden} }`);
+  });
+
   it("never lets a long unbreakable title widen the tab past its column", () => {
     // jsdom has no layout, so this holds the three rules that measured the
     // 446px Canvas tab in a 411px dock column back to 411px: the dock's grid
@@ -2040,6 +2063,11 @@ describe("CanvasWorkspaceTab", () => {
     // took the page's bare h2, 44px under the Canvas's 22px title.
     const title = cssDeclarations(".canvas-view__header h1")["font-size"];
     expect(title).toBe("var(--oct-text-xl)");
+    // Under a look a second heading is that size too, so the title takes the display
+    // step where the pane has room for it.
+    expect(cssDeclarations(".canvas-view[data-look] > .canvas-view__header h1")["font-size"]).toBe(
+      "var(--oct-text-3xl)",
+    );
     const lookless = ".canvas-view:not([data-look])";
     expect(cssDeclarations(`${lookless} h1.canvas-block__heading`)["font-size"]).toBe(title);
     expect(cssDeclarations(`${lookless} h2.canvas-block__heading`)["font-size"]).toBe(
@@ -3733,7 +3761,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     fireEvent.click(await screen.findByTestId("canvas-version-1"));
     expect(await screen.findByRole("heading", { name: "Version One Draft" })).toBeInTheDocument();
     expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent(
-      "Viewing v1 (read-only historical version)",
+      "You are viewing version 1, an older version",
     );
 
     const getCallsBeforeAgentRevision = get.mock.calls.length;
@@ -4625,7 +4653,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     fireEvent.click(await screen.findByTestId("canvas-version-1"));
     await waitFor(() =>
       expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
-        "Viewing v1 (read-only historical version)",
+        "You are viewing version 1, an older version",
       ),
     );
     expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
@@ -4641,7 +4669,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
 
     expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
-      "Viewing v1 (read-only historical version)",
+      "You are viewing version 1, an older version",
     );
     expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
       "Archived Headline",
@@ -4659,7 +4687,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       const [homeCards, setHomeCards] = useState<HomeCardCustomization>({
         order: [],
         visibility: [],
-        board: [{ id: "working-now", size: "small" }],
+        sections: [{ id: "working-now", column: "main" }],
       });
       const homePinning = useHomePinningPort({
         customization: homeCards,
@@ -4708,7 +4736,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       sourceLabel: "Signed Q3 report",
       defaultSize: "small",
     });
-    expect(saved?.board?.map((entry) => entry.id)).toContain(saved?.customWidgets?.[0]?.id);
+    expect(saved?.sections?.map((entry) => entry.id)).toContain(saved?.customWidgets?.[0]?.id);
 
     // Pinning the same block a second time deduplicates instead of creating a duplicate widget.
     await user.click(within(metricSection).getByRole("button", { name: /Pinned .* to Home/ }));
@@ -4958,7 +4986,9 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
           },
         }),
       );
-      expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent("Viewing v1");
+      expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent(
+        "You are viewing version 1, an older version",
+      );
       expect(screen.queryByRole("dialog", { name: title })).toBeNull();
       expect(client.htmlFile).not.toHaveBeenCalled();
     },
@@ -5348,7 +5378,18 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(workbook).toHaveTextContent("1. Budget");
     expect(dialog.queryByRole("combobox", { name: "Worksheet" })).toBeNull();
     expect(dialog.getByRole("status")).toHaveTextContent("1 worksheet");
-    expect(dialog.getByRole("table", { name: "Costs" })).toHaveTextContent("Design");
+    const costs = dialog.getByRole("table", { name: "Costs" });
+    expect(costs).toHaveTextContent("Design");
+    // A column of numbers and its name are both set from the right.
+    const fromTheRight = (role: "columnheader" | "cell", count: number) =>
+      within(costs)
+        .getAllByRole(role)
+        .slice(0, count)
+        .map((cell) => cell.classList.contains("text-right"));
+    expect(fromTheRight("columnheader", 2)).toEqual([false, true]);
+    expect(fromTheRight("cell", 2)).toEqual([false, true]);
+    // The review scrolls between its title and its answers.
+    expect(screen.getByRole("dialog", { name: "Save as Excel" })).toHaveClass("octant-form-dialog");
     expect(dialog.getByRole("status")).toHaveTextContent("Earlier report.xlsx");
     await waitFor(() => expect(workbook).toHaveFocus());
     await user.keyboard("{Enter}");

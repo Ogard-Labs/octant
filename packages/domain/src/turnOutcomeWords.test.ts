@@ -22,6 +22,10 @@ describe("How long a turn ran", () => {
   it("says it only for a completed turn that took a second or more", () => {
     const start = "2026-11-14T12:00:00.000Z";
     expect(turnWorkedFor("completed", start, "2026-11-14T12:01:05.900Z")).toBe("Worked for 1m 5s");
+    expect(turnWorkedFor("completed", start, "2026-11-14T12:02:00.000Z")).toBe("Worked for 2m");
+    expect(turnWorkedFor("completed", start, "2026-11-14T12:12:40.000Z")).toBe("Worked for 12m");
+    expect(turnWorkedFor("completed", start, "2026-11-14T13:00:20.000Z")).toBe("Worked for 1h");
+    expect(turnWorkedFor("completed", start, "2026-11-14T13:05:00.000Z")).toBe("Worked for 1h 5m");
     expect(turnWorkedFor("completed", start, "2026-11-14T12:00:00.900Z")).toBeUndefined();
     expect(turnWorkedFor("failed", start, "2026-11-14T12:01:05.900Z")).toBeUndefined();
     expect(turnWorkedFor("completed", start, "not a date")).toBeUndefined();

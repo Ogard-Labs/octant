@@ -23,6 +23,7 @@ import {
   type WorkThreadId,
 } from "@octant/contracts";
 import {
+  accessLevelName,
   parseSiblingThreadReference,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
@@ -560,7 +561,7 @@ export function createWorkThreadLifecyclePort(
       const summary = [
         `Launch ${String(threads.length)} new thread(s)?`,
         ...threads.flatMap((spec, index) => [
-          `- "${spec.title}" [access: ${levels[index] ?? callerAccess}${
+          `- "${spec.title}" [access: ${accessLevelName(levels[index] ?? callerAccess)}${
             spec.modelId === undefined ? "" : `, model: ${spec.modelId}`
           }]`,
           ...(spec.message === undefined ? [] : [`  Message: ${spec.message}`]),

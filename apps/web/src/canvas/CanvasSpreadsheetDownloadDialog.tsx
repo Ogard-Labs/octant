@@ -15,9 +15,7 @@ import {
   type CanvasSpreadsheetXlsxPreview,
 } from "@octant/domain";
 import { useMemo, useState } from "react";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { formatBytes } from "../ui/formatBytes";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
@@ -65,6 +63,12 @@ function sampleCount(shown: number, total: number, unit: string) {
   return `${count} ${unit}${total === 1 ? "" : "s"}`;
 }
 
+/** A column of numbers is set from the right, and so is its name. */
+function holdsNumbers(rows: ExcelReview["sheets"][number]["rows"], column: number) {
+  const values = rows.map((row) => row[column]).filter((value) => value != null);
+  return values.length > 0 && values.every((value) => typeof value === "number");
+}
+
 function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
   return (
     <>
@@ -73,7 +77,7 @@ function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
         {preview.sheets.length === 1 ? "worksheet" : "worksheets"}
       </p>
       <div
-        className="max-h-[min(40vh,20rem)] overflow-auto overscroll-contain wrap-anywhere"
+        className="canvas-export__payload wrap-anywhere"
         role="region"
         aria-label="Excel preview"
         tabIndex={0}
@@ -95,7 +99,15 @@ function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
                 <thead>
                   <tr className="border-b border-border">
                     {sheet.labels.map((label, col) => (
-                      <th key={col} scope="col" className="p-1 text-left font-medium">
+                      <th
+                        key={col}
+                        scope="col"
+                        className={
+                          holdsNumbers(sheet.rows, col)
+                            ? "p-1 text-right align-top font-medium"
+                            : "p-1 text-left align-top font-medium"
+                        }
+                      >
                         {label}
                       </th>
                     ))}
@@ -141,7 +153,6 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
   const [bookIndex, setBookIndex] = useState(0);
   const [sheetIndex, setSheetIndex] = useState(0);
   const excel = props.format === "xlsx";
-  const title = excel ? "Save as Excel" : "Save as CSV";
   const book = workbooks[bookIndex];
   const sheet = book?.sheets[sheetIndex];
   const xlsx = useMemo(
@@ -162,108 +173,91 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
           ? "This worksheet is unavailable."
           : undefined;
   return (
-    <OctantDialog
-      open
-      label={title}
-      labelledBy="canvas-spreadsheet-download-title"
-      describedBy="canvas-spreadsheet-download-description"
-      onClose={props.onClose}
+    <OctantFormDialog
+      title={excel ? "Save as Excel" : "Save as CSV"}
+      confirmDisabled={unavailable !== undefined}
+      confirmLabel={excel ? "Download XLSX" : "Download CSV"}
+      confirmReason={unavailable}
+      onCancel={props.onClose}
+      onConfirm={() => {
+        if (book === undefined || unavailable !== undefined) return;
+        if (excel) {
+          if (xlsx?.kind === "ready")
+            props.onDownload({
+              versionId,
+              form: "xlsx",
+              xlsx: { blockId: book.blockId },
+              preview: xlsx,
+            });
+        } else if (sheet !== undefined && csv?.kind === "ready") {
+          props.onDownload({
+            versionId,
+            form: "csv",
+            csv: { blockId: book.blockId, sheetId: sheet.sheetId },
+            preview: csv,
+          });
+        }
+      }}
+      details={
+        <div className="canvas-export__form">
+          <label className="canvas-export__field">
+            <span>Workbook</span>
+            <OctantSelectField
+              aria-label="Workbook"
+              value={String(bookIndex)}
+              options={options(workbooks.map((item) => canvasSpreadsheetExportText(item.title)))}
+              onValueChange={(value) => {
+                setBookIndex(Number(value));
+                setSheetIndex(0);
+              }}
+            />
+          </label>
+          {excel ? (
+            xlsx?.kind === "ready" ? (
+              <ExcelPreview key={bookIndex} preview={xlsx} />
+            ) : null
+          ) : (
+            <>
+              <label className="canvas-export__field">
+                <span>Worksheet</span>
+                <OctantSelectField
+                  aria-label="Worksheet"
+                  value={String(sheetIndex)}
+                  options={options(
+                    (book?.sheets ?? []).map((item) => canvasSpreadsheetExportText(item.name)),
+                  )}
+                  onValueChange={(value) => setSheetIndex(Number(value))}
+                />
+              </label>
+              {sheet === undefined || csv?.kind !== "ready" ? null : (
+                <>
+                  <p className="canvas-export__note" role="status">
+                    {csv.fileName} · {formatBytes(csv.byteLength)} · {sheet.columns.length}{" "}
+                    {sheet.columns.length === 1 ? "column" : "columns"} · {sheet.rows.length}{" "}
+                    {sheet.rows.length === 1 ? "data row" : "data rows"}
+                  </p>
+                  <pre
+                    key={`${bookIndex}-${sheetIndex}`}
+                    className="canvas-export__payload"
+                    aria-label="CSV preview"
+                    role="region"
+                    tabIndex={0}
+                  >
+                    {csv.sample}
+                  </pre>
+                  <p className="canvas-export__note">
+                    CSV includes column labels and all rows, even filtered rows. Formulas become
+                    values. Detected paths and secrets are redacted. Other worksheets and workbooks,
+                    formatting, generated totals, summaries and the rest of the Canvas are omitted.
+                  </p>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      }
     >
-      <OctantDialogHeader
-        title={title}
-        titleId="canvas-spreadsheet-download-title"
-        description={`Version ${String(sequence)} · ${versionId === props.headVersionId ? "Download to this device" : "A newer version is available."}`}
-        descriptionId="canvas-spreadsheet-download-description"
-      />
-      <div className="canvas-export__form">
-        <label className="canvas-export__field">
-          <span>Workbook</span>
-          <OctantSelectField
-            aria-label="Workbook"
-            value={String(bookIndex)}
-            options={options(workbooks.map((item) => canvasSpreadsheetExportText(item.title)))}
-            onValueChange={(value) => {
-              setBookIndex(Number(value));
-              setSheetIndex(0);
-            }}
-          />
-        </label>
-        {excel ? (
-          xlsx?.kind === "ready" ? (
-            <ExcelPreview key={bookIndex} preview={xlsx} />
-          ) : null
-        ) : (
-          <>
-            <label className="canvas-export__field">
-              <span>Worksheet</span>
-              <OctantSelectField
-                aria-label="Worksheet"
-                value={String(sheetIndex)}
-                options={options(
-                  (book?.sheets ?? []).map((item) => canvasSpreadsheetExportText(item.name)),
-                )}
-                onValueChange={(value) => setSheetIndex(Number(value))}
-              />
-            </label>
-            {sheet === undefined || csv?.kind !== "ready" ? null : (
-              <>
-                <p className="canvas-export__note" role="status">
-                  {csv.fileName} · {formatBytes(csv.byteLength)} · {sheet.columns.length}{" "}
-                  {sheet.columns.length === 1 ? "column" : "columns"} · {sheet.rows.length}{" "}
-                  {sheet.rows.length === 1 ? "data row" : "data rows"}
-                </p>
-                <pre
-                  key={`${bookIndex}-${sheetIndex}`}
-                  className="canvas-export__payload"
-                  aria-label="CSV preview"
-                  role="region"
-                  tabIndex={0}
-                >
-                  {csv.sample}
-                </pre>
-                <p className="canvas-export__note">
-                  CSV includes column labels and all rows, even filtered rows. Formulas become
-                  values. Detected paths and secrets are redacted. Other worksheets and workbooks,
-                  formatting, generated totals, summaries and the rest of the Canvas are omitted.
-                </p>
-              </>
-            )}
-          </>
-        )}
-      </div>
-      <OctantDialogFooter reason={unavailable} reasonId="canvas-spreadsheet-download-unavailable">
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
-          Cancel
-        </OctantButton>
-        <OctantButton
-          disabled={unavailable !== undefined}
-          aria-describedby={
-            unavailable !== undefined ? "canvas-spreadsheet-download-unavailable" : undefined
-          }
-          onClick={() => {
-            if (book === undefined || unavailable !== undefined) return;
-            if (excel) {
-              if (xlsx?.kind === "ready")
-                props.onDownload({
-                  versionId,
-                  form: "xlsx",
-                  xlsx: { blockId: book.blockId },
-                  preview: xlsx,
-                });
-            } else if (sheet !== undefined && csv?.kind === "ready") {
-              props.onDownload({
-                versionId,
-                form: "csv",
-                csv: { blockId: book.blockId, sheetId: sheet.sheetId },
-                preview: csv,
-              });
-            }
-          }}
-          type="button"
-        >
-          {excel ? "Download XLSX" : "Download CSV"}
-        </OctantButton>
-      </OctantDialogFooter>
-    </OctantDialog>
+      {`Version ${String(sequence)} · ${versionId === props.headVersionId ? "Download to this device" : "A newer version is available."}`}
+    </OctantFormDialog>
   );
 }

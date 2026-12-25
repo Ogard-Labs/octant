@@ -1435,7 +1435,7 @@ function RemoteCodeConversation(
             !threadReadOnly &&
             props.clients.playbooks !== undefined ? (
               <OctantButton
-                aria-expanded={playbooksOpen}
+                aria-haspopup="dialog"
                 onClick={() => setPlaybooksOpen(true)}
                 size="sm"
                 type="button"
@@ -1780,7 +1780,11 @@ function RemoteThreadPane(props: RemoteThreadPaneProps) {
         ) : props.status === "loading" ? (
           <OctantEmpty layout="line" title="Reading threads…" />
         ) : props.threads.length === 0 ? (
-          <OctantEmpty layout="line" title="No threads yet" />
+          <OctantEmpty
+            layout="line"
+            detail="Threads on that computer show here."
+            title="No threads yet"
+          />
         ) : (
           <ul className="remote-workspace__thread-list">
             {props.threads.map((thread) => (

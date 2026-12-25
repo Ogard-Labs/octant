@@ -16,13 +16,14 @@ import { SettingRow } from "./primitives";
 export function ComposerSendKeySettings(props: { readonly focused: boolean }) {
   const sendKey = useComposerSendKey();
   const { keybindings } = useKeybindings();
-  const modEnter = isApplePlatform() ? "⌘↩" : "Ctrl+Enter";
+  const apple = isApplePlatform();
+  const enter = apple ? "↩" : "Enter";
+  const modEnter = apple ? "⌘↩" : "Ctrl+Enter";
   // Named for ⌘↩ always on a prompt of two lines: the person's own chord.
-  const other = composerSendHints("mod-enter", "\n", isApplePlatform(), keybindings).other;
+  const other = composerSendHints("mod-enter", "\n", apple, keybindings).other;
   return (
     <SettingRow
-      description={`Send with Enter, with ${modEnter} once the prompt has more than one line, or always with ${modEnter}.`}
-      more={`While ${modEnter} sends, Enter starts a new line${other === undefined ? "" : `, and ${other} sends the other way`}. Kept on this device only.`}
+      description={`While ${modEnter} sends, ${enter} starts a new line${other === undefined ? "" : `, and ${other} sends the other way`}.`}
       focused={props.focused}
       label="Send with"
       scope="app"
@@ -36,7 +37,9 @@ export function ComposerSendKeySettings(props: { readonly focused: boolean }) {
         }}
         value={[sendKey]}
       >
-        <OctantToggleGroupItem value="enter">Enter</OctantToggleGroupItem>
+        <OctantToggleGroupItem aria-label="Enter" value="enter">
+          {enter}
+        </OctantToggleGroupItem>
         <OctantToggleGroupItem value="mod-enter-multiline">
           {modEnter} for multi-line prompts
         </OctantToggleGroupItem>

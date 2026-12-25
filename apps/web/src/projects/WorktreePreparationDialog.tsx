@@ -12,8 +12,9 @@ import type {
   ProjectTerminalCommand,
   ProjectTerminalResult,
 } from "@octant/contracts/project-terminals";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -29,6 +30,7 @@ export function WorktreePreparationDialog(props: {
   readonly onClose: () => void;
 }) {
   const [childRequestId, setChildRequestId] = useState("");
+  const titleId = useId();
   const [children, setChildren] = useState<
     ReadonlyArray<{ readonly requestId: string; readonly task: string }>
   >([]);
@@ -121,10 +123,11 @@ export function WorktreePreparationDialog(props: {
     <OctantDialog
       className="project-dialog project-action-run"
       label="Worktrees"
+      labelledBy={titleId}
       open
       onClose={props.onClose}
     >
-      <h1>Worktrees</h1>
+      <OctantDialogHeader title="Worktrees" titleId={titleId} />
       <OctantTabs defaultValue="setup">
         <OctantTabsList className="worktree-preparation__tabs" aria-label="Worktree options">
           <OctantTabsTab value="setup">Setup</OctantTabsTab>
@@ -132,11 +135,11 @@ export function WorktreePreparationDialog(props: {
         </OctantTabsList>
         <OctantTabsPanel value="source">
           <ChildWorktreeSourceSection client={props.client} target={props.target} />
-          <div className="project-dialog__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </OctantTabsPanel>
         <OctantTabsPanel value="setup">
           {children.length === 0 ? null : (
@@ -187,7 +190,7 @@ export function WorktreePreparationDialog(props: {
               {view?.output || "No output retained on this computer."}
             </pre>
           )}
-          <div className="project-dialog__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
@@ -219,7 +222,7 @@ export function WorktreePreparationDialog(props: {
                 </OctantButton>
               </>
             )}
-          </div>
+          </OctantDialogFooter>
         </OctantTabsPanel>
       </OctantTabs>
     </OctantDialog>

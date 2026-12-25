@@ -145,12 +145,21 @@ describe("CodeWorkspaceTab repository tests", () => {
     expect(client.listTests).toHaveBeenCalledWith(ids.thread, ids.checkout);
   });
 
+  it("says it is loading the tests until the host answers, not that there are none", async () => {
+    const client = codeClient();
+    (client.listTests as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => undefined));
+    render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
+
+    expect(await screen.findByText("Loading tests")).toBeVisible();
+    expect(screen.queryByText("Tests can't open here")).toBeNull();
+  });
+
   it("keeps the tests unavailable when the host answers nothing", async () => {
     const client = codeClient();
     (client.listTests as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("unavailable"));
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
 
-    expect(await screen.findByText("Repository tests unavailable")).toBeVisible();
+    expect(await screen.findByText("Tests can't open here")).toBeVisible();
   });
 
   it("says a checkout it cannot reach as every checkout tool does, and lists again on Try again", async () => {
@@ -169,7 +178,7 @@ describe("CodeWorkspaceTab repository tests", () => {
       within(state).getByRole("heading", { name: "This checkout can't be read" }),
     ).toBeVisible();
     expect(state).toHaveTextContent("Octant can't reach the thread's checkout right now.");
-    expect(screen.queryByText("Repository tests unavailable")).toBeNull();
+    expect(screen.queryByText("Tests can't open here")).toBeNull();
     await userEvent.click(within(state).getByRole("button", { name: "Try again" }));
     expect(
       await screen.findByRole("button", { name: "Run Web tests" }, { timeout: 5000 }),
@@ -320,7 +329,7 @@ describe("CodeWorkspaceTab code files", () => {
       return { status: "completed" as const, metadata: saved.metadata };
     });
 
-    // No project starts with a plain checkout. Follow the Document dock's
+    // No Project starts with a plain checkout. Follow the Document dock's
     // requested path into the file tab just as the window does.
     const workspace = controller(client, undefined, "full-access", "available", "plain-folder");
     function WritingThread() {
@@ -375,7 +384,7 @@ describe("CodeWorkspaceTab code files", () => {
     (client.openFile as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("unauthorized"));
     render(<CodeWorkspaceTab controller={controller(client)} tab={fileTab()} />);
 
-    expect(await screen.findByText("src/index.ts is unavailable")).toBeVisible();
+    expect(await screen.findByText("src/index.ts can't be read")).toBeVisible();
   });
 
   it("renders the host's read-only answer instead of an editable surface", async () => {
@@ -588,7 +597,7 @@ describe("CodeWorkspaceTab code files", () => {
     await user.click(screen.getByRole("button", { name: "Discard draft and reload" }));
 
     expect(await screen.findByText("Code file is unavailable. Reconnect and retry.")).toBeVisible();
-    expect(screen.queryByText("src/index.ts is unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("src/index.ts can't be read")).not.toBeInTheDocument();
   });
 
   it("defers opening a server Project file while its cloud machine wakes and loads it once running", async () => {

@@ -118,7 +118,7 @@ describe("running a curated scaffold in a checkout", () => {
 
     expect(result).toEqual({
       status: "refused",
-      message: "Plan mode does not write files. Leave Plan mode to start a project.",
+      message: "Plan access does not write files. Change the access level to start a project.",
     });
     expect(execute).not.toHaveBeenCalled();
   });

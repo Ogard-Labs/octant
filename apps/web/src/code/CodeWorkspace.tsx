@@ -44,7 +44,7 @@ import { TerminalTabCloseContext } from "./terminalTabClose";
 import { TerminalSplitView } from "./TerminalSplitView";
 import { DockTerminalProgramKeyContext } from "./terminalRunningPrograms";
 import { publishRunningProgram } from "./terminalShellPrograms";
-import { Folder, TriangleAlert } from "../ui/icons";
+import { Folder, RefreshCw } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
 import {
   lazy,
@@ -57,6 +57,8 @@ import {
   type ReactNode,
 } from "react";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
+import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
+import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import { CodeGitPane } from "./CodeGitPane";
@@ -135,6 +137,8 @@ export interface CodeWorkspaceProjections {
   };
   /** Why the tests could not be listed, when the checkout itself could not be read. */
   readonly testsUnreadable?: { readonly reason: string; readonly onRetry: () => void };
+  /** The host is still listing the tests. */
+  readonly testsReading?: true;
 }
 
 export interface CodeWorkspaceApprovals {
@@ -425,11 +429,10 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
   const serverThread = view.checkout.kind === "remote-root" && serverProject !== undefined;
   if (serverThread && !SERVER_THREAD_TABS.has(props.tab.kind)) {
     return (
-      <OctantEmpty
-        eyebrow="On a server"
-        message="This is not available for a Project on a server yet."
-        state="neutral"
-        title={`${props.tab.title} is not available here`}
+      <ToolUnavailable
+        reason="It does not work for a Project on a server yet."
+        title={`${props.tab.title} can't open here`}
+        tool={toolOfTab(props.tab.kind)}
       />
     );
   }
@@ -438,11 +441,10 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
   // checkout kind. This host reads none of it, so the tab says so.
   if (view.checkout.kind === "remote-root" && !serverThread) {
     return (
-      <OctantEmpty
-        eyebrow="Remote folder"
-        message="This thread's checkout is a folder on a remote computer, which Octant no longer supports."
-        state="neutral"
-        title={`${props.tab.title} is not available here`}
+      <ToolUnavailable
+        reason="This thread's checkout is a folder on a remote computer, which Octant no longer supports."
+        title={`${props.tab.title} can't open here`}
+        tool={toolOfTab(props.tab.kind)}
       />
     );
   }
@@ -556,12 +558,13 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
               })}
         />
       ) : (
-        <UnavailableProjection
-          message={
+        <ToolUnavailable
+          reason={
             props.projections?.fileOpenError ??
             "This file cannot be read yet. Reload the tab to try again; your layout is kept."
           }
-          title={`${props.tab.relativePath} is unavailable`}
+          title={`${props.tab.relativePath} can't be read`}
+          tool="files"
         />
       );
     }
@@ -630,18 +633,29 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
               ? {}
               : { reason: props.checkoutUnavailableReason })}
             threadId={view.thread.id}
+            tool="tests"
           />
         );
       }
       const unreadable = props.projections?.testsUnreadable;
       if (tests === undefined && unreadable !== undefined) {
-        return <CheckoutUnreadable onRetry={unreadable.onRetry} reason={unreadable.reason} />;
+        return (
+          <CheckoutUnreadable
+            onRetry={unreadable.onRetry}
+            reason={unreadable.reason}
+            tool="tests"
+          />
+        );
+      }
+      if (tests === undefined && props.projections?.testsReading === true) {
+        return <OctantEmpty state="loading" title="Loading tests" />;
       }
       if (tests === undefined) {
         return (
-          <UnavailableProjection
-            message="This restored tab has no tests to show."
-            title="Repository tests unavailable"
+          <ToolUnavailable
+            reason="This restored tab has no tests to show."
+            title={toolCannotOpen("tests")}
+            tool="tests"
           />
         );
       }
@@ -649,7 +663,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
         decidesCodeEffectsByApproval(view.thread.executionPolicy) &&
         props.approvals?.test === undefined
       ) {
-        return <ApprovalUnavailable surface="Repository test" />;
+        return <ApprovalUnavailable tool="tests" />;
       }
       return (
         <CodeTestPane
@@ -690,9 +704,10 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     case "apple-workbench":
       if (props.appleToolchainClient === undefined) {
         return (
-          <UnavailableProjection
-            message="Reconnect to restore this workbench."
-            title="Apple workbench unavailable"
+          <ToolUnavailable
+            reason="It returns when this window reaches the computer again."
+            title={toolCannotOpen("ios-simulator")}
+            tool="ios-simulator"
           />
         );
       }
@@ -1414,12 +1429,12 @@ function GitWorkspaceSurface(
             selectedCheckoutId={effectiveCheckoutId}
           />
         ) : null}
-        <OctantEmpty
-          action={{ label: "Retry", onClick: () => void observe() }}
-          message={failure}
-          role="alert"
-          state="warning"
-          title="Git status unavailable"
+        <ToolUnavailable
+          action={{ label: "Try again", onClick: () => void observe(), glyph: RefreshCw }}
+          reason={failure}
+          failed
+          title="Git can't be read"
+          tool="review"
         />
       </>
     );
@@ -1430,14 +1445,15 @@ function GitWorkspaceSurface(
   const policy = props.controller.activeView?.thread.executionPolicy;
   if (policy === undefined) {
     return (
-      <UnavailableProjection
-        message="This thread's execution policy is not available yet."
-        title="Git is unavailable"
+      <ToolUnavailable
+        reason="Octant is still reading what this thread may do."
+        title="Git can't open yet"
+        tool="review"
       />
     );
   }
   if (decidesCodeEffectsByApproval(policy) && props.approvals?.git === undefined) {
-    return <ApprovalUnavailable surface="Git mutation" />;
+    return <ApprovalUnavailable tool="review" />;
   }
   return (
     <CodeGitPane
@@ -1574,12 +1590,12 @@ function PullRequestWorkspaceSurface(
     return (
       <>
         {picker}
-        <OctantEmpty
-          action={{ label: "Retry", onClick: () => void observe() }}
-          message={failure}
-          role="alert"
-          state="warning"
-          title="Pull request unavailable"
+        <ToolUnavailable
+          action={{ label: "Try again", onClick: () => void observe(), glyph: RefreshCw }}
+          reason={failure}
+          failed
+          title="This pull request can't be read"
+          tool="pull-request"
         />
       </>
     );
@@ -1595,9 +1611,10 @@ function PullRequestWorkspaceSurface(
   const policy = activeView?.thread.executionPolicy;
   if (policy === undefined) {
     return (
-      <UnavailableProjection
-        message="This thread's execution policy is not available yet."
-        title="Pull request is unavailable"
+      <ToolUnavailable
+        reason="Octant is still reading what this thread may do."
+        title="This pull request can't open yet"
+        tool="pull-request"
       />
     );
   }
@@ -1606,7 +1623,7 @@ function PullRequestWorkspaceSurface(
     decidesCodeEffectsByApproval(policy) &&
     props.approvals?.pullRequest === undefined
   ) {
-    return <ApprovalUnavailable surface="Pull request" />;
+    return <ApprovalUnavailable tool="pull-request" />;
   }
   const openSurface = props.onOpenSurface;
   return (
@@ -1709,6 +1726,7 @@ function ThreadCheckoutUnavailable(props: {
   readonly controller: CodeController;
   readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
   readonly reason?: string;
+  readonly tool: "terminal" | "tests";
 }) {
   const [refusal, setRefusal] = useState<string>();
   const rebind = async () => {
@@ -1726,6 +1744,7 @@ function ThreadCheckoutUnavailable(props: {
     <CheckoutUnreadable
       action={{ label: "Use the Project's checkout", onClick: () => void rebind(), glyph: Folder }}
       reason={refusal ?? props.reason ?? "Code checkout is unavailable."}
+      tool={props.tool}
     />
   );
 }
@@ -1978,11 +1997,10 @@ function TerminalWorkspaceSurface(
     const cleanedUp = props.controller.activeView?.worktreeCleanup;
     if (cleanedUp !== undefined) {
       return (
-        <OctantEmpty
-          message={cleanedUpWorktreeSentence(cleanedUp)}
-          role="status"
-          state="warning"
+        <ToolUnavailable
+          reason={cleanedUpWorktreeSentence(cleanedUp)}
           title="This worktree was cleaned up"
+          tool="terminal"
         />
       );
     }
@@ -1993,6 +2011,7 @@ function TerminalWorkspaceSurface(
           ? {}
           : { reason: props.checkoutUnavailableReason })}
         threadId={props.scope.threadId}
+        tool="terminal"
       />
     );
   }
@@ -2089,23 +2108,21 @@ function TerminalWorkspaceSurface(
     );
   }
   return (
-    <OctantEmpty
+    <ToolUnavailable
       {...(props.threadPolicy === "plan"
         ? props.onOpenModeMenu === undefined
           ? {}
-          : { action: { label: "Change mode", onClick: props.onOpenModeMenu } }
+          : { action: { label: "Change access", onClick: props.onOpenModeMenu } }
         : { action: { label: "Start terminal", onClick: () => void start() } })}
-      // A pane's state: one line and one reason. The eyebrow "Code terminal"
-      // named the pane a third time, under its own bar.
-      message={
+      reason={
         (failure === undefined ? undefined : checkoutUnreadableReason(failure)) ??
         (props.threadPolicy === "plan"
-          ? "Plan mode is read-only and cannot start repository processes."
+          ? "Plan access is read-only, so it can't start a terminal."
           : "Octant never restarts a terminal on its own.")
       }
-      {...(failure === undefined ? {} : { role: "alert" as const })}
-      state={failure === undefined ? "neutral" : "warning"}
+      failed={failure !== undefined}
       title="No terminal attached"
+      tool="terminal"
     />
   );
 }
@@ -2116,24 +2133,37 @@ function terminalRecoveryFailureCategory(error: unknown): string | undefined {
     : undefined;
 }
 
-function ApprovalUnavailable(props: { readonly surface: string }) {
+/** This thread asks before it acts, and only the desktop app can show the question. */
+function ApprovalUnavailable(props: { readonly tool: "pull-request" | "review" | "tests" }) {
   return (
-    <OctantEmpty
-      detail="Approvals are unavailable in this window. Reopen the thread in the desktop app to continue."
-      icon={<TriangleAlert size={16} />}
-      layout="line"
-      title={`${props.surface} approval unavailable`}
+    <ToolUnavailable
+      reason="This thread asks before it acts, and this window can't ask. Open it in the desktop app."
+      title={APPROVAL_TITLES[props.tool]}
+      tool={props.tool}
     />
   );
 }
 
-function UnavailableProjection(props: { readonly message: string; readonly title: string }) {
-  return (
-    <OctantEmpty
-      detail={props.message}
-      icon={<TriangleAlert size={16} />}
-      layout="line"
-      title={props.title}
-    />
-  );
+const APPROVAL_TITLES = {
+  "pull-request": "This pull request can't open here",
+  review: "Git can't open here",
+  tests: "Tests can't open here",
+} as const;
+
+/** The panel tool whose mark a restored tab's state wears. */
+function toolOfTab(kind: CodeWorkspaceProps["tab"]["kind"]): RightUtilityDockSurfaceId {
+  switch (kind) {
+    case "code-file":
+      return "files";
+    case "code-terminal":
+      return "terminal";
+    case "code-test":
+      return "tests";
+    case "code-pr":
+      return "pull-request";
+    case "apple-workbench":
+      return "ios-simulator";
+    default:
+      return "review";
+  }
 }

@@ -1,4 +1,8 @@
-import type { CodeProjectPullRequestRow, CodeProjectPullRequestView } from "@octant/contracts";
+import type {
+  CodeProjectPullRequestRow,
+  CodeProjectPullRequestView,
+  ProjectSummary,
+} from "@octant/contracts";
 
 /**
  * Who the person is on each forge: GitHub's login for GitHub rows, and for a
@@ -7,6 +11,8 @@ import type { CodeProjectPullRequestRow, CodeProjectPullRequestView } from "@oct
 export interface ViewerLogins {
   /** Absent while GitHub's pull requests cannot be read here. */
   readonly github: string | undefined;
+  /** The login a Code Project was given of its own, which wins over `github` there. */
+  readonly githubByProject?: ReadonlyMap<string, string>;
   /**
    * Login by GitLab address, from the GitLab connection's reading on
    * Settings › Integrations.
@@ -14,6 +20,19 @@ export interface ViewerLogins {
   readonly gitlabByHost?: ReadonlyMap<string, string>;
   /** Each GitLab Project's address, from the snapshot's connections. */
   readonly gitlabHostByProject?: ReadonlyMap<string, string>;
+}
+
+/** The GitHub login each Code Project was given of its own. */
+export function githubLoginsByProject(
+  projects: ReadonlyArray<ProjectSummary>,
+): ReadonlyMap<string, string> {
+  return new Map(
+    projects.flatMap((project) =>
+      project.type === "code" && project.githubProfile
+        ? [[String(project.id), project.githubProfile.login] as const]
+        : [],
+    ),
+  );
 }
 
 /** Each connected GitLab Project's address, which its merge requests are read on. */
@@ -34,7 +53,9 @@ export function viewerLoginOf(
   row: Pick<CodeProjectPullRequestRow, "projectId" | "forge">,
   logins: ViewerLogins,
 ): string | undefined {
-  if (row.forge === undefined) return logins.github;
+  if (row.forge === undefined) {
+    return logins.githubByProject?.get(String(row.projectId)) ?? logins.github;
+  }
   const host = logins.gitlabHostByProject?.get(String(row.projectId));
   return host === undefined ? undefined : logins.gitlabByHost?.get(host);
 }

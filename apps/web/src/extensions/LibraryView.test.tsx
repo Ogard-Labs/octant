@@ -485,6 +485,8 @@ describe("the library view", () => {
     renderLibrary({ connectClient, localHost: true });
     const lead = screen.getByRole("region", { name: "Featured" });
     expect(within(lead).getByRole("button", { name: "Doop" })).toBeTruthy();
+    // The picks are there to be read: they and what is installed stand open.
+    expect(lead.querySelector("details")).toHaveProperty("open", true);
     const groups = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent ?? "");
     expect(groups[0]).toMatch(/^Featured/);
     expect(groups[1]).toMatch(/^Installed/);

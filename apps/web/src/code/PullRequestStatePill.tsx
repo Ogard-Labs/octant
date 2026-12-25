@@ -1,10 +1,9 @@
 import { pullRequestStateMark, type PullRequestStateKind } from "./pullRequestState";
 
 /**
- * A pull request's state: its glyph and its word in the state's ink, the same
- * in a list and at the head of a request's own page. The head once drew it as
- * a solid filled badge, the one filled pill on a page of plain facts, and it
- * outshouted the title under it.
+ * A pull request's state at the head of its own page: its glyph and its word in
+ * the state's ink, on a light tint of that ink. In a row the state has no fill;
+ * here it is the page's first fact. A solid badge outshouted the title under it.
  */
 export function PullRequestStatePill(props: { readonly state: PullRequestStateKind }) {
   const { Icon, label, tone } = pullRequestStateMark(props.state);

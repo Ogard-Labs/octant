@@ -6,7 +6,7 @@ it("names admission, Plan and unknown states without offering a new permission",
     message: "Agent can use this Browser.",
   });
   expect(agentAvailabilityNote({ status: "available", readOnly: true }).message).toBe(
-    "Agent can read this Browser in Plan.",
+    "With Plan access, the agent can only read this Browser.",
   );
   expect(agentAvailabilityNote(undefined)).toEqual({
     message: "Browser availability is unknown.",

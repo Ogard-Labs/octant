@@ -62,7 +62,7 @@ describe("owner Code recovery controls", () => {
     await user.click(await screen.findByRole("option", { name: "Work thread: Work task" }));
     await user.click(screen.getByLabelText("Requested level"));
     await screen.findByRole("option", { name: "Auto" });
-    expect(screen.getByRole("option", { name: "Plan (read only)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Plan" })).toBeInTheDocument();
     expect(screen.getAllByRole("option")).toHaveLength(5);
     await user.click(screen.getByRole("option", { name: "Auto" }));
     await user.click(screen.getByRole("button", { name: "Apply level" }));
@@ -113,7 +113,7 @@ describe("owner Code recovery controls", () => {
     await user.click(screen.getByLabelText("Thread or Project"));
     await user.click(await screen.findByRole("option", { name: "Thread: Release task" }));
     await user.click(screen.getByLabelText("Requested level"));
-    await user.click(await screen.findByRole("option", { name: "Plan (read only)" }));
+    await user.click(await screen.findByRole("option", { name: "Plan" }));
     await user.click(screen.getByRole("button", { name: "Apply level" }));
     expect(screen.getByRole("status")).toHaveTextContent("Refresh its level");
     expect(changePosture).toHaveBeenCalledTimes(1);

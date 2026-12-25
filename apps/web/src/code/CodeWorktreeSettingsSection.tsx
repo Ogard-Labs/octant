@@ -610,23 +610,36 @@ function WorktreeSettingsControls(
   return (
     <>
       {projects.length > 0 ? (
-        <SettingsSection
-          description="Apply worktree settings to every Code Project, or give one Project its own rules."
-          title="Scope"
-        >
+        <SettingsSection title="Scope">
           <div className="setgroup">
+            {/* One row says whose rules the page shows and what is true of
+                them. The step it offers sits beside the picker. */}
             <SettingRow
               description={
                 activeProject === undefined
-                  ? "Default rules for every Code Project without its own override."
+                  ? overriddenProjects.length === 0
+                    ? "One Project can have its own rules instead."
+                    : overriddenProjects.length === 1
+                      ? "1 Project uses its own rules instead."
+                      : `${overriddenProjects.length} Projects use their own rules instead.`
                   : hasOwnOverride
-                    ? `${activeProject.name} uses its own worktree settings.`
-                    : `${activeProject.name} follows every-Project worktree settings.`
+                    ? `${activeProject.name} uses its own rules.`
+                    : `${activeProject.name} follows the rules for every Project.`
               }
               label="Applies to"
               scope="app"
               settingId="code-worktree-scope"
             >
+              {activeProject === undefined ? null : (
+                <OctantButton
+                  onClick={hasOwnOverride ? clearProjectOverride : enableProjectOverride}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {hasOwnOverride ? "Follow every Project" : "Use its own rules"}
+                </OctantButton>
+              )}
               <OctantSelectField
                 aria-label="Applies to"
                 className="settings-view__select window-no-drag"
@@ -635,44 +648,6 @@ function WorktreeSettingsControls(
                 value={selectedScope}
               />
             </SettingRow>
-            {activeProject === undefined ? (
-              overriddenProjects.length === 0 ? null : (
-                <div className="safe-networks__status">
-                  <p>
-                    {overriddenProjects.length === 1
-                      ? "1 Project uses its own worktree settings."
-                      : `${overriddenProjects.length} Projects use their own worktree settings.`}
-                  </p>
-                </div>
-              )
-            ) : (
-              <div className="safe-networks__status">
-                <p>
-                  {hasOwnOverride
-                    ? `${activeProject.name} uses its own worktree settings.`
-                    : `${activeProject.name} follows every-Project worktree settings.`}
-                </p>
-                {hasOwnOverride ? (
-                  <OctantButton
-                    onClick={clearProjectOverride}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Follow every-Project settings
-                  </OctantButton>
-                ) : (
-                  <OctantButton
-                    onClick={enableProjectOverride}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Use its own settings
-                  </OctantButton>
-                )}
-              </div>
-            )}
           </div>
         </SettingsSection>
       ) : null}
@@ -682,10 +657,9 @@ function WorktreeSettingsControls(
           {/* No default note: at rest the value itself reads "Beside each
               repository", and the note's held width squeezed the sentence. */}
           <SettingRow
-            description="Folder on this computer where new worktrees are created, such as /Volumes/Data/Worktrees or ~/worktrees."
+            description="Beside each repository in .octant-worktrees when none is set, and worktrees you have stay where they are."
             focused={props.focusedSetting === "code-worktree-location"}
             label="Worktree location"
-            more="Existing worktrees stay where they are. Missing folders are created on first worktree when their parent drive is mounted; leave empty to create worktrees beside each repository in .octant-worktrees."
             scope="host"
             settingId="code-worktree-location"
           >
@@ -765,10 +739,9 @@ function WorktreeSettingsControls(
             </div>
           </SettingRow>
           <SettingRow
-            description="New worktrees fetch and start from the base branch's tracked remote branch when one exists."
+            description="Fetches first and starts from the branch the base branch tracks, or its namesake on origin."
             focused={props.focusedSetting === "code-worktree-start-from-origin"}
             label="Start from remote"
-            more="Uses the latest commit of the base branch's tracked upstream branch even when its remote name differs, otherwise the same-named branch on origin."
             scope="app"
             settingId="code-worktree-start-from-origin"
           >
@@ -790,10 +763,10 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
-            description="On a Mac, new worktrees can reuse installed dependencies with almost no extra disk space."
+            description="On a Mac, installed packages and build caches come along with almost no extra disk space."
             focused={props.focusedSetting === "code-worktree-clone-dependencies"}
             label="Clone dependencies into new worktrees"
-            more="Octant uses copy-on-write for Git-ignored node_modules, Pods, .turbo and .next/cache on the same APFS volume as the Project folder. Your setup command still runs afterwards."
+            more="Copies the Git-ignored node_modules, Pods, .turbo and .next/cache when the worktree is on the Project's own APFS volume. Your setup command still runs afterwards."
             scope="app"
             settingId="code-worktree-clone-dependencies"
           >
@@ -816,10 +789,9 @@ function WorktreeSettingsControls(
           </SettingRow>
           {props.offerEnvFileCloning === true && projectKey !== undefined ? (
             <SettingRow
-              description="Copies this Project's Git-ignored .env and .env.* files into each new worktree, where the agent can read them."
+              description="The agent there can read them, but keys, certificates and credential files are never copied."
               focused={props.focusedSetting === "code-worktree-clone-env-files"}
               label="Also clone .env files"
-              more="Keys, certificates and credential files are never copied."
               scope="project"
               settingId="code-worktree-clone-env-files"
             >
@@ -839,10 +811,9 @@ function WorktreeSettingsControls(
           <SettingRow
             atDefault={fetchSeconds === BACKGROUND_FETCH_DEFAULT_SECONDS}
             defaultValue={`${String(BACKGROUND_FETCH_DEFAULT_SECONDS)} s`}
-            description="How often each open Project's remote is fetched, so Environment can show how far a branch is behind. 0 turns it off."
+            description="Shows how far a branch is behind, without changing your branches or files; 0 turns it off."
             focused={props.focusedSetting === "code-background-fetch"}
             label="Fetch in the background"
-            more="Applies to every Project. A fetch updates remote-tracking branches only and never changes your branches or files. Outside Strict it uses your own Git setup and credentials, without prompts."
             scope="app"
             settingId="code-background-fetch"
           >
@@ -865,10 +836,9 @@ function WorktreeSettingsControls(
             </span>
           </SettingRow>
           <SettingRow
-            description="After a background fetch, fast-forward the Project folder on its default branch if it is clean with nothing to push."
+            description="After a fetch, fast-forwards the Project folder when it is on its default branch, clean and has nothing to push."
             focused={props.focusedSetting === "code-auto-pull-default-branch"}
             label="Pull the default branch"
-            more="Fast-forward only: a branch that has diverged is left as it is. Worktrees and other branches are never pulled."
             scope="app"
             settingId="code-auto-pull-default-branch"
           >
@@ -897,10 +867,8 @@ function WorktreeSettingsControls(
           <SettingRow
             atDefault={(policy.branchPrefix ?? DEFAULT_BRANCH_PREFIX) === DEFAULT_BRANCH_PREFIX}
             defaultValue={DEFAULT_BRANCH_PREFIX}
-            description="New worktrees get a branch that starts with this."
             focused={props.focusedSetting === "code-worktree-branch-prefix"}
             label="Branch prefix"
-            more="Also used as the fallback prefix when semantic model naming is unavailable."
             scope="app"
             settingId="code-worktree-branch-prefix"
           >
@@ -916,8 +884,8 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
-            description="Choose how new worktree branches are named from your prompt."
-            more="Prompt words stay on this computer with secrets and file paths left out. Semantic prefix (model) prefers your configured lightweight title model when available, otherwise your selected model, to pick prefixes such as feat/, fix/, or refactor/."
+            description="Made from your prompt."
+            more="Semantic prefix (model) asks your title model, or your selected model without one, for a prefix such as feat/ or fix/. Your prompt words stay on this computer, with secrets and file paths left out."
             focused={props.focusedSetting === "code-worktree-branch-naming"}
             label="Branch name"
             scope="app"
@@ -948,8 +916,7 @@ function WorktreeSettingsControls(
         <SettingsSection title="Cleanup">
           <div className="setgroup">
             <SettingRow
-              description="When you archive a thread, remove its worktree folder if everything is committed and pushed or merged."
-              more="Recognizes pushed branches, merged branches, and merged pull requests (including squash and rebase merges when no newer local commits exist), and follows your ignored-files policy. The branch stays."
+              description="Only when everything in it is committed and pushed or merged, and always keeps the branch."
               label="Clean up when a thread is archived"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-archive"}
@@ -963,8 +930,7 @@ function WorktreeSettingsControls(
               />
             </SettingRow>
             <SettingRow
-              description="Also remove an open thread's worktree folder a day after its last activity, once pushed or its pull request is merged."
-              more="Works for regular, squash, and rebase merges when no newer local commits exist. The branch stays, and Cleaned-up worktrees below brings the folder back."
+              description="On open threads too, a day after their last activity, keeping the branch so you can restore the folder."
               label="Clean up merged worktrees"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-merged"}
@@ -978,8 +944,7 @@ function WorktreeSettingsControls(
               />
             </SettingRow>
             <SettingRow
-              description="Remove the worktree folder of a thread nobody has used for a while, open or archived."
-              more="The branch, the thread and its checkpoints stay, and the thread takes no new turn until you restore the folder under Cleaned-up worktrees."
+              description="On open and archived threads, which take no new turn until you restore the folder."
               label="Clean up after inactivity"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-inactivity"}
@@ -1008,7 +973,6 @@ function WorktreeSettingsControls(
             </SettingRow>
             {inactivityOn ? (
               <SettingRow
-                description="Days without a turn or a change before the folder is removed."
                 label="Days of inactivity"
                 scope="app"
                 focused={props.focusedSetting === "code-worktree-cleanup-days"}
@@ -1038,8 +1002,7 @@ function WorktreeSettingsControls(
             >
               <div className="setgroup">
                 <SettingRow
-                  description="Remove clean worktrees after their thread settles, keeping branches and thread history."
-                  more="Set 0 days to remove them at the next cleanup pass. You can restore any cleaned-up worktree from its thread or below."
+                  description="Clean ones only, keeping the thread and the branch so you can restore the folder."
                   focused={props.focusedSetting === "code-worktree-cleanup-settled"}
                   label="Clean up settled worktrees"
                   scope="app"
@@ -1068,7 +1031,7 @@ function WorktreeSettingsControls(
                 </SettingRow>
                 {settledOn ? (
                   <SettingRow
-                    description="Days after a thread settles before its folder is removed, or 0 for the next cleanup pass."
+                    description="0 removes the folder at the next cleanup pass."
                     focused={props.focusedSetting === "code-worktree-cleanup-settled-days"}
                     label="Days after settling"
                     scope="app"
@@ -1088,8 +1051,7 @@ function WorktreeSettingsControls(
                   </SettingRow>
                 ) : null}
                 <SettingRow
-                  description="Remove clean worktrees that have no commits beyond the commit they started from."
-                  more="Waits an hour after the last activity and skips threads with running turns, terminals, or queued messages."
+                  description="Clean ones with no commits of their own, an hour after their last activity."
                   focused={props.focusedSetting === "code-worktree-cleanup-unchanged"}
                   label="Clean up unchanged worktrees"
                   scope="app"
@@ -1105,8 +1067,7 @@ function WorktreeSettingsControls(
                   />
                 </SettingRow>
                 <SettingRow
-                  description="Whether ignored files keep a worktree or go with it."
-                  more="Uncommitted edits and untracked files are always kept. Removing ignored files deletes .env and build caches such as node_modules during automatic and archive cleanup while still refusing any uncommitted edit or untracked file."
+                  description="Remove also deletes .env and caches such as node_modules, but never a worktree with uncommitted edits."
                   focused={props.focusedSetting === "code-worktree-cleanup-ignored-files"}
                   label="Ignored files on automatic cleanup"
                   scope="app"
@@ -1134,8 +1095,11 @@ function WorktreeSettingsControls(
                 section that had lost its name. */}
             {runCleanupNow === undefined ? null : (
               <SettingRow
-                description="Check all worktrees against your cleanup rules now instead of waiting for the next background pass."
-                more="Uses each Project's effective cleanup rules and updates the worktree lists below. Turn on at least one automatic cleanup rule above before running."
+                description={
+                  anyAutomaticCleanup
+                    ? "Uses each Project's own rules."
+                    : "Turn on a cleanup rule above first."
+                }
                 focused={props.focusedSetting === "code-worktree-cleanup-run-now"}
                 label="Check every worktree now"
                 scope="host"

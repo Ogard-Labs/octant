@@ -18,7 +18,6 @@ import {
   type RepositoryBootstrapOperationId,
   type RepositoryCloneTransport,
 } from "@octant/contracts/repository-bootstrap";
-import { X } from "../ui/icons";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   destinationNeedsProject,
@@ -29,6 +28,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -578,28 +578,17 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
       onClose={handleCloseRequest}
       open={props.open}
     >
-      <header className="repo-bootstrap-dialog__header">
-        <div>
-          <h2 className="repo-bootstrap-dialog__title" id={titleId}>
-            Add to another computer
-          </h2>
-          <p className="repo-bootstrap-dialog__subtitle">
-            Clone this repository and optionally copy local gitignored files.
-          </p>
-        </div>
-        <OctantButton
-          aria-label="Close"
-          onClick={handleCloseRequest}
-          size="icon-sm"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </header>
+      <OctantDialogHeader
+        description="Clone this repository and optionally copy local gitignored files."
+        title="Add to another computer"
+        titleId={titleId}
+        {...(eligibleDestinations.length === 0 ? { onClose: handleCloseRequest } : {})}
+      />
 
       {props.loadingDestinations ? (
-        <OctantAlert>Checking paired computers…</OctantAlert>
+        <div className="repo-bootstrap-dialog__empty" role="status">
+          Checking paired computers…
+        </div>
       ) : eligibleDestinations.length === 0 ? (
         <OctantAlert tone="warning">
           No eligible paired computer is connected. Pair with a computer as its own person before
@@ -873,7 +862,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
             </OctantAlert>
           ) : null}
 
-          <footer className="repo-bootstrap-dialog__actions">
+          <OctantDialogFooter>
             {phase.kind === "partial-copy" ? (
               <OctantButton
                 onClick={() => {
@@ -902,7 +891,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
                 </OctantButton>
               </>
             )}
-          </footer>
+          </OctantDialogFooter>
         </>
       )}
     </OctantDialog>

@@ -249,7 +249,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
       if (livePosture === "plan") {
         return refused(
           "plan-mode-refused",
-          "Plan mode is read-only and cannot run checks or report finished.",
+          "Plan access is read-only and cannot run checks or report finished.",
         );
       }
       if (Buffer.byteLength(inputJson, "utf8") > MAX_TOOL_INPUT_BYTES) {
@@ -364,7 +364,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
         if (currentPosture === "plan") {
           const outcome: FinishedCheckExecutionOutcome = {
             status: "approval-denied",
-            reason: "Plan mode is read-only and cannot run checks.",
+            reason: "Plan access is read-only and cannot run checks.",
           };
           outcomesByCommand.set(command, outcome);
           return outcome;

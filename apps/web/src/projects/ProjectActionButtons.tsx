@@ -11,7 +11,6 @@ import {
   headerIsSqueezed,
   headerRoomWatchers,
   headerSpareRoom,
-  titleIsUnderItsFloor,
 } from "../shell/paneHeaderRoom";
 import {
   OctantMenuGroup,
@@ -60,13 +59,10 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
   // time when the next one fits. The Project's name drops to its mark only after
   // every action has gone, and the title truncates after that.
   const [inlineCount, setInlineCount] = useState(INLINE_ACTIONS);
-  // The last step, once every action is in the menu and the Project's name has
-  // dropped: the menu drops its word and chevron and stands as the header's
-  // other 28px icon controls do. At 760 wide with the sidebar hidden the
-  // window's controls took most of a thread's header, and the worded menu
-  // pushed the thread's Environment button past the pane's edge, where it was
-  // clipped yet still in the tab order. Leaving the header instead left "Run
-  // in" and "Worktrees…" with no route at all. It is the first to come back.
+  // The first step: "More" says less than an action's own name or the thread's
+  // title, so the menu drops its word and chevron before either gives way, and
+  // stands as the header's other 28px icon controls do. Its word is the last to
+  // come back.
   const [compact, setCompact] = useState(false);
   const compactNow = useRef(false);
   compactNow.current = compact;
@@ -99,36 +95,28 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
         else menuWidth.current = menu.getBoundingClientRect().width;
       }
       if (headerIsSqueezed(lead)) {
-        if (standing.current > 0) setInlineCount(standing.current - 1);
-        // The title truncating is the handle giving way, which comes before
-        // this: the menu drops its word only while the lead's content still
-        // overflows it, so the controls after it would cross the pane's edge,
-        // or once the title is cut under its ten characters. At 900 wide with
-        // the sidebar hidden nothing overflowed, and the title drew 4px of
-        // itself beside a menu that still had its word.
-        else if (
-          !compactNow.current &&
-          (lead.scrollWidth > lead.clientWidth || titleIsUnderItsFloor(lead)) &&
-          (lead.querySelector(".workspace-pane__context-name") === null ||
-            lead.closest(".workspace-pane__header")?.getAttribute("data-name-folded") === "true")
-        )
-          setCompact(true);
-        return;
-      }
-      if (compactNow.current) {
-        if (
-          headerSpareRoom(lead) >=
-          Math.max(0, menuWidth.current - compactWidth.current) + RETURN_MARGIN
-        )
-          setCompact(false);
+        const worded = menu !== null && menu !== undefined && !compactNow.current;
+        setCompact(true);
+        // A menu that had its word gives that up alone; the next reading says
+        // whether an action must go too.
+        if (!worded && standing.current > 0) setInlineCount(standing.current - 1);
         return;
       }
       // The Project's name comes back before any action does: an action
       // returns only while the name is shown.
       if (lead.closest(".workspace-pane__header")?.getAttribute("data-name-folded") === "true")
         return;
-      const next = actionIds[standing.current];
-      if (next === undefined) return;
+      const next = standing.current < INLINE_ACTIONS ? actionIds[standing.current] : undefined;
+      if (next === undefined) {
+        // Every action that stands inline is back: the word is what is left.
+        if (
+          compactNow.current &&
+          headerSpareRoom(lead) >=
+            Math.max(0, menuWidth.current - compactWidth.current) + RETURN_MARGIN
+        )
+          setCompact(false);
+        return;
+      }
       const width = widths.current.get(next);
       if (width === undefined || headerSpareRoom(lead) >= width + ACTION_GAP + RETURN_MARGIN)
         setInlineCount(standing.current + 1);
@@ -145,19 +133,6 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
     // The ids, not the array: a parent that rebuilds the list each render
     // would otherwise reconnect the observer every time.
   }, [host, hasActions, actionIdsKey]);
-  // The Project's name waits for the menu: it comes back only once the menu
-  // has its word again (usePaneNameFold reads this mark).
-  useLayoutEffect(() => {
-    if (host === null) return;
-    host.toggleAttribute("data-actions-compact", compact && hasActions);
-    return () => host.removeAttribute("data-actions-compact");
-  }, [host, compact, hasActions]);
-  // With no action left there is no menu to wait for. The mark stayed on a
-  // header whose actions were removed while it was narrow, and the Project's
-  // name stayed folded with nothing left that would bring it back.
-  useLayoutEffect(() => {
-    if (!hasActions) setCompact(false);
-  }, [hasActions]);
   const extras = props.extraFolders ?? [];
   const [chosen, setChosen] = useState<string>("");
   // A removed folder falls back to the main one rather than staying chosen.

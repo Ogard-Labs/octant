@@ -2,9 +2,14 @@ import { decodeProjectId, decodeThreadBoardPullRequestSummaries } from "@octant/
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { EnvironmentThreadPullRequests } from "../environment/EnvironmentThreadPullRequests";
-import { HomeTile } from "../home/board/HomeTile";
-import { boardSources, findWidget, NOW, renderWidget } from "../home/board/HomeBoard.test-fixtures";
-import { boardRowOf } from "../home/board/reads/rows";
+import { HomeSection } from "../home/sections/HomeSection";
+import {
+  homeSources,
+  findSection,
+  NOW,
+  renderSection,
+} from "../home/sections/HomeSectionsView.test-fixtures";
+import { homeRowOf } from "../home/sections/reads/rows";
 import { pullRequestListRow } from "../home/homeListRows";
 import type { PullRequestCardRow } from "../home/pullRequests";
 import { SidebarThreadRowContent } from "../projects/SidebarThreadRowContent";
@@ -88,12 +93,11 @@ describe("one state, one look on every surface", () => {
     expect(waiting).toEqual({ tone: "held", glyph: "shield" });
     expect(working).toEqual({ tone: "progress", glyph: "spinner" });
 
-    renderWidget(
+    renderSection(
       "pinned-threads",
-      "wide",
-      boardSources({
+      homeSources({
         pinnedThreads: {
-          ...boardSources().pinnedThreads,
+          ...homeSources().pinnedThreads,
           threads: [
             {
               threadId: "pinned-waiting",
@@ -118,12 +122,12 @@ describe("one state, one look on every surface", () => {
         },
       }),
     );
-    const tile = await findWidget("Pinned threads");
+    const section = await findSection("Pinned threads");
     const homeWaiting = within(
-      within(tile).getByRole("button", { name: /Waiting thread/ }),
+      within(section).getByRole("button", { name: /Waiting thread/ }),
     ).getByRole("img");
     const homeWorking = within(
-      within(tile).getByRole("button", { name: /Working thread/ }),
+      within(section).getByRole("button", { name: /Working thread/ }),
     ).getByRole("img");
     expect(marks(homeWaiting)).toEqual(waiting);
     expect(marks(homeWorking)).toEqual(working);
@@ -152,24 +156,23 @@ describe("one state, one look on every surface", () => {
       environment.unmount();
 
       render(
-        <HomeTile
+        <HomeSection
           emptySentence="No pull requests."
           id="pull-requests"
-          name="Your pull requests"
+          name="Pull requests"
           reading={{
             status: "ready",
             rows: [
-              boardRowOf(
+              homeRowOf(
                 pullRequestListRow(homeCardRow(state === "draft", "running"), NOW, () => {}),
               ),
             ],
           }}
-          size="wide"
           view={{ piece: "list" }}
         />,
       );
-      const list = screen.getByRole("region", { name: "Your pull requests" });
-      const homeMark = marks(list.querySelector(".home-tile__row-glyph"));
+      const list = screen.getByRole("region", { name: "Pull requests" });
+      const homeMark = marks(list.querySelector(".home-section__row-glyph"));
 
       expect(sidebarMark.glyph).toBe(state === "draft" ? "pull-request-draft" : "pull-request");
       expect(homeMark).toEqual(sidebarMark);

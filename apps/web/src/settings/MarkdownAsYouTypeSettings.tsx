@@ -14,8 +14,7 @@ export function MarkdownAsYouTypeSettings(props: { readonly focused: boolean }) 
     : "Ctrl+B, Ctrl+I, Ctrl+Shift+S and Ctrl+E";
   return (
     <SettingRow
-      description={`Continue lists, show Markdown formatted, and format with ${chords}.`}
-      more="The prompt stays plain Markdown text, and what is sent is the same either way. Kept on this device only."
+      description={`Continues lists and formats with ${chords}, and what is sent stays plain Markdown.`}
       focused={props.focused}
       label="Markdown as you type"
       scope="app"

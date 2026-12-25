@@ -16,12 +16,14 @@ import {
   OctantFieldError,
   OctantFieldLabel,
 } from "../ui/base/OctantField";
-import { SettingsCompactRow, SettingsEmptyRow, SettingsSection } from "./primitives";
+import { SettingAnchor, SettingsCompactRow, SettingsEmptyRow, SettingsSection } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import "../credentials/credentialRequests.css";
 
 export function CommandCredentialBindingsSettings(props: {
   readonly client: CommandCredentialsClient | undefined;
+  /** No store is linked, so the section is drawn only to take a saved command away. */
+  readonly hiddenWhileEmpty?: boolean;
   readonly projectNames: ReadonlyMap<string, string>;
 }) {
   const clientIdentity = useRef({ client: props.client });
@@ -123,6 +125,8 @@ export function CommandCredentialBindingsSettings(props: {
     }
   };
   if (props.client === undefined) return null;
+  if (props.hiddenWhileEmpty === true && bindings.length === 0 && message === undefined)
+    return null;
   const remove = (binding: CommandCredentialBinding) => {
     const captured = clientIdentity.current;
     setBusy(true);
@@ -168,7 +172,7 @@ export function CommandCredentialBindingsSettings(props: {
           an empty list is the one grey line every empty list is: a row named
           "Credential commands" saying "None saved." was a third empty look on
           the page beside "No thread has an active secret." */}
-      <div className="setgroup" data-setting-id="credential-commands">
+      <SettingAnchor className="setgroup" landsOn="section" settingId="credential-commands">
         {bindings.length === 0 ? (
           <SettingsEmptyRow>No credential command saved.</SettingsEmptyRow>
         ) : null}
@@ -198,7 +202,7 @@ export function CommandCredentialBindingsSettings(props: {
             </OctantButton>
           </SettingsCompactRow>
         ))}
-      </div>
+      </SettingAnchor>
       {message === undefined || adding ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
       <SettingsFormDialog
         description="A fixed command the agent may run with credentials from 1Password. Enter references, never values."

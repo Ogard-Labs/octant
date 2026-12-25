@@ -4,6 +4,7 @@ import type {
   RoutineChangeRequest,
   RoutineFinishWaitProposal,
 } from "@octant/contracts/automation";
+import { accessLevelPhrase } from "@octant/domain/access-level-names";
 import { useCallback, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -16,7 +17,6 @@ import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprova
 import {
   automationMissedRunPolicyLabel,
   automationModeLabel,
-  automationRunLevelPhrase,
   formatAutomationInstant,
 } from "./automationCenterModel";
 import { routineScheduleLabel, threadWaitPhrase } from "./routinePresentation";
@@ -145,7 +145,7 @@ export function RoutineProposalPrompt(props: {
     pending.mode === "chat"
       ? ""
       : pending.runLevel !== undefined
-        ? `, ${automationRunLevelPhrase(pending.runLevel)}`
+        ? `, ${accessLevelPhrase(pending.runLevel)}`
         : inThisThread
           ? ", at this thread's level when it runs"
           : ", asking first";

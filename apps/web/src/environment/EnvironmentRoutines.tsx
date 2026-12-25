@@ -91,6 +91,9 @@ const PLACE_LABEL: Record<Place, string | undefined> = {
   project: undefined,
 };
 
+/** The row's value while it lists nothing. */
+const EMPTY_SUMMARY = { reading: "Reading", read: "None", failed: "Not available" } as const;
+
 /** The routines this row lists, in the order it lists them. */
 export function arrangeThreadRoutines(
   items: ReadonlyArray<AutomationSummary>,
@@ -156,6 +159,8 @@ export function EnvironmentRoutines(props: {
 }) {
   const { client, threadId, projectId, mode } = props;
   const [routines, setRoutines] = useState<ReadonlyArray<AutomationSummary>>([]);
+  // What an empty list means: none, not read yet, or not readable.
+  const [answer, setAnswer] = useState<"reading" | "read" | "failed">("reading");
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState<Opened>();
   const [showAll, setShowAll] = useState(false);
@@ -184,6 +189,7 @@ export function EnvironmentRoutines(props: {
       }
       const next = arrangeThreadRoutines(items, threadId);
       setRoutines((current) => (samePollingData(current, next) ? current : next));
+      setAnswer("read");
     },
     [client, mode, projectId, threadId],
   );
@@ -193,6 +199,7 @@ export function EnvironmentRoutines(props: {
         await read(signal);
       } catch {
         // A failed read keeps the last answer; nothing changes until one succeeds.
+        if (!signal.aborted) setAnswer((current) => (current === "read" ? current : "failed"));
       }
     },
     [read],
@@ -314,7 +321,7 @@ export function EnvironmentRoutines(props: {
       open={open}
       summary={
         routines.length === 0
-          ? undefined
+          ? EMPTY_SUMMARY[answer]
           : `${String(routines.length)} ${routines.length === 1 ? "automation" : "automations"}`
       }
       title="Automations"

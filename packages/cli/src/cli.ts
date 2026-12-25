@@ -830,7 +830,7 @@ export async function runCli(
       process.stderr.write(
         "Pair each computer directly with `" +
           context.identity.commandName +
-          " pair`, then review the link in Settings → Remote access → Connections. Existing pairings stay in place.\n",
+          " pair`, then review the link in Settings → Computers & devices → Connections. Existing pairings stay in place.\n",
       );
       return 1;
     }
@@ -1612,7 +1612,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   {
     octant:
-      "settings sandbox on|off [--work]  (whether new Full access threads keep the sandbox, Code unless --work; additional folder/network limits follow Settings > Permissions > Sandbox restrictions)",
+      "settings sandbox on|off [--work]  (whether new Full access threads keep the sandbox, Code unless --work; additional folder/network limits follow Settings > Permissions > Protections)",
   },
   { octant: "plugin install npm:<package>[@<version or range>]" },
   { octant: "plugin check-update <package>" },

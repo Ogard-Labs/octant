@@ -103,9 +103,16 @@ describe("filterable table", () => {
     render(<CanvasView input={definition()} />);
     await screen.findByRole("heading", { name: canvasFixture.title }, { timeout: 5000 });
 
-    await user.type(screen.getByRole("searchbox", { name: "Filter rows" }), "domain");
+    const filter = screen.getByRole("searchbox", { name: "Filter rows" });
+    const tools = filter.closest(".canvas-block__tools");
+    expect(tools).not.toHaveAttribute("data-in-use");
+    await user.type(filter, "domain");
 
     expect(firstColumn()).toEqual(["packages/domain/canvas.ts"]);
+    // A filtered table keeps its tools drawn, so rows are never missing unexplained.
+    expect(tools).toHaveAttribute("data-in-use", "true");
+    await user.clear(filter);
+    expect(tools).not.toHaveAttribute("data-in-use");
   });
 
   it("says so when the filter matches no row", async () => {

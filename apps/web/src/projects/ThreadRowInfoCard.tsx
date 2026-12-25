@@ -4,6 +4,7 @@ import {
   type CodeThreadId,
   type ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
@@ -42,7 +43,7 @@ import { threadEngine } from "./threadEngine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { threadAgeAgo, threadWakeTitle } from "./threadRowShortAge";
-import { snoozeEndedLabel, THREAD_FINISHED_WORD, threadRowState } from "./threadRowState";
+import { snoozeEndedLabel, threadRowState } from "./threadRowState";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import {
   linkedIssueKey,
@@ -122,9 +123,9 @@ function threadStateFact(thread: ChatThreadNavigationItem):
   if (state.status !== "working" && state.status !== "attention") {
     return state.status === "unread"
       ? {
-          mark: <StatusGlyph glyph="check-circle" size={16} />,
+          mark: <StatusGlyph glyph={THREAD_STATUS_PRESENTATION.unread.glyph} size={16} />,
           status: "unread",
-          label: THREAD_FINISHED_WORD,
+          label: THREAD_STATUS_PRESENTATION.unread.label,
         }
       : undefined;
   }

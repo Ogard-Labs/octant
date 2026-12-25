@@ -98,7 +98,8 @@
   min-height: 52px;
   align-content: center;
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) var(--oct-space-3)
+    var(--oct-settings-row-start, var(--oct-settings-row-inset));
   line-height: 0;
   list-style: none;
   text-wrap: balance;
@@ -145,7 +146,8 @@
   overflow-wrap: anywhere;
 }
 
-/* Permissions: rules only this Settings page uses. */
+/* Permissions: rules only this Settings page uses, and what Your servers on
+   Computers & devices draws as it does. */
 
 /* Configure protections' second group is as wide as its longest choice,
    "Follow Safe networks settings", so no select there is cut. */
@@ -171,20 +173,20 @@
 }
 
 /* A section's card and the group of fold rows under it are a card's step apart. */
-#settings-permissions .settings-panel__body + .setgroup {
+:is(#settings-permissions, #settings-remote-access) .settings-panel__body + .setgroup {
   margin-top: var(--oct-space-3);
 }
 
 /* What a list of servers or bound folders says, in a group of rows, is padded
    to the rows' inset; inside a fold the fold pads it. */
-#settings-permissions .setgroup > .shield-servers__block {
+:is(#settings-permissions, #settings-remote-access) .setgroup > .shield-servers__block {
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
-#settings-permissions .shield-servers__block > .shield-servers__note,
-#settings-permissions .setfold__body > .shield-servers__note {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__block > .shield-servers__note,
+:is(#settings-permissions, #settings-remote-access) .setfold__body > .shield-servers__note {
   max-width: none;
   margin: 0;
 }
@@ -192,7 +194,7 @@
 /* An empty list's line under a sentence in that block adds no inset of its
    own: the block already pads to the content edge (a fold that holds no rows
    does the same for its line in settings.css). */
-#settings-permissions .shield-servers__block > .setempty {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__block > .setempty {
   min-height: 0;
   padding: 0;
 }
@@ -200,7 +202,7 @@
 /* A missing SSH agent is the group's notice row, on the block's inset and in
    the size of the notes under it: the empty-state face drew it at 15px, above
    every other line of the group. */
-#settings-permissions .shield-servers__block > .callout--row {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__block > .callout--row {
   padding-inline: 0;
   font-size: var(--oct-text-xs);
 }
@@ -222,12 +224,21 @@
   --oct-settings-control: 180px;
 }
 
-/* Safe networks' empty list is the page's one grey line where the places
-   would be, under a hairline like them; the list already pads to the
-   content edge, so the line adds no inset of its own. */
-#settings-permissions .safe-networks__list > .setempty {
+/* A list of places is part of its group: it stands on the rows' edge, in a
+   fold on the fold's, and its own lines add no inset of theirs. */
+#settings-permissions .setgroup > :is(.safe-networks__list, .safe-networks__status) {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) var(--oct-space-3)
+    var(--oct-settings-row-start, var(--oct-settings-row-inset));
+}
+
+#settings-permissions .safe-networks__list > :is(.setrow, .setempty) {
   min-height: 0;
-  padding: var(--oct-space-3) 0 0;
+  padding: 0;
+}
+
+#settings-permissions .safe-networks__list > .setrow ~ * {
+  padding-top: var(--oct-space-3);
   border-top: 1px solid var(--oct-hairline);
 }
 
@@ -240,8 +251,7 @@
 
 /* A Project picker is a row in a fold that also holds that Project's list:
    the fold pads both once, so the select ends on the list's edge. */
-#settings-permissions .safe-networks__picker > .setrow,
-#settings-permissions .shield-servers__picker > .setrow {
+:is(#settings-permissions, #settings-remote-access) .shield-servers__picker > .setrow {
   padding: 0;
 }
 
@@ -253,9 +263,85 @@
   white-space: nowrap;
 }
 
+/* Under 560px the unit is wider than the row, and ran past the card. */
+@media (max-width: 560px) {
+  #settings-computer-use .computer-use-setup__path {
+    white-space: normal;
+  }
+}
+
 /* This computer: rules only this Settings page uses. */
 
 /* A hyphenated word in a host's sentence stays on one line ("per-user"). */
 #settings-host .host-settings__word {
   white-space: nowrap;
+}
+
+/* Where a page's settings apply names the ones that differ. It is plain text,
+   so it wraps as the description above it does. */
+.settings-view__description.settings-view__page-scope {
+  display: block;
+  white-space: normal;
+}
+
+/* Limits: rules only this Settings page uses. */
+
+/* The number Octant starts with, beside a field that holds another. */
+.limit-line__default {
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* On a narrow page a limit's name wraps and its state goes under it, so the
+   number keeps its field and nothing runs off the page. The state starts at
+   the name: the button's own 1px edge, the chevron and its gap. The page is
+   measured, not the window: beside the navigation a 760px window cut names. */
+@container settings-content (max-width: 560px) {
+  #settings-limits .crow__line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  #settings-limits .crow__toggle {
+    height: auto;
+    max-width: none;
+    justify-self: start;
+    text-align: start;
+  }
+
+  /* With no state to stand over, the name takes the field's own middle. */
+  #settings-limits .crow__toggle:not(:has(+ .crow__meta)) {
+    grid-row: 1 / span 2;
+  }
+
+  #settings-limits .crow__name {
+    white-space: normal;
+  }
+
+  #settings-limits .crow__meta {
+    grid-row: 2;
+    border-inline-start: 1px solid transparent;
+    padding-inline-start: var(--oct-space-5);
+    white-space: normal;
+  }
+
+  #settings-limits .crow__control {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* What Reset would change, one limit a line. */
+.limits-reset {
+  display: grid;
+  gap: var(--oct-space-1);
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
 }

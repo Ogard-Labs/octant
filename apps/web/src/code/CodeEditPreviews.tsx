@@ -142,7 +142,7 @@ export function CodeEditPreviews(props: {
               </OctantButton>
               {!props.writable ? (
                 <p className="oct-meta">
-                  Plan can preview; applying changes needs write authority.
+                  Plan access can preview; applying changes needs write authority.
                 </p>
               ) : null}
             </div>

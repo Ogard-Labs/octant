@@ -62,10 +62,22 @@
   cursor: crosshair;
 }
 
-/* Every screen a link could end on is marked around what it draws. */
+/* Every screen a link could end on is marked around what it draws. The mark
+   stands outside the screen, whose own box would cut its two sides. */
 .canvas-flow-board__node[data-link-candidate="true"] .canvas-flow-board__screen > :first-child {
   outline: 2px dashed var(--oct-accent);
   outline-offset: 3px;
+}
+
+.canvas-flow-board__node[data-link-candidate="true"]
+  > foreignObject:has(> .canvas-flow-board__screen) {
+  overflow: visible;
+}
+
+/* A screen a link could end on is chosen by its Link here or by a drop, so
+   its own handle, which the mark would run through, is away until then. */
+.canvas-flow-board__node[data-link-candidate="true"] .canvas-flow-board__link-handle {
+  visibility: hidden;
 }
 
 .canvas-flow-board__link-target {
@@ -133,4 +145,5 @@
   gap: var(--oct-space-2);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
+  white-space: nowrap;
 }

@@ -112,8 +112,10 @@ export interface KeybindingController {
   readonly saveDocument: (document: string) => string | undefined;
   /** Bind one action, leaving the rest of the document alone. */
   readonly bind: (actionId: OctantKeybindingActionId, chord: string) => void;
-  /** Drop one action's override, returning it to its default. */
-  readonly reset: (actionId: OctantKeybindingActionId) => void;
+  /** Bind a set of actions in one write, as one row that stands for all of them. */
+  readonly bindAll: (chords: ReadonlyMap<OctantKeybindingActionId, string>) => void;
+  /** Drop these actions' overrides, returning each to its default. */
+  readonly reset: (...actionIds: ReadonlyArray<OctantKeybindingActionId>) => void;
   readonly resetAll: () => void;
 }
 
@@ -157,11 +159,21 @@ export function useKeybindings(store: KeybindingStore = defaultStore): Keybindin
     [parsed, writeOverrides],
   );
 
-  const reset = useCallback(
-    (actionId: OctantKeybindingActionId) => {
+  const bindAll = useCallback(
+    (chords: ReadonlyMap<OctantKeybindingActionId, string>) => {
       const current = parsed.status === "ok" ? parsed.overrides : {};
-      const { [actionId]: _removed, ...rest } = current;
-      writeOverrides(rest);
+      writeOverrides({ ...current, ...Object.fromEntries(chords) });
+    },
+    [parsed, writeOverrides],
+  );
+
+  const reset = useCallback(
+    (...actionIds: ReadonlyArray<OctantKeybindingActionId>) => {
+      const dropped = new Set<string>(actionIds);
+      const current = parsed.status === "ok" ? parsed.overrides : {};
+      writeOverrides(
+        Object.fromEntries(Object.entries(current).filter(([actionId]) => !dropped.has(actionId))),
+      );
     },
     [parsed, writeOverrides],
   );
@@ -174,6 +186,7 @@ export function useKeybindings(store: KeybindingStore = defaultStore): Keybindin
     ...(parsed.status === "ok" ? {} : { documentError: parsed.reason }),
     saveDocument,
     bind,
+    bindAll,
     reset,
     resetAll,
   };

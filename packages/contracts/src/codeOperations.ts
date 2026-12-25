@@ -762,7 +762,7 @@ const DraftGitText = Schema.Struct({
  * never committed, so nothing in the repository can bring it back. It is
  * therefore an approval-class `destructive-or-irreversible` operation, carries
  * the exact paths in the receipt, and is never covered by a posture that
- * auto-accepts edits.
+ * accepts edits on its own.
  */
 const DiscardGitChanges = Schema.Struct({
   kind: Schema.Literal("discard-git-changes"),

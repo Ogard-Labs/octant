@@ -93,11 +93,11 @@ native apps.
   for it, or under a standing setting the person turned on.
 - An agent never marks a thread Done, and a spend ceiling the person set holds
   at every level.
-- Plan mode is read-only. That is the definition of Plan, not a guardrail: in
+- Plan access is read-only. That is the definition of Plan, not a guardrail: in
   Plan an agent may look and propose, and changes nothing in the workspace (the
   Code checkout or the Work folder), on the host, or in the outside world.
   Looking includes the page already open in the thread's own Browser
-  ([Browser in Plan](design/browser-agent-tool.md#plan-mode)), and proposing
+  ([Browser in Plan](design/browser-agent-tool.md#plan-access)), and proposing
   includes offers the person confirms (a side task, a routine) and a Tier-1
   provider's own plan hand-over: Claude Code's `ExitPlanMode` and Codex's
   proposed plan become the reply under a **Proposed plan** heading, and the
@@ -286,7 +286,7 @@ silently across boundaries:
   routines are scheduled-only (`interval`, `weekly-local`, or one-time
   follow-ups); file-arrival and integration-event routines do not exist in Chat
   because Chat has no filesystem (maintainer decision, 2026-12-11).
-- **Work** binds a Project folder (or, for a thread started with **No project**,
+- **Work** binds a Project folder (or, for a thread started with **No Project**,
   a host-created private scratch folder at
   `~/.octant/scratch/<date>-<slug>-<id>` that can later be promoted in place)
   and shares the same guardrail, tool, coordinator, and routine authority model
@@ -400,7 +400,7 @@ by Octant because ACP exposes no switch for it (upstream protocol limit).
 [Workspace presentation](design/workspace-presentation.md), and
 [Workspace tool lifecycles](design/workspace-tool-lifecycles.md) own
 navigation, Projects, panes, content tabs, dock tools, rendered file previews
-(HTML, Markdown, images) with clickable citations across modes, Home board and
+(HTML, Markdown, images) with clickable citations across modes, Home and its
 custom widgets, and presentation lifecycle. [DESIGN.md](../DESIGN.md) owns the
 visual system. Board cards and Project lists intentionally omit extra stack
 and host badges to keep high-density views readable (maintainer decision,
@@ -849,7 +849,7 @@ Windows:
   requests with thread links, merge, auto-merge, stacks, trains, watches,
   Auto-fix, Babysit, job logs, retries, event routines and phone review), and
   Navigator as the built-in lead bot.
-- **Workspace, Canvas, and media:** Home board with custom widgets, rendered
+- **Workspace, Canvas, and media:** Home with custom widgets, rendered
   file previews (HTML, Markdown, images) with clickable citations across modes,
   Canvas documents/designs/prototypes with opt-in self-hosted public links
   (`apps/share`, no Ogard Labs instance), image generation, and video generation

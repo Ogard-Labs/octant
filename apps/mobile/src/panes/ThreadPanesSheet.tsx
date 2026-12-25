@@ -1208,7 +1208,7 @@ function CodeAgentCounts(props: {
     <ListSection footer={MOBILE_COPY.subagentsOnComputer} title={SUBAGENTS}>
       <ListRow label="Working" value={String(agents.active)} />
       <ListRow label="To review" value={String(agents.unacknowledgedResults)} />
-      <ListRow label="Done" value={String(agents.completed)} />
+      <ListRow label="Finished" value={String(agents.completed)} />
       <ListRow
         label="Failed"
         last={agents.latestSummary === undefined}

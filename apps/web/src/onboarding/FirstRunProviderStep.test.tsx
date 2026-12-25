@@ -139,19 +139,17 @@ describe("FirstRunProviderStep", () => {
     );
   });
 
-  it("a row says its state once, and the switch carries it in its name", () => {
+  it("a row says its state once and ends in one button", () => {
     mount({ readiness: manyReadiness, onSetProviderEnabled: vi.fn() });
 
     expect(rows().slice(0, 4).map(reading)).toEqual([
-      "Claude CodeReady",
-      "OpenCodeInstalled · off",
-      "PiInstalled · off",
-      "Tool 3Not installed",
+      "Claude CodeReadyManage",
+      "OpenCodeInstalledTurn on",
+      "PiInstalledTurn on",
+      "Tool 3Not installedSet up",
     ]);
-    expect(screen.getByRole("switch", { name: "Enable Claude Code, Ready" })).toBeChecked();
-    expect(
-      screen.getByRole("switch", { name: "Enable OpenCode, Installed · off" }),
-    ).not.toBeChecked();
+    for (const row of rows()) expect(within(row).getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("switch")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Disabled|Enabled|Turned off for this host/);
   });
 
@@ -166,7 +164,7 @@ describe("FirstRunProviderStep", () => {
     });
     const view = mount({ readiness, onSetProviderEnabled: vi.fn(), onInstallProviderCli: vi.fn() });
     expect(screen.getByText("Sign-in required")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Sign in via Settings for Ollama" }));
+    await userEvent.click(screen.getByRole("button", { name: "Manage Ollama in Settings" }));
     expect(view.onOpenProviderSettings).toHaveBeenCalledOnce();
     expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
     expect(view.onInstallProviderCli).not.toHaveBeenCalled();
@@ -202,11 +200,16 @@ describe("FirstRunProviderStep", () => {
       onInstallProviderCli,
       onSetProviderEnabled: vi.fn(),
     });
+    // Before the click: whose installer runs, as whom, and that Octant vouches for none of it.
     expect(
       screen.getByText(
-        "Downloads Claude Code's installer from claude.ai and runs it on this computer as you, then switches Claude Code on. Octant cannot check the installer.",
+        "Install runs the maker's own installer on this computer as you, then turns the provider on. Octant cannot check the installer.",
       ),
-    ).toBeDefined();
+    ).toBeVisible();
+    expect(rows()[0]).toHaveTextContent("Not installed · From claude.ai");
+    expect(screen.getByRole("button", { name: "Install Claude Code" })).toHaveAccessibleDescription(
+      /^Downloads Claude Code's installer from claude\.ai and runs it on this computer as you/,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Install Claude Code" }));
     expect(onInstallProviderCli).toHaveBeenCalledWith("claude");
     expect(await screen.findByText("Installing Claude Code…")).toBeDefined();
@@ -247,7 +250,7 @@ describe("FirstRunProviderStep", () => {
     );
   });
 
-  it("keeps rows where they are once the person has used a switch", async () => {
+  it("keeps rows and the focus where they are once the person has turned one on", async () => {
     const user = userEvent.setup();
     const onSetProviderEnabled = vi.fn();
     const props: FirstRunProviderStepProps = {
@@ -259,7 +262,7 @@ describe("FirstRunProviderStep", () => {
     };
     const view = render(<FirstRunProviderStep {...props} />);
 
-    await user.click(screen.getByRole("switch", { name: "Enable OpenCode, Installed · off" }));
+    await user.click(screen.getByRole("button", { name: "Turn on OpenCode" }));
     // The host answers: OpenCode is on and not yet checked, which on a fresh
     // list would sort it behind the providers that are only turned off.
     const enabled = many.map((provider) =>
@@ -273,13 +276,14 @@ describe("FirstRunProviderStep", () => {
     );
 
     expect(rowNames().slice(0, 3)).toEqual(["Claude Code", "OpenCode", "Pi"]);
-    expect(screen.getByRole("switch", { name: "Enable OpenCode, Not checked" })).toHaveFocus();
+    expect(onSetProviderEnabled).toHaveBeenCalledWith(installedOff[0]?.id, true);
+    expect(screen.getByRole("button", { name: "Manage OpenCode in Settings" })).toHaveFocus();
   });
 
   it("opens with one sentence and keeps what first run enables behind More", () => {
     mount();
 
-    expect(screen.getByText(/Skip setup to write a draft/)).toBeVisible();
+    expect(screen.getByText(/One is enough/)).toBeVisible();
     expect(screen.getByText(/If Claude Code or Codex is already installed/)).not.toBeVisible();
     fireEvent.click(screen.getByText("How providers work"));
 
@@ -343,7 +347,7 @@ describe("FirstRunProviderStep", () => {
       }),
     });
 
-    expect(screen.getByRole("status")).toHaveTextContent("No provider is configured");
+    expect(screen.getByRole("status")).toHaveTextContent("No provider is set up yet");
     expect(screen.queryByText(/No provider is ready, so Chat cannot answer yet/)).toBeNull();
   });
 
@@ -361,7 +365,7 @@ describe("FirstRunProviderStep", () => {
     const status = screen.getByRole("status");
     // No host platform is known here, so the copy uses the neutral name.
     expect(status).toHaveTextContent("Octant has not finished checking this computer");
-    expect(status).not.toHaveTextContent("No provider is configured");
+    expect(status).not.toHaveTextContent("No provider is set up yet");
     expect(status).toHaveAttribute("data-overall", "checking");
   });
 
@@ -447,6 +451,119 @@ describe.each(HOSTS)("FirstRunProviderStep on a $hostPlatform host", (host) => {
   });
 });
 
+/** What a host with nothing on it offers: every kind, and no account. */
+function emptyHost(overrides: Partial<FirstRunProviderStepProps> = {}) {
+  const snapshot = {
+    status: "completed",
+    candidates: [{ driverKind: "pi", binaryPath: "/opt/bin/pi" }],
+    searchedDirectories: ["claude", "codex", "antigravity", "opencode", "pi"].map((driverKind) => ({
+      driverKind,
+      directories: ["/opt/bin"],
+    })),
+  } as unknown as DiscoverySnapshot;
+  const setup = {
+    instances: [],
+    discoverySnapshot: snapshot,
+    observedByInstance: new Map<ProviderInstanceId, ProviderObservedState>(),
+    busy: false,
+    credentialManagementAvailable: true,
+    probingIds: new Set<ProviderInstanceId>(),
+    onCreate: vi.fn(),
+    onCreateAcpAgent: vi.fn(),
+    onCreateClaude: vi.fn(),
+    onProbe: vi.fn(),
+    onBeginProviderAuthentication: vi.fn(async () => undefined),
+    onCompleteProviderAuthentication: vi.fn(),
+  };
+  const props: FirstRunProviderStepProps = {
+    setup,
+    readiness: readinessFrom([]),
+    onOpenProviderSettings: vi.fn(),
+    onRescan: vi.fn(async () => undefined),
+    onSetProviderEnabled: vi.fn(),
+    onInstallProviderCli: vi.fn(async () => ({ status: "installed" as const })),
+    scanning: false,
+    ...overrides,
+  };
+  const view = render(<FirstRunProviderStep {...props} />);
+  return {
+    props,
+    arrive: (instances: ReadonlyArray<ProviderInstance>) =>
+      view.rerender(
+        <FirstRunProviderStep
+          {...props}
+          readiness={readinessFrom(instances)}
+          setup={{ ...setup, instances }}
+        />,
+      ),
+  };
+  function readinessFrom(instances: ReadonlyArray<ProviderInstance>) {
+    return summarizeFirstRunReadiness({
+      providerStatus: "ready",
+      instances,
+      observedByInstance: new Map(),
+      discovery: { scanning: false, snapshot },
+    });
+  }
+}
+
+it("lists every supported provider with a state and one button on a computer with none", async () => {
+  const user = userEvent.setup();
+  const { props } = emptyHost();
+
+  expect(rowNames()).toEqual(["Codex", "Claude Code", "Google Antigravity", "Pi", "OpenCode"]);
+  expect(
+    rows().map((row) => [
+      row.querySelector(".prov-state")?.textContent,
+      within(row).getByRole("button").textContent,
+    ]),
+  ).toEqual([
+    ["Not installed", "Install"],
+    ["Not installed", "Install"],
+    ["Not installed", "Install"],
+    ["Installed", "Set up"],
+    ["Not installed", "Set up"],
+  ]);
+  for (const row of rows()) expect(row.querySelector("svg")).not.toBeNull();
+
+  // A runtime that is there is set up here; one Octant cannot install has its
+  // page in Settings.
+  await user.click(screen.getByRole("button", { name: "Set up OpenCode" }));
+  expect(props.onOpenProviderSettings).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole("button", { name: "Set up Pi" }));
+  expect(await screen.findByRole("dialog", { name: "Add Pi account" })).toBeVisible();
+});
+
+it("calls a kind missing only when a finished scan looked for it", () => {
+  emptyHost({ scanning: true });
+  expect(rows().map((row) => row.querySelector(".prov-state")?.textContent)).toEqual([
+    "Checking",
+    "Checking",
+    "Checking",
+    "Installed",
+    "Checking",
+  ]);
+});
+
+it("switches an installed kind on when its account arrives, and keeps its row", async () => {
+  const user = userEvent.setup();
+  const { props, arrive } = emptyHost();
+  await user.click(screen.getByRole("button", { name: "Install Google Antigravity" }));
+  expect(props.onInstallProviderCli).toHaveBeenCalledWith("antigravity");
+  await vi.waitFor(() => expect(props.onRescan).toHaveBeenCalledOnce());
+  expect(props.onSetProviderEnabled).not.toHaveBeenCalled();
+
+  const arrived = {
+    ...cli(7, "Google Antigravity", false),
+    driverKind: "antigravity",
+  } as ProviderInstance;
+  arrive([arrived]);
+  await vi.waitFor(() =>
+    expect(props.onSetProviderEnabled).toHaveBeenCalledExactlyOnceWith(arrived.id, true),
+  );
+  expect(rowNames()[2]).toBe("Google Antigravity");
+});
+
 function withSetup(state: "ready" | "unauthenticated", enabled = true) {
   const account = {
     ...claude,
@@ -492,17 +609,16 @@ function withSetup(state: "ready" | "unauthenticated", enabled = true) {
 it("starts account sign-in here and leaves the provider enabled", async () => {
   const { setup, view, account } = withSetup("unauthenticated");
   expect(setup.onBeginProviderAuthentication).not.toHaveBeenCalled();
-  const signIn = screen.getByRole("button", { name: "Sign in Personal" });
-  const manage = screen.getByRole("button", { name: "Manage Personal" });
-  expect(signIn.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  await userEvent.click(signIn);
+  // Signing in is the one thing this account needs, so it is the row's button.
+  expect(screen.queryByRole("button", { name: "Manage Personal" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Sign in Personal" }));
   expect(setup.onBeginProviderAuthentication).toHaveBeenCalledWith(account);
   expect(view.onOpenProviderSettings).not.toHaveBeenCalled();
   expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
 });
 
 it("checks the chosen provider and runs its CLI update only when requested", async () => {
-  const { setup, account } = withSetup("ready");
+  const { setup, account, view } = withSetup("ready");
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Manage Personal" }));
   expect(screen.getByText(/1\.2\.3.*1\.3\.0/)).toBeVisible();
@@ -511,6 +627,8 @@ it("checks the chosen provider and runs its CLI update only when requested", asy
   expect(setup.onUpdateProviderCli).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Update CLI for Personal" }));
   expect(setup.onUpdateProviderCli).toHaveBeenCalledExactlyOnceWith(account.id);
+  await user.click(screen.getByRole("button", { name: "Turn off Personal" }));
+  expect(view.onSetProviderEnabled).toHaveBeenCalledExactlyOnceWith(account.id, false);
 });
 
 it("adds accounts without leaving setup and keeps disabled providers inactive", async () => {
@@ -535,21 +653,18 @@ it("protects an unfinished browser sign-in from competing checks and updates", a
     expiresAt: new Date(Date.now() + 600000).toISOString() as never,
   });
   const user = userEvent.setup();
-  const manage = screen.getByRole("button", { name: "Manage Personal" });
-  await user.click(manage);
-  await user.tab({ shift: true });
-  expect(screen.getByRole("button", { name: "Sign in Personal" })).toHaveFocus();
-  await user.keyboard("{Enter}");
+  await user.click(screen.getByRole("button", { name: "Sign in Personal" }));
   expect(await screen.findByRole("button", { name: "Cancel" })).toBeVisible();
   const code = () => screen.getByLabelText("Code from the sign-in page");
   expect(code()).toHaveAttribute("type", "password");
   await user.type(code(), "example");
-  await user.click(manage);
-  await user.click(manage);
   expect(code()).toHaveValue("example");
   expect(setup.onBeginProviderAuthentication).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "Check connection for Personal" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Update CLI for Personal" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Sign in Personal" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Set up a provider" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Check again" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Check connection for Personal" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Update CLI for Personal" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.getByRole("button", { name: "Check connection for Personal" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Sign in Personal" })).toBeEnabled();
 });

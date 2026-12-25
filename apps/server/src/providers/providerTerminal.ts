@@ -88,7 +88,7 @@ export function resolveProviderTerminal(input: {
   const command = programCommand(program.binary, program.args, input.platform, input.shell);
   if (command === undefined)
     return refused(
-      `Octant cannot start ${name} from this terminal shell. Choose Windows PowerShell, PowerShell 7 or Command Prompt in Settings › Code.`,
+      `Octant cannot start ${name} from this terminal shell. Choose Windows PowerShell, PowerShell 7 or Command Prompt in Settings › Editor & terminal.`,
     );
   const environment: Record<string, string> = {};
   for (const [variable, value] of Object.entries(program.environment)) {

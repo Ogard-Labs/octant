@@ -2,6 +2,7 @@ import type {
   PersonalMoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { useState } from "react";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
@@ -96,7 +97,7 @@ export function MoveContentReview({
       {work ? (
         <span>
           {work.source.scratch ? "No Project · New scratch folder" : work.project.name} · Work ·
-          Strict on · {work.source.plan ? "Plan" : "Ask first"}.{" "}
+          Strict on · {accessLevelName(work.source.plan ? "plan" : "ask-first")}.{" "}
           {work.source.scratch ? "The original folder stays here." : "Project files stay here."} The
           next message includes up to 12,000 characters of recent history.
         </span>
@@ -117,7 +118,7 @@ export function MoveContentReview({
         <span>
           {code.project.name} · {code.checkout.branch} at {code.checkout.head.slice(0, 8)}. A new
           worktree starts there with Strict on and{" "}
-          {code.checkout.plan ? "Plan" : "approval required"}.{" "}
+          {accessLevelName(code.checkout.plan ? "plan" : "ask-first")}.{" "}
           {commits || changes?.length || result.selectedUntracked ? null : "Files stay here. "}
           The next message includes up to 12,000 characters of recent history.
         </span>

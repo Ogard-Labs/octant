@@ -54,6 +54,7 @@ import {
   X,
   type IconComponent,
 } from "../ui/icons";
+import { ProjectIconContext, useProjectIconSource } from "../projects/ProjectIcon";
 import {
   SidebarThreadRowContent,
   sidebarRowShowsComputer,
@@ -90,12 +91,12 @@ const FIELD_META: Readonly<
   "time-and-status": { label: "Time and status", Icon: Clock },
   "project-icon": { label: "Project icon", Icon: Square },
   "project-name": { label: "Project name", Icon: Folder },
-  environment: { label: "Environment", Icon: HostTower },
+  environment: { label: "Computer", Icon: HostTower },
   branch: { label: "Branch", Icon: GitBranch },
   "pull-request": { label: "Pull request", Icon: GitPullRequest },
   "linked-issues": { label: "Linked issues", Icon: Ticket },
   "running-terminals": { label: "Running terminals", Icon: Terminal },
-  "running-subagents": { label: "Running agents", Icon: Bot },
+  "running-subagents": { label: "Working agents", Icon: Bot },
   provider: { label: "Provider", Icon: Cpu },
   "live-step": { label: "Live step", Icon: Activity },
 };
@@ -154,8 +155,8 @@ function samplePullRequest(
 ): PreviewPullRequest {
   return {
     identity: {
-      projectId:
-        "10000000-0000-4000-8000-000000000001" as PreviewPullRequest["identity"]["projectId"],
+      projectId: SAMPLE_PREVIEW_PROJECTS.octant
+        .projectId as PreviewPullRequest["identity"]["projectId"],
       repositoryOwner: "octant",
       repositoryName: "app",
       number,
@@ -170,15 +171,25 @@ function samplePullRequest(
   };
 }
 
+/**
+ * The Projects the previews' sample rows name. A row with a Project carries
+ * that Project's letters in its own colour, which follows from the id; without
+ * one it draws the folder of a thread with no Project.
+ */
+export const SAMPLE_PREVIEW_PROJECTS = {
+  octant: { projectId: "10000000-0000-4000-8000-000000000001", projectName: "Octant" },
+  website: { projectId: "10000000-0000-4000-8000-000000000002", projectName: "Website" },
+  docs: { projectId: "10000000-0000-4000-8000-000000000003", projectName: "Docs" },
+} as const;
+
 // Titles short enough to show whole in a sidebar-wide preview: a cut title
-// reads as a fault of the layout being chosen. Every sample names a Project
-// and a computer, so a layout that asks for a line shows it on every row; the
-// local computer has a name of its own, apart from the remote Studio.
+// reads as a fault of the layout being chosen. Two samples run on other
+// computers, so the Computer field shows where a real row would show it.
 export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
   {
     id: "working",
     title: "Add sidebar row layouts",
-    projectName: "octant",
+    ...SAMPLE_PREVIEW_PROJECTS.octant,
     environment: { label: "Studio", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "feat/row-layout" },
     pullRequest: samplePullRequest(18642, "open", "passing"),
@@ -200,14 +211,14 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     id: "input",
     title: "Rename settings sections",
     active: true,
-    projectName: "website",
+    ...SAMPLE_PREVIEW_PROJECTS.website,
     environment: { label: "build-linux", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "chore/settings" },
     provider: { displayName: "Codex", driverKind: "codex-cli" },
     age: { label: "2m" },
     state: {
       status: "attention",
-      text: "Needs you: question",
+      text: "Needs you: input",
       word: "Input",
       tone: "held",
       glyph: "question",
@@ -216,7 +227,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   {
     id: "unread",
     title: "Fix the flaky deploy check",
-    projectName: "octant",
+    ...SAMPLE_PREVIEW_PROJECTS.octant,
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18630, "merged", "unknown"),
     issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
@@ -233,7 +244,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   {
     id: "approval",
     title: "Update editor keybindings",
-    projectName: "website",
+    ...SAMPLE_PREVIEW_PROJECTS.website,
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18660, "draft", "pending"),
     runningTerminalCount: 1,
@@ -250,7 +261,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   {
     id: "woke",
     title: "Review onboarding copy",
-    projectName: "docs",
+    ...SAMPLE_PREVIEW_PROJECTS.docs,
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18664, "open", "failing"),
     provider: { displayName: "Claude", driverKind: "claude-code" },
@@ -268,19 +279,13 @@ export function SidebarRowPreviewList(props: {
   readonly layout: SidebarRowLayout;
   readonly view: SidebarRowLayoutView;
   readonly count?: number;
-  readonly threads?: ReadonlyArray<SidebarRowPreviewThread>;
+  readonly threads?: ReadonlyArray<SidebarRowPreviewThread> | undefined;
 }) {
   const source =
     props.threads !== undefined && props.threads.length > 0
       ? props.threads
       : SAMPLE_SIDEBAR_PREVIEW_THREADS;
   const activityFeed = props.view === "activity" && isDefaultActivityRow(props.layout);
-  // The preview hands a row its computer by the sidebar's own rule: every
-  // row of the list whenever the layout lists Environment, saved layout or
-  // default, and in the Project tree only a server's. Tying this to the default
-  // layout dropped the computer from local rows as soon as one setting
-  // changed, such as Same height.
-  const feed = props.view === "activity";
   const showsTimeAndStatus = sidebarRowLayoutHasField(props.layout, "time-and-status");
   const rows = props.count === undefined ? source : source.slice(0, props.count);
   // The preview cuts a title as the sidebar would among these rows.
@@ -303,7 +308,7 @@ export function SidebarRowPreviewList(props: {
                   ...(sample.projectId === undefined ? {} : { projectId: sample.projectId }),
                 }
               : {})}
-            {...(sidebarRowShowsComputer(feed, sample.environment)
+            {...(sidebarRowShowsComputer(sample.environment)
               ? { environment: sample.environment }
               : {})}
             {...(sample.checkout === undefined ? {} : { checkout: sample.checkout })}
@@ -322,14 +327,7 @@ export function SidebarRowPreviewList(props: {
               : { runningSubagentCount: sample.runningSubagentCount })}
             {...(sample.provider === undefined ? {} : { provider: sample.provider })}
             {...(showsTimeAndStatus && sample.age !== undefined ? { age: sample.age } : {})}
-            {...(sample.state === undefined
-              ? {}
-              : {
-                  state:
-                    activityFeed && sample.state.status === "attention"
-                      ? { ...sample.state, word: sample.state.text }
-                      : sample.state,
-                })}
+            {...(sample.state === undefined ? {} : { state: sample.state })}
             {...(sample.activity === undefined ? {} : { activity: sample.activity })}
             {...(sample.host === undefined ? {} : { host: sample.host })}
           />
@@ -425,10 +423,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   const hiddenDisplays = hiddenDisplaysByView[view];
   const activePreset = matchingSidebarRowLayoutPreset(activeLayout, view);
   const hasLiveThreads = props.previewThreads !== undefined && props.previewThreads.length > 0;
-  const activePreviewThreads =
-    previewSource === "live" && hasLiveThreads
-      ? props.previewThreads
-      : SAMPLE_SIDEBAR_PREVIEW_THREADS;
+  const showsLiveThreads = previewSource === "live" && hasLiveThreads;
+  const projectIcons = useProjectIconSource();
 
   function updateActive(next: SidebarRowLayout): void {
     props.onChange({
@@ -949,7 +945,14 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
             (view === "activity" && isDefaultActivityRow(activeLayout)) || undefined
           }
         >
-          <SidebarRowPreviewList layout={activeLayout} threads={activePreviewThreads} view={view} />
+          {/* No computer is asked for a sample Project's icon. */}
+          <ProjectIconContext.Provider value={showsLiveThreads ? projectIcons : undefined}>
+            <SidebarRowPreviewList
+              layout={activeLayout}
+              threads={showsLiveThreads ? props.previewThreads : undefined}
+              view={view}
+            />
+          </ProjectIconContext.Provider>
         </div>
       </div>
     </div>

@@ -74,7 +74,7 @@ const LAST_USE_WRITE_INTERVAL_MS = 60_000;
 const MAX_OPEN_SIGN_IN_CODES = 32;
 const BEARER_PATTERN = /^oak_([0-9a-f]{32})_([A-Za-z0-9_-]{43})$/;
 const LISTENER_OFF_MESSAGE =
-  "Remote access is off. Turn it on in Settings › Remote access (or run octant listener enable on a headless host) first.";
+  "Remote access is off. Turn it on in Settings › Computers & devices (or run octant listener enable on a headless host) first.";
 const PROOF_PATTERN =
   /^v1\.([0-9a-f-]{36})\.([0-9a-f]{64})\.(\d{10,16})\.([A-Za-z0-9_-]{16,64})\.([A-Za-z0-9_-]{40,200})$/;
 

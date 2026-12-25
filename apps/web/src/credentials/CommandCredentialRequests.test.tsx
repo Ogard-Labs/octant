@@ -63,6 +63,31 @@ describe("named command review", () => {
     ).toBeVisible();
     expect(screen.queryByText(/with ordinary Full access/)).not.toBeInTheDocument();
   });
+  it.each([
+    { executionPolicy: "approval-gated" as const, reviewed: false, name: "Ask first" },
+    { executionPolicy: "approval-gated" as const, reviewed: true, name: "Auto" },
+    { executionPolicy: "auto-accept-edits" as const, reviewed: false, name: "Accept edits" },
+  ])(
+    "names the thread's level as its Access menu does: $name",
+    async ({ executionPolicy, reviewed, name }) => {
+      const levelView = decodeCommandCredentialResult({
+        ...view,
+        requests: [{ ...pending, executionPolicy }],
+      });
+      render(
+        <CommandCredentialRequests
+          threadId={id(4)}
+          projectId={id(2)}
+          reviewed={reviewed}
+          client={{ read: vi.fn(async () => levelView), execute: vi.fn() }}
+        />,
+      );
+      await userEvent.click(screen.getByText(/Credential commands/));
+      expect(
+        await screen.findByText(new RegExp(`${name}: the credential tool authenticates outside`)),
+      ).toBeVisible();
+    },
+  );
   it("sets its answers as every card that asks does: the ways out first, Approve one run last in the ink", async () => {
     render(
       <CommandCredentialRequests

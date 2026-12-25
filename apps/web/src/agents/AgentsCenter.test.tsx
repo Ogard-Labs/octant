@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeAgentRunCanvasSnapshotResult, decodeAgentRunCenterSummary } from "@octant/contracts";
@@ -347,7 +347,7 @@ describe("AgentsCenter", () => {
     const open = await screen.findByRole("button", { name: summary.task });
     const head = container.querySelector(".agents-table__head");
     expect(head).toHaveTextContent("AgentStatusStartedRun timeUsage");
-    expect(open).toHaveTextContent("Completed");
+    expect(open).toHaveTextContent("Finished");
     expect(open).toHaveTextContent("15k");
     // A stopped run carries no end time, so its run time is a dash that says so.
     expect(container.querySelector("[id$='-time']")).toHaveTextContent("—No run time");
@@ -464,19 +464,30 @@ describe("AgentsCenter", () => {
     expect(await screen.findByText("No agent runs match.")).toBeInTheDocument();
   });
 
-  it("confirms stopping a live run and does nothing when the answer is keep running", async () => {
+  it("asks before it stops a live run, names the run and says what is lost", async () => {
     const user = userEvent.setup();
     const cancel = vi.fn(async () => ({ results: [] }));
     render(<AgentsCenter client={createClient({ cancel })} />);
     await user.click(await screen.findByRole("button", { name: "Summarize the design" }));
 
-    await user.click(await screen.findByRole("button", { name: "Stop agents" }));
-    expect(screen.getByText(/Stop this run and any agents/)).toBeVisible();
+    const question = () => screen.queryByRole("dialog", { name: "Stop “Summarize the design”?" });
+    await user.click(await screen.findByRole("button", { name: "Stop run…" }));
+    const asked = await screen.findByRole("dialog", { name: "Stop “Summarize the design”?" });
+    expect(asked).toHaveTextContent(/any agents it started/);
+    expect(asked).toHaveTextContent(/is lost, and a stopped run cannot be resumed/);
+    await user.click(within(asked).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(question()).toBeNull());
     expect(cancel).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Keep running" }));
-    expect(screen.queryByText(/Stop this run and any agents/)).not.toBeInTheDocument();
-    expect(cancel).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Stop run…" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop run" }),
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: "11111111-1111-4111-8111-111111111111" }),
+    );
+    await waitFor(() => expect(question()).toBeNull());
   });
 
   it("does not carry a stop confirmation onto the run selected next", async () => {
@@ -498,13 +509,14 @@ describe("AgentsCenter", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Summarize the design" }));
-    await user.click(await screen.findByRole("button", { name: "Stop agents" }));
-    expect(screen.getByText(/Stop this run and any agents/)).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Stop run…" }));
+    await screen.findByRole("dialog", { name: "Stop “Summarize the design”?" });
 
-    await user.click(screen.getByRole("button", { name: "Audit the copy" }));
+    // The page behind the question is out of reach, so its row is pressed directly.
+    fireEvent.click(screen.getByRole("button", { name: "Audit the copy", hidden: true }));
 
-    expect(screen.queryByText(/Stop this run and any agents/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Stop agents" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Stop run…" })).not.toBeInTheDocument();
     expect(cancel).not.toHaveBeenCalled();
   });
 
@@ -522,7 +534,7 @@ describe("AgentsCenter", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Summarize the design" }));
 
-    expect(screen.queryByRole("button", { name: "Stop agents" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop run…" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
   });

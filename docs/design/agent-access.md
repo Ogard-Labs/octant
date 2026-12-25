@@ -6,12 +6,12 @@ Size: Full: a new remote principal, a credential, a listener surface, a
 server-hosted MCP endpoint, Settings, and a CLI enrollment step.
 Owner: maintainer · Started: 2026-11-11
 Build status: all six slices are built: grants, the endpoint, the bridge,
-direct keys, visibility (Settings › Remote access › Agent access, "Started
+direct keys, visibility (Settings › Computers & devices › Agent access, "Started
 by" on threads and in Needs you, push labels, and the paired-device view and
 revoke), with each turn an agent sent named for it, and local MCP clients.
 OAuth sign-in (the fourth way to connect) is built on the host: its routes,
 sign-in codes, the sign-in page, tokens and the paired-browser approval
-routes; Settings › Agent access's **Sign in an app**, signed-in apps and
+routes; Settings › Computers & devices › Agent access's **Sign in an app**, signed-in apps and
 **Connect an app**, the web app's approval screen and
 `octant agent-access sign-in-code` are built on top of it.
 The built rules live here, in
@@ -127,7 +127,7 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
 
 ### Enrolling an agent
 
-1. In **Settings › Remote access › Agent access**, or with
+1. In **Settings › Computers & devices › Agent access**, or with
    `octant agent-access create <name> --project <name>…`, the person makes a
    grant and chooses its scope (section 4). This is done from a local window,
    the loopback CLI, or a device the host's own person paired, whose Host
@@ -463,7 +463,7 @@ included, as the endpoint does.
   regardless. After an answer the browser goes to the address the host
   returns. An expired or unknown request shows the host's short reason and no
   buttons.
-- **Connect an app** in Settings › Agent access lists the clients that sign in
+- **Connect an app** in Settings › Computers & devices › Agent access lists the clients that sign in
   with OAuth, each with the client's own documented command or config for a
   remote Streamable HTTP server: Claude Code (`claude mcp add --transport http`,
   `claude mcp login`), Codex (`codex mcp add --url`, `codex mcp login`),
@@ -536,7 +536,7 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
 
 ### Visibility
 
-- Settings › Remote access › Agent access lists each grant: name, scope,
+- Settings › Computers & devices › Agent access lists each grant: name, scope,
   connection kinds (bridge, direct, and `oauth` when an app is signed in),
   enrolled key fingerprints, last use with where it came
   from (this computer, the LAN, or Tailscale),
@@ -686,7 +686,7 @@ maintainer decision and its own threat review.
 ## 7. Build plan
 
 1. **Grants:** contracts (principal arm, grant schema, events, tool schemas),
-   journal aggregate and projection, Settings › Agent access, and
+   journal aggregate and projection, Settings › Computers & devices › Agent access, and
    `octant agent-access create|list|show|change|revoke`. No reach yet.
 2. **Endpoint:** the `agent-access` listener surface, the server-hosted MCP
    handler, grant and remote checks, limits, outside-content marking, journal

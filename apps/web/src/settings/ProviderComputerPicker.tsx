@@ -82,7 +82,7 @@ function remoteStatusSuffix(state: FederatedTransportState): string {
   }
 }
 
-export function ProviderComputerPicker(props: {
+export interface ProviderComputerPickerProps {
   readonly settingId:
     | "providers-computer"
     | "orchestration-computer"
@@ -101,7 +101,9 @@ export function ProviderComputerPicker(props: {
     | "thread rules"
     | "compaction settings";
   readonly onSelect: (hostId: string) => void;
-}) {
+}
+
+export function ProviderComputerPicker(props: ProviderComputerPickerProps) {
   if (props.remoteSlots.length === 0) return null;
   const options: ReadonlyArray<OctantSelectOption> = [
     { id: String(LOCAL_HOST_ID), label: props.localLabel },

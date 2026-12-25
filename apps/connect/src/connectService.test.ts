@@ -668,7 +668,7 @@ describe("the account", () => {
     const restored = admin("restore", file);
     expect(restored.code).toBe(0);
     expect(restored.message).toEndWith(
-      "If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Octant Connect.",
+      "If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Computers & devices.",
     );
     expect(admin("people").message).toBe(ME);
     expect((await ask("GET", "/v1/account", undefined, key)).body.kind).toBe("not-signed-in");

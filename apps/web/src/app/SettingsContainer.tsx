@@ -42,7 +42,7 @@ type HostFederationTransports = NonNullable<
 
 export interface SettingsContainerProps {
   readonly cloudDocumentSetupClient?: CloudDocumentSetupClient;
-  /** Change feed revisions for Settings › Remote access's access activity and change notices. */
+  /** Change feed revisions for Settings › Computers & devices' access activity and change notices. */
   readonly accessActivityRevisions?: {
     readonly activity: number;
     readonly notices: number;
@@ -95,6 +95,7 @@ export interface SettingsContainerProps {
   readonly surface: "settings" | "usage";
   readonly sidebarVibrancySupported: boolean;
   readonly glassOffNote: string;
+  readonly glassUnavailable: boolean;
   readonly themeController: ReturnType<typeof useThemeController>;
   readonly typography?: ThemeTypography;
   readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
@@ -132,6 +133,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     settings,
     sidebarVibrancySupported,
     glassOffNote,
+    glassUnavailable,
     themeController,
     workNavigation,
     workSettings,
@@ -278,7 +280,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   };
 
   const usageSurface = (
-    <Suspense fallback={<SurfaceLoading label="Opening usage" measure="reading" />}>
+    <Suspense fallback={<SurfaceLoading label="Opening usage" measure="list" />}>
       <UsageWorkspace
         client={usageDashboardClient}
         {...(localUsageHistoryClient === undefined
@@ -361,6 +363,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       search={controller.settingsSearch}
       settings={settings}
       glassOffNote={glassOffNote}
+      glassUnavailable={glassUnavailable}
       sidebarVibrancySupported={sidebarVibrancySupported}
       themeController={themeController}
       diagnosticsExportClient={diagnosticsExportClient}

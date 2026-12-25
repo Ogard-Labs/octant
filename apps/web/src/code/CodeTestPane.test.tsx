@@ -164,7 +164,7 @@ describe("CodeTestPane", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "Run Web tests" })).not.toBeInTheDocument();
-    expect(screen.getByText("Plan mode is read-only.")).toBeVisible();
+    expect(screen.getByText("Plan access is read-only.")).toBeVisible();
 
     const onOpenModeMenu = vi.fn();
     rerender(
@@ -178,7 +178,7 @@ describe("CodeTestPane", () => {
         scope={scope}
       />,
     );
-    const changeMode = screen.getByRole("button", { name: "Change mode" });
+    const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();

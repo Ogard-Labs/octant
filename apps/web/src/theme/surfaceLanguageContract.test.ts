@@ -251,9 +251,7 @@ describe("surface language", () => {
     expect(read("shell/SplitWorkspace.tsx")).toContain("oct-nav-name workspace-pane__title");
     expect(read("shell/SettingsNavigation.tsx")).toContain("oct-nav-group setnav-section");
     expect(read("projects/ProjectSidebarSection.tsx")).toContain("oct-nav-group sidebar-section");
-    expect(read("transcript/TurnHeader.tsx")).toContain(
-      "oct-activity-line turn-header__worked-for",
-    );
+    expect(read("transcript/TurnActions.tsx")).toContain("oct-activity-line turn-actions__facts");
     expect(read("transcript/TurnHeader.tsx")).toContain("oct-activity-line turn-time");
     expect(read("ui/shadcn/menu-row.ts")).toContain("oct-menu-option");
     const heading = app.match(/\.activity-nav__group > h2 \{[^}]*\}/)?.[0] ?? "";

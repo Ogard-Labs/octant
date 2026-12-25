@@ -153,7 +153,7 @@ export function WorkbookViewer(props: {
         )}
         {unsupportedMerges && (
           <span className="oct-meta" role="status">
-            This sheet’s merged cells are shown separately.
+            This sheet's merged cells are shown separately.
           </span>
         )}
         {sheet?.number === 1 &&

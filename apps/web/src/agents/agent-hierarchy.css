@@ -257,8 +257,7 @@
   gap: 0.75rem;
 }
 
-.agent-run-settings-panel__message,
-.agent-run-settings-panel__error {
+.agent-run-settings-panel__message {
   font-size: var(--oct-text-sm);
   opacity: 0.9;
 }
@@ -397,13 +396,6 @@
 .agent-run-detail__steer-actions {
   display: flex;
   gap: var(--oct-space-2);
-}
-
-/* A working subagent's icon turns; the word beside it says the same thing
-   for anyone who cannot see or does not want the motion. */
-.subagent-status-icon {
-  flex: 0 0 auto;
-  color: var(--oct-fg-2);
 }
 
 /* The attached tray participates in layout so it cannot cover the preceding
@@ -981,20 +973,11 @@
 }
 
 .agents-network-access__dialog {
-  width: min(560px, calc(100vw - 32px));
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 .agents-network-access__dialog .native-harness-card {
   margin: 0;
   border: 0;
   padding: 0;
-}
-
-/* In the dialog the card's heading is the dialog's title, so it takes the
-   title role: at the card's meta size the dialog had no title to read. */
-.agents-network-access__dialog .native-harness-card__head h3 {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  line-height: 1.35;
 }

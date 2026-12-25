@@ -52,18 +52,18 @@ const buttonVariants = cva(
         // a Settings row beside red text in a menu read as two danger styles
         // (review, 2026-12-18).
         destructive:
-          "border-border bg-[var(--octant-outline-rest,var(--background))] text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,var(--background)))] hover:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] active:bg-[color-mix(in_srgb,var(--destructive)_20%,var(--octant-outline-rest,var(--background)))] active:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] focus-visible:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,var(--background)))] focus-visible:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] aria-expanded:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,var(--background)))] aria-expanded:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] disabled:border-transparent disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+          "border-border bg-[var(--octant-outline-rest,transparent)] text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] hover:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] active:bg-[color-mix(in_srgb,var(--destructive)_20%,var(--octant-outline-rest,transparent))] active:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] focus-visible:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] focus-visible:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] aria-expanded:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] aria-expanded:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] disabled:border-transparent disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
         // Held back, outline and secondary take the primary's quiet wash: a
         // white outlined Add with full ink read as ready beside a dialog's
         // grey held-back Add (review, 2026-12-18).
         outline:
-          "border-border bg-[var(--octant-outline-rest,var(--background))] disabled:border-transparent disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+          "border-border bg-[var(--octant-outline-rest,transparent)] disabled:border-transparent disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
         secondary:
           "bg-secondary text-secondary-foreground disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2) hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] active:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_10%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground",
         link: "h-auto p-0 text-foreground underline-offset-4 hover:underline",
-        // A card-shaped button (a rail entry, a live card, a Home tile) whose
+        // A card-shaped button (a rail entry, a live card, a Home row) whose
         // feature stylesheet owns the paint. It keeps the button's behaviour,
         // focus handling, and disabled state and draws nothing of its own, so
         // the feature never fights a ghost hover fill or a fixed height.

@@ -16,12 +16,16 @@ import type {
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { type BabysitClient, targetFor } from "./BulkBabysitDialog";
 import { useMergeConfirmationSkips } from "./mergeConfirmationSkips";
 import { NewTestSkipNotice } from "./NewTestSkipNotice";
-import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
+import {
+  projectPullRequestKey,
+  pullRequestRef,
+  pullRequestReference,
+} from "./projectPullRequestKey";
 import {
   isMergeMethod,
   mergeOutcomeCopy,
@@ -40,7 +44,7 @@ const OFFER_LINE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+) /;
 
 const MERGE_METHODS = [
   { id: "squash", label: "Squash and merge" },
-  { id: "merge", label: "Create a merge commit" },
+  { id: "merge", label: "Create merge commit" },
   { id: "rebase", label: "Rebase and merge" },
 ] as const;
 
@@ -63,7 +67,6 @@ function ReadyMerge({
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState("");
   const running = useRef(false);
-  const cancel = useRef<HTMLButtonElement>(null);
   const { readCached, inspect, evidence, clear } = useMergeConfirmationSkips(
     targetFor(row),
     headSha,
@@ -175,50 +178,33 @@ function ReadyMerge({
       </OctantButton>
       {message && <p role="status">{message}</p>}
       {methods && (
-        <OctantDialog
-          open
-          initialFocus={cancel}
-          label={`Merge ${ref}`}
-          className="octant-confirmation"
-          onClose={() => {
-            if (!running.current) close();
-          }}
+        <OctantConfirmDialog
+          confirmLabel={`Merge ${pullRequestReference(row)}`}
+          destructive
+          details={
+            <div className="grid gap-1">
+              {evidence && (
+                <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />
+              )}
+              <OctantSelectField
+                aria-label="Merge method"
+                value={method}
+                disabled={busy}
+                onValueChange={(value) => {
+                  if (isMergeMethod(value)) setMethod(value);
+                }}
+                options={MERGE_METHODS.filter(({ id }) => methods.includes(id))}
+              />
+            </div>
+          }
+          onCancel={close}
+          onConfirm={() => void confirm()}
+          pending={busy}
+          title={`Merge ${ref}?`}
         >
-          <h2 className="octant-confirmation__title">Merge {ref}?</h2>
-          <p className="octant-confirmation__description">
-            Octant will check that commit <code>{headSha}</code> still meets the repository’s merge
-            requirements.
-          </p>
-          {evidence && <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />}
-          <OctantSelectField
-            aria-label="Merge method"
-            value={method}
-            disabled={busy}
-            onValueChange={(value) => {
-              if (isMergeMethod(value)) setMethod(value);
-            }}
-            options={MERGE_METHODS.filter(({ id }) => methods.includes(id))}
-          />
-          <div className="octant-dialog__actions">
-            <OctantButton
-              ref={cancel}
-              type="button"
-              disabled={busy}
-              variant="outline"
-              onClick={close}
-            >
-              Cancel
-            </OctantButton>
-            <OctantButton
-              type="button"
-              disabled={busy}
-              variant="destructive"
-              onClick={() => void confirm()}
-            >
-              Confirm merge
-            </OctantButton>
-          </div>
-        </OctantDialog>
+          Octant will check that commit <code>{headSha}</code> still meets the repository’s merge
+          requirements.
+        </OctantConfirmDialog>
       )}
     </>
   );
@@ -310,6 +296,11 @@ type HandoffClient = Pick<
   BabysitClient;
 
 type OfferActions = {
+  /**
+   * What each line came to, kept by the thread: the notice stands in a
+   * transcript row, which leaves the page when it scrolls far enough away.
+   */
+  readonly receipts?: Map<string, string> | undefined;
   readonly mayStartAutoFix: boolean;
   readonly onDismissLine: (line: string) => Promise<boolean>;
 };
@@ -322,6 +313,7 @@ function ThreadHandoffLine({
   match,
   projectId,
   threadId,
+  receipts,
   mayStartAutoFix,
   onDismissLine,
 }: OfferActions & {
@@ -332,7 +324,7 @@ function ThreadHandoffLine({
   readonly projectId: ProjectId;
 }) {
   // A successful merge removes the row from the open-PR list. The receipt belongs to the notice.
-  const [receipt, setReceipt] = useState<string>();
+  const [receipt, setReceipt] = useState(() => receipts?.get(line));
   if (receipt)
     return (
       <li>
@@ -382,17 +374,27 @@ function ThreadHandoffLine({
         row={row}
         headSha={sha}
         client={client}
-        onMerged={() => setReceipt(`Merged ${ref} from ${sha.slice(0, 12)}.`)}
+        onMerged={() => {
+          const merged = `Merged ${ref} from ${sha.slice(0, 12)}.`;
+          receipts?.set(line, merged);
+          setReceipt(merged);
+        }}
       />
     </li>
   );
 }
 
+/**
+ * What a watched pull request came to and what Octant offers next, in the
+ * hairline receipt frame at the end of the turn it belongs to. It asks nothing
+ * the thread waits on, so it is never a card above the composer.
+ */
 export function ThreadWatchHandoff({
   client,
   projectId,
   threadId,
   followUp,
+  receipts,
   mayStartAutoFix,
   onDismissLine,
 }: OfferActions & {
@@ -469,11 +471,8 @@ export function ThreadWatchHandoff({
       : "Merge request updates"
     : "Pull request updates";
   return (
-    <section
-      aria-label={heading}
-      className={reason.includes(AUTO_FIX_OFFER) ? "thread-column pull-request-offers" : undefined}
-    >
-      <strong>{heading}</strong>
+    <section aria-label={heading} className="pull-request-offers">
+      <p className="code-turn-files__title">{heading}</p>
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
       <ul>
         {reason
@@ -486,6 +485,7 @@ export function ThreadWatchHandoff({
               match={actions.get(line)}
               client={client}
               threadId={threadId}
+              receipts={receipts}
               mayStartAutoFix={mayStartAutoFix}
               onDismissLine={onDismissLine}
               projectId={projectId}

@@ -44,7 +44,7 @@ export interface OctantCommandSources {
   readonly onOpenNavigator?: () => void;
   /** Shows or hides the sidebar, the same action as its chord and its button. */
   readonly onToggleSidebar?: () => void;
-  /** The pages the rail and sidebar open, by the label they carry there. */
+  /** The pages the rail and sidebar open, by the label they carry there and in its order. */
   readonly destinations?: ReadonlyArray<CommandDestination>;
   /** Settings pages that open without a native capability. */
   readonly settingsPages?: ReadonlyArray<CommandSettingsPage>;
@@ -60,8 +60,6 @@ export interface OctantCommandSources {
     readonly items: ReadonlyArray<DockBarItem>;
   };
   readonly onOpenDockTool?: (tool: CommandDockTool) => void;
-  /** Opens the To-dos page. Absent when this window has no to-do list. */
-  readonly onOpenTodos?: () => void;
   /** Opens quick add for a new to-do over the current page. */
   readonly onNewTodo?: () => void;
   /**
@@ -231,9 +229,10 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
   for (const destination of sources.destinations ?? []) {
     commands.push({
       id: `destination:${destination.id}`,
-      title: `Go to ${destination.label}`,
+      title: destination.label,
       group: "Go to",
-      keywords: ["open", "page", "destination", destination.label],
+      formerTitles: [`Go to ${destination.label}`],
+      keywords: ["open", "page", destination.id.replaceAll("-", " ")],
       action: { kind: "run", run: destination.onOpen },
     });
   }
@@ -279,17 +278,16 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       action: { kind: "run", run: sources.onOpenReview },
     });
   }
-  // Ahead of the thread list: an empty search shows only the first commands.
   if (sources.frontThread !== undefined) {
     commands.push(...frontThreadCommands(sources.frontThread));
   }
   for (const thread of sources.threads.slice(0, MAX_NAVIGATION_ENTRIES)) {
     commands.push({
       id: `thread:${thread.mode}:${thread.threadId}`,
-      title: `Open ${thread.title}`,
+      title: thread.title,
       group: "Threads",
       detail: commandThreadDetail(thread, sources.projectNames),
-      keywords: [thread.title],
+      keywords: ["open"],
       action: { kind: "run", run: () => sources.onOpenThread(thread) },
     });
   }
@@ -318,9 +316,10 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
   for (const project of sources.projects.slice(0, MAX_NAVIGATION_ENTRIES)) {
     commands.push({
       id: `project:${project.projectId}`,
-      title: `Open ${project.name}`,
+      title: project.name,
       group: "Projects",
-      keywords: [project.name],
+      mark: { name: project.name, projectId: project.projectId },
+      keywords: ["open"],
       action: { kind: "run", run: () => sources.onOpenProject(project) },
     });
   }
@@ -562,15 +561,6 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       action: { kind: "run", run: sources.onNewTodo },
     });
   }
-  if (sources.onOpenTodos !== undefined) {
-    commands.push({
-      id: "workspace:todos",
-      title: "Open To-dos",
-      group: "Workspace",
-      keywords: ["todo", "to-do", "list", "tags"],
-      action: { kind: "run", run: sources.onOpenTodos },
-    });
-  }
   if (sources.onOpenNavigator !== undefined) {
     commands.push({
       id: "workspace:navigator",
@@ -594,11 +584,12 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
 }
 
 /**
- * Pin, settle, snooze and Archive for the thread in front, under the row
- * menu's labels and conditions. The snooze times are flat, one command each,
- * because the palette has no submenu. A row names no thread: they all act on
- * the one in front, and its title under each of ten rows read every thread
- * twice. A snooze's second line is when it wakes.
+ * Pin, settle, snooze and archive for the thread in front, under the row
+ * menu's labels and conditions, except that Archive says "this thread". The
+ * snooze times are flat, one command each, because the palette has no submenu.
+ * A row names no thread: they all act on the one in front, and its title under
+ * each of ten rows read every thread twice. A snooze's second line is when it
+ * wakes.
  */
 function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCommand> {
   const { actions, thread } = front;
@@ -679,9 +670,12 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
       offer("snooze:custom", "Snooze · Custom…", () => open(request));
     }
   }
-  // Last, as in the row menu; Undo takes it back.
+  // Last, as in the row menu; Undo takes it back. It says which thread because
+  // Archive alone is the page of that name, one row above it in a search.
   const { onArchiveThread } = actions;
-  if (onArchiveThread !== undefined) offer("archive", "Archive", () => onArchiveThread(threadId));
+  if (onArchiveThread !== undefined) {
+    offer("archive", "Archive this thread", () => onArchiveThread(threadId));
+  }
   return commands;
 }
 

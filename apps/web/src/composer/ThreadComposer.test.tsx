@@ -59,7 +59,7 @@ describe("ThreadComposer", () => {
         row={{
           attach: <button type="button">Attach</button>,
           trailing: <button type="button">Model name</button>,
-          approval: <button type="button">Mode: Ask first</button>,
+          approval: <button type="button">Access: Ask first</button>,
           actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
         }}
       />,
@@ -69,7 +69,7 @@ describe("ThreadComposer", () => {
     const order = [
       screen.getByRole("button", { name: "Attach" }),
       screen.getByRole("button", { name: "Model name" }),
-      screen.getByRole("button", { name: "Mode: Ask first" }),
+      screen.getByRole("button", { name: "Access: Ask first" }),
       screen.getByRole("button", { name: "Send" }),
     ];
     for (const element of order) expect(row).toContainElement(element);

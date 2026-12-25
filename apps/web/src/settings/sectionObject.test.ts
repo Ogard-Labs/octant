@@ -28,10 +28,30 @@ describe("a settings section", () => {
     expect(styles).not.toMatch(/border-inline:\s*1px solid/);
   });
 
-  it("groups a section's rows in one flat card: the card radius, the card fill, and one hairline outline", () => {
+  it("stands a section's rows on the page: one hairline under the heading, no fill, outline or corner", () => {
+    const flat = styles.replace(/\s+/g, " ");
+    const group =
+      /\} \.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{([^}]*)\}/.exec(
+        flat,
+      )?.[1] ?? "";
+    expect(group).toMatch(/background:\s*none/);
+    expect(group).toMatch(/border:\s*0;/);
+    expect(group).toMatch(/border-top:\s*1px solid var\(--oct-hairline\)/);
+    expect(group).toMatch(/border-radius:\s*0/);
+    expect(group).not.toMatch(/box-shadow|outline/);
+    // Menus and popovers inside a row have to escape the group, so it never clips.
+    expect(group).toMatch(/overflow:\s*visible/);
+    // Its rows' text stands on the heading's own left edge, and what a pointer
+    // washes runs a little past it instead.
+    const view = rule(".settings-view");
+    expect(view).toMatch(/--oct-settings-row-inset:\s*0px/);
+    expect(view).toMatch(/--oct-settings-row-bleed:\s*8px/);
+  });
+
+  it("draws a box only for a boxed section and first run: the card radius, the card fill, and one hairline outline", () => {
     const flat = styles.replace(/\s+/g, " ");
     const card =
-      /:is\(\.settings-view, \.first-run\) \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{([^}]*)\}/.exec(
+      /:is\(\.settings-view \[data-boxed="true"\], \.first-run \.settings-card-section--open\) > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{([^}]*)\}/.exec(
         flat,
       )?.[1] ?? "";
     expect(card).toMatch(/background:\s*var\(--oct-settings-card-fill\)/);
@@ -56,18 +76,21 @@ describe("a settings section", () => {
     expect(flat).toMatch(/> :last-child \{ border-end-start-radius: inherit;/);
   });
 
-  it("divides rows with a hairline inset 16px from the card's edges", () => {
+  it("divides rows with a hairline on their text edge, 16px in only inside a box", () => {
     const flat = styles.replace(/\s+/g, " ");
-    expect(flat).toMatch(/--oct-settings-row-inset: 16px/);
+    expect(rule('.settings-view .settings-card-section--open[data-boxed="true"]')).toMatch(
+      /--oct-settings-row-inset:\s*16px/,
+    );
+    expect(flat).toMatch(/\.first-run \{[^}]*--oct-settings-row-inset: 16px/);
     expect(flat).toMatch(
       /> :is\(\.setgroup, \.settings-fact-list\) > \* \+ \* \{ background-image: linear-gradient\(var\(--oct-hairline\), var\(--oct-hairline\)\);[^}]*background-size: calc\(100% - 2 \* var\(--oct-settings-row-inset\)\) 1px;/,
     );
   });
 
-  it("gives a row 52px and a 16px inset", () => {
+  it("gives a row 52px and its group's inset", () => {
     const flat = styles.replace(/\s+/g, " ");
     expect(flat).toMatch(
-      /\.setgroup > \.setgroup-note \+ \.setrow \{ min-height: 52px; padding: var\(--oct-space-3\) var\(--oct-space-4\);/,
+      /\.setgroup > \.setgroup-note \+ \.setrow \{ min-height: 52px; padding: var\(--oct-space-3\) var\(--oct-settings-row-inset\);/,
     );
   });
 

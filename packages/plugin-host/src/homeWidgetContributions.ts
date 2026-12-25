@@ -44,15 +44,36 @@ function declarationOf(component: ExtensionComponent): ExtensionHomeWidgetDeclar
  * at both the plugin and the component. A widget is data the manifest decode
  * has already bounded, so nothing else is read from the package.
  */
-export function homeWidgetContributions(
-  packages: ReadonlyArray<
-    Pick<ExtensionPackageState, "packageId" | "slug" | "displayName" | "components">
-  >,
+export function homeWidgetContributions(packages: WidgetPackages): ReadonlyArray<HomeWidget> {
+  return declaredWidgets(packages, ({ effectiveState }) => effectiveState.kind === "effective");
+}
+
+/**
+ * The widgets of installed plugins that are not on offer now: switched off,
+ * not trusted yet, or held back by the host. Only their names are of use: a
+ * widget the person placed says it is off, and one that is in neither list
+ * says it is no longer installed.
+ */
+export function homeWidgetsOff(packages: WidgetPackages): ReadonlyArray<HomeWidget> {
+  return declaredWidgets(
+    packages,
+    ({ effectiveState }) =>
+      effectiveState.kind === "blocked" && effectiveState.reason !== "not-installed",
+  );
+}
+
+type WidgetPackages = ReadonlyArray<
+  Pick<ExtensionPackageState, "packageId" | "slug" | "displayName" | "components">
+>;
+
+function declaredWidgets(
+  packages: WidgetPackages,
+  listed: (state: ExtensionPackageState["components"][number]) => boolean,
 ): ReadonlyArray<HomeWidget> {
   return packages.flatMap((pkg) =>
     pkg.components.flatMap((state) => {
       const declaration = declarationOf(state.component);
-      if (declaration === undefined || state.effectiveState.kind !== "effective") return [];
+      if (declaration === undefined || !listed(state)) return [];
       return [
         {
           id: contributedHomeWidgetId(pkg.packageId, state.component.id),

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { EnvironmentCard, HostTower, PanelBottom, Rows2 } from "../ui/icons";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
 import {
   PaneDockToolGroup,
@@ -83,6 +84,32 @@ describe("the thread's own controls at the end of its header", () => {
     // No row of tools: they open from the side panel's +.
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
+  });
+
+  it("leads with how many decisions wait on the person, in the focused pane alone, and opens them", async () => {
+    const onOpen = vi.fn();
+    header({ decisions: { count: 2, onOpen } });
+    const decisions = screen.getByRole("button", { name: "Decisions, 2 waiting" });
+    expect(screen.getAllByRole("button")[0]).toBe(decisions);
+    expect(decisions).toHaveTextContent("2");
+    await userEvent.click(decisions);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["approval", "Decisions, 1 waiting: permission", "shield"],
+    ["user-input", "Decisions, 1 waiting: input", "question"],
+    [undefined, "Decisions, 1 waiting", "question"],
+  ] as const)("marks what waits as %s by its own glyph and word", (asks, name, glyph) => {
+    header({ decisions: { count: 1, asks, onOpen: vi.fn() } });
+    const mark = screen.getByRole("button", { name }).querySelector("svg");
+    const { container } = render(<StatusGlyph glyph={glyph} size={16} />);
+    expect(mark?.innerHTML).toBe(container.querySelector("svg")?.innerHTML);
+  });
+
+  it("shows no decisions beside a pane that is not focused", () => {
+    header({ decisions: { count: 2, onOpen: vi.fn() } }, false);
+    expect(screen.queryByRole("button", { name: /^Decisions/ })).toBeNull();
   });
 
   it("draws Environment as its own mark and the bottom panel as its own outline, so the tower stays the computer", () => {

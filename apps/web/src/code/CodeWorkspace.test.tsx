@@ -68,7 +68,7 @@ describe("CodeWorkspace", () => {
         />,
       ),
     );
-    expect(screen.queryByText("This is not available for a Project on a server yet.")).toBeNull();
+    expect(screen.queryByText("It does not work for a Project on a server yet.")).toBeNull();
     terminal.unmount();
     const git = render(
       inServerProject(
@@ -80,7 +80,7 @@ describe("CodeWorkspace", () => {
         />,
       ),
     );
-    expect(screen.queryByText("This is not available for a Project on a server yet.")).toBeNull();
+    expect(screen.queryByText("It does not work for a Project on a server yet.")).toBeNull();
     expect(client.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "observe-git" }),
     );
@@ -99,7 +99,7 @@ describe("CodeWorkspace", () => {
           />,
         ),
       );
-      expect(screen.queryByText("This is not available for a Project on a server yet.")).toBeNull();
+      expect(screen.queryByText("It does not work for a Project on a server yet.")).toBeNull();
       unmount();
     }
     for (const [kind, title] of [["code-local-review", "Review"]] as const) {
@@ -125,10 +125,8 @@ describe("CodeWorkspace", () => {
           />
         </ServerCodeProjectsContext.Provider>,
       );
-      expect(screen.getByRole("heading", { name: `${title} is not available here` })).toBeVisible();
-      expect(
-        screen.getByText("This is not available for a Project on a server yet."),
-      ).toBeVisible();
+      expect(screen.getByRole("heading", { name: `${title} can't open here` })).toBeVisible();
+      expect(screen.getByText("It does not work for a Project on a server yet.")).toBeVisible();
       unmount();
     }
   });
@@ -232,7 +230,7 @@ describe("CodeWorkspace", () => {
           tab={tab(kind, title)}
         />,
       );
-      expect(screen.getByRole("heading", { name: `${title} is not available here` })).toBeVisible();
+      expect(screen.getByRole("heading", { name: `${title} can't open here` })).toBeVisible();
       expect(
         screen.getByText(
           "This thread's checkout is a folder on a remote computer, which Octant no longer supports.",
@@ -523,7 +521,7 @@ describe("CodeWorkspace", () => {
     ).toBeVisible();
     expect(alert).toHaveTextContent("Octant can't reach the thread's checkout right now.");
     expect(within(alert).getByRole("button", { name: "Use the Project's checkout" })).toBeVisible();
-    expect(screen.queryByText("Repository tests unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tests can't open here")).not.toBeInTheDocument();
   });
 
   it("replaces a terminal id owned by another thread before starting", async () => {
@@ -937,7 +935,7 @@ describe("CodeWorkspace", () => {
     );
 
     // The panes' one state: a mark and two lines, found by its words.
-    expect(screen.getByText("README.md is unavailable")).toBeVisible();
+    expect(screen.getByText("README.md can't be read")).toBeVisible();
     expect(screen.getByText(/This file cannot be read yet/i)).toBeVisible();
   });
 

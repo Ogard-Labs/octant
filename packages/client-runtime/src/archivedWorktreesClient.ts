@@ -27,7 +27,7 @@ export class ArchivedWorktreesClientFailure extends Error {
   }
 }
 
-/** Settings › Code › Worktrees: the managed worktrees archived threads keep on this host. */
+/** Settings › Worktrees: the managed worktrees archived threads keep on this host. */
 export interface ArchivedWorktreesClient {
   list(signal?: AbortSignal): Promise<ReadonlyArray<ArchivedWorktree>>;
   remove(

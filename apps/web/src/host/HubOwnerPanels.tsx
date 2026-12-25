@@ -98,7 +98,7 @@ export function OwnerDevices(props: {
                     ref={removing?.memberId === owner.memberId ? removeOpener : undefined}
                     size="sm"
                     type="button"
-                    variant="secondary"
+                    variant="destructive"
                   >
                     Remove…
                   </OctantButton>
@@ -174,7 +174,6 @@ export function OwnerDevices(props: {
       <OctantDialogPresence>
         {reviewing === undefined ? null : (
           <OctantConfirmDialog
-            cancelLabel="Not now"
             confirmLabel={`Add ${reviewing.name}`}
             details={
               <SettingsFactList
@@ -202,7 +201,6 @@ export function OwnerDevices(props: {
       <OctantDialogPresence>
         {removing === undefined ? null : (
           <OctantConfirmDialog
-            cancelLabel="Keep it"
             confirmLabel={`Remove ${removing.name}`}
             destructive
             onCancel={() => setRemoving(undefined)}
@@ -320,7 +318,7 @@ export function NewMemberAlertsList(props: {
               onClick={() => props.onRemove(alert)}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="destructive"
             >
               Remove
             </OctantButton>

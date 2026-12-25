@@ -5,7 +5,7 @@
  * started once, as the host, through the coordinator's ordinary wake turn,
  * which reads the recipient's switches and idleness as they are now. A wake
  * is held for its person instead (journaled `held`, so no later start runs
- * it) when Settings › Code › Continue after restart or the thread's own switch
+ * it) when Settings › Threads › Continue after restart or the thread's own switch
  * is off, when a person quit Octant, when Code restart recovery held the same
  * thread, or when its own continuations keep being cut off.
  *
@@ -28,7 +28,7 @@ export interface CoordinatorWakeRestartContinuationPorts {
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
   readonly open: ReadonlyArray<OpenCoordinatorWake>;
-  /** Settings › Code › Continue after restart. */
+  /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
   /** Whether Code is on at all; the Code turn path a wake starts through does not read the mode switch. */
   readonly modeEnabled: () => boolean;

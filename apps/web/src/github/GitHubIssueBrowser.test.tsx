@@ -132,15 +132,15 @@ async function selectFirstRepository() {
 }
 
 describe("GitHubIssueBrowser", () => {
-  it("puts the back control first in the list head, before the title, as every destination does", () => {
+  it("opens on the page header with the repository beside the title, and no Back of its own", () => {
     const readCatalogue = vi.fn(async () => ({ kind: "recent-repositories", rows: [] }) as const);
-    render(<GitHubIssueBrowser client={makeClient(readCatalogue)} onClose={() => undefined} />);
+    render(<GitHubIssueBrowser client={makeClient(readCatalogue)} />);
 
-    const title = screen.getByRole("heading", { name: "Issues" });
-    const back = screen.getByRole("button", { name: "Back to workspace" });
-    expect(back.closest(".pr-page__list-head")).not.toBeNull();
-    expect(back.closest(".pr-page__list-actions")).toBeNull();
-    expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const title = screen.getByRole("heading", { level: 1, name: "Issues" });
+    const scope = screen.getByRole("button", { name: "Repository: Choose a repository" });
+    expect(title.closest(".surface-header")).toContainElement(scope);
+    expect(title.compareDocumentPosition(scope) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
   });
 
   it("retries an empty scope on return and updates recent repositories on refresh", async () => {
@@ -305,7 +305,7 @@ describe("GitHubIssueBrowser", () => {
     offline = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
     expect(age).toBeVisible();
-    expect(screen.getByRole("img", { name: "Refreshing issues" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Refresh issues", busy: true })).toBeVisible();
     expect(article).toBeVisible();
     expect(await screen.findByText(/Offline/)).toBeVisible();
     expect(screen.getByText("Login timeout")).toBeVisible();
@@ -401,7 +401,9 @@ describe("GitHubIssueBrowser", () => {
     await selectFirstRepository();
     fireEvent.click(await screen.findByRole("button", { name: /Login timeout/ }));
     const detail = await screen.findByRole("article", { name: "Issue #2" });
-    fireEvent.click(within(detail).getByRole("button", { name: "Start a thread" }));
+    const start = within(detail).getByRole("button", { name: "Start a thread" });
+    expect(start).toHaveAttribute("data-variant", "default");
+    fireEvent.click(start);
     expect(onStartThread).toHaveBeenCalledWith({
       owner: "octant",
       name: "repo-1",
@@ -586,7 +588,7 @@ describe("GitHubIssueBrowser", () => {
     expect(listed()).toEqual(["#2", "#1", "#3"]);
     await user.click(screen.getByRole("button", { name: "Refresh issues" }));
     await waitFor(() =>
-      expect(screen.queryByRole("img", { name: "Refreshing issues" })).toBeNull(),
+      expect(screen.getByRole("button", { name: "Refresh issues", busy: false })).toBeVisible(),
     );
     expect(listed()).toEqual(["#2", "#1", "#3"]);
   });
@@ -895,7 +897,7 @@ describe("GitHubIssueBrowser", () => {
 
     empty = true;
     const refresh = screen.getByRole("button", { name: "Refresh issues" });
-    await waitFor(() => expect(refresh).toBeEnabled());
+    await waitFor(() => expect(refresh).toHaveAttribute("aria-busy", "false"));
     fireEvent.click(refresh);
     expect(await screen.findByText("No open issues")).toBeInTheDocument();
     // A narrow page shows one column: the cleared reader no longer hides the list.
@@ -912,6 +914,14 @@ describe("GitHubIssueBrowser", () => {
       /\[data-octant-increased-contrast="true"\] \.work-list__row[^{]*\{[^}]*?background:\s*var\(--octant-control-hover\);[\s\S]*?text-decoration:\s*underline/,
     );
     expect(stylesheet).not.toMatch(/box-shadow:\s*inset 0 0 0 2px/);
+  });
+
+  it("gives the repository beside the title its own width, not the filter's", () => {
+    // The list filter's trigger is a fixed 148px, which cut an ordinary name here.
+    const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles/github.css"), "utf8");
+    expect(stylesheet).toMatch(
+      /\.surface-header \.work-list__repository-trigger\s*\{[^}]*?flex:\s*0 1 auto;/,
+    );
   });
 
   describe("closed issues", () => {
@@ -1231,7 +1241,9 @@ describe("GitHubIssueBrowser", () => {
           .getAllByRole("button")
           .map((chip) => chip.textContent),
       ).toEqual(["Open", "Closed", "All"]);
-      expect(screen.getByRole("heading", { name: "Issues" })).toHaveClass("pr-page__list-title");
+      expect(
+        container.querySelector(".pr-page__frame > .surface__head .surface-header"),
+      ).toContainElement(screen.getByRole("heading", { level: 1, name: "Issues" }));
     });
   });
 });

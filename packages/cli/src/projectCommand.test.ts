@@ -281,7 +281,7 @@ describe("runProjectCliCommand", () => {
       expectedVersion: 5,
       codeAccessPersistence: "current-session",
     });
-    expect(fixture.out.join("")).toContain("starts Code threads approval-gated");
+    expect(fixture.out.join("")).toContain("Project Repo no longer remembers Full access");
   });
 
   it("changes nothing when the named Code Project is not a Code Project", async () => {

@@ -287,7 +287,7 @@ export const NightlyInstallRefusal = Schema.Literals([
 export type NightlyInstallRefusal = typeof NightlyInstallRefusal.Type;
 
 /**
- * The Octant Nightly row in Octant's Settings › Updates.
+ * The Octant Nightly row in Octant's Settings › General › Updates.
  *
  * `unavailable` hides the row: Nightly itself, a development build, or Octant
  * on Stable with no Nightly installed. `not-installed` offers the install,

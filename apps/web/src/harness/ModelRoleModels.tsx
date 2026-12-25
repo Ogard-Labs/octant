@@ -26,6 +26,7 @@ import {
   type ModelRolePresentation,
   type RoleFlag,
 } from "./modelRoles";
+import "./model-roles.css";
 
 const DEFAULT_REASONING = "__default__";
 
@@ -475,7 +476,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
             disabled={busy || adding || candidates.length >= 16}
             onClick={() => setAdding(true)}
             size="sm"
-            variant="ghost"
+            variant="secondary"
           >
             <Plus aria-hidden="true" size={16} />
             Add fallback

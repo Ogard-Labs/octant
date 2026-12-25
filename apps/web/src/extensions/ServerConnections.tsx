@@ -3,9 +3,14 @@ import type {
   McpServerConnection,
   McpServerConnectionState,
 } from "@octant/contracts/extension-rpc";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
-import { SettingsSection, SettingsSkeletonRows } from "../settings/primitives";
+import {
+  SettingsAddRow,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsSkeletonRows,
+} from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -79,6 +84,8 @@ export interface ServerConnectionsProps {
   /** The first read has not answered: the list shows its shape, not a failure. */
   readonly loading?: boolean;
   readonly manageConnector?: (server: McpServerConnection) => (() => void) | undefined;
+  /** Adds an MCP server: at the end of the empty line, or as the list's last row. */
+  readonly addServer?: ReactNode;
   /** Told after a Reconnect or a sign-in change, so the listing is read again. */
   readonly onChanged: () => void;
 }
@@ -115,18 +122,27 @@ export function ServerConnections(props: ServerConnectionsProps) {
   };
 
   return (
-    <SettingsSection className="extensions-settings__section" title="Server connections">
+    <SettingsSection
+      className="extensions-settings__section"
+      {...(servers.some((server) => server.state === "failed")
+        ? {
+            description:
+              "Reconnect drops a failed connection, and the next thread that uses the server connects again. A call that failed is not sent again.",
+          }
+        : {})}
+      title="Server connections"
+    >
       <div className="extensions-settings__body">
         {props.loading === true ? (
           <SettingsSkeletonRows label="Reading server connections…" rows={3} />
         ) : props.servers === undefined ? (
-          <p className="extensions-settings__state" role="status">
+          <SettingsEmptyRow {...(props.addServer === undefined ? {} : { action: props.addServer })}>
             Server connections could not be read.
-          </p>
+          </SettingsEmptyRow>
         ) : servers.length === 0 ? (
-          <p className="extensions-settings__state" role="status">
+          <SettingsEmptyRow {...(props.addServer === undefined ? {} : { action: props.addServer })}>
             No MCP servers or connectors are installed.
-          </p>
+          </SettingsEmptyRow>
         ) : (
           <ul aria-label="Server connections" className="connectors">
             {servers.map((server) => {
@@ -195,10 +211,9 @@ export function ServerConnections(props: ServerConnectionsProps) {
             {display.enabled ? "Could not reconnect to this server." : refusal}
           </OctantAlert>
         )}
-        <p className="connectors__detail">
-          Reconnect drops a failed connection. The next thread that uses the server connects again;
-          a call that failed is not sent again.
-        </p>
+        {props.addServer === undefined || servers.length === 0 ? null : (
+          <SettingsAddRow>{props.addServer}</SettingsAddRow>
+        )}
       </div>
     </SettingsSection>
   );

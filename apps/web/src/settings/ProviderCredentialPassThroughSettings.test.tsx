@@ -9,12 +9,10 @@ import {
 describe("ProviderCredentialPassThroughSettings", () => {
   it("starts with nothing let through and says what the list does", () => {
     render(<ProviderCredentialPassThroughSettings onChange={vi.fn()} value={{}} />);
-    expect(
-      screen.getByText("Nothing is added. Under Strict, each provider gets only its fixed list."),
-    ).toBeVisible();
+    expect(screen.getByText("None added.")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Let through under Strict" })).toBeVisible();
     expect(PROVIDER_CREDENTIAL_PASS_THROUGH_FACT).toBe(
-      "Outside Strict, a provider already gets your environment. Under Strict it gets a short fixed list. Name a variable here, such as GH_TOKEN, to add it to that list for one provider. A model provider's key can never be added. Applies from the next turn. A provider terminal also runs your shell's startup files, which may set credentials again.",
+      "Under Strict a provider gets only a short, fixed part of your environment. Name a variable, such as GH_TOKEN, to add it for one provider. A model provider's key can never be added.",
     );
     expect(screen.getByText(PROVIDER_CREDENTIAL_PASS_THROUGH_FACT)).toBeVisible();
   });
@@ -101,8 +99,9 @@ describe("ProviderCredentialPassThroughSettings", () => {
     expect(field).toHaveValue("GH_TOKEN");
   });
 
-  it("says a provider terminal runs the person's shell startup files, which may set credentials again", () => {
+  it("says a provider terminal runs the person's shell startup files, which may set credentials again", async () => {
     render(<ProviderCredentialPassThroughSettings onChange={vi.fn()} value={{}} />);
+    await userEvent.click(screen.getByLabelText("More about Let a credential through"));
     expect(
       screen.getByText(
         /A provider terminal also runs your shell's startup files, which may set credentials again\./,

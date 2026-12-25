@@ -11,6 +11,12 @@
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
+/* Settings' page draws the hairline between a group's parts. A paired browser
+   has no such page around it, so the flows draw the rows' own there. */
+.remote-shell__device-panel .review-flows .setgroup > * + * {
+  border-top: 1px solid var(--oct-hairline);
+}
+
 .review-flows__group-head {
   gap: 0;
 }
@@ -230,9 +236,14 @@
   font-weight: var(--oct-weight-regular);
 }
 
+/* What a field chooses from fills the field, so two fields side by side end
+   on one line each. */
 .review-flow__fields .settings-view__select,
-.review-flow__new-role .settings-view__select {
+.review-flow__new-role .settings-view__select,
+.review-flow__new-role > [data-slot="field"] .composer-model-picker {
   width: 100%;
+  max-width: none;
+  margin-inline-start: 0;
 }
 
 .review-flow__form-actions,
@@ -267,16 +278,23 @@
   margin-inline-start: auto;
 }
 
-/* Add flow and Add check end their group on the controls' edge; a reason one
-   was refused stands before it. */
-.review-flows__foot {
-  align-items: center;
-  justify-content: flex-end;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+/* What Octant says before the flows (a change it could not keep, reading only,
+   agents off): one above the other, clear of the list under them. */
+.review-flows__notices {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin-bottom: var(--oct-space-3);
 }
 
-.review-flows__foot-problem {
+/* Why Add flow or Add check was refused stands before the button, or on its
+   own line under the empty row. */
+.review-flows__refusal {
   margin-inline-end: auto;
+}
+
+.setgroup > .review-flows__refusal {
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
+  background-image: none;
 }
 
 .review-flows__size {

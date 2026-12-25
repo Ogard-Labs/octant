@@ -8,14 +8,16 @@ import { resolve } from "node:path";
  * identifiers in shipped code. It also holds the server's reads of a window's
  * lead Project (`contextByMode`) to the ones that exist: a window shows panes
  * of several Projects, so a new authority check asks `windowAdmitsProject`
- * rather than comparing against the lead.
+ * rather than comparing against the lead. And it holds shipped code to one
+ * name for each access level.
  *
  * `any` and `!` are found by oxlint's own rules, run here rather than in
  * `.oxlintrc.json` because oxlint has no baseline: turning them on there would
  * fail `bun run lint` on the code that predates the rule. Those two and
  * `as unknown as` ratchet against `scripts/code-style-baseline.json`: a file may
  * not add a finding, and a fix must lower the recorded count so the baseline
- * never overstates. Tracker identifiers are never baselined.
+ * never overstates. Tracker identifiers and retired level names are never
+ * baselined.
  */
 
 export const BASELINE_PATH = "scripts/code-style-baseline.json";
@@ -26,7 +28,8 @@ export type CodeStyleRule =
   | "as-unknown-as"
   | "tracker-id"
   | "window-lead-read"
-  | "process-error-listener";
+  | "process-error-listener"
+  | "access-level-name";
 
 export interface CodeStyleFinding {
   readonly rule: CodeStyleRule;
@@ -55,6 +58,12 @@ const OXLINT_RULES: Readonly<Record<string, CodeStyleRule>> = {
 const TRACKER_ID = /\b(?:OCT|BOOT)-\d+\b/g;
 const AS_UNKNOWN_AS = /\bas\s+unknown\s+as\b/g;
 const WINDOW_LEAD_READ = /\bcontextByMode\b/g;
+/**
+ * Names an access level no longer goes by. The Access menu's names are the
+ * only ones, and `packages/domain/src/accessLevelNames.ts` holds them.
+ */
+const RETIRED_ACCESS_LEVEL_NAME =
+  /\b(?:asks? for approvals|auto-accepts? edits|accept folder edits)\b|\bplan \(read only\)/gi;
 const SERVER_SOURCE = /^apps\/server\//;
 /** Only the shared process error net may register process-level crash listeners. */
 export const PROCESS_ERROR_NET_OWNER = "packages/host-runtime/src/processErrorNet.ts";
@@ -111,6 +120,9 @@ export function findTextFindings(
     for (const match of source.matchAll(TRACKER_ID)) {
       findings.push({ rule: "tracker-id", file, line: lineAt(source, match.index) });
     }
+    for (const match of source.matchAll(RETIRED_ACCESS_LEVEL_NAME)) {
+      findings.push({ rule: "access-level-name", file, line: lineAt(source, match.index) });
+    }
     if (file !== PROCESS_ERROR_NET_OWNER) {
       for (const match of source.matchAll(PROCESS_ERROR_LISTENER)) {
         findings.push({ rule: "process-error-listener", file, line: lineAt(source, match.index) });
@@ -157,6 +169,7 @@ export function countFindings(
     "tracker-id": {},
     "window-lead-read": {},
     "process-error-listener": {},
+    "access-level-name": {},
   };
   for (const finding of findings) {
     const byFile = counts[finding.rule];
@@ -179,7 +192,7 @@ export function compareWithBaseline(
 ): ReadonlyArray<BaselineProblem> {
   const counts = countFindings(findings);
   const problems: BaselineProblem[] = [];
-  for (const rule of ["tracker-id", "process-error-listener"] as const) {
+  for (const rule of ["tracker-id", "process-error-listener", "access-level-name"] as const) {
     for (const file of Object.keys(counts[rule]).sort()) {
       const current = counts[rule][file] ?? 0;
       problems.push({ kind: "exceeded", rule, file, recorded: 0, current });
@@ -235,6 +248,8 @@ const REMEDY: Readonly<Record<CodeStyleRule, string>> = {
     "ask `windowAdmitsProject` (or `activePaneContext`) instead of reading the window's lead Project; a window shows panes of several Projects",
   "process-error-listener":
     "do not register `uncaughtException` or `unhandledRejection` in shipped code; route errors to their owner or use `@octant/host-runtime/process-error-net`",
+  "access-level-name":
+    "name the level as the Access menu does, with `accessLevelName` from `@octant/domain/access-level-names`",
 };
 
 function shippedFiles(root: string): ReadonlyArray<string> {

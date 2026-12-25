@@ -2,39 +2,131 @@ import { defaultShellSettings } from "@octant/domain";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { OctantLimitsSettings } from "./OctantLimitsSettings";
+import {
+  AgentAutomationSettings,
+  AgentWaitSettings,
+  BrowserCaptureLimitSettings,
+  CoordinatorsPerProjectSetting,
+  OctantLimitsSettings,
+} from "./OctantLimitsSettings";
+
+/** A limit's line on Settings › Limits: its name, its value and what it counts. */
+function limitLine(id: string): HTMLElement {
+  const line = document.querySelector<HTMLElement>(`[data-setting-id="${id}"]`);
+  if (line === null) throw new Error(`No line for ${id}`);
+  return line;
+}
 
 describe("Octant's own limits in Settings", () => {
-  it("shows each limit at its default and sends a change as a settings replacement", async () => {
-    const onSettingsChange = vi.fn();
+  it("draws each limit as one line whose name opens what it counts", async () => {
     render(
       <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={vi.fn()}
+        settings={defaultShellSettings()}
+      />,
+    );
+    expect(screen.queryByRole("spinbutton", { name: "Steps per workflow run" })).toBeNull();
+    const waiting = limitLine("thread-wakeups-waiting");
+    expect(within(waiting).getByRole("spinbutton")).toHaveValue(8);
+    // A value that is the default names no default beside itself.
+    expect(waiting).not.toHaveTextContent(/Default/);
+    expect(screen.queryByText(/A recurring wake-up may fire as often as every minute/)).toBeNull();
+    await userEvent
+      .setup()
+      .click(within(waiting).getByRole("button", { name: "Wake-ups waiting per thread" }));
+    expect(
+      within(waiting).getByText(/A recurring wake-up may fire as often as every minute/),
+    ).toBeVisible();
+  });
+
+  it("names the default beside a changed limit alone, and says what zero means", () => {
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={vi.fn()}
+        settings={{ ...defaultShellSettings(), threadWakeupsWaitingLimit: 12 }}
+      />,
+    );
+    expect(limitLine("thread-wakeups-waiting")).toHaveTextContent("Default 8");
+    expect(screen.getAllByText(/^Default /)).toHaveLength(1);
+    expect(limitLine("tool-steps-per-turn-full-access")).toHaveTextContent("0 is no limit");
+  });
+
+  it("leaves what belongs to agents, coordinators and the Browser to their own pages", () => {
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={vi.fn()}
+        settings={{ ...defaultShellSettings(), workflowsEnabled: true }}
+      />,
+    );
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      "Tool steps",
+      "Wake-ups and messages",
+      "Octant Shield",
+      "Pull requests",
+      "Waiting",
+      "Workflows",
+    ]);
+    for (const name of ["Coordinators per Project", "Property reads per picked element"]) {
+      expect(screen.queryByRole("spinbutton", { name })).toBeNull();
+    }
+    expect(screen.queryByRole("group", { name: "Browser recording, size limit" })).toBeNull();
+  });
+
+  it("sets how many coordinators a Project has and how long a thread waits for an agent", async () => {
+    const onSettingsChange = vi.fn();
+    const limits = {
+      focusedSetting: undefined,
+      onSettingsChange,
+      settings: defaultShellSettings(),
+    };
+    render(
+      <>
+        <CoordinatorsPerProjectSetting {...limits} />
+        <AgentWaitSettings {...limits} />
+      </>,
+    );
+    const user = userEvent.setup();
+    for (const [label, nextValue, patch] of [
+      ["Coordinators per Project", "5", { coordinatorsPerProject: 5 }],
+      ["Longest wait for an agent, in seconds", "300", { childRunWaitLimitSeconds: 300 }],
+      [
+        "Longest wait for another thread, in seconds",
+        "300",
+        { siblingThreadWaitLimitSeconds: 300 },
+      ],
+    ] as const) {
+      const input = screen.getByRole("spinbutton", { name: label });
+      await user.clear(input);
+      await user.type(input, nextValue);
+      expect(onSettingsChange).toHaveBeenLastCalledWith(patch);
+    }
+  });
+
+  it("turns off starting agent-created automations active at Full access", async () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <AgentAutomationSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}
       />,
     );
-    expect(screen.queryByRole("spinbutton", { name: "Steps per workflow run" })).toBeNull();
-    const user = userEvent.setup();
-    const coordinators = screen.getByRole("spinbutton", { name: "Coordinators per Project" });
-    await user.clear(coordinators);
-    await user.type(coordinators, "5");
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ coordinatorsPerProject: 5 });
-    await user.click(
-      screen.getByRole("switch", { name: "Start agent-created automations active at Full access" }),
+    await userEvent.setup().click(
+      screen.getByRole("switch", {
+        name: "Start agent-created automations active at Full access",
+      }),
     );
     expect(onSettingsChange).toHaveBeenLastCalledWith({
       agentRoutinesStartActiveAtFullAccess: false,
     });
-    // The default is named beside the stepper, not in the sentence, and hidden
-    // while the value is the default.
-    const waiting = screen.getByRole("group", { name: "Wake-ups waiting per thread setting" });
-    expect(waiting.querySelector(".setrow-default")).toHaveTextContent("Default 8");
-    expect(waiting.querySelector(".setrow-default")).toHaveAttribute("data-at-default", "true");
-    expect(screen.getByText(/A recurring wake-up may fire as often as every minute/)).toBeTruthy();
     expect(
       screen.getByText(
-        /An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on\. Outside Strict, one requested in a text conversation that has read outside content waits for your card\. Below Full access a suggested one starts paused, or waits for your card under Strict\./,
+        "Off, one an agent suggests waits for you to turn it on, while one you asked for starts enabled.",
       ),
     ).toBeInTheDocument();
   });
@@ -42,7 +134,7 @@ describe("Octant's own limits in Settings", () => {
   it("shows the switch that makes an agent's in-thread routine wait for a card", async () => {
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <AgentAutomationSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}
@@ -54,7 +146,7 @@ describe("Octant's own limits in Settings", () => {
     expect(toggle).not.toBeChecked();
     expect(
       screen.getByText(
-        "An agent that sets up a repeating automation in its own thread waits for you to confirm its card.",
+        "Off, it is created at once with the access of the turn that set it up, except under Strict, where it waits for you.",
       ),
     ).toBeInTheDocument();
     await userEvent.setup().click(toggle);
@@ -65,7 +157,7 @@ describe("Octant's own limits in Settings", () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <BrowserCaptureLimitSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}
@@ -84,7 +176,7 @@ describe("Octant's own limits in Settings", () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <BrowserCaptureLimitSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}
@@ -101,7 +193,7 @@ describe("Octant's own limits in Settings", () => {
 
   it("names the default beside a limit once it has been changed from it", () => {
     render(
-      <OctantLimitsSettings
+      <CoordinatorsPerProjectSetting
         focusedSetting={undefined}
         onSettingsChange={vi.fn()}
         settings={{ ...defaultShellSettings(), coordinatorsPerProject: 6 }}
@@ -112,20 +204,27 @@ describe("Octant's own limits in Settings", () => {
     expect(row).toHaveAccessibleDescription(/Default 4$/);
   });
 
-  it("says every limit in one sentence, with no default in it", () => {
+  it("says every limit in two short sentences at most, with no default in it", () => {
+    const limits = {
+      focusedSetting: undefined,
+      onSettingsChange: vi.fn(),
+      settings: defaultShellSettings(),
+    };
     render(
-      <OctantLimitsSettings
-        focusedSetting={undefined}
-        onSettingsChange={vi.fn()}
-        settings={defaultShellSettings()}
-      />,
+      <>
+        <OctantLimitsSettings {...limits} />
+        <CoordinatorsPerProjectSetting {...limits} />
+        <AgentWaitSettings {...limits} />
+        <AgentAutomationSettings {...limits} />
+        <BrowserCaptureLimitSettings {...limits} />
+      </>,
     );
     for (const hint of document.querySelectorAll(".setrow-hint")) {
       // The sentence alone, without the scope label the hint line also carries.
       const sentence = hint.querySelector(":scope > span")?.textContent?.trim() ?? "";
       expect(sentence, sentence).not.toMatch(/Default \d/);
-      // One sentence: a full stop only at the end.
-      expect(sentence.replace(/\.$/, ""), sentence).not.toMatch(/\.\s/);
+      expect(sentence.split(/(?<=\.)\s+/).length, sentence).toBeLessThanOrEqual(2);
+      expect(sentence.length, sentence).toBeLessThanOrEqual(120);
     }
   });
 
@@ -167,15 +266,30 @@ describe("Octant's own limits in Settings", () => {
       />,
     );
 
-    expect(screen.getByText(/^Under Strict, how many times one turn may ask/)).toBeTruthy();
-    expect(screen.getByText(/^Under Strict, how many times one turn may read/)).toBeTruthy();
-    expect(screen.getByText(/^Under Strict, how many times one turn may wait/)).toBeTruthy();
-    expect(screen.getByText(/^Under Strict, how long an agent's Browser may wait/)).toBeTruthy();
-    // What holds outside Strict is kept, behind each row's More.
-    expect(screen.getAllByText("Outside Strict there is no limit.")).toHaveLength(3);
-    expect(screen.getByText(/^Outside Strict there is no wait limit\./)).toBeTruthy();
+    // That a limit holds under Strict alone reads on the line itself, closed.
+    const strictOnly = [
+      "thread-messages-per-turn",
+      "sibling-thread-reads-per-turn",
+      "sibling-thread-waits-per-turn",
+      "browser-wait-limit",
+    ];
+    for (const id of strictOnly) expect(limitLine(id)).toHaveTextContent("Under Strict");
+    expect(screen.getAllByText("Under Strict")).toHaveLength(strictOnly.length);
 
     const user = userEvent.setup();
+    for (const id of strictOnly) {
+      const [name] = within(limitLine(id)).getAllByRole("button");
+      if (name === undefined) throw new Error(`${id} opens nothing`);
+      await user.click(name);
+    }
+    expect(screen.getByText(/^Under Strict, how many times one turn may ask/)).toBeVisible();
+    expect(screen.getByText(/^Under Strict, how many times one turn may read/)).toBeVisible();
+    expect(screen.getByText(/^Under Strict, how many times one turn may wait/)).toBeVisible();
+    expect(screen.getByText(/^Under Strict, how long an agent's Browser may wait/)).toBeVisible();
+    // What holds outside Strict is said there too.
+    expect(screen.getAllByText("Outside Strict there is no limit.")).toHaveLength(3);
+    expect(screen.getByText(/^Outside Strict there is no wait limit\./)).toBeVisible();
+
     for (const [label, nextValue, patch] of [
       ["Thread messages per turn", "4", { threadMessagesPerTurn: 4 }],
       ["Sibling thread reads per turn", "9", { siblingThreadReadsPerTurn: 9 }],
@@ -193,10 +307,10 @@ describe("Octant's own limits in Settings", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserWaitLimitMinutes: 11 });
   });
 
-  it("changes the picker's property reads and depth on Settings › Limits", async () => {
+  it("changes the picker's property reads and depth on Settings › Browser", async () => {
     const onSettingsChange = vi.fn();
     render(
-      <OctantLimitsSettings
+      <BrowserCaptureLimitSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
         settings={defaultShellSettings()}

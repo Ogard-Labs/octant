@@ -1,4 +1,5 @@
 import type { OctantMode } from "@octant/contracts/modes";
+import type { SidebarDestinationCustomization } from "@octant/contracts/shell";
 import { describe, expect, it } from "vitest";
 import {
   adjacentThread,
@@ -8,12 +9,9 @@ import {
   buildSidebarAppMenu,
   buildSidebarNavigation,
   layoutSidebarDestinations,
-  moveSidebarDestination,
   sameLiveTurn,
   SIDEBAR_DESTINATIONS,
   type NavigationAvailability,
-  setSidebarDestinationVisibility,
-  sidebarDestinationOrder,
   sidebarDestinationVisibility,
   type SidebarNavigationDescriptorId,
   type SidebarNavigationInput,
@@ -88,13 +86,12 @@ describe("layoutSidebarDestinations", () => {
       const input: SidebarNavigationInput = {
         ...codeCapabilities,
         activeMode,
-        decisions: "available",
         todos: "available",
       };
       const base = { activeMode, input, moreEnabled: true };
       const layout = layoutSidebarDestinations({ ...base, customization: untouched });
-      const destinations = ["decisions", "todos", "thread-board"];
-      expect(layout.more.map((row) => row.id).slice(0, 3)).toEqual(destinations);
+      const destinations = ["todos", "thread-board"];
+      expect(layout.more.map((row) => row.id).slice(0, 2)).toEqual(destinations);
       expect(layout.rows.filter((id) => destinations.includes(id))).toEqual([]);
       const customized = layoutSidebarDestinations({
         ...base,
@@ -103,7 +100,6 @@ describe("layoutSidebarDestinations", () => {
           visibility: [
             { id: "board", visibility: "shown" },
             { id: "todos", visibility: "shown" },
-            { id: "decisions", visibility: "hidden" },
           ],
         },
       });
@@ -203,7 +199,7 @@ describe("layoutSidebarDestinations", () => {
     expect(layout.menu.map((descriptor) => descriptor.id)).not.toContain("plugins");
   });
 
-  it("hides a destination from the menu too, because Don't show means don't show", () => {
+  it("hides a destination from the menu too, because Hidden means hidden", () => {
     const layout = layoutSidebarDestinations({
       activeMode: "code",
       input: codeCapabilities,
@@ -213,14 +209,38 @@ describe("layoutSidebarDestinations", () => {
     expect(layout.menu.map((descriptor) => descriptor.id)).not.toContain("plugins");
   });
 
-  it("never promotes Automations into Chat, where the center has no authority", () => {
-    const layout = layoutSidebarDestinations({
-      activeMode: "chat",
-      input: { ...codeCapabilities, activeMode: "chat", threadBoard: "unavailable" },
-      moreEnabled: false,
-      customization: { order: [], visibility: [{ id: "automations", visibility: "shown" }] },
-    });
-    expect(layout.rows).not.toContain("automations");
+  it("keeps every place, a promoted one among them, whichever kind of thread is in front", () => {
+    for (const moreEnabled of [false, true]) {
+      const layoutIn = (activeMode: "chat" | "work" | "code") =>
+        layoutSidebarDestinations({
+          activeMode,
+          input: { ...codeCapabilities, activeMode },
+          moreEnabled,
+          customization: {
+            order: [],
+            visibility: [
+              { id: "automations", visibility: "shown" },
+              { id: "agents", visibility: "shown" },
+              { id: "artifact-library", visibility: "shown" },
+            ],
+          },
+        });
+      const places = (activeMode: "chat" | "work" | "code") => {
+        const layout = layoutIn(activeMode);
+        return {
+          // New thread names the kind of thread it starts; it is no place.
+          rows: layout.rows.slice(1),
+          more: layout.more.map(({ id }) => id),
+          menu: layout.menu.map(({ id }) => id),
+        };
+      };
+      const onCode = places("code");
+      expect(onCode.rows).toEqual(
+        expect.arrayContaining(["agents", "automations", "artifact-library"]),
+      );
+      expect(places("chat")).toEqual(onCode);
+      expect(places("work")).toEqual(onCode);
+    }
   });
 
   it("resolves the mode's thread creator so one destination names every mode's row", () => {
@@ -271,7 +291,7 @@ describe("layoutSidebarDestinations", () => {
     ]);
   });
 
-  it("keeps a Don't show destination out of More too", () => {
+  it("keeps a hidden destination out of More too", () => {
     const layout = layoutSidebarDestinations({
       activeMode: "code",
       input: codeCapabilities,
@@ -281,47 +301,18 @@ describe("layoutSidebarDestinations", () => {
     expect(layout.more.map((descriptor) => descriptor.id)).not.toContain("plugins");
   });
 
-  it("never offers Automations under More in Chat, where the center has no authority", () => {
+  it("offers Automations under More in Chat as in Work and Code", () => {
     const layout = layoutSidebarDestinations({
       activeMode: "chat",
-      input: { ...codeCapabilities, activeMode: "chat", threadBoard: "unavailable" },
+      input: { ...codeCapabilities, activeMode: "chat" },
       moreEnabled: true,
       customization: untouched,
     });
-    expect(layout.more.map((descriptor) => descriptor.id)).not.toContain("automations");
+    expect(layout.more.map((descriptor) => descriptor.id)).toContain("automations");
   });
 });
 
 describe("sidebar destination preference helpers", () => {
-  it("records only deviations from the default visibility", () => {
-    const hidden = setSidebarDestinationVisibility(untouched, "board", "hidden");
-    expect(hidden.visibility).toEqual([{ id: "board", visibility: "hidden" }]);
-    expect(setSidebarDestinationVisibility(hidden, "board", "menu").visibility).toEqual([]);
-
-    const promoted = setSidebarDestinationVisibility(untouched, "plugins", "shown");
-    expect(promoted.visibility).toEqual([{ id: "plugins", visibility: "shown" }]);
-    expect(setSidebarDestinationVisibility(promoted, "plugins", "menu").visibility).toEqual([]);
-  });
-
-  it("stores nothing when Inbox is set to Don't show, and drops an older hidden Inbox on the next save", () => {
-    expect(setSidebarDestinationVisibility(untouched, "inbox", "hidden")).toEqual(untouched);
-
-    const older = {
-      order: [],
-      visibility: [
-        { id: "inbox", visibility: "hidden" },
-        { id: "todos", visibility: "hidden" },
-      ],
-    } as const;
-    expect(setSidebarDestinationVisibility(older, "plugins", "shown").visibility).toEqual([
-      { id: "todos", visibility: "hidden" },
-      { id: "plugins", visibility: "shown" },
-    ]);
-    expect(moveSidebarDestination(older, "board", "up").visibility).toEqual([
-      { id: "todos", visibility: "hidden" },
-    ]);
-  });
-
   it("reports the effective visibility a reader of the sidebar sees", () => {
     const customized = {
       order: [],
@@ -338,23 +329,29 @@ describe("sidebar destination preference helpers", () => {
     expect(sidebarDestinationVisibility(customized, "automations")).toBe("menu");
     expect(sidebarDestinationVisibility(untouched, "inbox")).toBe("shown");
   });
-
-  it("swaps a destination with its neighbour and stores only the arrangement that differs", () => {
-    const moved = moveSidebarDestination(untouched, "inbox", "down");
-    expect(moved.order[0]).toBe("new-thread");
-    expect(moved.order.slice(1, 3)).toEqual(["decisions", "inbox"]);
-    const restored = moveSidebarDestination(moved, "inbox", "up");
-    expect(
-      sidebarDestinationOrder(restored)
-        .map((destination) => destination.id)
-        .slice(0, 3),
-    ).toEqual(["new-thread", "inbox", "decisions"]);
-    // Back at the untouched shell, nothing deviates from canonical order.
-    expect(restored.order).toEqual([]);
-  });
 });
 
 describe("buildSidebarNavigation", () => {
+  it("gives Decisions no place, and still loads an arrangement that names it", () => {
+    for (const activeMode of ["chat", "work", "code"] as const) {
+      const layout = (customization: SidebarDestinationCustomization) =>
+        layoutSidebarDestinations({
+          activeMode,
+          input: { ...codeCapabilities, activeMode },
+          moreEnabled: true,
+          customization,
+        });
+      const saved = {
+        order: ["new-thread", "decisions", "board"],
+        visibility: [{ id: "decisions", visibility: "shown" }],
+      } as const;
+      const { rows, more } = layout(saved);
+      expect([...rows, ...more.map(({ id }) => id)]).not.toContain("decisions");
+      expect(layout(saved)).toEqual(layout({ order: ["new-thread", "board"], visibility: [] }));
+    }
+    expect(SIDEBAR_DESTINATIONS.map((destination) => destination.id)).not.toContain("decisions");
+  });
+
   it.each([
     ["chat", ["new-chat", "projects"]],
     ["work", ["new-work-thread", "projects"]],
@@ -375,21 +372,20 @@ describe("buildSidebarNavigation", () => {
       artifactLibrary: "unavailable" as const,
     } as const;
 
-    expect(descriptorIds({ activeMode: "chat", ...capabilities })).toEqual([
-      "new-chat",
-      "projects",
-    ]);
-    expect(descriptorIds({ activeMode: "work", ...capabilities })).toEqual([
-      "new-work-thread",
-      "projects",
-    ]);
-    expect(descriptorIds({ activeMode: "code", ...capabilities })).toEqual([
-      "new-code-thread",
-      "github-issues",
-      "pull-requests",
-      "linear-issues",
-      "projects",
-    ]);
+    // The places are the same in every mode, so an opened thread moves none.
+    for (const [activeMode, newThread] of [
+      ["chat", "new-chat"],
+      ["work", "new-work-thread"],
+      ["code", "new-code-thread"],
+    ] as const) {
+      expect(descriptorIds({ activeMode, ...capabilities })).toEqual([
+        newThread,
+        "github-issues",
+        "pull-requests",
+        "linear-issues",
+        "projects",
+      ]);
+    }
   });
 
   it("groups capability-backed secondary destinations in the app menu", () => {
@@ -749,7 +745,7 @@ describe("buildSidebarNavigation", () => {
     ]);
   });
 
-  it("never emits duplicate or cross-mode destinations for any supported input", () => {
+  it("never emits a duplicate destination or another mode's new thread for any supported input", () => {
     const modes: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
     const availability: ReadonlyArray<NavigationAvailability> = [
       "available",
@@ -757,39 +753,17 @@ describe("buildSidebarNavigation", () => {
       "unavailable",
       "unauthorized",
     ];
+    const places = [
+      "inbox",
+      "github-issues",
+      "pull-requests",
+      "linear-issues",
+      "projects",
+    ] as const;
     const allowedByMode: Record<OctantMode, ReadonlySet<SidebarNavigationDescriptorId>> = {
-      chat: new Set([
-        "new-chat",
-        "inbox",
-        "thread-board",
-        "agents",
-        "artifact-library",
-        "plugins",
-        "projects",
-      ]),
-      work: new Set([
-        "new-work-thread",
-        "inbox",
-        "agents",
-        "thread-board",
-        "projects",
-        "automations",
-        "artifact-library",
-        "plugins",
-      ]),
-      code: new Set([
-        "new-code-thread",
-        "inbox",
-        "agents",
-        "thread-board",
-        "github-issues",
-        "pull-requests",
-        "linear-issues",
-        "projects",
-        "automations",
-        "artifact-library",
-        "plugins",
-      ]),
+      chat: new Set(["new-chat", ...places]),
+      work: new Set(["new-work-thread", ...places]),
+      code: new Set(["new-code-thread", ...places]),
     };
 
     for (const activeMode of modes) {

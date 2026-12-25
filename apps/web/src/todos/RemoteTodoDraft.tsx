@@ -22,7 +22,7 @@ import {
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
-import { buildModelPickerGroups, defaultPermissionModeFor } from "@octant/domain";
+import { buildModelPickerGroups } from "@octant/domain";
 import { pairedTodoThreadTitle } from "@octant/domain/automatic-model-policy";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useProviderController } from "../providers/useProviderController";
@@ -460,16 +460,7 @@ export function RemoteTodoDraft(props: {
             onCreateThread={create}
             onCreateCodeThread={createCode}
             codeExecute={code.execute}
-            {...(code.bootstrap === undefined || project?.type !== "code"
-              ? {}
-              : {
-                  defaultPermissionMode: defaultPermissionModeFor({
-                    project,
-                    settings: code.bootstrap.settings,
-                  }),
-                  defaultPermissionPersistence:
-                    code.bootstrap.settings.defaultPermissionPersistence,
-                })}
+            codeSettings={code.bootstrap?.settings ?? null}
             onCancel={props.onClose}
             creating={busy || !props.connected}
             {...(error === undefined ? {} : { errorMessage: error })}

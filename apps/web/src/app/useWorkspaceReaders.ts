@@ -1,5 +1,4 @@
 import type { CodeProjectPullRequestDetailQuery } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { SidebarNavigationDescriptorId } from "../shell/navigationModel";
 import type { WindowPage } from "../shell/windowHistory";
@@ -23,15 +22,13 @@ const workspace: Destination = { page: "workspace" };
 /** Derive pane coverage, drawer identity, sidebar selection and history together. */
 export function readerPresentation(
   destination: Destination,
-  mode: OctantMode,
   boardAvailable: boolean,
   navigatorAvailable: boolean,
 ) {
   const requested = destination.page;
   const page =
     (requested === "thread-board" && !boardAvailable) ||
-    (requested === "navigator" && !navigatorAvailable) ||
-    (requested === "automations" && mode === "chat")
+    (requested === "navigator" && !navigatorAvailable)
       ? "workspace"
       : requested;
   const history: WindowPage | undefined =

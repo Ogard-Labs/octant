@@ -350,7 +350,7 @@ it("starts in the chosen repository through the shared picker with no mode switc
     expect(element("mobile-home-composer-mode-code")).toBeNull();
     expect(element("mobile-home-composer-mode-work")).toBeNull();
     expect(element("mobile-home-composer-mode-chat")).toBeNull();
-    expect(element("mobile-home-composer-project-label")?.textContent).toContain("No project");
+    expect(element("mobile-home-composer-project-label")?.textContent).toContain("No Project");
     expect(element("mobile-new-thread-workspace")).toBeNull();
     await act(async () => element("mobile-home-composer-project-label")?.click());
     await act(async () =>
@@ -452,7 +452,7 @@ it("brings back an unsent New thread message for the same computer after a resta
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
   const first = await launch();
-  expect(first.element("mobile-home-composer-project-label")?.textContent).toContain("No project");
+  expect(first.element("mobile-home-composer-project-label")?.textContent).toContain("No Project");
   const typed = first.element("mobile-composer-input") as HTMLTextAreaElement;
   await first.act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
@@ -476,7 +476,7 @@ it("brings back an unsent New thread message for the same computer after a resta
     },
     { timeout: 20_000 },
   );
-  expect(later.element("mobile-home-composer-project-label")?.textContent).toContain("No project");
+  expect(later.element("mobile-home-composer-project-label")?.textContent).toContain("No Project");
   expect(createChat).not.toHaveBeenCalled();
   expect(createWork).not.toHaveBeenCalled();
   expect(createCode).not.toHaveBeenCalled();
@@ -484,7 +484,7 @@ it("brings back an unsent New thread message for the same computer after a resta
 }, 60_000);
 
 it.each([
-  { kind: "live", initial: "No project", spoken: "Projects, No project" },
+  { kind: "live", initial: "No Project", spoken: "Projects, No Project" },
   { kind: "mock", initial: "No working folder", spoken: "No working folder" },
 ])("keeps the Project until the draft is empty ($kind)", async ({ kind, initial, spoken }) => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });

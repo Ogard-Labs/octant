@@ -6,10 +6,10 @@ import { Folder, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useState } from "react";
 import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { LeadingMark } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
-import { ProjectIcon } from "./ProjectIcon";
-import { ProjectTile } from "./ProjectTile";
+import { ProjectMark } from "./ProjectMark";
 import { isScratchProject } from "./scratchProject";
 
 export interface ProjectsDirectoryProps {
@@ -21,8 +21,6 @@ export interface ProjectsDirectoryProps {
   readonly threadCountByProject?: ReadonlyMap<string, number>;
   readonly onAddProject?: () => void;
   readonly onCloneRepositories?: () => void;
-  /** Leaves the page for the workspace; the same ghost control every destination page offers. */
-  readonly onBack?: () => void;
   readonly onDismiss?: () => void;
   readonly onOpenProject: (project: ProjectSummary) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
@@ -84,7 +82,8 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       }
     : {
         title: "No Projects yet",
-        detail: "Add a Project to see it here.",
+        detail:
+          "A Project keeps a folder, its threads and what agents should remember about it together.",
         icon: <FolderPlus size={20} />,
         ...(props.onAddProject === undefined
           ? {}
@@ -102,14 +101,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       ariaLabel="Projects"
       className="projects-directory"
       landmark="nav"
-      measure="wide"
-      header={
-        <SurfaceHeader
-          title="Projects"
-          {...(actions === undefined ? {} : { actions })}
-          {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-        />
-      }
+      header={<SurfaceHeader title="Projects" {...(actions === undefined ? {} : { actions })} />}
     >
       {/* A page with nothing on it is its empty state alone: search appears once there is something to filter. */}
       {props.projects.length === 0 ? null : (
@@ -176,13 +168,11 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                     type="button"
                     variant="bare"
                   >
-                    <span className="projects-table__project">
-                      <ProjectIcon
-                        fallback={<ProjectTile project={project} projectId={String(project.id)} />}
-                        projectId={String(project.id)}
-                        size={20}
-                      />
-                      <span className="projects-table__name">
+                    <span className="surface-table__lead">
+                      <LeadingMark>
+                        <ProjectMark name={project.name} projectId={String(project.id)} size={20} />
+                      </LeadingMark>
+                      <span className="surface-table__text projects-table__name">
                         <span className="oct-row-label surface-table__label">{project.name}</span>
                         {!where ? null : (
                           <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
@@ -204,7 +194,10 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                         )}
                       </span>
                     </span>
-                    <span className="projects-table__figure" id={`${rowId}-threads`}>
+                    <span
+                      className="surface-table__figure projects-table__figure"
+                      id={`${rowId}-threads`}
+                    >
                       {count === undefined ? null : (
                         <>
                           <span aria-hidden="true">{String(count)}</span>

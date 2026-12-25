@@ -214,7 +214,7 @@ export class BrowserDelegatedChildren {
           ? {}
           : {
               message:
-                "A local person reviews this caller's Browser session permission in Settings > Data & storage. Then retry with the exact granted profile. Granting does not start or resume the caller.",
+                "A local person reviews this caller's Browser session permission in Settings > Browser. Then retry with the exact granted profile. Granting does not start or resume the caller.",
               permissions:
                 input.current() === undefined
                   ? []
@@ -354,7 +354,7 @@ export class BrowserDelegatedChildren {
             result: {
               error: "download-permission-required",
               message:
-                "Choose a matching reviewed manifest from permissions and retry this download-save with its permissionId as downloadPermissionId. If none fits, ask a local person to review the sources, destination, types, limits and expiry in Settings > Data & storage. Account permission authorizes no file transfer.",
+                "Choose a matching reviewed manifest from permissions and retry this download-save with its permissionId as downloadPermissionId. If none fits, ask a local person to review the sources, destination, types, limits and expiry in Settings > Browser. Account permission authorizes no file transfer.",
               permissions: input.downloadPermissions?.choices(current, profile) ?? [],
             },
             isError: true,
@@ -364,7 +364,7 @@ export class BrowserDelegatedChildren {
             result: {
               error: "upload-permission-required",
               message:
-                "A local person reviews an exact file manifest in Settings > Data & storage. Retry with its uploadPermissionId; account permission alone authorizes no file transfer.",
+                "A local person reviews an exact file manifest in Settings > Browser. Retry with its uploadPermissionId; account permission alone authorizes no file transfer.",
               permissions:
                 input.uploadPermissions?.choices(current, profile, origins[0] ?? "") ?? [],
             },

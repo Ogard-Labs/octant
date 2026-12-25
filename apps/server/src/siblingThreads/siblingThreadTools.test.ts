@@ -1605,7 +1605,7 @@ describe("moving the caller's own thread into a worktree through the threads too
     const plan = harness({ worktreeMove: { request }, readPosture: () => "plan" });
     const refused = await plan.call({ operation: "move-to-worktree" });
     expect(refused.isError).toBe(true);
-    expect(JSON.stringify(refused.result)).toContain("Plan mode is read-only");
+    expect(JSON.stringify(refused.result)).toContain("Plan access is read-only");
     expect(request).not.toHaveBeenCalled();
   });
 });
@@ -1792,7 +1792,7 @@ describe("acting on another computer's threads", () => {
       workspaceStrategy: { type: "worktree", branch: "feat/helper" },
     });
     expect(summaries.at(-1)).toBe(
-      `Start 1 thread(s) in Project ${String(projectA)} on another computer?\n- "Helper" at auto-accept-edits or lower [workspace: worktree:feat/helper]: Run it.`,
+      `Start 1 thread(s) in Project ${String(projectA)} on another computer?\n- "Helper" at Accept edits or lower [workspace: worktree:feat/helper]: Run it.`,
     );
     h.asked.splice(1);
 

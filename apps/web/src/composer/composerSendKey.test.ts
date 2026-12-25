@@ -146,9 +146,9 @@ describe("the composer's send key", () => {
       ),
     ).toBe("send");
     expect(composerSendHints("mod-enter-multiline", "two\nlines", apple, defaults)).toEqual({
-      send: "⌘Enter",
+      send: "⌘↩",
       newLine: "Enter",
-      other: "⌘⇧Enter",
+      other: "⌘⇧↩",
     });
   });
 

@@ -2060,7 +2060,7 @@ export function wireWork(deps: WorkDependencies) {
           refusal: () =>
             runningLevel().imageRefusal === undefined
               ? undefined
-              : "Plan mode cannot make video clips. Leave Plan mode to make one.",
+              : "Plan access cannot make video clips. Change the access level to make one.",
         };
         // Video follows the image rules: the same kept choice per Project, the
         // same Full access rule, the same save at the turn's level, and Plan

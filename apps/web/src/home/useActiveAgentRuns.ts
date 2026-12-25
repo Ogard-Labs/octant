@@ -10,7 +10,7 @@ type ActiveRuns = ReadonlyArray<AgentRunCenterSummary>;
 
 /**
  * The one read this window shares between every start-screen surface that
- * lists runs: the Working now card, the Running tab, and the Computers card.
+ * lists runs: Home's Working and Computers, and the Running tab.
  * Each of them used to read on its own, so one change to the thread lists cost
  * the host up to three AgentRun center reads.
  */

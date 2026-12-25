@@ -124,6 +124,10 @@ describe("OutsideDriverConfigurationForm", () => {
     const onChange = changeHandler(false);
     setup(onChange);
     await user.click(screen.getByRole("button", { name: "Edit connection for Team models" }));
+    // Save waits for a change, so a press always has something to send.
+    expect(screen.getByRole("button", { name: "Save connection for Team models" })).toBeDisabled();
+    const modelIds = screen.getByLabelText("Model IDs for Team models");
+    await user.type(modelIds, ", another-model");
     await user.click(screen.getByRole("button", { name: "Save connection for Team models" }));
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Address for Team models")).toBeVisible();

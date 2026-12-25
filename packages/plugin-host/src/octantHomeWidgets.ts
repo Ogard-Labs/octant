@@ -14,8 +14,8 @@ import { bundledHomeWidgets, type HomeWidget } from "./homeWidgetContributions";
  * a person turns, which a widget is not. Only Home's page imports this module,
  * so the widgets load with the page that shows them.
  *
- * The order is the default board's, then the gallery's. New issues reads the
- * issue reads with each issue's creation date.
+ * The order is Home's own, then the gallery's. Every widget declares sizes, as
+ * a plugin's must; Home has not read them since its board became sections.
  */
 const OCTANT_HOME_WIDGETS = {
   manifestVersion: 1,
@@ -36,29 +36,22 @@ const OCTANT_HOME_WIDGETS = {
   declaredCapabilities: [],
   components: [
     widget("needs-you", "Needs you", "request", ["wide", "large"], "waiting-requests"),
-    widget("working-now", "Working now", "running", ["small", "wide", "large"], "working-threads"),
-    widget("usage", "Usage", "gauge", ["small", "wide"], "plan-usage", {
+    widget("working-now", "Working", "running", ["small", "wide", "large"], "working-threads"),
+    widget("finished", "Finished since you looked", "list", ["wide", "large"], "finished-threads"),
+    widget("recent-work", "Recent work", "history", ["small", "wide", "large"], "recent-threads"),
+    widget("pull-requests", "Pull requests", "pull-request", ["wide", "large"], "pull-requests"),
+    widget("usage", "Plan limits", "gauge", ["small", "wide"], "plan-usage", {
       piece: "figures",
       figures: ["plan-windows"],
     }),
-    widget(
-      "pull-requests",
-      "Your pull requests",
-      "pull-request",
-      ["wide", "large"],
-      "pull-requests",
-    ),
-    widget("today", "Today", "clock", ["wide", "large"], "turns-by-hour", {
-      piece: "chart",
-      series: "turns",
-    }),
-    widget("recent-work", "Recent work", "history", ["small", "wide", "large"], "recent-threads"),
-    widget("new-issues", "New issues", "issue", ["small", "wide", "large"], "new-issues"),
-    widget("activity", "This week", "chart", ["wide", "large"], "activity", {
+    // Today's turns stand in this strip too (Home reads both); a widget that
+    // draws them alone is a personal one.
+    widget("activity", "Today and this week", "chart", ["wide", "large"], "activity", {
       piece: "figures",
       figures: ["prs-merged", "issues-closed", "releases-published", "runs"],
     }),
-    // The card's id before the board, kept so a stored choice still names it.
+    widget("new-issues", "New issues", "issue", ["small", "wide", "large"], "new-issues"),
+    // The card's id before Home's widgets, kept so a stored choice still names it.
     widget(
       "running-services",
       "Local servers",
@@ -87,7 +80,7 @@ const OCTANT_HOME_WIDGETS = {
     ),
     widget(
       "routines-due-today",
-      "Routines due today",
+      "Automations due today",
       "automation",
       ["small", "wide", "large"],
       "routines-due-today",
@@ -96,7 +89,7 @@ const OCTANT_HOME_WIDGETS = {
   ],
 };
 
-/** One widget component; its first size is the one it starts at. */
+/** One widget component. */
 function widget(
   id: string,
   displayName: string,
@@ -123,7 +116,7 @@ export function octantHomeWidgetsManifest(): ExtensionPackageManifest {
   return manifest;
 }
 
-/** Octant's own widgets, in the default board's order and then the gallery's. */
+/** Octant's own widgets, in Home's own order and then the gallery's. */
 export function octantHomeWidgets(): ReadonlyArray<HomeWidget> {
   widgets ??= bundledHomeWidgets(octantHomeWidgetsManifest());
   return widgets;

@@ -28,6 +28,7 @@ import {
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   type WorkAccess,
 } from "@octant/contracts";
+import { accessLevelName } from "./accessLevelNames";
 import { workAccessWithin } from "./guardrailPolicy";
 
 export const AUTOMATION_MAX_RECONCILIATION_CAP = 10_000;
@@ -883,7 +884,7 @@ export function decideRoutineChangeRequest(input: {
     return {
       kind: "refused",
       reason: "plan-read-only",
-      message: `Plan mode is read-only and cannot ask to ${change} a routine. Describe it in the plan instead.`,
+      message: `Plan access is read-only and cannot ask to ${change} a routine. Describe it in the plan instead.`,
     };
   }
   if (routine === undefined || !isRoutineVisibleToTurn(routine, turn)) {
@@ -1491,20 +1492,7 @@ export function routineRunsAboveCaller(input: {
 
 /** A run level as the person reads it on a card or refusal. */
 export function routineRunLevelName(level: RoutineRunLevel): string {
-  switch (level) {
-    case "ask-first":
-      return "Ask first";
-    case "auto-accept-edits":
-      return "Accept edits";
-    case "auto":
-      return "Auto";
-    case "full-access":
-      return "Full access";
-    case "plan":
-      return "Plan";
-    case "unknown":
-      return "a level this computer cannot read now";
-  }
+  return level === "unknown" ? "a level this computer cannot read now" : accessLevelName(level);
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   CompactionNotOffered,
   CompactionStatusLine,
   compactionAnnouncement,
+  compactionStatusText,
 } from "./CompactSession";
 import { compactionOffer } from "./sessionCompactionPresentation";
 import {
@@ -123,6 +124,18 @@ export function ComposerContextMeter() {
       : fallback === undefined
         ? undefined
         : limitAlertState(fallback);
+  const compaction = scope.compaction;
+  const offer = compactionOffer(compaction?.controller.state);
+  // A ring with nothing in it read as a control waiting to be chosen, so it
+  // stands in the row only once there is something to read or do in it, or
+  // while what the shortcut opened from it is open.
+  const holdsValue =
+    (reading.kind !== "none" && reading.usedTokens > 0) ||
+    limitAlert !== undefined ||
+    (fallback !== undefined && fallbackHoldsValue(fallback)) ||
+    offer.kind === "available" ||
+    (compaction !== undefined && compactionStatusText(compaction) !== undefined);
+  if (!holdsValue && !open && !inspecting && confirming === undefined) return null;
   const limitAlertText =
     limitAlert === undefined
       ? ""
@@ -139,8 +152,6 @@ export function ComposerContextMeter() {
   });
   const triggerLabel = label + limitAlertText;
   const openUsage = scope.openUsage;
-  const compaction = scope.compaction;
-  const offer = compactionOffer(compaction?.controller.state);
   const requestCompaction = () => {
     if (offer.kind !== "available") return;
     setOpen(false);
@@ -248,6 +259,7 @@ export function ComposerContextMeter() {
           <OctantDialog
             className="context-inspector-dialog"
             label="Context inspector"
+            labelledBy="context-inspector-title"
             onClose={() => setInspecting(false)}
             open
           >
@@ -292,6 +304,16 @@ export function ComposerContextMeter() {
         )}
       </OctantDialogPresence>
     </div>
+  );
+}
+
+/** Whether the provider reported anything: tokens, a cost or an account limit. */
+function fallbackHoldsValue(fallback: ComposerContextUsageFallback): boolean {
+  return (
+    fallback.limits.length > 0 ||
+    fallback.inputTokens !== undefined ||
+    fallback.outputTokens !== undefined ||
+    fallback.costUsd !== undefined
   );
 }
 

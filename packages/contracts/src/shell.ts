@@ -375,14 +375,14 @@ export type HomeCardPreference = typeof HomeCardPreference.Type;
 /** More than any registry will hold; keeps a hostile or corrupt store bounded. */
 export const MAX_HOME_CARDS = 32;
 
-/** One tile on the Home board: which widget, at which size. */
+/** One tile on the Home board before Home became sections: which widget, at which size. */
 export const HomeWidgetPlacement = Schema.Struct({ id: HomeWidgetId, size: HomeWidgetSize });
 export type HomeWidgetPlacement = typeof HomeWidgetPlacement.Type;
 
 /**
- * The person's Home board: each widget once, in reading order, at its size.
- * It holds no coordinates, so the same board packs at four, two and one
- * columns from order and size alone.
+ * The board a person arranged before Home became sections: each widget once,
+ * in reading order, at its size. It is read so the board can become sections
+ * (`homeSectionsOf` in the domain) and no longer written.
  *
  * The cap of {@link MAX_HOME_CARDS} tiles is fixed for this wire version, like
  * the sizes and the id's segments: a client refuses the whole settings answer
@@ -397,6 +397,30 @@ export const HomeBoardPlacements = Schema.Array(HomeWidgetPlacement).check(
   ),
 );
 export type HomeBoardPlacements = typeof HomeBoardPlacements.Type;
+
+/** Where a section of Home stands: the work in the main column, the numbers beside it. */
+export const HomeSectionColumn = Schema.Literals(["main", "side"]);
+export type HomeSectionColumn = typeof HomeSectionColumn.Type;
+
+export const HomeSectionPlacement = Schema.Struct({
+  id: HomeWidgetId,
+  column: HomeSectionColumn,
+});
+export type HomeSectionPlacement = typeof HomeSectionPlacement.Type;
+
+/**
+ * The person's Home: each section once, in reading order within its column. A
+ * section that is not here is hidden. The two columns and the cap are fixed
+ * for this wire version, for the reason the board's sizes are: a client
+ * refuses the whole settings answer when a known field is out of range.
+ */
+export const HomeSections = Schema.Array(HomeSectionPlacement).check(
+  Schema.isMaxLength(MAX_HOME_CARDS),
+  Schema.makeFilter(
+    (sections) => new Set(sections.map((section) => section.id)).size === sections.length,
+  ),
+);
+export type HomeSections = typeof HomeSections.Type;
 
 /**
  * How the person reordered and switched the start-screen cards. `order` lists
@@ -418,13 +442,21 @@ export const HomeCardCustomization = Schema.Struct({
    */
   activity: Schema.optional(HomeActivityCustomization),
   /**
-   * The Home board the person arranged. Absent in a stored document is the
-   * default board, derived without rewriting the record; absent in a
-   * replacement keeps what is stored, since a client built before the board
-   * writes the document without it. `null` is the default board, explicitly,
-   * and is what Reset writes; `[]` is an empty board the person chose.
+   * The board the person arranged before Home became sections, read only while
+   * `sections` is absent. Absent in a replacement keeps what is stored, since
+   * a client built before the board writes the document without it. `null` is
+   * what Reset writes; `[]` is an empty board the person chose.
    */
   board: Schema.optional(Schema.NullOr(HomeBoardPlacements)),
+  /**
+   * Home's sections as the person arranged them. Absent in a stored document
+   * is their board turned into sections, or Octant's own order where there is
+   * no board, derived without rewriting the record; absent in a replacement
+   * keeps what is stored, since a client built before sections writes the
+   * document without them. `null` is Octant's own order, explicitly, and is
+   * what Reset writes; `[]` is a Home with every section hidden.
+   */
+  sections: Schema.optional(Schema.NullOr(HomeSections)),
   /**
    * Personal widgets created via "Make a widget" or pinned from a Canvas
    * block ("Pin to Home"), listed in the gallery's Yours section. Absent on
@@ -731,10 +763,10 @@ export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
       middle: [{ kind: "field", field: "title", display: "one-line" }],
       bottom: [
         { kind: "field", field: "environment", display: "icon-and-name" },
-        { kind: "spacer" },
         { kind: "field", field: "running-subagents" },
         { kind: "field", field: "pull-request", display: "icon-and-number" },
         { kind: "field", field: "linked-issues" },
+        { kind: "spacer" },
         { kind: "field", field: "provider" },
       ],
     },
@@ -1281,9 +1313,10 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarCountTiles: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
   /**
-   * Whether the Status list groups its threads under headings (Needs you,
-   * Ready for review, Waiting, Idle, Working). Absent or off lists them in one
-   * run, what waits on the person first (maintainer decision, 2026-12-07).
+   * Whether the thread list groups its threads under their states (Needs you,
+   * Working, Finished, Earlier). Absent, it does (maintainer decision,
+   * 2026-12-23), so only a person's own choice is stored; off lists them in
+   * one run, what waits on the person first.
    */
   sidebarListHeadings: Schema.optional(Schema.Boolean),
   /**

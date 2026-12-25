@@ -18,7 +18,7 @@ import type { CanvasPublicShareService } from "./canvasPublicShareService";
  * it declares a contribution, describes what the person approves (the service
  * it goes to, that anyone with the link can open it, that the service can read
  * it, its expiry, and the link an update replaces), and is called only after
- * that approval. It is offered only while Settings › Data & privacy › Public
+ * that approval. It is offered only while Settings › Computers & devices › Public
  * links is on, so a host with the switch off never lists it and never sends anything.
  *
  * The payload is the share document the export service rendered and the card

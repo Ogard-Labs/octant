@@ -944,7 +944,7 @@ export const decodeReplicaMembershipResult = Schema.decodeUnknownSync(
 );
 
 /**
- * A computer that counts in this host's replica, as Settings › Sync lists it.
+ * A computer that counts in this host's replica, as Settings › Computers & devices › Sync lists it.
  * A revoked computer, and one that left, stays listed: what it signed up to
  * its cut still counts. `left` and `revoked` never both hold.
  */
@@ -1132,7 +1132,7 @@ export const ReplicaSyncStatus = Schema.Struct({
 });
 export type ReplicaSyncStatus = typeof ReplicaSyncStatus.Type;
 
-/** Settings › Sync on the host: membership, what a person can do next, and status. */
+/** Settings › Computers & devices › Sync on the host: membership, what a person can do next, and status. */
 export const ReplicaMembershipView = Schema.Struct({
   kind: Schema.Literal("replica-membership-view"),
   /** The name this computer suggests for itself when it creates or joins a replica. */

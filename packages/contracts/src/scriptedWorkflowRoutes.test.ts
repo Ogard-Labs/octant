@@ -56,6 +56,16 @@ describe("workflow route contract", () => {
     ).toThrow();
   });
 
+  it("decodes when an ended run came to an end, and a run from a host that does not say", () => {
+    const ended = { ...summary, status: "ended", outcome: "completed" };
+    const page = (item: Record<string, unknown>) =>
+      decodeScriptedWorkflowRouteAnswer.runs({ status: "page", items: [item] });
+    expect(page({ ...ended, endedAt: "2026-12-14T10:07:00.000Z" })).toMatchObject({
+      items: [{ endedAt: "2026-12-14T10:07:00.000Z" }],
+    });
+    expect(page(ended)).toEqual({ status: "page", items: [ended] });
+  });
+
   it("still decodes a run summary from a host that sends no buttons or waiting state", () => {
     const run = { ...summary, pause: { reason: "cut-off", version: 1 } };
     const decoded = decodeScriptedWorkflowRouteAnswer.run(found(run));

@@ -28,7 +28,7 @@ export function CodeMessageReview({ client, view, request, onFullReview }: Props
       : checkoutId !== view.checkout.id || checkoutId !== view.thread.checkoutId
         ? "This message belongs to a different checkout. Its checkpoint cannot be compared here."
         : view.thread.executionPolicy === "plan"
-          ? "Plan cannot capture a new checkout snapshot. You can still review saved turn captures."
+          ? "Plan access cannot capture a new checkout snapshot. You can still review saved turn captures."
           : client.readChangesSinceMessage === undefined
             ? "This version of Octant cannot show changes since a message."
             : undefined;
@@ -117,7 +117,11 @@ function Snapshot({
       ) : !partial && result.changedFiles.total === 0 && result.diff.text === "" ? (
         <OctantEmpty state="neutral" title="No changes since this message" />
       ) : (
-        <OctantEmpty state="warning" title="No changes available to display" />
+        <OctantEmpty
+          message="Files changed since this message, but the comparison could not be drawn."
+          state="warning"
+          title="Changes can't be shown"
+        />
       )}
     </>
   );

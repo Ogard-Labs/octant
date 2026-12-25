@@ -5244,7 +5244,7 @@ describe("CodeOperationService", () => {
     );
   });
 
-  it("lets a full-access thread run one turn under auto-accept edits without raising the thread", async () => {
+  it("lets a full-access thread run one turn under Accept edits without raising the thread", async () => {
     const fixture = providerTurnFixture();
 
     await expect(

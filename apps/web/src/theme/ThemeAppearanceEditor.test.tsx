@@ -4,14 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CUSTOM_THEME_PRESET_ID,
   DEFAULT_THEME_SETTINGS,
-  decodeAppBackground,
   decodeThemePresetId,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
 import { contributedThemePresetId } from "@octant/plugin-host/themes";
+import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { PluginThemesContext } from "./pluginThemes";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
+import { glassCoat, glassGround } from "./ThemeSettingsProvider";
 import type { ThemeController } from "./useThemeController";
 
 function controller(): ThemeController {
@@ -40,15 +41,62 @@ const BLOCKS_BY_PART = [
 ] as const;
 
 describe("ThemeAppearanceEditor", () => {
-  it("starts with subtle depth and saves a change without changing the theme or density", async () => {
+  it("starts flat and saves a chosen depth without changing the theme or density", async () => {
     const theme = controller();
     render(<ThemeAppearanceEditor part="look" controller={theme} />);
     const group = within(screen.getByRole("group", { name: "Depth" }));
-    expect(group.getByRole("button", { name: "Subtle" })).toHaveAttribute("aria-pressed", "true");
-    for (const label of ["Flat", "Raised"]) {
+    expect(group.getByRole("button", { name: "Flat" })).toHaveAttribute("aria-pressed", "true");
+    for (const label of ["Subtle", "Raised"]) {
       fireEvent.click(group.getByRole("button", { name: label }));
       expect(theme.applyPatch).toHaveBeenLastCalledWith({ depth: label.toLowerCase() });
     }
+  });
+
+  it("keeps a depth saved before Flat became the default, in the choice and in the preview", async () => {
+    for (const [depth, label] of [
+      ["subtle", "Subtle"],
+      ["raised", "Raised"],
+    ] as const) {
+      const theme = controller();
+      const saved = { ...DEFAULT_THEME_SETTINGS, depth };
+      const { unmount } = render(
+        <ThemeAppearanceEditor
+          part="look"
+          controller={{ ...theme, settings: saved, draft: saved }}
+        />,
+      );
+      const group = within(screen.getByRole("group", { name: "Depth" }));
+      expect(group.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("group", { name: "Sample workspace" })).toHaveAttribute(
+        "data-octant-depth",
+        depth,
+      );
+      expect(theme.applyPatch).not.toHaveBeenCalled();
+      fireEvent.click(group.getByRole("button", { name: "Flat" }));
+      expect(theme.applyPatch).toHaveBeenLastCalledWith({ depth: "flat" });
+      unmount();
+    }
+  });
+
+  it("resets the theme at once and offers to put the person's own back", () => {
+    const theme = controller();
+    const mine = { ...DEFAULT_THEME_SETTINGS, mode: "dark" as const, depth: "raised" as const };
+    const view = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...theme, settings: mine, draft: mine }} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reset theme" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(theme.reset).toHaveBeenCalledOnce();
+    const offered = threadRestUndoStore.current();
+    expect(offered?.title).toBe("Theme reset");
+    offered?.undo();
+    expect(theme.applyPatch).toHaveBeenLastCalledWith(mine);
+    threadRestUndoStore.dismiss();
+
+    // A theme that is already Octant's own has nothing to put back.
+    view.rerender(<ThemeAppearanceEditor part="look" controller={theme} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reset theme" }));
+    expect(threadRestUndoStore.current()).toBeUndefined();
   });
 
   it("saves a chosen accent colour with dark ink on it, and Theme accent restores the preset", async () => {
@@ -104,39 +152,101 @@ describe("ThemeAppearanceEditor", () => {
     expect(theme.applyPatch).toHaveBeenCalledWith({ style: "default", semanticOverrides: [] });
   });
 
-  it("compares the other scheme and material inside the preview without saving or painting the window", async () => {
+  it("draws the window as the saved choices leave it, without painting the window itself", async () => {
     const user = userEvent.setup();
     const theme = controller();
     const draft = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const, glassTint: 83 };
     const rootPaint = document.documentElement.style.cssText;
-    render(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />);
+    const { rerender } = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
+    );
     const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
     const sample = preview.getByRole("group", { name: "Sample workspace" });
-    expect(preview.getByText("Preview only")).toBeVisible();
     const expand = preview.getByRole("button", { name: "Full preview" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     await user.click(expand);
     expect(expand).toHaveAttribute("aria-expanded", "true");
-    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#f7f7f6");
+    // The window's two grounds, as each scheme paints them opaque and tints
+    // them under Glass, and flat as the window is by default.
+    const grounds = () =>
+      ["workspace-base", "workspace", "sidebar", "glass-workspace"]
+        .map((role) => sample.style.getPropertyValue(`--octant-${role}`))
+        .concat(sample.style.getPropertyValue("--preview-glass-sidebar"));
+    expect(grounds()).toEqual(["#fcfcfb", "#fcfcfb", "#efefec", "#ffffff", "#f2f2f0"]);
+    expect(sample).toHaveAttribute("data-octant-depth", "flat");
+    expect(sample).toHaveAttribute("data-glass", "off");
+    await user.click(preview.getByRole("button", { name: "Thread" }));
     for (const text of ["Environment", "Files", "Ask first", "Run device tests?", "Context 32%"]) {
       expect(preview.getByText(text)).toBeVisible();
     }
-    await user.click(preview.getByRole("button", { name: "Dark" }));
-    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#232322");
-    await user.click(preview.getByRole("button", { name: "Glass" }));
-    expect(sample).toHaveAttribute("data-material", "glass");
-    expect(preview.getByText("83%")).toBeVisible();
-    fireEvent.change(preview.getByRole("slider", { name: "Preview opacity" }), {
-      target: { value: "54" },
-    });
-    expect(preview.getByText("54%")).toBeVisible();
-    await user.click(preview.getByRole("button", { name: "Opaque" }));
-    expect(sample).toHaveAttribute("data-material", "opaque");
+    // It follows the page's own choices, so it has no scheme, glass or tint of
+    // its own to answer to.
+    for (const name of ["Light", "Dark", "Glass", "Opaque"]) {
+      expect(preview.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(preview.queryByRole("slider")).not.toBeInTheDocument();
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
+        glass="window"
+      />,
+    );
+    expect(grounds()).toEqual(["#232322", "#232322", "#1b1b19", "#121214", "#0b0b0c"]);
+    expect(sample).toHaveAttribute("data-glass", "window");
+    // One density for both grounds, the same the window is painted at.
+    expect(sample.style.getPropertyValue("--preview-ground")).toBe(
+      `${glassGround("dark", glassCoat("dark", 83).subtle)}%`,
+    );
     await user.click(preview.getByRole("button", { name: "Compact preview" }));
     expect(expand).toHaveAttribute("aria-expanded", "false");
-    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#232322");
     expect(document.documentElement.style.cssText).toBe(rootPaint);
     expect(theme.applyPatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the preview opaque when transparency is reduced or contrast is raised", () => {
+    const theme = controller();
+    for (const kept of [{ reducedTransparency: true }, { increasedContrast: true }]) {
+      const { unmount } = render(
+        <ThemeAppearanceEditor
+          part="look"
+          controller={{ ...theme, draft: { ...DEFAULT_THEME_SETTINGS, ...kept } }}
+          glass="window"
+        />,
+      );
+      expect(screen.getByRole("group", { name: "Sample workspace" })).toHaveAttribute(
+        "data-glass",
+        "off",
+      );
+      unmount();
+    }
+  });
+
+  it("opens the preview on the start screen when that is where the background shows", async () => {
+    const user = userEvent.setup();
+    const theme = controller();
+    render(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...theme,
+          draft: {
+            ...DEFAULT_THEME_SETTINGS,
+            appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, scope: "welcome" },
+          },
+        }}
+      />,
+    );
+    const sample = screen.getByRole("group", { name: "Sample workspace" });
+    const screens = within(screen.getByRole("group", { name: "Preview screen" }));
+    expect(screens.getByRole("button", { name: "Start screen" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(sample.querySelector(".app-backdrop")).not.toBeNull();
+    // A thread has no ground behind it with this choice, and the preview says so.
+    await user.click(screens.getByRole("button", { name: "Thread" }));
+    expect(sample.querySelector(".app-backdrop")).toBeNull();
   });
 
   it("opens Custom Light with validated seeds and keeps the palette on a refused edit", async () => {
@@ -175,7 +285,9 @@ describe("ThemeAppearanceEditor", () => {
       <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
     );
     const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
-    expect(preview.getByRole("button", { name: "Light", pressed: true })).toBeVisible();
+    const sample = preview.getByRole("group", { name: "Sample workspace" });
+    expect(sample.style.colorScheme).toBe("light");
+    await user.click(preview.getByRole("button", { name: "Thread" }));
     expect(preview.getByText("Octant")).toBeVisible();
     expect(preview.getByText(/The tests passed/)).toBeVisible();
     screen.getByRole("radio", { name: "Light" }).focus();
@@ -187,7 +299,7 @@ describe("ThemeAppearanceEditor", () => {
         controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
       />,
     );
-    expect(screen.getByRole("button", { name: "Dark", pressed: true })).toBeVisible();
+    expect(sample.style.colorScheme).toBe("dark");
   });
 
   it("keeps the current accent available when the full palette is folded away", async () => {
@@ -198,7 +310,7 @@ describe("ThemeAppearanceEditor", () => {
     );
     const palette = within(screen.getByRole("radiogroup", { name: "Accent color" }));
     expect(palette.getAllByRole("radio")).toHaveLength(6);
-    const more = screen.getByRole("button", { name: "Show more accent colors" });
+    const more = screen.getByRole("button", { name: "All accent colors" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     more.focus();
     await user.keyboard("{Enter}");
@@ -223,7 +335,7 @@ describe("ThemeAppearanceEditor", () => {
           controller={{ ...controller(), settings, draft: settings }}
         />,
       );
-      await user.click(screen.getByRole("button", { name: "Show more accent colors" }));
+      await user.click(screen.getByRole("button", { name: "All accent colors" }));
       const paint = (name: string) =>
         screen.getByRole("radio", { name }).style.getPropertyValue("--settings-accent-swatch");
       expect(paint("Mono")).not.toBe(paint("White"));
@@ -408,18 +520,22 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByRole("textbox", { name: "Interface font custom stack" })).not.toBeVisible();
   });
 
-  it("keeps the font pickers on Text and opens Text from Appearance's Fonts and sizes row", async () => {
-    const onOpenText = vi.fn();
-    const user = userEvent.setup();
-    render(<ThemeAppearanceEditor part="look" controller={controller()} onOpenText={onOpenText} />);
+  it("keeps the font pickers on Text, with nothing on Appearance that stands for them", () => {
+    render(<ThemeAppearanceEditor part="look" controller={controller()} />);
 
     expect(screen.queryByRole("combobox", { name: "UI font" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Code font" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("spinbutton", { name: "Interface typography font size" }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open Text" }));
-    expect(onOpenText).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Open Text" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the background to its own rows, with no second switch for it among the theme's", () => {
+    render(<ThemeAppearanceEditor part="look" controller={controller()} />);
+
+    expect(screen.queryByRole("group", { name: "Start-screen backdrop" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Plain" })).not.toBeInTheDocument();
   });
 
   it("offers the Octant appearance pack while that plugin is effective", async () => {
@@ -695,91 +811,5 @@ describe("handing the theme to a project outside Octant", () => {
       }),
     });
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("strips photo and preset identifiers when switching Start-screen backdrop to Plain", async () => {
-    const user = userEvent.setup();
-    const applyPatch = vi.fn(async (_patch: Partial<ThemeSettings>) => true);
-    const photoBackground = decodeAppBackground({
-      kind: "photo",
-      backgroundId: "00000000-0000-4000-8000-000000000401",
-      scope: "everywhere",
-      coversSidebar: true,
-    });
-    const builtinBackground = decodeAppBackground({
-      kind: "builtin",
-      presetId: "soft-glow",
-      scope: "welcome",
-    });
-    const picturePixelsBackground = decodeAppBackground({
-      kind: "pixels",
-      scene: "picture",
-      backgroundId: "00000000-0000-4000-8000-000000000402",
-      scope: "welcome",
-    });
-
-    const { rerender } = render(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{
-          ...controller(),
-          applyPatch,
-          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
-          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: photoBackground },
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Plain" }));
-    const fromPhoto = applyPatch.mock.lastCall?.[0]?.appBackground;
-    expect(fromPhoto).toBeDefined();
-    expect(decodeAppBackground(fromPhoto)).toMatchObject({
-      kind: "none",
-      scope: "everywhere",
-      coversSidebar: true,
-    });
-    expect(fromPhoto).not.toHaveProperty("backgroundId");
-
-    rerender(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{
-          ...controller(),
-          applyPatch,
-          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
-          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: builtinBackground },
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Plain" }));
-    const fromBuiltin = applyPatch.mock.lastCall?.[0]?.appBackground;
-    expect(fromBuiltin).toBeDefined();
-    expect(decodeAppBackground(fromBuiltin)).toMatchObject({
-      kind: "none",
-      scope: "welcome",
-    });
-    expect(fromBuiltin).not.toHaveProperty("presetId");
-
-    rerender(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{
-          ...controller(),
-          applyPatch,
-          settings: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
-          draft: { ...DEFAULT_THEME_SETTINGS, appBackground: picturePixelsBackground },
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Plain" }));
-    const fromPixels = applyPatch.mock.lastCall?.[0]?.appBackground;
-    expect(fromPixels).toBeDefined();
-    expect(decodeAppBackground(fromPixels)).toMatchObject({
-      kind: "none",
-      scope: "welcome",
-    });
-    expect(fromPixels).not.toHaveProperty("backgroundId");
   });
 });

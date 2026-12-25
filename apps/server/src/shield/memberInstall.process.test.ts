@@ -2116,7 +2116,9 @@ describe("updating a member and removing Octant from it over SSH", () => {
     });
     // Make this an Octant computer is hidden for a member, so the refusal
     // names the action the person can take.
-    expect(JSON.stringify(offRefusal)).toContain("Turn on the hub in Settings › Remote access");
+    expect(JSON.stringify(offRefusal)).toContain(
+      "Turn on the hub in Settings › Computers & devices",
+    );
     expect(JSON.stringify(offRefusal)).not.toContain("Octant computer again");
 
     // A sheet read while the role was on is refused at confirmation once it is off.
@@ -2496,7 +2498,7 @@ describe("updating a member and removing Octant from it over SSH", () => {
     const refusal = await setup.upkeep.prepareRemoval(setup.serverId, person);
     expect(refusal).toMatchObject({ kind: "member-install-refused" });
     expect(refusal.kind === "member-install-refused" ? refusal.message : "").toContain(
-      "Turn on the hub in Settings › Remote access",
+      "Turn on the hub in Settings › Computers & devices",
     );
     expect(callsSince(setup, before)).toEqual([]);
     setup.upkeepHub.roster.roleOn = true;

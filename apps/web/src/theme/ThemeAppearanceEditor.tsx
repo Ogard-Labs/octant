@@ -1,6 +1,5 @@
 import {
   CUSTOM_THEME_PRESET_ID,
-  DEFAULT_APP_BACKGROUND,
   DEFAULT_THEME_SETTINGS,
   DEFAULT_PRESET_CONTRAST,
   decodeThemeHexColor,
@@ -14,22 +13,18 @@ import {
 } from "@octant/contracts/theme";
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { THEME_PRESETS, contrastRatio, resolveEffectiveTokens } from "@octant/theme";
-import {
-  carryAppBackgroundTuning,
-  type BackgroundImageLibrary,
-} from "../settings/AppBackgroundSettings";
+import { offerUndo } from "../app/threadRestUndoStore";
+import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
 import type { ThemeController } from "./useThemeController";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
-import { AppearancePreview } from "./AppearancePreview";
+import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "../settings/primitives";
+import { AppearancePreview, type PreviewGlass } from "./AppearancePreview";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
 import "../settings/settings-json-block.css";
@@ -76,15 +71,16 @@ export function ThemeAppearanceEditor(props: {
   /** The control a Settings deep link or search result landed on. */
   readonly focusedSetting?: string;
   /**
-   * Sections the page places among the theme's own: the window's glass after
-   * the colour scheme on Appearance, reading after typography on Text.
+   * Sections the page places among the theme's own: the window's glass and the
+   * background after the colour scheme on Appearance, reading after typography
+   * on Text.
    */
   readonly afterScheme?: ReactNode;
   readonly afterTypography?: ReactNode;
+  /** What of the window is see-through now, for the preview. */
+  readonly glass?: PreviewGlass;
   /** The host's photo library; an imported theme's photo that is not in it is left out. */
   readonly photoLibrary?: BackgroundImageLibrary | undefined;
-  /** Opens Text, which holds the fonts; Appearance says where they are. */
-  readonly onOpenText?: () => void;
 }) {
   const focusedSetting = props.focusedSetting;
   const theme = props.controller;
@@ -120,17 +116,36 @@ export function ThemeAppearanceEditor(props: {
       : "system";
   const look = props.part === "look";
   const [allAccents, setAllAccents] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
   const paletteId = useId();
+  // The window holds the whole theme, so a reset is taken back, not asked about.
+  const resetTheme = () => {
+    const before = draft;
+    theme.reset();
+    if (before === undefined || JSON.stringify(before) === JSON.stringify(DEFAULT_THEME_SETTINGS)) {
+      return;
+    }
+    offerUndo({
+      title: "Theme reset",
+      detail: "The look, the background and the fonts are back to how Octant starts.",
+      undo: () => void theme.applyPatch(before),
+    });
+  };
   if (draft === undefined) {
     // The page's own sections do not wait on the theme: glass and reading are
     // shell settings, and they stayed reachable while the theme loaded before
-    // they were placed between its sections.
+    // they were placed between its sections. A read that failed says so and is
+    // not still loading.
     return (
       <>
-        <p className="settings-view__empty" role="status">
-          {look ? "Loading Appearance settings…" : "Loading Text settings…"}
-        </p>
+        {theme.error !== undefined ? (
+          <OctantAlert className="settings-view__error" tone="danger">
+            {theme.error}
+          </OctantAlert>
+        ) : (
+          <SettingsState kind="loading">
+            {look ? "Loading Appearance settings…" : "Loading Text settings…"}
+          </SettingsState>
+        )}
         {look ? props.afterScheme : props.afterTypography}
       </>
     );
@@ -161,11 +176,10 @@ export function ThemeAppearanceEditor(props: {
       semanticOverrides: overridesForAccent(draft.semanticOverrides, id),
     });
   };
-  const shownDepth = draft.depth ?? "subtle";
+  const shownDepth = draft.depth ?? "flat";
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
   const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
   const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
-  const backdropPlain = draft.appBackground.kind === "none" || draft.appBackground.kind === "theme";
   const smoothText = draft.fontSmoothing !== "off";
   const setTypography = (surface: "ui" | "editor" | "terminal", patch: Record<string, unknown>) => {
     void theme.applyPatch({
@@ -189,7 +203,12 @@ export function ThemeAppearanceEditor(props: {
       </div>
       {look ? (
         <>
-          <AppearancePreview key={shownMode} mode={shownMode} draft={draft} />
+          <AppearancePreview
+            draft={draft}
+            mode={shownMode}
+            photoFetcher={props.photoLibrary?.fetch}
+            {...(props.glass === undefined ? {} : { glass: props.glass })}
+          />
           <SettingsSection
             className="settings-theme-editor__scheme-section"
             id="settings-color-scheme"
@@ -197,7 +216,6 @@ export function ThemeAppearanceEditor(props: {
           >
             <div className="setgroup">
               <SettingRow
-                description="Follow the system or choose a fixed appearance."
                 focused={focusedSetting === "appearance.scheme.mode"}
                 label="Theme"
                 scope="app"
@@ -232,7 +250,7 @@ export function ThemeAppearanceEditor(props: {
                 </OctantRadioGroup>
               </SettingRow>
               <SettingRow
-                description={`${shownAccentLabel} · Highlights active controls and selections.`}
+                description={shownAccentLabel}
                 focused={focusedSetting === "appearance.scheme.accent"}
                 label="Accent"
                 scope="app"
@@ -274,15 +292,13 @@ export function ThemeAppearanceEditor(props: {
                     <OctantButton
                       aria-controls={paletteId}
                       aria-expanded={allAccents}
-                      aria-label={
-                        allAccents ? "Show fewer accent colors" : "Show more accent colors"
-                      }
+                      aria-label={allAccents ? "Fewer accent colors" : "All accent colors"}
                       onClick={() => setAllAccents((expanded) => !expanded)}
                       size="sm"
                       type="button"
                       variant="secondary"
                     >
-                      {allAccents ? "Fewer" : "More"}
+                      {allAccents ? "Fewer colors" : "All colors"}
                     </OctantButton>
                     {shownAccent === "theme" ? null : (
                       <OctantButton
@@ -305,7 +321,11 @@ export function ThemeAppearanceEditor(props: {
                 focused={focusedSetting === "appearance.scheme.light-preset"}
               >
                 <span className="settings-preset-choice">
-                  <PresetSwatch mode="light" presetId={shownPreset("light", draft.lightPresetId)} />
+                  <PresetSwatch
+                    draft={draft}
+                    mode="light"
+                    presetId={shownPreset("light", draft.lightPresetId)}
+                  />
                   <OctantSelectField
                     aria-label="Light preset"
                     className="settings-view__select"
@@ -329,7 +349,11 @@ export function ThemeAppearanceEditor(props: {
                 focused={focusedSetting === "appearance.scheme.dark-preset"}
               >
                 <span className="settings-preset-choice">
-                  <PresetSwatch mode="dark" presetId={shownPreset("dark", draft.darkPresetId)} />
+                  <PresetSwatch
+                    draft={draft}
+                    mode="dark"
+                    presetId={shownPreset("dark", draft.darkPresetId)}
+                  />
                   <OctantSelectField
                     aria-label="Dark preset"
                     className="settings-view__select"
@@ -367,17 +391,9 @@ export function ThemeAppearanceEditor(props: {
                   atDefault={shownContrast === DEFAULT_PRESET_CONTRAST}
                   defaultValue="50"
                   description={
-                    // "built-in" stays whole: the sentence broke it at its
-                    // hyphen, leaving "in presets." alone on the next line.
-                    <>
-                      Softens or sharpens borders, controls, and quiet text on{" "}
-                      <span className="whitespace-nowrap">built-in</span> presets.
-                    </>
-                  }
-                  more={
                     draft.increasedContrast
                       ? "Unavailable while Increased contrast is on."
-                      : "50 keeps the preset's own tokens; text stays above WCAG contrast floors."
+                      : "Softens or sharpens borders, controls and quiet text."
                   }
                   focused={focusedSetting === "appearance.scheme.contrast"}
                   label="Contrast"
@@ -401,7 +417,6 @@ export function ThemeAppearanceEditor(props: {
               <SettingRow
                 atDefault={shownDensity === "comfortable"}
                 defaultValue="Comfortable"
-                description="Controls spacing across navigation, Settings rows, and the prompt."
                 focused={focusedSetting === "appearance.density"}
                 label="Density"
                 scope="app"
@@ -422,9 +437,9 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                atDefault={shownDepth === "subtle"}
-                defaultValue="Subtle"
-                description="Adjust highlights and shadows on the workspace, cards and selected rows unless increased contrast is on."
+                atDefault={shownDepth === "flat"}
+                defaultValue="Flat"
+                description="Adds highlights and shadows to cards, except while Increased contrast is on."
                 focused={focusedSetting === "appearance.depth"}
                 label="Depth"
                 scope="app"
@@ -463,64 +478,8 @@ export function ThemeAppearanceEditor(props: {
                   <OctantToggleGroupItem value="mono">Mono</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </SettingRow>
-              <SettingRow
-                description="Show the atmospheric welcome backdrop, or switch to a plain canvas."
-                focused={focusedSetting === "appearance.scheme.backdrop"}
-                label="Start-screen backdrop"
-                scope="app"
-                settingId="appearance.scheme.backdrop"
-              >
-                <OctantToggleGroup<"backdrop" | "plain">
-                  aria-label="Start-screen backdrop"
-                  onValueChange={(value) => {
-                    const selected = value[0];
-                    if (selected === undefined) return;
-                    if (selected === "plain" && !backdropPlain) {
-                      void theme.applyPatch({
-                        appBackground: {
-                          ...carryAppBackgroundTuning(draft.appBackground),
-                          kind: "none",
-                        },
-                      });
-                    } else if (selected === "backdrop" && backdropPlain) {
-                      void theme.applyPatch({
-                        appBackground: {
-                          ...DEFAULT_APP_BACKGROUND,
-                          scope: draft.appBackground.scope,
-                          coversSidebar: draft.appBackground.coversSidebar,
-                        },
-                      });
-                    }
-                  }}
-                  value={[backdropPlain ? "plain" : "backdrop"]}
-                >
-                  <OctantToggleGroupItem value="backdrop">Backdrop</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="plain">Plain</OctantToggleGroupItem>
-                </OctantToggleGroup>
-              </SettingRow>
-              {/* The fonts live on Text alone; a pointer row here, not a
-                  section of one sentence in a box of its own. */}
-              {props.onOpenText === undefined ? null : (
-                <SettingRow
-                  description="Faces and sizes for the interface, code and terminals."
-                  focused={focusedSetting === "appearance.fonts"}
-                  label="Fonts and sizes"
-                  scope="app"
-                  settingId="appearance.fonts"
-                >
-                  <OctantButton
-                    onClick={props.onOpenText}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Open Text
-                  </OctantButton>
-                </SettingRow>
-              )}
               {/* The theme's own last row, not a page action: in the header it
-                  sat beside the title as if it reset the whole page. It discards
-                  a person's choices, so a changed theme asks first. */}
+                  sat beside the title as if it reset the whole page. */}
               <SettingRow
                 description="Puts the color scheme, background and fonts back to how Octant starts."
                 focused={focusedSetting === "reset-appearance"}
@@ -528,40 +487,12 @@ export function ThemeAppearanceEditor(props: {
                 scope="app"
                 settingId="reset-appearance"
               >
-                <OctantButton
-                  onClick={() => {
-                    if (JSON.stringify(draft) === JSON.stringify(DEFAULT_THEME_SETTINGS)) {
-                      theme.reset();
-                    } else {
-                      setConfirmingReset(true);
-                    }
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
+                <OctantButton onClick={resetTheme} size="sm" type="button" variant="secondary">
                   Reset theme
                 </OctantButton>
               </SettingRow>
             </div>
           </SettingsSection>
-          <OctantDialogPresence>
-            {confirmingReset ? (
-              <OctantConfirmDialog
-                confirmLabel="Reset theme"
-                destructive
-                onCancel={() => setConfirmingReset(false)}
-                onConfirm={() => {
-                  setConfirmingReset(false);
-                  theme.reset();
-                }}
-                title="Reset theme?"
-              >
-                Your color scheme, accent, presets, background and fonts go back to how Octant
-                starts. The choices you made are not kept.
-              </OctantConfirmDialog>
-            ) : null}
-          </OctantDialogPresence>
           {props.afterScheme}
           <SettingsSection
             className="settings-theme-editor__accessibility"
@@ -648,8 +579,7 @@ export function ThemeAppearanceEditor(props: {
               />
               {runsOnMac() ? (
                 <SettingRow
-                  description="Smooth, even edges on text."
-                  more="Off draws the system's fuller, grainier strokes."
+                  description="Off draws the system's fuller, grainier strokes."
                   focused={focusedSetting === "appearance.typography.smoothing"}
                   label="Smooth text"
                   scope="app"
@@ -1099,34 +1029,47 @@ function ThemeTransfer(props: {
   );
 }
 
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 
 /**
- * A small window drawn from a preset's own tokens (the band, the sidebar, the
- * page, one card and the accent), so a theme choice can be seen before the
- * sheet closes. System and Custom have no fixed palette of their own: they are
- * drawn from the theme the window is wearing now.
+ * A small window (the sidebar, the page, one card and the accent) in the
+ * colours the preset paints, not in the tokens it is written in: the page and
+ * its lines are stepped lighter than those on the way to the screen.
  */
-function PresetSwatch(props: { readonly mode: "light" | "dark"; readonly presetId: string }) {
-  const tokens = THEME_PRESETS.find((preset) => String(preset.id) === props.presetId)?.tokens[
-    props.mode
-  ];
-  const pick = (role: string, live: string) => tokens?.[role] ?? `var(${live})`;
-  const style: Record<string, string> = {
-    "--swatch-band": pick("chrome", "--octant-chrome"),
-    "--swatch-sidebar": pick("sidebar", "--octant-sidebar"),
-    "--swatch-page": pick("workspace", "--octant-workspace"),
-    "--swatch-card": pick("control", "--octant-control"),
-    "--swatch-accent": pick("accent", "--oct-accent"),
-    "--swatch-edge": pick("border", "--oct-border"),
+function PresetSwatch(props: {
+  readonly draft: ThemeSettings;
+  readonly mode: "light" | "dark";
+  readonly presetId: string;
+}) {
+  const { draft, mode } = props;
+  const pluginThemes = usePluginThemes();
+  const presetId = decodeThemePresetId(props.presetId);
+  const { painted, surfaces } = useMemo(
+    () =>
+      resolveEffectiveTokens(
+        {
+          ...draft,
+          mode,
+          ...(mode === "light" ? { lightPresetId: presetId } : { darkPresetId: presetId }),
+        },
+        mode === "dark",
+        pluginThemes,
+      ),
+    [draft, mode, pluginThemes, presetId],
+  );
+  const style: Record<string, string | undefined> = {
+    "--swatch-sidebar": painted.sidebar,
+    "--swatch-page": surfaces.base,
+    "--swatch-card": painted.control,
+    "--swatch-accent": painted.accent,
+    "--swatch-edge": painted.border,
   };
   return (
     <span aria-hidden="true" className="settings-preset-swatch" style={style}>
-      <span className="settings-preset-swatch__band" />
       <span className="settings-preset-swatch__sidebar" />
       <span className="settings-preset-swatch__card" />
       <span className="settings-preset-swatch__accent" />

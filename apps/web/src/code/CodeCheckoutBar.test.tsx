@@ -53,6 +53,20 @@ describe("CodeCheckoutBar", () => {
     expect(onOpenReview).toHaveBeenCalledTimes(1);
   });
 
+  it("measures a tree with only new files in files, not in zero lines", () => {
+    render(
+      <CodeCheckoutProvider
+        observation={facts({ insertions: 0, deletions: 0, changedFileCount: 3 })}
+      >
+        <CodeCheckoutBar onOpenReview={() => {}} />
+      </CodeCheckoutProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Review changes: 3 files" })).toHaveTextContent(
+      "3 files",
+    );
+  });
+
   it("shows no totals for a clean tree or one the host did not measure", () => {
     const { rerender } = render(
       <CodeCheckoutProvider observation={facts({ changes: "clean" })}>

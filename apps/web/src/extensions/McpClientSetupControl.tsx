@@ -11,9 +11,11 @@ import { SettingsSetupLink } from "../settings/SettingsSetupLink";
 import { getInjectedHostBridge } from "../shell/hostBridge";
 import { useSecretStoresClient } from "../settings/SecretStoresClientContext";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 
@@ -63,7 +65,7 @@ export function McpClientSetupControl(props: Props) {
       if (next.kind === "client-setup") setSetup(next);
       else setProblem(next.kind === "refused" ? next : "This server does not offer client setup.");
     } catch {
-      if (alive.current) setProblem("Client setup could not be read. Try again.");
+      if (alive.current) setProblem("Couldn't read the client setup. Try again.");
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -137,6 +139,8 @@ function McpClientSetupDialog(
   );
   const [reference, setReference] = useState("");
   const [problem, setProblem] = useState<SetupMessage>();
+  // A value the form still needs is said under its own field.
+  const [missing, setMissing] = useState<"client" | "secret">();
   const [busy, setBusy] = useState(false);
   const [copyResult, setCopyResult] = useState<"copied" | "unavailable">();
   const alive = useRef(true);
@@ -169,21 +173,18 @@ function McpClientSetupDialog(
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy || props.disabled) return;
+    setProblem(undefined);
+    setMissing(undefined);
     if (!clientId.trim()) {
-      setProblem("Enter the client ID.");
+      setMissing("client");
       clientIdInput.current?.focus();
       return;
     }
     if (needsSecret && (!canLinkSecret || !reference.trim())) {
-      setProblem(
-        canLinkSecret
-          ? "Enter the client secret's item reference."
-          : (linkFirst ?? "Link a secret store in Settings before saving a confidential client."),
-      );
+      setMissing("secret");
       secretInput.current?.focus();
       return;
     }
-    setProblem(undefined);
     setBusy(true);
     try {
       const view = await props.client.mcpServerSignIn({
@@ -220,7 +221,7 @@ function McpClientSetupDialog(
     } catch {
       if (alive.current)
         setProblem(
-          "The save response was not confirmed. Your entries are kept; reopen Client setup to check before saving again.",
+          "Couldn't confirm the save. Your entries are kept; reopen Client setup to check before saving again.",
         );
     } finally {
       if (alive.current) setBusy(false);
@@ -234,9 +235,18 @@ function McpClientSetupDialog(
       if (alive.current) setCopyResult("unavailable");
     }
   };
+  // Why Save waits before anything is typed: the choice above it cannot be saved here.
+  const held = !props.setup.authenticationMethods.includes(authentication)
+    ? "This server does not offer that client authentication."
+    : needsSecret && !canLinkSecret
+      ? linkFirst === undefined
+        ? "Link a secret store first."
+        : "Choose the client secret on that computer."
+      : undefined;
   return (
     <OctantDialog
       className="endpoint-add"
+      describedBy={`${ids}-description`}
       initialFocus={google === undefined ? clientIdInput : heading}
       label="Client setup"
       labelledBy={`${ids}-title`}
@@ -245,16 +255,17 @@ function McpClientSetupDialog(
       }}
       open
     >
-      <h2 className="endpoint-add__title" id={`${ids}-title`} ref={heading} tabIndex={-1}>
-        Client setup
-      </h2>
+      <OctantDialogHeader
+        description="Use the app identity you registered for this server. Saving does not sign you in."
+        descriptionId={`${ids}-description`}
+        title="Client setup"
+        titleId={`${ids}-title`}
+        titleRef={heading}
+      />
       <form className="endpoint-flow" noValidate onSubmit={(event) => void submit(event)}>
-        <p className="endpoint-flow__hint">
-          Use the app identity you registered for this server. Saving does not sign in to an
-          account.
-        </p>
         {google === undefined ? null : (
-          <>
+          <div className="endpoint-flow__group">
+            <p className="endpoint-flow__hint">{google.description}</p>
             <p className="endpoint-flow__hint">
               <GoogleClientGuidance />
             </p>
@@ -264,10 +275,19 @@ function McpClientSetupDialog(
                 still asks for consent to this service.
               </p>
             )}
-            <p className="endpoint-flow__hint">{google.description}</p>
             <p className="endpoint-flow__hint">
               Create a Desktop app client with Use this client for an AI-powered agent selected.
-              Enable {google.api} and {google.mcpApi}. No client secret is needed.
+              Enable {google.api} and {google.mcpApi}. No client secret is needed.{" "}
+              <SettingsSetupLink
+                host={getInjectedHostBridge()}
+                href={
+                  google.setupGuide ??
+                  "https://developers.google.com/workspace/guides/configure-mcp-servers"
+                }
+              >
+                Google Desktop client setup
+              </SettingsSetupLink>
+              .
             </p>
             {google.id === "google-drive" ? (
               <p className="endpoint-flow__hint">
@@ -285,16 +305,7 @@ function McpClientSetupDialog(
                 this service across the account.
               </p>
             ) : null}
-            <SettingsSetupLink
-              host={getInjectedHostBridge()}
-              href={
-                google.setupGuide ??
-                "https://developers.google.com/workspace/guides/configure-mcp-servers"
-              }
-            >
-              Google Desktop client setup
-            </SettingsSetupLink>
-          </>
+          </div>
         )}
         {props.setup.mcpPermissionProfile === "github-repositories-read-write" ? (
           <p className="endpoint-flow__hint">{GITHUB_REPOSITORY_PERMISSION_NOTICE}</p>
@@ -317,26 +328,23 @@ function McpClientSetupDialog(
         </div>
         <div className="endpoint-flow__field">
           <label htmlFor={`${ids}-callback`}>Callback address</label>
-          <OctantInput
-            aria-describedby={`${ids}-callback-hint`}
-            id={`${ids}-callback`}
-            readOnly
-            value={display.text(props.setup.callback, "host")}
-          />
+          <div className="endpoint-flow__add-row">
+            <OctantInput
+              aria-describedby={`${ids}-callback-hint`}
+              id={`${ids}-callback`}
+              readOnly
+              value={display.text(props.setup.callback, "host")}
+            />
+            <OctantButton onClick={() => void copyCallback()} type="button" variant="outline">
+              Copy callback
+            </OctantButton>
+          </div>
           <span className="endpoint-flow__hint" id={`${ids}-callback-hint`}>
             {google === undefined
               ? "Register this exact address with your app. Octant keeps it across restarts; the port must be free when you sign in."
               : "Your Desktop client receives the browser's reply on this computer. Octant keeps this loopback address across restarts; its port must be free when you sign in."}
           </span>
-          <OctantButton
-            onClick={() => void copyCallback()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            Copy callback
-          </OctantButton>
-          <span role="status">
+          <span className="endpoint-flow__hint" role="status">
             {copyResult === "copied"
               ? "Callback copied."
               : copyResult === "unavailable"
@@ -347,30 +355,33 @@ function McpClientSetupDialog(
           </span>
         </div>
         {google !== undefined ? null : (
-          <OctantToggleGroup
-            aria-label="Client identity"
-            onValueChange={(values) => {
-              const value = values[0];
-              if (value === "registered" || value === "metadata-document") {
-                setKind(value);
-                if (value === "metadata-document") setAuthentication("none");
-              }
-            }}
-            value={[kind]}
-          >
-            <OctantToggleGroupItem value="registered">Registered client</OctantToggleGroupItem>
-            <OctantToggleGroupItem
-              disabled={!props.setup.metadataClientSupported}
-              value="metadata-document"
+          <div className="endpoint-flow__field">
+            <span>Client identity</span>
+            <OctantToggleGroup
+              aria-label="Client identity"
+              onValueChange={(values) => {
+                const value = values[0];
+                if (value === "registered" || value === "metadata-document") {
+                  setKind(value);
+                  if (value === "metadata-document") setAuthentication("none");
+                }
+              }}
+              value={[kind]}
             >
-              Client metadata URL
-            </OctantToggleGroupItem>
-          </OctantToggleGroup>
-        )}
-        {google !== undefined || props.setup.metadataClientSupported ? null : (
-          <p className="endpoint-flow__hint">
-            This authorization server does not advertise client metadata URLs.
-          </p>
+              <OctantToggleGroupItem value="registered">Registered client</OctantToggleGroupItem>
+              <OctantToggleGroupItem
+                disabled={!props.setup.metadataClientSupported}
+                value="metadata-document"
+              >
+                Client metadata URL
+              </OctantToggleGroupItem>
+            </OctantToggleGroup>
+            {props.setup.metadataClientSupported ? null : (
+              <span className="endpoint-flow__hint">
+                This authorization server does not advertise client metadata URLs.
+              </span>
+            )}
+          </div>
         )}
         <div className="endpoint-flow__field">
           <label htmlFor={`${ids}-client`}>
@@ -382,7 +393,7 @@ function McpClientSetupDialog(
           </label>
           <OctantInput
             aria-describedby={`${ids}-client-hint`}
-            aria-invalid={problem !== undefined && clientId.trim().length === 0}
+            aria-invalid={missing === "client" && clientId.trim().length === 0}
             autoComplete="off"
             id={`${ids}-client`}
             ref={clientIdInput}
@@ -394,89 +405,103 @@ function McpClientSetupDialog(
               ? "An HTTPS client metadata document supported by this authorization server."
               : "The public app identifier from your registration, not its client secret."}
           </span>
+          {missing === "client" && clientId.trim().length === 0 ? (
+            <OctantFieldError>
+              {kind === "metadata-document"
+                ? "Enter the client metadata URL."
+                : "Enter the client ID."}
+            </OctantFieldError>
+          ) : null}
         </div>
         {google !== undefined || kind === "metadata-document" ? null : (
-          <OctantToggleGroup
-            aria-label="Client authentication"
-            onValueChange={(values) => {
-              const value = values[0];
-              if (
-                value === "none" ||
-                value === "client_secret_post" ||
-                value === "client_secret_basic"
-              )
-                setAuthentication(value);
-            }}
-            value={[authentication]}
-          >
-            <OctantToggleGroupItem
-              disabled={!props.setup.authenticationMethods.includes("none")}
-              value="none"
-            >
-              Public client
-            </OctantToggleGroupItem>
-            <OctantToggleGroupItem
-              disabled={!props.setup.authenticationMethods.includes("client_secret_post")}
-              value="client_secret_post"
-            >
-              Client secret (POST)
-            </OctantToggleGroupItem>
-            <OctantToggleGroupItem
-              disabled={!props.setup.authenticationMethods.includes("client_secret_basic")}
-              value="client_secret_basic"
-            >
-              Client secret (Basic)
-            </OctantToggleGroupItem>
-          </OctantToggleGroup>
-        )}
-        {authentication === "none" ? null : (
           <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-destination`}>Client secret destination</label>
-            <OctantInput
-              id={`${ids}-destination`}
-              readOnly
-              value={display.text(props.setup.tokenEndpoint, "host")}
-            />
-            <label htmlFor={`${ids}-secret`}>Client secret item reference</label>
-            <OctantInput
-              aria-describedby={`${ids}-secret-hint`}
-              autoComplete="off"
-              disabled={!canLinkSecret}
-              id={`${ids}-secret`}
-              placeholder={display.enabled ? undefined : "op://Private/My app/client secret"}
-              ref={secretInput}
-              spellCheck={false}
-              {...display.field(reference, setReference, "secret")}
-            />
-            <span className="endpoint-flow__hint" id={`${ids}-secret-hint`}>
-              {hasSavedSecret
-                ? "The saved secret is kept. Enter another item reference only to replace it."
-                : canLinkSecret
-                  ? "An item in your linked 1Password store. Octant checks it on this computer and keeps only a reference."
-                  : (linkFirst ??
-                    "Link a secret store in Settings to choose a client secret. This form never takes the secret value.")}
-            </span>
+            <span>Client authentication</span>
+            <OctantToggleGroup
+              aria-label="Client authentication"
+              onValueChange={(values) => {
+                const value = values[0];
+                if (
+                  value === "none" ||
+                  value === "client_secret_post" ||
+                  value === "client_secret_basic"
+                )
+                  setAuthentication(value);
+              }}
+              value={[authentication]}
+            >
+              <OctantToggleGroupItem
+                disabled={!props.setup.authenticationMethods.includes("none")}
+                value="none"
+              >
+                Public client
+              </OctantToggleGroupItem>
+              <OctantToggleGroupItem
+                disabled={!props.setup.authenticationMethods.includes("client_secret_post")}
+                value="client_secret_post"
+              >
+                Client secret (POST)
+              </OctantToggleGroupItem>
+              <OctantToggleGroupItem
+                disabled={!props.setup.authenticationMethods.includes("client_secret_basic")}
+                value="client_secret_basic"
+              >
+                Client secret (Basic)
+              </OctantToggleGroupItem>
+            </OctantToggleGroup>
           </div>
         )}
-        {problem === undefined ? null : (
-          <OctantAlert tone="warning">{setupMessage(problem, display.enabled)}</OctantAlert>
+        {authentication === "none" ? null : (
+          <>
+            <div className="endpoint-flow__field">
+              <label htmlFor={`${ids}-destination`}>Client secret destination</label>
+              <OctantInput
+                id={`${ids}-destination`}
+                readOnly
+                value={display.text(props.setup.tokenEndpoint, "host")}
+              />
+            </div>
+            <div className="endpoint-flow__field">
+              <label htmlFor={`${ids}-secret`}>Client secret item reference</label>
+              <OctantInput
+                aria-describedby={`${ids}-secret-hint`}
+                aria-invalid={missing === "secret" && reference.trim().length === 0}
+                autoComplete="off"
+                disabled={!canLinkSecret}
+                id={`${ids}-secret`}
+                placeholder={display.enabled ? undefined : "op://Private/My app/client secret"}
+                ref={secretInput}
+                spellCheck={false}
+                {...display.field(reference, setReference, "secret")}
+              />
+              <span className="endpoint-flow__hint" id={`${ids}-secret-hint`}>
+                {hasSavedSecret
+                  ? "The saved secret is kept. Enter another item reference only to replace it."
+                  : canLinkSecret
+                    ? "An item in your linked 1Password store. Octant checks it on this computer and keeps only a reference."
+                    : (linkFirst ??
+                      "Link a secret store in Settings to choose a client secret. This form never takes the secret value.")}
+              </span>
+              {missing === "secret" && needsSecret && reference.trim().length === 0 ? (
+                <OctantFieldError>Enter the client secret's item reference.</OctantFieldError>
+              ) : null}
+            </div>
+          </>
         )}
-        <div className="endpoint-flow__actions">
+        {problem === undefined ? null : (
+          <OctantAlert tone="danger">{setupMessage(problem, display.enabled)}</OctantAlert>
+        )}
+        <OctantDialogFooter reason={held} reasonId={`${ids}-held`}>
           <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
             Cancel
           </OctantButton>
           <OctantButton
-            disabled={
-              busy ||
-              props.disabled ||
-              !props.setup.authenticationMethods.includes(authentication) ||
-              (needsSecret && !canLinkSecret)
-            }
+            {...(held === undefined ? {} : { "aria-describedby": `${ids}-held` })}
+            disabled={busy || props.disabled || held !== undefined}
             type="submit"
           >
             Save client setup
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

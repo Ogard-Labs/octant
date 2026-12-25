@@ -850,6 +850,15 @@ describe("an agent's reads", () => {
     if (result.status !== "found") throw new Error(`the read answered ${result.status}`);
     expect(result.outcome).toBe("completed");
     expect(JSON.parse(result.text)).toEqual({ outcome: "completed", value: { answer: 42 } });
+    // The page counts a run's duration to this moment, so only an ended run has one.
+    const summaryOf = (id: string) => {
+      const read = service.run(agentReader(), id);
+      if (read.status !== "found") throw new Error(`the read answered ${read.status}`);
+      return read.run;
+    };
+    const { endedAt, startedAt } = summaryOf(finished);
+    expect(Date.parse(endedAt ?? "")).toBeGreaterThanOrEqual(Date.parse(startedAt));
+    expect(summaryOf(runId).endedAt).toBeUndefined();
   });
 
   it("find nothing of another Project's runs, the same as an unknown run id", async () => {

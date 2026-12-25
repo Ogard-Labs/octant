@@ -1085,7 +1085,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
 
     if (!bulkActive) {
       // The same footer as the Folder side and Clone repositories: Cancel,
-      // then Create Project, held until a repository is chosen. Choosing one
+      // then Add Project, held until a repository is chosen. Choosing one
       // goes on to where it is cloned.
       return (
         <div className="github-onboarding__body">
@@ -1100,7 +1100,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               Cancel
             </OctantButton>
             <OctantButton aria-describedby="github-single-pick-reason" disabled type="button">
-              Create Project
+              Add Project
             </OctantButton>
           </OctantDialogFooter>
         </div>
@@ -1617,7 +1617,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                 : `${String(completedCount)} ${completedCount === 1 ? "repository" : "repositories"} cloned to disk.`
               : "No repositories were completed."}
             {withoutProjectCount > 0 && projectCount > 0
-              ? ` ${String(withoutProjectCount)} could not be added as a Project; add the folder from Create Project.`
+              ? ` ${String(withoutProjectCount)} could not be added as a Project; add its folder with Add Project.`
               : ""}
             {failedCount > 0 ? ` ${String(failedCount)} failed.` : ""}
             {cancelledCount > 0 ? ` ${String(cancelledCount)} cancelled.` : ""}

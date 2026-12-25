@@ -4,13 +4,22 @@ import {
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { INCREASED_CONTRAST_TEXT, type EditorColorProjection } from "@octant/theme/editor-colors";
-import { MONO_STYLE_TOKENS } from "@octant/theme";
+import {
+  hexToOklch,
+  MONO_STYLE_TOKENS,
+  resolveEffectiveTokens,
+  THEME_PRESETS,
+} from "@octant/theme";
 import { act, render } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { followSystemIncreasedContrast } from "./increasedContrastAttribute";
-import { ThemeSettingsProvider, useEditorColorProjection } from "./ThemeSettingsProvider";
+import {
+  ThemeSettingsProvider,
+  useEditorColorProjection,
+  useTerminalColorProjection,
+} from "./ThemeSettingsProvider";
 
 /** A see-through layer the provider wrote on the root: its colour and how much of it there is. */
 function glassLayer(property: string): { readonly color: string; readonly percent: number } {
@@ -20,15 +29,13 @@ function glassLayer(property: string): { readonly color: string; readonly percen
   return { color: layer[1] ?? "", percent: Number(layer[2]) };
 }
 
-/** What one level paints, in percent: the ground, the sheet's veil over it, and the two together. */
-type Densities = readonly [ground: number, step: number, stacked: number];
-
+/** How dense the sidebar's and the page's ground are painted at each level, in percent. */
 interface GlassDensities {
   readonly mode: "dark" | "light";
   readonly at: string;
   readonly tint?: number;
-  readonly subtle: Densities;
-  readonly strong: Densities;
+  readonly subtle: number;
+  readonly strong: number;
 }
 
 const channels = (hex: string): ReadonlyArray<number> =>
@@ -88,7 +95,7 @@ describe("ThemeSettingsProvider", () => {
     expect(read("float")).toBe("");
   });
 
-  it("projects the semantic palette and legacy surface aliases in light mode", () => {
+  it("paints the page, its fills and its lines as the window shows them, with the legacy surface aliases, in light mode", () => {
     const result = render(
       <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
         <div>Theme content</div>
@@ -96,28 +103,178 @@ describe("ThemeSettingsProvider", () => {
     );
 
     const root = document.documentElement;
+    const read = (role: string) => root.style.getPropertyValue(`--octant-${role}`);
     expect(root.dataset.octantThemeMode).toBe("light");
-    expect(root.style.getPropertyValue("--octant-workspace")).toBe("#ffffff");
-    expect(root.style.getPropertyValue("--octant-surface")).toBe("#ffffff");
-    expect(root.style.getPropertyValue("--octant-surface-raised")).toBe("#fcfcfb");
-    expect(root.style.getPropertyValue("--octant-surface-muted")).toBe("#f0f0ef");
-    expect(root.style.getPropertyValue("--octant-border-subtle")).toBe("#e0e0de");
-    expect(root.style.getPropertyValue("--octant-focus")).toBe("#0169cc");
-    expect(root.style.getPropertyValue("--octant-palette-green")).toBe("#41761c");
-    expect(root.style.getPropertyValue("--octant-sidebar-translucent")).toBe(
-      "color-mix(in srgb, var(--octant-workspace-base) 88%, transparent)",
+    for (const page of ["workspace", "surface", "surface-canvas", "app-background", "chrome"]) {
+      expect(read(page), page).toBe("#fcfcfb");
+    }
+    expect(read("workspace-base")).toBe("#fcfcfb");
+    expect(read("sidebar")).toBe("#efefec");
+    expect(read("sidebar-opaque")).toBe("#efefec");
+    expect(read("surface-raised")).toBe("#f9f9f7");
+    expect(read("surface-muted")).toBe("#ededeb");
+    expect(read("surface-hover")).toBe("#e1e1df");
+    expect(read("surface-selected")).toBe("#e8e8e6");
+    expect(read("border-subtle")).toBe("#ddddda");
+    expect(read("focus")).toBe("#0169cc");
+    expect(read("palette-green")).toBe("#41761c");
+    // Glass on the sidebar alone stands beside the opaque page, so it is the
+    // painted sidebar at a ground's density; the window's own glass is tinted
+    // with the theme's two.
+    expect(read("sidebar-translucent")).toBe(
+      "color-mix(in srgb, var(--octant-sidebar) 91.96%, transparent)",
     );
-    expect(root.style.getPropertyValue("--octant-sidebar-translucent-subtle")).toBe(
-      "color-mix(in srgb, #f8f8f7 88%, transparent)",
-    );
-    expect(root.style.getPropertyValue("--octant-workspace-translucent-subtle")).toBe(
+    expect(read("sidebar-translucent-subtle")).toBe("color-mix(in srgb, #f2f2f0 88%, transparent)");
+    expect(read("workspace-translucent-subtle")).toBe(
       "color-mix(in srgb, #ffffff 88%, transparent)",
     );
+    expect(read("glass-workspace")).toBe("#ffffff");
 
     result.unmount();
-    expect(root.style.getPropertyValue("--octant-surface")).toBe("");
-    expect(root.style.getPropertyValue("--octant-sidebar-translucent-subtle")).toBe("");
-    expect(root.style.getPropertyValue("--octant-workspace-translucent-subtle")).toBe("");
+    for (const role of [
+      "surface",
+      "sidebar",
+      "glass-workspace",
+      "sidebar-translucent",
+      "sidebar-translucent-subtle",
+      "workspace-translucent-subtle",
+    ]) {
+      expect(read(role), role).toBe("");
+    }
+  });
+
+  it("writes every role as the window paints it, in every preset, with the sidebar a step darker than the page", () => {
+    const root = document.documentElement;
+    const read = (role: string) => root.style.getPropertyValue(`--octant-${role}`);
+    for (const preset of THEME_PRESETS) {
+      for (const mode of preset.supportedModes) {
+        const settings = decodeThemeSettings({
+          ...DEFAULT_THEME_SETTINGS,
+          mode,
+          [`${mode}PresetId`]: preset.id,
+        });
+        const { painted, surfaces } = resolveEffectiveTokens(settings, mode === "dark");
+        const result = render(
+          <ThemeSettingsProvider settings={settings}>{null}</ThemeSettingsProvider>,
+        );
+        const name = `${preset.id} ${mode}`;
+        for (const [role, color] of Object.entries(painted)) {
+          expect(read(role), `${name} ${role}`).toBe(color);
+        }
+        expect(read("workspace"), name).toBe(surfaces.base);
+        const step = hexToOklch(read("workspace")).l - hexToOklch(read("sidebar")).l;
+        // Black is the floor: an OLED page is too near it for a whole step.
+        if (read("sidebar") === "#000000") expect(step, name).toBeGreaterThan(0);
+        else expect(step, name).toBeGreaterThan(0.028);
+        result.unmount();
+        for (const role of Object.keys(painted)) expect(read(role), `${name} ${role}`).toBe("");
+      }
+    }
+  });
+
+  it("paints a colour the person set themselves as they set it", () => {
+    const settings = decodeThemeSettings({
+      ...DEFAULT_THEME_SETTINGS,
+      mode: "dark",
+      semanticOverrides: [{ role: "sidebar", color: "#303040", mode: "dark" }],
+    });
+    const result = render(
+      <ThemeSettingsProvider settings={settings}>{null}</ThemeSettingsProvider>,
+    );
+    const { style } = document.documentElement;
+    expect(style.getPropertyValue("--octant-sidebar")).toBe("#303040");
+    expect(style.getPropertyValue("--octant-workspace")).toBe("#232322");
+    expect(glassLayer("--octant-sidebar-ground-subtle").color).toBe("#303040");
+    result.unmount();
+  });
+
+  it.each(["dark", "light"] as const)(
+    "leaves no colour of the %s theme behind once it unmounts",
+    (mode) => {
+      const root = document.documentElement;
+      const result = render(
+        <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode, glassTint: 60 }}>
+          {null}
+        </ThemeSettingsProvider>,
+      );
+      expect(root.style.cssText).toContain("--octant-workspace-ground-strong");
+      result.unmount();
+      expect(root.style.cssText).not.toContain("--oct");
+    },
+  );
+
+  it("gives the cards that ask the theme's own colours, which the page's step does not move, until it unmounts", () => {
+    const { style } = document.documentElement;
+    const read = (role: string) => style.getPropertyValue(`--octant-ask-theme-${role}`);
+    const written = {
+      dark: {
+        floating: "#1b1b1e",
+        control: "#222226",
+        "control-hover": "#2b2b30",
+        "control-pressed": "#333338",
+        border: "#28282d",
+        "border-strong": "#43434a",
+        "text-muted": "#82828a",
+      },
+      light: {
+        floating: "#fcfcfb",
+        control: "#f0f0ef",
+        "control-hover": "#e4e4e3",
+        "control-pressed": "#d6d6d5",
+        border: "#e0e0de",
+        "border-strong": "#bdbdbb",
+        "text-muted": "#6b6b74",
+      },
+    } as const;
+    for (const mode of ["dark", "light"] as const) {
+      const result = render(
+        <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode }}>
+          {null}
+        </ThemeSettingsProvider>,
+      );
+      for (const [role, color] of Object.entries(written[mode])) {
+        expect(read(role), `${mode} ${role}`).toBe(color);
+      }
+      // The page's own control took the step the card's did not.
+      expect(style.getPropertyValue("--octant-control")).not.toBe(read("control"));
+      // Increased contrast swaps the inks in the stylesheet, so no inline copy
+      // of one may stand in its way.
+      result.rerender(
+        <ThemeSettingsProvider
+          settings={{ ...DEFAULT_THEME_SETTINGS, mode, increasedContrast: true }}
+        >
+          {null}
+        </ThemeSettingsProvider>,
+      );
+      expect(read("text-muted")).toBe("");
+      expect(read("control")).not.toBe("");
+      result.unmount();
+      for (const role of Object.keys(written[mode])) expect(read(role), role).toBe("");
+    }
+  });
+
+  it("draws the code editor and the terminal on the page the window paints", () => {
+    const seen: Array<readonly [string, string]> = [];
+    const Probe = () => {
+      seen.push([
+        useEditorColorProjection().background,
+        useTerminalColorProjection().palette.background,
+      ]);
+      return null;
+    };
+    const result = render(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "dark" }}>
+        <Probe />
+      </ThemeSettingsProvider>,
+    );
+    expect(seen.at(-1)).toEqual(["#232322", "#232322"]);
+    result.rerender(
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
+        <Probe />
+      </ThemeSettingsProvider>,
+    );
+    expect(seen.at(-1)).toEqual(["#fcfcfb", "#fcfcfb"]);
+    result.unmount();
   });
 
   it("remembers the chosen mode so the next window can paint it on its first frame", () => {
@@ -151,6 +308,7 @@ describe("ThemeSettingsProvider", () => {
     expect(root.dataset.octantThemeMode).toBe("light");
     expect(root.style.colorScheme).toBe("light");
     expect(root.style.getPropertyValue("--octant-workspace")).toBe("#ffffff");
+    expect(root.style.getPropertyValue("--octant-ask-theme-control")).toBe("#f0f0ef");
     expect(root.getAttribute("data-octant-increased-contrast")).toBe("true");
 
     result.unmount();
@@ -175,33 +333,20 @@ describe("ThemeSettingsProvider", () => {
   });
 
   it.each([
-    // The stacked densities are the ones the list and the stage shared while
-    // they stood in one panel, to a hundredth of a percent.
-    { mode: "dark", at: "its own levels", subtle: [86.4, 14, 88.3], strong: [78.02, 14, 81.1] },
-    { mode: "light", at: "its own levels", subtle: [90.65, 14, 91.96], strong: [87.44, 14, 89.2] },
+    // The coat with most of a second one, to a hundredth of a percent.
+    { mode: "dark", at: "its own levels", subtle: 88.3, strong: 81.1 },
+    { mode: "light", at: "its own levels", subtle: 91.96, strong: 89.2 },
     // A saved Tint under the floor of 45% is painted at it, in both levels.
-    {
-      mode: "dark",
-      at: "a Tint of 8",
-      tint: 8,
-      subtle: [71.22, 14, 75.25],
-      strong: [71.22, 14, 75.25],
-    },
-    {
-      mode: "light",
-      at: "a Tint of 45",
-      tint: 45,
-      subtle: [71.22, 14, 75.25],
-      strong: [71.22, 14, 75.25],
-    },
-    // Near the ceiling less than a whole step is left: the ground is the coat
-    // alone and the sheet takes what there is, and at the ceiling nothing.
-    { mode: "dark", at: "a Tint of 89", tint: 89, subtle: [89, 9, 89.99], strong: [89, 9, 89.99] },
-    { mode: "dark", at: "a Tint of 90", tint: 90, subtle: [90, 0, 90], strong: [90, 0, 90] },
+    { mode: "dark", at: "a Tint of 8", tint: 8, subtle: 75.25, strong: 75.25 },
+    { mode: "light", at: "a Tint of 45", tint: 45, subtle: 75.25, strong: 75.25 },
+    // Near the ceiling less than a whole second coat is left, and at the
+    // ceiling none.
+    { mode: "dark", at: "a Tint of 89", tint: 89, subtle: 89.99, strong: 89.99 },
+    { mode: "dark", at: "a Tint of 90", tint: 90, subtle: 90, strong: 90 },
     // The thickest Tint is still under light's ceiling of 92%.
-    { mode: "light", at: "a Tint of 90", tint: 90, subtle: [90.7, 14, 92], strong: [90.7, 14, 92] },
+    { mode: "light", at: "a Tint of 90", tint: 90, subtle: 92, strong: 92 },
   ] satisfies ReadonlyArray<GlassDensities>)(
-    "lays the window's ground nearly as dense as the sheet, and the sheet one small step over it, in $mode at $at",
+    "tints the sidebar and the page at one density, each in its own colour, in $mode at $at",
     ({ mode, tint, ...levels }: GlassDensities) => {
       const result = render(
         <ThemeSettingsProvider
@@ -214,24 +359,28 @@ describe("ThemeSettingsProvider", () => {
           <div>Theme content</div>
         </ThemeSettingsProvider>,
       );
+      const { style } = document.documentElement;
       for (const level of ["subtle", "strong"] as const) {
-        const [ground, step, stacked] = levels[level];
-        const painted = glassLayer(`--octant-workspace-ground-${level}`);
-        const veil = glassLayer(`--octant-workspace-sheet-veil-${level}`);
-        expect(painted.percent, `${level} ground`).toBe(ground);
-        expect(veil.percent, `${level} step`).toBe(step);
-        // Both are the workspace colour, so they stack as one.
-        expect(painted.color).toBe(veil.color);
-        expect(
-          100 - ((100 - painted.percent) * (100 - veil.percent)) / 100,
-          `${level} stacked`,
-        ).toBeCloseTo(stacked, 2);
+        const page = glassLayer(`--octant-workspace-ground-${level}`);
+        const sidebar = glassLayer(`--octant-sidebar-ground-${level}`);
+        expect(page.percent, `${level} page`).toBeCloseTo(levels[level], 2);
+        expect(sidebar.percent, `${level} sidebar`).toBe(page.percent);
+        // The step between the two is the theme's, so it shows over any desktop.
+        expect(page.color).toBe(mode === "dark" ? "#121214" : "#ffffff");
+        expect(sidebar.color).toBe(mode === "dark" ? "#0b0b0c" : "#f2f2f0");
+        expect(hexToOklch(page.color).l - hexToOklch(sidebar.color).l).toBeGreaterThan(0.028);
+        // The coat alone, which a picture's veil is made of, is a lighter layer
+        // of the same colour.
+        const coat = glassLayer(`--octant-workspace-translucent-${level}`);
+        expect(coat.color).toBe(page.color);
+        expect(coat.percent).toBeLessThanOrEqual(page.percent);
       }
       result.unmount();
-      for (const level of ["subtle", "strong"]) {
-        const { style } = document.documentElement;
-        expect(style.getPropertyValue(`--octant-workspace-ground-${level}`)).toBe("");
-        expect(style.getPropertyValue(`--octant-workspace-sheet-veil-${level}`)).toBe("");
+      for (const role of ["sidebar", "workspace"]) {
+        for (const level of ["subtle", "strong"]) {
+          expect(style.getPropertyValue(`--octant-${role}-ground-${level}`)).toBe("");
+          expect(style.getPropertyValue(`--octant-${role}-translucent-${level}`)).toBe("");
+        }
       }
     },
   );
@@ -245,7 +394,7 @@ describe("ThemeSettingsProvider", () => {
     { mode: "light", level: "subtle", desktop: 0, list: 4.5 },
     { mode: "light", level: "strong", desktop: 0, list: 4.5 },
   ] as const)(
-    "keeps a thread row's age and the group captions readable on the ground over the worst desktop in $mode $level",
+    "keeps a thread row's age, the group captions and the page's meta readable on their grounds over the worst desktop in $mode $level",
     ({ mode, level, desktop, list }) => {
       const result = render(
         <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode }}>
@@ -254,11 +403,13 @@ describe("ThemeSettingsProvider", () => {
       );
       const root = document.documentElement;
       const ink = (role: string) => root.style.getPropertyValue(`--octant-text-${role}`);
-      const ground = glassLayer(`--octant-workspace-ground-${level}`);
-      const behind = channels(ground.color).map(
-        (channel) => (channel * ground.percent + desktop * (100 - ground.percent)) / 100,
-      );
-      expect(contrast(channels(ink("secondary")), behind)).toBeGreaterThanOrEqual(list);
+      for (const role of ["sidebar", "workspace"]) {
+        const ground = glassLayer(`--octant-${role}-ground-${level}`);
+        const behind = channels(ground.color).map(
+          (channel) => (channel * ground.percent + desktop * (100 - ground.percent)) / 100,
+        );
+        expect(contrast(channels(ink("secondary")), behind), role).toBeGreaterThanOrEqual(list);
+      }
       result.unmount();
     },
   );
@@ -297,19 +448,27 @@ describe("ThemeSettingsProvider", () => {
     result.unmount();
   });
 
-  it("honors workspace depth, defaults to subtle and suppresses it under increased contrast", () => {
+  it("paints flat unless the person chose a depth, honours a saved Subtle or Raised, and suppresses it under increased contrast", () => {
     const draw = (settings: ThemeSettings) => (
       <ThemeSettingsProvider settings={settings}>
         <div />
       </ThemeSettingsProvider>
     );
     const root = document.documentElement;
-    const result = render(draw(DEFAULT_THEME_SETTINGS));
-    expect(root.dataset.octantDepth).toBe("subtle");
-    result.rerender(draw({ ...DEFAULT_THEME_SETTINGS, depth: "raised" }));
-    expect(root.dataset.octantDepth).toBe("raised");
-    result.rerender(draw({ ...DEFAULT_THEME_SETTINGS, depth: "raised", increasedContrast: true }));
+    // A theme saved before the choice existed carries no depth.
+    const older = decodeThemeSettings({ ...DEFAULT_THEME_SETTINGS });
+    expect(older.depth).toBeUndefined();
+    const result = render(draw(older));
     expect(root.dataset.octantDepth).toBe("flat");
+    for (const depth of ["subtle", "raised", "flat"] as const) {
+      // As it comes back from storage: the choice survives decoding untouched.
+      const saved = decodeThemeSettings({ ...DEFAULT_THEME_SETTINGS, depth });
+      expect(saved.depth).toBe(depth);
+      result.rerender(draw(saved));
+      expect(root.dataset.octantDepth).toBe(depth);
+      result.rerender(draw({ ...saved, increasedContrast: true }));
+      expect(root.dataset.octantDepth).toBe("flat");
+    }
     result.unmount();
     expect(root.dataset.octantDepth).toBeUndefined();
   });

@@ -55,6 +55,39 @@ describe("CanvasCommentsPanel", () => {
     expect(within(threads).getByText("You · paired device")).toBeInTheDocument();
   });
 
+  it("says when a comment and each reply were written", async () => {
+    const written = (hoursAgo: number) =>
+      new Date(Date.now() - hoursAgo * 3_600_000 - 60_000).toISOString() as never;
+    render(
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={canvasFixture}
+        load={async () =>
+          ready([
+            {
+              comment: { ...existing.comment, createdAt: written(5) },
+              replies: [
+                {
+                  replyId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" as never,
+                  commentId,
+                  author,
+                  body: "A queue it is.",
+                  createdAt: written(2),
+                },
+              ],
+            },
+          ])
+        }
+        send={vi.fn()}
+      />,
+    );
+    const threads = await screen.findByRole("list", { name: "Comment threads" });
+    expect(within(threads).getByText("5h ago")).toBeInTheDocument();
+    const reply = within(threads).getByText("A queue it is.");
+    expect(within(reply).getByText("2h ago")).toBeInTheDocument();
+  });
+
   it("names a comment on an area by the block the area is on", async () => {
     const onArea: CanvasCommentThread = {
       comment: {

@@ -134,7 +134,7 @@ async function dispatchPortCall(
     case "narration.narrate": {
       if (port.narration === undefined) return undefined;
       if (port.turn.inPlan()) {
-        return { status: "refused", reason: "Plan mode cannot create audio files." };
+        return { status: "refused", reason: "Plan access cannot create audio files." };
       }
       if (port.turn.unattended || !port.turn.allowed()) {
         return { status: "refused", reason: "Narration is unavailable for this turn." };

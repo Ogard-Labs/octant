@@ -17,6 +17,7 @@ import type {
 } from "../ProviderOAuthSignIn";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
 import { bedrockConfigurationFrom } from "./configurationValues";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 type BedrockInstance = Extract<ProviderInstance, { driverKind: "amazon-bedrock" }>;
 
@@ -103,14 +104,10 @@ export function BedrockConfigurationForm(props: {
         </OctantAlert>
       )}
       <div className="provider-card__edit-actions">
-        <OctantButton
-          aria-label={`Save Amazon Bedrock settings for ${name}`}
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-        >
-          Save
-        </OctantButton>
+          label={`Save Amazon Bedrock settings for ${name}`}
+        />
       </div>
     </form>
   );

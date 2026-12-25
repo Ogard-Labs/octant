@@ -1,5 +1,5 @@
 import { threadSnoozeChoices } from "@octant/domain";
-import { couldNotDo } from "../shell/windowNotice";
+import { couldNot } from "../shell/windowNotice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadRestRowActions } from "../app/threadRestRowActions";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
@@ -121,7 +121,7 @@ describe("the commands for the thread in front", () => {
         "Settle",
         "Never settle automatically",
         ...snoozeTitles(),
-        "Archive",
+        "Archive this thread",
       ]);
     },
   );
@@ -146,7 +146,7 @@ describe("the commands for the thread in front", () => {
         "Settle",
         "Never settle automatically",
         "Wake",
-        "Archive",
+        "Archive this thread",
       ]);
     },
   );
@@ -290,7 +290,7 @@ describe("the commands for the thread in front", () => {
     run(frontCommands("chat", {}, shell), "Settle");
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
-        couldNotDo("This thread is waiting on you."),
+        couldNot("settle the thread", "This thread is waiting on you."),
       ),
     );
   });
@@ -335,9 +335,9 @@ describe("the commands for the thread in front", () => {
 
   it("archives the thread in front of each mode through that mode's own command", async () => {
     const shell = shellActions();
-    run(frontCommands("code", {}, shell), "Archive");
-    run(frontCommands("chat", {}, shell), "Archive");
-    run(frontCommands("work", {}, shell), "Archive");
+    run(frontCommands("code", {}, shell), "Archive this thread");
+    run(frontCommands("chat", {}, shell), "Archive this thread");
+    run(frontCommands("work", {}, shell), "Archive this thread");
     await vi.dynamicImportSettled();
 
     expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID);

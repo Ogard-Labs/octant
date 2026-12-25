@@ -77,10 +77,10 @@ on the host disables downloads while keeping local and cached browsers usable.
   stored-profile site approval. See
   [Browser profiles](browser-profiles.md#choosing-a-profile).
 - Every operation runs on the server's admission path: the thread's authority,
-  the model binding, the origin approval, Plan mode, the stale check, and the
+  the model binding, the origin approval, Plan access, the stale check, and the
   credential check. No operation adds authority a page did not already have.
 
-## Plan mode
+## Plan access
 
 Plan may look and propose but changes nothing
 ([Architecture: principles](../architecture.md#overview-and-principles)). In
@@ -220,7 +220,7 @@ the page, the workspace, or the person is reached.
   video of the page while the call runs, as a thread capture the person
   can attach to a pull request; the model never receives the video. It
   needs a page already open and is admitted like a `screenshot`, in Plan
-  too, where only a recorded `flow-run` is refused ([Plan mode](#plan-mode));
+  too, where only a recorded `flow-run` is refused ([Plan access](#plan-access));
   a start that is refused answers `recording-refused` with the refusal, and the call does
   not run. The call's answer carries `recording` (`captureId`, `frames`,
   `durationMs`, and `truncated` when a bound cut it short) or
@@ -788,7 +788,7 @@ window.
 - **Who can save.** Only the agent tool: it names a held file by the id the
   runtime issued and the server resolves the rest, so no route and no paired
   device can name a host path or save a file. A CLI in a thread terminal and
-  Plan mode refuse (`download-needs-a-person`, `plan-mode-read-only`), and
+  Plan access refuse (`download-needs-a-person`, `plan-mode-read-only`), and
   such a turn holds no download. A Full person-paired device's turn holds and
   saves downloads as a local window's does (maintainer decision, 2026-11-12),
   while restricted, below-Full, and hub-introduced devices remain refused with
@@ -866,7 +866,7 @@ window.
 - `steps` runs up to 10 operations in one call. Each step is written exactly as
   the operation would be alone, and runs through the same path a single call
   takes, so the server admits each step on its own: the thread's authority, the
-  model binding, the origin approval, Plan mode, the stale check, and the
+  model binding, the origin approval, Plan access, the stale check, and the
   credential check.
 - The first step that fails ends the batch. The answer names it (its number,
   its operation, and its own refusal or failure) and lists the steps that ran
@@ -919,7 +919,7 @@ runs, not when it was recorded.
   counts and first address.
 - **Replay.** `flow-run` with a `name` runs the steps in order with no model turn
   between them, each through exactly the path a single call takes: thread
-  authority, model binding, origin approval, Plan mode, the stale check, and the
+  authority, model binding, origin approval, Plan access, the stale check, and the
   credential check. A step that acted by ref first takes a snapshot of the fresh
   page and picks the one element with the recorded role and name; none, or more
   than one, stops the replay. An untargeted keypress also takes a fresh snapshot
@@ -939,8 +939,8 @@ runs, not when it was recorded.
   paired device's turn saves and runs as a local window's does (maintainer
   decision, 2026-11-12; built for person-paired devices under
   [A paired device holds the page](#a-paired-device-holds-the-page); restricted
-  roster devices remain refused), and Plan mode lists but refuses to save or run
-  ([Plan mode](#plan-mode)). A routine or a subagent may run a flow, on a Private page only,
+  roster devices remain refused), and Plan access lists but refuses to save or run
+  ([Plan access](#plan-access)). A routine or a subagent may run a flow, on a Private page only,
   because the profile rules apply to each replayed step as to any call; it may
   not save one. A terminal grant has no flows. Chat has no Browser.
 - **Where flows live.** Flows are host data per Project, journaled as
@@ -1100,7 +1100,7 @@ use`), a size still applies. The person sees the page at the emulated size
     until it is restored. A paired device resizes and emulates as a local
     window does (maintainer decision, 2026-11-12; not built yet: today it
     cannot), and Plan
-    mode refuses it ([Plan mode](#plan-mode)).
+    access refuses it ([Plan access](#plan-access)).
 - Rationale: emulation is optional fields on `resize` rather than a separate
   operation. The operation already means "change how the page is sized, and
   restore it", it keeps one restore that undoes everything, and the model learns
@@ -1729,7 +1729,7 @@ twice.
   is admitted exactly where `diagnostics` is: the thread's authority, the
   model binding, the origin approval, the person's hold, and Plan, which
   admits it as it admits every read of the open page
-  ([Plan mode](#plan-mode)). It may be a
+  ([Plan access](#plan-access)). It may be a
   step of a batch, a flow does not store it, and its answer carries no
   `changed` line. The page's address and title come back with it, so a
   snapshot's refs stay good. Like every read, it marks the thread as having
@@ -2183,8 +2183,8 @@ hold either way.
   terminal grant, and the Project's page list.
 - The smoke test also records, saves, and replays a flow on a fresh page, stops
   at a renamed button, a different title, and an ambiguous element, asks again
-  for an origin a replay opens, refuses a save or a run in Plan mode and for a
-  paired device, and lists in Plan mode.
+  for an origin a replay opens, refuses a save or a run with Plan access and for a
+  paired device, and lists with Plan access.
 - `browserAppManagedTools.test.ts` (Work) and `codeAppManagedTools.test.ts`
   (Code) run one call of every operation in Plan from
   `browserToolPlanCalls.test-support.ts`, keyed like `BROWSER_OPERATION_EFFECT`:

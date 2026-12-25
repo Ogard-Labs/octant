@@ -1125,8 +1125,8 @@ export function canvasFetchPassthrough(url: string): Response | undefined {
 
 /**
  * A window that puts back no thread opens Home when the host has threads.
- * Tests that start from New thread leave it by Back, which shows the New
- * thread under it as the window restored it.
+ * Tests that start from New thread leave it by the window's Back, which shows
+ * the New thread under it as the window restored it.
  *
  * Home's page loads on demand. When no earlier test in the file has loaded it,
  * the window shows "Opening Home" for longer than the one-second default wait:
@@ -1135,8 +1135,8 @@ export function canvasFetchPassthrough(url: string): Response | undefined {
 export async function backFromLaunchHome(
   user: ReturnType<typeof userEvent.setup> = userEvent.setup(),
 ): Promise<void> {
-  const page = await screen.findByRole("region", { name: "Home" }, { timeout: 10_000 });
-  await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
+  await screen.findByRole("region", { name: "Home" }, { timeout: 10_000 });
+  await user.click(screen.getByRole("button", { name: "Back" }));
 }
 
 export async function openSidebarProject(user: ReturnType<typeof userEvent.setup>, name: string) {

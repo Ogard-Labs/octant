@@ -83,11 +83,6 @@ export function useSidebarRowProperties(): SidebarRowPropertyVisibility {
 type PresentedRowLayout = SidebarRowLayout & {
   /** The list's default row, drawn at the list's own type and insets. */
   readonly activityFeed?: boolean;
-  /**
-   * The row stands in Status or Activity, shelves included, where it names
-   * its computer whatever else is listed (`sidebarRowShowsComputer`).
-   */
-  readonly feed?: boolean;
 };
 
 export const SidebarRowLayoutContext = createContext<PresentedRowLayout | undefined>(undefined);

@@ -2,21 +2,6 @@
    readable column. Quick add sits at the top, one toolbar under it, then the
    rows, which carry no rule between them. */
 
-.todos-page {
-  --oct-surface-measure: 980px;
-}
-
-/* The Inbox's column opens at the same width, so both pages end on one edge. */
-@media (min-width: 1200px) {
-  .todos-page {
-    --oct-surface-measure: 1240px;
-  }
-}
-
-.todos-page .surface__inner {
-  margin-inline: var(--oct-surface-gutter) auto;
-}
-
 .todo-quick-add {
   display: grid;
   gap: var(--oct-space-2);
@@ -102,6 +87,50 @@
 
 .todos-page__note {
   padding: var(--oct-space-1) var(--oct-space-2);
+}
+
+/* What an empty list offers: a narrow column under the empty line, and flat
+   under the list once one of them is in it. */
+.todo-suggestions {
+  display: grid;
+  gap: var(--oct-space-1);
+  width: min(100%, 32rem);
+  margin-block-start: var(--oct-space-6);
+}
+
+.surface-page-empty > .todo-suggestions {
+  margin-inline: auto;
+}
+
+.todo-suggestions__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-suggestions__row {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-3);
+  padding-block: var(--oct-space-2);
+}
+
+.todo-suggestions__row + .todo-suggestions__row {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.todo-suggestions__copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+
+.todo-suggestions__copy > .oct-row-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .todo-chips {
@@ -323,6 +352,7 @@
 /* New to-do over any page: its title, then the add line under its label,
    as New plan labels its fields. */
 .todo-quick-add-dialog {
+  --octant-dialog-part-margin: 0px;
   display: grid;
   gap: var(--oct-space-3);
 }
@@ -338,10 +368,4 @@
   gap: var(--oct-space-1);
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
-}
-
-/* An outline button rests on the in-page card's fill, a step lighter than the
-   page in dark; on the page's card token it stood darker, a hole in the page. */
-.todos-page {
-  --octant-outline-rest: var(--octant-card-surface);
 }

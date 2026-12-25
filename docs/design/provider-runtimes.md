@@ -105,8 +105,8 @@ and Plan. With its tool servers on (every level but Plan) it starts with
 `strictMcpConfig: false` in every Project, so the account's own MCP servers,
 its claude.ai connectors, and its plugins' servers start
 (maintainer decision, 2026-11-14). In Plan, with tool servers off, a session
-whose person marked some of the account's servers "Read-only — allowed in
-Plan" also starts with `strictMcpConfig: false` and `user`, under a flag
+whose person marked some of the account's servers "Read-only — allowed with
+Plan access" also starts with `strictMcpConfig: false` and `user`, under a flag
 `allowedMcpServers` list of those servers and Octant's own and
 `disableClaudeAiConnectors`, so only the marked servers start; Codex switches
 every unmarked server off by name in a Plan thread's config, and OpenCode's
@@ -1737,7 +1737,7 @@ never installs or updates anything.
 When Claude Code, Codex or Google Antigravity is missing, Octant offers **Install** where
 the person would otherwise be told to install it from its maker: the
 runtime's setup step in the provider catalog, and its "Not installed" row in
-first run. Discovery still never installs anything; only that click does.
+first run, which is there before the host holds an account for it. Discovery still never installs anything; only that click does.
 
 - **What runs.** The maker's own installer script: `https://claude.ai/install.sh`
   for Claude Code, `https://chatgpt.com/codex/install.sh` for Codex and
@@ -1757,7 +1757,9 @@ Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
 - **What Octant can and cannot check.** Octant cannot check the script,
   and says so before the click: "Downloads Claude Code's installer from
   claude.ai and runs it on this computer as you, then switches Claude Code
-  on. Octant cannot check the installer." The Claude Code and Codex scripts check the SHA-256 of
+  on. Octant cannot check the installer." First run says that once for its list
+  and names each maker's site on the row
+  ([Start screen: First run](start-screen.md#first-run)). The Claude Code and Codex scripts check the SHA-256 of
   the release it downloads against its maker's published checksums (read
   2026-12-09).
 - **How it runs.** Like the runtime's own updater, the installer runs
@@ -1948,7 +1950,7 @@ Plan admits only the Browser operations that read the page already open in
 the thread's own Browser (`audit` among them) and `stop`, and refuses every
 other one as `plan-mode-read-only`, a recording included, from one table of
 operations; a recording already running when Plan begins is stopped and
-discarded ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)).
+discarded ([Browser for agents: Plan access](browser-agent-tool.md#plan-access)).
 Downloads in the agent's Browser
 are blocked on every page unless the person turns on "Let agents download
 files" in Settings (a shell setting a local window or a device the host's own person paired writes by maintainer decision, 2026-11-12; off by
@@ -2111,7 +2113,7 @@ starts a Code session at the same level, and a Work turn journals `shell` and
   thread has, on the network its level resolves, under the same harness
   authority.
 - **Host:** a Work thread takes Auto, Ask first, Accept edits, or Full access
-  from Settings › Chat & Work when it is created and switches from its composer
+  from Settings › Threads when it is created and switches from its composer
   (`change-work-thread-access`, journaled on the thread); raising a thread or
   the Settings default to Full access is open to a local window and to a device the host's own person paired, as in Code (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
   a routine, a delegated turn) runs the turn at the thread's level clamped to

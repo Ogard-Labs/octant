@@ -1,30 +1,30 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
-import type { CodeBoardCard, CodeThreadId } from "@octant/contracts";
+import type { CodeThreadId } from "@octant/contracts";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { matchProjectForLinearIssue } from "@octant/domain";
 import { enabledModes } from "@octant/domain/mode-policy";
 import { threadListId } from "../home/homeListRows";
 import { useCallback, useMemo, useRef } from "react";
-import { useContinueCards } from "../code/useContinueCards";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
-import type { HomeGitlabPullRequests, IssuesReadSource } from "../home/board/reads/sources";
-import { homeBoardOutline, homeChoicesOf } from "../home/homeBoardOutline";
+import type { HomeGitlabPullRequests, IssuesReadSource } from "../home/sections/reads/sources";
+import { homeOutline, homeChoicesOf } from "../home/homeOutline";
 import { HomePage } from "../home/HomePage";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
-import { boardFactsByThread, threadProvider, type WorkingNowBoardFacts } from "../home/workingNow";
+import { boardFactsByThread, threadProvider } from "../home/workingNow";
+import { useHomeBoard } from "../home/useHomeBoard";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
-import { useHomeBoardSources, type HomeSources } from "./homeStart";
+import type { BoardEntry } from "../threadBoard/readThreadBoard";
+import { useHomeReadSources, type HomeSources } from "./homeStart";
 
 /**
- * What a row on Home hands to New thread. Home holds no composer: an issue
- * goes over whole, for the draft to attach and write in, and anything else
- * goes as the words to start from, with the Create from and Project they
- * belong to.
+ * What a row on Home hands to New thread: an issue goes over whole, for the
+ * draft to attach and write in, and anything else goes as the words to start
+ * from, with the Create from and Project they belong to.
  */
 export type HomeThreadStart =
   | { readonly kind: "issue"; readonly issue: RepositoryIssueRow }
@@ -61,16 +61,13 @@ export interface HomePageContainerProps {
   /** GitLab merge requests, in a window on this computer. */
   readonly gitlab?: GitlabPullRequestReads | undefined;
   readonly onStartThread: (start: HomeThreadStart) => void;
-  readonly onClose: () => void;
 }
 
-const NO_BOARD_FACTS: ReadonlyMap<string, WorkingNowBoardFacts> = new Map();
-
 /**
- * Home's page and its reads, built from what the window hands it. The
- * board's code loads with this page rather than with the window, and Code's
- * board is read while Home is open: the window read it on every Code
- * navigation change for a list that only Home shows.
+ * Home's page and its reads, built from what the window hands it. The page's
+ * code loads with it rather than with the window, and the host's board is read
+ * while Home is open: the window read it on every navigation change for a list
+ * that only Home shows.
  */
 export function HomePageContainer({
   sources,
@@ -78,10 +75,20 @@ export function HomePageContainer({
   rows,
   gitlab,
   onStartThread,
-  onClose,
 }: HomePageContainerProps) {
-  const { codeNavigationRevision, counts, loadCodeBoard, ...boardSources } = sources;
-  const continueCards = useContinueCards(loadCodeBoard, codeNavigationRevision);
+  const {
+    codeNavigationRevision,
+    counts,
+    loadCodeBoard,
+    loadWorkBoard,
+    workNavigationRevision,
+    ...boardSources
+  } = sources;
+  const board = useHomeBoard({
+    loadCode: loadCodeBoard,
+    loadWork: loadWorkBoard,
+    revision: `${String(codeNavigationRevision)}:${String(workNavigationRevision)}`,
+  });
   const workingNowModes = useMemo(
     () =>
       enabledModes({
@@ -91,8 +98,8 @@ export function HomePageContainer({
     [boardSources.settings?.chatEnabled, boardSources.settings?.workEnabled],
   );
   const { actions, codeClient, workingNowProviders, workingNowThreads } = boardSources;
-  // Your pull requests, CI failures and the status line read the same
-  // snapshot; sharing the read in flight makes that one host query.
+  // Pull requests and Failing checks read the same snapshot; sharing the read
+  // in flight makes that one host query.
   const loadHomePullRequests = useMemo(
     () => sharePullRequestRead((query) => codeClient.queryProjectPullRequests(query)),
     [codeClient],
@@ -100,8 +107,8 @@ export function HomePageContainer({
   const gitlabPullRequests = useMemo(() => homeGitlabPullRequests(gitlab), [gitlab]);
   const workingNowBoardFacts = useMemo(
     () =>
-      continueCards.kind === "ready" ? boardFactsByThread(continueCards.running) : NO_BOARD_FACTS,
-    [continueCards],
+      boardFactsByThread(board.entries.flatMap(({ card }) => ("binding" in card ? [] : [card]))),
+    [board.entries],
   );
   // The provider of every thread Home could name, by kind and thread id, for Needs
   // you: a waiting request carries a thread, not a provider.
@@ -115,14 +122,21 @@ export function HomePageContainer({
   }, [workingNowProviders, workingNowThreads]);
   const issues = useHomeIssues(rows, onStartThread);
   const { onOpenThread } = rows;
-  const openContinueCard = useCallback(
-    (card: CodeBoardCard) => onOpenThread?.({ threadId: card.threadId, projectId: card.projectId }),
-    [onOpenThread],
+  const openBoardEntry = useCallback(
+    ({ card }: BoardEntry) => {
+      if ("binding" in card) {
+        actions.closeWorkspaceReaders();
+        actions.selectWorkThread(String(card.threadId));
+        return;
+      }
+      onOpenThread?.({ threadId: card.threadId, projectId: card.projectId });
+    },
+    [actions, onOpenThread],
   );
-  const board = useHomeBoardSources({
+  const homeSources = useHomeReadSources({
     ...boardSources,
-    continueCards,
-    onOpenContinueCard: openContinueCard,
+    board,
+    onOpenBoardEntry: openBoardEntry,
     ...(issues === undefined ? {} : { issues }),
     loadHomePullRequests,
     ...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests }),
@@ -138,23 +152,22 @@ export function HomePageContainer({
     [updateSettings],
   );
   // Before the window has its settings and workspace there is nothing to
-  // read yet; the board's outline holds the page's shape until there is.
-  if (board === undefined) return <SurfaceLoading variant="board" {...homeBoardOutline(sources)} />;
+  // read yet; the page's outline holds its shape until there is.
+  if (homeSources === undefined) {
+    return <SurfaceLoading variant="home" {...homeOutline(sources)} />;
+  }
   return (
     <HomePage
       counts={counts}
       customization={customization}
-      onClose={onClose}
       onCustomizationChange={changeCustomization}
-      onNewThread={actions.startNewThread}
-      pullRequestsPart={boardSources.githubPluginEffective}
-      sources={board}
+      sources={homeSources}
     />
   );
 }
 
 /**
- * GitLab's part of Home's pull-request tiles. The logins come from Settings ›
+ * GitLab's part of Home's pull requests. The logins come from Settings ›
  * GitLab's reading, read at most once while this page is mounted: Home's
  * refreshes and polls reuse it rather than asking glab again.
  */

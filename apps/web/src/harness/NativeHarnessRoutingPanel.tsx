@@ -1,4 +1,3 @@
-import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useCallback, useRef, useState } from "react";
 import {
   DEFAULT_HELPERS_OF_STARTED_THREADS,
@@ -24,8 +23,10 @@ import { useProviderRooms } from "../usage/useProviderRooms";
 import type { ModelToolVerification } from "../providers/useProviderController";
 import {
   SettingRow,
+  SettingsEmptyRow,
   SettingsFold,
   SettingsSection,
+  SettingsSkeletonRows,
   useRevealedFocus,
 } from "../settings/primitives";
 import { settingId } from "../settings/registry";
@@ -35,6 +36,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { readableModelId } from "../providers/providerModelLabel";
 import { ModelRoleEditor } from "./ModelRoleEditor";
+import { ModelRoleModels } from "./ModelRoleModels";
 import { ModelRoleRemovalConfirm } from "./ModelRoleRemovalConfirm";
 import { nativeHarnessReadinessById, roleSuggestionModels } from "./modelRoleOptions";
 import { RoleSuggestionPreview } from "./RoleSuggestionPreview";
@@ -54,7 +56,7 @@ import {
   type ModelRoleRouting,
   type ModelRoleRoutingClient,
 } from "./useModelRoleRouting";
-import "./native-harness.css";
+import "./model-roles.css";
 
 /** A configured direct endpoint, whether or not it has listed models yet. */
 export interface NativeHarnessProviderOption {
@@ -143,8 +145,8 @@ const HELPERS_OPTIONS: ReadonlyArray<{
   readonly id: HelpersOfStartedThreads;
   readonly label: string;
 }> = [
-  { id: "thread-model", label: "Use the thread's model" },
-  { id: "model-roles", label: "Use model roles" },
+  { id: "thread-model", label: "Thread's model" },
+  { id: "model-roles", label: "Model roles" },
 ];
 const AGENT_MODELS_LABEL = "Choose agent models per thread";
 const HELPERS_DEFAULT_LABEL =
@@ -174,7 +176,7 @@ export function nativeHarnessSlotsUsing(
 }
 
 /**
- * Settings → Orchestration → Model roles. A role (a slot, in the CLI and the
+ * Settings › Orchestration › Model roles. A role (a slot, in the CLI and the
  * guide) is an ordered list of models: the main one, then fallbacks. Every
  * change is sent at once with the version it was read at, so two editors
  * cannot silently overwrite each other and nothing waits behind a Save step.
@@ -230,14 +232,35 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
   );
 
   const advisorOnly = props.part === "advisor";
-  if (status === "loading") {
-    return <p role="status">{advisorOnly ? "Loading the Advisor…" : "Loading model roles…"}</p>;
-  }
-  if (status === "error" || settings === undefined) {
+  const heading = advisorOnly
+    ? {
+        title: "Advisor",
+        description:
+          "For threads that run on a model endpoint. Threads on other providers have no Advisor.",
+      }
+    : {
+        title: "Model roles",
+        description: "Coordinators, their workers and the agents of both use these roles.",
+      };
+  // The heading stands from the first frame, over the loading rows and over a
+  // failure, so the page keeps its shape and a failure says what failed.
+  if (status !== "ready" || settings === undefined) {
     return (
-      <OctantAlert className="native-harness-panel__error" tone="danger">
-        {message ?? (advisorOnly ? "The Advisor is unavailable." : "Model roles are unavailable.")}
-      </OctantAlert>
+      <section aria-label={heading.title} className="native-harness-panel">
+        <SettingsSection {...heading}>
+          {status === "loading" ? (
+            <SettingsSkeletonRows
+              label={advisorOnly ? "Loading the Advisor…" : "Loading model roles…"}
+              rows={advisorOnly ? 1 : 5}
+            />
+          ) : (
+            <OctantAlert tone="danger">
+              {message ??
+                (advisorOnly ? "The Advisor is unavailable." : "Model roles are unavailable.")}
+            </OctantAlert>
+          )}
+        </SettingsSection>
+      </section>
     );
   }
 
@@ -359,15 +382,20 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
     setPreview(undefined);
     void commit(next);
   };
+  const modelsProps = {
+    disabled: saving,
+    groups: props.groups,
+    hostId: props.hostId,
+    readiness,
+    ...(props.onVerifyTools === undefined ? {} : { onVerifyTools: props.onVerifyTools }),
+  };
   const editor = (role: {
     readonly id: string;
     readonly label: string;
     readonly meaning: string;
   }) => (
     <ModelRoleEditor
-      disabled={saving}
-      groups={props.groups}
-      hostId={props.hostId}
+      {...modelsProps}
       key={role.id}
       onChange={(next) => {
         const flows =
@@ -380,14 +408,12 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
         }
         setRemoving({ label: role.label, flows, configuration: withSlot(role.id, next) });
       }}
-      readiness={readiness}
-      {...(props.onVerifyTools === undefined ? {} : { onVerifyTools: props.onVerifyTools })}
       role={role}
       row={
-        role.id === (advisorOnly ? ADVISOR_ROLE.id : "default")
+        role.id === "default"
           ? {
               ref: landing,
-              settingId: settingId(advisorOnly ? "advisor" : "model-roles"),
+              settingId: settingId("model-roles"),
               focused: props.focused === true,
             }
           : {}
@@ -424,17 +450,34 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
   if (advisorOnly) {
     return (
       <section aria-label="Advisor" className="native-harness-panel">
-        <SettingsSection
-          description="For threads that run on a model endpoint. Threads on other providers have no Advisor."
-          title="Advisor"
-        >
+        <SettingsSection {...heading}>
           <div className="setgroup native-harness-roles">
             {message === undefined ? null : (
               <p className="native-harness-panel__message" role="status">
                 {message}
               </p>
             )}
-            {rolesTable([ADVISOR_ROLE], "Advisor")}
+            {/* One role is one row: a table's heads over a single line named
+                the Advisor a second time. */}
+            <SettingRow
+              description={ADVISOR_ROLE.meaning}
+              focused={props.focused === true}
+              label={ADVISOR_ROLE.label}
+              labelledBySection
+              scope="host"
+              settingId={settingId("advisor")}
+            >
+              <div className="model-role">
+                <ModelRoleModels
+                  {...modelsProps}
+                  headingId={`model-role-${ADVISOR_ROLE.id}`}
+                  noFallbackNote
+                  onChange={(next) => void commit(withSlot(ADVISOR_ROLE.id, next))}
+                  role={ADVISOR_ROLE}
+                  slot={slotFor(ADVISOR_ROLE.id)}
+                />
+              </div>
+            </SettingRow>
           </div>
         </SettingsSection>
       </section>
@@ -447,23 +490,29 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
         {...(suggestAll === null || (props.providers.length === 0 && !hasSavedRouting)
           ? {}
           : { actions: suggestAll })}
-        description="Coordinators, their workers and the agents of both use these roles."
-        title="Model roles"
+        {...heading}
       >
         {props.providers.length === 0 && !hasSavedRouting ? (
-          <OctantEmpty
-            layout="line"
-            action={
-              props.onOpenModelEndpoints === undefined ? null : (
-                <OctantButton onClick={props.onOpenModelEndpoints} size="sm" variant="secondary">
-                  Open Model endpoints
-                </OctantButton>
-              )
-            }
-            detail="Add a model endpoint, then choose which of its models does which job."
-            title="No model endpoint yet"
-            tone="page"
-          />
+          <div className="setgroup">
+            <SettingsEmptyRow
+              {...(props.onOpenModelEndpoints === undefined
+                ? {}
+                : {
+                    action: (
+                      <OctantButton
+                        onClick={props.onOpenModelEndpoints}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Open Model endpoints
+                      </OctantButton>
+                    ),
+                  })}
+            >
+              Roles need a model endpoint, whose models then do each job.
+            </SettingsEmptyRow>
+          </div>
         ) : (
           <div className="setgroup native-harness-roles">
             {/* The outcome of the last change sits above the roles, where it is

@@ -40,7 +40,7 @@ import { useComposerContextMeterScope } from "../context/composerContextMeterSco
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ChatOnlyVerify } from "./ChatOnlyVerify";
-import { readableModelId } from "./providerModelLabel";
+import { modelName } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
@@ -123,7 +123,13 @@ export interface ComposerModelPickerProps {
    */
   readonly onShiftSelect?: (selection: ModelPickerSelection) => void;
   readonly alsoSelected?: ReadonlyArray<ModelPickerSelection>;
-  readonly onOpenSettings?: () => void;
+  readonly onOpenSettings?: (() => void) | undefined;
+  /**
+   * How the setup button is drawn when no provider is ready. A composer has
+   * the one filled action; a Settings page can hold several model rows, so
+   * there the button is `secondary` and stands on the row like any other.
+   */
+  readonly setupVariant?: "default" | "secondary";
   /**
    * Empty `groups` can mean no instance is ready, or a Project policy hid
    * every ready one. Setup is only the first of those; pass true when ready
@@ -559,23 +565,25 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         </div>
       );
     }
-    return (
-      <div className="composer-model-picker composer-model-picker--empty">
-        <OctantButton
-          aria-label="Set up a provider"
-          variant="default"
-          className="window-no-drag composer-model-picker__setup"
-          disabled={controlsDisabled}
-          onClick={props.onOpenSettings}
-          size="sm"
-          type="button"
-        >
-          <span className="composer-model-picker__trigger-label">
-            Set up<span className="composer-model-picker__setup-detail"> a provider</span>
-          </span>
-        </OctantButton>
-      </div>
+    const { setupVariant = "default" } = props;
+    const setup = (
+      <OctantButton
+        aria-label="Set up a provider"
+        variant={setupVariant}
+        // A row that also holds a note is a grid, which would stretch it.
+        className="window-no-drag composer-model-picker__setup justify-self-end"
+        disabled={controlsDisabled}
+        onClick={props.onOpenSettings}
+        size="sm"
+        type="button"
+      >
+        <span className="composer-model-picker__trigger-label">
+          Set up<span className="composer-model-picker__setup-detail"> a provider</span>
+        </span>
+      </OctantButton>
     );
+    if (setupVariant === "secondary") return setup;
+    return <div className="composer-model-picker composer-model-picker--empty">{setup}</div>;
   }
 
   const trimmedQuery = query.trim().toLowerCase();
@@ -585,18 +593,13 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     props.groups.find((group) => group.instance.id === activeRailId) ??
     (activeRailId === OCTANT_RAIL_ID ? harnessGroups[0] : undefined) ??
     props.groups[0]!;
-  const describedLabel = selectedModelLabel(
-    props.groups,
-    props.selectedProviderInstanceId,
-    props.selectedModelId,
-  );
   const selectedLabel =
-    // A model nobody described carries its own id as its display name.
-    (describedLabel === undefined || describedLabel === String(props.selectedModelId)
-      ? props.selectedModelId === undefined
-        ? undefined
-        : readableModelId(String(props.selectedModelId))
-      : describedLabel) ??
+    (props.selectedModelId === undefined
+      ? undefined
+      : modelName(
+          props.selectedModelId,
+          selectedModelLabel(props.groups, props.selectedProviderInstanceId, props.selectedModelId),
+        )) ??
     props.unselectedLabel ??
     selectedGroup?.sections[0]?.models[0]?.model.displayName ??
     selectedGroup?.instance.displayName ??
@@ -947,7 +950,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         key={rowKeyOf(row)}
       >
         <OctantListboxOption
-          aria-label={presentedModelName(picker.model)}
+          aria-label={modelName(picker.model.id, picker.model.displayName)}
           aria-description={detail === "" ? undefined : detail}
           aria-keyshortcuts={shortcutIndex < 0 ? undefined : `Meta+${shortcutIndex + 1}`}
           className={`composer-model-picker__model${unavailable ? " composer-model-picker__model--unavailable" : ""}`}
@@ -994,7 +997,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           <span className="composer-model-picker__model-copy">
             <span className="composer-model-picker__model-title">
               <span className="oct-menu-option composer-model-picker__model-name">
-                {presentedModelName(picker.model)}
+                {modelName(picker.model.id, picker.model.displayName)}
               </span>
             </span>
             {detail === "" ? null : (
@@ -1396,12 +1399,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         valueText={agentsRowValue({
           settings: agents.settings,
           choice: agents.choice,
-          modelName: (choice) => {
-            const entry = agentsModelEntry(choice);
-            return entry === undefined
-              ? readableModelId(String(choice.modelId))
-              : presentedModelName(entry.model);
-          },
+          modelName: (choice) =>
+            modelName(choice.modelId, agentsModelEntry(choice)?.model.displayName),
           // The level is named wherever the model offers one, in the footer's
           // own word for none asked for.
           levelName: (choice) =>
@@ -2070,13 +2069,6 @@ function selectedModelLabel(
     if (match !== undefined) return match.model.displayName;
   }
   return group.hiddenCurrent?.model.displayName ?? group.unavailableCurrent?.model.displayName;
-}
-
-/** A model nobody described carries its raw id as its display name. */
-function presentedModelName(model: { readonly id: unknown; readonly displayName: string }): string {
-  return model.displayName === String(model.id)
-    ? readableModelId(model.displayName)
-    : model.displayName;
 }
 
 /**

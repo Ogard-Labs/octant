@@ -58,13 +58,9 @@ const listing = {
   generatedAt: "2026-08-18T09:00:00.000Z",
 } as unknown as ArtifactLibraryListing;
 
-function view(
-  overrides: Partial<Parameters<typeof ArtifactLibraryView>[0]> = {},
-  options: { readonly canCreate?: boolean } = {},
-) {
+function view(overrides: Partial<Parameters<typeof ArtifactLibraryView>[0]> = {}) {
   const onFiltersChange = vi.fn();
   const onOpen = vi.fn();
-  const onCreate = vi.fn();
   const onViewChange = vi.fn();
   render(
     <ArtifactLibraryView
@@ -73,14 +69,13 @@ function view(
       listing={listing}
       observedAt="2026-08-18T09:00:00.000Z"
       view="gallery"
-      {...(options.canCreate === false ? {} : { onCreate })}
       onFiltersChange={onFiltersChange}
       onOpen={onOpen}
       onViewChange={onViewChange}
       {...overrides}
     />,
   );
-  return { onFiltersChange, onOpen, onCreate, onViewChange };
+  return { onFiltersChange, onOpen, onViewChange };
 }
 
 describe("the artifact gallery", () => {
@@ -96,7 +91,9 @@ describe("the artifact gallery", () => {
     view({ filters: { tab: "all", query: "" } });
 
     const card = screen.getByRole("button", { name: /^Launch plan/ });
-    expect(within(card).getByText("Storefront · Chart")).toBeInTheDocument();
+    expect(within(card).getByText("Storefront").parentElement).toHaveTextContent(
+      "Storefront · Chart",
+    );
     expect(within(card).getByText("Shared")).toBeInTheDocument();
     expect(within(card).getByText("Edited 3 hours ago")).toBeInTheDocument();
     expect(
@@ -108,11 +105,11 @@ describe("the artifact gallery", () => {
     view({ filters: { tab: "all", query: "" } });
 
     expect(document.querySelector(".artifact-card__preview-svg svg")).not.toBeNull();
-    // An artifact the host could not draw says what kind it is instead of
-    // showing a broken picture.
-    expect(
-      screen.getByText("Diagram", { selector: ".artifact-card__preview-fallback" }),
-    ).toBeInTheDocument();
+    // An artifact the host could not draw shows its kind drawn instead of a
+    // broken picture, and says the kind in words.
+    const undrawn = screen.getByRole("button", { name: /^Schema map/ });
+    expect(undrawn.querySelector(".artifact-card__preview > svg.miniature")).not.toBeNull();
+    expect(undrawn).toHaveTextContent("· Diagram");
   });
 
   it("asks the host for the arrangement the user picked rather than filtering what it has", async () => {
@@ -272,6 +269,42 @@ describe("the artifact gallery", () => {
     expect(screen.queryByRole("tablist", { name: "Artifact groups" })).not.toBeInTheDocument();
   });
 
+  it("draws a tile for each thing that can be started before anything is made", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    const onOpenImageStudio = vi.fn();
+    const onFromTemplate = vi.fn();
+    view({
+      filters: { tab: "by-project", query: "" },
+      listing: { ...listing, entries: [], matchCount: 0 } as ArtifactLibraryListing,
+      onFromTemplate,
+      onNewLook: vi.fn(),
+      onOpenImageStudio,
+      onStart,
+    });
+
+    const starts = screen.getByRole("region", { name: "No artifacts yet" });
+    const tiles = within(starts).getAllByRole("button");
+    expect(tiles.map((tile) => tile.querySelector(".picture-tile__name")?.textContent)).toEqual([
+      "Document",
+      "Sheet",
+      "Presentation",
+      "Design",
+      "Image",
+      "From a template…",
+    ]);
+    for (const tile of tiles) expect(tile.querySelector("svg.miniature")).not.toBeNull();
+
+    await user.click(within(starts).getByRole("button", { name: /^Presentation/ }));
+    expect(onStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ templateId: "quick-start-presentation" }),
+    );
+    await user.click(within(starts).getByRole("button", { name: /^Image/ }));
+    expect(onOpenImageStudio).toHaveBeenCalledOnce();
+    await user.click(within(starts).getByRole("button", { name: /^From a template/ }));
+    expect(onFromTemplate).toHaveBeenCalledOnce();
+  });
+
   it("keeps the filters over an empty result, as the way out of it", () => {
     view({
       filters: { tab: "all", query: "nothing matches" },
@@ -302,42 +335,53 @@ describe("the artifact gallery", () => {
     expect(onFiltersChange).toHaveBeenLastCalledWith({ tab: "all", query: "" });
   });
 
-  it("hides the create action on a host that cannot start a thread", () => {
-    view({}, { canCreate: false });
-
-    expect(screen.queryByRole("button", { name: "New artifact" })).not.toBeInTheDocument();
-  });
-
-  it("asks an agent for a new look or template from the header, where the window offers one", async () => {
+  it("starts anything the window can make from the header's one New menu", async () => {
     const user = userEvent.setup();
+    const onStart = vi.fn();
+    const onOpenImageStudio = vi.fn();
+    const onFromTemplate = vi.fn();
     const onNewLook = vi.fn();
-    const onNewTemplate = vi.fn();
-    view({ onNewLook, onNewTemplate });
+    view({ onFromTemplate, onNewLook, onOpenImageStudio, onStart });
+    const open = () => user.click(screen.getByRole("button", { name: "New" }));
 
-    await user.click(screen.getByRole("button", { name: "New look…" }));
+    await open();
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Document",
+      "Sheet",
+      "Presentation",
+      "Design",
+      "Image",
+      "From a template…",
+      "New look…",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "Sheet" }));
+    expect(onStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ templateId: "quick-start-sheet", untitled: "Untitled sheet" }),
+    );
+    // New makes a design; the palette's Design Studio returns to the last one.
+    await open();
+    await user.click(await screen.findByRole("menuitem", { name: "Design" }));
+    expect(onStart).toHaveBeenLastCalledWith({
+      templateId: "design-studio",
+      title: "New design",
+      untitled: "Untitled design",
+    });
+    await open();
+    await user.click(await screen.findByRole("menuitem", { name: "New look…" }));
     expect(onNewLook).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "New template…" }));
-    expect(onNewTemplate).toHaveBeenCalledOnce();
   });
 
-  it("offers the header's other ways to start from one menu, for a header too narrow for them", async () => {
+  it("offers only what the window can start, and no New button where it can start nothing", async () => {
     const user = userEvent.setup();
-    const onNewLook = vi.fn();
-    const onNewTemplate = vi.fn();
-    view({ onNewLook, onNewTemplate });
+    view({ onStart: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "New" }));
+    expect(await screen.findByRole("menuitem", { name: "Document" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Image" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "New look…" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "More ways to start" }));
-    expect(await screen.findByRole("menuitem", { name: "New look…" })).toBeVisible();
-    await user.click(screen.getByRole("menuitem", { name: "New template…" }));
-    expect(onNewTemplate).toHaveBeenCalledOnce();
-    expect(onNewLook).not.toHaveBeenCalled();
-  });
-
-  it("offers no generator where the window has none", () => {
+    cleanup();
     view();
-
-    expect(screen.queryByRole("button", { name: "New look…" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New template…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
   });
 });
 
@@ -390,12 +434,14 @@ describe("choosing how the page reads", () => {
     const cells = within(row as HTMLElement);
     expect(cells.getByText(/Storefront/)).toBeInTheDocument();
     expect(cells.getByText("Launch")).toBeInTheDocument();
+    expect(row?.querySelector(".artifact-kind svg")).not.toBeNull();
     expect(cells.getByText("Shared")).toBeInTheDocument();
-    expect(cells.getByText("Edited 3 hours ago")).toBeInTheDocument();
-    // Under the Edited head the cell does not say the word again.
-    expect(cells.getByText("3 hours ago")).toHaveAttribute("aria-hidden", "true");
+    // Under the Edited head the cell does not say the word again for the eye,
+    // and the exact time is on hover.
+    expect(cells.getByText("3h ago").tagName).toBe("TIME");
+    expect(cells.getByText("3h ago")).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Launch plan" })).toHaveAccessibleDescription(
-      /Storefront.*Shared/,
+      /Storefront.*Shared.*Edited 3h ago/,
     );
   });
 
@@ -444,6 +490,25 @@ describe("the person's own tags", () => {
     await user.click(screen.getByRole("button", { name: "Add" }));
 
     expect(onTagAdd).toHaveBeenCalledWith("10000000-0000-4000-8000-00000000000a", "Q4");
+  });
+
+  it("shows a row's first tag and counts the rest, which open from the count", async () => {
+    const user = userEvent.setup();
+    const onTagRemove = vi.fn();
+    const [first] = listing.entries;
+    if (first === undefined) throw new Error("The listing has no first entry.");
+    view({
+      filters: { tab: "all", query: "" },
+      listing: { ...listing, entries: [{ ...first, tags: ["Finance", "Launch", "Q3"] }] },
+      onTagRemove,
+      view: "list",
+    });
+
+    expect(screen.getByText("Finance")).toBeVisible();
+    expect(screen.queryByText("Launch")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "2 more: Launch, Q3" }));
+    await user.click(await screen.findByRole("button", { name: "Remove tag Q3" }));
+    expect(onTagRemove).toHaveBeenCalledWith(first.canvasId, "Q3");
   });
 
   it("offers no way to change a tag where the surface cannot", () => {
@@ -648,7 +713,8 @@ describe("Claude pages in the artifact library", () => {
 
     // One Filter menu holds every choice and stays open between picks.
     await user.click(screen.getByRole("button", { name: "Filter, 1 active" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Spreadsheet" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitemradio", { name: "Sheet" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "Presentation" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Design" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Prototype" })).toBeInTheDocument();
     await user.click(await screen.findByRole("menuitemradio", { name: "Design (Claude)" }));
@@ -665,36 +731,5 @@ describe("Claude pages in the artifact library", () => {
     expect(onFiltersChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ account: "claude-work" }),
     );
-  });
-
-  it("offers a Design Studio launcher in the Artifacts header when available", async () => {
-    const user = userEvent.setup();
-    const onNewDesign = vi.fn();
-    view({ onNewDesign });
-
-    await user.click(screen.getByTestId("artifact-library-new-design"));
-    expect(onNewDesign).toHaveBeenCalledTimes(1);
-
-    cleanup();
-    view();
-    expect(screen.queryByTestId("artifact-library-new-design")).toBeNull();
-  });
-
-  it("starts a blank document, sheet, or presentation from the Artifacts header", async () => {
-    const user = userEvent.setup();
-    const onQuickStart = vi.fn();
-    view({ onQuickStart });
-
-    await user.click(screen.getByRole("button", { name: "Quick start" }));
-    expect(await screen.findByRole("menuitem", { name: "New document" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "New presentation" })).toBeInTheDocument();
-    await user.click(screen.getByRole("menuitem", { name: "New sheet" }));
-    expect(onQuickStart).toHaveBeenCalledWith(
-      expect.objectContaining({ templateId: "quick-start-sheet", untitled: "Untitled sheet" }),
-    );
-
-    cleanup();
-    view();
-    expect(screen.queryByRole("button", { name: "Quick start" })).toBeNull();
   });
 });

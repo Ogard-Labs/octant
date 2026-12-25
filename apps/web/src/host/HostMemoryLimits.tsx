@@ -12,7 +12,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsState } from "../settings/primitives";
 
 /**
- * Settings > Host > Memory limits. Automatic keeps the host's built-in limits,
+ * Settings › This computer › Memory limits. Automatic keeps the host's built-in limits,
  * which shrink on a small Mac; Custom sets the two sizes at which the host
  * counts its own memory as low and very low. The host checks the numbers and
  * answers a bad pair with a plain message, shown as it arrived.
@@ -44,9 +44,9 @@ function megabytesToGb(megabytes: number): string {
 function describeLimits(memory: HostMemoryStatus): string {
   const { limits, effectiveLimits } = memory;
   if (limits.kind === "custom") {
-    return `Custom. Octant treats ${formatGb(limits.pressuredGb)} GB as low and ${formatGb(limits.criticalGb)} GB as very low.`;
+    return `Custom. Low once Octant itself uses ${formatGb(limits.pressuredGb)} GB, very low at ${formatGb(limits.criticalGb)} GB.`;
   }
-  return `Automatic. On this Mac Octant treats ${megabytesToGb(effectiveLimits.pressuredMegabytes)} GB as low and ${megabytesToGb(effectiveLimits.criticalMegabytes)} GB as very low.`;
+  return `Automatic. Low once Octant itself uses ${megabytesToGb(effectiveLimits.pressuredMegabytes)} GB, very low at ${megabytesToGb(effectiveLimits.criticalMegabytes)} GB.`;
 }
 
 export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsProps) {
@@ -175,7 +175,7 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
               />
             </SettingRow>
             <SettingRow
-              description={`Each from ${HOST_MEMORY_LIMIT_MIN_GB} to ${HOST_MEMORY_LIMIT_MAX_GB} GB, applied as entered on any Mac.`}
+              description={`Each from ${HOST_MEMORY_LIMIT_MIN_GB} to ${HOST_MEMORY_LIMIT_MAX_GB} GB, used as entered however much memory the computer has.`}
               label="Apply custom limits"
               more="They change when Octant frees idle work, never what a running turn does."
               scope="host"

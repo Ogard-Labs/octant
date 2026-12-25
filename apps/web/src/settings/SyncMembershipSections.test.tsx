@@ -381,7 +381,7 @@ describe("SyncMembershipSections", () => {
 
     await user.click(screen.getByRole("button", { name: "Approve…" }));
     dialog = await screen.findByRole("dialog", { name: "Approve Travel Mac?" });
-    await user.click(within(dialog).getByRole("button", { name: "Codes match, approve" }));
+    await user.click(within(dialog).getByRole("button", { name: "Approve matching codes" }));
     expect(execute).toHaveBeenCalledWith({
       kind: "approve-join",
       joinRequest: request,
@@ -591,7 +591,9 @@ describe("SyncMembershipSections", () => {
     ).toBeVisible();
 
     await user.click(within(section).getByRole("button", { name: "Leave without telling them…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Leave without telling them?" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Leave the replica without telling the others?",
+    });
     expect(
       within(dialog).getByText(/keep listing this one as a member until one of them revokes it/),
     ).toBeVisible();
@@ -619,7 +621,9 @@ describe("SyncMembershipSections", () => {
       ),
     );
     await user.click(await screen.findByRole("button", { name: "Leave without telling them…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Leave without telling them?" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Leave the replica without telling the others?",
+    });
     expect(within(dialog).getByText(/none of them can revoke it/)).toBeVisible();
     expect(within(dialog).queryByText(/until one of them revokes it/)).toBeNull();
   });
@@ -632,7 +636,7 @@ describe("SyncMembershipSections", () => {
       }),
     );
     renderSections(fake);
-    const computers = await screen.findByRole("region", { name: "Computers" });
+    const computers = await screen.findByRole("region", { name: "Synced computers" });
     expect(within(computers).getByText("Left")).toBeVisible();
     expect(within(computers).queryByText("Revoked")).toBeNull();
   });
@@ -710,7 +714,7 @@ describe("restoring the library", () => {
   });
 });
 
-describe("Settings › Sync off the host", () => {
+describe("Settings › Computers & devices › Sync off the host", () => {
   it("shows status and the computers read-only, with nothing to set up, approve, or revoke", async () => {
     const statusClient: ReplicaSyncStatusClient = {
       read: vi.fn(async () => ({

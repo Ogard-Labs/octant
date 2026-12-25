@@ -1547,7 +1547,6 @@ export function HubSettingsSection({
           <OctantDialogPresence key={String(display.enabled)}>
             {removing === undefined ? null : (
               <OctantConfirmDialog
-                cancelLabel="Keep it"
                 destructive
                 confirmLabel={`Remove ${memberName(removing)}`}
                 onCancel={() => setRemoving(undefined)}
@@ -1931,7 +1930,6 @@ export function HubSettingsSection({
             <OctantDialogPresence>
               {!leaving ? null : (
                 <OctantConfirmDialog
-                  cancelLabel="Stay"
                   destructive
                   confirmLabel="Leave the hub"
                   onCancel={() => setLeaving(false)}

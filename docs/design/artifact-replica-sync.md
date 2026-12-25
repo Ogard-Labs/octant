@@ -286,7 +286,7 @@ them in.
   one of its revocations, say - but never later. Each revocation is its own
   publish; when the subject's lands and a later one stops, the result is
   revoked-in-part and names the computers that were not revoked. Pull is
-  allowed to any computer with an identity. Settings › Sync reads a
+  allowed to any computer with an identity. Settings › Computers & devices › Sync reads a
   membership view from the journal alone on `/api/replica-membership/state`
   for a local window or a Full host-person paired device (refusing restricted,
   read-only, approve-and-steer, hub-introduced, and agent-grant devices): this computer's standing, the
@@ -299,7 +299,7 @@ them in.
   paired device of this host can read it under `project.overview.read`;
   the paired-browser shell shows it read-only. Each listed computer says
   whether it was revoked or left; never both.
-- **Leaving.** A host person leaves from Settings › Sync after a
+- **Leaving.** A host person leaves from Settings › Computers & devices › Sync after a
   confirmation that says what follows. A member in good standing first
   finishes a stopped publish, then publishes a `replica-left` record at its
   next slot through the ordinary write path; a record that already landed
@@ -310,7 +310,7 @@ them in.
   queue, so nothing queued under the identity that left publishes, there or
   under a later identity in another store. Versions, tombstones, comments,
   decision-form answers, and settled slots stay, so the library and every Canvas's history are
-  unchanged. Then Settings › Sync's switch turns off and the device key is
+  unchanged. Then Settings › Computers & devices › Sync's switch turns off and the device key is
   deleted from the credential store; each step is journaled once it
   happened (`replica.left-cleanup@2`), and a step not journaled yet is
   retried on host start and before every membership command, so a host
@@ -395,10 +395,10 @@ them in.
   different namespace, so a provider instance created with the same UUID
   cannot read, replace, or delete a device key. The private half never
   leaves the host.
-- **Store.** The membership service asks Settings › Sync's store selection
+- **Store.** The membership service asks Settings › Computers & devices › Sync's store selection
   for its store on every command; with sync off or no store chosen, every
   command that needs the store answers a typed `not-configured` refusal and
-  makes no store call. Settings › Sync sets up a replica, joins, approves,
+  makes no store call. Settings › Computers & devices › Sync sets up a replica, joins, approves,
   revokes, and leaves through these commands. A computer changes its store
   by leaving its replica first.
 
@@ -412,7 +412,7 @@ them in.
   whichever surface made it; a deletion is queued through the same service
   as a tombstone over every version head this host knows. Nothing is
   queued while sync is off or this host has no replica identity, nor for a
-  Code thread under Plan mode, so neither calls the store. Before queuing,
+  Code thread with Plan access, so neither calls the store. Before queuing,
   the title, every string a block carries, and each source's display name
   pass the share filter; a version that fails, or exceeds the bundle size
   bound, is journaled as a refused publish and never queued. A queued
@@ -478,14 +478,14 @@ them in.
   batch already imported - the lag limit membership already states,
   narrowed by the join having held every record in the store when it
   was confirmed. Until it finishes, the restore reads in
-  place of the interval pull. A person can stop it from Settings › Sync on
+  place of the interval pull. A person can stop it from Settings › Computers & devices › Sync on
   the host; a stopped restore stays stopped across restarts, and
   nothing reads the store until the person resumes it: background sync
   skips its pull, and the membership commands that read the store - pull
   (Check the store), approve a join, preview a revoke, and revoke - are
   refused as `restore-stopped` before any store call, and a restore
   listing or batch that waited in the command line finds the Stop and
-  reads nothing. Settings › Sync
+  reads nothing. Settings › Computers & devices › Sync
   turns those controls off and says why. Publishing continues; it only
   writes, and reads back a slot it writes only when that slot is taken.
   Stop and Resume use the membership commands route (`stop-restore`,
@@ -495,7 +495,7 @@ them in.
   comment change a person makes on this host. Only a Canvas the replica
   carries - one this host published or imported - has its comments
   published; a Canvas that never left this host keeps them here, as does
-  Plan mode and sync off. A change is queued in the same queue as versions
+  Plan access and sync off. A change is queued in the same queue as versions
   (`replica.comment-queued@2`) with `after` taken at that moment, and a
   comment or reply whose text fails the share filter is journaled as a
   refused publish and never queued. A pulled comment entry is first taken
@@ -515,7 +515,7 @@ them in.
   sync about each saved answer or clear a person makes on this host. Only a
   Canvas the replica carries - one this host published or imported - has its
   answers published; a Canvas that never left this host keeps them here, as
-  does Plan mode and sync off. Each change is queued in the same queue as
+  does Plan access and sync off. Each change is queued in the same queue as
   versions and comments (`replica.choice-answer-queued@2`) with `after` taken
   at that moment; an answer whose chosen labels, written answer, or note fails
   the share filter is journaled as a refused publish and never queued. A pulled
@@ -564,7 +564,7 @@ them in.
   person chooses among those `decideReplicaArtifactBinding` finds
   compatible from the thread's durable state: same mode, active thread,
   active Project of that mode, a workspace the host resolves now, and not
-  Plan mode. It is checked again at the commit. The content first enters
+  Plan access. It is checked again at the commit. The content first enters
   the thread through thread external-content ingestion
   (`replica-artifact:<canvas>:<version>`, labelled with the writer's name),
   which taints it, then becomes the Canvas's first version there through
@@ -644,7 +644,7 @@ them in.
 
 ## Store selection
 
-Settings › Sync chooses this host's
+Settings › Computers & devices › Sync chooses this host's
 store: a synced folder, an S3-compatible bucket, or none, with a sync switch
 that starts off. While no store is chosen the page is one step, one sentence
 and the store choice; the switch, the test, this computer's replica and the
@@ -656,7 +656,7 @@ dropped into the page. A local window or a Full host-person paired device reads 
 changes it (maintainer decision, 2026-11-12): `/api/replica-store` and
 `/api/replica-membership` run on the shared authenticated product chain and
 refuse restricted, hub-introduced, and agent-grant devices, and the paired
-browser's Settings › Sync mounts store and membership setup for Full
+browser's Settings › Computers & devices › Sync mounts store and membership setup for Full
 host-person sessions. A
 folder arrives as a candidate from the host's folder browser, which the host
 resolves and judges inside home, never as a path. A bucket's settings carry
@@ -702,7 +702,7 @@ While this computer belongs to a replica — it has a founder or joiner
 identity in the membership projection — every command that would change the
 store's kind or location (choosing a folder, a bucket's endpoint, bucket,
 addressing, or prefix, or no store) is refused on the server as
-`member-of-replica` before any side effect, and Settings › Sync says so,
+`member-of-replica` before any side effect, and Settings › Computers & devices › Sync says so,
 points at leaving, and disables those controls. Turning sync on or off, and
 a new key pair for the same bucket, stay allowed. Leaving the replica turns
 sync off and lifts the lock, so the person can choose another store.
@@ -762,7 +762,7 @@ the [member listing](artifact-format.md#member-listing).
   store and an S3-compatible store ship in-tree on that seam. Direct cloud
   APIs for a host with no desktop sync client come later as plugins. Every
   publish, pull, refusal, and failure is journaled. A failed upload never
-  unwinds a local version. Plan mode, and a host with sync off, make no store
+  unwinds a local version. Plan access, and a host with sync off, make no store
   calls.
 - **Artifact replica sync.** What each entry kind means, the store contract,
   membership derivation, publish, pull, restore, comment sync, synced library,
@@ -777,10 +777,10 @@ the [member listing](artifact-format.md#member-listing).
   decision, 2026-11-12; restricted, read-only, and hub-introduced devices are
   refused with `403` and read only the status view under `project.overview.read`).
   A Full host-person paired browser can set up the store and manage membership
-  in Settings › Sync and bind a synced artifact from its library.
+  in Settings › Computers & devices › Sync and bind a synced artifact from its library.
   Store credentials and device keys live in their own
   credential-store namespaces and never leave the host; and with sync off, no
-  store chosen, or Plan mode, no store call is made.
+  store chosen, or Plan access, no store call is made.
 
 ## Replica membership and endpoints
 

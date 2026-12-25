@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentStatusTone, runTimeCell, startedCell, usageCell } from "./agentsTable";
+import { runTimeCell, usageCell } from "./agentsTable";
 
 const now = "2026-08-01T12:00:00.000Z";
 
@@ -25,14 +25,6 @@ describe("agent table cells", () => {
     expect(runTimeCell({ ...base, lifecycleStatus: "starting" }, now)).toBe("");
   });
 
-  it("says when a run started in the short ages the rest of the app uses", () => {
-    expect(startedCell("2026-08-01T11:48:00.000Z", now)).toBe("12m ago");
-    expect(startedCell("2026-08-01T11:59:50.000Z", now)).toBe("just now");
-    // A whole hour read "18h 0m ago" beside "2h ago" on a board card.
-    expect(startedCell("2026-07-31T18:00:00.000Z", now)).toBe("18h ago");
-    expect(startedCell("2026-07-30T03:00:00.000Z", now)).toBe("2d ago");
-  });
-
   it("shows usage only when a provider reported it, and an estimate as a word", () => {
     expect(
       usageCell({
@@ -46,19 +38,5 @@ describe("agent table cells", () => {
     });
     expect(usageCell({ usageQuality: "unavailable" })).toEqual({ primary: "", secondary: "" });
     expect(usageCell({ usageQuality: "stale" })).toEqual({ primary: "", secondary: "" });
-  });
-
-  it("marks a running run as work under way, apart from a cancelled one, and never in the accent", () => {
-    // Running and cancelled were both grey, so the run that mattered did not stand out.
-    expect(agentStatusTone("running")).toBe("progress");
-    expect(agentStatusTone("cancelled")).toBe("neutral");
-  });
-
-  it("gives failed and interrupted runs one tone and a cancelled run a neutral one", () => {
-    expect(agentStatusTone("failed")).toBe("negative");
-    expect(agentStatusTone("interrupted")).toBe("negative");
-    expect(agentStatusTone("cancelled")).toBe("neutral");
-    expect(agentStatusTone("waiting")).toBe("neutral");
-    expect(agentStatusTone("completed")).toBe("positive");
   });
 });

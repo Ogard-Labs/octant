@@ -9,7 +9,9 @@ import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
 import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
+import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
+import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -129,6 +131,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '.composer-model-picker__setting-row[aria-label^="Agents"]',
     waitFor: '[role="menuitemradio"]',
   },
+  // The comparison's setup: two models chosen, the same model chosen twice, and
+  // a Project with one ready model, which has nothing to compare yet.
+  { id: "code-comparison", narrow: true },
+  { id: "code-comparison-twice", narrow: true },
+  { id: "code-comparison-too-few" },
   // New thread's list of Projects over the window, and a draft with its one
   // tool, Environment, open.
   { id: "new-thread-projects" },
@@ -145,6 +152,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
+  // A Word paragraph edited beside its thread, refused because the file changed.
+  { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },
   // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
   // panel, and the Playbooks dialog with one run waiting at its second step.
   { id: "coordinator-header-workers" },
@@ -152,16 +161,18 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A coordinator's Model routing dialog scrolled to its end: a role on the
   // Project's list, a role on the coordinator's own, and its two flows choices.
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },
+  // The same dialog as the Project conversation's own, which keeps no choices.
+  { id: "coordinator-model-routing-read-only", waitFor: ".coordinator-model-routing__row" },
   { id: "settings-appearance", narrow: true },
   {
     id: "settings-disabled-switches",
     narrow: true,
-    waitFor: '[data-setting-id="next-message-suggestions-work"] .setrow-hint',
+    waitFor: '[data-setting-id="next-message-suggestions-work"]',
   },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
     id: "settings-background-custom",
-    open: ".settings-app-background__customize > summary",
+    open: ".settings-app-background__adjust > summary",
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
@@ -173,6 +184,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '[data-stage="flow-3-2-0"]',
     waitFor: ".review-flow__stage",
   },
+  // The same roles and flows as a paired browser's page draws them.
+  { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
+  // The Advisor's row among the model endpoints it belongs to.
+  { id: "settings-advisor", scrollTo: '[data-setting-id="advisor"]' },
+  // A Project's own Models opened: the roles it can choose for itself, then
+  // whether its threads follow the review flows.
+  { id: "project-page-models", narrow: true },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",
@@ -207,6 +225,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-usage-history", narrow: true },
   { id: "dock-artifacts" },
   { id: "dock-artifacts-tiled" },
+  // Documents a cloud service keeps, in the side panel and in Settings.
+  ...CLOUD_DOCUMENT_SCENES,
   { id: "agents-table", narrow: true },
   { id: "artifacts-table", narrow: true },
   { id: "automations-table", narrow: true },
@@ -225,6 +245,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The chart types that show change: a waterfall, a bullet, and a slope.
   ...CANVAS_CHART_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
+  // The Board, the Inbox and Active work, each with finished threads to settle.
+  ...FINISHED_THREAD_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },
   { id: "routine-webhook-detail" },
@@ -277,7 +299,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   {
     id: "float-ground-none-glass-menu",
-    open: "button[aria-label^='Mode:']",
+    open: "button[aria-label^='Access:']",
     tolerance: GROUND_TOLERANCE,
   },
   {
@@ -285,7 +307,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: ".composer-model-picker__trigger",
     tolerance: GROUND_TOLERANCE,
   },
-  // Home's tiles over a ground: flat on the sheet with their hairline.
+  // A quiet Home, which is open to the ground as a start screen is.
+  { id: "ground-characters-quiet-home", tolerance: GROUND_TOLERANCE },
+  // A busy Home over a ground: its rows and hairlines flat on the page's veil.
   { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
@@ -378,22 +402,27 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The shared control recipes together, with the pointer on the button whose
   // tooltip wraps.
   { id: "control-recipes", hover: "button[data-recipe='wrapped-tooltip']" },
-  // Home's board holding the gallery's widgets: CI failures with its rows, the
-  // others answered or saying in one sentence why they cannot read here.
+  // Home's sections from the gallery: CI failures, Computers and Open issues.
   { id: "home-cards", narrow: true },
-  // Home's board holding Your repositories, Branches with work to push,
-  // Routines due today, and Pinned threads, all answered.
+  // More of the gallery's widgets: Your repositories, Branches with work to
+  // push, Routines due today and Pinned threads, all answered.
   { id: "home-more-widgets", narrow: true },
-  // Home places decisions above work and summaries.
+  // Home with work on it: the composer, what needs the person, what works and
+  // what finished, with the plan's limits and the week's numbers beside them.
   { id: "home-page", narrow: true },
-  // Home while its page's code loads: the board's outline at the stored sizes.
+  // Home while its page's code loads: the composer's box, and a place held
+  // only for what the window counts.
   { id: "home-board-outline", narrow: true },
-  // Each empty Home section keeps its heading and one sentence.
+  // Home with nothing waiting, working or finished: the question and the composer.
   { id: "home-empty", narrow: true },
-  // Home arranged: each tile's grip, sizes and Remove, and Add at the end.
+  // Home while the person arranges it: the same page, with a grip and Hide on
+  // each section and the empty ones saying what they would hold.
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
-  // The widget gallery: Octant's widgets, those plugins offer, search.
+  // The widget gallery: what Home does not show first, a line for each, search.
   { id: "home-widget-gallery" },
+  // The Inbox when a paired computer's requests cannot be read: the computer
+  // and Try again, then the threads there that still wait and what for.
+  { id: "inbox-other-computers", narrow: true },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",
@@ -413,8 +442,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: ".pr-redraft",
   },
   { id: "pull-request-menu", open: 'button[aria-label="More pull request actions"]' },
-  // A pull request on the Project's Enterprise host, with the menu that holds
-  // its link open.
+  // A pull request that newly skips tests: its page and the merge that names
+  // them.
+  { id: "pull-request-test-skips", narrow: true },
+  {
+    id: "pull-request-test-skips-merge",
+    narrow: true,
+    open: 'button[aria-label^="Merge "]',
+    waitFor: '[role="dialog"] .new-test-skips',
+  },
+  // A pull request on the Project's Enterprise host, with the menu that opens
+  // it in a browser and copies its link.
   {
     id: "pull-request-enterprise",
     open: 'button[aria-label="More pull request actions"]',
@@ -428,6 +466,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-requests-gitlab", narrow: true },
   { id: "pull-request-gitlab-detail", narrow: true },
   { id: "pull-request-gitlab-merge-train" },
+  // A connector call's app running under its step, and filling the window.
+  { id: "connector-app", narrow: true },
+  {
+    id: "connector-app-full-screen",
+    open: ".connector-app__bar button",
+    waitFor: ".connector-app--full-screen",
+  },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },
   // One started page in the side panel: no page row, so New page stands in the toolbar.

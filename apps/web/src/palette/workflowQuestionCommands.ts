@@ -6,7 +6,7 @@ import {
   COMMAND_CONFIRMATION_LABEL,
   isWorkflowCommandConfirmation,
 } from "../automation/workflows/workflowRunLabel";
-import { couldNotDo } from "../shell/windowNotice";
+import { couldNot } from "../shell/windowNotice";
 import type { OctantCommand } from "./commandModel";
 import { waited, type NeedsYouSources, type NeedsYouWorkflowQuestions } from "./needsYouCommands";
 
@@ -72,9 +72,9 @@ export function workflowQuestionCommands(
       .answerQuestion(question, { choice, commandId: crypto.randomUUID() })
       .then((result) => {
         if (result.status === "refused") {
-          sources.onNotice?.(couldNotDo(result.message ?? result.reason));
+          sources.onNotice?.(couldNot("send the answer", result.message ?? result.reason));
         } else if (result.status === "not-delivered") {
-          sources.onNotice?.(couldNotDo("The answer did not reach this computer."));
+          sources.onNotice?.(couldNot("send the answer", "It did not reach this computer."));
         }
         sources.refresh?.();
       });

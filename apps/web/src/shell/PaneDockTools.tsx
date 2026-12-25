@@ -1,7 +1,10 @@
 import { decodePaneId, type PaneId } from "@octant/contracts/shell";
 import type { OctantMode } from "@octant/contracts/modes";
 import { createContext, type RefObject, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
+import { OctantButton } from "../ui/base/OctantButton";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Maximize2, Minimize2, PanelBottom, PanelRight } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
@@ -39,6 +42,13 @@ export interface PaneDockTools {
   readonly pendingSidePanelFocus?: RefObject<boolean>;
   /** Requests on the focused thread, announced while its conversation is out of view. */
   readonly pendingCount?: number;
+  /** What the focused thread waits on the person to decide; absent with nothing waiting. */
+  readonly decisions?: {
+    readonly count: number;
+    /** What they all ask for; absent when some ask a question and some a permission. */
+    readonly asks?: AskPresentationState | undefined;
+    readonly onOpen: () => void;
+  };
   /** The bottom panel is on screen; absent where the thread can have none. */
   readonly bottomPanelShown?: boolean;
   /**
@@ -188,7 +198,8 @@ function PanelToggleButtons(props: {
 
 /**
  * The controls at the end of a thread pane's header, in every pane of a split:
- * Environment, followed by the bottom-panel
+ * how many decisions wait on the person, while any do, then Environment,
+ * followed by the bottom-panel
  * toggle (left) and the side-panel toggle (right) while the side panel is
  * hidden (maintainer decision, 2026-12-06). Once the side panel expands on a
  * wide window, both panel toggles move to the far right of the side panel's own
@@ -248,13 +259,31 @@ export function PaneDockToolGroup(props: {
   // While the side panel is expanded on a wide window, both panel toggles live
   // on the side panel bar's trailing edge so they stay at the window's corner.
   const togglesInSidePanel = sideShown && tools.narrow !== true;
-  if (model.environment === undefined && togglesInSidePanel) return null;
+  const decisions = props.active ? tools.decisions : undefined;
+  if (model.environment === undefined && togglesInSidePanel && decisions === undefined) return null;
   return (
     <span
       className="workspace-pane__header-tools window-no-drag"
       onKeyDownCapture={markPress}
       onPointerDownCapture={markPress}
     >
+      {decisions === undefined ? null : (
+        <OctantTooltip label="Decisions">
+          <OctantButton
+            aria-label={`Decisions, ${decisions.count} waiting${
+              decisions.asks ? `: ${ASK_PRESENTATION[decisions.asks].label.toLowerCase()}` : ""
+            }`}
+            onClick={decisions.onOpen}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {/* A mixed count takes the question mark every Needs you group takes. */}
+            <StatusMark state={ASK_PRESENTATION[decisions.asks ?? "user-input"]} />
+            {decisions.count}
+          </OctantButton>
+        </OctantTooltip>
+      )}
       {model.environment === undefined ? null : (
         <EnvironmentToolButton
           button={model.environment}

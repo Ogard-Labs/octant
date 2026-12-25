@@ -60,14 +60,16 @@ export function ProjectGithubLogin(props: {
   const current = saved === undefined ? undefined : hidden ? "The saved login" : "@" + saved.login;
   return (
     <div className="flex flex-col gap-2">
-      <p className="m-0 text-xs text-muted-foreground">
+      <p className="oct-meta">
         {current === undefined
           ? "This Project uses the GitHub CLI default."
           : current + " is selected for " + saved?.host + "."}{" "}
         Changes apply to pull requests, new agent sessions and new terminals on this computer.
       </p>
       {disabled ? null : choices === undefined ? (
-        <p role="status">Checking repository access…</p>
+        <p className="oct-meta" role="status">
+          Checking repository access…
+        </p>
       ) : (
         <>
           {choices.status === "ready" ? null : (
@@ -81,7 +83,7 @@ export function ProjectGithubLogin(props: {
                     : "The saved login could not read this repository."}
             </OctantAlert>
           )}
-          <div className="github-settings__controls">
+          <div className="flex flex-wrap items-center gap-2">
             {choices.profiles.length === 0 ? null : (
               <>
                 <OctantSelectField
@@ -96,7 +98,9 @@ export function ProjectGithubLogin(props: {
                   }))}
                 />
                 <OctantButton
+                  size="sm"
                   type="button"
+                  variant="secondary"
                   disabled={
                     saving ||
                     !selected ||
@@ -113,7 +117,8 @@ export function ProjectGithubLogin(props: {
             {saved === undefined ? null : (
               <OctantButton
                 type="button"
-                variant="bare"
+                size="sm"
+                variant="ghost"
                 disabled={saving}
                 onClick={() => void save(null)}
               >
@@ -122,7 +127,8 @@ export function ProjectGithubLogin(props: {
             )}
             <OctantButton
               type="button"
-              variant="bare"
+              size="sm"
+              variant="ghost"
               disabled={saving}
               onClick={() => retry((value) => value + 1)}
             >

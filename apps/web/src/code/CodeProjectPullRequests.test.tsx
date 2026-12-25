@@ -201,7 +201,6 @@ function renderWorkspace(
       {...(options.isNarrow === undefined ? {} : { isNarrow: options.isNarrow })}
       load={load}
       refresh={refresh}
-      onClose={() => undefined}
       storage={options.storage ?? memoryStorage()}
       {...(options.onSelectRow === undefined ? {} : { onSelectRow: options.onSelectRow })}
       {...(options.backgroundRefresh === undefined
@@ -481,7 +480,7 @@ describe("CodeProjectPullRequests", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText(heads[1]!)).toBeVisible();
     expect(merge).not.toHaveBeenCalled();
-    await user.click(dialog.getByRole("button", { name: "Confirm merge" }));
+    await user.click(dialog.getByRole("button", { name: "Merge #13" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({
       projectId: projectA,
       repositoryOwner: "octant",
@@ -502,9 +501,7 @@ describe("CodeProjectPullRequests", () => {
     expect(merge).toHaveBeenCalledTimes(1);
     merge.mockResolvedValue({ status: "merged", number: 14 });
     await user.click(screen.getByRole("button", { name: "Merge octant/octant#14" }));
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm merge" }),
-    );
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge #14" }));
     expect(await screen.findByText(/Merged octant\/octant#14/)).toBeVisible();
     query.mockResolvedValue({ rows: [] });
     fireEvent(document, new Event("visibilitychange"));
@@ -859,7 +856,7 @@ describe("CodeProjectPullRequests", () => {
     const title = await screen.findByText("No Code Projects yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
     expect(screen.getByText("Add a Code Project to see pull requests here.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Refresh all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();
     expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
   });
 
@@ -1361,7 +1358,7 @@ describe("CodeProjectPullRequests", () => {
     });
     await screen.findByText("List active pull requests");
 
-    await user.click(screen.getByRole("button", { name: "Refresh all" }));
+    await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all" }));
 
     await user.click(await screen.findByRole("button", { name: "octant/octant settings" }));
@@ -1672,7 +1669,7 @@ describe("CodeProjectPullRequests", () => {
 
     // The failure is said, and the page is the list again: its Refresh and its
     // repository settings are not left behind the one-sentence state.
-    expect(await screen.findByRole("button", { name: "Refresh all" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Refresh pull requests" })).toBeVisible();
     expect(document.querySelector(".pr-page")).not.toHaveAttribute("data-empty");
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
     expect(document.querySelector(".code-project-pull-requests__status")).not.toBeNull();
@@ -1811,8 +1808,52 @@ describe("CodeProjectPullRequests", () => {
         }),
       });
 
-      await screen.findByText("None of your Code Projects is on GitHub");
+      await screen.findByText("Local notes has no GitHub remote");
       expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("names the Projects without a remote and leads to them", async () => {
+      const onOpenProjects = vi.fn();
+      const names = ["Storefront", "Local notes", "Atlas", "Ledger", "Kiosk", "Field guide"];
+      const unconnected = (count: number) =>
+        view({
+          projects: names.slice(0, count).map((projectName, index) => ({
+            kind: "unconnected" as const,
+            projectId: `40000000-0000-4000-8000-00000000000${String(index)}`,
+            projectName,
+          })),
+          rows: [],
+          freshness: { status: "empty" },
+        });
+      const load = vi.fn(async () => unconnected(2));
+      const refresh = vi.fn(async () => unconnected(2));
+      const { unmount } = render(
+        <CodeProjectPullRequests load={load} onOpenProjects={onOpenProjects} refresh={refresh} />,
+      );
+      expect(
+        await screen.findByText("Storefront and Local notes have no GitHub remote"),
+      ).toBeVisible();
+      // One action, and it leads to them; the page's head keeps the check.
+      expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Open Projects" }));
+      expect(onOpenProjects).toHaveBeenCalledOnce();
+      expect(refresh).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Refresh pull requests" }));
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
+      unmount();
+
+      render(
+        <CodeProjectPullRequests
+          load={async () => unconnected(6)}
+          onOpenProjects={onOpenProjects}
+          refresh={refresh}
+        />,
+      );
+      expect(await screen.findByText("None of your 6 Projects has a GitHub remote")).toBeVisible();
+      expect(
+        screen.getByText(/^Storefront, Local notes, Atlas, Ledger and 2 more\./),
+      ).toBeVisible();
     });
 
     it("shows a refused first fetch as a refused Refresh is shown", async () => {
@@ -1826,7 +1867,7 @@ describe("CodeProjectPullRequests", () => {
       const { refresh } = visit({ refresh: async () => refused });
 
       expect(await screen.findByText(/GitHub rate-limited the last refresh/)).toBeVisible();
-      expect(screen.getByRole("button", { name: "Refresh all" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Refresh pull requests" })).toBeEnabled();
       expect(refresh).toHaveBeenCalledTimes(1);
     });
 
@@ -1840,7 +1881,7 @@ describe("CodeProjectPullRequests", () => {
       expect(
         await screen.findByText(new PullRequestControlsUnavailableError().message),
       ).toBeVisible();
-      expect(screen.getByRole("button", { name: "Refresh all" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Refresh pull requests" })).toBeEnabled();
       expect(refresh).toHaveBeenCalledTimes(1);
     });
   });
@@ -2122,16 +2163,16 @@ describe("CodeProjectPullRequests", () => {
 
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     // The dock names the surface in its own tab, so the list repeats neither a
-    // page title nor a Back to workspace control.
+    // page title nor a way back.
     expect(screen.queryByRole("heading", { name: "Pull requests" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Back to workspace" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back to pull requests" })).toBeNull();
     // Another Project's notice is not this thread's business, and its absent
     // rows must not be reported as this Project's count.
     expect(screen.queryByRole("note")).toBeNull();
     expect(screen.getByText("1 pull request")).toBeVisible();
     // A single-Project list refreshes that Project; there is nothing for a
-    // cross-Project "Refresh all" or the page's sort and settings to add.
-    expect(screen.queryByRole("button", { name: "Refresh all" })).toBeNull();
+    // cross-Project "Refresh pull requests" or the page's sort and settings to add.
+    expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sort pull requests" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Repository settings" })).toBeNull();
 
@@ -2210,10 +2251,8 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
 
-    expect(await screen.findByText("No pull-request source for this Project")).toBeVisible();
-    expect(
-      screen.getByText("Only a Code Project with a GitHub origin lists pull requests."),
-    ).toBeVisible();
+    expect(await screen.findByText("Pull requests can't open here")).toBeVisible();
+    expect(screen.getByText("Only a Code Project on GitHub lists pull requests.")).toBeVisible();
     expect(screen.queryByText("No Code Projects yet")).toBeNull();
   });
 
@@ -2227,7 +2266,7 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
 
-    expect(await screen.findByText("This Project isn't on GitHub")).toBeVisible();
+    expect(await screen.findByText(/ has no GitHub remote$/)).toBeVisible();
     // A remote added since the last look is found by checking again.
     expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
     expect(screen.queryByText(/not been checked yet|No GitHub snapshot/)).toBeNull();
@@ -2347,6 +2386,20 @@ describe("CodeProjectPullRequests", () => {
     expect(selection).toContain("background-color: var(--oct-wash-selected)");
     expect(selection).not.toContain("box-shadow");
     expect(selection).not.toContain("background-image");
+  });
+
+  it("ends the page's header on the edge the column under it ends on", () => {
+    // Both take the column's own end inset, and both keep the scroll bar's room,
+    // so Refresh stands over the search field's end with a bar drawn or without.
+    const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
+    expect(ruleBody(page, ".pr-page__frame > .surface__head > .surface__inner")).toMatch(
+      /width:\s*calc\(100% - var\(--oct-surface-gutter\) - var\(--oct-space-4\)\)/,
+    );
+    const list = ruleBody(page, ".pr-page__list");
+    expect(list).toMatch(/scrollbar-gutter:\s*stable/);
+    expect(list).toMatch(
+      /padding:\s*var\(--oct-space-4\) var\(--oct-space-4\) var\(--oct-space-6\) var\(--oct-surface-gutter\)/,
+    );
   });
 
   it("keeps merge status beside the description and stacks it under the title at 760px", () => {
@@ -2774,7 +2827,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     // GitHub's row keeps its own words.
     expect(screen.getByRole("button", { name: "Pin pull request #12" })).toBeVisible();
     expect(load).toHaveBeenCalledWith({ version: 1, forges: ["gitlab"] });
-    await userEvent.click(screen.getByRole("button", { name: "Refresh all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh pull requests" }));
     expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all", forges: ["gitlab"] });
   });
 
@@ -2840,7 +2893,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
       forges: ["gitlab"],
     });
     // The answer is still unchecked here, and the visit does not ask twice.
-    await screen.findByRole("button", { name: "Refresh all" });
+    await screen.findByRole("button", { name: "Refresh pull requests" });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -2991,7 +3044,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(sha)).toBeVisible();
     expect(merge).not.toHaveBeenCalled();
-    await user.click(dialog.getByRole("button", { name: "Confirm merge" }));
+    await user.click(dialog.getByRole("button", { name: "Merge !12" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({
       ...gitlabTarget,
       method: "merge",
@@ -3068,9 +3121,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
         freshness: { status: "empty" },
       }),
     });
-    expect(
-      await screen.findByText("None of your Code Projects is on GitHub or GitLab"),
-    ).toBeVisible();
+    expect(await screen.findByText("Local notes has no GitHub or GitLab remote")).toBeVisible();
   });
 
   it("keeps the GitHub-only empty state when the host did not include GitLab", async () => {
@@ -3081,7 +3132,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
         freshness: { status: "empty" },
       }),
     });
-    expect(await screen.findByText("None of your Code Projects is on GitHub")).toBeVisible();
+    expect(await screen.findByText("Local notes has no GitHub remote")).toBeVisible();
   });
 
   it("asks for a GitLab sign-in on an address that holds none, with Settings' line, read once", async () => {

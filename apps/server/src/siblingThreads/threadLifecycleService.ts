@@ -29,6 +29,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import {
+  accessLevelName,
   accessPosturesAbove,
   deriveDeliveryBranch,
   launchModelPair,
@@ -564,8 +565,7 @@ export function createCodeThreadLifecyclePort(
       const summaryLines: string[] = [`Launch ${threads.length} new thread(s)?`];
       for (const [index, spec] of threads.entries()) {
         const effectiveLevel = levels[index] ?? callerLevel;
-        const levelLabel =
-          effectiveLevel === "full-access" ? "full-access (unattended)" : effectiveLevel;
+        const levelLabel = `${accessLevelName(effectiveLevel)}${effectiveLevel === "full-access" ? " (unattended)" : ""}`;
         const parts = [`- "${spec.title}" [access: ${levelLabel}`];
         if (spec.workspaceStrategy !== undefined) {
           const ws = spec.workspaceStrategy;

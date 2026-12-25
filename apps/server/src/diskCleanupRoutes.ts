@@ -88,7 +88,7 @@ export interface DiskCleanupRouteDependencies {
 }
 
 /**
- * Settings › Code › Worktrees on this computer and Xcode build data. The lists
+ * Settings › Worktrees › Worktrees on this computer, and Data & storage › Xcode builds. The lists
  * name folders on this computer and removal deletes from its disk, so only a
  * window on this host or a device the host's own person paired may ask; a
  * hub-introduced or restricted device is refused. The last scan is kept in

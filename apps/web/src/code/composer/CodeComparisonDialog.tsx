@@ -7,9 +7,10 @@ import {
   type CodeComparisonChoice,
   type PickerGroup,
 } from "@octant/domain";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
-import { OctantDialogHeader } from "../../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import {
   OctantField,
   OctantFieldDescription,
@@ -25,6 +26,8 @@ interface CodeComparisonDialogProps {
   readonly project: Extract<ProjectSummary, { readonly type: "code" }>;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly initial: ReadonlyArray<CodeComparisonChoice>;
+  /** Opens Settings at Providers; absent where the composer has no such route. */
+  readonly onOpenSettings?: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -39,6 +42,7 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
   const problemId = useId();
   const checkId = useId();
   const hintId = useId();
+  const firstModel = useRef<HTMLButtonElement>(null);
   const [slots, setSlots] = useState<ReadonlyArray<CodeComparisonChoice | undefined>>(
     props.initial,
   );
@@ -77,10 +81,18 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
   }, [available, slots]);
   const selected = slots.filter((choice) => choice !== undefined);
   const preview = previewCodeComparison(selected, available, check);
+  // The refusal counts the chosen models alone. A pair can be chosen twice, so
+  // the slot at fault is found by its place and not by what it holds.
   const problem =
-    preview.kind === "refused" && "index" in preview ? selected[preview.index] : undefined;
+    preview.kind === "refused" && "index" in preview
+      ? slots.flatMap((choice, index) => (choice === undefined ? [] : [index]))[preview.index]
+      : undefined;
   const invalidCheck =
     preview.kind === "refused" && (preview.reason === "too-long" || preview.reason === "multiline");
+  // Nothing to compare yet, so no form. One with two choices or a check in it
+  // stays while the models come and go: it holds what the person wrote.
+  const tooFew = available.length < 2 && selected.length < 2 && check === "";
+  const { onOpenSettings } = props;
 
   return (
     <OctantDialog
@@ -88,102 +100,129 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
       label="Preview comparison"
       labelledBy={titleId}
       describedBy={descriptionId}
-      className="[--octant-dialog-width:560px] wrap-anywhere"
+      className="[--octant-dialog-width:var(--oct-dialog-md)] wrap-anywhere"
+      initialFocus={firstModel}
       onClose={props.onClose}
     >
       <OctantDialogHeader
         title="Preview comparison"
         titleId={titleId}
-        description="Nothing runs. Closing discards this setup and leaves your draft unchanged."
+        description={
+          tooFew
+            ? `A comparison needs two ready models. ${project.name} has ${available.length === 0 ? "none" : "one"}.`
+            : "Nothing runs. Closing discards this setup and leaves your draft unchanged."
+        }
         descriptionId={descriptionId}
         onClose={props.onClose}
       />
-      <OctantFieldGroup>
-        <OctantField role="group" aria-labelledby={modelsId}>
-          <OctantFieldDescription id={modelsId}>
-            Choose 2–4 different provider and model pairs for {project.name}.
-          </OctantFieldDescription>
-          {Array.from({ length: MAX_COMPARISON_MODELS }, (_, index) => {
-            const choice = slots[index];
-            const label = `Model ${index + 1}`;
-            const value = choice === undefined ? "" : choiceId(choice);
-            // The select clears a previously listed value when its option disappears.
-            // Keep that exact choice until the person removes or replaces it.
-            const slotOptions =
-              choice && !options.some((option) => option.id === value)
-                ? [
-                    ...options,
-                    {
-                      id: value,
-                      label: `Choose again · ${labelFor(choice)}`,
-                      disabled: true,
-                    },
-                  ]
-                : options;
-            return (
-              <OctantSelectField
-                key={label}
-                aria-label={label}
-                {...(choice && choice === problem ? { "aria-describedby": problemId } : {})}
-                options={slotOptions}
-                value={value}
-                onValueChange={(id) => {
-                  const next = available.find((candidate) => choiceId(candidate) === id);
-                  if (id !== "" && next === undefined) return;
-                  setSlots((current) => {
-                    const updated = [...current];
-                    updated[index] = next;
-                    return updated;
-                  });
-                }}
-              />
-            );
-          })}
-          {problem && preview.kind === "refused" ? (
-            <OctantFieldError id={problemId}>
-              {preview.reason === "duplicate"
-                ? `${labelFor(problem)} is selected twice. Choose a different pair.`
-                : preview.reason === "stale"
-                  ? `The provider for ${labelFor(problem)} changed. Choose it again.`
-                  : `${labelFor(problem)} is unavailable. Choose a different pair.`}
-            </OctantFieldError>
-          ) : null}
-        </OctantField>
-        <OctantField>
-          <OctantFieldLabel htmlFor={checkId}>Optional check</OctantFieldLabel>
-          {/* A text input silently joins pasted lines before validation. */}
-          <OctantTextarea
-            id={checkId}
-            aria-describedby={hintId}
-            aria-invalid={invalidCheck}
-            className="max-h-[5rem]"
-            rows={2}
-            spellCheck={false}
-            value={check}
-            onChange={(event) => setCheck(event.currentTarget.value)}
-          />
-          {invalidCheck ? (
-            <OctantFieldError id={hintId}>
-              {preview.reason === "multiline"
-                ? "Keep the check on one line."
-                : `Shorten the check to ${MAX_COMPARISON_CHECK_LENGTH} characters or fewer.`}
-            </OctantFieldError>
-          ) : (
-            <OctantFieldDescription id={hintId}>
-              One line, up to {MAX_COMPARISON_CHECK_LENGTH} characters.
+      {tooFew ? (
+        onOpenSettings === undefined ? null : (
+          <OctantDialogFooter>
+            <OctantButton
+              onClick={() => {
+                props.onClose();
+                onOpenSettings();
+              }}
+              type="button"
+            >
+              Set up a provider
+            </OctantButton>
+          </OctantDialogFooter>
+        )
+      ) : (
+        <OctantFieldGroup>
+          <OctantField role="group" aria-labelledby={modelsId}>
+            <OctantFieldDescription id={modelsId}>
+              Choose 2–4 different provider and model pairs for {project.name}.
             </OctantFieldDescription>
-          )}
-        </OctantField>
-        <OctantFieldDescription role="status">
-          {preview.kind === "valid"
-            ? `${preview.count} models selected. ${preview.hasCheck ? "One check per model." : "No check."}`
-            : preview.reason !== "count"
-              ? "Preview incomplete."
-              : available.length < 2
-                ? "Fewer than two models are ready for this Project."
+            {Array.from({ length: MAX_COMPARISON_MODELS }, (_, index) => {
+              const choice = slots[index];
+              const label = `Model ${index + 1}`;
+              const value = choice === undefined ? "" : choiceId(choice);
+              // The select clears a previously listed value when its option disappears.
+              // Keep that exact choice until the person removes or replaces it.
+              const slotOptions =
+                choice && !options.some((option) => option.id === value)
+                  ? [
+                      ...options,
+                      {
+                        id: value,
+                        label: `Choose again · ${labelFor(choice)}`,
+                        disabled: true,
+                      },
+                    ]
+                  : options;
+              const wrong =
+                choice !== undefined && index === problem && preview.kind === "refused"
+                  ? preview.reason
+                  : undefined;
+              return (
+                <OctantField key={label}>
+                  <OctantSelectField
+                    aria-label={label}
+                    {...(wrong === undefined
+                      ? {}
+                      : { "aria-describedby": problemId, "aria-invalid": true as const })}
+                    {...(index === 0 ? { triggerRef: firstModel } : {})}
+                    options={slotOptions}
+                    value={value}
+                    onValueChange={(id) => {
+                      const next = available.find((candidate) => choiceId(candidate) === id);
+                      if (id !== "" && next === undefined) return;
+                      setSlots((current) => {
+                        const updated = [...current];
+                        updated[index] = next;
+                        return updated;
+                      });
+                    }}
+                  />
+                  {choice === undefined || wrong === undefined ? null : (
+                    <OctantFieldError id={problemId}>
+                      {wrong === "duplicate"
+                        ? `${labelFor(choice)} is selected twice. Choose a different pair.`
+                        : wrong === "stale"
+                          ? `The provider for ${labelFor(choice)} changed. Choose it again.`
+                          : `${labelFor(choice)} is unavailable. Choose a different pair.`}
+                    </OctantFieldError>
+                  )}
+                </OctantField>
+              );
+            })}
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={checkId}>Optional check</OctantFieldLabel>
+            {/* A text input silently joins pasted lines before validation. */}
+            <OctantTextarea
+              id={checkId}
+              aria-describedby={hintId}
+              aria-invalid={invalidCheck}
+              className="max-h-[5rem]"
+              rows={2}
+              spellCheck={false}
+              value={check}
+              onChange={(event) => setCheck(event.currentTarget.value)}
+            />
+            {invalidCheck ? (
+              <OctantFieldError id={hintId}>
+                {preview.reason === "multiline"
+                  ? "Keep the check on one line."
+                  : `Shorten the check to ${MAX_COMPARISON_CHECK_LENGTH} characters or fewer.`}
+              </OctantFieldError>
+            ) : (
+              <OctantFieldDescription id={hintId}>
+                One line, up to {MAX_COMPARISON_CHECK_LENGTH} characters.
+              </OctantFieldDescription>
+            )}
+          </OctantField>
+          <OctantFieldDescription role="status">
+            {preview.kind === "valid"
+              ? `${preview.count} models selected. ${preview.hasCheck ? "One check per model." : "No check."}`
+              : preview.reason !== "count"
+                ? "Preview incomplete."
                 : "Select at least two models."}
-        </OctantFieldDescription>
-      </OctantFieldGroup>
+          </OctantFieldDescription>
+        </OctantFieldGroup>
+      )}
     </OctantDialog>
   );
 }

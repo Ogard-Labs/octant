@@ -136,7 +136,7 @@ describe("WorkflowReviewSheet", () => {
     expect(
       screen.getByText(/Full access runs reviewed commands without asking/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Level" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Access" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Default model" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await user.click(screen.getByRole("button", { name: "Save trigger changes" }));

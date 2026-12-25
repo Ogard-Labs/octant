@@ -16,8 +16,13 @@ import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import { decodeHostId } from "@octant/contracts/host";
 import type { DiscoverComputersOutcome, PairedComputersBridge } from "../shell/hostBridge";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { MoveLinkReview } from "./MoveLinkReview";
-import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
+import {
+  PairedComputersParts,
+  PairedComputersSettingsSection,
+  type PairedComputerOnConnect,
+} from "./PairedComputersSettingsSection";
 import { HostFederationStackContext, type HostFederationStack } from "./useHostFederationLifecycle";
 
 const studio = { origin: "https://100.101.102.103:8443", displayName: "Studio Mac" };
@@ -148,19 +153,32 @@ function renderSection(
   bridge: PairedComputersBridge,
   stack: HostFederationStack | undefined,
   pairingClient?: RemotePairingClient,
+  onConnect: (hostId: string) => PairedComputerOnConnect | undefined = () => undefined,
+  masked = false,
 ) {
   return render(
-    <HostFederationStackContext.Provider value={stack}>
-      <PairedComputersSettingsSection
-        bridge={bridge}
-        {...(pairingClient === undefined ? {} : { pairingClient })}
-      />
-    </HostFederationStackContext.Provider>,
+    <SettingsDisplayMaskContext value={{ enabled: masked }}>
+      <HostFederationStackContext.Provider value={stack}>
+        <PairedComputersParts
+          bridge={bridge}
+          {...(pairingClient === undefined ? {} : { pairingClient })}
+        >
+          {({ feedback, pairing, pairingFeedback, rows }) => (
+            <>
+              {rows(onConnect)}
+              {feedback}
+              {pairing}
+              {pairingFeedback}
+            </>
+          )}
+        </PairedComputersParts>
+      </HostFederationStackContext.Provider>
+    </SettingsDisplayMaskContext>,
   );
 }
 
 describe("pairing this desktop app with another computer", () => {
-  it("claims the ticket main handed back, and the computer joins the Environments filter once approved", async () => {
+  it("claims the ticket main handed back, and the computer joins the Computer filter once approved", async () => {
     const { stack } = federationStack();
     await stack.lifecycle.sync();
     const listPairedComputers = vi
@@ -313,9 +331,12 @@ describe("finding computers on Tailscale", () => {
 
     expect(screen.getByLabelText("Pairing code")).toHaveFocus();
     expect(
-      screen.getByText("Paste the pairing code made on Studio Mac in Settings › Remote access.", {
-        exact: false,
-      }),
+      screen.getByText(
+        "Paste the pairing code made on Studio Mac in Settings › Computers & devices.",
+        {
+          exact: false,
+        },
+      ),
     ).toBeTruthy();
     expect(bridge.pairWithPairingCode).not.toHaveBeenCalled();
   });
@@ -514,11 +535,49 @@ describe("forgetting a paired computer", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Forget Studio Mac" }));
     expect(screen.getByRole("dialog", { name: "Forget Studio Mac?" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(bridge.forgetPairedComputer).not.toHaveBeenCalled();
     expect(await stack.registry.get(HOST_ID)).toBeDefined();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says that a listed computer is paired, and ends this app's access only after asking", async () => {
+    const stack = await pairedStack();
+    const revoke = vi.spyOn(stack.lifecycle, "revoke").mockResolvedValue(undefined as never);
+    renderSection(bridgeWith({ listPairedComputers: async () => [studio] }), stack);
+
+    const row = await screen.findByRole("group", { name: "Studio Mac setting" });
+    expect(within(row).getByText(/^Paired · https:/)).toBeVisible();
+    await userEvent.click(
+      await within(row).findByRole("button", { name: "Revoke access to Studio Mac" }),
+    );
+    const question = screen.getByRole("dialog", { name: "Revoke access to Studio Mac?" });
+    expect(revoke).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole("button", { name: "Revoke access" }));
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith(HOST_ID));
+  });
+
+  it("leaves signing out to Octant Connect for a computer that is on it too", async () => {
+    const stack = await pairedStack();
+    renderSection(
+      bridgeWith({ listPairedComputers: async () => [studio] }),
+      stack,
+      undefined,
+      (hostId) =>
+        hostId === HOST_ID
+          ? {
+              note: "macOS",
+              more: "Accepted on this computer 1 December 2026",
+              controls: <button type="button">Sign out Studio Mac</button>,
+            }
+          : undefined,
+    );
+
+    const row = await screen.findByRole("group", { name: "Studio Mac setting" });
+    expect(await within(row).findByText(/^Paired · macOS · https:/)).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Sign out Studio Mac" })).toBeVisible();
+    expect(within(row).queryByRole("button", { name: /Revoke|Forget/ })).toBeNull();
   });
 
   it("removes the computer from this window and from the desktop on confirm", async () => {
@@ -604,5 +663,26 @@ describe("forgetting a paired computer", () => {
     expect(change).toHaveBeenLastCalledWith(studio.origin, "automatic");
     expect(await screen.findByText("Automatic · LAN first")).toBeVisible();
     expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
+  });
+
+  it("numbers a computer and its routes under a display mask, through its question and what came of it", async () => {
+    const lan = "https://192.168.1.20:8443";
+    const change = vi.fn(async () => true);
+    const listPairedComputers = vi
+      .fn<PairedComputersBridge["listPairedComputers"]>()
+      .mockResolvedValue([{ ...studio, routeOrder: [lan, studio.origin] }]);
+    const bridge = bridgeWith({ listPairedComputers, setPairedComputerRouteOrder: change });
+    renderSection(bridge, undefined, undefined, undefined, true);
+    await userEvent.click(await screen.findByLabelText("More about Paired computer 1"));
+    // The routes keep their numbers when their order changes, and the real ones are saved.
+    await userEvent.click(await screen.findByRole("button", { name: "Move Route 2 up" }));
+    expect(change).toHaveBeenCalledWith(studio.origin, [studio.origin, lan]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Forget Paired computer 1" }));
+    expect(screen.getByRole("dialog", { name: "Forget Paired computer 1?" })).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/Studio Mac|100\.101|192\.168/);
+    listPairedComputers.mockResolvedValue([]);
+    await userEvent.click(screen.getByRole("button", { name: "Forget computer" }));
+    expect(await screen.findByText("Forgot Paired computer 1.")).toBeVisible();
   });
 });

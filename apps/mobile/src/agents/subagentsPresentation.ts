@@ -3,31 +3,32 @@ import {
   type MobileProviderDirectoryEntry,
   type MobileSubagent,
 } from "@octant/client-runtime";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 
 export type SubagentTone = "working" | "done" | "failed" | "stopped";
 
-/** The word a row shows for the host's lifecycle status, and its colour role. */
+/** The shared table's word for the host's lifecycle status, and its colour role here. */
 export function subagentStatus(status: string): {
   readonly label: string;
   readonly tone: SubagentTone;
 } {
   switch (status) {
     case "queued":
-      return { label: "Queued", tone: "working" };
+      return { label: RUN_STATUS_PRESENTATION.queued.label, tone: "working" };
     case "starting":
-      return { label: "Starting", tone: "working" };
+      return { label: RUN_STATUS_PRESENTATION.starting.label, tone: "working" };
     case "running":
-      return { label: "Running", tone: "working" };
+      return { label: RUN_STATUS_PRESENTATION.running.label, tone: "working" };
     case "waiting":
-      return { label: "Waiting", tone: "working" };
+      return { label: RUN_STATUS_PRESENTATION.waiting.label, tone: "working" };
     case "completed":
-      return { label: "Completed", tone: "done" };
+      return { label: RUN_STATUS_PRESENTATION.completed.label, tone: "done" };
     case "failed":
-      return { label: "Failed", tone: "failed" };
+      return { label: RUN_STATUS_PRESENTATION.failed.label, tone: "failed" };
     case "cancelled":
-      return { label: "Stopped", tone: "stopped" };
+      return { label: RUN_STATUS_PRESENTATION.cancelled.label, tone: "stopped" };
     case "interrupted":
-      return { label: "Interrupted", tone: "failed" };
+      return { label: RUN_STATUS_PRESENTATION.interrupted.label, tone: "failed" };
     default:
       return { label: "Unknown", tone: "stopped" };
   }
@@ -101,24 +102,24 @@ export function orderedSubagents(
 }
 
 /**
- * The pill over the composer: "2 running · 1 failed · 11 done", naming only
+ * The pill over the composer: "2 working · 1 failed · 11 finished", naming only
  * the counts that are not zero. Undefined when the thread has no subagents.
  */
 export function subagentsPillLabel(subagents: ReadonlyArray<MobileSubagent>): string | undefined {
   if (subagents.length === 0) return undefined;
-  let running = 0;
+  let working = 0;
   let failed = 0;
-  let done = 0;
+  let finished = 0;
   for (const subagent of subagents) {
     const { tone } = subagentStatus(subagent.status);
-    if (tone === "working") running += 1;
+    if (tone === "working") working += 1;
     else if (tone === "failed") failed += 1;
-    else done += 1;
+    else finished += 1;
   }
   return [
-    running > 0 ? `${running} running` : undefined,
+    working > 0 ? `${working} working` : undefined,
     failed > 0 ? `${failed} failed` : undefined,
-    done > 0 ? `${done} done` : undefined,
+    finished > 0 ? `${finished} finished` : undefined,
   ]
     .filter((part): part is string => part !== undefined)
     .join(" · ");

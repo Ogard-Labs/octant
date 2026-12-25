@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AgentRunSettingsClientFailure } from "@octant/client-runtime/agent-run-settings-client";
-import { AgentRunSettingsPanel } from "./AgentRunSettingsPanel";
+import { AgentRunSettingsPanel, CoordinatorPlaybookSettings } from "./AgentRunSettingsPanel";
 
 function baseSettings(
   overrides: Partial<{ creationPosture: "off" | "automatic"; version: number }> = {},
@@ -195,6 +195,17 @@ describe("AgentRunSettingsPanel", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Agents settings are down."),
     );
+    expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible();
+  });
+
+  it("keeps its heading while the settings load", () => {
+    render(
+      <AgentRunSettingsPanel
+        client={{ current: () => new Promise(() => undefined), update: vi.fn() }}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Agents" })).toBeVisible();
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 });
 
@@ -214,7 +225,7 @@ describe("playbook limits", () => {
       current: vi.fn(async () => baseSettings({ creationPosture: "automatic", version: 1 })),
       update: vi.fn(),
     };
-    render(<AgentRunSettingsPanel client={client} playbooks={playbooks} />);
+    render(<CoordinatorPlaybookSettings client={client} playbooks={playbooks} />);
     const steps = await screen.findByRole("spinbutton", { name: "Steps per playbook" });
     expect(steps).toHaveValue(16);
 
@@ -248,7 +259,7 @@ describe("playbook limits", () => {
       current: vi.fn(async () => baseSettings({ creationPosture: "automatic", version: 1 })),
       update: vi.fn(),
     };
-    render(<AgentRunSettingsPanel client={client} playbooks={playbooks} />);
+    render(<CoordinatorPlaybookSettings client={client} playbooks={playbooks} />);
     const size = await screen.findByRole("spinbutton", { name: "Step result size" });
     expect(size).toHaveValue(32);
     expect(screen.getByText("KB")).toBeVisible();
@@ -290,7 +301,7 @@ describe("playbook limits", () => {
       current: vi.fn(async () => baseSettings({ creationPosture: "automatic", version: 1 })),
       update: vi.fn(),
     };
-    render(<AgentRunSettingsPanel client={client} playbooks={playbooks} />);
+    render(<CoordinatorPlaybookSettings client={client} playbooks={playbooks} />);
     const steps = await screen.findByRole("spinbutton", { name: "Steps per playbook" });
     await user.clear(steps);
     await user.type(steps, "40");

@@ -397,12 +397,12 @@ const MANAGED_CREATION_REFUSAL_MESSAGES: Record<string, string> = {
   "server-unreachable":
     "The connection to the server failed, so whether a worktree was made there is unknown. Nothing ran on this computer.",
   "server-not-registered":
-    "This Project's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.",
+    "This Project's server is no longer registered in Settings › Computers & devices › Your servers, so nothing can run there.",
   "not-repository-top":
     "A worktree on a server needs the Project's folder to be its repository's top folder.",
   "worktree-unavailable": "Git on the server could not make the worktree, so nothing was created.",
   "plan-on-server":
-    "Plan changes nothing on a server, so it cannot start a thread in a new worktree there. Choose another level or Current checkout.",
+    "Plan access changes nothing on a server, so it cannot start a thread in a new worktree there. Choose another level or Current checkout.",
 };
 
 /**
@@ -9042,7 +9042,7 @@ export class CodeService {
           (this.#persistence.readCodeCheckout(thread.checkoutId)?.kind !== "plain-folder" ||
             live.bindingHistory.at(-1)?.revisionId !== thread.bindingRevisionId))
       ) {
-        throw this.#failure("stale", "The private folder changed. Choose No project again.");
+        throw this.#failure("stale", "The private folder changed. Choose No Project again.");
       }
       if (this.#hasThreadHistory?.(projectId) !== false)
         throw this.#failure("conflict", "This private folder already has a thread.");

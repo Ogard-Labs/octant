@@ -127,7 +127,7 @@ function setup(
     click,
     review: async () => {
       const row = await screen.findByRole("group", { name: "devbox setting" });
-      await user.click(within(row).getByRole("button", { name: "Connect over SSH" }));
+      await user.click(within(row).getByRole("button", { name: "Connect over SSH: devbox" }));
     },
     calls: () =>
       memberInstall.mock.calls

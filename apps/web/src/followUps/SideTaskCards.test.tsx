@@ -204,7 +204,7 @@ describe("SideTaskInline", () => {
     ["starting", "Starting"],
     ["running", "Working"],
     ["waiting", "Waiting"],
-    ["completed", "Done"],
+    ["completed", "Finished"],
     ["failed", "Failed"],
     ["cancelled", "Cancelled"],
     ["interrupted", "Interrupted"],
@@ -245,7 +245,7 @@ describe("SideTaskInline", () => {
     const reads = sideTasks.mock.calls.length;
 
     rerender({ entries: [{ runId, lifecycleStatus: "completed" }], onOpen });
-    expect(await screen.findByText(/Done/)).toBeVisible();
+    expect(await screen.findByText(/Finished/)).toBeVisible();
     await waitFor(() => expect(sideTasks.mock.calls.length).toBeGreaterThan(reads));
 
     await userEvent.click(screen.getByRole("button", { name: "Open" }));

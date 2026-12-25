@@ -49,7 +49,7 @@ export const MOBILE_REWIND_FILES_UNAVAILABLE: Readonly<
 > = {
   "server-project":
     "This thread runs on a server Project, which keeps no file checkpoints. Only the conversation can go back.",
-  plan: "A Plan thread writes no files, so there is nothing to put back.",
+  plan: "A thread with Plan access writes no files, so there is nothing to put back.",
   unrecorded:
     "A turn after this point changed files without a recorded checkpoint, so the files cannot be put back. Rewind the conversation only.",
   unreadable: "The files could not be compared with this point.",
@@ -65,7 +65,7 @@ export const MOBILE_REWIND_NO_FILES_IN_THIS_MODE =
 
 /**
  * Whether the phone offers the files part of a Code rewind. Under Ask first and
- * Auto-accept edits, a phone its person paired at Full or Approve and steer
+ * Accept edits, a phone its person paired at Full or Approve and steer
  * confirms the in-place restore on its own screen via the paired operation
  * approval flow; Read only and hub-introduced sessions stay conversation-only.
  * Under Full access the host asks nothing and allows it; the host still

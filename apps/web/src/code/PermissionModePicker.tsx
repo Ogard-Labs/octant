@@ -10,7 +10,7 @@ import {
   hostProviderTurnRefusal,
   threadAccessOf,
 } from "@octant/domain/guardrail-policy";
-import { clampTurnAccessPosture, type PickerGroup } from "@octant/domain";
+import { accessLevelName, clampTurnAccessPosture, type PickerGroup } from "@octant/domain";
 import type { AutoReview } from "./autoReview";
 import {
   ChevronDown,
@@ -49,10 +49,10 @@ import {
 import { useSideWithRoom } from "../ui/base/popupSide";
 import { composerPopupOffset } from "../composer/composerPopupOffset";
 
-// One line each, like the other modes' details: as sentences they wrapped
-// and left one word alone on Auto's last line.
+// What happens next, in one line each: as sentences they wrapped and left one
+// word alone on Auto's last line.
 const PROVIDER_REVIEW_DETAIL = "The provider's own reviewer approves";
-const SHIELD_REVIEW_DETAIL = "Octant Shield approves, asks if unsure";
+const SHIELD_REVIEW_DETAIL = "Octant's reviewer approves, asks if unsure";
 
 /**
  * A description followed by a further sentence, as one line of text. The
@@ -98,7 +98,7 @@ export function threadProviderDriverKind(
 
 /**
  * The modes in picker order, in the words the native apps use. Each detail
- * fits on one line beside its name in the mode menu; first run shows the
+ * fits on one line beside its name in the Access menu; first run shows the
  * same words.
  */
 export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
@@ -106,20 +106,24 @@ export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
   readonly label: string;
   readonly detail: string;
 }> = [
-  { id: "auto", label: "Auto", detail: PROVIDER_REVIEW_DETAIL },
-  { id: "ask-first", label: "Ask first", detail: "Asks before commands and edits" },
-  { id: "accept-edits", label: "Accept edits", detail: "Edits freely, asks before commands" },
-  { id: "plan", label: "Plan", detail: "Read-only: no commands or edits" },
-  { id: "full-access", label: "Full access", detail: "No sandbox or prompts, still recorded" },
+  { id: "auto", label: accessLevelName("auto"), detail: PROVIDER_REVIEW_DETAIL },
+  {
+    id: "ask-first",
+    label: accessLevelName("ask-first"),
+    detail: "You approve each command and edit",
+  },
+  {
+    id: "accept-edits",
+    label: accessLevelName("accept-edits"),
+    detail: "Edits go through, you approve commands",
+  },
+  { id: "plan", label: accessLevelName("plan"), detail: "Reads only: no commands or edits" },
+  {
+    id: "full-access",
+    label: accessLevelName("full-access"),
+    detail: "Nothing is asked. No sandbox, still recorded",
+  },
 ];
-
-export const PERMISSION_MODE_LABEL: Readonly<Record<PermissionMode, string>> = {
-  auto: "Auto",
-  "ask-first": "Ask first",
-  "accept-edits": "Accept edits",
-  plan: "Plan",
-  "full-access": "Full access",
-};
 
 /** One semantic icon per mode, shared between the composer trigger and menu cards. */
 const PERMISSION_MODE_ICON: Readonly<Record<PermissionMode, IconComponent>> = {
@@ -192,8 +196,8 @@ export interface PermissionModePickerProps {
    */
   readonly appliesFromNextMessage?: boolean;
   /**
-   * Registers an imperative opener for this mode menu so a read-only Plan-mode
-   * pane can open the composer's mode menu without changing the mode itself.
+   * Registers an imperative opener for this Access menu so a read-only Plan-mode
+   * pane can open the composer's Access menu without changing the level itself.
    */
   readonly onRegisterOpener?: (open: (() => void) | undefined) => void;
 }
@@ -222,7 +226,7 @@ export const WINDOWS_PROVIDER_APPROVALS_DETAIL =
 const SANDBOX_DETAIL =
   "Strict restores Octant's protection rules and required approvals. Some workflows that work in the provider's own app remain unavailable under Strict.";
 const SANDBOX_UNSUPPORTED_DETAIL =
-  "This provider can't run under Strict at Full access yet. Use Claude, Codex or an Octant Harness model.";
+  "Strict at Full access needs Claude, Codex or an Octant model. Choose one to turn it on.";
 
 /**
  * Where the thread's Strict value comes from (the thread, its Project or
@@ -265,6 +269,17 @@ function strictSourceLine(
 function composerWidthOf(trigger: Element | null): number | undefined {
   const width = trigger?.closest(".composer")?.getBoundingClientRect().width;
   return width === undefined || width === 0 ? undefined : width;
+}
+
+/** A row that opens a settings panel: sliders before its words, a chevron after. */
+function PanelItem(props: { readonly children: string; readonly onClick: () => void }) {
+  return (
+    <OctantMenuItem onClick={props.onClick}>
+      <SlidersHorizontal aria-hidden="true" size={16} />
+      <span>{props.children}</span>
+      <ChevronRight aria-hidden="true" className="ml-auto text-muted-foreground" size={12} />
+    </OctantMenuItem>
+  );
 }
 
 /**
@@ -343,7 +358,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
       : (snapshot.running ? snapshot.activeLegacyStrict : snapshot.legacyStrict) === true;
   const policySelected = snapshot?.strict === true && snapshot.policy !== undefined;
   const sandboxed = props.value === "full-access" && (effectiveStrict || policySelected);
-  const modeLabel = autoFallsBack ? "Ask first" : PERMISSION_MODE_LABEL[props.value];
+  const modeLabel = accessLevelName(autoFallsBack ? "ask-first" : props.value);
   const triggerLabel = effectiveStrict
     ? `${modeLabel} · ${legacyStrict ? "Legacy sandbox" : "Strict"}`
     : modeLabel;
@@ -411,7 +426,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
             without hovering; Full access keeps warning/danger emphasis. */}
         <OctantMenuTrigger
           ref={popupTrigger}
-          aria-label={`Mode: ${triggerLabel}`}
+          aria-label={`Access: ${triggerLabel}`}
           aria-description={triggerDetail}
           className="code-composer-choice__trigger"
           data-mode={shownMode}
@@ -419,8 +434,8 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           render={<OctantButton size="sm" variant="ghost" />}
           title={
             triggerDetail === undefined
-              ? `Mode: ${triggerLabel}`
-              : `Mode: ${triggerLabel}. ${triggerDetail}`
+              ? `Access: ${triggerLabel}`
+              : `Access: ${triggerLabel}. ${triggerDetail}`
           }
         >
           <ModeIcon aria-hidden="true" size={16} />
@@ -462,7 +477,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
               >
                 {/* A caption, not an item: a menu opened from the keyboard
                     still starts on the chosen mode. */}
-                <OctantMenuGroupLabel>Approvals</OctantMenuGroupLabel>
+                <OctantMenuGroupLabel>Access</OctantMenuGroupLabel>
                 {options.map((option) => {
                   const hostRefusal = hostRefusalOf(option.id);
                   const unsupported =
@@ -487,6 +502,12 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                   );
                 })}
               </OctantMenuChoiceList>
+              {/* The one thing that makes an unavailable Auto available. */}
+              {!autoSupported &&
+              options.some(({ id }) => id === "auto") &&
+              taskAccess?.onOpenAccess !== undefined ? (
+                <PanelItem onClick={taskAccess.onOpenAccess}>Choose a reviewer for Auto…</PanelItem>
+              ) : null}
               {/* The switches are not modes: one rule between the radio choices
                   and them, so Strict does not read as another mode. */}
               {props.onStrictChange !== undefined ? <OctantMenuSeparator /> : null}
@@ -519,26 +540,20 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                   disabled={props.disabled === true}
                   onClick={() => props.onStrictChange?.("inherit")}
                 >
-                  Use Project’s Strict preference
+                  Follow the Project’s Strict setting
                 </OctantMenuItem>
               ) : null}
               {legacyStrict && props.onStrictChange !== undefined ? (
                 <OctantMenuItem onClick={() => props.onStrictChange?.(true)}>
-                  Use Strict protections instead of the legacy sandbox
+                  Replace the legacy sandbox with Strict
                 </OctantMenuItem>
               ) : null}
               {taskAccess?.onOpenSandboxRestrictions === undefined ? null : (
                 <>
                   <OctantMenuSeparator />
-                  <OctantMenuItem onClick={taskAccess.onOpenSandboxRestrictions}>
-                    <SlidersHorizontal aria-hidden="true" size={16} />
-                    <span>Configure protections…</span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="ml-auto text-muted-foreground"
-                      size={12}
-                    />
-                  </OctantMenuItem>
+                  <PanelItem onClick={taskAccess.onOpenSandboxRestrictions}>
+                    Configure protections…
+                  </PanelItem>
                 </>
               )}
               {props.profileName === undefined ? null : (

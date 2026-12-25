@@ -57,7 +57,7 @@ export type ProjectChange =
   | { readonly status: "changed" }
   | { readonly status: "refused"; readonly message: string };
 
-/** Result of creating a scratch Project for a thread started with No project. */
+/** Result of creating a scratch Project for a thread started with No Project. */
 export type CreateScratchProjectOutcome<T extends BoundProject["type"] = "work"> =
   | {
       readonly status: "created";
@@ -356,7 +356,7 @@ export function useProjectController(options: ProjectControllerOptions) {
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...sandboxField,
         },
-        "Work Project default mode updated.",
+        "Work Project default access updated.",
       );
     }
     return execute(
@@ -367,7 +367,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         ...(permissionMode === undefined ? {} : { permissionMode }),
         ...sandboxField,
       },
-      "Code Project default mode updated.",
+      "Code Project default access updated.",
     );
   }
 
@@ -1006,7 +1006,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     return createScratchFor("code", title, hostId);
   }
 
-  /** Every thread started with No project gets its own host-created folder. */
+  /** Every thread started with No Project gets its own host-created folder. */
   async function createScratchFor<T extends BoundProject["type"]>(
     projectType: T,
     title: string,

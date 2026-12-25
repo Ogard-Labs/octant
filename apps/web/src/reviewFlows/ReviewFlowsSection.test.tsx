@@ -248,6 +248,27 @@ describe("Review flows: saving an edit", () => {
     );
   });
 
+  it("has nothing to save until the name or the when line changed", async () => {
+    const user = userEvent.setup();
+    const { flows } = renderSection();
+
+    await flowAction(user, "Normal", "Rename");
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await user.type(name, "{Enter}");
+    expect(name).toBeVisible();
+    expect(flows.change).not.toHaveBeenCalled();
+
+    await user.type(name, "s");
+    expect(save).toBeEnabled();
+    await user.type(name, "{Backspace}");
+    expect(save).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "When" }), " Daily.");
+    await user.click(save);
+    await waitFor(() => expect(flows.change).toHaveBeenCalledOnce());
+  });
+
   it("makes a flow the default, moves it and deletes it", async () => {
     const user = userEvent.setup();
     const { flows } = renderSection();
@@ -264,12 +285,12 @@ describe("Review flows: saving an edit", () => {
     await flowAction(user, "Trivial", "Move down");
     await waitFor(() => expect(flowNames()).toEqual(["Security", "Trivial", "Normal", "UI"]));
 
-    await flowAction(user, "Trivial", "Delete");
+    await flowAction(user, "Trivial", "Delete…");
     // Deleting asks first, and nothing is saved until the answer.
     const calls = flows.change.mock.calls.length;
     const confirm = await screen.findByRole("dialog", { name: "Delete Trivial?" });
     expect(flows.change).toHaveBeenCalledTimes(calls);
-    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await user.click(within(confirm).getByRole("button", { name: "Delete flow" }));
     await waitFor(() => expect(flowNames()).toEqual(["Security", "Normal", "UI"]));
     expect(flows.saved().flows.map((entry) => entry.name)).toEqual(["Security", "Normal", "UI"]);
   });
@@ -654,16 +675,31 @@ describe("Review flows: a role edited from a stage", () => {
 });
 
 describe("Review flows: starting, and the checks outside the flows", () => {
-  it("offers Add flow and the examples while there is no flow, and saves nothing until Use these", async () => {
+  it("keeps its heading and note while the flows load", async () => {
+    const flows = flowsClient();
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof flows.read>>>();
+    const loaded = await flows.read();
+    flows.read.mockReturnValueOnce(read.promise);
+    renderSection({ flows });
+
+    const heading = screen.getByRole("heading", { name: "Review flows" });
+    expect(heading).toBeVisible();
+    expect(screen.queryByText("No flows yet.")).toBeNull();
+    read.resolve(loaded);
+    await flow("Normal");
+    expect(screen.getByRole("heading", { name: "Review flows" })).toBeVisible();
+  });
+
+  it("offers Add flow and the examples while there is no flow, and saves nothing until Use these flows", async () => {
     const user = userEvent.setup();
     const { flows } = renderSection({ flows: flowsClient({ flows: [], otherChecks: [] }) });
 
     expect(await screen.findByText("No flows yet.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Add flow" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "Outside the flows" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Start from examples" }));
+    await user.click(screen.getByRole("button", { name: "Start from examples…" }));
 
-    const preview = await screen.findByRole("dialog", { name: "Example flows" });
+    const preview = await screen.findByRole("dialog", { name: "Use these example flows?" });
     const listed = within(preview).getByRole("list", { name: "Example flows" });
     expect(
       within(listed)
@@ -681,14 +717,14 @@ describe("Review flows: starting, and the checks outside the flows", () => {
     expect(flows.change).not.toHaveBeenCalled();
     expect(screen.getByText("No flows yet.")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Start from examples" }));
+    await user.click(screen.getByRole("button", { name: "Start from examples…" }));
     await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Use these" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Use these flows" }),
     );
     await waitFor(() => expect(flowNames()).toEqual(["Trivial", "Normal", "Security", "UI"]));
     expect(flows.change).toHaveBeenCalledOnce();
     expect(screen.queryByText("No flows yet.")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Start from examples" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start from examples…" })).not.toBeInTheDocument();
   });
 
   it("adds a flow of the person's own, which holds the work alone", async () => {

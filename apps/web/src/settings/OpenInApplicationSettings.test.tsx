@@ -23,7 +23,9 @@ describe("OpenInApplicationSettings", () => {
       />,
     );
 
-    expect(await screen.findAllByText("Installed")).toHaveLength(2);
+    // Installed is what a person expects of a listed app, so only a missing one says so.
+    expect(await screen.findAllByText("Not installed")).toHaveLength(1);
+    expect(screen.queryByText("Installed")).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Zed" })).toHaveAttribute("aria-disabled", "true");
     await user.click(screen.getByRole("switch", { name: "VS Code" }));
     expect(onChange).toHaveBeenCalledWith(["finder"]);

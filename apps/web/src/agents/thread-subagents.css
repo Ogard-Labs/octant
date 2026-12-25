@@ -115,12 +115,3 @@
   width: 16px;
   height: 16px;
 }
-
-.turn-subagents__row:is([data-status="failed"], [data-status="interrupted"])
-  .turn-subagents__status {
-  color: var(--oct-danger);
-}
-
-.turn-subagents__row:is([data-status="failed"], [data-status="interrupted"]) .subagent-status-icon {
-  color: inherit;
-}

@@ -2,13 +2,7 @@
    scrolls inside the dialog; the edge is the shared float's. Loaded with the
    dialog's own chunk. */
 .attachment-file-dialog--text {
-  --octant-dialog-width: 720px;
-}
-
-.attachment-file-dialog__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  --octant-dialog-width: var(--oct-dialog-lg);
 }
 
 .attachment-file-dialog__body {
@@ -46,7 +40,7 @@
    the height left and scroll inside it, so the dialog itself never scrolls.
    At the text preview's 480px a page at 1280×800 showed less than a page. */
 .attachment-file-dialog--pdf {
-  --octant-dialog-width: var(--oct-surface-measure);
+  --octant-dialog-width: 880px;
   --octant-dialog-height: 100dvh;
 
   display: flex;
@@ -55,13 +49,14 @@
 
 /* A failed PDF still has the file name and Download, but no page to fit. */
 .attachment-file-dialog--pdf:not(:has(.pdf-attachment)) {
-  --octant-dialog-width: 420px;
+  --octant-dialog-width: var(--oct-dialog-sm);
   text-align: start;
 }
 
-.attachment-file-dialog--pdf:not(:has(.pdf-attachment)) .attachment-file-dialog__title {
-  white-space: normal;
-  overflow-wrap: anywhere;
+/* The body's own margin is the room under the name. In a column the header's
+   does not fold into it, so the two would count that room twice. */
+.attachment-file-dialog--pdf > .octant-dialog__header {
+  --octant-dialog-part-margin: 0px;
 }
 
 .attachment-file-dialog--pdf > .attachment-file-dialog__body {

@@ -8,7 +8,7 @@ import type {
 import type { HostId } from "@octant/contracts/host";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import type { PickerGroup } from "@octant/domain";
+import { accessLevelName, type PickerGroup } from "@octant/domain";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useEffect, useState } from "react";
 import { CoordinatorWorkerCards } from "../code/CoordinatorWorkersPanel";
@@ -20,11 +20,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { RefreshCw } from "../ui/icons";
 import { useWorkCoordinatorState } from "./useWorkCoordinatorState";
-import {
-  allowedApprovalLevels,
-  approveWorkCoordinatorProposal,
-  workCoordinatorLevelLabel,
-} from "./workCoordinatorApproval";
+import { allowedApprovalLevels, approveWorkCoordinatorProposal } from "./workCoordinatorApproval";
 import {
   readWorkCoordinatorAttempt,
   type WorkCoordinatorProposalEntry,
@@ -310,7 +306,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
                       : entry.proposal.status === "declined"
                         ? "Declined"
                         : "Awaiting your decision"}{" "}
-                    · {workCoordinatorLevelLabel(proposed)}
+                    · {accessLevelName(proposed)}
                     {folder !== undefined && String(folder) !== "."
                       ? ` · Folder: ${String(folder)}`
                       : ""}{" "}

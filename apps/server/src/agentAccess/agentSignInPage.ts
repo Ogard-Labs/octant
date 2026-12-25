@@ -65,7 +65,7 @@ ${options.error === undefined ? "" : `<p class="error" role="alert">${escapeHtml
 <input type="hidden" name="request" value="${escapeHtml(page.requestId)}">
 <input type="hidden" name="page" value="${escapeHtml(page.pageSecret)}">
 <label for="code">Sign-in code</label>
-<p>Make one in Octant: Settings › Remote access › Agent access › Sign in an app, or run <code>octant agent-access sign-in-code &lt;grant&gt;</code>. The app gets what that grant allows.</p>
+<p>Make one in Octant: Settings › Computers & devices › Agent access › Sign in an app, or run <code>octant agent-access sign-in-code &lt;grant&gt;</code>. The app gets what that grant allows.</p>
 <input id="code" type="text" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX">
 <div class="actions">
 <button type="submit" name="action" value="approve">Approve</button>

@@ -191,7 +191,7 @@ describe("Octant Connect in a window", () => {
       expect(say).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "Someone else can sign in as you. Check who can open your mail, then put your list back in Settings › Octant Connect.",
+            "Someone else can sign in as you. Check who can open your mail, then put your list back in Settings › Computers & devices.",
         }),
       ),
     );
@@ -204,31 +204,31 @@ describe("Octant Connect in a window", () => {
       "its code",
       { kind: "waiting", code: "482 915" as never },
       "Waiting to be accepted",
-      "This computer's code is in Settings › Octant Connect. Type it on the computer that started over.",
+      "This computer's code is in Settings › Computers & devices. Type it on the computer that started over.",
     ],
     [
       "its code, before there is one",
       { kind: "waiting" },
       "Waiting to be accepted",
-      "This computer's code will be in Settings › Octant Connect once another of your computers answers. Type it on the computer that started over.",
+      "This computer's code will be in Settings › Computers & devices once another of your computers answers. Type it on the computer that started over.",
     ],
     [
       "the way on where nobody is left to answer",
       { kind: "waiting", nobody: true },
       "No computer is on your list",
-      "Start a new list with this one in Settings › Octant Connect.",
+      "Start a new list with this one in Settings › Computers & devices.",
     ],
     [
       "both ways on where nobody is left to answer and it still has its own list",
       { kind: "waiting", nobody: true, ownList: true },
       "No computer is on your list",
-      "This computer still has your earlier list. Put it back, or start a new one, in Settings › Octant Connect.",
+      "This computer still has your earlier list. Put it back, or start a new one, in Settings › Computers & devices.",
     ],
     [
       "the way on once codes are shown no more",
       { kind: "stopped" },
       "The code kept changing",
-      "Octant stopped showing codes. Try again in Settings › Octant Connect.",
+      "Octant stopped showing codes. Try again in Settings › Computers & devices.",
     ],
   ] as const)(
     "tells who started over where to find %s, and opens it",
@@ -265,7 +265,7 @@ describe("Octant Connect in a window", () => {
       expect(say).toHaveBeenCalledWith(
         expect.objectContaining({
           detail:
-            "This computer's code is in Settings › Octant Connect. Type it on the computer that put the list back.",
+            "This computer's code is in Settings › Computers & devices. Type it on the computer that put the list back.",
         }),
       ),
     );

@@ -5,6 +5,7 @@ import type {
   DesktopPaneClient,
 } from "@octant/client-runtime/desktop-pane-client";
 import { InfoTip, PaneBar } from "../shell/PaneBar";
+import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 import type {
   DesktopInputEvent,
   DesktopLease,
@@ -409,7 +410,7 @@ export function DesktopPane(props: {
       <OctantDialogPresence>
         {confirmRelease && selected !== undefined ? (
           <OctantConfirmDialog
-            confirmLabel="Release"
+            confirmLabel="Release desktop"
             destructive
             onCancel={() => setConfirmRelease(false)}
             onConfirm={() => void release(selected)}
@@ -584,8 +585,10 @@ export function DesktopToolbar(props: {
     });
   // Nothing started: the pane's own state says so under the tab, so the strip
   // is not drawn. A full row holding a dot and "Not started" pushed nothing
-  // useful above that state.
-  const rests = state.kind === "setup" && props.selected === undefined && props.leases.length <= 1;
+  // useful above that state. Neither does "Unavailable" over the reason.
+  const rests =
+    state.kind === "unavailable" ||
+    (state.kind === "setup" && props.selected === undefined && props.leases.length <= 1);
   const hosted = useDockBarControls(rests ? [] : items);
   if (rests || hosted !== undefined) return null;
   return (
@@ -724,7 +727,9 @@ function DesktopStage(props: {
     case "loading":
       return <DesktopCard busy title="Checking for desktops" />;
     case "unavailable":
-      return <DesktopCard lede={state.message} title="Desktop is unavailable" />;
+      return (
+        <ToolUnavailable reason={state.message} title={toolCannotOpen("desktop")} tool="desktop" />
+      );
     case "setup":
       return state.start.status === "available" ? (
         <DesktopCard

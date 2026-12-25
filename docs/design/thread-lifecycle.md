@@ -16,14 +16,14 @@ draft can still require its original route. On the [phone](mobile-maturity.md#th
 the first message can include files without changing the destination.
 The phone stages them against the confirmed thread before its first turn.
 Code remains available. Desktop Settings calls the Chat and Work switches
-**Text conversations** and **Older folder threads**. The host still enforces
+**Text conversations** and **Folder threads**. The host still enforces
 each switch independently and keeps the data when a switch is off.
 
-| Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with [document adapters](workspace.md#legacy-work-office-revisions) (docx, xlsx, pptx, pdf, image), research with citations, local tasks, and the optional Board. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                     |
-| **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts and managed worktrees. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
+| Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with [document adapters](workspace.md#legacy-work-office-revisions) (docx, xlsx, pptx, pdf, image), research with citations, local tasks, and the optional Board. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                           |
+| **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Threads › Access; any thread switches level from its composer. Plan access is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts and managed worktrees. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
 A Code thread with a plain-folder checkout can also have
 [separate folder and repository grants](code-worktrees.md#repository-identity).
@@ -271,7 +271,7 @@ a source folder path. The person reviews the destination Project, provider,
 model and access before confirmation. A changed binding or Project requires
 a new review before transfer.
 
-A **No project** thread can move to a new [scratch folder](workspace.md#scratch-folders).
+A **No Project** thread can move to a new [scratch folder](workspace.md#scratch-folders).
 The owner creates the destination folder from the move or shutdown review
 through a direct pairing, using the ordinary scratch command and a generic
 name. The source title stays private until confirmation. Creating the
@@ -609,7 +609,7 @@ revision. Forgetting retires the marker and leaves it readable.
   A paired device's Code operation is the person's, as a local window's is
   (maintainer decision, 2026-11-12): a fork, a conversation-only rewind, and a
   rewind that puts files back are all offered, and the device answers the
-  in-place restore approval the host asks under Ask first and Auto-accept
+  in-place restore approval the host asks under Ask first and Accept
   edits. Chat and Work have no files and say so. Nothing is offered while a
   turn starts, runs or waits, or while the host is stale; the host refuses the
   same cases itself. The removed message returns to the phone's composer above
@@ -702,13 +702,30 @@ back is gated as the in-place restore it performs.
 ## Thread hierarchy, finish receipts, and Done
 
 Threads form one real hierarchy (Project → thread → linked or child thread).
-The optional [Board](workspace.md#boards-and-integrations) combines Work and
-Code. Chat stays in the shared list and Inbox. Work in progress, questions,
-interruptions and recovery take precedence over a historical Done mark.
-An idle thread is ready for a message, even when Git or GitHub is unavailable.
-A reply can finish while the work still needs attention.
+The host derives a thread's state separately for Work and Code, and every list
+shows it as Needs you, Working, Finished, Waiting or Paused
+([the state table](../../DESIGN.md#colour-roles-and-surfaces)). The optional
+[Board](workspace.md#boards-and-integrations) combines both. Chat stays in the
+shared list and Inbox and receives no synthetic card. The Agents page's
+[Active work](workspace.md#active-work) lists what is not settled, in the same
+states. Work in progress, questions, interruptions and recovery take precedence
+over a historical Done mark, which an idle thread shows as Settled. An idle
+thread is ready for another message, even when Git or GitHub is unavailable.
 
-**Settle** puts the thread aside. **Snooze** defers it. **Archive** prevents
+A Work or Code thread whose latest turn ran to its end is **Finished** on the
+Board, in the Inbox and in Active work until it is settled (maintainer
+decision, 2026-12-23; [what Finished means](workspace.md#what-finished-means)).
+The host derives it as `waiting` with the reason `delivery-waiting`. It says
+that the turn ended and nothing more: a reply can finish while the work still
+needs attention. A thread that never ran a turn of its own (a fork's copied
+turns are its source's), whose latest turn failed, or that was stopped or cut
+off has brought nothing to an end and stays Paused. A turn a rewind took away
+no longer counts: the last turn the thread kept decides. A coordinator is never
+Finished.
+
+**Settle** puts the thread aside, from the sidebar and from a finished thread's
+row on those three pages alike ([Finished](workspace.md#what-finished-means)).
+**Snooze** defers it. **Archive** prevents
 new work until restored. [Thread visibility and completion](workspace.md#thread-visibility-and-completion)
 defines when a thread returns. There is no separate Done action.
 Clients can still reopen old manual marks. Old commands keep their person-only
@@ -848,7 +865,7 @@ Configured destinations, credential references, and publication receipts are
 journaled under `ship-target` and replayed idempotently on restart. Before
 planning or publishing, the host observes live Git working-tree cleanliness,
 branch `HEAD`, configured remotes, and the latest clean `run-reviewed`
-revision; dirty, detached, or unreviewed checkouts and Plan mode are refused.
+revision; dirty, detached, or unreviewed checkouts and Plan access are refused.
 Artifact digests are measured deterministically on disk only after a
 host-watched build or repository test run exits cleanly at the exact `HEAD`
 revision and are re-verified immediately before push to catch post-build
@@ -973,7 +990,7 @@ step's run, and only the run continues it:
   person turns them on for that Project. Defaults may differ for people who
   are not developers, such as plain-language approval prompts in Work; the
   authority never does. New threads start at the level the person picked at
-  first run (or later set in Settings › Code › Access), and Plan mode is always
+  first run (or later set in Settings › Threads › Access), and Plan access is always
   read-only. Below Full access, Octant's
   own tool launches are OS-confined; one provider runtime is not yet
   (Claude outside Plan) and relies on the runtime's own sandbox, per the confinement matrix in

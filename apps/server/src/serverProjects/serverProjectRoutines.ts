@@ -18,7 +18,7 @@ import { serverCurrentBranch } from "./serverWorktrees";
 
 const REACH_TIMEOUT_MS = 20_000;
 const SERVER_NOT_REGISTERED =
-  "This routine's server is no longer registered in Settings › Permissions › Servers, so nothing ran.";
+  "This routine's server is no longer registered in Settings › Computers & devices › Your servers, so nothing ran.";
 
 /**
  * The binding a routine in this server Project revalidates against: the one

@@ -1,5 +1,5 @@
 import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { WorkflowDefinitions } from "../automation/workflows/WorkflowDefinitions";
 import { WorkflowRunDetail } from "../automation/workflows/WorkflowRunDetail";
 import { WorkflowRunList } from "../automation/workflows/WorkflowRunList";
@@ -18,7 +18,6 @@ import {
  */
 
 const NOW = Date.parse(WORKFLOW_FIXTURE_NOW);
-const PROJECT_ID = "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f";
 const noop = (): void => undefined;
 const done = (): Promise<{ readonly status: "done" }> => Promise.resolve({ status: "done" });
 const none: ReadonlySet<string> = new Set();
@@ -45,13 +44,11 @@ function detail(answer: WorkflowFoundRun, awaiting: ReadonlySet<string> = none):
 function pauseGallery(reasons: ReadonlyArray<(typeof SCRIPTED_WORKFLOW_PAUSE_REASONS)[number]>) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--oct-space-4)" }}>
-      {reasons.map((reason) =>
-        detail(
-          workflowPausedRunFixture(reason, {
-            validReset: reason === "usage-limited",
-          }),
-        ),
-      )}
+      {reasons.map((reason) => (
+        <Fragment key={reason}>
+          {detail(workflowPausedRunFixture(reason, { validReset: reason === "usage-limited" }))}
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -71,7 +68,6 @@ function runList(): ReactNode {
       now={NOW}
       onLoadMore={noop}
       onSelect={noop}
-      projectNames={new Map([[PROJECT_ID, "Docs Project"]])}
       runs={[
         workflowRunSummaryFixture({
           runId: RUN_IDS[0],
@@ -83,6 +79,7 @@ function runList(): ReactNode {
           runId: RUN_IDS[3],
           status: "ended",
           outcome: "completed",
+          endedAt: new Date(NOW - 60_000).toISOString(),
           origin: "agent",
           admits: [],
         }),
@@ -94,10 +91,12 @@ function runList(): ReactNode {
   );
 }
 
-export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<{
+interface Renderer {
   readonly id: string;
   readonly render: () => ReactNode;
-}> = [
+}
+
+const PARTS: ReadonlyArray<Renderer> = [
   { id: "workflow-runs-list", render: runList },
   { id: "workflow-run-running", render: () => detail(workflowRunFixture("running")) },
   {
@@ -162,12 +161,30 @@ export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<{
               : page
           }
           hasMore={false}
+          now={NOW}
           onDisable={done}
           onLoadMore={noop}
           onReview={noop}
           onStart={noop}
+          recentRuns={{ items: [workflowRunSummaryFixture({ runId: RUN_IDS[0] })] }}
         />
       );
     },
   },
 ];
+
+/**
+ * Each part on the page's gutter, as the page draws it: a table's row lines
+ * and wash reach into the gutter, and a run's cards end before the window.
+ */
+export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<Renderer> = PARTS.map(({ id, render }) => ({
+  id,
+  render: () => (
+    <div
+      className="visual-check__pane visual-check__pane--padded"
+      style={{ paddingBlock: "var(--oct-space-4)" }}
+    >
+      {render()}
+    </div>
+  ),
+}));

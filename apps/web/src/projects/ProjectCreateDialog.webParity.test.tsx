@@ -50,12 +50,39 @@ describe("ProjectCreateDialog web folder parity", () => {
     );
 
     expect(screen.queryByLabelText("Project name")).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Add Work folder" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Add Project" })).toBeVisible();
     await screen.findByText("knowledge");
     await user.click(screen.getByRole("button", { name: "Select" }));
 
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith("work", "knowledge", "R".repeat(43)));
     expect(onCreated).toHaveBeenCalledWith(projectId, "work", "knowledge");
+  });
+
+  it("says in the folder browser that the Project was not added, and takes another try", async () => {
+    const user = userEvent.setup();
+    const onCreate = vi
+      .fn<() => Promise<ProjectId | undefined>>()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(projectId);
+    const onCreated = vi.fn();
+    render(
+      <ProjectCreateDialog
+        folderBrowseClient={folderBrowseClient()}
+        hostId="local"
+        mode="work"
+        onClose={vi.fn()}
+        onCreate={onCreate}
+        onCreated={onCreated}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't add the Project.");
+    expect(onCreated).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows a closed failure when neither native bridge nor folder browse client is available", () => {
@@ -78,7 +105,7 @@ describe("ProjectCreateDialog web folder parity", () => {
       <ProjectCreateDialog mode="chat" onClose={vi.fn()} onCreate={vi.fn()} onCreated={vi.fn()} />,
     );
 
-    const confirm = screen.getByRole("button", { name: "Create Project" });
+    const confirm = screen.getByRole("button", { name: "Add Project" });
     expect(confirm).toHaveAttribute("data-variant", "default");
     expect(confirm.className).toContain("bg-(--oct-fg-strong)");
     expect(confirm.className).not.toContain("project-button");
@@ -107,8 +134,10 @@ describe("ProjectCreateDialog web folder parity", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
-    expect(await screen.findByText("Choose an accessible directory.")).toBeVisible();
-    expect(screen.getByRole("dialog", { name: "Create Project" })).toHaveClass(
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Octant can't open that folder. Choose another one.",
+    );
+    expect(screen.getByRole("dialog", { name: "Add Project" })).toHaveClass(
       "octant-dialog__popup",
       "project-dialog",
     );

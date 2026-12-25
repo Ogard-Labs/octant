@@ -37,7 +37,7 @@ export const REPLICA_SYNC_STATUS_PATH = "/api/replica-sync/status";
 
 export interface ReplicaMembershipRouteDependencies {
   readonly service: ReplicaMembershipService;
-  /** Membership as Settings › Sync shows it on this host. */
+  /** Membership as Settings › Computers & devices › Sync shows it on this host. */
   readonly view: () => ReplicaMembershipView;
   /** Stop and resume this computer's restore of the replica's library. */
   readonly restore?: {

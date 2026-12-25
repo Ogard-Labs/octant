@@ -13,8 +13,8 @@ import type {
  */
 const LABELS: Readonly<Record<NativeHarnessSessionStatus, string>> = {
   idle: "Idle",
-  running: "Running",
-  "waiting-approval": "Waiting for approval",
+  running: "Working",
+  "waiting-approval": "Permission",
   "paused-by-advisor": "Paused by the advisor",
   "paused-by-user": "Paused",
   "budget-limited": "Budget reached",

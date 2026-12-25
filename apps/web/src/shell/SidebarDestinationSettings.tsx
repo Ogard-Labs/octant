@@ -1,173 +1,239 @@
-import type { SidebarDestinationCustomization } from "@octant/contracts/shell";
-import { useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical } from "../ui/icons";
+import type {
+  SidebarDestinationCustomization,
+  SidebarDestinationId,
+} from "@octant/contracts/shell";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Ellipsis, GripVertical } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { IconButton } from "./IconButton";
+import {
+  sidebarDestinationAlwaysShown,
+  sidebarDestinationOrder,
+  sidebarDestinationVisibility,
+  type SidebarDestination,
+  type SidebarDestinationPlacementVisibility as Zone,
+} from "./navigationModel";
 import {
   moveSidebarDestination,
   setSidebarDestinationVisibility,
-  sidebarDestinationAlwaysShown,
   sidebarDestinationArrangeable,
-  sidebarDestinationOrder,
-  sidebarDestinationVisibility,
-  type SidebarDestinationPlacement,
-} from "./navigationModel";
+  sidebarDestinationZones,
+} from "./sidebarDestinationArranging";
 
-const visibilityOptions: Record<SidebarDestinationPlacement, ReadonlyArray<OctantSelectOption>> = {
-  primary: [
-    { id: "shown", label: "Always show" },
-    { id: "hidden", label: "Don't show" },
-  ],
-  menu: [
-    { id: "shown", label: "Always show" },
-    { id: "menu", label: "Menu only" },
-    { id: "hidden", label: "Don't show" },
-  ],
-};
+const ZONES = ["shown", "menu", "hidden"] as const satisfies ReadonlyArray<Zone>;
 
 export interface SidebarDestinationSettingsProps {
   readonly customization: SidebarDestinationCustomization;
+  /** Whether the sidebar has a More row; without one, its rows wait in the account menu. */
+  readonly moreEnabled: boolean;
   readonly onChange: (next: SidebarDestinationCustomization) => void;
 }
 
 /**
- * Editor for where each destination lives: a sidebar row, the account menu,
- * or nowhere — and in what order. The rows mirror the live sidebar, so moving
- * a destination here moves it there. Inbox can move but not be hidden.
+ * Editor for where each destination lives, drawn as the places themselves: a
+ * sidebar row, under More, or hidden, each in its order. The rows mirror the
+ * live sidebar, so moving a destination here moves it there. Inbox can move
+ * but not leave the shown rows.
  */
 export function SidebarDestinationSettings(props: SidebarDestinationSettingsProps) {
-  // The stored order still holds a destination the sidebar no longer draws;
-  // it is not listed, and a move counts its steps in the stored order so
-  // passing its place never leaves a row one short.
-  const stored = sidebarDestinationOrder(props.customization);
-  const destinations = stored.filter((destination) =>
+  const { customization } = props;
+  const destinations = sidebarDestinationOrder(customization).filter((destination) =>
     sidebarDestinationArrangeable(destination.id),
   );
-  const [dragging, setDragging] = useState<string>();
-  const [dropTarget, setDropTarget] = useState<string>();
+  const headingId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<SidebarDestinationId>();
+  /** The row, or the zone's own ground, the dragged row would land on. */
+  const [dropTarget, setDropTarget] = useState<SidebarDestinationId | Zone>();
   const [announcement, setAnnouncement] = useState("");
+  // A row put in another place is a new row there; focus goes with it.
+  const moved = useRef<SidebarDestinationId>(undefined);
+  useEffect(() => {
+    if (moved.current === undefined) return;
+    root.current
+      ?.querySelector<HTMLElement>(
+        `[data-destination="${moved.current}"] .sidebar-destinations__menu`,
+      )
+      ?.focus();
+    moved.current = undefined;
+  }, [customization]);
+
+  const titles: Record<Zone, string> = {
+    shown: "Shown",
+    menu: props.moreEnabled ? "Under More" : "In the account menu",
+    hidden: "Hidden",
+  };
+  const zoneOf = (id: SidebarDestinationId) => sidebarDestinationVisibility(customization, id);
+  const inZone = (zone: Zone) => destinations.filter(({ id }) => zoneOf(id) === zone);
 
   /**
-   * Moves one destination to another's place, one swap at a time so a drag
-   * and the arrows store exactly the same order, then says where it landed:
-   * a drag shows the new place, but a screen reader hears nothing otherwise.
+   * Puts a destination in a zone, in the place of the row it was dropped on,
+   * then says where it landed: a drag shows the new place, but a screen
+   * reader hears nothing otherwise.
    */
-  const moveTo = (id: string, targetIndex: number) => {
-    const from = destinations.findIndex((destination) => destination.id === id);
-    const moving = destinations[from];
-    if (moving === undefined || targetIndex === from) return;
-    const direction = targetIndex < from ? "up" : "down";
-    const target = destinations[targetIndex];
-    if (target === undefined) return;
-    const steps = Math.abs(stored.indexOf(target) - stored.indexOf(moving));
-    let next = props.customization;
-    for (let step = 0; step < steps; step += 1) {
-      next = moveSidebarDestination(next, moving.id, direction);
-    }
+  const place = (destination: SidebarDestination, zone: Zone, target?: SidebarDestinationId) => {
+    const { id, label } = destination;
+    const from = zoneOf(id);
+    if (target === id || (target === undefined && from === zone)) return;
+    let next =
+      from === zone ? customization : setSidebarDestinationVisibility(customization, id, zone);
+    if (target !== undefined) next = moveSidebarDestination(next, id, target);
     props.onChange(next);
+    const rows = sidebarDestinationOrder(next).filter(
+      (each) =>
+        sidebarDestinationArrangeable(each.id) &&
+        sidebarDestinationVisibility(next, each.id) === zone,
+    );
+    const position = rows.findIndex((each) => each.id === id) + 1;
     setAnnouncement(
-      `${moving.label} moved to position ${targetIndex + 1} of ${destinations.length}.`,
+      from === zone
+        ? `${label} moved to position ${String(position)} of ${String(rows.length)}.`
+        : `${label} moved to ${titles[zone]}, position ${String(position)} of ${String(rows.length)}.`,
     );
   };
 
+  const stopDragging = () => {
+    setDragging(undefined);
+    setDropTarget(undefined);
+  };
+  /** A zone the dragged row cannot be put in takes no drop and shows no line. */
+  const dropHandlers = (zone: Zone, target?: SidebarDestinationId) => ({
+    onDragOver: (event: React.DragEvent) => {
+      if (dragging === undefined || !sidebarDestinationZones(dragging).includes(zone)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+      setDropTarget(target ?? zone);
+    },
+    onDrop: (event: React.DragEvent) => {
+      const destination = destinations.find(({ id }) => id === dragging);
+      if (destination === undefined || !sidebarDestinationZones(destination.id).includes(zone)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      place(destination, zone, target);
+      stopDragging();
+    },
+  });
+
   return (
-    <div className="flex w-full flex-col gap-2">
-      <ul className="sidebar-destinations flex flex-col">
-        {destinations.map((destination, index) => (
-          <li
-            className="flex items-center justify-between gap-2 py-1"
-            data-drop-target={dropTarget === destination.id ? "true" : undefined}
-            data-dragging={dragging === destination.id ? "true" : undefined}
-            key={destination.id}
+    <div className="sidebar-destinations" ref={root}>
+      {ZONES.map((zone) => {
+        const rows = inZone(zone);
+        return (
+          <section
+            aria-labelledby={`${headingId}-${zone}`}
+            className="sidebar-destinations__zone"
+            data-drop-target={dropTarget === zone ? "true" : undefined}
+            key={zone}
             onDragLeave={() => setDropTarget(undefined)}
-            onDragOver={(event) => {
-              if (dragging === undefined) return;
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "move";
-              setDropTarget(destination.id);
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              if (dragging !== undefined) moveTo(dragging, index);
-              setDragging(undefined);
-              setDropTarget(undefined);
-            }}
+            {...dropHandlers(zone)}
           >
-            <span className="sidebar-destinations__name min-w-0 flex-1 truncate text-sm">
-              {/* The handle is for the pointer; the arrows are the keyboard way. */}
-              <span
-                aria-hidden="true"
-                className="sidebar-destinations__grip"
-                draggable
-                onDragEnd={() => {
-                  setDragging(undefined);
-                  setDropTarget(undefined);
-                }}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("text/plain", destination.label);
-                  setDragging(destination.id);
-                }}
-                title="Drag to move"
-              >
-                <GripVertical size={16} />
-              </span>
-              {destination.label}
-            </span>
-            <span className="sidebar-destinations__move flex shrink-0 items-center gap-1">
-              <IconButton
-                disabled={index === 0}
-                icon={ChevronUp}
-                label={`Move ${destination.label} up`}
-                onClick={() => moveTo(destination.id, index - 1)}
-              />
-              <IconButton
-                disabled={index === destinations.length - 1}
-                icon={ChevronDown}
-                label={`Move ${destination.label} down`}
-                onClick={() => moveTo(destination.id, index + 1)}
-              />
-            </span>
-            {/* The arrows stand before the select, which ends at the card's
-                edge like the width slider and Reset: after it, the arrows'
-                hidden room held every select 68px short of that edge. */}
-            {sidebarDestinationAlwaysShown(destination.id) ? (
-              // Inbox cannot be hidden, so its row says so in the select's
-              // place, starting where the selects' values do. A held select
-              // in its place read as a choice that was switched off.
-              <span className="sidebar-destinations__fixed">Always shown</span>
+            <h4 id={`${headingId}-${zone}`}>{titles[zone]}</h4>
+            {rows.length === 0 ? (
+              <p className="sidebar-destinations__empty">
+                {zone === "hidden" ? "Nothing is hidden." : "Nothing here."}
+              </p>
             ) : (
-              <OctantSelectField
-                aria-label={`${destination.label} visibility`}
-                onValueChange={(value) => {
-                  if (value === "shown" || value === "menu" || value === "hidden") {
-                    props.onChange(
-                      setSidebarDestinationVisibility(props.customization, destination.id, value),
-                    );
-                  }
-                }}
-                options={visibilityOptions[destination.placement]}
-                triggerClassName="w-(--oct-settings-control) shrink-0"
-                value={sidebarDestinationVisibility(props.customization, destination.id)}
-              />
+              <ul>
+                {rows.map((destination, index) => {
+                  const { id, label } = destination;
+                  const before = rows[index - 1];
+                  const after = rows[index + 1];
+                  return (
+                    <li
+                      data-destination={id}
+                      data-dragging={dragging === id ? "true" : undefined}
+                      data-drop-target={dropTarget === id ? "true" : undefined}
+                      key={id}
+                      {...dropHandlers(zone, id)}
+                    >
+                      {/* The handle is for the pointer; the arrows and the menu
+                          are the keyboard way. */}
+                      <span
+                        aria-hidden="true"
+                        className="sidebar-destinations__grip"
+                        draggable
+                        onDragEnd={stopDragging}
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", label);
+                          setDragging(id);
+                        }}
+                        title="Drag to move"
+                      >
+                        <GripVertical size={16} />
+                      </span>
+                      <span className="sidebar-destinations__name">{label}</span>
+                      <span className="sidebar-destinations__move">
+                        <IconButton
+                          disabled={before === undefined}
+                          icon={ChevronUp}
+                          label={`Move ${label} up`}
+                          onClick={() => place(destination, zone, before?.id)}
+                        />
+                        <IconButton
+                          disabled={after === undefined}
+                          icon={ChevronDown}
+                          label={`Move ${label} down`}
+                          onClick={() => place(destination, zone, after?.id)}
+                        />
+                      </span>
+                      {sidebarDestinationAlwaysShown(id) ? (
+                        // Inbox cannot be hidden, so its row says so in the
+                        // menu's place rather than offer a choice that is off.
+                        <span className="sidebar-destinations__fixed">Always shown</span>
+                      ) : (
+                        <OctantMenu
+                          align="end"
+                          items={sidebarDestinationZones(id)
+                            .filter((each) => each !== zone)
+                            .map((each) => ({ label: moveLabel(each, titles[each]), value: each }))}
+                          onValueChange={(value) => {
+                            const target = ZONES.find((each) => each === value);
+                            if (target === undefined) return;
+                            moved.current = id;
+                            place(destination, target);
+                          }}
+                          selectionMode="action"
+                          trigger={<Ellipsis aria-hidden="true" size={16} />}
+                          triggerClassName="shell-icon-button sidebar-destinations__menu"
+                          triggerLabel={`Where ${label} goes`}
+                          value={zone}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </li>
-        ))}
-      </ul>
+          </section>
+        );
+      })}
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <div className="flex justify-end">
-        <OctantButton
-          onClick={() => props.onChange({ order: [], visibility: [] })}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Reset sidebar destinations
-        </OctantButton>
-      </div>
+      <OctantButton
+        onClick={() => props.onChange({ order: [], visibility: [] })}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        Reset sidebar destinations
+      </OctantButton>
     </div>
   );
+}
+
+function moveLabel(zone: Zone, title: string): string {
+  switch (zone) {
+    case "shown":
+      return "Show in the sidebar";
+    case "menu":
+      return title === "Under More" ? "Put under More" : "Put in the account menu";
+    case "hidden":
+      return "Hide";
+  }
 }

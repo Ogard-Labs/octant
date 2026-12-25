@@ -2,7 +2,7 @@
    and at 560px the reason a start waits for stands beside Cancel and a start
    that names how many it will watch, so naming the choice never adds a row. */
 .babysit-dialog {
-  --octant-dialog-width: 560px;
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 /* A title that names a request runs the dialog's width: balanced like every

@@ -86,11 +86,11 @@ describe("Cloud document access in Settings", () => {
 
   it("offers the Picker first, discloses custody and requests only selected files after explicit consent", async () => {
     const { user, click, client, openBrowserExternal } = setup();
-    await screen.findByRole("button", { name: "Choose files" });
+    await screen.findByRole("button", { name: "Choose files…" });
     expect(screen.queryByText(/experiment|Octant Google/i)).toBeNull();
     expect(screen.getByText(/Composio stores.*retention/)).toBeVisible();
     expect(client.start).not.toHaveBeenCalled();
-    await click("Choose files");
+    await click("Choose files…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("drive.file");
     expect(dialog).not.toHaveTextContent("drive.readonly");
@@ -120,7 +120,7 @@ describe("Cloud document access in Settings", () => {
 
   it("explains the Windows credential size limit only when remembering a Picker selection", async () => {
     const { click, user, client } = setup();
-    await click("Choose files");
+    await click("Choose files…");
     const dialog = await screen.findByRole("dialog");
     const persist = within(dialog).getByRole("checkbox", { name: /offline access/ });
     expect(dialog).not.toHaveTextContent(/Windows/);
@@ -134,7 +134,7 @@ describe("Cloud document access in Settings", () => {
   it("keeps Mail independent of Files and asks separately for offline access", async () => {
     const { user, client, click, openBrowserExternal } = setup([microsoft]);
     client.status.mockResolvedValueOnce({ status: "refused" });
-    await click("Connect Mail");
+    await click("Connect Outlook…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/Outlook.com.*Exchange Online/);
     expect(dialog).toHaveTextContent(/separate public desktop apps for Files and Mail/);
@@ -159,15 +159,27 @@ describe("Cloud document access in Settings", () => {
       picker: false,
       offline: true,
     });
-    expect(await screen.findByText(/access was refused/i)).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/access was refused/i);
     expect(screen.getByText(/A user/)).toBeVisible();
     expect(client.disconnect).not.toHaveBeenCalled();
     expect(client.start).toHaveBeenCalledTimes(1);
   });
 
+  it("reports a sign-in cancelled in the browser as a fact, not a failure", async () => {
+    const { user, client, click } = setup();
+    client.status.mockResolvedValueOnce({ status: "cancelled" });
+    await click("Choose files…");
+    await user.type(screen.getByLabelText("Desktop client ID"), clientId);
+    await click("Open Google Picker");
+    const notice = await screen.findByText("Sign-in was cancelled.");
+    expect(notice.closest('[role="status"]')).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(client.start).toHaveBeenCalledTimes(1);
+  });
+
   it("starts Files with read access and requires a tenant and an explicit choice for work account writes", async () => {
     const { user, client, click } = setup();
-    await click("Connect Files");
+    await click("Connect OneDrive…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Files.Read");
     expect(dialog).toHaveTextContent(/separate public desktop apps for Files and Mail/);
@@ -200,7 +212,7 @@ describe("Cloud document access in Settings", () => {
   it("requests broader Google read access separately and never upgrades after refusal", async () => {
     const { user, click, client } = setup();
     client.start.mockResolvedValueOnce(undefined);
-    await click("Connect Drive");
+    await click("Connect Drive…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("drive.readonly");
     expect(dialog).not.toHaveTextContent("drive.file");
@@ -216,14 +228,14 @@ describe("Cloud document access in Settings", () => {
       permission: "read-only",
       offline: false,
     });
-    expect(await screen.findByText(/could not start/i)).toBeVisible();
+    expect(await screen.findByText(/couldn't start/i)).toBeVisible();
     expect(client.start).toHaveBeenCalledTimes(1);
   });
 
   it("does not follow unrelated or cross-provider links from a failed start", async () => {
     const { user, click, client, openBrowserExternal } = setup();
     client.start.mockResolvedValueOnce({ attemptId: "invalid", authorizationUrl: microsoftUrl });
-    await click("Choose files");
+    await click("Choose files…");
     await user.type(screen.getByLabelText("Desktop client ID"), clientId);
     await click("Open Google Picker");
     await waitFor(() => expect(client.cancel).toHaveBeenCalledWith("invalid"));
@@ -295,7 +307,7 @@ describe("Cloud document access in Settings", () => {
     const { user, click, client, openBrowserExternal, unmount } = setup();
     const started = Promise.withResolvers<{ attemptId: string; authorizationUrl: string }>();
     client.start.mockReturnValueOnce(started.promise);
-    await click("Choose files");
+    await click("Choose files…");
     await user.type(screen.getByLabelText("Desktop client ID"), clientId);
     await click("Open Google Picker");
     unmount();
@@ -309,14 +321,14 @@ describe("Cloud document access in Settings", () => {
       microsoft,
       { ...microsoft, service: "outlook", connectionId: "other", account: "B user" },
     ]);
-    await click("Disconnect OneDrive");
+    await click("Disconnect OneDrive…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(/revoke.*Microsoft/);
     expect(dialog).toHaveTextContent("A user");
     mask(true);
     expect(document.body.innerHTML).not.toMatch(/A user|B user/);
     expect(client.disconnect).not.toHaveBeenCalled();
-    await click("Disconnect");
+    await click("Disconnect OneDrive");
     expect(client.disconnect).toHaveBeenCalledExactlyOnceWith("connection-A");
   });
 
@@ -329,9 +341,9 @@ describe("Cloud document access in Settings", () => {
         openBrowserExternal={openBrowserExternal}
       />,
     );
-    expect(await screen.findByText(/could not confirm document access/)).toBeVisible();
+    expect(await screen.findByText(/Couldn't confirm document access/)).toBeVisible();
     expect(screen.queryByText(/A user/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Choose files" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose files…" })).toBeNull();
     expect(client.start).not.toHaveBeenCalled();
   });
 
@@ -339,7 +351,7 @@ describe("Cloud document access in Settings", () => {
     const { client, click, user, rerender, openBrowserExternal } = setup();
     const checking = Promise.withResolvers<{ status: "connected" }>();
     client.status.mockReturnValueOnce(checking.promise);
-    await click("Choose files");
+    await click("Choose files…");
     await user.type(screen.getByLabelText("Desktop client ID"), clientId);
     await click("Open Google Picker");
     await waitFor(() => expect(client.status).toHaveBeenCalledTimes(1));

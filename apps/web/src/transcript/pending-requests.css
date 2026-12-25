@@ -1,16 +1,25 @@
-/* One decision flush with the composer's sides, 24px above it (LOCKED).
-   The inset leaves room for the outside of the rounded edge. */
+/* One decision flush with the composer's sides, 24px above it (LOCKED). The
+   stack scrolls, so it cuts what its card casts at its own edge: the padding
+   is the shadow's room, 16px at each side, or what the pane leaves beside the
+   composer when that is less, and never under 8px. The width gives the same
+   room back, so it never moves the card. */
 .ask-stack.thread-pending-requests {
   display: grid;
   align-content: start;
   flex: 0 1 auto;
   gap: var(--oct-space-3);
-  width: calc(min(100% - var(--oct-thread-gutter), var(--oct-composer-width)) + var(--oct-space-4));
+  width: calc(min(100% - var(--oct-thread-gutter), var(--oct-composer-width)) + var(--oct-space-8));
   max-width: 100%;
   max-height: 60%;
   min-height: 0;
   margin: 0 auto;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-1)
+    clamp(
+      var(--oct-space-2),
+      (100% - min(100% - var(--oct-thread-gutter), var(--oct-composer-width))) / 2,
+      var(--oct-space-4)
+    )
+    var(--oct-space-3);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -24,9 +33,15 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* The 4px under the last field are the room its 2px focus ring takes, which
+   the scrolling edge cut off. They are taken back, so no row moves. A field
+   further up stops 4px short of either edge when focus scrolls it into view. */
 .ask-stack .ask-card__body {
-  min-height: 2lh;
+  min-height: calc(2lh + var(--oct-space-1));
+  margin-bottom: calc(-1 * var(--oct-space-1));
+  padding-bottom: var(--oct-space-1);
   overflow-y: auto;
+  scroll-padding-block: var(--oct-space-1);
 }
 .ask-stack .questionnaire > .ask-card__body {
   display: contents;
@@ -43,14 +58,17 @@
   display: none;
 }
 
-/* Half of a following composer's 24px top margin is taken back, so the stack
-   ends 12px above the composer's box and its own 12px of padding makes the
-   24px gap. The stack's edge used to run 8px under the composer, and a card
-   sliced by a scrolling stack stood 4px from the box. Taken back
-   unconditionally, the room overlapped a thread's video clips and ran past the
-   pane's foot in a read-only thread, which has no composer. */
+/* Over a composer the last card has 32px under it for its shadow to fade out
+   in, where 12px ended it in a hard line. The margin takes them all back, so
+   the composer's own 24px top margin is the gap, and the greatest height grows
+   by the 20px more, so the card keeps its size. The composer is drawn over the
+   last 8px and keeps its clicks. Taken back without a composer, the room
+   overlapped a thread's video clips and ran past the pane's foot in a
+   read-only thread. */
 .ask-stack.thread-pending-requests:has(+ .composer.thread-composer) {
-  margin-bottom: calc(-1 * var(--oct-space-3));
+  max-height: calc(60% + var(--oct-space-5));
+  margin-bottom: calc(-1 * var(--oct-space-8));
+  padding-bottom: var(--oct-space-8);
 }
 
 .ask-stack.thread-pending-requests:empty {

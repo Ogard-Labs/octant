@@ -1,4 +1,4 @@
-import type { HomeThreadCounts } from "../home/HomeStatusLine";
+import type { HomeThreadCounts } from "../home/homeCounts";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
@@ -8,12 +8,7 @@ import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestRevie
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
-import type {
-  PermissionPersistence,
-  PermissionMode,
-  ProviderInstanceId,
-  ProviderModelId,
-} from "@octant/contracts/providers";
+import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
 import {
@@ -94,131 +89,136 @@ import { isScratchProject } from "../projects/scratchProject";
 import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
 import { FolderPlus, HostTower } from "../ui/icons";
+import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
+import { threadRestRowActions, type ThreadRestShellActions } from "./threadRestRowActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
+import type { WorkingNowThread } from "../home/workingNow";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
 type ShellController = ReturnType<typeof useShellController>;
 type ProjectController = ReturnType<typeof useProjectController>;
 
 export interface ThreadPaneContainerProps {
-  readonly actions: Pick<
-    ShellActions,
-    | "restoreArchivedThread"
-    | "pinCodeThread"
-    | "setCodeThreadCoordinator"
-    | "editCodeThreadCoordinatorBounds"
-    | "setCodeThreadCoordinatorWake"
-    | "setCodeThreadMessageWake"
-    | "setCodeThreadRestartContinuation"
-    | "setCodeThreadAutoSettle"
-    | "setWindowNotice"
-    | "addDockTab"
-    | "activateContentTab"
-    | "activatePane"
-    | "clearFocus"
-    | "closeContentTab"
-    | "keepThreadTab"
-    | "arrangeSideBySide"
-    | "closePane"
-    | "closeWorkspaceReaders"
-    | "createChat"
-    | "commitSplitResize"
-    | "createProject"
-    | "dismissCrossContextOffer"
-    | "ensureDefaultProject"
-    | "focusPane"
-    | "handleCreateChatProjectThread"
-    | "handleCreateWorkThread"
-    | "handleDraftCreateCodeThread"
-    | "handleDraftCreateThread"
-    | "handleSelectCreateHost"
-    | "noteCanvasReferences"
-    | "noteHandedOffDocument"
-    | "onComputerUseSessionChange"
-    | "openCanvasInSidebar"
-    | "openCanvas"
-    | "openChatThread"
-    | "openCodeSurface"
-    | "openCodeThread"
-    | "openCreatedFollowUp"
-    | "openCrossContextInNewWindow"
-    | "openDraftThread"
-    | "openCodeWorkerBeside"
-    | "openSelectedProject"
-    | "openDraftInProject"
-    | "openCoordinatorDraftInProject"
-    | "requestMoveToProject"
-    | "requestPromoteScratchProject"
-    | "openHome"
-    | "openSettings"
-    | "openSideChat"
-    | "openSurface"
-    | "openThreadBrowser"
-    | "openThreadBrowserPage"
-    | "openWorkThread"
-    | "previewSplitResize"
-    | "addProjectExtraFolder"
-    | "removeProjectExtraFolder"
-    | "relinkProject"
-    | "renameProject"
-    | "revealBrowserActivity"
-    | "openLinkInApp"
-    | "openProjectCreate"
-    | "openRoutine"
-    | "openReviewForThread"
-    | "openCitedFileForThread"
-    | "openSubagent"
-    | "reviewSubagentChanges"
-    | "refuseUnlessCreatableDestination"
-    | "resetNewTaskDraft"
-    | "selectProjectPullRequestIdentity"
-    | "openLinkedProjectPullRequestThread"
-    | "openProjectPullRequestChat"
-    | "sendPullRequestLineNotes"
-    | "setCodeNewThreadWorkspace"
-    | "setCodePullRequestsOpen"
-    | "setDraftError"
-    | "setDraftPermissionMode"
-    | "setDraftModelId"
-    | "setDraftPendingMessage"
-    | "setDraftPermissionPersistence"
-    | "setDraftProjectSelection"
-    | "setDraftProviderInstanceId"
-    | "setPendingDraftBranch"
-    | "cancelCoordinatorDraft"
-    | "setCoordinatorDraftChoices"
-    | "setPendingDraftPrompt"
-    | "setPendingCreateFrom"
-    | "setPendingIssue"
-    | "setPendingUsageFilter"
-    | "setProjectArchived"
-    | "setProjectColor"
-    | "setProjectProviderPolicy"
-    | "setProjectCrossProjectThreadReads"
-    | "setProjectNativeProviders"
-    | "setProjectPermissionMode"
-    | "setProjectAutoReviewer"
-    | "setProjectAgentMemoryWrites"
-    | "askAgainForProjectGeneration"
-    | "setProjectBrandKit"
-    | "setProjectDesignSystem"
-    | "setProjectGithubProfile"
-    | "setProjectLinearTarget"
-    | "setProjectDesktopRecipe"
-    | "setProjectActions"
-    | "setProjectHooks"
-    | "setProjectWorkStatusFile"
-    | "setProjectOwnToolchain"
-    | "setCodeIssueUpdates"
-    | "setProjectWorkDeveloperTools"
-    | "setUsageOpen"
-    | "setWorkComposerSelection"
-    | "spendRevealTurn"
-    | "splitPane"
-    | "touchMemoryRevision"
-    | "viewAllChatProjectThreads"
-  >;
+  readonly actions: ThreadRestShellActions &
+    Pick<
+      ShellActions,
+      | "restoreArchivedThread"
+      | "selectChatThread"
+      | "selectWorkThread"
+      | "selectCodeThread"
+      | "pinCodeThread"
+      | "setCodeThreadCoordinator"
+      | "editCodeThreadCoordinatorBounds"
+      | "setCodeThreadCoordinatorWake"
+      | "setCodeThreadMessageWake"
+      | "setCodeThreadRestartContinuation"
+      | "setCodeThreadAutoSettle"
+      | "setWindowNotice"
+      | "addDockTab"
+      | "activateContentTab"
+      | "activatePane"
+      | "clearFocus"
+      | "closeContentTab"
+      | "keepThreadTab"
+      | "arrangeSideBySide"
+      | "closePane"
+      | "closeWorkspaceReaders"
+      | "createChat"
+      | "commitSplitResize"
+      | "createProject"
+      | "dismissCrossContextOffer"
+      | "ensureDefaultProject"
+      | "focusPane"
+      | "handleCreateChatProjectThread"
+      | "handleCreateWorkThread"
+      | "handleDraftCreateCodeThread"
+      | "handleDraftCreateThread"
+      | "handleSelectCreateHost"
+      | "noteCanvasReferences"
+      | "noteHandedOffDocument"
+      | "onComputerUseSessionChange"
+      | "openCanvasInSidebar"
+      | "openCanvas"
+      | "openChatThread"
+      | "openCodeSurface"
+      | "openCodeThread"
+      | "openCreatedFollowUp"
+      | "openCrossContextInNewWindow"
+      | "openDraftThread"
+      | "openCodeWorkerBeside"
+      | "openSelectedProject"
+      | "openDraftInProject"
+      | "openCoordinatorDraftInProject"
+      | "requestMoveToProject"
+      | "requestPromoteScratchProject"
+      | "openHome"
+      | "openSettings"
+      | "openSideChat"
+      | "openSurface"
+      | "openThreadBrowser"
+      | "openThreadBrowserPage"
+      | "openWorkThread"
+      | "previewSplitResize"
+      | "addProjectExtraFolder"
+      | "removeProjectExtraFolder"
+      | "relinkProject"
+      | "renameProject"
+      | "revealBrowserActivity"
+      | "openLinkInApp"
+      | "openProjectCreate"
+      | "openRoutine"
+      | "openReviewForThread"
+      | "openCitedFileForThread"
+      | "openSubagent"
+      | "reviewSubagentChanges"
+      | "refuseUnlessCreatableDestination"
+      | "resetNewTaskDraft"
+      | "selectProjectPullRequestIdentity"
+      | "openLinkedProjectPullRequestThread"
+      | "openProjectPullRequestChat"
+      | "sendPullRequestLineNotes"
+      | "setCodeNewThreadWorkspace"
+      | "setCodePullRequestsOpen"
+      | "setDraftError"
+      | "setDraftModelId"
+      | "setDraftPendingMessage"
+      | "setDraftProjectSelection"
+      | "setDraftProviderInstanceId"
+      | "setPendingDraftBranch"
+      | "cancelCoordinatorDraft"
+      | "setCoordinatorDraftChoices"
+      | "setPendingDraftPrompt"
+      | "setPendingCreateFrom"
+      | "setPendingIssue"
+      | "setPendingUsageFilter"
+      | "setProjectArchived"
+      | "setProjectColor"
+      | "setProjectProviderPolicy"
+      | "setProjectCrossProjectThreadReads"
+      | "setProjectNativeProviders"
+      | "setProjectPermissionMode"
+      | "setProjectAutoReviewer"
+      | "setProjectAgentMemoryWrites"
+      | "askAgainForProjectGeneration"
+      | "setProjectBrandKit"
+      | "setProjectDesignSystem"
+      | "setProjectGithubProfile"
+      | "setProjectLinearTarget"
+      | "setProjectDesktopRecipe"
+      | "setProjectActions"
+      | "setProjectHooks"
+      | "setProjectWorkStatusFile"
+      | "setProjectOwnToolchain"
+      | "setCodeIssueUpdates"
+      | "setProjectWorkDeveloperTools"
+      | "setUsageOpen"
+      | "setWorkComposerSelection"
+      | "spendRevealTurn"
+      | "splitPane"
+      | "touchMemoryRevision"
+      | "viewAllChatProjectThreads"
+    >;
   readonly activeCodeThreadUsageFallback: Parameters<
     typeof ComposerContextMeterProvider
   >[0]["fallback"];
@@ -243,7 +243,6 @@ export interface ThreadPaneContainerProps {
   /** Work's Strict default in Settings. */
   readonly workDefaultStrict?: boolean;
   readonly codeController: CodeController;
-  readonly codeDefaultPermissionMode: PermissionMode;
   readonly codeProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly codeThreadControllers: CodeThreadControllerRegistry;
@@ -260,9 +259,7 @@ export interface ThreadPaneContainerProps {
   readonly dockSurface?: RightUtilityDockSurfaceId;
   readonly draftCreating: boolean;
   readonly draftError?: string;
-  readonly draftPermissionMode?: PermissionMode;
   readonly draftPendingMessage?: string;
-  readonly draftPermissionPersistence?: PermissionPersistence;
   readonly draftProjectBinding: RefObject<Promise<void> | undefined>;
   readonly draftProjectSelection: Partial<Readonly<Record<OctantMode, ProjectId>>>;
   readonly draftProviderGroups: ReturnType<typeof buildModelPickerGroups>;
@@ -273,7 +270,10 @@ export interface ThreadPaneContainerProps {
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: NonNullable<WorkspaceViewProps["githubClient"]>;
   readonly hidden: boolean;
+  /** The Inbox count and the working count the rail shows, for New thread's foot line. */
   readonly threadCounts: HomeThreadCounts;
+  /** What the sidebar lists as Finished; New thread's foot line offers the newest. */
+  readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly hostBridge?: OctantHostBridge;
   /** Opens worktree setup for one Code thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
@@ -357,7 +357,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     chatReadCursorStore,
     workDefaultStrict,
     codeController,
-    codeDefaultPermissionMode,
     codeProviderChoices,
     codeProviderGroups,
     codeThreadControllers,
@@ -373,9 +372,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     dockSurface,
     draftCreating,
     draftError,
-    draftPermissionMode,
     draftPendingMessage,
-    draftPermissionPersistence,
     draftProjectBinding,
     draftProjectSelection,
     draftProviderGroups,
@@ -397,6 +394,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     pendingRequestWorkspaceKey,
     memoryRevision,
     threadCounts,
+    finishedThreads,
     navigation,
     pendingDraftBranch,
     pendingDraftCoordinator,
@@ -488,10 +486,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setCodeNewThreadWorkspace,
     setCodePullRequestsOpen,
     setDraftError,
-    setDraftPermissionMode,
     setDraftModelId,
     setDraftPendingMessage,
-    setDraftPermissionPersistence,
     setDraftProjectSelection,
     setDraftProviderInstanceId,
     setPendingDraftBranch,
@@ -530,10 +526,30 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   } = actions;
   // One object while the counts hold, so a quiet parent render leaves the
   // pane's inputs as they were.
-  const newThreadFoot = useMemo(
-    () => ({ ...threadCounts, onOpenHome: openHome }),
-    [threadCounts, openHome],
-  );
+  const newThreadFoot = useMemo(() => {
+    const [newest] = finishedThreads.toSorted((left, right) =>
+      (right.thread.updatedAt ?? "").localeCompare(left.thread.updatedAt ?? ""),
+    );
+    return {
+      needYou: threadCounts.needYou,
+      ...(threadCounts.includesNonThreads === true ? { includesNonThreads: true } : {}),
+      working: threadCounts.working,
+      onOpenHome: openHome,
+      ...(newest === undefined
+        ? {}
+        : {
+            finished: {
+              title: newest.thread.title,
+              onOpen: () => {
+                const { threadId } = newest.thread;
+                if (newest.mode === "chat") actions.selectChatThread(threadId);
+                else if (newest.mode === "work") actions.selectWorkThread(threadId);
+                else actions.selectCodeThread(threadId);
+              },
+            },
+          }),
+    };
+  }, [actions, finishedThreads, threadCounts, openHome]);
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
@@ -692,8 +708,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
     if (row === undefined) {
       // The Project conversation coordinates without a row in the thread
-      // lists. Its menu holds Model routing alone, which shows the Project's
-      // choices it runs on.
+      // lists. Its menu holds Limits and Done when, and Model routing, which
+      // shows the Project's choices it runs on.
       const conversation = codeController.bootstrap?.projectConversationIds?.some(
         (id) => String(id) === String(surface.threadId),
       )
@@ -849,7 +865,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     workThreadClient,
     workTurnClient,
   } = props.clients;
-  const { liveThreadTitles, needsPersonThreadIds, providerByThreadId, runningThreadIds } =
+  const { liveThreadTitles, needsPersonByThreadId, providerByThreadId, runningThreadIds } =
     navigation;
   // A coordinator's composer reads the same pending-request list as Needs you
   // and answers through the same clients; a remote window has no reader.
@@ -987,7 +1003,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         const binding = openDraftThread(mode, projectId).then((accepted) => {
                           if (accepted) {
                             if (mode === "code") {
-                              setDraftPermissionPersistence(undefined);
                               // A branch handed in by Start a fix names a
                               // branch of the Project it came from.
                               setPendingDraftBranch(undefined);
@@ -1002,7 +1017,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         void binding.catch(() => undefined);
                       }}
                       onDraftSelectUnfiled={(mode) => {
-                        // No project from the question works in every mode that
+                        // No Project from the question works in every mode that
                         // offers it, as it does in New thread's own list: the
                         // draft keeps its words and names no Project. Only a
                         // Chat draft leaves the window's Project as well.
@@ -1013,7 +1028,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         ).then((accepted) => {
                           if (accepted) {
                             if (mode === "code") {
-                              setDraftPermissionPersistence(undefined);
                               setPendingDraftBranch(undefined);
                             }
                             setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
@@ -1021,6 +1035,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         });
                         draftProjectBinding.current = binding;
                         void binding.catch(() => undefined);
+                      }}
+                      onOpenNewThread={() => {
+                        closeWorkspaceReaders();
+                        void openDraftThread("code");
                       }}
                       onOpenCodeWorkerBeside={actions.openCodeWorkerBeside}
                       onOpenProjectDestination={actions.openSelectedProject}
@@ -1378,7 +1396,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       providerByThreadId={providerByThreadId}
                       runningThreadIds={runningThreadIds}
                       {...(canvasRevisionsById === undefined ? {} : { canvasRevisionsById })}
-                      waitingThreadIds={needsPersonThreadIds}
+                      waitingThreadAsks={needsPersonByThreadId}
                       showProviderIcons={settings.showThreadProviderIcons}
                       environmentNames={environmentNames}
                       {...(activeProject === undefined || isScratchProject(activeProject)
@@ -1411,15 +1429,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         ? {}
                         : { draftSelectedModelId: effectiveDraftModelId })}
                       {...(activeMode === "code"
-                        ? {
-                            draftDefaultPermissionMode:
-                              draftPermissionMode ?? codeDefaultPermissionMode,
-                            draftDefaultPermissionPersistence:
-                              draftPermissionPersistence ??
-                              codeController.bootstrap?.settings.defaultPermissionPersistence ??
-                              "current-session",
-                            draftWorktreeSettings: codeController.bootstrap?.settings.worktrees,
-                          }
+                        ? { draftCodeSettings: codeController.bootstrap?.settings ?? null }
                         : {})}
                       onDraftSelectProvider={(selection) => {
                         setDraftProviderInstanceId(selection.providerInstanceId);
@@ -1431,7 +1441,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           });
                         }
                       }}
-                      onDraftPermissionModeChange={setDraftPermissionMode}
                       onDraftCreateThread={handleDraftCreateThread}
                       githubPluginEnabled={
                         firstPartyPluginsEffective.get("github-integration") === true
@@ -1583,6 +1592,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       },
     };
   }, [onRevealThreadTurn, threadSearchClient]);
+  // The thread's own menu offers what its sidebar row does. The rows change
+  // with the navigation, so its words (Pin or Unpin) follow it.
+  const threadRest = useMemo(
+    () => ({ actions: threadRestRowActions(actions), row: actions.threadRestRow }),
+    [actions, navigation],
+  );
   // A turn that kept only its earliest steps links to the setting that keeps
   // more. This container serves this window's own host, which it may change.
   return (
@@ -1592,7 +1607,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       <ThreadFindContext value={threadFindHost}>
         {/* An archived thread's notice restores it on this host, with Undo. */}
         <ArchivedThreadRestoreContext value={actions.restoreArchivedThread}>
-          {threadPane}
+          <ThreadRestMenuContext value={threadRest}>{threadPane}</ThreadRestMenuContext>
         </ArchivedThreadRestoreContext>
       </ThreadFindContext>
     </ToolStepSettingsContext.Provider>

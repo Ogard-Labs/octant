@@ -97,11 +97,17 @@ describe("BrowserProfilesSection", () => {
           message: "Browser profiles are kept by the Octant app, which is not running.",
         }) as BrowserProfilesResult,
     );
-    render(<BrowserProfilesSection client={{ manageProfiles }} />);
+    render(
+      <BrowserProfilesSection client={{ manageProfiles }} focusedSetting="browser-profiles" />,
+    );
 
-    expect(
-      await screen.findByText("Browser profiles are kept by the Octant app, which is not running."),
-    ).toBeInTheDocument();
+    const reason = await screen.findByText(
+      "Browser profiles are kept by the Octant app, which is not running.",
+    );
+    // A link to a profile lands on the list when it has none.
+    await waitFor(() =>
+      expect(reason.closest('[data-setting-id="browser-accounts"]')).toHaveFocus(),
+    );
     expect(screen.queryByRole("button", { name: /Sign out of/ })).not.toBeInTheDocument();
   });
 
@@ -205,7 +211,7 @@ describe("BrowserProfilesSection", () => {
         expect.objectContaining({ kind: "import-cookies" }),
       );
 
-      await user.click(screen.getByRole("button", { name: "Import" }));
+      await user.click(screen.getByRole("button", { name: "Import cookies" }));
 
       await waitFor(() =>
         expect(manageProfiles).toHaveBeenCalledWith({
@@ -240,12 +246,12 @@ describe("BrowserProfilesSection", () => {
 
       await user.click(screen.getByRole("combobox", { name: "What to import" }));
       await user.click(await screen.findByRole("option", { name: "One website only" }));
-      expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Import cookies" })).toBeDisabled();
       await user.type(
         screen.getByRole("textbox", { name: "Website to import cookies for" }),
         "github.com",
       );
-      await user.click(screen.getByRole("button", { name: "Import" }));
+      await user.click(screen.getByRole("button", { name: "Import cookies" }));
 
       await waitFor(() =>
         expect(manageProfiles).toHaveBeenCalledWith({
@@ -275,7 +281,7 @@ describe("BrowserProfilesSection", () => {
       await screen.findByText("Personal · 0 B");
 
       await user.click(screen.getByRole("button", { name: "Import cookies into Personal" }));
-      await user.click(await screen.findByRole("button", { name: "Import" }));
+      await user.click(await screen.findByRole("button", { name: "Import cookies" }));
 
       expect(
         await screen.findByText(/did not allow Octant to read the browser's cookie key/),
@@ -298,7 +304,7 @@ describe("BrowserProfilesSection", () => {
       expect(
         await screen.findByText("No other browser with cookies was found on this Mac."),
       ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Import cookies" })).toBeDisabled();
     });
 
     it("lets the person cancel without anything being read", async () => {
@@ -362,7 +368,7 @@ describe("BrowserProfilesSection", () => {
       );
 
       // A ready browser is pre-selected ahead of a browser that still needs Full Disk Access.
-      expect(await screen.findByRole("button", { name: "Import" })).toBeEnabled();
+      expect(await screen.findByRole("button", { name: "Import cookies" })).toBeEnabled();
 
       await user.click(screen.getByRole("combobox", { name: "Browser to import from" }));
       await user.click(await screen.findByRole("option", { name: "Safari" }));
@@ -401,13 +407,13 @@ describe("BrowserProfilesSection", () => {
       await user.click(await screen.findByRole("option", { name: "Work" }));
       // One profile to import into: the dialog asks nothing about it.
       expect(screen.queryByRole("combobox", { name: "Octant profile to import into" })).toBeNull();
-      await user.click(screen.getByRole("button", { name: "Import" }));
+      await user.click(screen.getByRole("button", { name: "Import cookies" }));
       await screen.findByText("Imported 9 cookies from Google Chrome into Personal.");
 
       // The next import into Personal starts from Chrome's Work profile.
       await user.click(screen.getByRole("button", { name: "Import cookies into Personal" }));
       await screen.findByRole("combobox", { name: "Profile to import from" });
-      await user.click(screen.getByRole("button", { name: "Import" }));
+      await user.click(screen.getByRole("button", { name: "Import cookies" }));
       await waitFor(() => expect(imports()).toHaveLength(2));
       expect(imports()[1]).toEqual({
         kind: "import-cookies",
@@ -419,7 +425,7 @@ describe("BrowserProfilesSection", () => {
       // Research imported nothing yet, so it starts from the first profile listed.
       await user.click(screen.getByRole("button", { name: "Import cookies into Research" }));
       await screen.findByRole("combobox", { name: "Profile to import from" });
-      await user.click(screen.getByRole("button", { name: "Import" }));
+      await user.click(screen.getByRole("button", { name: "Import cookies" }));
       await waitFor(() => expect(imports()).toHaveLength(3));
       expect(imports()[2]).toEqual({
         kind: "import-cookies",
@@ -471,7 +477,7 @@ describe("BrowserProfilesSection", () => {
       );
       await user.click(await screen.findByRole("option", { name: "Into Research" }));
       expect(await screen.findByText("Import cookies into Research")).toBeVisible();
-      await user.click(screen.getByRole("button", { name: "Import" }));
+      await user.click(screen.getByRole("button", { name: "Import cookies" }));
 
       // Personal imported nothing yet; Research last took Chrome's Work profile.
       await waitFor(() =>
@@ -527,7 +533,7 @@ describe("BrowserProfilesSection", () => {
         name: "Website to import cookies for",
       });
       expect(siteInput).toHaveValue("github.com");
-      await user.click(screen.getByRole("button", { name: "Import" }));
+      await user.click(screen.getByRole("button", { name: "Import cookies" }));
 
       await waitFor(() =>
         expect(manageProfiles).toHaveBeenCalledWith({

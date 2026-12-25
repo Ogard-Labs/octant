@@ -29,6 +29,7 @@ import {
 import { MAX_PLAYBOOK_NAME_LENGTH } from "@octant/contracts/playbook";
 import type { ThreadSecretFailure } from "@octant/contracts/thread-secrets";
 import {
+  accessLevelPhrase,
   decideEventTriggerFromAgent,
   decideRoutineFromAgent,
   defaultThreadFinishWaitExpiry,
@@ -370,7 +371,7 @@ export function createRoutineProposalTools(input: {
           startActiveAtFullAccess: input.startsActiveAtFullAccess?.() === true,
         });
         if (decided === "refused-in-plan")
-          return refused("plan-mode-read-only", "Plan mode cannot create a routine.");
+          return refused("plan-mode-read-only", "Plan access cannot create a routine.");
         // The routine stores the level of the turn that created it, read
         // from the turn and never from the agent's input.
         const runLevel = turnRunLevel();
@@ -386,7 +387,7 @@ export function createRoutineProposalTools(input: {
           }
           const summary = [
             `Create automation "${parsed.name}"?`,
-            `Each new event of ${cardLine(trigger.label)} starts a new thread, ${runLevelPhrase(runLevel)}, with the event framed as outside content.`,
+            `Each new event of ${cardLine(trigger.label)} starts a new thread, ${accessLevelPhrase(runLevel ?? "ask-first")}, with the event framed as outside content.`,
             ...Object.entries(trigger.filters).map(
               ([key, value]) => `${cardLine(key)}: ${cardLine(value)}`,
             ),
@@ -421,7 +422,7 @@ export function createRoutineProposalTools(input: {
           }
           if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");
           if (input.readPosture?.() === "plan")
-            return refused("plan-mode-read-only", "Plan mode cannot create a routine.");
+            return refused("plan-mode-read-only", "Plan access cannot create a routine.");
           active = true;
         }
         const outcome = await input.proposals.createEventRoutine({
@@ -462,7 +463,7 @@ export function createRoutineProposalTools(input: {
           );
         }
         if (input.readPosture?.() === "plan") {
-          return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
+          return refused("plan-mode-read-only", "Plan access cannot create a webhook routine.");
         }
         if (input.proposals.createWebhook === undefined) {
           return refused(
@@ -508,7 +509,7 @@ export function createRoutineProposalTools(input: {
           readOutsideContent,
         });
         if (decided === "refused-in-plan")
-          return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
+          return refused("plan-mode-read-only", "Plan access cannot create a webhook routine.");
         // Like any routine an agent sets up, it runs at this turn's level,
         // read from the turn and never from the agent's input.
         const webhookRunLevel = turnRunLevel();
@@ -553,8 +554,8 @@ export function createRoutineProposalTools(input: {
             endpointSummary,
             ...webhookRoutineKeysSummary(parsed.keys),
             parsed.inThread
-              ? `Each incoming delivery is a new turn in this thread, ${runLevelPhrase(webhookRunLevel)}, with outside-content framing.`
-              : `Each incoming delivery starts a new thread, ${runLevelPhrase(webhookRunLevel)}, with outside-content framing.`,
+              ? `Each incoming delivery is a new turn in this thread, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`
+              : `Each incoming delivery starts a new thread, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`,
             "Prompt:",
             parsed.prompt,
           ].join("\n");
@@ -588,7 +589,7 @@ export function createRoutineProposalTools(input: {
             return refused("tool-interrupted", "The turn was cancelled.");
           }
           if (input.readPosture?.() === "plan") {
-            return refused("plan-mode-read-only", "Plan mode cannot create a webhook routine.");
+            return refused("plan-mode-read-only", "Plan access cannot create a webhook routine.");
           }
           // A card shown only because Strict asks before a secret is replaced
           // confirms the replacement; a routine Strict creates paused stays so.
@@ -842,7 +843,7 @@ export function createRoutineProposalTools(input: {
       if (decided === "refused-in-plan") {
         return refused(
           "plan-mode-read-only",
-          "Plan mode cannot set up a routine that runs in this thread. Propose it with inThread: false to start new threads, which waits for the person's card, or mention it in your reply.",
+          "Plan access cannot set up a routine that runs in this thread. Propose it with inThread: false to start new threads, which waits for the person's card, or mention it in your reply.",
         );
       }
       const askedAndBelieved = parsed.requestedByPerson && !strict && !readOutsideContent;
@@ -1458,20 +1459,6 @@ function automationRunLevelOfPosture(
       return "full-access";
     default:
       return undefined;
-  }
-}
-
-/** How a confirmation card names the level a routine's runs take. */
-function runLevelPhrase(level: AutomationRunLevel | undefined): string {
-  switch (level) {
-    case "auto-accept-edits":
-      return "accepting edits";
-    case "auto":
-      return "at Auto";
-    case "full-access":
-      return "at Full access";
-    default:
-      return "asking first";
   }
 }
 

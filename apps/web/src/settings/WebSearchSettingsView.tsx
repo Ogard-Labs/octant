@@ -23,6 +23,7 @@ import {
   SettingsCompactRow,
   SettingsSection,
   SettingsState,
+  SettingsStateWord,
 } from "./primitives";
 
 /**
@@ -36,7 +37,7 @@ import {
 export interface WebSearchSettingsViewProps {
   readonly client?: Pick<HostControlClient, "readWebSearch" | "setWebSearch" | "setWebSearchKey">;
   readonly focusedSetting?: string;
-  /** Opens the research route in Settings › Chat & Work. */
+  /** Opens the research route in Settings › Threads. */
   readonly onOpenResearchRoute?: () => void;
   /** Supplies ids for new entries; tests pass a fixed sequence. */
   readonly newId?: () => string;
@@ -63,13 +64,11 @@ const POLICY_DESCRIPTIONS: Readonly<Record<WebSearchDataPolicy, string>> = {
 const PROVIDER_SEARCH = "The policy covers only the backends below.";
 
 const PROVIDER_SEARCH_MORE =
-  "A provider's own search, and a vendor runtime's own web search and fetch, run as they do on their own, under your agreement with that provider; the research route chooses between a provider's search and these backends.";
+  "A provider's own search and fetch run under your agreement with that provider. The research route chooses between them and these backends.";
 
 const INELIGIBLE: Readonly<Record<string, string>> = {
-  disabled: "Turned off",
-  "zdr-not-stated": "Not eligible under this policy: you have not stated it keeps no record",
-  "eu-processing-not-stated":
-    "Not eligible under this policy: you have not stated it processes in the EU or UK",
+  "zdr-not-stated": "Held back until you state it keeps no record",
+  "eu-processing-not-stated": "Held back until you state it processes in the EU or UK",
 };
 
 const KIND_ORDER: ReadonlyArray<WebSearchBackendKind> = [
@@ -109,12 +108,23 @@ export function webSearchAddressProblem(value: string): string | undefined {
   return url.protocol === "http:" && loopback ? undefined : ADDRESS_PROBLEM;
 }
 
-function stateText(state: WebSearchBackendState | undefined, dirty: boolean): string {
-  if (dirty) return "Saving…";
-  if (state === undefined) return "Not saved";
-  if (state.kind === "ready") return "Ready";
-  if (state.kind === "needs-key") return "Needs key";
-  return INELIGIBLE[state.reason] ?? "Not eligible under this policy";
+/** How a backend stands, as the host reports it. One you switched off is plain. */
+function BackendState(props: {
+  readonly state: WebSearchBackendState | undefined;
+  readonly dirty: boolean;
+}) {
+  const { state } = props;
+  if (props.dirty) return <SettingsStateWord tone="off">Saving…</SettingsStateWord>;
+  if (state === undefined) return <SettingsStateWord tone="off">Not saved</SettingsStateWord>;
+  if (state.kind === "ready") return <SettingsStateWord tone="ok">Ready</SettingsStateWord>;
+  if (state.kind === "needs-key")
+    return <SettingsStateWord tone="attention">Needs key</SettingsStateWord>;
+  if (state.reason === "disabled") return <SettingsStateWord tone="off">Off</SettingsStateWord>;
+  return (
+    <SettingsStateWord tone="attention">
+      {INELIGIBLE[state.reason] ?? "Held back by the policy"}
+    </SettingsStateWord>
+  );
 }
 
 export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
@@ -152,9 +162,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   if (client === undefined) {
     return (
       <SettingsSection title="Web search">
-        <SettingsState kind="empty">
-          Web search is set on the computer this window runs on.
-        </SettingsState>
+        <SettingsEmptyRow>Web search is set on the computer Octant runs on.</SettingsEmptyRow>
       </SettingsSection>
     );
   }
@@ -330,7 +338,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 onClick={() => props.onOpenResearchRoute?.()}
                 size="sm"
                 type="button"
-                variant="ghost"
+                variant="secondary"
               >
                 Research route
               </OctantButton>
@@ -346,9 +354,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
             group of its own it stood as a second box under one heading. */}
         <div className="setgroup">
           {draft.backends.length === 0 ? (
-            <SettingsEmptyRow>
-              No search backends. Octant offers no web search of its own.
-            </SettingsEmptyRow>
+            <SettingsEmptyRow>None added. Octant has no web search of its own.</SettingsEmptyRow>
           ) : (
             draft.backends.map((entry, index) => {
               const id = String(entry.id);
@@ -370,12 +376,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                           disabled={busy || !offer.zdr.offered}
                           onChange={() => updateEntry(id, { statesZdr: !entry.statesZdr })}
                         />
-                        <span>
-                          This vendor keeps no record of my queries
-                          {offer.zdr.offered
-                            ? ` (${offer.zdr.terms})`
-                            : ` — not offered: ${offer.zdr.terms}`}
-                        </span>
+                        <span>This vendor keeps no record of my queries ({offer.zdr.terms})</span>
                       </label>
                       <label className="web-search-settings__statement">
                         <OctantCheckbox
@@ -386,10 +387,8 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                           }
                         />
                         <span>
-                          This vendor processes my queries only in the EU or UK
-                          {offer.euProcessing.offered
-                            ? ` (${offer.euProcessing.terms})`
-                            : ` — not offered: ${offer.euProcessing.terms}`}
+                          This vendor processes my queries only in the EU or UK (
+                          {offer.euProcessing.terms})
                         </span>
                       </label>
                       <p className="web-search-settings__source">
@@ -470,7 +469,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                   }
                   key={id}
                   label={entryName}
-                  meta={stateText(states.get(id), entryDirty)}
+                  meta={<BackendState dirty={entryDirty} state={states.get(id)} />}
                   metaWraps
                 >
                   <OctantSwitch

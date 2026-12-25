@@ -1,9 +1,8 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import { workCoordinatorWorkerState } from "../work/workCoordinatorWorkerPanel";
+import { listedWorkerStanding } from "../agents/coordinatorWorkers";
 import {
   coordinatorWorkerRows,
-  coordinatorWorkerSections,
   coordinatorWorkerState,
   type CoordinatorWorkerSource,
 } from "./coordinatorWorkerPanel";
@@ -35,6 +34,11 @@ describe("the Workers panel's rows", () => {
     );
     expect(coordinatorWorkerState(worker({ id: "b", executing: true }))).toBe("working");
     expect(coordinatorWorkerState(worker({ id: "c" }))).toBe("idle");
+    expect(coordinatorWorkerState(worker({ id: "h", unread: true }))).toBe("finished");
+    expect(coordinatorWorkerState(worker({ id: "i", unread: true, latestTurnFailed: true }))).toBe(
+      "idle",
+    );
+    expect(coordinatorWorkerState(worker({ id: "j", unread: true, limited: {} }))).toBe("idle");
     expect(
       coordinatorWorkerState(worker({ id: "d", pullRequestSummaries: pullRequest("open") })),
     ).toBe("in-review");
@@ -63,12 +67,13 @@ describe("the Workers panel's rows", () => {
         worker({ id: "g", executing: true, pullRequestSummaries: pullRequest("open") }),
       ),
     ).toBe("working");
-    expect(workCoordinatorWorkerState({ activity: "working", workDone: true })).toBe("working");
-    expect(workCoordinatorWorkerState({ activity: "attention", workDone: true })).toBe("needs-you");
-    expect(workCoordinatorWorkerState({ workDone: true })).toBe("settled");
+    const listed = { threadId: "w", title: "Worker w", workDone: true } as const;
+    expect(listedWorkerStanding({ ...listed, activity: "working" })).toBe("working");
+    expect(listedWorkerStanding({ ...listed, activity: "attention" })).toBe("needs-you");
+    expect(listedWorkerStanding(listed)).toBe("settled");
   });
 
-  it("lists only this coordinator's workers, newest change first, and files them in the four sections", () => {
+  it("lists only this coordinator's workers, newest change first, each with where it stands", () => {
     const rows = coordinatorWorkerRows(
       [
         worker({
@@ -86,11 +91,7 @@ describe("the Workers panel's rows", () => {
     );
     expect(rows.map((row) => row.threadId)).toEqual(["pr", "run", "ask", "old"]);
     expect(rows[0]?.modelLabel).toBe("Sonnet 5.5");
-    const sections = coordinatorWorkerSections(rows);
-    expect(sections.needsYou.map((row) => row.threadId)).toEqual(["ask"]);
-    expect(sections.working.map((row) => row.threadId)).toEqual(["run"]);
-    expect(sections.inReview.map((row) => row.threadId)).toEqual(["pr"]);
-    expect(sections.settled.map((row) => row.threadId)).toEqual(["old"]);
+    expect(rows.map((row) => row.state)).toEqual(["in-review", "working", "needs-you", "settled"]);
   });
 
   it("says why beside the model when a worker did not start on its role's main model", () => {

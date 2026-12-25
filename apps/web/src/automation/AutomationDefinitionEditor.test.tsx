@@ -57,9 +57,9 @@ function catalog(overrides: Partial<AutomationEditorCatalog> = {}): AutomationEd
       { label: "Chat default", receipt: chatDraft.executionProfile },
     ],
     authorityProfiles: [
-      { label: "Ask for approvals Work", receipt: workDraft.authorityProfile },
-      { label: "Ask for approvals Code", receipt: codeDraft.authorityProfile },
-      { label: "Ask for approvals Chat", receipt: chatDraft.authorityProfile },
+      { label: "Ask first Work", receipt: workDraft.authorityProfile },
+      { label: "Ask first Code", receipt: codeDraft.authorityProfile },
+      { label: "Ask first Chat", receipt: chatDraft.authorityProfile },
     ],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
     ...overrides,
@@ -209,10 +209,10 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(screen.getByLabelText("Environment")).toHaveTextContent("This Mac");
     await chooseLabeledOption("Project", "Docs Project");
     await chooseLabeledOption("Execution profile", "Work default");
-    await chooseLabeledOption("Authority profile", "Ask for approvals Work");
+    await chooseLabeledOption("Authority profile", "Ask first Work");
     // The effective authority is summarized as named text, never a token dump.
     expect(
-      screen.getByText("Ask for approvals · filesystem, shell, git, tools · this session only"),
+      screen.getByText("Ask first · filesystem, shell, git, tools · this session only"),
     ).toBeVisible();
 
     await chooseLabeledOption("Schedule", "Run once");
@@ -270,7 +270,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.type(screen.getByLabelText("Task for each run"), "Summarize open work.");
     await chooseLabeledOption("Project", "Docs Project");
     await chooseLabeledOption("Execution profile", "Work default");
-    await chooseLabeledOption("Authority profile", "Ask for approvals Work");
+    await chooseLabeledOption("Authority profile", "Ask first Work");
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
     await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
@@ -295,12 +295,12 @@ describe("AutomationDefinitionEditor creation", () => {
     fireEvent.change(screen.getByLabelText("Excluded folders"), {
       target: { value: "output, processed" },
     });
-    expect(screen.getByLabelText("Automatic runs per arm")).toHaveValue(8);
+    expect(screen.getByLabelText("Stop after this many runs")).toHaveValue(8);
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
       "first scan only sets a baseline",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "At most 8 automatic runs per arm",
+      "Stops after 8 runs until you review and re-arm it",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
       "cannot tell which program wrote a file",
@@ -344,7 +344,7 @@ describe("AutomationDefinitionEditor creation", () => {
     );
     expect(screen.getByLabelText("Input folder in this Project")).toHaveValue("Inbox");
     expect(screen.getByLabelText("Task for each run")).toHaveValue("Summarize open work.");
-    expect(screen.getByLabelText("Automatic runs per arm")).toHaveValue(8);
+    expect(screen.getByLabelText("Stop after this many runs")).toHaveValue(8);
   });
 
   it("saves the selected contributed event source and filters beside the person's fixed task", async () => {
@@ -399,9 +399,11 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "GitHub newly opened issues and pull requests");
     fireEvent.change(screen.getByLabelText("Repository name"), { target: { value: "project" } });
-    expect(screen.getByLabelText("Automatic runs per arm")).toHaveValue(null);
-    expect(screen.getByLabelText("Waiting events before review")).toHaveValue(null);
-    fireEvent.change(screen.getByLabelText("Automatic runs per arm"), { target: { value: "50" } });
+    expect(screen.getByLabelText("Stop after this many runs")).toHaveValue(null);
+    expect(screen.getByLabelText("Hold for review after this many events")).toHaveValue(null);
+    fireEvent.change(screen.getByLabelText("Stop after this many runs"), {
+      target: { value: "50" },
+    });
     const draft = await savedDraft(props);
     expect(draft.trigger).toEqual({
       kind: "integration-event",
@@ -574,7 +576,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await fillWorkRoutine();
 
     expect(screen.getByText(/Full access means no sandbox and no prompts/)).toBeVisible();
-    await chooseLabeledOption("Mode for each run", "The Project's mode");
+    await chooseLabeledOption("Access for each run", "The Project's access");
 
     const draft = await savedDraft(props);
     expect(draft.projectLevel).toBe("opted-in");
@@ -586,7 +588,7 @@ describe("AutomationDefinitionEditor creation", () => {
     render(<AutomationDefinitionEditor {...props} />);
     await fillWorkRoutine();
 
-    await chooseLabeledOption("Mode for each run", "Accept edits");
+    await chooseLabeledOption("Access for each run", "Accept edits");
 
     const draft = await savedDraft(props);
     expect(draft.runLevel).toBe("auto-accept-edits");
@@ -598,7 +600,7 @@ describe("AutomationDefinitionEditor creation", () => {
     render(<AutomationDefinitionEditor {...props} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Chat" }));
-    expect(screen.queryByLabelText("Mode for each run")).toBeNull();
+    expect(screen.queryByLabelText("Access for each run")).toBeNull();
     expect(screen.queryByLabelText(/Stay quiet/)).toBeNull();
     expect(screen.getByText(/no files, commands, or Git/)).toBeVisible();
     // A Chat routine may also continue in a Chat thread of its Project.
@@ -609,8 +611,8 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Execution profile", "Chat default");
     // Work's and Code's authority grant a folder, so only Chat's is offered.
     await userEvent.click(screen.getByLabelText("Authority profile"));
-    expect(screen.queryByRole("option", { name: "Ask for approvals Work" })).toBeNull();
-    await userEvent.click(await screen.findByRole("option", { name: "Ask for approvals Chat" }));
+    expect(screen.queryByRole("option", { name: "Ask first Work" })).toBeNull();
+    await userEvent.click(await screen.findByRole("option", { name: "Ask first Chat" }));
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
     await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
@@ -639,7 +641,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Code" }));
     await chooseLabeledOption("Project", "Repo Project");
     await chooseLabeledOption("Execution profile", "Code default");
-    await chooseLabeledOption("Authority profile", "Ask for approvals Code");
+    await chooseLabeledOption("Authority profile", "Ask first Code");
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
     const optIn = screen.getByLabelText("Merge the pull requests it opens");
@@ -663,7 +665,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.type(screen.getByLabelText("Task for each run"), "Summarize open work.");
     await chooseLabeledOption("Project", "Docs Project");
     await chooseLabeledOption("Execution profile", "Work default");
-    await chooseLabeledOption("Authority profile", "Ask for approvals Work");
+    await chooseLabeledOption("Authority profile", "Ask first Work");
     await chooseLabeledOption("Schedule", "Weekly on chosen days");
     await userEvent.click(screen.getByRole("checkbox", { name: "Mon" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Wed" }));
@@ -691,7 +693,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.type(screen.getByLabelText("Task for each run"), "Check the build.");
     await chooseLabeledOption("Project", "Docs Project");
     await chooseLabeledOption("Execution profile", "Work default");
-    await chooseLabeledOption("Authority profile", "Ask for approvals Work");
+    await chooseLabeledOption("Authority profile", "Ask first Work");
     await chooseLabeledOption("Schedule", "Repeat on an interval");
     fireEvent.change(screen.getByLabelText("Starts at"), { target: { value: "2026-09-01T09:00" } });
     const interval = screen.getByLabelText("Repeat every (minutes)");
@@ -722,7 +724,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.type(screen.getByLabelText("Task for each run"), "Summarize open work.");
     await chooseLabeledOption("Project", "Docs Project");
     await chooseLabeledOption("Execution profile", "Work default");
-    await chooseLabeledOption("Authority profile", "Ask for approvals Work");
+    await chooseLabeledOption("Authority profile", "Ask first Work");
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
@@ -910,7 +912,7 @@ describe("choosing where a routine runs", () => {
     const { unmount } = render(<AutomationDefinitionEditor {...kept} />);
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Continues in a thread");
     expect(screen.getByLabelText("Thread")).toHaveTextContent("Inbox triage");
-    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
+    expect(screen.getByLabelText("Access for each run")).toHaveTextContent("Follow the thread");
     await userEvent.click(screen.getByLabelText("Thread"));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "Choose a thread",
@@ -938,7 +940,7 @@ describe("choosing where a routine runs", () => {
     render(<AutomationDefinitionEditor {...out} />);
     await chooseLabeledOption("Each run", "Starts a new thread");
     expect(screen.queryByLabelText("Thread")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Ask first");
+    expect(screen.getByLabelText("Access for each run")).toHaveTextContent("Ask first");
     const [outDraft, outPlacement] = await save(out);
     expect(outDraft.targetPolicy).toBe("new-thread");
     expect(outDraft.runLevel).toBe("ask-first");
@@ -971,9 +973,11 @@ describe("choosing where a routine runs", () => {
     });
     const props = editorProps({ initial: inThread, catalog: catalog({ threads }) });
     render(<AutomationDefinitionEditor {...props} />);
-    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
-    expect(screen.getByText(/Follow the thread runs each turn at its thread's mode/)).toBeVisible();
-    await userEvent.click(screen.getByLabelText("Mode for each run"));
+    expect(screen.getByLabelText("Access for each run")).toHaveTextContent("Follow the thread");
+    expect(
+      screen.getByText(/Follow the thread runs each turn with its thread's access/),
+    ).toBeVisible();
+    await userEvent.click(screen.getByLabelText("Access for each run"));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "Follow the thread",
       "Ask first",

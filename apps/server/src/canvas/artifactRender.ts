@@ -143,10 +143,36 @@ export interface ArtifactRenderOptions {
   readonly maximumCharacters?: number;
 }
 
+/**
+ * The ground, inks and accent of the look a Canvas wears, so its picture is
+ * recognised by its colours as it is in the window. A look names all four; a
+ * design system that leaves one out, or writes it as anything but a plain hex
+ * colour, keeps the neutral inks.
+ */
+function lookPalette(
+  designSystem: CanvasDefinition["designSystem"],
+): ArtifactThumbnailPalette | undefined {
+  const hex = (token: string): string | undefined => {
+    const value = designSystem?.brand[token];
+    return value !== undefined && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
+  };
+  const background = hex("color-background");
+  const ink = hex("color-text");
+  const muted = hex("color-muted");
+  const accent = hex("color-primary");
+  return background === undefined ||
+    ink === undefined ||
+    muted === undefined ||
+    accent === undefined
+    ? undefined
+    : { background, ink, muted, accent };
+}
+
 /** The gallery's card-sized preview, bounded by what the listing contract accepts. */
 export function renderArtifactThumbnail(
-  definition: Pick<CanvasDefinition, "title" | "blocks">,
-  palette: ArtifactThumbnailPalette = DEFAULT_ARTIFACT_PALETTE,
+  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem">,
+  palette: ArtifactThumbnailPalette = lookPalette(definition.designSystem) ??
+    DEFAULT_ARTIFACT_PALETTE,
 ): string {
   return renderArtifactSvg(definition, {
     ...ARTIFACT_THUMBNAIL_SIZE,

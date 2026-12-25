@@ -447,7 +447,7 @@ export class TerminalProcessPort {
     if (input.executionPolicy === "plan") {
       throw new ProcessConfinementError(
         "invalid-configuration",
-        "Plan mode cannot start a terminal.",
+        "Plan access cannot start a terminal.",
       );
     }
     this.#dependencies.ensurePtyHelperExecutable();
@@ -579,7 +579,7 @@ export class TerminalProcessPort {
    * A Windows terminal runs unconfined, outside Strict, at every level but
    * Plan: Windows has no sandbox Octant can use yet, and a person's own
    * terminal runs unconfined in other agent workspaces there. It opens the
-   * shell Settings › Code names with its own arguments (never POSIX `-l`), in
+   * shell Settings › Editor & terminal names with its own arguments (never POSIX `-l`), in
    * the folder, with the inherited environment the terminal service allowed.
    */
   #spawnWindowsShell(input: TerminalLaunchInput): PtyProcess {

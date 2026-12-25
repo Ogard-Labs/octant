@@ -4,6 +4,7 @@ import {
   type AgentRunClient,
   type AgentRunParentSummaryResponse,
 } from "@octant/client-runtime/agent-run-client";
+import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer, type ThreadComposerActions } from "../composer/ThreadComposer";
@@ -15,6 +16,7 @@ import { AskStack } from "../ui/base/OctantApprovalCard";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { StatusMark } from "../ui/StatusMark";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { AgentRunResults } from "./AgentRunResults";
@@ -69,6 +71,9 @@ export function SubagentThread(props: {
   const sendKeys = useComposerSendKeys();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string>();
+  // What the request card above the composer asks for; the header, the held
+  // step and the composer's hint say so too.
+  const [asks, setAsks] = useState<AskPresentationState>();
   const issuedRead = useRef(0);
   const shownRead = useRef(0);
 
@@ -283,8 +288,14 @@ export function SubagentThread(props: {
         {lineage}
         <h1 className="subagent-thread__title">{row.task}</h1>
         <p className="subagent-thread__status">
-          <SubagentStatusIcon lifecycleStatus={lifecycle} />
-          <span className="subagent-thread__state">{subagentStatusWord(lifecycle)}</span>
+          {asks === undefined ? (
+            <SubagentStatusIcon lifecycleStatus={lifecycle} />
+          ) : (
+            <StatusMark state={ASK_PRESENTATION[asks]} />
+          )}
+          <span className="subagent-thread__state">
+            {asks === undefined ? subagentStatusWord(lifecycle) : ASK_PRESENTATION[asks].label}
+          </span>
           {facts.length === 0 ? null : <span>· {facts.join(" · ")}</span>}
         </p>
       </header>
@@ -322,6 +333,7 @@ export function SubagentThread(props: {
                   activity={{ rows: item.rows, reasoning: "" }}
                   running={active && index === items.length - 1}
                   settled={!active}
+                  heldOn={asks}
                 />
               ) : (
                 <p className="subagent-thread__note">{item.text}</p>
@@ -355,6 +367,7 @@ export function SubagentThread(props: {
               client={props.requests}
               disconnected={connectionLost || conversation.reconnecting}
               entries={ownEntries}
+              onAsksChange={setAsks}
               threadId={String(props.parentThreadId)}
             />
           </AskStack>
@@ -432,7 +445,9 @@ export function SubagentThread(props: {
                     }}
                     placeholder={
                       canSteer
-                        ? "Steer it while it works"
+                        ? asks === undefined
+                          ? "Steer it while it works"
+                          : "Answer above, or reply"
                         : canResume
                           ? "Ask it to continue"
                           : heldBeforeStart

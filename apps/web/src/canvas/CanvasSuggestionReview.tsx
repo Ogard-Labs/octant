@@ -8,6 +8,7 @@ import type {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { Check } from "../ui/icons";
 import {
   canvasSuggestionChangeView,
   canvasSuggestionChangesSentence,
@@ -235,6 +236,14 @@ function ChangeComparison(props: { readonly view: CanvasSuggestionChangeView }) 
   }
 }
 
+const ANSWERS = [
+  { decision: "accepted", word: "Accept" },
+  { decision: "rejected", word: "Reject" },
+] as const satisfies ReadonlyArray<{
+  readonly decision: CanvasSuggestionDecision;
+  readonly word: string;
+}>;
+
 export interface CanvasSuggestionReviewProps {
   readonly suggestion: CanvasSuggestionView;
   /** The Canvas the suggestion was made against; absent while it loads. */
@@ -318,38 +327,30 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
                     {/* A stale suggestion is cleared whole, with Reject all. */}
                     {suggestion.stale ? null : (
                       <span className="canvas-suggestion-review__actions">
-                        <OctantButton
-                          aria-label={`Accept: ${view.label}`}
-                          aria-pressed={decision === "accepted"}
-                          disabled={props.busy}
-                          onClick={() =>
-                            props.onDecide(
-                              { kind: "change", changeId: view.change.changeId },
-                              "accepted",
-                            )
-                          }
-                          size="sm"
-                          type="button"
-                          variant={decision === "accepted" ? "secondary" : "outline"}
-                        >
-                          Accept
-                        </OctantButton>
-                        <OctantButton
-                          aria-label={`Reject: ${view.label}`}
-                          aria-pressed={decision === "rejected"}
-                          disabled={props.busy}
-                          onClick={() =>
-                            props.onDecide(
-                              { kind: "change", changeId: view.change.changeId },
-                              "rejected",
-                            )
-                          }
-                          size="sm"
-                          type="button"
-                          variant={decision === "rejected" ? "secondary" : "outline"}
-                        >
-                          Reject
-                        </OctantButton>
+                        {ANSWERS.map((answer) => {
+                          const chosen = decision === answer.decision;
+                          return (
+                            <OctantButton
+                              aria-label={`${answer.word}: ${view.label}`}
+                              aria-pressed={chosen}
+                              className={chosen ? "canvas-suggestion-review__chosen" : undefined}
+                              disabled={props.busy}
+                              key={answer.decision}
+                              onClick={() =>
+                                props.onDecide(
+                                  { kind: "change", changeId: view.change.changeId },
+                                  answer.decision,
+                                )
+                              }
+                              size="sm"
+                              type="button"
+                              variant={chosen || decision === undefined ? "outline" : "ghost"}
+                            >
+                              {chosen ? <Check aria-hidden="true" size={12} /> : null}
+                              {answer.word}
+                            </OctantButton>
+                          );
+                        })}
                       </span>
                     )}
                   </div>

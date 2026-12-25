@@ -383,7 +383,7 @@ describe("useParallelRunOutcomes", () => {
 describe("LinkedThreadParallelReviewFlow", () => {
   it("renders the preview dialog and aggregate view from controller state", () => {
     render(<LinkedThreadParallelReviewFlow controller={controller({ aggregate })} />);
-    expect(screen.getByRole("dialog", { name: "Confirm parallel review" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Start this parallel review?" })).toBeInTheDocument();
     expect(screen.getByLabelText("Linked-thread aggregate")).toBeInTheDocument();
     expect(screen.getAllByText(/review-in-parallel/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Reviewer 1").length).toBeGreaterThan(0);
@@ -393,7 +393,7 @@ describe("LinkedThreadParallelReviewFlow", () => {
     const user = userEvent.setup();
     const confirm = vi.fn(async () => true);
     render(<LinkedThreadParallelReviewFlow controller={controller({ confirm })} />);
-    await user.click(screen.getByRole("button", { name: "Confirm fan-out" }));
+    await user.click(screen.getByRole("button", { name: "Start review" }));
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 });

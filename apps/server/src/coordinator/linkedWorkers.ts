@@ -7,7 +7,7 @@ import {
   type ThreadMemberActionSentPayload,
   type WorkAccess,
 } from "@octant/contracts";
-import { parseRemoteSiblingThreadReference } from "@octant/domain";
+import { accessLevelName, parseRemoteSiblingThreadReference } from "@octant/domain";
 import { Schema } from "effect";
 import type { PeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
@@ -176,7 +176,7 @@ export class LinkedWorkers {
         input.providerInstanceId !== undefined || input.modelId !== undefined
           ? ` using ${[input.providerInstanceId, input.modelId].filter((part) => part !== undefined).join(" / ")}`
           : "";
-      const summary = `Start a ${mode} worker${modelNote} on ${JSON.stringify(computers.get(member))} (${member}), Project ${JSON.stringify(selected.name)} (${projectId}), at most ${input.level}?\n${input.title}\n${input.prompt}`;
+      const summary = `Start a ${mode} worker${modelNote} on ${JSON.stringify(computers.get(member))} (${member}), Project ${JSON.stringify(selected.name)} (${projectId}), at most ${accessLevelName(input.level)}?\n${input.title}\n${input.prompt}`;
       if (Buffer.byteLength(summary) > MAX_CODE_OPERATION_SUMMARY_BYTES)
         return refused("Shorten the worker request so the whole assignment fits in its approval.");
       if ((await linked.askApproval?.(summary, linked.signal)) !== "approved")

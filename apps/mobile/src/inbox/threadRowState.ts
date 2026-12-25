@@ -186,8 +186,8 @@ function stateInPlay(
     };
   }
   // Ranked as the desktop's sidebar ranks them: Limited below Working, Snooze
-  // ended and Ready (here Finished) below Failed, and Waiting last, since a
-  // watch or wake-up stays on after it wakes the thread.
+  // ended and Finished below Failed, and Waiting last, since a watch or wake-up
+  // stays on after it wakes the thread.
   const limited = resting ? undefined : limitedState(row, now, age);
   if (limited !== undefined) return limited;
   // Only the host's own fact: it stays until a later turn replaces it.

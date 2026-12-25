@@ -94,18 +94,22 @@ export function VitalsPanel(props: VitalsPanelProps) {
   }, [targetKey]);
 
   if (state.status === "unsupported") {
-    return unavailable("Vitals", "This server does not report load. Vitals needs a Linux server.");
+    return unavailable(
+      "vitals",
+      "This server does not report its load. Vitals needs a Linux server.",
+    );
   }
   if (state.status === "refused") {
     return unavailable(
-      "Vitals",
+      "vitals",
       props.refusedMessage ?? "This window may not read this computer's load.",
     );
   }
   if (state.status === "unavailable") {
     return unavailable(
-      "Vitals",
-      props.unavailableMessage ?? "This computer did not report its load. Trying again.",
+      "vitals",
+      props.unavailableMessage ?? "This computer did not answer. Octant is trying again.",
+      "No load to show",
     );
   }
   return (
@@ -151,11 +155,11 @@ export default function VitalsModule(props: Props) {
         });
   }, [catalogUnknown, serverProjectId, serverUrl, windowCapability]);
 
-  if (serverUrl === undefined) return unavailable("Vitals", "No computer is connected.");
+  if (serverUrl === undefined) return unavailable("vitals", "No computer is connected.");
   if (catalogUnknown || client === undefined) {
     return serverProjects.catalog === "failed"
       ? unavailable(
-          "Vitals",
+          "vitals",
           "Could not read server Projects, so where this thread runs is unknown.",
         )
       : loading("Vitals");

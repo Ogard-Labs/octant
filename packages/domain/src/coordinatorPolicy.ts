@@ -232,7 +232,7 @@ export function decideCoordinatorStart(input: {
     return {
       status: "refused",
       reason: "policy",
-      message: "A coordinator set to Plan cannot start workers.",
+      message: "A coordinator with Plan access cannot start workers.",
     };
   }
   const limit = input.openWorkerLimit ?? DEFAULT_COORDINATOR_OPEN_WORKER_LIMIT;

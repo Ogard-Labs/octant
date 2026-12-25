@@ -6,6 +6,7 @@ import {
   resolveSidebarThreadStatus,
   rollUpSidebarProjectStatus,
   sidebarThreadStatuses,
+  tallySidebarProjectStatus,
   SIDEBAR_THREAD_STATUS_LABEL,
   SIDEBAR_THREAD_STATUS_ORDER,
   type SidebarThreadStatusInput,
@@ -37,7 +38,7 @@ describe("SIDEBAR_THREAD_STATUS_ORDER", () => {
 describe("a thread whose latest turn failed", () => {
   it("reads Failed when nothing stronger holds it", () => {
     expect(resolveSidebarThreadStatus(thread({ failed: true }))).toBe("failed");
-    expect(SIDEBAR_THREAD_STATUS_LABEL.failed).toBe("Turn failed");
+    expect(SIDEBAR_THREAD_STATUS_LABEL.failed).toBe("Failed");
   });
 
   it("reads Limited when a usage limit holds it too, and Working when a later turn runs", () => {
@@ -143,10 +144,31 @@ describe("rollUpSidebarProjectStatus", () => {
   });
 });
 
+describe("tallySidebarProjectStatus", () => {
+  it("counts each thread once at its strongest status, the person's first, and leaves out the rest", () => {
+    expect(
+      tallySidebarProjectStatus([
+        thread(),
+        thread({ unread: true }),
+        thread({ working: true }),
+        thread({ working: true, unread: true }),
+        thread({ waiting: true }),
+        thread({ attention: true, unread: true }),
+      ]),
+    ).toEqual([
+      { status: "attention", count: 1 },
+      { status: "working", count: 2 },
+      { status: "unread", count: 1 },
+      { status: "waiting", count: 1 },
+    ]);
+    expect(tallySidebarProjectStatus([thread(), thread()])).toEqual([]);
+  });
+});
+
 describe("describeSidebarProjectStatus", () => {
   it("names the Project and its status without a count for a single thread", () => {
     expect(describeSidebarProjectStatus("Packaging", { status: "attention", count: 1 })).toBe(
-      "Packaging: Needs attention",
+      "Packaging: Needs you",
     );
   });
 

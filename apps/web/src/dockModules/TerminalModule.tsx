@@ -20,7 +20,7 @@ export default function TerminalModule(
             candidate.lifecycle === "active",
         );
   if (project === undefined || props.projectTerminalClient === undefined) {
-    return unavailable("Terminal", "The Terminal opens for a Work Project on this computer.");
+    return unavailable("terminal", "It opens for a Work Project on this computer.");
   }
   return (
     <WorkProjectTerminal

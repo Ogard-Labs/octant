@@ -4,6 +4,7 @@ import type {
   NativeHarnessSessionReadView,
 } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import type { AskPresentationState } from "@octant/theme/status-presentation";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { HarnessApprovalPanel } from "../harness/HarnessApprovalPanel";
@@ -29,6 +30,8 @@ interface ChildRunRequestsProps {
   readonly entries: ReadonlyArray<AgentHierarchyInputEntry>;
   readonly disconnected: boolean;
   readonly onOpenSubagent?: (runId?: string) => void;
+  /** Told what the first open request asks for, and `undefined` once none is open. */
+  readonly onAsksChange?: (asks: AskPresentationState | undefined) => void;
 }
 
 type SendAnswer = () => Promise<{ readonly kind: string; readonly message?: string }>;
@@ -82,6 +85,14 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
           isActiveAgentHierarchyStatus(entry.lifecycleStatus),
       ),
   );
+  const first = requests[0];
+  const asks: AskPresentationState | undefined =
+    first === undefined ? undefined : "toolName" in first ? "approval" : "user-input";
+  const { onAsksChange } = props;
+  useEffect(() => {
+    onAsksChange?.(asks);
+    return () => onAsksChange?.(undefined);
+  }, [asks, onAsksChange]);
   if (requests.length === 0) return null;
   const recovering =
     view === undefined || view === null

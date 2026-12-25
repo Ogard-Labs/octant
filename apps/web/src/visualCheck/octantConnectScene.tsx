@@ -6,6 +6,7 @@ import { HostFederationStackContext } from "../host/useHostFederationLifecycle";
 import { CONNECT_WIRE_VERSION } from "@octant/contracts/octant-connect";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { useState } from "react";
+import { listening } from "./accessLevelScenes";
 
 const HOST = "55555555-5555-4555-8555-555555555555";
 const FINGERPRINT = "ab".repeat(32);
@@ -193,15 +194,16 @@ const answering = (answers: typeof ANSWERS) => async (operation: string) => ({
 /** The parts of the desktop's bridge that say this window may sign the computer in. */
 const bridge = (answers: typeof ANSWERS): Partial<OctantHostBridge> => ({
   addComputerThroughConnect: connectAdds({ name: "Workshop", identityFingerprint: FINGERPRINT }),
-  getPrivateListenerStatus: never,
+  // A page still waiting for these draws its list with neither a row nor a word.
+  getPrivateListenerStatus: async () => listening,
   enablePrivateListener: never,
   restartPrivateListener: never,
   disablePrivateListener: never,
   mintRemotePairingTicket: never,
-  listRemotePairingRequests: never,
+  listRemotePairingRequests: async () => [],
   approveRemotePairingRequest: never,
   denyRemotePairingRequest: never,
-  getRemoteDeviceInventory: never,
+  getRemoteDeviceInventory: async () => [],
   renameRemoteDevice: never,
   revokeRemoteDevice: never,
   revokeAllRemoteDevices: never,
@@ -215,7 +217,10 @@ export function OctantConnectScene(props: { readonly state?: keyof typeof STATES
     <HostFederationStackContext.Provider value={stack}>
       <SettingsView
         hostBridge={hostBridge as OctantHostBridge}
-        initialDeepLink={{ section: "octant-connect" }}
+        initialDeepLink={{
+          section: "remote-access",
+          ...(props.state === "ended" ? { setting: "connect-address" } : {}),
+        }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}

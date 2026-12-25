@@ -111,7 +111,7 @@ describe("a thread's level on the phone", () => {
         subject: { mode: "code", thread: codeThread as never },
         level: "full-access",
       }),
-    ).toEqual({ status: "refused", message: "The host did not change this thread's mode." });
+    ).toEqual({ status: "refused", message: "The host did not change this thread's access." });
   });
 
   it("sends a Work thread's Plan as the level change a window sends", async () => {

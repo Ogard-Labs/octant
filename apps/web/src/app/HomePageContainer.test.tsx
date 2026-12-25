@@ -3,23 +3,23 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { HomeBoard } from "../home/board/HomeBoard";
-import { boardSources, NOW } from "../home/board/HomeBoard.test-fixtures";
+import { HomeSectionsView } from "../home/sections/HomeSectionsView";
+import { homeSources, NOW } from "../home/sections/HomeSectionsView.test-fixtures";
 import { useHomeIssues, type HomePageContainerProps, type HomePageRows } from "./HomePageContainer";
 
-/** New issues on a board of its own, read from what the window hands Home. */
+/** New issues on a Home of its own, read from what the window hands the page. */
 function NewIssues(props: {
   readonly rows: HomePageRows;
   readonly onStartThread: HomePageContainerProps["onStartThread"];
 }) {
   const issues = useHomeIssues(props.rows, props.onStartThread);
   return (
-    <HomeBoard
-      counts={{ needYou: 0, working: 0 }}
+    <HomeSectionsView
+      counts={{ needYou: 0, working: 0, finished: 0 }}
       generation={0}
-      placements={[{ id: "new-issues", size: "wide" }]}
-      pullRequestsPart={false}
-      sources={boardSources(issues === undefined ? {} : { issues })}
+      onRefresh={vi.fn()}
+      sections={[{ id: "new-issues", column: "main" }]}
+      sources={homeSources(issues === undefined ? {} : { issues })}
     />
   );
 }

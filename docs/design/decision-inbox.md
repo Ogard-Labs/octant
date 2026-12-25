@@ -6,12 +6,18 @@ across all threads, alongside other requests for attention.
 
 ## Finding a decision
 
-- Offer **Decisions** under More, or in the account menu if More is disabled,
-  when an existing Chat, Work or Code thread is active. The person can give
-  it a sidebar or rail shortcut or hide the destination. Both the
-  shortcut and the command palette open the thread's Decisions side panel
-  tool. Match the focused pane's computer, mode and thread. The panel never
-  opens by itself. Count individual due Open and Suggested cards here.
+- **Decisions** is a tool of the thread's side panel, never a place in the
+  sidebar or on the rail (maintainer decision, 2026-12-23). It stood after
+  Inbox while a thread was active, so every place under it moved as threads
+  opened and closed, and pressing it opened no page. While an existing Chat,
+  Work or Code thread holds due Open or Suggested cards, its pane's header
+  carries their number, just before Environment, which opens the tool. The
+  number stands beside the mark of what they ask for: a shield when every one is
+  a permission ("Decisions, 1 waiting: permission"), otherwise a question mark
+  ("Decisions, 2 waiting: input", or "Decisions, 2 waiting" where they ask for
+  both). The command palette and the panel's add menu open it at any time. Match the focused pane's computer, mode and thread. The panel
+  never opens by itself. Count individual cards here. A saved sidebar
+  arrangement that names Decisions still loads, with that entry skipped.
 - **Inbox** gathers active requests across accessible Projects and modes.
   Group requests by Project alongside waiting threads. Show earlier
   unanswered decisions too. Match a request with its corresponding attention
@@ -36,7 +42,10 @@ across all threads, alongside other requests for attention.
   its open thread can count again. A page covering the thread also ends the
   suppression. A change in the count alone never causes another notification.
 - Read once for the window, with its enabled modes, Projects and host authority.
-  Reuse that read in the panel. If a limit is reached, say so and fetch the
+  Reuse that read in the panel. The host lists the Projects the window has open,
+  so read again when it opens another. Until that read answers, the counts
+  and the rows drawn from it hold to the last one, so nothing blinks; only the panel clears its cards. A thread in a Project the read does not hold is counted from
+  its own attention signal and is a row that opens it. If a limit is reached, say so and fetch the
   thread directly with the same checks before applying the limit. Counts then
   cover the returned cards. A paired computer's thread cannot borrow local
   records. Show paired computers’ current Code requests from the same
@@ -45,7 +54,8 @@ across all threads, alongside other requests for attention.
 - When only a paired computer's request read fails, keep its current thread
   list. Name the computer and offer a retry for that computer. A current
   thread that still needs input counts once and can be opened, even on a
-  first read without cached requests. Respect a known question deferral
+  first read without cached requests. It says **Permission** or **Input**, or
+  **Needs you** when its computer does not say which. Respect a known question deferral
   unless the current thread reports a new approval. A denied request read
   cannot supply a wait, a cached title or a retry action. Cached requests
   provide neither an answer action nor an extra count. On recovery

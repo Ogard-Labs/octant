@@ -168,7 +168,7 @@ export function createServerProjectActions(options: {
       )
         return refused("This server checkout or task authority changed.");
       if (command.kind === "start-action" && task?.executionPolicy === "plan")
-        return refused("Plan cannot launch a server action.");
+        return refused("Plan access cannot launch a server action.");
       const root =
         command.folder === undefined
           ? (task?.root ?? project.folder)

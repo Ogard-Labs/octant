@@ -951,7 +951,7 @@ export const CodeWorktreeSettingsByProject = Schema.Record(
 );
 export type CodeWorktreeSettingsByProject = typeof CodeWorktreeSettingsByProject.Type;
 
-/** Settings › Code › Worktrees: where new worktrees live, how they start, how branches are named, and when they are cleaned up. */
+/** Settings › Worktrees: where new worktrees live, how they start, how branches are named, and when they are cleaned up. */
 export const CodeWorktreeSettings = Schema.Struct({
   ...CodeWorktreePolicyFields,
   /** Per-Project overrides; a Project not listed follows the every-Project worktree settings above. */
@@ -1061,18 +1061,18 @@ export const CodeSettings = Schema.Struct({
   /** How many open workers one coordinator may have; absent is the default. */
   coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
   /**
-   * Settings › Code › Continue after restart: whether the host continues, by
+   * Settings › Threads › Continue after restart: whether the host continues, by
    * itself, a Code turn a restart cut off. Absent is on, which is also what a
    * store persisted before the switch existed reads as.
    */
   restartContinuation: Schema.optional(Schema.Boolean),
   /**
-   * Settings › Code › Terminal shell on a Windows host. Absent is Windows
+   * Settings › Editor & terminal › Terminal shell on a Windows host. Absent is Windows
    * PowerShell, which is also what a store persisted before the choice existed
    * reads as.
    */
   windowsTerminalShell: Schema.optional(WindowsTerminalShell),
-  /** Settings › Code › Worktrees. Absent is the host's own defaults. */
+  /** Settings › Worktrees. Absent is the host's own defaults. */
   worktrees: Schema.optional(CodeWorktreeSettings),
   /** Only Projects explicitly selected in a local window may clone ignored .env files. */
   cloneEnvFilesProjectIds: Schema.optional(CloneEnvFilesProjectIds),

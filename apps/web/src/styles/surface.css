@@ -2,21 +2,22 @@
    Surface language: one page shell, one type hierarchy, one composer welcome.
 
    Every list, board, reader, and preference page in the renderer is a
-   "surface". A surface has a one-row header (Back, title, actions), an
-   optional toolbar, and sections separated by hairlines. Nothing here
+   "surface". A surface has a one-row header (title, state, freshness,
+   actions), an optional toolbar, and sections separated by hairlines. Nothing here
    paints a control; adapters own controls. This file owns the
    hierarchy the marketing site and the app share (DESIGN.md "Voice").
    ───────────────────────────────────────────────────────────────────────── */
 
 :root {
-  /* Reading measure for list surfaces. Boards and canvases opt out with
+  /* The one list measure: every list page ends on this edge, and none sets
+     its own. Boards, and pages with a reader beside their list, opt out with
      `.surface--wide`. */
-  --oct-surface-measure: 880px;
+  --oct-surface-measure: 1080px;
   --oct-surface-gutter: 24px;
   /* A window toolbar's row: the 28px rail button with 6px either side. */
   --oct-surface-header-h: 40px;
-  /* The room over a page's header. The workspace layer adds the sheet's top
-     row to it, where the window's clusters stand. */
+  /* The room over a page's header. In the window's frame there is none: the
+     header stands in the stage's top row (shell.css). */
   --oct-surface-head-pad: var(--oct-space-6);
   /* What a header pinned inside its scroller fills with once something is
      under it: the page's colour. */
@@ -55,7 +56,7 @@
   line-height: 1.1;
 }
 
-/* The page title: a crisp native sheet heading (22px at the default) in strong
+/* The page title: a crisp native heading (22px at the default) in strong
    weight with snug display tracking, so utility destinations and Settings open
    as native app surfaces rather than oversized marketing pages. Destinations
    and Settings share it so the two page heads cannot drift. A thread's title in
@@ -214,7 +215,7 @@
 }
 
 /* The column starts on the gutter, not in the middle of the pane: a page
-   kept to the reading measure and a wide one then open with their titles at
+   kept to the list measure and a wide one then open with their titles at
    one x. Centred, the Inbox's title stood 136px right of To-dos' in a wide
    window. */
 .surface__inner {
@@ -239,6 +240,7 @@
 /* Both columns keep the room of the scroll bar, so the header's edges stay on
    the content's when a bar is drawn in the scroller. */
 .surface__head {
+  container: surface-head / inline-size;
   overflow: hidden;
   flex: 0 0 auto;
   padding-top: var(--oct-surface-head-pad);
@@ -332,11 +334,15 @@
 .surface__head .surface-header {
   position: static;
   margin-bottom: 0;
+  /* With the sidebar hidden the window's own controls stand first in the
+     stage's top row, and the title starts after them (shell.css). */
+  padding-inline-start: max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));
   animation: none;
   background-color: transparent;
 }
 
-/* The glyph, not the button's empty corner, sits on the content's left edge. */
+/* A nested page's Back. The glyph, not the button's empty corner, sits on the
+   content's left edge. */
 .surface-header__back {
   width: var(--oct-rail-button-h);
   height: var(--oct-rail-button-h);
@@ -367,6 +373,27 @@
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What the page shows, picked beside its title. */
+.surface-header__scope {
+  display: flex;
+  align-self: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.surface-header__freshness {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A header too narrow for one row keeps the button and drops the words, but
+   not that the last read failed: nothing else on the page says it. */
+@container surface-head (width < 592px) {
+  .surface-header__freshness:not([data-failed]) {
+    display: none;
+  }
 }
 
 .surface-header__actions {
@@ -610,12 +637,12 @@
 /* ── Welcome composer ──────────────────────────────────────────────────
    New thread is one column in Chat, Work and Code alike: the question, the
    raised `.composer` directly under it, that mode's suggestions, and the foot
-   line at the sheet's foot. One definition serves all three; the per-mode
+   line at the pane's foot. One definition serves all three; the per-mode
    adapters only decide which controls sit in the composer's tray. Once a
    thread exists the composer is docked at the pane's foot, 12px above it, as
    before. */
 
-/* The column stands from a fixed distance below the sheet's top, so the
+/* The column stands from a fixed distance below the stage's top, so the
    composer sits a little above the middle on a tall window and nothing under
    it can move it. The question once took the free height and put the composer
    at the foot until a list under it arrived, then rode it up about 200px
@@ -645,8 +672,8 @@
 }
 
 /* A draft pane that has a title row (a draft beside another pane) starts at
-   the sheet's top with that row over its first 36px; a pane without one, home
-   or a draft alone, starts under the sheet's top row. The column starts one
+   the stage's top with that row over its first 36px; a pane without one, home
+   or a draft alone, starts under the stage's top row. The column starts one
    row lower under a title row, so the question and the composer stand at one
    height in every case. Measured in Code before the rule: both rose by a row
    when a Project was chosen. Keyed on the surface kind alone, it later pushed a
@@ -736,6 +763,17 @@
   height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-1);
   font: inherit;
+}
+
+/* The one part that is as long as a person made it, so it gives way first. */
+.new-thread-foot__finished {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.new-thread-foot__finished > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* While the composer loads, New thread is drawn in its own outline: a bar for
@@ -962,26 +1000,12 @@
   overflow: hidden;
   pointer-events: none;
   color: var(--octant-text-primary);
-}
-
-/* The ground for the start screens is one layer in the window, a level under
-   the sidebar and the panes, and it is shown only while only start screens are
-   open (a destination page hides the workspace, and the ground goes with it; a
-   thread beside one paints its own fill over it). It paints the page itself
-   where the sheet is, so the stage and the panes above it stay clear, and on a
-   wide opaque window it runs on under the sidebar as the same picture, a whisper
-   behind the rows.
-
-   The ground stays under the start screen's content, which is lifted above it:
-   sharing a level with the content painted its dots over the greeting and over
-   the cards that then stood under the composer, which read as the cards being
-   see-through. */
-.app-backdrop[data-placement="welcome"] {
-  /* The ground is at full strength down to 55% of the stage, then eases to
-     the stage's own colour over the lower 45%, so the composer and what
-     stands under it always sit on a calm area. One ramp for dark and light
-     pages alike: the mask only reads alpha, so the page colour under it is what
-     the ground fades into. */
+  /* Behind start screens the ground is at full strength down to 55% of the
+     stage, then eases to the stage's own colour over the lower 45%, so the
+     composer and what stands under it always sit on a calm area. One ramp for
+     dark and light pages alike: the mask only reads alpha, so the page colour
+     under it is what the ground fades into. The Appearance preview reads both
+     ramps, so it fades as the workspace does. */
   --oct-ground-fade: linear-gradient(
     to bottom,
     currentColor 55%,
@@ -991,13 +1015,35 @@
     color-mix(in srgb, currentColor 8%, transparent) 92%,
     transparent 100%
   );
+  /* Behind everything there is no composer to clear; the ground only softens
+     toward the bottom, where transcripts and lists do their reading. */
+  --oct-ground-foot: linear-gradient(
+    to bottom,
+    currentColor 40%,
+    color-mix(in srgb, currentColor 45%, transparent) 75%,
+    color-mix(in srgb, currentColor 20%, transparent) 100%
+  );
+}
+
+/* The ground for the start screens is one layer in the window, a level under
+   the sidebar and the panes, and it is shown only while only start screens are
+   open (a destination page hides the workspace, and the ground goes with it; a
+   thread beside one paints its own fill over it). It paints the page itself
+   where the stage is, so the stage and the panes above it stay clear, and on a
+   wide opaque window it runs on under the sidebar as the same picture, a whisper
+   behind the rows.
+
+   The ground stays under the start screen's content, which is lifted above it:
+   sharing a level with the content painted its dots over the greeting and over
+   the cards that then stood under the composer, which read as the cards being
+   see-through. */
+.app-backdrop[data-placement="welcome"] {
   /* How far the ground runs under the sidebar. Zero where it keeps to the
      stage. */
   --oct-ground-under: 0px;
-  /* The page the ground paints under itself: the theme's page colour, and from
-     681px the sheet's. Under Glass it paints none (see "The stage under Glass"
-     below). */
-  --oct-ground-page: var(--octant-app-background);
+  /* The page the ground paints under itself. Under Glass it paints none (see
+     "The stage under Glass" below). */
+  --oct-ground-page: var(--octant-stage-page);
   display: none;
   z-index: -1;
   left: calc(var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width));
@@ -1005,14 +1051,15 @@
     calc(100% - var(--oct-ground-under)) 100% no-repeat;
 }
 
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))
+.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
   > .app-backdrop[data-placement="welcome"] {
   display: block;
 }
 
 /* The pane fill the frame lays under every pane would hide the ground, so it
    goes clear while only start screens are open. */
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden])) > .workspace-layer::before {
+.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
+  > .workspace-layer::before {
   background: transparent;
 }
 
@@ -1040,10 +1087,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent.shell-frame:has(> .app-backdrop):has(
-    main.workspace[data-octant-start-only]:not([hidden])
+    main.workspace[data-octant-start-only]:not([hidden]),
+    .home-columns[data-quiet]
   )
   > .workspace-layer::before {
   background: var(--oct-stage-veil);
+  /* Up to the window's top edge, where the stage starts a step under it. */
+  box-shadow: 0 calc(-1 * var(--octant-stage-top)) var(--oct-stage-veil);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -1052,10 +1102,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 
   .shell--material-translucent.shell-frame:has(> .app-backdrop):has(
-      main.workspace[data-octant-start-only]:not([hidden])
+      main.workspace[data-octant-start-only]:not([hidden]),
+      .home-columns[data-quiet]
     )
     > .workspace-layer::before {
     background: transparent;
+    box-shadow: none;
   }
 }
 
@@ -1070,8 +1122,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    cent of a bright cell is still a pattern behind 12px text. The variables
    are set on the pane itself because the shell resolves its own pane fill
    where it is declared. */
+.shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+  :is(.right-utility-dock, .bottom-utility-panel),
 .shell--app-backdrop.shell-frame :is(.right-utility-dock, .bottom-utility-panel),
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))
+.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
   :is(.right-utility-dock, .bottom-utility-panel) {
   --octant-panel-surface: var(--octant-panel-opaque);
   --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
@@ -1080,7 +1134,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* A lone tool beside a start screen has no pane under it (the stage's fill is
    cleared above), so the dock lays the same solid fill under its tiles. */
 @media (min-width: 681px) {
-  .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))
+  .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+    .right-utility-dock::before,
+  .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
     .right-utility-dock::before {
     position: absolute;
     z-index: -1;
@@ -1091,19 +1147,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* In the window's own layout the ground belongs to the sheet. A ground that
-   keeps to the stage, a start screen's or one behind everything, has the sheet's
-   own box and corners, so it shows nowhere round it and the rail and the list
-   stay plain. It lies on the sheet's colour: on the window's ground, where the
-   picture is dark or has faded out, the sheet was told from the list by its
-   outline alone. The sheet's top row holds the headers and the window's
-   clusters, so the picture comes in from its top edge as it goes out at its
-   foot: a whisper at the edge, a fifth of its strength behind the controls, and
-   whole three rows down. Held at the whisper for the row's whole height, a photo
-   in light drew the row as a white band across itself. */
+/* In the window's own layout the ground belongs to the stage. A ground that
+   keeps to it, a start screen's or one behind everything, has the stage's own
+   box, so the rail and the list stay plain. The stage's top row holds the
+   headers and the window's clusters, so the picture comes in from its top edge
+   as it goes out at its foot: a whisper at the edge, a fifth of its strength
+   behind the controls, and whole three rows down. Held at the whisper for the
+   row's whole height, a photo in light drew the row as a white band across
+   itself. */
 @media (min-width: 681px) {
   .shell-frame > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
-    --oct-ground-page: var(--octant-sheet-page);
     --oct-ground-head: linear-gradient(
       to bottom,
       color-mix(in srgb, currentColor calc(100% - var(--octant-sidebar-keep)), transparent),
@@ -1111,35 +1164,43 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       color-mix(in srgb, currentColor 62%, transparent) calc(var(--oct-pane-header-h) * 2),
       currentColor calc(var(--oct-pane-header-h) * 3)
     );
-    top: var(--octant-panel-gap-top);
-    right: var(--octant-sheet-right);
-    bottom: var(--octant-panel-gap);
-    left: var(--octant-sheet-left);
-    border-radius: var(--oct-radius-md);
+    inset: 0 var(--octant-stage-right) 0 var(--octant-stage-left);
     background: linear-gradient(var(--oct-ground-page), var(--oct-ground-page)) right top /
       calc(100% - var(--oct-ground-under, 0px)) 100% no-repeat;
   }
 
-  /* A hidden sidebar leaves no sheet and no top bar (shell.css), so the ground
-     spans seamlessly from the window's top-left corner behind both the rail and
-     the workspace, parted only by the vertical rail hairline. */
+  /* A hidden sidebar leaves no ground of its own (shell.css), so the picture
+     spans seamlessly from the window's left edge behind both the rail and the
+     workspace, parted only by the vertical rail hairline. */
   .shell--sidebar-collapsed.shell-frame
     > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
-    top: 0;
     left: 0;
-    border-radius: 0;
+  }
+
+  /* With the sidebar hidden the rail stands on the page. A thread and a list
+     are read on a veil over the picture, so the picture steps back behind the
+     rail as well: at full strength it drew a strip of itself down the window's
+     edge. Where less transparency or more contrast was asked for the keep is
+     whole, so none of it is left there. */
+  .shell--sidebar-rail.shell-frame > .app-backdrop[data-placement="shell"] > * {
+    mask-image:
+      var(--oct-ground-foot), var(--oct-ground-head),
+      linear-gradient(
+        to right,
+        color-mix(in srgb, currentColor calc(100% - var(--octant-sidebar-keep)), transparent)
+          var(--oct-rail-w),
+        currentColor calc(var(--oct-rail-w) + var(--oct-space-6))
+      );
   }
 }
 
-/* Where the ground runs under the sidebar it has no frame: the sidebar stands
-   on the window's bare ground, so a picture that started at the rail, or 4px
-   inside the window, drew that edge through the rows. It runs from every edge of
-   the window, and the ground's own colour lies over it at the reading keep
-   everywhere but in the sheet: one shadow spread from the sheet's box, whose
-   corners it keeps. Only with the
+/* Where the ground runs under the sidebar it starts at the window's edge: a
+   picture that started at the rail drew that edge through the rows. The
+   sidebar's own colour lies over it at the reading keep, up to the stage: one
+   shadow spread from the stage's box. Only with the
    window opaque, with the sidebar open for a start screen, and never where less
    transparency or more contrast was asked for: there the ground keeps to the
-   sheet. */
+   stage. */
 @media (min-width: 681px) and (prefers-reduced-transparency: no-preference) {
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
@@ -1154,9 +1215,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       .shell--sidebar-collapsed
     )
     > .app-backdrop[data-placement="shell"] {
-    --oct-ground-under: var(--octant-sheet-left);
+    --oct-ground-under: var(--octant-stage-left);
     inset: 0;
-    border-radius: 0;
   }
 
   :where(
@@ -1173,17 +1233,36 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     )
     > .app-backdrop[data-placement="shell"]::after {
     position: absolute;
-    inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
-      var(--octant-sheet-left);
-    border-radius: var(--oct-radius-md);
+    inset: 0 var(--octant-stage-right) 0 var(--octant-stage-left);
     box-shadow: 0 0 0 100vmax
       color-mix(in srgb, var(--octant-ground-opaque) var(--octant-sidebar-keep), transparent);
     content: "";
   }
 
+  /* A dark picture greys the light sidebar over it, where the meta ink fell to
+     3.7:1. It steps up here as it does on a page over a ground. */
+  :where(
+      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
+    .shell-frame:not(.shell--sidebar-collapsed, .shell--material-translucent):has(
+      > .app-backdrop[data-placement="welcome"]
+    ):has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
+    > :is(.sidebar-rail, .sidebar),
+  :where(
+      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
+    > :is(.sidebar-rail, .sidebar) {
+    --octant-text-muted: var(--octant-text-secondary);
+    --oct-meta: var(--octant-text-secondary);
+  }
+
   /* Under Glass that wash would be a second coat on the rail and the list, so
-     there the picture itself steps down to the same share at the sheet's left
-     edge and eases in past it. It keeps the sheet's other three edges. */
+     there the picture itself steps down to the same share at the stage's left
+     edge and eases in past it. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
@@ -1192,8 +1271,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     )
     > .app-backdrop[data-placement="shell"] {
     left: 0;
-    padding-left: var(--octant-sheet-left);
-    border-radius: 0 var(--oct-radius-md) var(--oct-radius-md) 0;
+    padding-left: var(--octant-stage-left);
   }
 
   :where(
@@ -1209,9 +1287,49 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       linear-gradient(
         to right,
         color-mix(in srgb, currentColor calc(100% - var(--octant-sidebar-keep)), transparent)
-          var(--octant-sheet-left),
-        currentColor calc(var(--octant-sheet-left) + var(--oct-space-6))
+          var(--octant-stage-left),
+        currentColor calc(var(--octant-stage-left) + var(--oct-space-6))
       );
+  }
+}
+
+/* A thread shorter than its pane keeps the start screen's ground in the empty
+   room under its text (shortThread.ts marks the stage and says where the text
+   ends and what stands under it begins). The picture comes in below the last
+   line and is gone again above whatever is first under the transcript: the
+   composer, a card, the note field, a notice or the queue. The start screen's
+   own ramp ends at the stage's foot, so it ran on behind all of those. No word
+   stands on the picture, and the room closes as the thread grows.
+   It keeps to the stage: a whisper under the sidebar that came and went with
+   a reply would move under the names. */
+@media (min-width: 681px) {
+  .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+    > .app-backdrop[data-placement="welcome"] {
+    --oct-ground-under: 0px;
+    --oct-ground-head: linear-gradient(
+      to bottom,
+      transparent calc(var(--oct-thread-end, 100%) + var(--oct-space-6)),
+      currentColor calc(var(--oct-thread-end, 100%) + 240px)
+    );
+    --oct-ground-fade: linear-gradient(
+      to bottom,
+      currentColor calc(var(--oct-thread-foot, 100%) - 216px),
+      transparent var(--oct-thread-foot, 100%)
+    );
+    display: block;
+    inset: 0 var(--octant-stage-right) 0 var(--octant-stage-left);
+  }
+
+  .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+    > .app-backdrop[data-placement="welcome"]::after {
+    content: none;
+  }
+
+  .shell-frame:not(.shell--material-translucent):has(
+      main.workspace[data-octant-short-thread]:not([hidden])
+    )
+    > .workspace-layer::before {
+    background: transparent;
   }
 }
 
@@ -1266,17 +1384,46 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* Under the whole shell there is no composer to clear; the ground only
-   softens toward the bottom, where transcripts and lists do their reading. The
-   mask is on the layers and not on the ground, so the sheet's colour under them
-   is never cut away. */
-.app-backdrop[data-placement="shell"] {
-  --oct-ground-foot: linear-gradient(
+/* Home with nothing waiting, working or finished is a start screen as well,
+   with its question and composer at the page's top: there the ground stands
+   behind the lower part and clear of both. The one page that has rows of its
+   own over a ground (pull requests, a plan's limits) lays a soft wash of the
+   page under them. */
+.shell-frame:has(.home-columns[data-quiet])
+  > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+  --oct-ground-fade: linear-gradient(currentColor, currentColor);
+  --oct-ground-foot: var(--oct-ground-fade);
+  --oct-ground-head: linear-gradient(
     to bottom,
-    currentColor 40%,
-    color-mix(in srgb, currentColor 45%, transparent) 75%,
-    color-mix(in srgb, currentColor 20%, transparent) 100%
+    transparent 260px,
+    color-mix(in srgb, currentColor 45%, transparent) 340px,
+    currentColor 460px
   );
+}
+
+.shell-frame .home-page:has(.home-columns[data-quiet]) {
+  background: transparent;
+}
+
+.home-columns[data-quiet][data-columns] {
+  position: relative;
+  isolation: isolate;
+}
+
+.shell-frame .home-columns[data-quiet][data-columns]::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--oct-space-6) * -1);
+  background: color-mix(in srgb, var(--octant-stage-page) 84%, transparent);
+  filter: blur(var(--oct-space-3));
+  content: "";
+  pointer-events: none;
+}
+
+/* Under the whole shell the ground takes the softer foot. The mask is on the
+   layers and not on the ground, so the page's colour under them is never cut
+   away. */
+.app-backdrop[data-placement="shell"] {
   z-index: -1;
 }
 
@@ -1406,7 +1553,7 @@ html[data-octant-reduced-motion="true"]
 /* The shell as a stage for the ground. The window surface under it is opaque
    or the glass tint, so the ground lies between the frosted desktop and the
    content; the layers over it that painted the opaque page go clear. From 681px
-   its box is the sheet's (above). */
+   its box is the stage's (above). */
 .shell--app-backdrop.shell-frame {
   position: relative;
   isolation: isolate;
@@ -1424,7 +1571,7 @@ html[data-octant-reduced-motion="true"]
   }
 }
 
-/* Every destination page is clear over the sheet, under a ground or under
+/* Every destination page is clear over the stage, under a ground or under
    Glass alone. The list named Inbox, Board, and Archive, and only under a
    ground, so Projects, Agents, Automations, Artifacts, and the Image
    generator painted the theme's opaque page (black on an OLED preset) over
@@ -1511,23 +1658,36 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    read on a phone. The reading column gets a soft wash of the page colour
    that fades out well before the edges, so the ground stays visible around
    it. The pane paints it, as it paints a thread's veil: the pane starts at the
-   sheet's top, and a start screen's own box starts one header row down, so a
-   wash on that box began with a hard line across the sheet under the window's
+   stage's top, and a start screen's own box starts one header row down, so a
+   wash on that box began with a hard line across the page under the window's
    controls (lightness 196 to 224 in light over a night photo, 2026-12-03). The
+   stage's top is itself a step under the window's, so the wash comes in over
+   the top row: at its full strength there it left that step as a line. The
    width is in viewport units because Chromium drops the whole declaration when
    a gradient's size mixes a percentage into clamp(). */
 .shell--app-backdrop.shell-frame
   .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]) {
   --octant-start-wash: var(--octant-stage-page);
+  background: transparent;
+}
+
+.shell--app-backdrop.shell-frame
+  .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
   background: radial-gradient(
     ellipse clamp(300px, 40vw, 640px) 440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px),
     color-mix(in srgb, var(--octant-start-wash) 84%, transparent),
     color-mix(in srgb, var(--octant-start-wash) 50%, transparent) 60%,
     transparent 100%
   );
+  content: "";
+  mask-image: linear-gradient(transparent, currentColor var(--oct-pane-header-h));
+  pointer-events: none;
 }
 
-/* On the sheet the question stands under the top row, and the wash with it. */
+/* On the stage the question stands under the top row, and the wash with it. */
 @media (min-width: 681px) {
   .shell--app-backdrop.shell-frame {
     --octant-start-wash-head: var(--oct-pane-header-h);
@@ -1558,8 +1718,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    the mode), and the foot line's counts and Home. Under Glass Strong, Ridges'
    full-strength dither ran straight under the headers of the list that then
    stood under the composer, and in a 900px window the characters ran behind
-   the tray's chips (maintainer request, 2026-11-29). Home's list now stands
-   on its own page, which hides the ground. Nothing else is covered, blurred
+   the tray's chips (maintainer request, 2026-11-29). Home's list stands on
+   its own page, which hides the ground, and a Home with nothing to list keeps
+   the ground clear of its title and composer. Nothing else is covered, blurred
    or recoloured: the ground keeps its strength around the letters. */
 .shell--app-backdrop.shell-frame
   :is(
@@ -1591,14 +1752,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    The surface belongs to the pane, not to whichever view the pane is showing
    at the moment. Painted on the conversation view alone, the "Loading Code
    thread" state that stands in for it while the thread loads had no surface
-   at all, and the picture showed straight through. It starts at the sheet's top,
-   under the pane's header: that row is the sheet's own, and a veil that started
+   at all, and the picture showed straight through. It starts at the stage's top,
+   under the pane's header: that row is the page's own, and a veil that started
    below it drew it as a band. A destination page covers the panes, so its column
    lays the veil.
 
-   The veil is the sheet's colour, not the stage's. On a black (OLED) ground
-   the stage colour turned every thread into a black hole inside the grey
-   sheet. */
+   The veil is the page's own colour. */
 .shell--app-backdrop.shell-frame
   :is(
     .workspace-pane:not([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]),
@@ -1615,7 +1774,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       )
     )
   ) {
-  --octant-thread-veil: var(--octant-veil-surface, var(--octant-sheet-page));
+  --octant-thread-veil: var(--octant-veil-surface, var(--octant-stage-page));
   background: var(--octant-thread-veil);
 }
 
@@ -1639,18 +1798,55 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     ) {
     --octant-thread-veil: color-mix(
       in srgb,
-      var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 82%),
+      var(--octant-veil-surface, var(--octant-stage-page)) var(--octant-reading-surface-keep, 82%),
       transparent
     );
   }
 }
 
+/* The stage starts a step under the window's top, and the ground does not: the
+   veil runs up over that step, or it crossed the page as a line. A page's veil
+   is the column's own. A thread's is its pane's, which the stage clips, so the
+   column names it for the step alone. A start screen in the stage is open to
+   the ground, and the column beside it then has no veil and so no shadow. */
+.shell--app-backdrop.shell-frame .primary-workspace-layer {
+  box-shadow: 0 calc(-1 * var(--octant-stage-top)) var(--octant-thread-veil);
+}
+
+.shell--app-backdrop.shell-frame
+  .primary-workspace-layer:has(> .workspace:not([hidden])):not(
+    :has(.workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]))
+  ) {
+  --octant-thread-veil: var(--octant-workspace);
+}
+
+@media (prefers-reduced-transparency: no-preference) {
+  html:not([data-octant-reduced-transparency="true"])
+    .shell--app-backdrop.shell-frame
+    .primary-workspace-layer:has(> .workspace:not([hidden])):not(
+      :has(.workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]))
+    ) {
+    --octant-thread-veil: color-mix(
+      in srgb,
+      var(--octant-workspace) var(--octant-reading-surface-keep, 82%),
+      transparent
+    );
+  }
+}
+
+/* The veil lets a dark picture grey a light page, where the meta ink fell to
+   3.4:1. A page over a ground steps it up as Glass does (shell.css). */
+.shell--app-backdrop.shell-frame .primary-workspace-layer > :not(.workspace) {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+}
+
 /* A pane's veil is the colour of what it lies on at the reading keep: the
-   sheet's with the window opaque (above), and under Glass the window coat's own
+   page's with the window opaque (above), and under Glass the window coat's own
    (the workspace colour the coat is made of). Under Glass the veil used to be
    the coat itself, which is see-through by design, so the
    ground had to step down behind every thread to be read through; with the
-   veil made of the coat's colour at 94% the ground can stay whole beside the
+   veil made of the coat's colour the ground can stay whole beside the
    text. Reduced transparency and increased contrast keep the veil they had,
    opaque. A destination page's veil is the window's ground (below). */
 @media (prefers-reduced-transparency: no-preference) {
@@ -1666,50 +1862,69 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    gradient band (maintainer request, 2026-12-07). */
 
 /* With Glass off the window lays the opaque pane fill under the thread's
-   column (Glass clears it), and the workspace layer is a stacking context of
-   its own (its clip), so that fill sat over a ground that runs
-   behind everything: the plate above had nothing to be a plate over, and a
-   thread showed no ground at all. While a thread is in the stage, and no
-   destination page covers it and no tool pane (a browser, files, a diff)
-   shares it, the fill goes clear the way it does for a start screen, so the
-   ground stands beside the plate in either material; a tool pane in a split
-   keeps the solid fill under it. A start screen goes clear the same way when
-   the ground runs behind everything: the start-only clearing above holds only
-   for the Start screens setting, so with Everything chosen Code Home showed
-   no ground at all, less than with Start screens. Reduced transparency and
-   increased contrast keep the fill, and a stage with no ground behind it is
-   not touched. */
+   column, and the workspace layer is a stacking context of its own (its clip),
+   so that fill sat over a ground that runs behind everything: the veil above
+   had nothing to be a veil over, and a thread showed no ground at all. While
+   every pane in the stage is one a person reads (a start screen, a thread, a
+   Project's page), the fill goes clear in either material, so each pane's one
+   veil lies on the ground itself. The kinds are the ones the contract writes
+   (WorkspaceTab in shell.ts); a rule keyed on a "thread" kind that no pane has
+   matched nothing, and the ground was missing behind every conversation. A
+   tool pane (a file, a browser, a terminal, a diff) is never on the ground,
+   and one fill lies under the whole column, so a tool in the stage keeps it
+   solid. A stage a page has hidden is not counted: what covers it decides
+   (below). Reduced transparency and increased contrast keep the fill, and a
+   stage with no ground behind it is not touched. */
 @media (prefers-reduced-transparency: no-preference) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--app-backdrop.shell-frame:has(
-      .workspace-pane:is(
-        [data-surface-kind="thread"],
-        [data-surface-kind="side-chat"],
-        [data-surface-kind="welcome"],
-        [data-surface-kind="draft-thread"]
-      )
+      :where(main.workspace:not([hidden]))
+        .workspace-pane:is(
+          [data-surface-kind="welcome"],
+          [data-surface-kind="draft-thread"],
+          [data-surface-kind="chat-thread"],
+          [data-surface-kind="work-thread"],
+          [data-surface-kind="code-overview"],
+          [data-surface-kind="side-chat"],
+          [data-surface-kind="agent-run"],
+          [data-surface-kind="project"],
+          [data-surface-kind="settings"]
+        )
     ):not(
-      :has(
-        .primary-workspace-layer
-          > :is(
-            .inbox-layer,
-            .code-board-layer,
-            .archive-layer,
-            .review-layer,
-            .projects-page-layer,
-            .agents-center-layer,
-            .automation-center-layer,
-            .artifact-library-layer
-          )
-      ),
       :has(
         .workspace-pane:not(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="thread"],
-          [data-surface-kind="side-chat"]
+          [data-surface-kind="chat-thread"],
+          [data-surface-kind="work-thread"],
+          [data-surface-kind="code-overview"],
+          [data-surface-kind="side-chat"],
+          [data-surface-kind="agent-run"],
+          [data-surface-kind="project"],
+          [data-surface-kind="settings"]
         )
       )
+    )
+    > .workspace-layer::before {
+    background: transparent;
+  }
+
+  /* A destination page covers every pane, whatever they hold, and its column
+     lays the one veil, so the fill goes clear under it too: the ground shows
+     through a page as it does through a thread. */
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell--app-backdrop.shell-frame:has(
+      .primary-workspace-layer
+        > :is(
+          .inbox-layer,
+          .code-board-layer,
+          .archive-layer,
+          .review-layer,
+          .projects-page-layer,
+          .agents-center-layer,
+          .automation-center-layer,
+          .artifact-library-layer
+        )
     )
     > .workspace-layer::before {
     background: transparent;
@@ -1740,7 +1955,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    the pane, so under Glass every thread was a solid slab (near-black in the
    OLED presets) inside a frame of glass, and the veil above never showed. In
    the main window it is clear wherever the pane carries a surface of its own:
-   the veil over a ground, or the glass sheet. */
+   the veil over a ground, or the glass itself. */
 .shell--app-backdrop.shell-frame
   .workspace-pane
   :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace),
@@ -1753,7 +1968,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* Under Glass a destination page's veil is the window's ground, which is still see-through,
    so a veil of it could not quiet the ground: on a page "Describe with
    Octant" sat on a column of glyphs. While a page is up the ground itself
-   steps down to about the strength the veil leaves it on an opaque sheet; a
+   steps down to about the strength the veil leaves it on an opaque page; a
    third was tried first and the To review list still read as names printed
    over a character ground (walk-through, October 2026), and at a fifth the
    packaged window still showed a field of letters, so it is an eighth. A
@@ -1761,7 +1976,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    packaged window, whose glass is the system's, drew them sharp. A thread no
    longer steps the ground down: its plate is the coat's colour at the reading
    keep (above), so the ground shows whole beside it (maintainer decision,
-   2026-11-28). */
+   2026-11-28), and neither does Home with nothing to list, which is open to it. */
 .shell--app-backdrop.shell--material-translucent.shell-frame:has(
     .primary-workspace-layer
       > :is(
@@ -1774,9 +1989,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .automation-center-layer,
         .artifact-library-layer
       )
-  )
+  ):not(:has(.home-columns[data-quiet]))
   > .app-backdrop[data-placement="shell"] {
   opacity: 0.12;
+}
+
+/* Home with nothing to list is open to the ground, as a start screen is, and
+   the ground keeps its strength under it. */
+.shell--app-backdrop.shell-frame
+  .primary-workspace-layer:has(> .inbox-layer .home-columns[data-quiet]) {
+  background: transparent;
+  box-shadow: none;
 }
 
 /* ── Loading shape ─────────────────────────────────────────────────── */
@@ -1811,379 +2034,180 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   width: 34%;
 }
 
-/* ── Home board ────────────────────────────────────────────────────── */
+/* ── Home ──────────────────────────────────────────────────────────── */
 
-/* The outline and the loaded board use the same geometry. Leave room for
-   the updated time without wrapping the date when the first read arrives. */
-.home-page .surface__head {
-  container: home-head / inline-size;
+/* The outline and the loaded page use the same geometry: the question with the
+   counts under it, the composer, and the sections in their columns. The
+   question is the page's title, in the one page-title role, and stands under
+   the window's own row, so it starts on the composer's edge with the sidebar
+   hidden too. */
+.home-page .surface__head .surface-header {
+  align-items: flex-start;
+  padding-block-start: calc(var(--oct-surface-header-h) - var(--oct-surface-head-pad));
+  padding-inline-start: var(--oct-surface-gutter);
 }
 
-.home-page .surface-header,
 .home-page .surface-header__copy {
-  flex-wrap: nowrap;
-}
-
-.home-page .surface-header__copy {
-  flex-basis: 0;
-}
-
-/* Keep the instructions readable beside Done, including when Reset appears. */
-.home-page--arranging .surface-header__copy {
-  flex-wrap: wrap;
-}
-
-.home-page--arranging .surface-header__detail {
-  white-space: normal;
-  text-wrap: pretty;
-}
-
-/* The title keeps its word; at 390px it read "H…" beside the timeframe. */
-.home-page .oct-page-title {
-  flex-shrink: 0;
-}
-
-.home-page__control {
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-}
-
-.home-page__timeframe,
-.home-page .activity-range-field__trigger {
-  width: 9rem;
-}
-
-.home-page .home-page__action {
-  height: 28px;
-  padding-inline: var(--oct-space-3);
-  font-size: var(--oct-text-detail);
-}
-
-.home-page span.home-page__action {
-  width: 112px;
-}
-
-/* Outside the shared window sheet the overview still sits on the same
-   workspace as the thread. The shell supplies its own ground and glass. */
-.home-page--overview {
-  background: var(--octant-workspace-base);
-}
-
-.home-page--overview > :is(.surface__head, .surface__body) > .surface__inner {
-  max-width: 1000px;
-}
-
-/* No gap: the title's line is as tall as the header's row (below), and that
-   leading already holds the date as near as a gap did under a shorter line. */
-.home-page--overview .surface-header__copy {
   flex-direction: column;
   align-items: flex-start;
-  gap: 0;
+  gap: var(--oct-space-1);
 }
 
-.home-page--overview .surface-header__detail {
-  max-width: 100%;
-  white-space: normal;
+.home-page .oct-page-title {
   text-wrap: balance;
+  white-space: normal;
 }
 
-/* The title keeps the row every other destination gives it. With the date on a
-   second line the header grew to 58px and centred Back and the actions between
-   the two lines, 9px under the title, and the title stood 3px higher than on
-   To-dos, so it jumped when a person moved between the two. The row is the
-   shared header's height less its padding. */
-.home-page--overview .surface-header {
-  align-items: flex-start;
+.home-page .surface-header__detail {
+  font-size: var(--oct-text-sm);
+  text-wrap: pretty;
+  white-space: normal;
 }
 
-.home-page--overview .oct-page-title {
-  line-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
+/* What stands under the header is laid out by the page's own width, never the
+   window's. */
+.home-page > .surface__body > .surface__inner {
+  container: home-page / inline-size;
 }
 
-.home-page--overview .surface-header__back {
-  margin-block-start: calc(
-    (var(--oct-surface-header-h) - 2 * var(--oct-space-1) - var(--oct-rail-button-h)) / 2
-  );
+/* The composer the workspace lends Home, as wide as the page's own column.
+   Its room is held at the size the empty composer has, so the sections under
+   it do not move when it arrives. */
+.home-composer {
+  --oct-thread-measure: 100%;
+  display: grid;
+  min-height: 140px;
+  align-content: start;
+  margin-bottom: var(--oct-space-6);
 }
 
-.home-page--overview .surface-header__actions {
-  min-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
+.home-composer .welcome {
+  width: 100%;
+  min-height: 0;
+  padding-block: 0;
+  gap: var(--oct-space-2);
 }
 
-.home-page--overview .surface-header__actions .home-page__customize {
-  width: var(--oct-rail-button-h);
-  padding: 0;
+.home-composer .welcome__heading {
+  justify-items: start;
+  text-align: start;
 }
 
-.home-page--overview .home-page__customize > span {
+.home-composer .welcome__heading:empty {
   display: none;
 }
 
-@container home-head (width < 712px) {
-  .home-page .surface-header__actions .home-page__action {
-    width: var(--oct-rail-button-h);
-    height: var(--oct-rail-button-h);
-    padding: 0;
-  }
-
-  .home-page__action > span {
-    display: none;
-  }
-}
-
-/* Put the timestamp below the whole toolbar so its separator stays between
-   the date and the last refresh on compact windows. */
-@container home-head (22rem <= width < 536px) {
-  .home-page--overview .surface-header:has(.surface-header__back) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .home-page--overview .surface-header:has(.surface-header__back) .surface-header__copy {
-    display: contents;
-  }
-
-  .home-page--overview .surface-header__detail {
-    grid-row: 2;
-    grid-column: 2 / -1;
-  }
-}
-
-@container home-head (width < 536px) {
-  .home-page .surface-header {
-    flex-wrap: wrap;
-  }
-
-  .home-page .surface-header__copy {
-    flex-basis: 10rem;
-  }
-}
-
-.home-status {
+.home-composer__elsewhere {
   display: flex;
-  column-gap: var(--oct-space-6);
   flex-wrap: wrap;
-  overflow-x: clip;
-  min-height: 20px;
-  margin: 0 0 var(--oct-space-3);
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  margin: 0;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  line-height: 20px;
+  font-size: var(--oct-text-sm);
 }
 
-.home-status__separator {
-  display: inline-block;
-  width: var(--oct-space-6);
-  margin-inline-start: calc(-1 * var(--oct-space-6));
-  color: var(--oct-meta);
-  text-align: center;
-}
-
-/* Known counts read inline in strong ink without a fixed 2ch leading gap after
-   the dot separator; only a pending skeleton reserves 2ch while loading. */
-.home-status__count {
-  color: var(--oct-fg-strong);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-medium);
-}
-
-.home-status__count:has(> .skeleton) {
-  display: inline-block;
-  min-width: 2ch;
-}
-
-.home-status__count > .skeleton {
-  display: inline-block;
-  width: 2ch;
-  height: 10px;
-}
-
-/* Columns follow the board's own width, never the window's: four from
-   1,080px, two from 576px, one below. A tile's box is its size's span and
-   one fixed height, whatever it holds. */
-.home-board {
-  container: home-board / inline-size;
-}
-
-.home-board__grid {
+/* The work, and beside it the plan's limits and the week's numbers, which go
+   under the work where the page is narrow. The work alone takes the width; the
+   numbers alone keep to a column, so a meter ends near the name it is of. */
+.home-columns {
   display: grid;
-  grid-auto-rows: 164px;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--oct-space-8);
 }
 
-/* A tile is the in-page card (`.octant-card`). */
-.home-tile {
+.home-columns__main,
+.home-columns__side {
   display: grid;
-  overflow: hidden;
   min-width: 0;
-  grid-template-rows: 36px minmax(0, 1fr);
-  contain: layout paint;
+  align-content: start;
+  gap: var(--oct-space-8);
 }
 
-.home-tile[data-size="large"] {
-  grid-row: span 2;
+.home-columns__side {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 
-@container home-board (width >= 36rem) {
-  .home-board__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.home-columns[data-columns="side"] {
+  max-width: 400px;
+}
+
+@container home-page (width >= max(720px, 45rem)) {
+  .home-columns[data-columns="both"] {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 30%);
+    column-gap: var(--oct-space-12);
   }
 
-  /* Only here: one column has no second one to span. */
-  .home-tile:not([data-size="small"]) {
-    grid-column: span 2;
-  }
-}
-
-@container home-board (width >= 67.5rem) {
-  .home-board__grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .home-columns[data-columns="both"] > .home-columns__side {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.home-tile__head {
+.home-section {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--oct-space-1);
+}
+
+.home-section__head {
   display: flex;
   min-width: 0;
+  min-height: var(--oct-rail-button-h);
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
 }
 
-.home-tile__slots {
-  display: grid;
-  grid-auto-rows: 40px;
-  margin: 0;
-  padding: 0 0 var(--oct-space-2);
+/* The rows reach a little past the words, so the wash under the pointer does
+   not cut into them and the marks stay on the page's left edge. */
+.home-section__rows {
+  margin: 0 calc(var(--oct-space-2) * -1);
+  padding: 0;
   list-style: none;
 }
 
-.home-tile__slot {
+.home-section__row {
+  position: relative;
   display: grid;
   min-width: 0;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  min-height: 56px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
+  column-gap: var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2);
 }
 
-.home-tile__text {
+.home-section__row + .home-section__row::before {
+  position: absolute;
+  inset: 0 var(--oct-space-2) auto;
+  border-top: 1px solid var(--oct-border-faint);
+  content: "";
+}
+
+.home-section__text {
   display: grid;
   min-width: 0;
   gap: 2px;
 }
 
-.home-tile__bar-glyph {
-  width: 16px;
-  height: 16px;
+.home-section__bar-mark {
+  width: 20px;
+  height: 20px;
 }
 
-.home-tile__bar-name {
+.home-section__bar-name {
   width: 96px;
   height: 12px;
 }
 
-.home-tile__bar-title {
+.home-section__bar-title {
   width: 62%;
   height: 10px;
 }
 
-.home-tile__bar-meta {
+.home-section__bar-meta {
   width: 34%;
   height: 8px;
-}
-
-/* Default Home puts decisions across the full measure. The two independent
-   stacks keep a short activity list from reserving the height of a chart. */
-.home-overview,
-.home-overview__work,
-.home-overview__summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--oct-space-6);
-}
-
-.home-overview__summary {
-  min-width: 0;
-  align-self: start;
-  gap: var(--oct-space-4);
-}
-
-.home-overview__summary:empty {
-  display: none;
-}
-
-.home-overview__summary > .home-tile + .home-tile {
-  padding-block-start: var(--oct-space-4);
-  border-block-start: 1px solid var(--oct-border-faint);
-}
-
-@container home-board (width >= max(608px, 40rem)) {
-  .home-overview {
-    grid-template-columns: minmax(0, 1fr) max(236px, 29%);
-    column-gap: var(--oct-space-8);
-  }
-
-  .home-overview__summary {
-    border-inline-start: 1px solid var(--oct-border-faint);
-    padding-inline-start: var(--oct-space-5);
-  }
-}
-
-.home-overview .home-tile[data-size] {
-  grid-column: 1 / -1;
-  grid-template-rows: auto auto;
-  gap: var(--oct-space-2);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  outline-color: transparent;
-}
-
-.home-overview .home-tile > .home-tile__head {
-  min-height: 24px;
-  padding: 0;
-  border-bottom: 0;
-}
-
-.home-overview .home-tile__head :is(.home-tile__glyph, .home-tile__bar-glyph),
-.home-overview .home-tile__slot[data-blank] {
-  display: none;
-}
-
-.home-overview .home-tile__slots {
-  grid-auto-rows: minmax(56px, auto);
-  padding: 0;
-}
-
-.home-overview > .home-tile {
-  /* Let the decision surface cast its shadow beyond the tile's bounds. */
-  overflow: visible;
-  contain: layout;
-}
-
-.home-overview > .home-tile .home-tile__slots {
-  grid-auto-rows: minmax(72px, auto);
-  padding-inline: var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-decision-surface);
-  background-image: var(--octant-depth-sheen, none);
-  box-shadow: var(--octant-depth-shadow, none);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
-.home-overview .home-tile .home-tile__slots:has(> .home-tile__sentence) {
-  grid-auto-rows: minmax(40px, auto);
-}
-
-.home-overview .home-tile__slot {
-  padding: 0;
-}
-
-.home-overview .home-tile__slot + .home-tile__slot {
-  border-top: 1px solid var(--oct-border-faint);
 }
 
 /* A terminal is a plate of its own: the engine paints the workspace ground

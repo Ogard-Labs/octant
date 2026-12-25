@@ -568,6 +568,18 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
   }
 }
 
+/* A document's text with a scroll of its own stands in a well, so its cut edge
+   reads as one; an editable selection has the edge of its field. The cloud
+   reader and the review of an Office edit both show such text. */
+.document-text-well {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
+  font-size: var(--oct-text-xs);
+}
+
 .preview-shell__document {
   display: flex;
   flex: 1 1 100%;

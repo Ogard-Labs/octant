@@ -1,34 +1,38 @@
 /* The Model routing dialog a coordinator's pane header opens. It loads with
-   the dialog. The body scrolls between the title and the answers, so a
-   coordinator with many roles keeps Done in view. At 640px a model's row
-   holds its place, its chooser, its reasoning level and its three actions on
-   one line, as it does in Settings; at 560px the actions wrapped under every
-   model. */
+   the dialog. The body scrolls between the title and the answers as a form
+   dialog's does, so a coordinator with many roles keeps Done in view. A model's row holds its
+   place, its chooser, its reasoning level and its three actions on one line,
+   as it does in Settings, so the dialog takes the wide size; in the middle one
+   the actions wrapped under every model. */
 
-.coordinator-model-routing {
-  --octant-dialog-width: 640px;
+.octant-form-dialog.coordinator-model-routing {
+  --octant-dialog-width: var(--oct-dialog-lg);
   --octant-dialog-height: 720px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
 }
 
-.coordinator-model-routing__body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--oct-space-4);
-  min-height: 0;
-  padding-inline-end: var(--oct-space-1);
-  padding-bottom: var(--oct-space-3);
-  overflow-y: auto;
+/* The form dialog's body, with room between its two parts. It keeps one height
+   while the roles load and when they cannot be read, so the dialog does not
+   grow under the pointer. */
+.octant-form-dialog__body.coordinator-model-routing__body {
+  --octant-form-gap: var(--oct-space-4);
+  flex-basis: min(600px, 68dvh);
+  container: model-roles / inline-size scroll-state;
 }
 
-.coordinator-model-routing .octant-dialog__actions {
-  flex: none;
-  margin-top: 0;
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+/* Rows that have scrolled past the title go under a hairline, as rows still to
+   come go under the one over the answers. At rest neither edge draws one. */
+@container scroll-state(scrollable: top) {
+  .coordinator-model-routing__body::before {
+    position: sticky;
+    z-index: 1;
+    top: calc(-1 * var(--oct-space-1));
+    height: 1px;
+    margin: calc(-1 * var(--oct-space-1)) calc(-1 * var(--oct-space-4))
+      calc(var(--oct-space-1) - var(--octant-form-gap) - 1px);
+    background: var(--oct-hairline);
+    content: "";
+    pointer-events: none;
+  }
 }
 
 .coordinator-model-routing__section {
@@ -69,6 +73,17 @@
 
 .coordinator-model-routing__whose .model-role__source {
   margin: 0;
+}
+
+/* Where the role's head stacks, both start at its edge, the choice first. */
+@container model-roles (max-width: 520px) {
+  .coordinator-model-routing__whose {
+    justify-content: flex-start;
+  }
+
+  .coordinator-model-routing__whose .model-role__source {
+    order: 1;
+  }
 }
 
 /* Wide enough for "Choose for this coordinator": at 15rem it ended in an

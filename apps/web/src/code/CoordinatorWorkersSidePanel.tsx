@@ -4,16 +4,18 @@ import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
+import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { StatusMark } from "../ui/StatusMark";
 import { X } from "../ui/icons";
 import type { BranchIntegrationPlan, Choice } from "./BoardBranchPreview";
 import type { CodeThreadOpenTarget } from "./CodeThreadBoard";
 import { PullRequestChip } from "./PullRequestChip";
 import {
-  COORDINATOR_WORKER_STATE_WORDS,
-  coordinatorWorkerSections,
+  COORDINATOR_WORKER_SECTION_ORDER,
   type CoordinatorWorkerRow,
+  type CoordinatorWorkerState,
 } from "./coordinatorWorkerPanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
@@ -100,7 +102,7 @@ function WorkerRow(props: {
   return (
     <li className="coordinator-workers-panel__row" data-state={row.state}>
       <OctantButton
-        aria-describedby={row.state === "idle" ? undefined : props.headingId}
+        aria-describedby={props.headingId}
         className="coordinator-workers-panel__open"
         onClick={() => props.onOpen(row.threadId)}
         type="button"
@@ -110,7 +112,6 @@ function WorkerRow(props: {
           {row.title}
         </span>
         <span className="coordinator-workers-panel__facts">
-          {row.state === "idle" ? <span>{COORDINATOR_WORKER_STATE_WORDS.idle}</span> : null}
           <span className="coordinator-workers-panel__model" title={row.modelLabel}>
             {row.modelLabel}
           </span>
@@ -145,19 +146,23 @@ function WorkerRow(props: {
 }
 
 function Section(props: {
-  readonly label: string;
-  readonly folded?: boolean;
+  readonly state: CoordinatorWorkerState;
   readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
   readonly now: number;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
 }) {
   const headingId = useId();
-  const [shown, setShown] = useState(!props.folded);
+  const folded = props.state === "settled";
+  const [shown, setShown] = useState(!folded);
   if (props.rows.length === 0) return null;
+  const presentation = WORKER_STATE_PRESENTATION[props.state];
   return (
-    <section aria-label={props.label} className="coordinator-workers-panel__section">
-      <h3 id={headingId}>{`${props.label} · ${String(props.rows.length)}`}</h3>
+    <section aria-label={presentation.label} className="coordinator-workers-panel__section">
+      <h3 id={headingId}>
+        <StatusMark state={presentation} />
+        {`${presentation.label} · ${String(props.rows.length)}`}
+      </h3>
       {shown ? (
         <ul>
           {props.rows.map((row) => (
@@ -172,7 +177,7 @@ function Section(props: {
           ))}
         </ul>
       ) : null}
-      {props.folded ? (
+      {folded ? (
         <OctantButton
           aria-expanded={shown}
           onClick={() => setShown((current) => !current)}
@@ -200,8 +205,9 @@ export default function CoordinatorWorkersPanel(props: {
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const now = props.now ?? Date.now();
-  const sections = coordinatorWorkerSections(props.source.rows);
-  const combinableCount = sections.inReview.length + sections.settled.length;
+  const combinableCount = props.source.rows.filter(
+    (row) => row.state === "in-review" || row.state === "settled",
+  ).length;
   const branchChoices = useMemo(
     () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview),
     [props.coordinatorThreadId, props.branchPreview],
@@ -224,6 +230,8 @@ export default function CoordinatorWorkersPanel(props: {
       </header>
       {showPreviewButton ? (
         <OctantButton
+          {...(canOpenInlinePreview ? { "aria-haspopup": "dialog" as const } : {})}
+          className="self-start"
           ref={previewTrigger}
           onClick={() => {
             if (canOpenInlinePreview) setBranchDialogOpen(true);
@@ -233,7 +241,7 @@ export default function CoordinatorWorkersPanel(props: {
           type="button"
           variant="secondary"
         >
-          Preview branch combination
+          Preview branches
         </OctantButton>
       ) : null}
       {branchDialogOpen &&
@@ -266,12 +274,12 @@ export default function CoordinatorWorkersPanel(props: {
                 prompt: reference,
               });
               if (outcome.kind === "operation-failed") {
-                throw new Error(outcome.failure.message || "Could not send integration plan.");
+                throw new Error(outcome.failure.message || "The plan was refused.");
               }
               if (outcome.kind !== "provider-turn-state" || outcome.state !== "running") {
                 throw new Error(
                   (outcome.kind === "provider-turn-state" ? outcome.failure?.message : undefined) ||
-                    "Could not start coordinator turn.",
+                    "The turn did not start.",
                 );
               }
             }}
@@ -291,35 +299,16 @@ export default function CoordinatorWorkersPanel(props: {
           No workers yet. Ask the coordinator to start some.
         </p>
       ) : null}
-      <Section
-        label="Needs you"
-        now={now}
-        onOpen={props.source.onOpenWorker}
-        onSelectPullRequest={props.onSelectPullRequest}
-        rows={sections.needsYou}
-      />
-      <Section
-        label="Working"
-        now={now}
-        onOpen={props.source.onOpenWorker}
-        onSelectPullRequest={props.onSelectPullRequest}
-        rows={sections.working}
-      />
-      <Section
-        label="In review"
-        now={now}
-        onOpen={props.source.onOpenWorker}
-        onSelectPullRequest={props.onSelectPullRequest}
-        rows={sections.inReview}
-      />
-      <Section
-        folded
-        label="Settled"
-        now={now}
-        onOpen={props.source.onOpenWorker}
-        onSelectPullRequest={props.onSelectPullRequest}
-        rows={sections.settled}
-      />
+      {COORDINATOR_WORKER_SECTION_ORDER.map((state) => (
+        <Section
+          key={state}
+          now={now}
+          onOpen={props.source.onOpenWorker}
+          onSelectPullRequest={props.onSelectPullRequest}
+          rows={props.source.rows.filter((row) => row.state === state)}
+          state={state}
+        />
+      ))}
     </aside>
   );
 }

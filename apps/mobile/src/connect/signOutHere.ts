@@ -11,7 +11,7 @@ export async function signOutHere(connect: Connect, { address }: SignedIn): Prom
   if ((await connect.signOut()) === undefined) return;
   Alert.alert(
     "Signed out on this phone",
-    `${connectAddressName(address)} could not tell your computers. If one of them still lists this phone in Settings › Octant Connect, take it off there.`,
+    `${connectAddressName(address)} could not tell your computers. If one of them still lists this phone in Settings › Computers & devices, take it off there.`,
   );
 }
 

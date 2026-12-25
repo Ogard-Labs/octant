@@ -1,7 +1,11 @@
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { groundContributions, type ContributedGround } from "@octant/plugin-host/grounds";
-import { homeWidgetContributions, type HomeWidget } from "@octant/plugin-host/home-widgets";
+import {
+  homeWidgetContributions,
+  homeWidgetsOff,
+  type HomeWidget,
+} from "@octant/plugin-host/home-widgets";
 import type { ThemePreset } from "@octant/theme";
 import { createContext, useContext, type ReactNode } from "react";
 import { useHostExtensionSnapshotReading } from "../shell/firstPartyPluginsEffective";
@@ -27,7 +31,12 @@ export function usePluginGrounds(): ReadonlyArray<ContributedGround> {
  */
 export type PluginHomeWidgets =
   | { readonly status: "unread" }
-  | { readonly status: "read"; readonly widgets: ReadonlyArray<HomeWidget> };
+  | {
+      readonly status: "read";
+      readonly widgets: ReadonlyArray<HomeWidget>;
+      /** Widgets of installed plugins that are not on offer now; absent when there are none. */
+      readonly off?: ReadonlyArray<HomeWidget>;
+    };
 
 const UNREAD_HOME_WIDGETS: PluginHomeWidgets = { status: "unread" };
 
@@ -53,9 +62,14 @@ const NO_PLUGIN_CONTRIBUTIONS: PluginContributions = {
 
 function readPluginContributions(snapshot: ExtensionSnapshot): PluginContributions {
   const grounds = groundContributions(snapshot.packages);
+  const off = homeWidgetsOff(snapshot.packages);
   return {
     grounds: grounds.length === 0 ? NO_PLUGIN_GROUNDS : grounds,
-    homeWidgets: { status: "read", widgets: homeWidgetContributions(snapshot.packages) },
+    homeWidgets: {
+      status: "read",
+      widgets: homeWidgetContributions(snapshot.packages),
+      ...(off.length === 0 ? {} : { off }),
+    },
   };
 }
 

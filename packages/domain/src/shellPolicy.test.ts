@@ -2358,7 +2358,7 @@ describe("chat environment projection", () => {
     });
     expect(projection.identity).toMatchObject({
       label: "Planning",
-      detail: "Virtual Project",
+      detail: "No folder",
       status: "available",
     });
     expect(
@@ -2377,7 +2377,7 @@ describe("chat environment projection", () => {
     });
     expect(projection.identity).toMatchObject({
       label: "No Project",
-      detail: "Virtual context",
+      detail: "No folder",
       status: "available",
     });
     expect(projection.sections.find((section) => section.id === "memory")?.available).toBe(false);
@@ -3030,6 +3030,22 @@ describe("home card activity preservation", () => {
       homeCards: { order: [], visibility: [], board: null },
     };
     expect(replaceShellSettings(current, replacement).homeCards.board).toBeNull();
+  });
+
+  it("keeps Home's sections when a client from before them saves, and takes Reset's null and an emptied Home as written", () => {
+    const sections: NonNullable<ShellSettings["homeCards"]["sections"]> = [
+      { id: "pull-requests", column: "main" },
+      { id: "usage", column: "side" },
+    ];
+    const stored = (homeCards: Partial<ShellSettings["homeCards"]>): ShellSettings => ({
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], ...homeCards },
+    });
+    const saved = (homeCards: Partial<ShellSettings["homeCards"]>) =>
+      replaceShellSettings(stored({ sections }), stored(homeCards)).homeCards.sections;
+    expect(saved({ board })).toEqual(sections);
+    expect(saved({ sections: null })).toBeNull();
+    expect(saved({ sections: [] })).toEqual([]);
   });
 
   it("keeps saved personal widgets when an older client replaces settings without customWidgets, and clears when empty array is written", () => {

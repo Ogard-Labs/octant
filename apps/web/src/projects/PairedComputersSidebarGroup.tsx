@@ -4,20 +4,40 @@ import {
   type EnvironmentSelection,
 } from "@octant/client-runtime/environment-selection";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
+import {
+  ASK_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type StatusPresentation,
+} from "@octant/theme/status-presentation";
 import { HostTower } from "../ui/icons";
+import { SidebarFoldMarks, SidebarFoldRow } from "../shell/SidebarGroup";
+import { computerGroupId, useListFolds } from "../shell/sidebarFolds";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantButton } from "../ui/base/OctantButton";
 
-const STATE_LABEL: Readonly<Record<PairedComputerThreadPayload["state"], string | undefined>> = {
-  working: "Working",
-  "needs-you": "Needs you",
+const STATE: Readonly<
+  Record<PairedComputerThreadPayload["state"], StatusPresentation | undefined>
+> = {
+  working: THREAD_STATUS_PRESENTATION.working,
+  "needs-you": { ...ASK_PRESENTATION["user-input"], label: "Needs you" },
   idle: undefined,
 };
+
+/** A thread that needs the person says what it asks for, where its computer names it. */
+function stateOf(payload: PairedComputerThreadPayload): StatusPresentation | undefined {
+  return payload.state === "needs-you" && payload.awaitingKind !== undefined
+    ? ASK_PRESENTATION[payload.awaitingKind]
+    : STATE[payload.state];
+}
+
+/** What a folded computer still says about its threads, the ones that need the person first. */
+const FOLDED_STATES = ["needs-you", "working"] as const;
 
 /**
  * The Code sidebar's threads on the person's other computers, under this
  * computer's Projects (maintainer request, 2026-11-19). Each computer keeps
  * its rows when it stops answering, marked as not connected and not openable,
- * since nothing there can be reached until it is back. The Environments filter
+ * since nothing there can be reached until it is back. The Computer filter
  * decides which computers are shown; it never changes what anything may do.
  */
 export function PairedComputersSidebarGroup(props: {
@@ -25,6 +45,7 @@ export function PairedComputersSidebarGroup(props: {
   readonly selection: EnvironmentSelection;
   readonly onOpenThread: (hostId: string, threadId: string) => void;
 }) {
+  const folds = useListFolds();
   const shown = props.threads.filter((item) =>
     isEnvironmentSelected(props.selection, String(item.ref.hostId)),
   );
@@ -42,22 +63,47 @@ export function PairedComputersSidebarGroup(props: {
       {[...byComputer.entries()].map(([hostId, threads]) => {
         const computer = threads[0]?.hostDisplayName ?? hostId;
         const stale = threads.some((item) => item.readOnly);
+        const id = computerGroupId(hostId);
+        const folded = folds.folded(id);
+        const listId = `project-threads-${id}`;
         return (
           <div className="project-block" key={hostId}>
-            <div className="project-row" data-folder-state="open">
-              <span className="project-row__select justify-start">
-                <HostTower aria-hidden="true" size={16} />
-                <span className="project-row__copy">
-                  <span>
-                    {computer}
-                    {stale ? <span className="project-row__where"> · not connected</span> : null}
-                  </span>
+            <SidebarFoldRow
+              controls={listId}
+              count={threads.length}
+              folded={folded}
+              name={computer}
+              onFold={(next) => folds.setFolded([id], next)}
+              trailing={
+                folded ? (
+                  <SidebarFoldMarks
+                    marks={FOLDED_STATES.flatMap((each) => {
+                      const state = STATE[each];
+                      const count = threads.filter((item) => item.payload.state === each).length;
+                      if (state === undefined || count === 0) return [];
+                      const many = count > 1 ? ` (${count} threads)` : "";
+                      return [{ state, label: `${computer}: ${state.label}${many}`, count }];
+                    })}
+                  />
+                ) : null
+              }
+            >
+              <HostTower aria-hidden="true" size={16} />
+              <span className="project-row__copy">
+                <span>
+                  {computer}
+                  {stale ? <span className="project-row__where"> · not connected</span> : null}
                 </span>
               </span>
-            </div>
-            <ul aria-label={`Threads on ${computer}`} className="project-thread-list">
+            </SidebarFoldRow>
+            <ul
+              aria-label={`Threads on ${computer}`}
+              className="project-thread-list"
+              hidden={folded}
+              id={listId}
+            >
               {threads.map((item) => {
-                const state = STATE_LABEL[item.payload.state];
+                const state = stateOf(item.payload);
                 return (
                   <li key={item.payload.threadId}>
                     <OctantButton
@@ -71,7 +117,9 @@ export function PairedComputersSidebarGroup(props: {
                     >
                       <span className="project-thread-row__title">{item.title}</span>
                       {state === undefined ? null : (
-                        <span className="project-thread-row__meta">{state}</span>
+                        <span className="project-thread-row__meta">
+                          <StatusMark state={state} /> {state.label}
+                        </span>
                       )}
                     </OctantButton>
                   </li>

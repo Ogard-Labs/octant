@@ -8,7 +8,7 @@ import type {
 } from "@octant/contracts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { asQuestion, OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 
 export interface DeviceApprovals {
   /** Confirms one Code operation, such as staging a hunk in Review. Absent where this device confirms nothing. */
@@ -102,12 +102,11 @@ export function useDeviceApprovals(
       )}
       {asking === undefined ? null : (
         <OctantConfirmDialog
-          cancelLabel="Cancel"
           confirmLabel="Approve once"
           details={<pre className="device-approval__detail">{asking.challenge.detail}</pre>}
           onCancel={() => asking.answer(false)}
           onConfirm={() => asking.answer(true)}
-          title={asking.challenge.message}
+          title={asQuestion(asking.challenge.message)}
         >
           {`In "${asking.challenge.threadTitle}". It runs once, exactly as shown.`}
         </OctantConfirmDialog>

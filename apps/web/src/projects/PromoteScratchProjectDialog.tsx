@@ -5,8 +5,8 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
-import { X } from "../ui/icons";
 
 export type PromoteScratchDialogOutcome =
   | { readonly status: "promoted" }
@@ -86,21 +86,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
       open
       popupId="promote-scratch-project-dialog"
     >
-      <div className="project-dialog__header">
-        <div>
-          <h1 id={titleId}>Turn into project</h1>
-        </div>
-        <OctantButton
-          aria-label="Close Turn into project"
-          disabled={submitting}
-          onClick={requestClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader title="Turn into project" titleId={titleId} />
       <p id={descriptionId}>
         Keep this folder and its history as a Project
         {props.folderPath === undefined ? "." : ` (${homeRelativePath(props.folderPath)}).`}
@@ -127,7 +113,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
           <span>Initialise Git</span>
         </label>
         {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
-        <div className="project-dialog__actions">
+        <OctantDialogFooter>
           <OctantButton
             disabled={submitting}
             onClick={requestClose}
@@ -139,7 +125,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
           <OctantButton disabled={submitting || name.trim() === ""} type="submit">
             Turn into project
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

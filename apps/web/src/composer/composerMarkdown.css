@@ -137,7 +137,7 @@ octant-composer-input [data-composer-marker="rule"] {
 octant-composer-input :is([data-composer-line="code"], [data-composer-line^="fence"]) {
   position: relative;
   padding-inline: var(--oct-space-2);
-  background: var(--octant-app-background);
+  background: var(--octant-well);
   border-inline: 1px solid var(--oct-border);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-transcript-code);

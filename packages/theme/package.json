@@ -16,7 +16,8 @@
     "./typography": "./src/typography.ts",
     "./editor-colors": "./src/editorColors.ts",
     "./terminal-colors": "./src/terminalColors.ts",
-    "./status-presentation": "./src/statusPresentation.ts"
+    "./status-presentation": "./src/statusPresentation.ts",
+    "./work-presentation": "./src/workPresentation.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

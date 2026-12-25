@@ -415,7 +415,7 @@ describe("CodeOverview", () => {
 
     expect(screen.getByRole("heading", { name: "Controller foundation" })).toBeVisible();
     expect(screen.getAllByText("development").length).toBeGreaterThan(0);
-    expect(screen.getByText("Ask for approvals")).toBeVisible();
+    expect(screen.getByText("Ask first")).toBeVisible();
     expect(screen.getByText("Active")).toBeVisible();
     expect(screen.getByText("feature/controller → development")).toBeVisible();
     expect(screen.getByRole("region", { name: "Thread status summary" })).toBeVisible();
@@ -564,7 +564,7 @@ describe("CodeOverview", () => {
     expect(screen.queryByText("Another Project")).not.toBeInTheDocument();
     // The row is one line: the title, what is new on it, its status and its
     // age in the short form. The date and time wait behind Details.
-    expect(screen.getByText("In progress")).toBeVisible();
+    expect(screen.getByText("Working")).toBeVisible();
     expect(screen.getByText("Follow-up")).toBeVisible();
     expect(screen.getByText(/^(now|\d+[mhdwy])$/)).toBeVisible();
     const lastActivity = new Date("2026-08-10T00:00:00.000Z").toLocaleString();
@@ -587,14 +587,16 @@ describe("CodeOverview", () => {
     expect(screen.getByText("1 active · 2 completed")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Controller foundation" }).closest("article"),
-    ).toHaveTextContent("Ask for approvals");
+    ).toHaveTextContent("Ask first");
     expect(screen.getByText("/opaque/worktree")).toBeVisible();
     expect(screen.queryByText("Delivery")).toBeNull();
-    expect(screen.queryByText("Opened pull request · Pending")).toBeNull();
+    expect(screen.queryByText(/Opened pull request ·/)).toBeNull();
     expect(screen.getByText("Reviewing the checkout")).toBeVisible();
     expect(screen.getByRole("region", { name: "Project quick start" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Start a new thread" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Ask first");
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Ask first",
+    );
     const message = screen.getByLabelText("First message");
     fireEvent.change(message, { target: { value: "Keep the draft" } });
     expect(message).toHaveValue("Keep the draft");
@@ -764,7 +766,7 @@ describe("CodeOverview", () => {
           }),
           boardCard({
             threadId: "10000000-0000-4000-8000-000000000003" as never,
-            title: "Wait for checks",
+            title: "Ship the parser",
             status: "waiting",
             statusReason: "delivery-waiting",
             executing: false,
@@ -802,11 +804,11 @@ describe("CodeOverview", () => {
       />,
     );
 
-    expect(await screen.findByText("6 threads · Needs you 3 · 1 waiting")).toBeVisible();
+    expect(await screen.findByText("6 threads · 3 need you · 1 finished")).toBeVisible();
     expect(screen.getByText("Controller foundation").closest("article")).toHaveTextContent("Input");
     expect(screen.getByText("Second thread").closest("article")).toHaveTextContent("Permission");
     expect(screen.getByText("Check the plan").closest("article")).toHaveTextContent("Needs you");
-    expect(screen.getByText("Wait for checks").closest("article")).toHaveTextContent("Waiting");
+    expect(screen.getByText("Ship the parser").closest("article")).toHaveTextContent("Finished");
     expect(screen.getByText("Reconnect session").closest("article")).toHaveTextContent(
       "Recovering",
     );
@@ -844,9 +846,8 @@ describe("CodeOverview", () => {
       <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
     );
 
-    // The sidebar's row says Finished; the page once said New activity and
-    // Waiting, and counted the thread as waiting.
-    expect(await screen.findByText("1 thread")).toBeVisible();
+    // A finished thread waits for nobody, so it counts as finished alone.
+    expect(await screen.findByText("1 thread · 1 finished")).toBeVisible();
     const row = screen.getByText("Controller foundation").closest("article");
     expect(row).toHaveTextContent("Finished");
     expect(row).not.toHaveTextContent("Waiting");
@@ -883,7 +884,7 @@ describe("CodeOverview", () => {
     expect(row?.querySelector(".code-project-thread__age")).toHaveTextContent(/^1d$/);
   });
 
-  it("counts waiting threads among the rows it shows, not every card the board holds", async () => {
+  it("counts finished threads among the rows it shows, not every card the board holds", async () => {
     const value = controller();
     value.navigation = [];
     value.client = {
@@ -907,7 +908,7 @@ describe("CodeOverview", () => {
     );
 
     // The list is capped at 24 rows; the count describes those rows.
-    expect(await screen.findByText("24 threads · 24 waiting")).toBeVisible();
+    expect(await screen.findByText("24 threads · 24 finished")).toBeVisible();
   });
 
   it("leaves the Project conversation out of the Project page's threads", async () => {
@@ -1295,13 +1296,33 @@ describe("CoordinatorProposalCards", () => {
       }),
     );
     expect(onSelectProvider).toHaveBeenCalledTimes(1);
-    const mode = within(review).getByRole("button", { name: /^Mode:/ });
-    expect(mode).toHaveAccessibleName("Mode: Ask first");
+    const mode = within(review).getByRole("button", { name: /^Access:/ });
+    expect(mode).toHaveAccessibleName("Access: Ask first");
     await userEvent.click(mode);
     const choices = (await screen.findAllByRole("menuitemradio")).map((item) => item.textContent);
     expect(choices.some((text) => text?.startsWith("Ask first"))).toBe(true);
     expect(choices.some((text) => text?.startsWith("Accept edits"))).toBe(false);
     expect(choices.some((text) => text?.startsWith("Full access"))).toBe(false);
+  });
+
+  it("starts a proposal that asks for no level at its Project's access", async () => {
+    render(
+      <CoordinatorProposalCards
+        controller={coordinatorController([proposal("01", {})])}
+        coordinatorThreadId={ids.thread as never}
+        onCreateThread={vi.fn()}
+        onOpenThread={vi.fn()}
+        projectAccess={{ defaultPermissionMode: "plan" }}
+        projectId={ids.project as never}
+      />,
+    );
+    const approve = await screen.findByRole("button", { name: "Review and approve" });
+    await waitFor(() => expect(approve).toBeEnabled());
+    fireEvent.click(approve);
+    const review = await screen.findByRole("dialog", { name: "Approve coordinator proposal" });
+    expect(within(review).getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Plan",
+    );
   });
 
   it("leaves the window's selection alone when the requested model is not selectable here", async () => {
@@ -1329,8 +1350,8 @@ describe("CoordinatorProposalCards", () => {
     fireEvent.click(approve);
     await screen.findByRole("dialog", { name: "Approve coordinator proposal" });
     expect(onSelectProvider).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
-      "Mode: Full access",
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Full access",
     );
   });
 

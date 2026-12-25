@@ -17,6 +17,7 @@ import {
   type CodeThread,
   type CodeThreadId,
 } from "@octant/contracts";
+import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
@@ -27,6 +28,7 @@ import {
 import {
   boardRuntimeActivityFromWorks,
   CodeThreadBoardService,
+  latestCodeTurnEnded,
   threadListBoardCards,
   threadListBoardEntries,
   type CodeBoardOutsideContentSource,
@@ -543,6 +545,52 @@ describe("CodeThreadBoardService derivation", () => {
     expect(card.deliverySatisfaction).not.toBe("done");
   });
 
+  it("files a thread whose latest turn ran to its end as Finished, and never as Settled", async () => {
+    const board = service({
+      threads: allThreads,
+      runtime: (threadId) => ({
+        executing: threadId === ids.executing,
+        awaitingInput: threadId === ids.waiting,
+        interrupted: false,
+        latestTurnEnded: true,
+      }),
+    });
+
+    const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
+    const ended = cardFor(view.cards, ids.ready);
+    expect(ended).toMatchObject({
+      status: "waiting",
+      statusReason: "delivery-waiting",
+      deliverySatisfaction: "pending",
+    });
+    // Nothing holds it up, so the card names no blocker.
+    expect(ended.blockingReason).toBeUndefined();
+    expect(threadBoardGroup({ status: ended.status, reason: ended.statusReason })).toBe("finished");
+    // Live work, an ask and an old Done mark each outrank the ended turn.
+    expect(cardFor(view.cards, ids.executing).statusReason).toBe("executing");
+    expect(cardFor(view.cards, ids.waiting).statusReason).toBe("awaiting-input");
+    expect(cardFor(view.cards, ids.done).statusReason).toBe("delivery-satisfied");
+    expect(decodeCodeBoardView(view)).toEqual(view);
+  });
+
+  it("never files a coordinator whose turn ended as Finished", async () => {
+    const board = service({
+      threads: [boardThread({ thread: thread({ id: ids.ready }), withoutDelivery: true })],
+      runtime: () => ({
+        executing: false,
+        awaitingInput: false,
+        interrupted: false,
+        latestTurnEnded: true,
+      }),
+    });
+
+    const view = await board.query(decodeCodeBoardQuery({ version: 1 }));
+    expect(cardFor(view.cards, ids.ready)).toMatchObject({
+      status: "ready",
+      statusReason: "idle-unmet-delivery",
+    });
+  });
+
   it("shows checkout or worktree and branch from the thread's checkout identity", async () => {
     const board = new CodeThreadBoardService({
       threads: {
@@ -985,6 +1033,33 @@ describe("boardRuntimeActivityFromWorks", () => {
       awaitingInput: true,
       interrupted: false,
     });
+  });
+
+  it("calls the latest turn ended only when it ran to its end", () => {
+    expect(latestCodeTurnEnded([])).toBe(false);
+    expect(latestCodeTurnEnded([work("test", "completed", 1)])).toBe(false);
+    expect(latestCodeTurnEnded([work("provider-turn", "completed", 1)])).toBe(true);
+    for (const state of ["running", "waiting", "failed", "interrupted"] as const) {
+      expect(
+        latestCodeTurnEnded([
+          work("provider-turn", state, 2),
+          work("provider-turn", "completed", 1),
+        ]),
+      ).toBe(false);
+    }
+  });
+
+  it("judges a rewound thread by the last turn it kept", () => {
+    const removed = () => new Set(["provider-turn-2"]);
+    const kept = work("provider-turn", "completed", 1);
+    // The only completed turn left the conversation, so nothing ended here.
+    expect(latestCodeTurnEnded([work("provider-turn", "completed", 2)], removed)).toBe(false);
+    // The failed turn left it, and the one before ran to its end.
+    expect(latestCodeTurnEnded([kept, work("provider-turn", "failed", 2)], removed)).toBe(true);
+    // A thread with no completed turn costs no journal lookup.
+    const asked = vi.fn(removed);
+    expect(latestCodeTurnEnded([work("provider-turn", "running", 2)], asked)).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it("reports a running turn executing without a blocking reason", () => {

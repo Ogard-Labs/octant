@@ -407,7 +407,7 @@ export function createLaunchedShellClients(
     replicaStoreSettingsClient = createReplicaStoreSettingsClient(port);
   } catch {
     // Choosing where artifact versions sync to is host authority; a client on
-    // any other host leaves Settings › Sync saying so.
+    // any other host leaves Settings › Computers & devices › Sync saying so.
     replicaStoreSettingsClient = undefined;
   }
 
@@ -446,7 +446,7 @@ export function createLaunchedShellClients(
   try {
     replicaMembershipClient = createReplicaMembershipClient(port);
   } catch {
-    // Membership is host authority too; off the host, Settings › Sync reads
+    // Membership is host authority too; off the host, Settings › Computers & devices › Sync reads
     // status through the status client and offers nothing to change.
     replicaMembershipClient = undefined;
   }

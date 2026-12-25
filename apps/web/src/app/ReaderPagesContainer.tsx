@@ -59,6 +59,7 @@ import {
 } from "@octant/domain/project-policy";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
+import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
@@ -67,13 +68,15 @@ import type { useShellController } from "../shell/useShellController";
 import { WorkspaceRailLayers, type WorkspaceRailLayersProps } from "../shell/WorkspaceRailLayers";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { CodeController } from "../code/useCodeController";
-import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardGrouping";
+import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardCoordinators";
 import { workerListingFor } from "../code/coordinatorWorkerListing";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { HomePageContainerProps, HomeThreadStart } from "./HomePageContainer";
 import type { HomeSources } from "./homeStart";
 import type { ShellActions } from "./shellActions";
 import { archiveReaderOf } from "./archiveReader";
+import { listedThreadSettle } from "./listedThreadSettle";
+import type { ThreadRestShellActions } from "./threadRestRowActions";
 
 type ProjectController = ReturnType<typeof useProjectController>;
 type ShellController = ReturnType<typeof useShellController>;
@@ -95,7 +98,6 @@ export interface ReaderPagesContainerProps {
   readonly actions: Pick<
     ShellActions,
     | "aimDraftAtThisComputer"
-    | "closeHome"
     | "closeWorkspaceReaders"
     | "completeChatThread"
     | "completeCodeThread"
@@ -108,8 +110,7 @@ export interface ReaderPagesContainerProps {
     | "openCanvas"
     | "openChatThread"
     | "openCodeThread"
-    | "openDesignStudio"
-    | "openQuickStart"
+    | "startArtifact"
     | "openDraftInActiveProject"
     | "openDraftThread"
     | "openInbox"
@@ -117,6 +118,7 @@ export interface ReaderPagesContainerProps {
     | "openProjectPullRequestChat"
     | "openProject"
     | "openProjectCreate"
+    | "openProjects"
     | "openSelectedProject"
     | "openSettings"
     | "openSubagentRequest"
@@ -133,7 +135,6 @@ export interface ReaderPagesContainerProps {
     | "sendBackCodeTurn"
     | "sendPullRequestLineNotes"
     | "setAgentsCenterOpen"
-    | "setArchiveOpen"
     | "setArtifactLibraryOpen"
     | "setAutomationCenterOpen"
     | "setThreadBoardOpen"
@@ -153,16 +154,14 @@ export interface ReaderPagesContainerProps {
     | "setPendingCreateFrom"
     | "setPendingDraftPrompt"
     | "setPendingIssue"
-    | "setProjectsListOpen"
     | "setRailPlaceholder"
     | "setReviewOpen"
-    | "setSelectedProjectPullRequest"
     | "snoozeChatThread"
     | "loadPendingChecks"
     | "snoozeCodeThread"
     | "tryWorkRestCommand"
-  >;
-  readonly activeMode: OctantMode;
+  > &
+    ThreadRestShellActions;
   readonly activeProjectId?: ProjectId;
   readonly agentsCenterVisible: boolean;
   readonly allProjects: ProjectController["allProjects"];
@@ -226,7 +225,7 @@ export interface ReaderPagesContainerProps {
   readonly hostFederationTransports?: HostFederationTransports;
   /** Each start of the window's existing refresh of its paired computers. */
   readonly pairedRefreshTicks: RefreshTicks;
-  /** The sidebar's Environments filter, which Active work follows. */
+  /** The sidebar's Computer filter, which Active work follows. */
   readonly environmentSelection: EnvironmentSelection;
   readonly onOpenPairedComputerThread: (hostId: string, threadId: string) => void;
   readonly linearClient: WorkspaceRailLayersProps["linearClient"];
@@ -258,16 +257,17 @@ export interface ReaderPagesContainerProps {
 }
 
 /**
- * A row on Home, or the issue Linear is reading, hands its work to a clean New
- * thread draft, as Start a fix does: the issue to attach, or the words with
- * their Create from and Project. Nothing is sent; the person reads it over and
- * sends it.
+ * A row on Home, the issue Linear is reading, or a workflow to write hands its
+ * work to a clean New thread draft, as Start a fix does: the issue to attach,
+ * or the words with their Create from and Project. Nothing is sent; the person
+ * reads it over and sends it.
  */
 function startDraftFromPage(
   actions: ReaderPagesContainerProps["actions"],
   start: HomeThreadStart,
+  mode: "work" | "code" = "code",
 ): void {
-  void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+  void afterDraftKept(actions.resetNewTaskDraft(mode), () => {
     actions.closeWorkspaceReaders();
     actions.setDraftError(undefined);
     actions.setDraftPendingMessage(undefined);
@@ -279,12 +279,12 @@ function startDraftFromPage(
     if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
     const projectId = start.kind === "prompt" ? start.projectId : undefined;
     if (projectId === undefined) {
-      actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
-      void actions.openDraftThread("code");
+      actions.setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      void actions.openDraftThread(mode);
       return;
     }
-    actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
-    void actions.openDraftThread("code", projectId);
+    actions.setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
+    void actions.openDraftThread(mode, projectId);
   });
 }
 
@@ -300,7 +300,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
 ) {
   const {
     actions,
-    activeMode,
     threadBoardAvailable,
     activeProjectId,
     agentsCenterVisible,
@@ -417,8 +416,23 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             : { section: "limits", setting: "workflow-steps-per-run" },
         );
       },
+      onStartThread: (draft: {
+        readonly projectId: string;
+        readonly mode: "work" | "code";
+        readonly prompt: string;
+      }) => {
+        const project = allProjects.find((entry) => String(entry.id) === draft.projectId);
+        if (project === undefined) return;
+        startDraftFromPage(
+          actions,
+          { kind: "prompt", prompt: draft.prompt, projectId: project.id },
+          draft.mode,
+        );
+      },
     }),
     [
+      actions,
+      allProjects,
       hostPlatform,
       openSettings,
       scriptedWorkflowClient,
@@ -580,9 +594,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     pairedRevision,
     selection: props.environmentSelection,
   });
+  // The Board, the Inbox and Active work settle a finished thread as its
+  // sidebar row does, and offer it by what that row says now.
+  const settleListed = useMemo(
+    () => listedThreadSettle(actions, codeNavigationRows, workNavigationRows),
+    [actions, codeNavigationRows, workNavigationRows],
+  );
   const activeWork = useMemo<ActiveWorkViewProps>(
     () => ({
       hosts: activeWorkHosts,
+      settleListed,
       canOpen: canOpenActiveWork,
       onOpen: (host, row) => {
         actions.setAgentsCenterOpen(false);
@@ -602,7 +623,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         actions.startNewThread();
       },
     }),
-    [actions, activeWorkHosts, onOpenPairedComputerThread],
+    [actions, activeWorkHosts, onOpenPairedComputerThread, settleListed],
   );
   // The Inbox answers the decisions finished turns asked with the same
   // reader and send clients as the Needs you card.
@@ -786,17 +807,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
-  const githubProjectLogins = useMemo(
-    () =>
-      new Map(
-        allProjects.flatMap((project) =>
-          project.type === "code" && project.githubProfile
-            ? [[String(project.id), project.githubProfile.login] as const]
-            : [],
-        ),
-      ),
-    [allProjects],
-  );
+  const githubProjectLogins = useMemo(() => githubLoginsByProject(allProjects), [allProjects]);
   const archiveProjects = useMemo(
     () =>
       listedProjects(allProjects).map((project) => ({
@@ -866,7 +877,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       },
       ...(gitlabPullRequests === undefined ? {} : { gitlab: gitlabPullRequests }),
       onStartThread: startThread,
-      onClose: actions.closeHome,
     };
   }, [
     actions,
@@ -954,7 +964,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                     openProjectCreate("code", { source: "github", bulk: true }),
                 }
               : {})}
-            onBack={() => actions.setProjectsListOpen(false)}
             onOpenProject={(project) => void openSelectedProject(project)}
             projects={listedProjects(allProjects)}
             {...(activeProjectId === undefined ? {} : { selectedProjectId: activeProjectId })}
@@ -968,7 +977,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         inboxOpen={inboxOpen}
         {...(todosPage === undefined ? {} : { todosPage })}
         {...(reviewPageProps === undefined ? {} : { reviewPage: reviewPageProps })}
-        onCloseInbox={() => actions.setInboxOpen(false)}
         inboxAttentionItems={inboxAttentionItems}
         {...(props.decisionAccess === undefined ? {} : { decisionAccess: props.decisionAccess })}
         {...(inboxDecisions === undefined ? {} : { inboxDecisions })}
@@ -1026,7 +1034,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         linearIssuesOpen={linearIssuesOpen}
         linearClient={linearClient}
         {...(linearAccounts === undefined ? {} : { linearAccounts })}
-        onCloseLinearIssues={() => actions.setLinearIssuesOpen(false)}
         onStartLinearThread={(issue) =>
           startDraftFromPage(actions, {
             kind: "prompt",
@@ -1041,7 +1048,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             },
           })
         }
-        activeMode={activeMode}
         codeClient={codeClient}
         {...(settings.workEnabled
           ? {
@@ -1073,12 +1079,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               }
             : undefined
         }
-        onCloseThreadBoard={() => actions.setThreadBoardOpen(false)}
-        onCloseCodePullRequests={() => {
-          actions.setCodePullRequestsOpen(false);
-          actions.setSelectedProjectPullRequest(undefined);
-        }}
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
+        onOpenProjects={actions.openProjects}
         onStartPullRequestThread={(row) =>
           startDraftFromPage(actions, {
             kind: "prompt",
@@ -1087,6 +1089,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           })
         }
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}
+        settleListed={settleListed}
         pullRequestBackgroundRefresh={{
           enabledFor: (projectId) =>
             projects.some(
@@ -1221,11 +1224,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         {...(archiveCodeReader === undefined ? {} : { archiveCodeClient: archiveCodeReader })}
         {...(archiveWorkReader === undefined ? {} : { archiveWorkClient: archiveWorkReader })}
         archiveProjects={archiveProjects}
-        onCloseArchive={() => actions.setArchiveOpen(false)}
         onOpenArchivedThread={actions.openArchivedThread}
         onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
-        onCloseArtifactLibrary={() => actions.setArtifactLibraryOpen(false)}
         imageLibraryOpen={imageLibraryOpen}
         // The Image generator lives under Artifacts, so leaving it lands there.
         onCloseImageLibrary={() => {
@@ -1248,11 +1249,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           actions.setArtifactLibraryOpen(false);
           actions.createChat();
         }}
-        onNewDesign={() => {
-          void actions.openDesignStudio();
-        }}
-        onQuickStart={(start) => {
-          void actions.openQuickStart(start);
+        onStartArtifact={(start) => {
+          void actions.startArtifact(start);
         }}
         onOpenArtifact={(entry) => {
           actions.setArtifactLibraryOpen(false);
@@ -1276,7 +1274,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         localHostId={String(LOCAL_HOST_ID)}
         isNarrow={isNarrow}
         notificationClient={automationNotificationClient}
-        onCloseAutomationCenter={() => actions.setAutomationCenterOpen(false)}
         onOpenAutomationThread={(target) => {
           actions.setAutomationCenterOpen(false);
           if (target.mode === "chat") {
@@ -1292,7 +1289,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         agentMessageClient={agentMessageClient}
         projectNames={projectNames}
         activeWork={activeWork}
-        onCloseAgentsCenter={() => actions.setAgentsCenterOpen(false)}
         onOpenAgentsThread={(target) => {
           actions.setAgentsCenterOpen(false);
           if (target.mode === "chat") {

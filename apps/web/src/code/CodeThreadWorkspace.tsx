@@ -81,7 +81,9 @@ import {
   strictKeptSentence,
   type PickerGroup,
 } from "@octant/domain";
-import { ChevronDown, CirclePause, X } from "../ui/icons";
+import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import { ChevronDown, X } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
@@ -223,17 +225,12 @@ import { CodeTurnReviewPreviewCard } from "./CodeTurnReviewPreviewCard";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
-import {
-  NO_TURN_ACTIVITY,
-  runningCommand,
-  runningStepTitle,
-  settledTurnFoldsActivity,
-} from "../transcript/turnActivity";
+import { NO_TURN_ACTIVITY, runningCommand, runningStepTitle } from "../transcript/turnActivity";
 import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
-import { useThreadHarnessAsksPerson } from "../harness/ThreadHarnessCards";
+import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
@@ -414,6 +411,7 @@ export interface CodeThreadWorkspaceProps {
   readonly browserAutomationClient?: BrowserAutomationClient;
   /** Lists this thread's ready disposable desktops for per-send Computer destination choice. */
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
+  /** Opens Settings at Providers, where the composer's Set up a provider leads. */
   readonly onOpenSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
@@ -767,6 +765,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     ...(providerFamily === undefined ? {} : { providerFamily }),
   });
   const [babysitThread, setBabysitThread] = useState<CodeThreadId>();
+  const pullRequestReceipts = useMemo(() => new Map<string, string>(), [props.threadId]);
   const canBabysit =
     view?.thread.lifecycle === "active" &&
     !serverCheckout &&
@@ -778,6 +777,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           {
             id: "babysit-pr",
             title: "/babysit",
+            rankedTitle: "babysit",
             detail: "Fix a linked pull or merge request until it meets your conditions",
             keywords: ["pr-babysit", "checks", "review", "merge"],
             group: "Actions",
@@ -1388,7 +1388,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       props.controller.setPendingDraft?.(next, caret);
     },
   });
-  const harnessAsks = useThreadHarnessAsksPerson();
+  const harnessAsk = useThreadHarnessAsk();
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Thread conversation" className="code-thread-workspace">
@@ -1465,8 +1465,20 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     props.controller.turnStatus === "sending" ||
     props.controller.turnStatus === "running" ||
     (props.controller.turnStatus === "waiting" && !parkedTurn && !releasedStop);
-  // A card above the composer holds the turn on the person's answer.
-  const waitingOnPerson = busy && (props.controller.providerRequests.length > 0 || harnessAsks);
+  // What the card above the composer asks, which holds the turn on the person.
+  // Of several, the stack shows the first and a later one waits behind it.
+  const shownRequest = props.controller.providerRequests.at(0);
+  const openAsk =
+    shownRequest === undefined
+      ? harnessAsk
+      : shownRequest.kind === "approval"
+        ? "approval"
+        : "user-input";
+  // A turn the host parked itself (a rate limit, an unconfirmed checkout, a
+  // lost session) is waiting on nothing the person can click.
+  const waitingState =
+    openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : ASK_PRESENTATION[openAsk];
+  const heldOn = busy ? openAsk : undefined;
   const queueFollowUp =
     busy ||
     compactionSend === "queues" ||
@@ -1614,12 +1626,27 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
   };
   const messages = conversation;
+  const newestReplyId = messages.findLast((message) => message.role === "assistant")?.id;
   // Only a coordinator's worker carries a host move's reason.
   const continuedOnFallback =
     view?.thread.coordinatorThreadId === undefined || view.thread.coordinatorChoice === undefined
       ? undefined
       : continuedOnFallbackPlacement(messages, view.thread.providerHandoff);
   const lastReply = messages.findLast((message) => message.role === "assistant");
+  // It ends the turn it belongs to, inside the transcript.
+  const pullRequestNotice =
+    canBabysit && view ? (
+      <ThreadWatchHandoff
+        mayStartAutoFix={props.pairedDevice !== true || props.actsAsHostPerson === true}
+        onDismissLine={(line) => props.controller.dismissPullRequestOffer(props.threadId, line)}
+        key={String(props.threadId)}
+        client={codeClient}
+        projectId={view.thread.projectId}
+        receipts={pullRequestReceipts}
+        threadId={props.threadId}
+        followUp={props.controller.followUps?.get(String(props.threadId))?.followUp}
+      />
+    ) : null;
   // The host only binds a thread to its provider once a provider session
   // exists, and a completed reply is the renderer's proof of one. A thread
   // whose first turn failed before the provider started has nothing to carry
@@ -2477,11 +2504,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
   }
 
-  // A reasoning change keeps the model, so it neither dims the picker nor
-  // announces a provider check; the picker already shows the new level.
-  // Clicks that land while one is saving collapse into the latest level, sent
-  // against the version the previous save returned, so a quick run of clicks
-  // never races itself into a stale-version refusal.
   /** Save the thread's choice of its agents' model under the newest version seen. */
   async function changeHelperModel(helperModel: CodeThread["helperModel"]) {
     await props.controller.execute({
@@ -2504,6 +2526,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       ? undefined
       : { choice: thread.helperModel, onChange: changeHelperModel };
 
+  // A reasoning change keeps the model, so it neither dims the picker nor
+  // announces a provider check; the picker already shows the new level.
+  // Clicks that land while one is saving collapse into the latest level, sent
+  // against the version the previous save returned, so a quick run of clicks
+  // never races itself into a stale-version refusal.
   async function changeModelOptions(modelOptionValues: ProviderModelOptionValues) {
     const save = optionSave.current;
     save.queued = modelOptionValues;
@@ -2616,7 +2643,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             props.controller.turnUsageLimit === undefined &&
             (readOnly || props.controller.turnErrorCategory !== "tools-changed") ? (
               <div className="code-thread-workspace__waiting thread-column" role="status">
-                <CirclePause aria-hidden="true" size={16} />
+                <StatusMark state={waitingState} />
                 <span>
                   {props.controller.providerRequests.length === 0 &&
                   props.controller.turnError !== undefined &&
@@ -2626,10 +2653,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   props.controller.conversation
                     .at(-1)
                     ?.text.includes(props.controller.turnError) !== true
-                    ? `Waiting · ${props.controller.turnError}`
+                    ? `${waitingState.label} · ${props.controller.turnError}`
                     : props.controller.providerAnswerRefusal === undefined
-                      ? waitingTurnLabel(props.controller.providerRequests)
-                      : `${waitingTurnLabel(props.controller.providerRequests)} · ${props.controller.providerAnswerRefusal}`}
+                      ? waitingState.label
+                      : `${waitingState.label} · ${props.controller.providerAnswerRefusal}`}
                 </span>
                 {parkedTurn && props.onNewThreadInProject !== undefined ? (
                   <OctantButton
@@ -2649,17 +2676,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             null
           ) : !turnErrorCallout ? null : (
             <OctantAlert
-              action={
-                props.controller.conversationHistory === "unavailable" ? (
-                  <OctantButton
-                    onClick={props.controller.retry}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Retry
-                  </OctantButton>
-                ) : undefined
+              onRetry={
+                props.controller.conversationHistory === "unavailable"
+                  ? props.controller.retry
+                  : undefined
               }
               className="thread-column code-thread-workspace__callout"
               tone="warning"
@@ -3057,6 +3077,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       : undefined;
                   const stopped = stoppedByPerson(message);
                   const replyText = stopped ? withoutPersonStop(message.text) : message.text;
+                  // Only the newest turn can stand on the open card; an older
+                  // one the host parked waits on nothing the person can answer.
+                  const held =
+                    message.status === "waiting"
+                      ? message.id === newestReplyId
+                        ? waitingState
+                        : THREAD_STATUS_PRESENTATION.waiting
+                      : message.status === "incomplete" && heldOn !== undefined
+                        ? ASK_PRESENTATION[heldOn]
+                        : undefined;
                   const workedFor =
                     message.role === "assistant" &&
                     message.status === "completed" &&
@@ -3064,10 +3094,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.at !== undefined
                       ? turnWorkedFor("completed", message.startedAt, message.at)
                       : undefined;
-                  const workedForInFold =
-                    workedFor !== undefined &&
-                    activity !== undefined &&
-                    settledTurnFoldsActivity(activity);
                   return (
                     <div className="code-thread-workspace__row">
                       {handoffEntry === undefined ? null : (
@@ -3298,35 +3324,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             <>
                               <TurnHeader
                                 outcome={stopped ? "cancelled" : turnHeaderOutcome(message.status)}
-                                {...(workedFor === undefined || workedForInFold
-                                  ? {}
-                                  : { workedFor })}
+                                held={stopped ? undefined : held}
                                 {...(message.startedAt === undefined
                                   ? {}
                                   : { startedAt: message.startedAt })}
                                 step={runningStepTitle(activity)}
-                                provider={
-                                  message.providerInstanceId === undefined ||
-                                  message.modelId === undefined
-                                    ? "Octant Code"
-                                    : providerModelLabel(providerGroups, {
-                                        providerInstanceId: message.providerInstanceId,
-                                        modelId: message.modelId,
-                                      })
-                                }
-                                {...(message.status === undefined ||
-                                message.status === "completed" ||
-                                // The running line is the header's own: "Working · 12s · step".
-                                message.status === "incomplete" ||
-                                stopped
-                                  ? {}
-                                  : {
-                                      label: turnStatusLabel(
-                                        message.status,
-                                        props.controller.providerRequests,
-                                      ),
-                                    })}
-                                {...(message.at === undefined ? {} : { at: message.at })}
                               />
                               <TurnLoopStallNotice
                                 {...(message.loopNotice === undefined
@@ -3368,9 +3370,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 // lists them, at its level.
                                 activity={activity ?? NO_TURN_ACTIVITY}
                                 liveCommand={liveCommand}
-                                {...(workedForInFold && workedFor !== undefined
-                                  ? { workedFor }
-                                  : {})}
                                 publishedSnapshotRuntime={(toolCallId) =>
                                   publishedSnapshotRunRuntimeFor(props.canvasClient, {
                                     mode: "code",
@@ -3379,7 +3378,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   })
                                 }
                                 running={message.status === "incomplete"}
-                                waitingOnPerson={waitingOnPerson}
+                                heldOn={heldOn}
                                 settled={
                                   message.status === "completed" ||
                                   message.status === "failed" ||
@@ -3425,15 +3424,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 </MarkdownFileActionsContext.Provider>
                               ) : (
                                 <p className="oct-activity-line">
-                                  {/* The card above the composer says the turn waits on
-                                  the person; a second line here said it again. */}
-                                  {!busy
-                                    ? ""
-                                    : waitingOnPerson
-                                      ? readOnly
-                                        ? "Needs you"
-                                        : ""
-                                      : "Thinking…"}
+                                  {/* The turn's header says what holds it; a second
+                                  line here said it again. */}
+                                  {busy && heldOn === undefined ? "Thinking…" : ""}
                                 </p>
                               )}
                               {message.assistantTruncated === true ? (
@@ -3449,9 +3442,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   }}
                                 />
                               )}
-                              {/* Only an incomplete turn is live; a waiting one keeps its
-                            status in the header. */}
+                              {/* Only an incomplete turn is live; one held on the
+                            person keeps its status in the header. */}
                               <TurnLiveLine
+                                held={held}
                                 liveCommand={liveCommand}
                                 outcome={turnHeaderOutcome(message.status)}
                                 {...(message.startedAt === undefined
@@ -3670,6 +3664,17 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           ) : null}
                           {delivered || message.role !== "assistant" ? null : (
                             <TurnActions
+                              answeredBy={
+                                message.providerInstanceId === undefined ||
+                                message.modelId === undefined
+                                  ? undefined
+                                  : {
+                                      providerInstanceId: message.providerInstanceId,
+                                      modelId: message.modelId,
+                                    }
+                              }
+                              providerGroups={providerGroups}
+                              workedFor={workedFor}
                               // A reply that failed live has no journaled update
                               // time yet; the turn's start is the time it has.
                               at={message.at ?? message.startedAt}
@@ -3714,6 +3719,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           turnId={String(message.operationId)}
                         />
                       ) : null}
+                      {message === lastReply ? pullRequestNotice : null}
                       {continuedOnFallback?.afterId === message.id ? (
                         <OctantSeparatorWithLabel aria-label="Continued on the fallback">
                           Octant moved this thread: {continuedOnFallback.reason}
@@ -3727,19 +3733,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               />
             </SelectionThreadScope>
           )}
-          {canBabysit && view && (
-            <ThreadWatchHandoff
-              mayStartAutoFix={props.pairedDevice !== true || props.actsAsHostPerson === true}
-              onDismissLine={(line) =>
-                props.controller.dismissPullRequestOffer(props.threadId, line)
-              }
-              key={String(props.threadId)}
-              client={codeClient}
-              projectId={view.thread.projectId}
-              threadId={props.threadId}
-              followUp={props.controller.followUps?.get(String(props.threadId))?.followUp}
-            />
-          )}
+          {lastReply === undefined ? pullRequestNotice : null}
           <OctantDialogPresence>
             {canBabysit &&
             String(babysitThread) === String(props.threadId) &&
@@ -3877,7 +3871,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       summary={request.summary}
                       {...(request.levelChange === undefined
                         ? {}
-                        : { levelChange: request.levelChange })}
+                        : {
+                            levelChange: {
+                              ...request.levelChange,
+                              reviewed: thread.autoApprove === true,
+                            },
+                          })}
                       reason={approvalReason(permissionModeOf(thread))}
                       {...gatedCall(
                         approvalCallPreview(props.controller.turnActivity, request.toolCallId),
@@ -4010,7 +4009,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     messages.findLast((message) => message.role === "assistant") ?? { text: "" },
                   )}
                   connectionLost={connectionLost}
-                  foldUnderCard={props.controller.providerRequests.length > 0 || harnessAsks}
+                  foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   showUnavailable={queueFollowUp}
@@ -4097,6 +4096,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 <CommandCredentialRequests
                   threadId={String(props.threadId)}
                   projectId={String(thread.projectId)}
+                  reviewed={thread.autoApprove === true}
                   serverUrl={props.serverUrl}
                   windowCapability={props.windowCapability}
                   {...(props.commandCredentialsClient === undefined
@@ -4447,6 +4447,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       );
                     }}
                     onSelect={changeProvider}
+                    // A server's providers are set up on the server.
+                    onOpenSettings={serverCheckout ? undefined : props.onOpenSettings}
                     agentsChoice={agentsChoice}
                     selectedModelId={thread.modelId}
                     selectedProviderInstanceId={thread.providerInstanceId}
@@ -4839,7 +4841,7 @@ const REWIND_FILES_UNAVAILABLE: Readonly<
 > = {
   "server-project":
     "A thread in a Project on a server takes no checkpoints, so only the conversation can be rewound. Git on the server is the way back for files.",
-  plan: "This thread is in Plan, which changes no files, so only the conversation can be rewound.",
+  plan: "This thread has Plan access, which changes no files, so only the conversation can be rewound.",
   unrecorded:
     "A turn after this point changed files without a recorded checkpoint, so only the conversation can be rewound.",
   unreadable: "The checkout could not be read, so only the conversation can be rewound.",
@@ -4875,17 +4877,6 @@ function forkTitle(sourceTitle: string): string {
   return title.length > MAX_CODE_THREAD_TITLE_LENGTH
     ? `${title.slice(0, MAX_CODE_THREAD_TITLE_LENGTH - 7).trimEnd()} (fork)`
     : title;
-}
-
-/**
- * "Needs you" is the app's one name for a turn that waits on the person, as
- * the thread's row, its title and the turn headers of Chat and Work say it;
- * the card above the composer says whether it is an approval or a question.
- * A turn the host parked itself waits on nothing the person can click.
- */
-function waitingTurnLabel(requests: CodeController["providerRequests"]): string {
-  const latest = requests.at(-1);
-  return latest?.kind === "approval" || latest?.kind === "input" ? "Needs you" : "Waiting";
 }
 
 function codeHandoffPlacements(
@@ -4974,26 +4965,6 @@ function turnHeaderOutcome(
     : status === "incomplete"
       ? "running"
       : status;
-}
-
-function turnStatusLabel(
-  status: "waiting" | "interrupted" | "failed" | "incomplete",
-  requests: CodeController["providerRequests"],
-): string {
-  switch (status) {
-    case "waiting":
-      // A turn waits for an approval or an answer only while the host holds
-      // the request; a turn parked by the host itself (a rate limit, an
-      // unconfirmed checkout, a lost session) is waiting on nothing the
-      // person can click, and used to be mislabelled as an approval.
-      return waitingTurnLabel(requests);
-    case "interrupted":
-      return "Interrupted";
-    case "failed":
-      return "Failed";
-    case "incomplete":
-      return "Working";
-  }
 }
 
 function useObservedChangedFiles(options: {

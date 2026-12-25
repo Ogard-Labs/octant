@@ -101,16 +101,10 @@ export function PullRequestSwitches(props: {
   // The switch read can discover a drop after the detail was fetched.
   // A later detail may find that someone turned auto-merge back on in GitLab.
   const { mergeWhenReady } = switches;
-  const refreshedAfterDrop =
-    mergeWhenReady.status === "turned-off-by-forge" &&
-    props.freshness.status === "fresh" &&
-    (props.freshness.lastSuccessfulRefreshAt ?? "") >= mergeWhenReady.observedAt;
   const mergeWhenReadyOn =
     mergeWhenReady.status === "on" ||
-    (gitlab &&
-      (mergeWhenReady.status === "off" || refreshedAfterDrop) &&
-      detail.mergeOptions?.autoMerge === true &&
-      detail.mergeOptions !== cancelledOptions);
+    (detail.mergeOptions !== cancelledOptions &&
+      mergesWhenReady({ detail, freshness: props.freshness, gitlab, switches }));
   // GitLab says who may merge: turning it on needs merge rights, and turning
   // it off is also open to the author, whom only GitLab's own answer names.
   const mergeWhenReadyShown =
@@ -284,7 +278,7 @@ export function PullRequestSwitches(props: {
               type="button"
               variant="secondary"
             >
-              Confirm Merge when ready
+              Merge when ready
             </OctantButton>
           </div>
         </div>
@@ -579,6 +573,102 @@ export function checksSummary(
         : `${String(total)} checks`,
     state: "unknown",
   };
+}
+
+/** The merge methods in one order and one set of words: each names what the press does. */
+export const MERGE_METHODS: Readonly<Record<CodeProjectPullRequestMergeMethod, string>> = {
+  squash: "Squash and merge",
+  merge: "Create merge commit",
+  rebase: "Rebase and merge",
+};
+
+type PullRequestReview = CodeProjectPullRequestDetailObserved["reviews"][number];
+
+/**
+ * What each reviewer's word stands at. The forge lists reviews oldest first
+ * and keeps an approval or a request for changes until the same reviewer
+ * decides again or it is dismissed: a comment after it changes nothing.
+ */
+export function standingReviews(
+  reviews: ReadonlyArray<PullRequestReview>,
+): ReadonlyArray<PullRequestReview> {
+  const decides = ({ state }: PullRequestReview) =>
+    state === "approved" || state === "changes-requested";
+  const standing = new Map<string, PullRequestReview>();
+  for (const review of reviews) {
+    const before = standing.get(review.author);
+    const keepsBefore =
+      before !== undefined && decides(before) && !decides(review) && review.state !== "dismissed";
+    if (!keepsBefore) standing.set(review.author, review);
+  }
+  return [...standing.values()];
+}
+
+interface MergeFacts {
+  readonly detail: CodeProjectPullRequestDetailObserved;
+  readonly freshness: CodeProjectPullRequestFreshness;
+  readonly gitlab: boolean;
+  readonly switches?: CodeProjectPullRequestSwitchesView | undefined;
+}
+
+/** Whether the forge is set to merge this by itself, as the last reads tell it. */
+function mergesWhenReady({ detail, freshness, gitlab, switches }: MergeFacts): boolean {
+  const state = switches?.mergeWhenReady;
+  if (state?.status === "on") return true;
+  if (!gitlab || detail.mergeOptions?.autoMerge !== true) return false;
+  if (state?.status === "turned-off-by-forge") {
+    return (
+      freshness.status === "fresh" && (freshness.lastSuccessfulRefreshAt ?? "") >= state.observedAt
+    );
+  }
+  return state === undefined || state.status === "off";
+}
+
+/**
+ * What speaks against merging now though the forge would allow it: a check that
+ * failed or has no result, a review that is missing or asked for changes, and
+ * a merge that happens by itself. While there is a reason Merge steps back to
+ * a secondary button with it beside; undefined, everything is green.
+ */
+export function mergeCaution(
+  facts: MergeFacts & {
+    /** The list saw it queued or set to merge by itself. */
+    readonly mergeInProgress?: boolean | undefined;
+  },
+): string | undefined {
+  const { detail, gitlab } = facts;
+  const checks = checksSummary(detail.checks, {
+    checkCounts: detail.checkCounts,
+    truncated: detail.checksTruncated,
+  });
+  const inState = (state: CodeProjectPullRequestDetailObserved["checks"][number]["state"]) =>
+    detail.checks.filter((check) => check.state === state).length;
+  const counted = (count: number) => (count === 1 ? "1 check" : `${String(count)} checks`);
+  const waits = [
+    checks.state === "failure"
+      ? `${counted(inState("failure"))} failing`
+      : checks.state === "pending"
+        ? `${counted(inState("pending"))} still running`
+        : checks.state === "unknown" && detail.checks.length > 0
+          ? `${counted(inState("unknown"))} without a result`
+          : undefined,
+    detail.reviewDecision === "changes-requested" ||
+    standingReviews(detail.reviews).some((review) => review.state === "changes-requested")
+      ? "changes requested"
+      : detail.reviewDecision === "pending"
+        ? "a review still missing"
+        : undefined,
+  ].filter((part) => part !== undefined);
+  const byItself =
+    facts.mergeInProgress === true || mergesWhenReady(facts)
+      ? `${gitlab ? "GitLab" : "GitHub"} merges it by itself when it is ready.`
+      : undefined;
+  const reasons = waits.length === 0 ? undefined : `${sentenceStart(waits.join(", "))}.`;
+  return [reasons, byItself].filter((part) => part !== undefined).join(" ") || undefined;
+}
+
+function sentenceStart(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export function mergeOutcomeCopy(

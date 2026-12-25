@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Ellipsis, Link, Lock } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
+import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
+import { ArtifactProject } from "./ArtifactProject";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { ArtifactTags } from "./ArtifactTags";
 
@@ -23,12 +25,13 @@ export interface ArtifactCardProps {
   readonly onTagRemove?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
 }
 
+/** What each kind is called, on a card, in the filter and where one is started. */
 export const KIND_LABEL: Record<ArtifactLibraryEntry["kind"], string> = {
   document: "Document",
-  spreadsheet: "Spreadsheet",
+  spreadsheet: "Sheet",
   design: "Design",
   prototype: "Prototype",
-  deck: "Deck",
+  deck: "Presentation",
   dashboard: "Dashboard",
   diagram: "Diagram",
   chart: "Chart",
@@ -80,7 +83,8 @@ export function ArtifactCard(props: ArtifactCardProps) {
       >
         <span className="artifact-card__preview" aria-hidden="true">
           {entry.preview === undefined ? (
-            <span className="artifact-card__preview-fallback">{KIND_LABEL[entry.kind]}</span>
+            // No picture yet: a drawing of its kind, so the card still reads as one.
+            <CanvasMiniature blocks={KIND_BLOCKS[entry.kind]} />
           ) : (
             // The markup is the host's own drawing, and the contract refuses
             // script and external references before it can be carried at all.
@@ -93,7 +97,7 @@ export function ArtifactCard(props: ArtifactCardProps) {
         <span className="artifact-card__body">
           <span className="artifact-card__title">{entry.title}</span>
           <span className="artifact-card__meta">
-            {entry.projectName ?? "No Project"} · {KIND_LABEL[entry.kind]}
+            <ArtifactProject entry={entry} /> · {KIND_LABEL[entry.kind]}
           </span>
           {entry.writtenOn === undefined ? null : (
             <span className="artifact-card__meta">Written on {entry.writtenOn}</span>

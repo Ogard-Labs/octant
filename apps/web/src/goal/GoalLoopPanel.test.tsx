@@ -61,13 +61,13 @@ describe("watching a loop work on its own", () => {
 
     expect(await screen.findByText("90% of tokens spent")).toBeVisible();
     expect(screen.getByText("4 rounds")).toBeVisible();
-    expect(screen.getByText("Running")).toBeVisible();
+    expect(screen.getByText("Working")).toBeVisible();
   });
 
   it("stops a running loop with the version the host last reported", async () => {
     const loopClient = client();
     render(<GoalLoopPanel client={loopClient} goal={goal} threadId={threadId} />);
-    await screen.findByText("Running");
+    await screen.findByText("Working");
 
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
 
@@ -97,7 +97,7 @@ describe("watching a loop work on its own", () => {
     );
 
     expect(await screen.findByText(/needs an approval/i)).toBeVisible();
-    expect(screen.getByText("Waiting for an approval")).toBeVisible();
+    expect(screen.getByText("Permission")).toBeVisible();
   });
 
   it("shows a refusal rather than pretending the command took", async () => {
@@ -109,7 +109,7 @@ describe("watching a loop work on its own", () => {
       })) as unknown as GoalLoopClient["execute"],
     });
     render(<GoalLoopPanel client={loopClient} goal={goal} threadId={threadId} />);
-    await screen.findByText("Running");
+    await screen.findByText("Working");
 
     await userEvent.click(screen.getByRole("button", { name: "Withhold tools" }));
 
@@ -118,7 +118,7 @@ describe("watching a loop work on its own", () => {
     );
     // The loop still reads as running: nothing renders as changed before the
     // host accepted it.
-    expect(screen.getByText("Running")).toBeVisible();
+    expect(screen.getByText("Working")).toBeVisible();
   });
 
   it("offers to start one, and says what will stop it, when there is no loop yet", async () => {
@@ -370,7 +370,7 @@ describe("watching a loop work on its own", () => {
 
       render(<GoalLoopPanel client={loopClient} goal={goal} threadId={threadId} />);
       expect(
-        await screen.findByText(terminalStatus === "stopped" ? "Stopped" : "Complete"),
+        await screen.findByText(terminalStatus === "stopped" ? "Stopped" : "Finished"),
       ).toBeVisible();
       const startButton = screen.getByRole("button", { name: "Start loop" });
       await userEvent.click(startButton);
@@ -384,7 +384,7 @@ describe("watching a loop work on its own", () => {
           expectedVersion: 8,
         }),
       );
-      expect(await screen.findByText("Running")).toBeVisible();
+      expect(await screen.findByText("Working")).toBeVisible();
     },
   );
 });

@@ -129,12 +129,12 @@ async function answer(text: string) {
 async function open() {
   await press(
     [...document.querySelectorAll<HTMLElement>("[role=button]")].find(
-      (element) => element.textContent === "Project and default modes",
+      (element) => element.textContent === "Project and default access",
     ),
   );
 }
 
-describe("Project and default modes on a phone the host's own person paired", () => {
+describe("Project and default access on a phone the host's own person paired", () => {
   it("sets the thread's Project to Full access after the warning, with no owner unlock", async () => {
     const { transport, sent } = host("levels-a");
     mount({ actsAsHostPerson: true, mode: "code", projectId, transport });
@@ -183,7 +183,7 @@ describe("Project and default modes on a phone the host's own person paired", ()
     expect(read.length).toBeGreaterThan(readsBefore);
   });
 
-  it("shows a restricted session nothing to set a Project or default mode with", () => {
+  it("shows a restricted session nothing to set a Project or default access with", () => {
     const { transport, read } = host("levels-c");
     mount({ actsAsHostPerson: false, mode: "code", projectId, transport });
 

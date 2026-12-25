@@ -1,37 +1,7 @@
 import type { AgentRunCenterSummary, AgentRunLifecycleStatus } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
-import { elapsedLabel, relativeTimeLabel } from "../lib/relativeTime";
-import type { StatusTone } from "@octant/theme/status-presentation";
+import { elapsedLabel } from "../lib/relativeTime";
 import { formatAgentRunTokenCount } from "./agentRunGraphFacts";
-
-/**
- * A run's state in the shared status chip. Failed and interrupted runs share
- * the negative tone because both are a run the reader may need to retry; a
- * cancelled run was the reader's own choice and stays neutral. A running run
- * is told by its turning glyph and its word: it once took the accent, which is
- * the person's swatch and never names a state.
- */
-export function agentStatusTone(status: AgentRunLifecycleStatus): StatusTone {
-  switch (status) {
-    case "running":
-    case "queued":
-    case "starting":
-      return "progress";
-    case "waiting":
-    case "cancelled":
-      return "neutral";
-    case "completed":
-      return "positive";
-    case "failed":
-    case "interrupted":
-      return "negative";
-  }
-}
-
-/** "12m ago", "18h ago", "2d ago" or "just now": the app's own short age. */
-export function startedCell(createdAt: string, now: string): string {
-  return relativeTimeLabel(createdAt, Date.parse(now));
-}
 
 /**
  * How long a live run has worked so far. A run that has not begun (queued or

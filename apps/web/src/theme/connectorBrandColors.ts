@@ -1,4 +1,5 @@
-import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS, contrastRatio } from "@octant/theme";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts";
+import { contrastRatio, resolveEffectiveTokens } from "@octant/theme";
 
 /**
  * The colour each connector mark's source records for its brand, keyed by
@@ -44,6 +45,11 @@ export const CONNECTOR_BRAND_COLORS: Readonly<Record<string, string>> = {
 
 const MINIMUM_MARK_CONTRAST = 3;
 
+/** The Library tile is the page itself inside a hairline, as the window paints it. */
+const tileGround = (mode: "light" | "dark") =>
+  resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode }, false).painted["workspace"];
+const TILE_GROUNDS = { light: tileGround("light"), dark: tileGround("dark") };
+
 /**
  * The brand colour to draw a mark in, per theme mode, or undefined where it
  * would not read on the Library tile (a near-black mark on a dark tile, a pale
@@ -59,7 +65,7 @@ export function connectorLogoInks(connectorId: string): {
     ground !== undefined &&
     contrastRatio(brand, ground) >= MINIMUM_MARK_CONTRAST;
   return {
-    light: reads(DEFAULT_LIGHT_TOKENS["control"]) ? brand : undefined,
-    dark: reads(DEFAULT_DARK_TOKENS["control"]) ? brand : undefined,
+    light: reads(TILE_GROUNDS.light) ? brand : undefined,
+    dark: reads(TILE_GROUNDS.dark) ? brand : undefined,
   };
 }

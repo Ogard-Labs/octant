@@ -5,6 +5,8 @@ import type {
   ThreadPendingRequest,
   WaitingAsk,
 } from "@octant/contracts/pending-requests";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import type { DecisionAccess, PairedDecisions } from "./decisionAccess";
@@ -32,6 +34,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
 import "../styles/inbox.css";
 import "./decisions.css";
 
@@ -153,21 +156,30 @@ export function PairedDecisionCards({
         <OctantEmpty
           key={hostId}
           state="warning"
-          title={`Could not load requests from ${computer}`}
+          title={`Couldn't load requests from ${computer}`}
           {...(retry ? { action: { label: "Try again", onClick: () => retry(hostId) } } : {})}
         />
       ))}
-      {paired.waiting?.map(({ hostId, computer, threadId, title }) => (
-        <OctantCard key={hostId + ":" + threadId} className="inbox-card decisions-view__card">
-          <div className="decisions-view__origin oct-meta">
-            <DecisionThreadLabel title={title} onOpen={() => paired.onOpen(hostId, threadId)} />
-            <span className="decisions-view__context" title={computer}>
-              {computer}
-            </span>
-          </div>
-          <p className="oct-meta">Needs you</p>
-        </OctantCard>
-      ))}
+      {paired.waiting?.map(({ hostId, computer, threadId, title, awaitingKind }) => {
+        const state =
+          awaitingKind === undefined
+            ? WORK_GROUP_PRESENTATION["needs-you"]
+            : ASK_PRESENTATION[awaitingKind];
+        return (
+          <OctantCard key={hostId + ":" + threadId} className="inbox-card decisions-view__card">
+            <div className="decisions-view__origin oct-meta">
+              <DecisionThreadLabel title={title} onOpen={() => paired.onOpen(hostId, threadId)} />
+              <span className="decisions-view__context" title={computer}>
+                {computer}
+              </span>
+            </div>
+            <p className="oct-meta inbox-view__reason">
+              <StatusMark state={state} />
+              {state.label}
+            </p>
+          </OctantCard>
+        );
+      })}
       {paired.asks.map(({ hostId, computer, request, readOnly, unavailable }) => {
         if (
           readOnly &&
@@ -392,7 +404,8 @@ function SourceActions(
           {discarding ? (
             <OctantConfirmDialog
               title={suggestion ? "Discard this suggestion?" : "Discard this decision?"}
-              confirmLabel="Discard"
+              confirmLabel={suggestion ? "Discard suggestion" : "Discard decision"}
+              destructive
               onCancel={() => setDiscarding(false)}
               onConfirm={() => {
                 setDiscarding(false);

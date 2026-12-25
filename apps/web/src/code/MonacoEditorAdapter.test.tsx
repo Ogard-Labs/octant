@@ -108,9 +108,7 @@ describe("MonacoEditorAdapter", () => {
       />,
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The Code editor engine is unavailable. Retry this tab.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the editor.");
   });
 
   it("mounts with the latest controlled state when the runtime resolves late", async () => {
@@ -265,7 +263,7 @@ describe("MonacoEditorAdapter", () => {
     expect(mount).toHaveBeenCalledWith(
       expect.any(HTMLElement),
       expect.objectContaining({
-        colors: expect.objectContaining({ mode: "light", background: "#ffffff" }),
+        colors: expect.objectContaining({ mode: "light", background: "#fcfcfb" }),
       }),
     );
 
@@ -275,7 +273,7 @@ describe("MonacoEditorAdapter", () => {
       </ThemeSettingsProvider>,
     );
     expect(live.setColors).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mode: "dark", background: "#121214" }),
+      expect.objectContaining({ mode: "dark", background: "#232322" }),
     );
     expect(mount).toHaveBeenCalledOnce();
   });

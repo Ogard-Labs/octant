@@ -35,10 +35,10 @@ The two-binary channel split below (2026-11-05) is built: Octant follows
 `stable` or `candidate`, Nightly follows only `preview`, packaging and the
 release workflow stamp the flavor from the ring, and only a Nightly run is held
 by the usable-client preflight. The Octant Nightly row in
-Octant's Settings › Updates is built for packaged macOS Octant, including its
+Octant's Settings › General › Updates is built for packaged macOS Octant, including its
 three checks; a signed install from a published Nightly build has not yet been
 exercised. Nightly's own host on its own data is built for macOS: the Data
-choice in Settings › Updates with its relaunch offer and removal, startup on
+choice in Settings › General › Updates with its relaunch offer and removal, startup on
 its own folder, port, logs and Keychain service names, and the host payload
 and worker runtime in packaged Nightly. A signed Nightly running its own host
 has not yet been exercised.
@@ -88,7 +88,7 @@ Nightly publication still needs: the maintainer checks.
 Octant ships as two apps that install side by side and can be open at the same
 time (maintainer decision, 2026-11-05):
 
-- **Octant** is the app a person works in. Settings › Updates has a three-option
+- **Octant** is the app a person works in. Settings › General › Updates has a three-option
   channel switch, Stable | Preview | Nightly. Stable follows the `stable` ring.
   Preview follows the `candidate` ring: pre-release builds of the next stable
   version, cut from the ref a maintainer chooses. Nightly keeps Octant on the
@@ -327,7 +327,7 @@ extension install leaves its package files in Nightly.
   branch is used; with the branch gone too, the turn refuses and says why. A
   thread in another of the Project's folders, or in a folder that is not a Git
   repository, also refuses its turn and says why.
-- **Where it starts.** Settings › Updates › Data offers "Import from Octant"
+- **Where it starts.** Settings › General › Updates › Data offers "Import from Octant"
   while Nightly runs on its own data and Octant's data folder exists, with the
   time of the last import. The renderer sends only whether to copy keys;
   Nightly's main process resolves both fixed folders, stops its own host, runs
@@ -991,7 +991,7 @@ channel is missing from it:
     menu-bar item, and Octant's lists the host's threads.
 - The preload of a Nightly client window omits every member that reaches an
   Octant-only channel, so the shared renderer hides those screens as it does
-  for a remote client. Where Settings › Remote access would be, it shows one
+  for a remote client. Where Settings › Computers & devices would be, it shows one
   quiet line: "Managed in Octant", naming what is set up there. Settings ›
   Experimental › Public entrance keeps its disabled switch with the same
   explanation. Search results for its services lead to that switch.
@@ -1663,7 +1663,7 @@ so the link scheme does not appear in it.
 ## Getting Octant Nightly
 
 - **From Octant on the Nightly channel.** Nightly is opt-in. When the channel
-  switch is on Nightly (Octant itself stays on `candidate`), Settings › Updates
+  switch is on Nightly (Octant itself stays on `candidate`), Settings › General › Updates
   shows an Octant Nightly row directly under the switch. Choosing Nightly
   downloads nothing; only the explicit click does:
   "Install Octant Nightly" downloads the newest Nightly (`preview` ring) build
@@ -1820,7 +1820,7 @@ host may have migrated that data, and the host of the older build it is
 rolled forward to refuses to open data a newer schema wrote, as every host
 refuses a downgrade. Now that this data is a person's real work, the way out
 is the next build that carries the newer schema again; moving the data to the
-Trash (Settings › Updates, while Nightly runs on Octant's data) starts clean
+Trash (Settings › General › Updates, while Nightly runs on Octant's data) starts clean
 but loses work done only in Nightly. Restoring the backup the host takes
 before each migration is not offered yet.
 Octant's own data is never migrated by Nightly, so a rollback never touches
@@ -1888,7 +1888,7 @@ before it is ever used as a release gate outside CI.
   bundle-id check would refuse Nightly, but a Linux AppImage replacement has
   no such check. So nothing writes those names again: they keep the last
   Octant preview build, those installs see no update, and they move on by
-  choosing Preview in **Settings › Updates** (the `candidate` ring). A
+  choosing Preview in **Settings › General › Updates** (the `candidate` ring). A
   product-bearing document placed there by mistake would still be refused as
   malformed. Candidate installs made before the field read
   `candidate/<platform>-<arch>.preview-key.json`; each candidate run writes an

@@ -1,58 +1,57 @@
-import type { HomeCustomReadWidget, HomeCustomWidget } from "@octant/contracts/home-widgets";
-import type { HomeBoardPlacements, HomeCardCustomization } from "@octant/contracts/shell";
+import type { HomeCustomReadWidget } from "@octant/contracts/home-widgets";
+import type { HomeCardCustomization, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import {
-  addHomeWidget,
   deleteCustomHomeWidget,
-  moveHomeWidget,
-  removeHomeWidget,
-  resetHomeBoard,
-  resizeHomeWidget,
-  saveCustomHomeWidget,
-} from "@octant/domain/home-board";
+  hideHomeSection,
+  moveHomeSection,
+  resetHomeSections,
+} from "@octant/domain";
+import { addHomeSection, homeSectionsOf, saveCustomHomeWidget } from "@octant/domain/home-sections";
 import { useEffect, useRef, useState } from "react";
+import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { useMinuteTick } from "../polling/useMinuteTick";
-import { IconButton } from "../shell/IconButton";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { OctantButton } from "../ui/base/OctantButton";
-import { Plus, RefreshCw, SlidersHorizontal, SquarePen } from "../ui/icons";
-import { HomeBoard, homeWidgetName, type HomeBoardArranging } from "./board/HomeBoard";
-import { HomeWidgetGallery } from "./board/HomeWidgetGallery";
-import type { HomeBoardSources } from "./board/reads/sources";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Plus, SlidersHorizontal } from "../ui/icons";
 import { ActivityTimeframeField } from "./CodeHomeActivity";
-import { homeBoardLayout } from "./homeBoardOutline";
-import { homeDateLabel } from "./homeDate";
-import type { HomeThreadCounts } from "./HomeStatusLine";
+import { homeDetail, type HomeThreadCounts } from "./homeCounts";
+import { setHomeComposerSlot } from "./homeComposerSlot";
+import { waitingRequestCount } from "./homeOutline";
+import { HomeSectionsView, type HomeArranging } from "./sections/HomeSectionsView";
+import { HomeWidgetGallery } from "./sections/HomeWidgetGallery";
+import type { HomeReadSources } from "./sections/reads/sources";
 
 export interface HomePageProps {
-  readonly sources: HomeBoardSources;
-  /** The person's Home choices: the board and its timeframe. */
+  readonly sources: HomeReadSources;
+  /** The person's Home choices: the sections, their order and the activity timeframe. */
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
-  readonly onNewThread?: () => void;
   /** The counts New thread's foot line shows, so the two never disagree. */
   readonly counts: HomeThreadCounts;
-  /** Whether the status line says how many pull requests are open: GitHub is on. */
-  readonly pullRequestsPart: boolean;
-  /**
-   * Back to the workspace Home covers, where New thread's unsent text still
-   * is; focus goes back there too. Customize Home draws no Back: Done leaves it.
-   */
-  readonly onClose: () => void;
+}
+
+function sameSections(left: HomeSections, right: HomeSections): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (section, index) =>
+        section.id === right[index]?.id && section.column === right[index]?.column,
+    )
+  );
 }
 
 /**
- * Home leads with decisions and work until the person arranges a board.
- * New thread hands off to the same draft flow as the sidebar.
+ * Home is one page: the start screen's question with what the window counts,
+ * the New thread composer, then what needs the person, what works and what
+ * finished, with the plan's limits and the week's numbers beside them.
+ * Customize arranges that same page rather than another view of it.
  */
 export function HomePage(props: HomePageProps) {
-  const boardWindow = {};
-  // The board as it stood when the page opened, and then as the person
-  // arranges it. A read that answers, or a plugin that turns out to be off,
-  // changes what a tile says and never which tiles there are: the page moved
-  // under the pointer when a tile left.
-  const [layout, setLayout] = useState(() => homeBoardLayout(props.customization));
-  const { placements } = layout;
+  // The sections as they stood when the page opened, and then as the person
+  // arranges them. A read that answers, or a plugin that turns out to be off,
+  // changes what a section says and never their order.
+  const [sections, setSections] = useState(() => homeSectionsOf(props.customization));
   // The choices each change starts from: the person's own last change until
   // the settings bring it back. Two quick changes both started from the
   // settings before the first came back, and the second undid the first.
@@ -66,59 +65,42 @@ export function HomePage(props: HomePageProps) {
     setChoices(next);
     props.onCustomizationChange(next);
   };
-  const arrange = (next: HomeBoardPlacements) => {
-    if (next === placements) return;
-    setLayout({ placements: next, overview: false });
-    change({ ...choices, board: next });
+  const arrange = (next: HomeSections) => {
+    if (next === sections) return;
+    setSections(next);
+    change({ ...choices, sections: next });
   };
-  const customWidgets = choices.customWidgets ?? [];
+  const add = (widget: Parameters<typeof addHomeSection>[1]) => {
+    const added = addHomeSection(sections, widget);
+    if (added.status === "added") arrange(added.sections);
+  };
   const createCustomWidget = (widget: HomeCustomReadWidget) => {
-    const result = saveCustomHomeWidget(
-      {
-        ...choices,
-        ...(choices.board === undefined || choices.board === null ? {} : { board: placements }),
-      },
-      boardWindow,
-      widget,
-    );
-    if (result.placed) {
-      setLayout(homeBoardLayout(result.customization));
-    }
+    const result = saveCustomHomeWidget({ ...choices, sections }, widget);
+    setSections(homeSectionsOf(result.customization));
     change(result.customization);
     return { placed: result.placed };
-  };
-  const addCustomWidget = (widget: HomeCustomWidget) => {
-    const added = addHomeWidget(placements, {
-      id: widget.id,
-      defaultSize: widget.defaultSize,
-    });
-    if (added.status === "added") arrange(added.board);
-  };
-  const deleteCustomWidget = (id: string) => {
-    const nextChoices = deleteCustomHomeWidget(
-      {
-        ...choices,
-        ...(choices.board === undefined || choices.board === null ? {} : { board: placements }),
-      },
-      id,
-    );
-    setLayout((current) => ({ ...current, placements: removeHomeWidget(current.placements, id) }));
-    change(nextChoices);
   };
   const [arranging, setArranging] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
+  // What the page still shows after a refresh that failed is from before it,
+  // whatever else that refresh did bring in.
+  const [updatedBefore, setUpdatedBefore] = useState<number | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
+  const [stale, setStale] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    if (!stale) setUpdatedBefore(updatedAt);
+    setGeneration((count) => count + 1);
+    props.sources.board.reread();
+  };
   useMinuteTick();
-  const now = Date.now();
-  const detail =
-    updatedAt === undefined
-      ? homeDateLabel(now)
-      : `${homeDateLabel(now)} · Updated ${updatedAgo(updatedAt, now)}`;
   // Opened from New thread's foot or by the chord in its composer, focus sat
   // in the workspace this page hides and fell to the body: Tab started again
   // at the window's top and a screen reader heard nothing of the page. The
-  // title takes it then; focus anywhere still shown (the rail's Home) stays.
+  // title takes it then, and hands it to the composer once that stands here;
+  // focus anywhere still shown (the rail's Home) stays.
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const focused = document.activeElement;
@@ -146,16 +128,14 @@ export function HomePage(props: HomePageProps) {
     setGalleryOpen(false);
     addRef.current?.focus({ preventScroll: true });
   };
+  const reset = resetHomeSections(choices);
+  const resetTo = homeSectionsOf(reset);
   const activity = choices.activity ?? DEFAULT_HOME_ACTIVITY;
-  const overview = !arranging && layout.overview;
-  const timeframe =
-    props.sources.activity === undefined ? undefined : (
-      <ActivityTimeframeField customization={choices} onCustomizationChange={change} />
-    );
-  const arrangingBoard: HomeBoardArranging = {
-    onMove: (id, toIndex) => arrange(moveHomeWidget(placements, id, toIndex)),
-    onResize: (id, size) => arrange(resizeHomeWidget(placements, id, size)),
-    onRemove: (id) => arrange(removeHomeWidget(placements, id)),
+  const { needsYou } = props.sources;
+  const requests = waitingRequestCount(needsYou?.shared, needsYou);
+  const arrangingSections: HomeArranging = {
+    onMove: (id, to) => arrange(moveHomeSection(sections, id, to)),
+    onHide: (id) => arrange(hideHomeSection(sections, id)),
     addRef,
     activitySource:
       props.sources.activity === undefined
@@ -168,24 +148,19 @@ export function HomePage(props: HomePageProps) {
   return (
     <Surface
       ariaLabel="Home"
-      className={
-        arranging
-          ? "home-page home-page--arranging"
-          : overview
-            ? "home-page home-page--overview"
-            : "home-page"
-      }
+      className="home-page"
       header={
         arranging ? (
           <>
             <SurfaceHeader
               actions={
                 <>
-                  {layout.overview ? null : (
+                  {sameSections(sections, resetTo) ? null : (
                     <OctantButton
                       onClick={() => {
-                        const reset = resetHomeBoard(choices);
-                        setLayout(homeBoardLayout(reset));
+                        // Reset leaves the header with the order it undid.
+                        doneRef.current?.focus({ preventScroll: true });
+                        setSections(resetTo);
                         change(reset);
                       }}
                       type="button"
@@ -209,99 +184,74 @@ export function HomePage(props: HomePageProps) {
                   </OctantButton>
                 </>
               }
-              detail="Drag widgets to reorder them or choose a size."
+              detail="Drag a section to move it. Home shows a section when it has something in it."
               title="Customize Home"
               titleRef={titleRef}
             />
             {galleryOpen ? (
               <HomeWidgetGallery
-                customWidgets={customWidgets}
-                nameOf={(widget) => homeWidgetName(widget, props.sources)}
-                onAdd={(widget) => {
-                  const added = addHomeWidget(placements, {
-                    id: widget.id,
-                    defaultSize: widget.declaration.defaultSize,
-                  });
-                  if (added.status === "added") arrange(added.board);
-                }}
-                onAddCustomWidget={addCustomWidget}
+                customWidgets={choices.customWidgets ?? []}
+                onAdd={(widget) => add({ id: widget.id, read: widget.declaration.read })}
+                onAddCustomWidget={(widget) =>
+                  add({ id: widget.id, read: widget.kind === "read" ? widget.read : undefined })
+                }
                 onClose={closeGallery}
                 onCreateCustomWidget={createCustomWidget}
-                onDeleteCustomWidget={deleteCustomWidget}
-                placed={new Map(placements.map(({ id, size }) => [id, size]))}
+                onDeleteCustomWidget={(id) => {
+                  setSections((current) => hideHomeSection(current, id));
+                  change(deleteCustomHomeWidget({ ...choices, sections }, id));
+                }}
+                placed={new Set(sections.map(({ id }) => id))}
               />
             ) : null}
           </>
         ) : (
           <SurfaceHeader
             actions={
-              <>
-                {timeframe}
-                <IconButton
-                  icon={RefreshCw}
-                  label="Refresh Home"
-                  onClick={() => setGeneration((count) => count + 1)}
-                  type="button"
-                />
-                <OctantButton
-                  aria-label="Customize Home"
-                  className="home-page__action home-page__customize window-no-drag"
-                  onClick={() => switchArranging(true)}
-                  ref={customizeRef}
-                  title="Customize Home"
-                  type="button"
-                  variant={overview ? "ghost" : "outline"}
-                >
-                  <SlidersHorizontal aria-hidden="true" size={16} />
-                  <span>Customize</span>
-                </OctantButton>
-                {props.onNewThread === undefined ? null : (
-                  <OctantButton
-                    aria-label="New thread"
-                    className="home-page__action window-no-drag"
-                    onClick={props.onNewThread}
-                    title="New thread"
-                    type="button"
-                    variant="solid"
-                  >
-                    <SquarePen aria-hidden="true" size={16} />
-                    <span>New thread</span>
-                  </OctantButton>
-                )}
-              </>
+              <OctantIconButton
+                label="Customize Home"
+                onClick={() => switchArranging(true)}
+                ref={customizeRef}
+                type="button"
+              >
+                <SlidersHorizontal aria-hidden="true" size={16} />
+              </OctantIconButton>
             }
-            detail={detail}
-            onBack={props.onClose}
-            title="Home"
+            detail={homeDetail(Date.now(), props.counts, requests)}
+            refresh={{
+              label: "Refresh Home",
+              updatedAt: stale ? updatedBefore : updatedAt,
+              busy: refreshing,
+              failed: stale,
+              onRefresh: refresh,
+            }}
+            title={WELCOME_QUESTION}
             titleRef={titleRef}
           />
         )
       }
-      measure="wide"
+      measure="list"
     >
-      <HomeBoard
-        arranging={arranging ? arrangingBoard : undefined}
+      <div className="home-composer" inert={arranging} ref={setHomeComposerSlot} />
+      <HomeSectionsView
+        arranging={arranging ? arrangingSections : undefined}
         counts={props.counts}
-        customWidgets={customWidgets}
+        {...(choices.customWidgets === undefined ? {} : { customWidgets: choices.customWidgets })}
         generation={generation}
-        onAnswered={setUpdatedAt}
-        onNewThread={props.onNewThread}
-        overview={overview}
-        placements={placements}
-        pullRequestsPart={props.pullRequestsPart}
+        onAnswered={(at) => {
+          setRefreshing(false);
+          if (at !== undefined) setUpdatedAt(at);
+        }}
+        onStale={setStale}
+        onRefresh={refresh}
+        sections={sections}
         sources={props.sources}
+        timeframe={
+          props.sources.activity === undefined ? undefined : (
+            <ActivityTimeframeField customization={choices} onCustomizationChange={change} />
+          )
+        }
       />
     </Surface>
   );
-}
-
-/** "just now", "3 minutes ago", "2 hours ago", "4 days ago". */
-function updatedAgo(at: number, now: number): string {
-  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${String(minutes)} ${minutes === 1 ? "minute" : "minutes"} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${String(hours)} ${hours === 1 ? "hour" : "hours"} ago`;
-  const days = Math.floor(hours / 24);
-  return `${String(days)} ${days === 1 ? "day" : "days"} ago`;
 }

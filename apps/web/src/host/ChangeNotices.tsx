@@ -102,8 +102,8 @@ export function ChangeNotices(props: ChangeNoticesProps) {
                 variant="secondary"
               >
                 {notice.actor.kind === "agent"
-                  ? `End ${notice.actor.name}'s access`
-                  : `Revoke ${notice.actor.label}`}
+                  ? `End ${notice.actor.name}'s access…`
+                  : `Revoke ${notice.actor.label}…`}
               </OctantButton>
               <OctantButton
                 aria-label={`Dismiss: ${notice.description}`}
@@ -123,7 +123,6 @@ export function ChangeNotices(props: ChangeNoticesProps) {
       <OctantDialogPresence key={String(display.enabled)}>
         {confirmingRevoke === undefined ? null : (
           <OctantConfirmDialog
-            cancelLabel="Keep it"
             destructive
             confirmLabel={confirmingRevoke.actor.kind === "agent" ? "End access" : "Revoke device"}
             onCancel={() => setSelected(undefined)}

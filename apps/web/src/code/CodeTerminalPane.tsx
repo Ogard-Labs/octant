@@ -79,7 +79,7 @@ export interface CodeTerminalPaneProps {
    * shows this pane can name it.
    */
   readonly onRunningProgram?: (program: string | undefined) => void;
-  /** Opens the thread composer's mode menu when shown in Plan mode. */
+  /** Opens the thread composer's Access menu when shown with Plan access. */
   readonly onOpenModeMenu?: () => void;
   /** Puts a new shell beside (`right`) or below (`down`) this one, in the same tab. */
   readonly onSplit?: (direction: "right" | "down") => void;
@@ -1051,14 +1051,14 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
                     type="button"
                     variant="outline"
                   >
-                    Change mode
+                    Change access
                   </OctantButton>
                 ),
               })}
           layout="row"
           tone="neutral"
         >
-          Plan mode keeps terminal replay read-only.
+          Plan access keeps terminal replay read-only.
         </OctantAlert>
       ) : null}
       {replayReady ? (

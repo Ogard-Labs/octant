@@ -75,50 +75,49 @@ export function glassCoat(
 }
 
 /**
- * The veil of the workspace colour the thread list and the stage shared under
- * Glass while they stood in one panel (maintainer decision, 2026-11-29). Coat
- * and veil together stay under 90% in dark and 92% in light: over that the
- * window reads nearly opaque, which one coat exists to prevent. So the veil is
- * 55% or what is left under that ceiling, whichever is less, and none once the
- * coat alone reaches it (a high Tint).
+ * How dense the glass window paints its two grounds, in percent: the coat with
+ * most of a second one over it, as one fill. The sidebar and the page share the
+ * density and each keeps its own colour, so the step between them is the
+ * theme's and shows over any desktop. One colour at two densities measured
+ * 1.02:1 over a bright desktop and nothing over a dark one, and the window had
+ * no structure. Kept under 90% in dark and 92% in light: over that the window
+ * reads nearly opaque, which one coat exists to prevent.
  */
-const SHEET_VEIL_SHARE = 55;
-const SHEET_COAT_CEILING = { light: 92, dark: 90 } as const;
+const GROUND_VEIL_SHARE = 55;
+const GROUND_CEILING = { light: 92, dark: 90 } as const;
 
-function sheetVeil(mode: "light" | "dark", coat: number): number {
-  const ceiling = SHEET_COAT_CEILING[mode];
-  if (coat >= ceiling) return 0;
-  return Math.min(SHEET_VEIL_SHARE, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
+export function glassGround(mode: "light" | "dark", coat: number): number {
+  const ceiling = GROUND_CEILING[mode];
+  if (coat >= ceiling) return coat;
+  const veil = Math.min(GROUND_VEIL_SHARE, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
+  return Math.round((100 - ((100 - coat) * (100 - veil)) / 100) * 100) / 100;
 }
 
-/**
- * How much of that veil the sheet keeps to itself, as a share of its own: the
- * step it stands over the ground by, small as it is in the opaque window. The
- * rest is the ground's, because the list is read on the ground. With no veil
- * there, the list's ages and captions measured 3.94:1 (Subtle) and 2.27:1
- * (Strong) in dark over a white desktop, where they had been 6.59:1 and 5.07:1.
- *
- * 14% is the most that keeps the ground at dark Strong (78%) over the 77.9% at
- * which secondary ink holds 4.5:1 on its own over a bare white desktop; at 15%
- * it computes to 4.48:1.
- */
-const SHEET_STEP_SHARE = 14;
+/** The coloured roles the ask cards keep from the theme as written. */
+const ASK_ROLES = [
+  "floating",
+  "control",
+  "control-hover",
+  "control-pressed",
+  "border",
+  "border-strong",
+  "text-muted",
+] as const;
 
-/**
- * What a level paints, in percent of the workspace colour: the window's ground
- * (the coat and the ground's veil, as one colour) and the sheet's veil over it.
- * Together they are as dense as the coat and the whole veil were. Where less
- * veil than a step is left, the sheet takes it all and the ground is the coat.
- */
-export function glassLayers(
-  mode: "light" | "dark",
-  coat: number,
-): { readonly ground: number; readonly sheet: number } {
-  const veil = sheetVeil(mode, coat);
-  const sheet = Math.min(SHEET_STEP_SHARE, veil);
-  const ground = 100 - ((100 - coat) * (100 - veil)) / (100 - sheet);
-  return { ground: Math.round(ground * 100) / 100, sheet };
-}
+/** The glass colours written below, named in full so a stylesheet's read of one can be checked. */
+const GLASS_VARIABLES = [
+  "--octant-glass-workspace",
+  "--octant-sidebar-translucent",
+  "--octant-sidebar-translucent-subtle",
+  "--octant-sidebar-translucent-strong",
+  "--octant-sidebar-ground-subtle",
+  "--octant-sidebar-ground-strong",
+  "--octant-workspace-translucent",
+  "--octant-workspace-translucent-subtle",
+  "--octant-workspace-translucent-strong",
+  "--octant-workspace-ground-subtle",
+  "--octant-workspace-ground-strong",
+] as const;
 
 const IncreasedContrastContext = createContext<boolean | undefined>(undefined);
 
@@ -236,47 +235,53 @@ export function ThemeSettingsProvider(props: {
         if (resolved.surfaces.cardOverride === undefined) root.style.removeProperty(surface);
         else root.style.setProperty(surface, resolved.surfaces.cardOverride);
       }
-      for (const [role, color] of Object.entries(resolved.tokens)) {
+      for (const [role, color] of Object.entries(resolved.painted)) {
         if (!(increasedContrast && HIGH_CONTRAST_TEXT_ROLES.has(role))) {
           root.style.setProperty(`--octant-${role}`, color);
         }
         for (const alias of VARIABLE_ALIASES[role] ?? []) {
           root.style.setProperty(`--octant-${alias}`, color);
         }
-        if (role === "sidebar" || role === "workspace") {
-          const opacity = glassCoat(resolved.mode, accessible.glassTint);
+      }
+      // The cards that ask above the composer are locked to the theme's own
+      // answer colours, which the page's step does not move.
+      for (const role of ASK_ROLES) {
+        const color = resolved.tokens[role];
+        if (color === undefined || (increasedContrast && HIGH_CONTRAST_TEXT_ROLES.has(role)))
+          continue;
+        root.style.setProperty(`--octant-ask-theme-${role}`, color);
+      }
+      root.style.setProperty("--octant-glass-workspace", resolved.glass.workspace);
+      const coat = glassCoat(resolved.mode, accessible.glassTint);
+      for (const role of ["sidebar", "workspace"] as const) {
+        const color = resolved.glass[role];
+        for (const level of ["subtle", "strong"] as const) {
           root.style.setProperty(
-            `--octant-${role}-translucent`,
-            `color-mix(in srgb, ${role === "sidebar" ? "var(--octant-workspace-base)" : color} ${opacity.subtle}%, transparent)`,
+            `--octant-${role}-translucent-${level}`,
+            `color-mix(in srgb, ${color} ${coat[level]}%, transparent)`,
           );
           root.style.setProperty(
-            `--octant-${role}-translucent-subtle`,
-            `color-mix(in srgb, ${color} ${opacity.subtle}%, transparent)`,
+            `--octant-${role}-ground-${level}`,
+            `color-mix(in srgb, ${color} ${glassGround(resolved.mode, coat[level])}%, transparent)`,
           );
-          root.style.setProperty(
-            `--octant-${role}-translucent-strong`,
-            `color-mix(in srgb, ${color} ${opacity.strong}%, transparent)`,
-          );
-          if (role === "workspace") {
-            for (const level of ["subtle", "strong"] as const) {
-              const { ground, sheet } = glassLayers(resolved.mode, opacity[level]);
-              root.style.setProperty(
-                `--octant-workspace-ground-${level}`,
-                `color-mix(in srgb, ${color} ${ground}%, transparent)`,
-              );
-              root.style.setProperty(
-                `--octant-workspace-sheet-veil-${level}`,
-                `color-mix(in srgb, ${color} ${sheet}%, transparent)`,
-              );
-            }
-          }
         }
       }
+      root.style.setProperty(
+        "--octant-workspace-translucent",
+        `color-mix(in srgb, ${resolved.glass.workspace} ${coat.subtle}%, transparent)`,
+      );
+      // Glass on the sidebar alone stands beside the opaque page, so it is the
+      // painted sidebar colour, as dense as the ground of a whole glass window:
+      // at the bare coat a caption over a bright desktop could not be read.
+      root.style.setProperty(
+        "--octant-sidebar-translucent",
+        `color-mix(in srgb, var(--octant-sidebar) ${glassGround(resolved.mode, coat.subtle)}%, transparent)`,
+      );
       root.dataset.octantThemeMode = resolved.mode;
       // Density, smoothing, and timestamp clock format are plain attributes the
       // stylesheets and shared time formatter read; the contrast step scales
       // the derived washes only for a Custom preset.
-      root.dataset.octantDepth = increasedContrast ? "flat" : (accessible.depth ?? "subtle");
+      root.dataset.octantDepth = increasedContrast ? "flat" : (accessible.depth ?? "flat");
       root.dataset.octantDensity = accessible.density ?? "comfortable";
       root.dataset.octantFontSmoothing = accessible.fontSmoothing === "off" ? "off" : "on";
       if (accessible.timestampFormat === undefined) {
@@ -318,7 +323,7 @@ export function ThemeSettingsProvider(props: {
     paint();
     mountedPaints.push(paint);
     return () => {
-      for (const role of Object.keys(resolved.tokens)) {
+      for (const role of Object.keys(resolved.painted)) {
         root.style.removeProperty(`--octant-${role}`);
         for (const alias of VARIABLE_ALIASES[role] ?? []) {
           root.style.removeProperty(`--octant-${alias}`);
@@ -328,16 +333,8 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-float");
       root.style.removeProperty("--octant-card-surface");
       root.style.removeProperty("--octant-decision-surface");
-      root.style.removeProperty("--octant-sidebar-translucent");
-      root.style.removeProperty("--octant-sidebar-translucent-subtle");
-      root.style.removeProperty("--octant-sidebar-translucent-strong");
-      root.style.removeProperty("--octant-workspace-translucent");
-      root.style.removeProperty("--octant-workspace-translucent-subtle");
-      root.style.removeProperty("--octant-workspace-translucent-strong");
-      root.style.removeProperty("--octant-workspace-ground-subtle");
-      root.style.removeProperty("--octant-workspace-ground-strong");
-      root.style.removeProperty("--octant-workspace-sheet-veil-subtle");
-      root.style.removeProperty("--octant-workspace-sheet-veil-strong");
+      for (const role of ASK_ROLES) root.style.removeProperty(`--octant-ask-theme-${role}`);
+      for (const name of GLASS_VARIABLES) root.style.removeProperty(name);
       delete root.dataset.octantThemeMode;
       delete root.dataset.octantDepth;
       delete root.dataset.octantDensity;

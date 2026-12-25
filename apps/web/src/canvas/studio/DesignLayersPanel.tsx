@@ -1,9 +1,10 @@
 import { CANVAS_MAX_DESIGN_FRAMES, type CanvasDesignBlock } from "@octant/contracts/canvas";
 import type { DesignLayerSummary } from "@octant/domain";
-import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Layers, Plus, Trash2 } from "../../ui/icons";
+import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Plus, Trash2 } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { designFrameDimensions } from "../blocks/designDocument";
+import { studioLayerRole } from "./studioLayerRole";
 import { STUDIO_FRAME_PRESETS, type StudioFramePreset, type StudioSelection } from "./studioTypes";
 
 export interface DesignLayersPanelProps {
@@ -51,7 +52,7 @@ export function DesignLayersPanel({
     >
       <section className="design-studio__section">
         <header className="design-studio__section-header">
-          <span className="design-studio__section-title">Frames</span>
+          <span className="oct-section-label">Frames</span>
           {readOnly || defaultPreset === undefined ? null : (
             <OctantTooltip
               label={
@@ -143,10 +144,7 @@ export function DesignLayersPanel({
 
       <section className="design-studio__section design-studio__section--grow">
         <header className="design-studio__section-header">
-          <span className="design-studio__section-title">
-            <Layers aria-hidden="true" size={16} />
-            Layers
-          </span>
+          <span className="oct-section-label">Layers</span>
           <span className="design-studio__section-count">{String(layers.length)}</span>
         </header>
         {layers.length === 0 ? (
@@ -160,6 +158,8 @@ export function DesignLayersPanel({
             {layers.map((layer) => {
               const selected = selection.layerId === layer.id;
               const hovered = hoveredLayerId === layer.id;
+              const role = studioLayerRole(layer);
+              const RoleIcon = role.icon;
               return (
                 <li
                   className={[
@@ -178,7 +178,7 @@ export function DesignLayersPanel({
                 >
                   <OctantButton
                     // The row shows the text shortened; its name reads it whole.
-                    aria-label={`${layer.tag} ${layer.readingText ?? layer.label}`}
+                    aria-label={`${role.name}, ${layer.readingText ?? layer.label}`}
                     className="design-studio__row-main"
                     data-testid={`design-layer-select-${layer.id}`}
                     onClick={() => onSelectLayer(layer.id)}
@@ -186,8 +186,9 @@ export function DesignLayersPanel({
                     type="button"
                     variant="bare"
                   >
-                    <span className="design-studio__tag">{layer.tag}</span>
-                    <span className="design-studio__row-label">
+                    <RoleIcon aria-hidden="true" size={16} />
+                    <span className="design-studio__row-role">{role.name}</span>
+                    <span className="design-studio__row-label design-studio__row-hint">
                       {layer.textPreview ?? layer.label}
                     </span>
                   </OctantButton>

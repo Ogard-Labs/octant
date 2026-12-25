@@ -18,13 +18,11 @@ import type {
 } from "@octant/contracts/linear-issues";
 import { decodeLinearIssueListInput } from "@octant/contracts/linear-issues";
 import {
-  ArrowLeft,
   Circle,
   CircleCheck,
   CircleDashed,
   CircleDot,
   CircleSlash,
-  RefreshCw,
   Search,
   SquarePen,
   Ticket,
@@ -33,22 +31,17 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { failureMessage } from "../lib/failureMessage";
-import {
-  absoluteTimeFormatter,
-  compactRelativeTimeLabel,
-  relativeTimeLabel,
-} from "../lib/relativeTime";
+import { relativeTimeLabel } from "../lib/relativeTime";
 import { Markdown } from "../markdown/Markdown";
-import { useMinuteTick } from "../polling/useMinuteTick";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
-import { WorkList, type WorkListState } from "../surface/WorkList";
+import { SurfaceHead, SurfaceHeader } from "../surface/SurfaceHeader";
+import { WorkList, WorkListRow, type WorkListState } from "../surface/WorkList";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { IssueListNotice } from "../tracker/IssueListNotice";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
 
 /** The issue a person chose to start a Code thread from, and the account it was read with. */
 export interface LinearIssueThreadStart {
@@ -70,7 +63,6 @@ export interface LinearIssueBrowserProps {
   readonly listIssueFilters: (accountRef?: string) => Promise<LinearIssueFilterOptions>;
   readonly accounts?: ReadonlyArray<IntegrationAccountEntry>;
   readonly defaultLinearTarget?: ProjectLinearTarget;
-  readonly onClose?: () => void;
   /** Hands the issue being read to a new Code thread, as Issues does. */
   readonly onStartThread?: (issue: LinearIssueThreadStart) => void;
 }
@@ -339,78 +331,52 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
       data-detail={detail.status === "idle" ? "none" : "open"}
     >
       <div className="pr-page__frame">
-        <header className="pr-page__list-head github-issue-browser__bar">
-          {detail.status === "idle" ? null : (
-            <OctantButton
-              aria-label="Back to issues"
-              className="github-issue-browser__back"
-              onClick={() => {
-                detailGenerationRef.current += 1;
-                setDetail({ status: "idle" });
-              }}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <ArrowLeft aria-hidden="true" size={16} />
-            </OctantButton>
-          )}
-          {props.onClose === undefined ? null : (
-            <OctantButton
-              aria-label="Back to workspace"
-              className="work-list__icon-button pr-page__list-back"
-              onClick={props.onClose}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <ArrowLeft aria-hidden="true" size={16} />
-            </OctantButton>
-          )}
-          <h1 className="pr-page__list-title oct-page-title">Linear</h1>
-          {readyAccounts.length > 1 ? (
-            <OctantSelectField
-              aria-label="Workspace"
-              className="linear-issue-browser__workspace"
-              onValueChange={(nextRef) => {
-                setAccountRef(nextRef);
-                setTeamId(ALL);
-                setStateId(ALL);
-                setAssigneeId(ALL);
-                setProjectId(ALL);
-              }}
-              options={readyAccounts.map((entry) => ({
-                id: entry.accountRef,
-                label: linearAccountDisplayLabel(entry),
-              }))}
-              placeholder="Workspace"
-              value={activeAccountRef ?? ""}
-              variant="bare"
-            />
-          ) : null}
-          <span className="oct-meta github-issue-browser__freshness" role="status">
-            {list.status === "error" ? (
-              "Last refresh failed"
-            ) : updatedAt !== undefined ? (
-              <ListAge at={updatedAt} />
-            ) : busy ? (
-              "Checking…"
-            ) : null}
-          </span>
-          <OctantTooltip label="Refresh issues">
-            <OctantButton
-              aria-label="Refresh issues"
-              className="linear-issue-browser__refresh"
-              disabled={busy}
-              onClick={() => setReloads((count) => count + 1)}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <RefreshCw aria-hidden="true" size={16} />
-            </OctantButton>
-          </OctantTooltip>
-        </header>
+        <SurfaceHead>
+          <SurfaceHeader
+            backLabel="Back to issues"
+            onBack={
+              detail.status === "idle"
+                ? undefined
+                : () => {
+                    detailGenerationRef.current += 1;
+                    setDetail({ status: "idle" });
+                  }
+            }
+            refresh={{
+              label: "Refresh issues",
+              // A read that failed with nothing kept leaves no list to give an age.
+              updatedAt: list.status === "error" && list.page === undefined ? undefined : updatedAt,
+              busy,
+              failed: list.status === "error",
+              onRefresh: () => setReloads((count) => count + 1),
+            }}
+            {...(readyAccounts.length > 1
+              ? {
+                  scope: (
+                    <OctantSelectField
+                      aria-label="Workspace"
+                      className="linear-issue-browser__workspace"
+                      onValueChange={(nextRef) => {
+                        setAccountRef(nextRef);
+                        setTeamId(ALL);
+                        setStateId(ALL);
+                        setAssigneeId(ALL);
+                        setProjectId(ALL);
+                      }}
+                      options={readyAccounts.map((entry) => ({
+                        id: entry.accountRef,
+                        label: linearAccountDisplayLabel(entry),
+                      }))}
+                      placeholder="Workspace"
+                      value={activeAccountRef ?? ""}
+                      variant="bare"
+                    />
+                  ),
+                }
+              : {})}
+            title="Linear"
+          />
+        </SurfaceHead>
         <div className="pr-page__list">
           <div className="pr-page__list-sub">
             <span className="oct-meta pr-page__list-count">
@@ -507,10 +473,20 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
               <WorkList ariaLabel="Linear issues">
                 {page.rows.map((row) => (
                   <li key={row.id}>
-                    <LinearIssueListRow
-                      onSelect={() => void openIssue(row.id)}
-                      row={row}
+                    <WorkListRow
+                      author={row.assignee ?? "Unassigned"}
+                      // The state's name as a quiet chip on the meta line: the
+                      // glyph alone carries its colour, where a purple check
+                      // beside a green chip gave Done two.
+                      extras={<OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>}
+                      id={row.id}
+                      onSelect={(id) => void openIssue(id)}
+                      reference={row.identifier}
                       selected={selectedId === row.id}
+                      selection="current"
+                      state={linearStateGlyph(row.state)}
+                      title={row.title}
+                      {...(row.createdAt === undefined ? {} : { openedAt: row.createdAt })}
                     />
                   </li>
                 ))}
@@ -587,7 +563,6 @@ function readerIssueId(detail: DetailState): string | undefined {
   return detail.status === "idle" ? undefined : detail.id;
 }
 
-/** The header's freshness, in the words Issues and Pull requests use. */
 /**
  * A failed read of the list. When it asked again for the list that was last
  * read, the rows from that read stay listed under the notice; for another
@@ -609,15 +584,6 @@ function listFailure(
   return lastRead !== undefined && lastRead.query === query && lastRead.accountRef === accountRef
     ? { status: "error", message, page: lastRead.page }
     : { status: "error", message };
-}
-
-function ListAge({ at }: { readonly at: number }) {
-  const now = useMinuteTick();
-  return (
-    <time title={absoluteTimeFormatter.format(at)}>
-      Updated {relativeTimeLabel(new Date(at).toISOString(), now.getTime())}
-    </time>
-  );
 }
 
 /** The Issues page's words; Load more under the list says when there are more. */
@@ -648,63 +614,6 @@ function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
   return { label: state.name, tone: forge === "open" ? "open" : "unknown", Icon };
 }
 
-/**
- * The shared work-list row, drawn here because a Linear issue has an
- * identifier instead of a number and may carry no date.
- */
-function LinearIssueListRow(props: {
-  readonly row: LinearIssueRow;
-  readonly selected: boolean;
-  readonly onSelect: () => void;
-}) {
-  const { row } = props;
-  const state = linearStateGlyph(row.state);
-  const { Icon } = state;
-  const forgeState = state.forgeState ?? state.tone;
-  return (
-    <OctantButton
-      aria-current={props.selected ? "true" : undefined}
-      className="work-list__row"
-      onClick={props.onSelect}
-      type="button"
-      variant="bare"
-    >
-      <span
-        aria-label={state.label}
-        className="work-list__state"
-        data-forge-state={forgeState}
-        data-pr-state={state.tone}
-        data-state={state.tone}
-        role="img"
-      >
-        <Icon aria-hidden="true" size={16} />
-      </span>
-      <span className="work-list__title" title={row.title}>
-        {row.title}
-      </span>
-      {/* The state is its own chip, quiet: the glyph alone carries the
-          workflow type's colour, where a purple check beside a green chip gave
-          Done two. The identifier keeps one ink whatever the state. */}
-      <span className="work-list__status-cell">
-        <OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>
-      </span>
-      <span className="work-list__meta">
-        <span className="work-list__meta-text">{row.assignee ?? "Unassigned"}</span>
-        {row.createdAt === undefined ? null : (
-          <time
-            className="work-list__meta-text"
-            dateTime={row.createdAt}
-            title={`Opened ${absoluteTimeFormatter.format(new Date(row.createdAt))}`}
-          >
-            {compactRelativeTimeLabel(row.createdAt)}
-          </time>
-        )}
-      </span>
-      <span className="work-list__number">{row.identifier}</span>
-    </OctantButton>
-  );
-}
-
 function IssueDetail(props: {
   readonly detail: LinearIssueDetail;
   readonly onStartThread?: () => void;
@@ -729,9 +638,7 @@ function IssueDetail(props: {
               <OctantButton
                 className="github-issue-browser__start"
                 onClick={props.onStartThread}
-                size="sm"
                 type="button"
-                variant="ghost"
               >
                 <SquarePen aria-hidden="true" size={16} />
                 Start a thread

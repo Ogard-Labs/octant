@@ -9,6 +9,7 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { buildAgentRunForest, isAgentRunActiveStatus } from "@octant/domain";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import {
   AgentRunClientFailure,
   type AgentRunClient,
@@ -20,7 +21,9 @@ import { useCallback, useId, useMemo, useState } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
 import { InfoTip } from "../shell/PaneBar";
+import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { AgeCell, EmptyCell, LeadingMark, StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import {
@@ -31,14 +34,14 @@ import {
   OctantMenuRoot,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   agentRunAcknowledgementLabel,
   agentRunAuthoritySummary,
   agentRunCenterThreadTarget,
-  agentRunLifecycleLabel,
   agentRunModeLabel,
   agentRunRecoveryLabel,
   agentRunRouteLabel,
@@ -52,7 +55,7 @@ import {
   type AgentsCenterController,
   type AgentsListQuestion,
 } from "./useAgentsCenterController";
-import { agentStatusTone, runTimeCell, startedCell, usageCell } from "./agentsTable";
+import { runTimeCell, usageCell } from "./agentsTable";
 import { FollowUpControl } from "./FollowUpControl";
 import { AgentsCenterGraph } from "./AgentsCenterGraph";
 
@@ -67,7 +70,6 @@ export interface AgentsCenterProps {
     readonly canvasId: CanvasId;
     readonly projectId: ProjectId;
   }) => void;
-  readonly onClose?: () => void;
   /** Unused by the page: an empty Runs or Graph says when agents appear rather than offering Start a thread. */
   readonly onStartThread?: () => void;
   readonly narrow?: boolean;
@@ -165,7 +167,9 @@ export function AgentsCenter(props: AgentsCenterProps) {
     <Surface
       ariaLabel="Agents"
       className="agents-center"
-      measure="wide"
+      // The graph and a run beside the list take the page's full width; the
+      // list alone ends where every list does.
+      measure={showGraph || (view !== "active" && detailOpen) ? "wide" : "list"}
       header={
         <SurfaceHeader
           title="Agents"
@@ -181,7 +185,6 @@ export function AgentsCenter(props: AgentsCenterProps) {
                   />
                 ),
               })}
-          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
     >
@@ -264,8 +267,8 @@ export function AgentsCenter(props: AgentsCenterProps) {
             <div className="agents-center__detail-pane">
               <AgentsCenterDetail
                 // A different run is a different pane: without the key, a Stop
-                // confirmation raised for one run carried over to the next and
-                // its handler cancelled the newly selected run.
+                // question asked of one run carried over to the next and its
+                // answer cancelled the newly selected run.
                 key={String(selected.runId)}
                 controls={controls}
                 controller={controller}
@@ -425,13 +428,12 @@ function AgentsCenterListBody(props: {
   // its own and drift apart by a few milliseconds.
   const now = useMemo(() => new Date().toISOString(), [controller.visibleItems]);
   if (controller.list.status === "loading") {
-    return <OctantEmpty eyebrow="Agents" state="loading" title="Loading agents" />;
+    return <OctantEmpty state="loading" title="Loading agents" />;
   }
   if (controller.list.status === "unavailable") {
     return (
       <OctantEmpty
         action={{ label: "Retry", onClick: controller.retryList }}
-        eyebrow="Agents"
         message={controller.list.message}
         role="alert"
         state="disconnected"
@@ -485,13 +487,10 @@ function AgentsCenterListBody(props: {
       </div>
     );
   }
-  const contextLabel = (item: AgentRunCenterSummary) => {
-    const project =
-      item.projectId === undefined
-        ? "No Project"
-        : (props.projectNames.get(String(item.projectId)) ?? "Project");
-    return `${agentRunModeLabel(item.mode)} · ${project}`;
-  };
+  const contextOf = (item: AgentRunCenterSummary) => ({
+    mode: agentRunModeLabel(item.mode),
+    project: agentRunProject(item, props.projectNames),
+  });
   // While a filter refreshes, the rows can still belong to the previous query.
   const [first] = controller.visibleItems;
   const sharedContext =
@@ -500,7 +499,7 @@ function AgentsCenterListBody(props: {
     controller.visibleItems.every(
       (item) => item.mode === first.mode && item.projectId === first.projectId,
     )
-      ? contextLabel(first)
+      ? contextOf(first)
       : undefined;
   const contextDescription = sharedContext === undefined ? "" : ` ${contextId}`;
   return (
@@ -509,8 +508,9 @@ function AgentsCenterListBody(props: {
         <span className="agents-table__agent">
           Agent
           {sharedContext === undefined ? null : (
-            <span id={contextId} title={sharedContext}>
-              {sharedContext}
+            <span id={contextId} title={`${sharedContext.mode} · ${sharedContext.project.name}`}>
+              {`${sharedContext.mode} · `}
+              <ProjectNamed {...sharedContext.project} />
             </span>
           )}
         </span>
@@ -533,6 +533,7 @@ function AgentsCenterListBody(props: {
           const rowId = `agents-row-${String(summary.runId)}`;
           const needsAcknowledgement =
             summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
+          const context = contextOf(summary);
           const usage = usageCell(summary);
           const runTime = runTimeCell(summary, now);
           const selected = controller.selectedId === String(summary.runId);
@@ -555,42 +556,42 @@ function AgentsCenterListBody(props: {
                 type="button"
                 variant="bare"
               >
-                <span className="agents-center-row__agent">
-                  <span className="oct-row-label surface-table__label">{summary.task}</span>
-                  <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
-                    {`${summary.parentThreadTitle} · `}
-                    {sharedContext === undefined ? `${contextLabel(summary)} · ` : null}
-                    <span className="agents-center-row__provider">
-                      <RanOn providerLabels={props.providerLabels} route={summary.route} />
+                <span className="surface-table__lead">
+                  <LeadingMark>
+                    <ProjectMark {...context.project} size={20} />
+                  </LeadingMark>
+                  <span className="surface-table__text">
+                    <span className="oct-row-label surface-table__label">{summary.task}</span>
+                    <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
+                      {`${summary.parentThreadTitle} · `}
+                      {sharedContext !== undefined
+                        ? null
+                        : `${context.mode} · ${context.project.name} · `}
+                      <span className="agents-center-row__provider">
+                        <RanOn providerLabels={props.providerLabels} route={summary.route} />
+                      </span>
                     </span>
                   </span>
                 </span>
-                <span className="agents-center-row__status" id={`${rowId}-state`}>
-                  <OctantStatusChip
-                    className="agents-center-row__state"
-                    data-lifecycle={summary.lifecycleStatus}
-                    {...(summary.lifecycleStatus === "running" ? { glyph: "spinner" } : {})}
-                    tone={agentStatusTone(summary.lifecycleStatus)}
-                  >
-                    {agentRunLifecycleLabel(summary.lifecycleStatus)}
-                  </OctantStatusChip>
-                  <span className="agents-center-row__quiet">
-                    {needsAcknowledgement ? "Needs acknowledgement" : ""}
-                  </span>
+                <StateCell
+                  id={`${rowId}-state`}
+                  state={RUN_STATUS_PRESENTATION[summary.lifecycleStatus]}
+                  {...(needsAcknowledgement ? { note: "Needs acknowledgement" } : {})}
+                />
+                <AgeCell at={summary.createdAt} id={`${rowId}-started`} now={Date.parse(now)} />
+                <span className="surface-table__figure" id={`${rowId}-time`}>
+                  {runTime === "" ? <EmptyCell spoken="No run time" /> : runTime}
                 </span>
-                <span className="agents-center-row__figure" id={`${rowId}-started`}>
-                  {startedCell(summary.createdAt, now)}
-                </span>
-                <span className="agents-center-row__figure" id={`${rowId}-time`}>
-                  {runTime === "" ? <EmptyFigure spoken="No run time" /> : runTime}
-                </span>
-                <span className="agents-center-row__figure" id={`${rowId}-usage`}>
+                <span
+                  className="surface-table__figure agents-center-row__usage"
+                  id={`${rowId}-usage`}
+                >
                   {usage.primary === "" ? (
-                    <EmptyFigure spoken="No usage reported" />
+                    <EmptyCell spoken="No usage reported" />
                   ) : (
                     <>
                       <span>{usage.primary}</span>
-                      <span className="agents-center-row__quiet">{usage.secondary}</span>
+                      <span className="oct-meta surface-table__meta">{usage.secondary}</span>
                     </>
                   )}
                 </span>
@@ -636,20 +637,18 @@ function AgentsCenterListBody(props: {
   );
 }
 
-/**
- * A cell with nothing to report: a dash in the meta ink, so the column reads
- * as answered. Blank cells left two of five columns empty on most rows and
- * the table looked unfinished (maintainer request, 2026-11-29).
- */
-function EmptyFigure(props: { readonly spoken: string }) {
-  return (
-    <>
-      <span aria-hidden="true" className="agents-center-row__quiet">
-        —
-      </span>
-      <span className="sr-only">{props.spoken}</span>
-    </>
-  );
+interface AgentRunProject {
+  readonly projectId?: string;
+  readonly name: string;
+}
+
+function agentRunProject(
+  run: Pick<AgentRunCenterSummary, "projectId">,
+  names: ReadonlyMap<string, string>,
+): AgentRunProject {
+  if (run.projectId === undefined) return { name: "No Project" };
+  const projectId = String(run.projectId);
+  return { projectId, name: names.get(projectId) ?? "Project" };
 }
 
 function AgentsCenterDetail(props: {
@@ -689,9 +688,7 @@ function AgentsCenterDetail(props: {
       </header>
 
       <p className="agents-center-detail__state">
-        <span data-lifecycle={props.summary.lifecycleStatus}>
-          {agentRunLifecycleLabel(props.summary.lifecycleStatus)}
-        </span>
+        <StateCell state={RUN_STATUS_PRESENTATION[props.summary.lifecycleStatus]} />
         <span>{agentRunAcknowledgementLabel(props.summary.resultAcknowledgement)}</span>
         <span>{agentRunUsageQualityLabel(props.summary.usageQuality)}</span>
       </p>
@@ -718,7 +715,7 @@ function AgentsCenterDetail(props: {
         )}
         {stoppable ? (
           <OctantButton onClick={() => setConfirmingStop(true)} type="button" variant="secondary">
-            Stop agents
+            Stop run…
           </OctantButton>
         ) : null}
         {canRetry ? (
@@ -783,36 +780,25 @@ function AgentsCenterDetail(props: {
         ) : null}
       </div>
 
-      {confirmingStop && stoppable ? (
-        <div
-          aria-label="Confirm stopping this run"
-          className="agents-center-detail__confirm"
-          role="group"
-        >
-          <p>
-            Stop this run and any agents it started? Their work is cancelled and cannot be resumed.
-          </p>
-          <div>
-            <OctantButton
-              onClick={() => {
-                setConfirmingStop(false);
-                void props.controls
-                  .cancel({ runId: String(props.summary.runId) })
-                  .then((message) => {
-                    if (message !== undefined) props.controller.setNotice(message);
-                  });
-              }}
-              type="button"
-              variant="destructive"
-            >
-              Stop this run
-            </OctantButton>
-            <OctantButton onClick={() => setConfirmingStop(false)} type="button" variant="ghost">
-              Keep running
-            </OctantButton>
-          </div>
-        </div>
-      ) : null}
+      <OctantDialogPresence>
+        {confirmingStop && stoppable ? (
+          <OctantConfirmDialog
+            confirmLabel="Stop run"
+            destructive
+            onCancel={() => setConfirmingStop(false)}
+            onConfirm={() => {
+              setConfirmingStop(false);
+              void props.controls.cancel({ runId: String(props.summary.runId) }).then((message) => {
+                if (message !== undefined) props.controller.setNotice(message);
+              });
+            }}
+            title={`Stop “${props.summary.task}”?`}
+          >
+            This run and any agents it started stop where they are. Work they have not reported yet
+            is lost, and a stopped run cannot be resumed.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
 
       {lifecycleStatus === "running" || lifecycleStatus === "waiting" ? (
         <form
@@ -858,9 +844,7 @@ function AgentsCenterDetail(props: {
         <div>
           <dt>Project</dt>
           <dd>
-            {props.summary.projectId === undefined
-              ? "No Project"
-              : (props.projectNames.get(String(props.summary.projectId)) ?? "Project")}
+            <ProjectNamed {...agentRunProject(props.summary, props.projectNames)} />
           </dd>
         </div>
         <div>

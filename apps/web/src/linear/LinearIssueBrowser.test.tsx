@@ -56,7 +56,6 @@ function renderBrowser(
       getIssue={getIssue}
       listIssueFilters={listIssueFilters}
       listIssues={listIssues}
-      onClose={() => undefined}
       {...(options.onStartThread === undefined ? {} : { onStartThread: options.onStartThread })}
     />,
   );
@@ -102,7 +101,6 @@ describe("Linear issue browser", () => {
         getIssue={vi.fn(async () => detail)}
         listIssueFilters={vi.fn(async () => filters)}
         listIssues={listIssues}
-        onClose={() => undefined}
       />,
     );
     await waitFor(() =>
@@ -266,6 +264,10 @@ describe("Linear issue browser", () => {
       "data-forge-state",
       "completed",
     );
+    // The Issues page's own row: the state's name sits on the meta line, so a
+    // Linear row is no taller than a GitHub one, and the identifier keeps one ink.
+    expect(within(list).getByText("Done").closest(".work-list__meta")).not.toBeNull();
+    expect(within(list).getByText("ENG-14")).not.toHaveAttribute("data-forge-state");
     // "2 issues shown" beside Issues' "12 issues": Load more says there are more.
     expect(screen.getByText("2 issues")).toBeVisible();
     expect(screen.getByRole("button", { name: "Load more" })).toBeVisible();
@@ -295,7 +297,9 @@ describe("Linear issue browser", () => {
     renderBrowser({ onStartThread });
     await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
     const article = await screen.findByRole("article", { name: "ENG-12" });
-    await user.click(within(article).getByRole("button", { name: "Start a thread" }));
+    const start = within(article).getByRole("button", { name: "Start a thread" });
+    expect(start).toHaveAttribute("data-variant", "default");
+    await user.click(start);
     expect(onStartThread).toHaveBeenCalledWith({
       id: row.id,
       identifier: "ENG-12",
@@ -457,7 +461,6 @@ describe("Linear issue browser", () => {
         getIssue={vi.fn(async () => detail)}
         listIssueFilters={listIssueFilters}
         listIssues={listIssues}
-        onClose={() => undefined}
       />,
     );
     expect(await screen.findByLabelText("Workspace")).toBeInTheDocument();
@@ -481,7 +484,6 @@ describe("Linear issue browser", () => {
         getIssue={vi.fn(async () => detail)}
         listIssueFilters={listIssueFilters}
         listIssues={listIssues}
-        onClose={() => undefined}
       />,
     );
     await waitFor(() => expect(listIssues).toHaveBeenCalledWith({}, "acct-company"));

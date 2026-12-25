@@ -116,7 +116,7 @@ export function ConnectAcceptance(props: {
         >
           <AcceptCode code={code} />
           <Waiting words="Waiting for you to type it…" />
-          <Quiet words="Give this code to nobody. Nothing asks? Open Settings › Octant Connect on that computer." />
+          <Quiet words="Give this code to nobody. Nothing asks? Open Settings › Computers & devices on that computer." />
           <StepLinks links={[signOut]} />
         </ConnectStep>
       );
@@ -198,13 +198,13 @@ function NoComputer(props: {
     signedIn === undefined
       ? {
           title: "Sign in on a computer",
-          body: `None of your computers is signed in yet. On one, open Octant › Settings › Octant Connect and sign in as ${props.email}. Then type this phone's code there.`,
+          body: `None of your computers is signed in yet. On one, open Octant › Settings › Computers & devices and sign in as ${props.email}. Then type this phone's code there.`,
           waiting: "Waiting for your first computer…",
         }
       : left
         ? {
             title: "No computer is on your list",
-            body: "Open Octant on one of your computers. Settings › Octant Connect says there how to go on.",
+            body: "Open Octant on one of your computers. Settings › Computers & devices says there how to go on.",
             waiting: "Waiting for your computer…",
           }
         : {

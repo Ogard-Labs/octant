@@ -1,4 +1,4 @@
-import type { PairedWaitingRow } from "../notifications/nextWaitingThread";
+import type { PairedWaitingRow, UnlistedWaitingThread } from "../notifications/nextWaitingThread";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -10,7 +10,6 @@ import type { GithubCloneClient } from "@octant/client-runtime/github-clone-clie
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
 import {
-  type CodeBoardCard,
   type CodeBoardQuery,
   type CodeBoardView,
   type ProjectId,
@@ -25,20 +24,23 @@ import type { PaneId } from "@octant/contracts/shell";
 import { localHostDisplayName, type createLocalServerClient } from "@octant/client-runtime";
 import { useMemo } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
-import type { ContinueCards } from "../code/useContinueCards";
+import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { BoardEntry } from "../threadBoard/readThreadBoard";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
 import type {
-  HomeBoardSources,
+  HomeReadSources,
   HomeGitlabPullRequests,
   HomeReadAvailability,
   IssuesReadSource,
   OtherComputerAsk,
   PinnedThreadEntry,
   WorkingThreadsReadSource,
-} from "../home/board/reads/sources";
+} from "../home/sections/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
 import { computerConnection, sameHostOrigin } from "../home/computers";
-import type { HomeThreadCounts } from "../home/HomeStatusLine";
+import { githubLoginsByProject } from "../home/forgeLogins";
+import type { HomeThreadCounts } from "../home/homeCounts";
+import type { HomeBoard } from "../home/useHomeBoard";
 import {
   isChildPendingRequest,
   type WaitingAskAnswerClients,
@@ -81,6 +83,7 @@ export interface HomeStartInput {
     | "openInbox"
     | "openProject"
     | "openProjectCreate"
+    | "openReviewForThread"
     | "openRunningService"
     | "openSettings"
     | "openSidebarList"
@@ -120,7 +123,7 @@ export interface HomeStartInput {
   readonly codeNavigation?: ReadonlyArray<CodeThreadNavigationItem> | undefined;
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
-  /** Active Code Projects on this computer, for excluding already-cloned repositories. */
+  /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
   readonly codeProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
     | undefined;
@@ -158,6 +161,7 @@ export interface HomeStartInput {
   /** What the person's other computers hold for them, each opened on its own computer. */
   readonly otherComputerAsks: ReadonlyArray<OtherComputerAsk>;
   readonly pairedWaiting?: readonly PairedWaitingRow[];
+  readonly unlistedWaiting?: readonly UnlistedWaitingThread[];
   readonly pairedRequestsUnavailable?: boolean;
   readonly onOpenOtherComputerAsk: (hostId: string, threadId: string) => void;
   readonly now: number;
@@ -196,12 +200,16 @@ export interface HomeStartInput {
   readonly workingNowProjectNames: ReadonlyMap<string, string>;
   readonly workingNowProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly workingNowThreads: ReadonlyArray<WorkingNowThread>;
+  /** The threads the sidebar counts as Finished, of every kind. */
+  readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly workRequestClient: LaunchedShellClients["workRequestClient"];
   readonly workTurnClient: WorkTurnClient;
   readonly workspace: ShellController["workspace"];
-  /** Code's threads to pick back up, read from its board while Home is open. */
-  readonly continueCards?: ContinueCards;
-  readonly onOpenContinueCard?: (card: CodeBoardCard) => void;
+  /** The host's board of Code and Work threads, read while Home is open. */
+  readonly board: HomeBoard;
+  readonly onOpenBoardEntry: (entry: BoardEntry) => void;
+  /** Whether the sidebar is on screen and lists threads. */
+  readonly sidebarListsThreads: boolean;
   /** The open issues' sources, while GitHub or Linear is on. */
   readonly issues?: IssuesReadSource;
 }
@@ -213,9 +221,9 @@ export interface HomeStartInput {
  */
 export type HomeSources = Omit<
   HomeStartInput,
-  | "continueCards"
+  | "board"
   | "issues"
-  | "onOpenContinueCard"
+  | "onOpenBoardEntry"
   | "loadHomePullRequests"
   | "gitlabPullRequests"
   | "needsYouCoordinatorTitles"
@@ -223,18 +231,22 @@ export type HomeSources = Omit<
   | "workingNowBoardFacts"
   | "workingNowModes"
 > & {
-  /** Code's own navigation revision: Recent work reads the board again when it moves. */
+  /** Code's own navigation revision: Home reads the board again when it moves. */
   readonly codeNavigationRevision: number;
-  /** The counts New thread's foot line shows, for Home's status line. */
+  /** Work's, for the same read. */
+  readonly workNavigationRevision: number;
+  /** What the window's thread lists count, for Home's own line of them. */
   readonly counts: HomeThreadCounts;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
+  /** Absent while Work threads are off. */
+  readonly loadWorkBoard: WorkThreadClient["queryBoard"] | undefined;
 };
 
 /**
  * Hold sources stable until an input changes. A fresh record on every
- * window render would cause each tile to read again.
+ * window render would make every section read again.
  */
-export function useHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefined {
+export function useHomeReadSources(input: HomeStartInput): HomeReadSources | undefined {
   const retained = useRetainedRecord(input);
   const { isDesktop, serverUrl, windowCapability, workspace } = retained;
   const handovers = useMemo(() => {
@@ -248,7 +260,7 @@ export function useHomeBoardSources(input: HomeStartInput): HomeBoardSources | u
       );
     };
   }, [isDesktop, serverUrl, windowCapability, workspace]);
-  return useMemo(() => buildHomeBoardSources(retained, handovers), [retained, handovers]);
+  return useMemo(() => buildHomeReadSources(retained, handovers), [retained, handovers]);
 }
 
 /** Whether the pull-request snapshot can be read here; not known yet is loading. */
@@ -257,6 +269,10 @@ function pullRequestAvailability(input: {
   readonly capability: PullRequestCardCapability | undefined;
   readonly openSettings: HomeStartInput["actions"]["openSettings"];
 }): HomeReadAvailability {
+  const settings = (label: string) => ({
+    label,
+    onSelect: () => void input.openSettings({ section: "github", setting: "github-connection" }),
+  });
   if (!input.pluginEffective) return { status: "unavailable", sentence: "GitHub is off." };
   if (input.capability === undefined) return { status: "loading" };
   if (
@@ -267,31 +283,43 @@ function pullRequestAvailability(input: {
   ) {
     return { status: "available" };
   }
-  const action = {
-    label: "GitHub settings",
-    onSelect: () => void input.openSettings({ section: "github", setting: "github-connection" }),
-  };
   switch (input.capability.reason) {
     case "insecure-storage":
-      return { status: "unavailable", sentence: "GitHub sign-in needs secure storage.", action };
+      return {
+        status: "unavailable",
+        sentence: "GitHub sign-in needs secure storage.",
+        action: settings("GitHub settings"),
+      };
     case "unauthorized":
-      return { status: "unavailable", sentence: "GitHub is not connected.", action };
+      return {
+        status: "unavailable",
+        sentence: "GitHub is not connected.",
+        action: settings("Connect"),
+      };
     case "scope-limited":
       return {
         status: "unavailable",
         sentence: "GitHub has not granted access to pull requests.",
-        action,
+        action: settings("GitHub settings"),
       };
     case "external-token":
       return {
         status: "unavailable",
         sentence: "An external token is blocking GitHub access.",
-        action,
+        action: settings("GitHub settings"),
       };
     case "rate-limited":
-      return { status: "unavailable", sentence: "GitHub reached its rate limit. Try again later." };
+      return {
+        status: "unavailable",
+        sentence: "GitHub reached its rate limit. Try again later.",
+        action: settings("GitHub settings"),
+      };
     default:
-      return { status: "unavailable", sentence: "Octant could not check GitHub access." };
+      return {
+        status: "unavailable",
+        sentence: "Octant could not check GitHub access.",
+        action: settings("GitHub settings"),
+      };
   }
 }
 
@@ -300,6 +328,7 @@ function repositoryAvailability(input: {
   readonly pluginEffective: boolean;
   readonly capability: RepositoryCatalogueCapability | undefined;
   readonly client: GithubClient | undefined;
+  readonly openSettings: HomeStartInput["actions"]["openSettings"];
 }): HomeReadAvailability {
   if (!input.pluginEffective) return { status: "unavailable", sentence: "GitHub is off." };
   if (input.capability === undefined) return { status: "loading" };
@@ -308,6 +337,11 @@ function repositoryAvailability(input: {
       status: "unavailable",
       sentence:
         input.capability.unavailableSentence ?? "Sign in to GitHub to see your repositories.",
+      action: {
+        label: "Connect",
+        onSelect: () =>
+          void input.openSettings({ section: "github", setting: "github-connection" }),
+      },
     };
   }
   if (input.client === undefined) {
@@ -323,10 +357,10 @@ function repositoryAvailability(input: {
  * Home combines the window's enabled thread kinds. Keep each row's original
  * client and open action, even while a different layout is underneath.
  */
-function buildHomeBoardSources(
+function buildHomeReadSources(
   input: HomeStartInput,
-  handovers: HomeBoardSources["handovers"],
-): HomeBoardSources | undefined {
+  handovers: HomeReadSources["handovers"],
+): HomeReadSources | undefined {
   const {
     actions,
     activeMode,
@@ -409,6 +443,7 @@ function buildHomeBoardSources(
     else if (mode === "work") actions.selectWorkThread(threadId);
     else actions.selectCodeThread(threadId);
   };
+  const openListed = ({ mode, thread }: WorkingNowThread) => openThread(mode, thread.threadId);
   // The Board is one destination regardless of the underlying workspace.
   const openRunning = () => {
     if (!threadBoardAvailable) {
@@ -440,6 +475,7 @@ function buildHomeBoardSources(
     pluginEffective: githubPluginEffective,
     capability: input.githubRepositoryCatalogueCapability,
     client: input.githubClient,
+    openSettings: actions.openSettings,
   });
   const localRepositoryKeys = new Set<string>();
   for (const project of input.codeProjects ?? []) {
@@ -569,6 +605,9 @@ function buildHomeBoardSources(
             onOpenInbox: actions.openInbox,
             otherComputerAsks,
             ...(input.pairedWaiting === undefined ? {} : { pairedWaiting: input.pairedWaiting }),
+            ...(input.unlistedWaiting === undefined
+              ? {}
+              : { unlistedWaiting: input.unlistedWaiting }),
             pairedRequestsUnavailable: input.pairedRequestsUnavailable === true,
             onOpenOtherComputerAsk,
             onOpenThread: (request) => {
@@ -590,6 +629,7 @@ function buildHomeBoardSources(
     pullRequests: {
       availability: pullRequests,
       viewerLogin,
+      projectLogins: githubLoginsByProject(input.codeProjects ?? []),
       load: loadHomePullRequests,
       onOpenRow: (row: PullRequestCardRow) => {
         actions.closeWorkspaceReaders();
@@ -604,13 +644,22 @@ function buildHomeBoardSources(
       onOpenAll: openPullRequests,
       ...(input.gitlabPullRequests === undefined ? {} : { gitlab: input.gitlabPullRequests }),
     },
+    board: { ...input.board, onOpenEntry: input.onOpenBoardEntry },
+    finished: {
+      threads: input.finishedThreads,
+      projectNames: workingNowProjectNames,
+      onOpenThread: openListed,
+      onReview: (entry) => {
+        input.onOpenBoardEntry(entry);
+        actions.openReviewForThread(String(entry.card.threadId));
+      },
+      onOpenAll: actions.openInbox,
+    },
     recentWork: {
-      ...(input.continueCards === undefined ? {} : { continueCards: input.continueCards }),
       threads: workingNowThreads,
       projectNames: workingNowProjectNames,
-      onOpenCard: (card) => input.onOpenContinueCard?.(card),
-      onOpenThread: ({ mode, thread }) => openThread(mode, thread.threadId),
-      onOpenList: actions.closeWorkspaceReaders,
+      onOpenThread: openListed,
+      listedInSidebar: input.sidebarListsThreads,
     },
     issues: input.issues,
     services:
@@ -711,7 +760,6 @@ function buildHomeBoardSources(
       threads: [...pinnedCodeThreads, ...pinnedModeThreads],
       projectNames: allProjectNames,
       onOpenThread: (threadId, mode) => openThread(mode, threadId),
-      onOpenList: actions.closeWorkspaceReaders,
     },
     failingChecks: {
       availability: pullRequests,
@@ -743,8 +791,8 @@ function buildHomeBoardSources(
       },
     },
     turns: usageClient === undefined ? undefined : { client: usageClient },
-    // Home is one board in every mode (maintainer decision, 2026-12-04), so
-    // This week reads wherever the host can, no longer only in Code.
+    // Home is one page in every mode (maintainer decision, 2026-12-04), so
+    // its week reads wherever the host can.
     activity:
       readHomeActivity === undefined
         ? undefined

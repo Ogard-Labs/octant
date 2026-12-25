@@ -60,7 +60,7 @@ describe("HostWorktreesSettings", () => {
     expect(await screen.findByText("feature")).toBeVisible();
     expect(screen.getByText(/Has commits only here/u)).toBeVisible();
     expect(screen.getByText(/Folder is gone/u)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Forget" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Forget…" })).toBeVisible();
   });
 
   it("asks about commits only on the branch, then sends back exactly those it showed", async () => {
@@ -77,7 +77,7 @@ describe("HostWorktreesSettings", () => {
     render(<HostWorktreesSettings client={fake} />);
     const row = (await screen.findByText("feature")).closest("[data-setting-id]");
     if (!(row instanceof HTMLElement)) throw new Error("expected the worktree's row");
-    await user.click(within(row).getByRole("button", { name: "Remove" }));
+    await user.click(within(row).getByRole("button", { name: "Remove…" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove worktree" }),
     );
@@ -99,7 +99,7 @@ describe("HostWorktreesSettings", () => {
     const user = userEvent.setup();
     const { fake, removeWorktree } = client([{ kind: "host-worktree-forgotten" }]);
     render(<HostWorktreesSettings client={fake} />);
-    await user.click(await screen.findByRole("button", { name: "Remove 1 merged or gone" }));
+    await user.click(await screen.findByRole("button", { name: "Remove 1 merged or gone…" }));
     // It asks first, as a single removal does: ignored files go with each folder.
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/ignored files/u)).toBeVisible();
@@ -114,7 +114,7 @@ describe("HostWorktreesSettings", () => {
     const { fake, removeWorktree } = client([]);
     removeWorktree.mockRejectedValueOnce(new Error("network down"));
     render(<HostWorktreesSettings client={fake} />);
-    await user.click(await screen.findByRole("button", { name: "Remove 1 merged or gone" }));
+    await user.click(await screen.findByRole("button", { name: "Remove 1 merged or gone…" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Remove worktrees" }));
     expect(await screen.findByText("Removed 0 worktrees; 1 could not be removed.")).toBeVisible();

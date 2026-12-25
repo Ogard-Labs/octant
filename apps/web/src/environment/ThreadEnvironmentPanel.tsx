@@ -171,11 +171,13 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
           icon={Folder}
           label={props.summary.identity.label}
           {...(props.projectAction === undefined ? {} : { onClick: props.projectAction })}
-          path={
-            path === undefined && branch === undefined && identity.detail !== identity.label
-              ? identity.detail
-              : undefined
-          }
+          {...(path === undefined && branch === undefined && identity.detail !== identity.label
+            ? // Only a Work thread's folder is a path. Every other detail is a
+              // word ("Reconnecting"), so it stands where the values do.
+              props.mode === "work" && identity.status === "available"
+              ? { path: identity.detail }
+              : { detail: identity.detail }
+            : {})}
           title={sentence}
         />
         {path ? <EnvironmentPathButton key={path} label="Copy checkout path" path={path} /> : null}

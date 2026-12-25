@@ -28,9 +28,9 @@ describe("ChatSettingsView", () => {
     // Every default is a setting row in the open Settings grammar, with the
     // research default as a switch rather than a checkbox.
     expect(screen.getByRole("form", { name: "Text conversations" })).toHaveClass("setgroup");
-    expect(screen.getByRole("form", { name: "Text conversations" }).closest("section")).toHaveClass(
-      "settings-card-section--open",
-    );
+    // It is one part of the Threads page's fold, so it draws no section of its own.
+    expect(screen.getByText("Text conversations")).toHaveClass("setgroup-head");
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Enable research by default" })).toBeVisible();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     // Settings keep what you change; only the instructions wait for their own
@@ -39,7 +39,6 @@ describe("ChatSettingsView", () => {
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
       "Automatic",
     );
-    expect(screen.getByText("New text conversations start with these defaults.")).toBeVisible();
 
     expect(screen.queryByRole("option", { name: /Model B Plus/ })).not.toBeInTheDocument();
     await user.click(

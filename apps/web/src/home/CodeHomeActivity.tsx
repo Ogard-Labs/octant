@@ -18,11 +18,11 @@ import {
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { X } from "../ui/icons";
 import { ActivityRangeField, activityRangeLabel } from "./ActivityRangeField";
 import {
   HOME_COUNT_CAPTIONS,
@@ -30,8 +30,12 @@ import {
   figuresReading,
   type HomeCount,
   type HomeWidgetReading,
-} from "./board/reading";
-import type { ActivityReadSource, HomeBoardSources, HomeSharedReads } from "./board/reads/sources";
+} from "./sections/reading";
+import type {
+  ActivityReadSource,
+  HomeReadSources,
+  HomeSharedReads,
+} from "./sections/reads/sources";
 import "./code-home-activity.css";
 
 /** Where a record's "Open thread" navigates: enough to find the thread in
@@ -131,14 +135,13 @@ function sourceLabel(view: ActivityView): string {
   return sourceName(view.source);
 }
 
-function fallbackLabel(view: ActivityView, count: number): string | undefined {
-  const detail =
-    count === 0 ? ". Octant has no records for this period." : " — showing what Octant recorded.";
+/** Why a count is Octant's own record rather than the GitHub account's. */
+function fallbackLabel(view: ActivityView): string | undefined {
   switch (view.fallback) {
     case "no-github-connection":
-      return `GitHub is not connected${detail}`;
+      return "GitHub is not connected. Octant shows what it recorded.";
     case "insecure-github-storage":
-      return `GitHub sign-in is not stored safely${detail}`;
+      return "GitHub sign-in is not stored safely. Octant shows what it recorded.";
     default:
       return undefined;
   }
@@ -157,7 +160,7 @@ function signedOutLabel(hosts: ReadonlyArray<string>): string {
   return `Not signed in to ${hosts.slice(0, -1).join(", ")} and ${hosts.at(-1) ?? ""}. Run gh auth login --hostname for each.`;
 }
 
-/** The quiet line a card or a page shows when the read could not finish. */
+/** Why a count or a page of its records is not the whole answer. */
 function reasonLabel(view: ActivityView): string {
   switch (view.reason) {
     case "not-recorded":
@@ -183,39 +186,13 @@ function reasonLabel(view: ActivityView): string {
     case "expired":
       return "This read expired. Open the records again to see the latest.";
     case "authorization-changed":
-      return "Access changed — open it again to retry.";
+      return "Access changed. Open it again to retry.";
     default:
       return view.status === "unavailable"
         ? view.source === "github"
           ? "Octant could not read GitHub."
           : "Octant could not read this activity."
         : "Only part of this history could be read.";
-  }
-}
-
-/** A narrow figure keeps the full explanation on hover and for assistive technology. */
-function activityIssue(view: ActivityView): Pick<HomeCount, "note" | "shortNote"> {
-  const note = reasonLabel(view);
-  switch (view.reason) {
-    case "signed-out":
-      return {
-        note,
-        shortNote: view.signedOutHosts?.length ? "Sign-in required" : "Partial history",
-      };
-    case "rate-limited":
-      return { note, shortNote: "Rate limited" };
-    case "incomplete":
-      return { note, shortNote: "Partial history" };
-    case "authorization-changed":
-      return { note, shortNote: "Access changed" };
-    case "expired":
-      return { note, shortNote: "Expired" };
-    case "not-recorded":
-    case "not-checked":
-    case "read-failed":
-      return { note };
-    default:
-      return { note, shortNote: view.status === "partial" ? "Partial history" : "Unavailable" };
   }
 }
 
@@ -245,14 +222,15 @@ const NO_ACTIVITY_READ: ActivityRead = () =>
   Promise.reject(new Error("This window cannot read activity."));
 
 /**
- * This week's read: the four counts for the board's timeframe, each with
- * its comparison, and the records each opens. A count reads once per mount,
- * timeframe or source change and Refresh, and never polls. A count pinned to
- * a timeframe of its own before the board stays in the settings unread: the
- * board has one timeframe.
+ * The week's read: the four counts for Home's timeframe, each with its
+ * comparison and the records it opens. A count of none, and one nobody can
+ * know, is left out rather than drawn as 0 or a dash; when every count's read
+ * failed the reading says so once. A count reads once per mount, timeframe or
+ * source change and Refresh, and never polls. A count pinned to a timeframe
+ * of its own stays in the settings unread: Home has one timeframe.
  */
 export function useHomeActivityReading(
-  sources: HomeBoardSources,
+  sources: HomeReadSources,
   shared: HomeSharedReads,
 ): HomeWidgetReading {
   const source = sources.activity;
@@ -315,13 +293,19 @@ export function useHomeActivityReading(
   if (source === undefined) {
     return { status: "unavailable", sentence: "This window cannot read activity." };
   }
-  if (counts.every((count) => count.figure.value === undefined)) return LOADING;
-  return figuresReading(
-    counts.map((count) => count.figure),
-    counts.map((count) => (
-      <OctantDialogPresence key={count.figure.figure}>{count.records}</OctantDialogPresence>
-    )),
-  );
+  if (counts.every((count) => count.status === "loading")) return LOADING;
+  if (counts.every((count) => count.status === "failed")) {
+    return { status: "failed", sentence: "Octant could not read your activity." };
+  }
+  return {
+    ...figuresReading(
+      counts.flatMap((count) => (count.figure === undefined ? [] : [count.figure])),
+      counts.map((count) => (
+        <OctantDialogPresence key={count.card}>{count.records}</OctantDialogPresence>
+      )),
+    ),
+    ...(counts.some((count) => count.stale) ? { stale: true as const } : {}),
+  };
 }
 
 function ignoreThread(): void {}
@@ -331,12 +315,22 @@ interface RecordsNavigation {
   readonly onOpenExternal: ((url: string) => void) | undefined;
 }
 
-/** One count's read, as the figure the tile draws and the records it opened. */
+/** One count's read: whether it answered, what the strip says of it, and the records it opened. */
+interface ActivityCount {
+  readonly card: ActivityKind;
+  readonly status: "loading" | "failed" | "read";
+  /** A refresh failed, so the count is the one before it. */
+  readonly stale: boolean;
+  /** Absent for a count of none, and for one nobody can know. */
+  readonly figure: HomeCount | undefined;
+  readonly records: ReactNode;
+}
+
 function useActivityCount(
   candidate: ActivityCardInput,
   epoch: number,
   navigation: RecordsNavigation,
-): { readonly figure: HomeCount; readonly records: ReactNode } {
+): ActivityCount {
   // The input this count reads, opens records for and labels its window from
   // is the retained one.
   const input = useEffectiveCardInput(candidate, epoch);
@@ -345,6 +339,9 @@ function useActivityCount(
     epoch,
   );
   return {
+    card: input.card,
+    status: activityStatus(read),
+    stale: read.stale === true,
     figure: activityFigure(input, read, openRecords),
     records:
       drill === undefined ? null : (
@@ -360,82 +357,65 @@ function useActivityCount(
   };
 }
 
+/** A read that was refused, or that says it broke, failed; one that says why nobody can know did not. */
+function activityStatus(read: CardRead): ActivityCount["status"] {
+  const view = read.answer?.view;
+  if (view === undefined) return read.phase === "loading" ? "loading" : "failed";
+  if (view.status !== "unavailable") return "read";
+  return view.reason === undefined ||
+    view.reason === "read-failed" ||
+    view.reason === "rate-limited"
+    ? "failed"
+    : "read";
+}
+
 /**
- * What a count says: its value, then one line under it. The line is the
- * comparison with the period before, or, where the count is not the whole
- * answer, why: a fallback to what Octant recorded, a failed refresh, a
- * partial or unreadable history. Where it was read is the count's tooltip.
+ * What a count says: its number, and in its tooltip where it was read and one
+ * fact about it: the comparison with the period before, or, where the count is
+ * not the whole answer, why (what Octant recorded instead of GitHub, a failed
+ * refresh, a partial history).
  */
 function activityFigure(
   input: ActivityCardInput,
   read: CardRead,
   openRecords: () => void,
-): HomeCount {
+): HomeCount | undefined {
   const view = read.answer?.view;
-  const base = { kind: "count", figure: input.card } as const;
-  if (view === undefined) {
-    if (read.phase === "loading") return base;
-    return {
-      ...base,
-      value: "—",
-      note:
-        input.query === undefined
-          ? "This timeframe could not be resolved."
-          : "Octant could not read this activity.",
-      shortNote: input.query === undefined ? "Invalid timeframe" : "Read failed",
-      source: sourceName(input.source),
-    };
-  }
-  const source = sourceName(view.source);
-  if (view.status === "unavailable") {
-    return { ...base, value: "—", ...activityIssue(view), source };
-  }
+  if (view === undefined || view.status === "unavailable") return undefined;
   const count = view.count ?? view.records.length;
-  const fallback = fallbackLabel(view, count);
-  // An empty local journal or a partial read cannot establish a GitHub zero.
-  const unknown = count === 0 && (fallback !== undefined || view.status === "partial");
-  let context: Pick<HomeCount, "note" | "shortNote">;
-  if (read.stale === true) {
-    context = {
-      note:
-        view.checkedAt === undefined
-          ? "The last refresh failed."
-          : `Checked ${relativeTimeLabel(view.checkedAt)} — the last refresh failed.`,
-      shortNote: "Refresh failed",
-    };
-  } else if (view.status === "partial") {
-    context = { shortNote: "Partial history", ...activityIssue(view) };
-  } else if (fallback !== undefined) {
-    context = { note: fallback, shortNote: unknown ? "Unavailable" : "Octant only" };
-  } else {
-    context = {
-      note:
-        count === 0
-          ? emptyLabelFor(view, input.range)
-          : view.comparisonCount !== undefined
-            ? comparisonText(count - view.comparisonCount, input.range)
-            : source,
-    };
-  }
-  // A zero can still hold records: runs that finished only failed or
-  // canceled keep their records, so All finished stays reachable.
-  const opens =
-    view.snapshotId !== undefined &&
-    (count > 0 || (view.finished?.failed ?? 0) + (view.finished?.canceled ?? 0) > 0);
+  if (count === 0) return undefined;
+  const source = sourceName(view.source);
   return {
-    ...base,
-    value: unknown ? "—" : String(count),
-    ...context,
+    kind: "count",
+    figure: input.card,
+    value: String(count),
+    note: activityNote(view, count, input.range, read.stale === true) ?? source,
     source,
-    ...(opens ? { onOpen: openRecords } : {}),
+    ...(view.snapshotId === undefined ? {} : { onOpen: openRecords }),
   };
 }
 
-/**
- * The board's timeframe, a control in Home's header. On the overview it was
- * This week's heading, a menu whose down chevron stood among headings that
- * open a page with a right one.
- */
+function activityNote(
+  view: ActivityView,
+  count: number,
+  range: ActivityRangeChoice,
+  stale: boolean,
+): string | undefined {
+  if (stale) {
+    return view.checkedAt === undefined
+      ? "The last refresh failed."
+      : `Checked ${relativeTimeLabel(view.checkedAt)}. The last refresh failed.`;
+  }
+  if (view.status === "partial") return reasonLabel(view);
+  return (
+    fallbackLabel(view) ??
+    (view.comparisonCount === undefined
+      ? undefined
+      : comparisonText(count - view.comparisonCount, range))
+  );
+}
+
+/** The period Home's activity counts are of, picked in the heading of the section that shows them. */
 export function ActivityTimeframeField(props: {
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
@@ -592,17 +572,6 @@ function comparisonText(delta: number, range: ActivityRangeChoice): string {
   return `${delta > 0 ? `+${delta}` : `−${-delta}`} vs ${previousPeriodLabel(range)}`;
 }
 
-function emptyLabelFor(view: ActivityView, range: ActivityRangeChoice): string {
-  switch (view.reason) {
-    case "not-recorded":
-      return "Nothing is recorded yet.";
-    case "not-checked":
-      return "Not checked yet.";
-    default:
-      return `None ${range.kind === "total" ? "yet" : activityRangeLabel(range).toLowerCase()}.`;
-  }
-}
-
 /** What the drill-down pages: the snapshot the first read froze. */
 function ActivityRecordsDialog(props: {
   readonly view: ActivityView;
@@ -673,26 +642,12 @@ function ActivityRecordsDialog(props: {
       onClose={props.onClose}
       open
     >
-      <div className="octant-dialog__head code-home-activity-records__head">
-        <div>
-          <h2 className="octant-dialog__title" id={titleId}>
-            {props.input.title}
-          </h2>
-          <p className="oct-meta code-home-activity-records__scope">
-            {activityRangeLabel(props.input.range)} · {props.input.windowText} ·{" "}
-            {sourceLabel(props.view)}
-          </p>
-        </div>
-        <OctantButton
-          aria-label="Close records"
-          onClick={props.onClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader
+        description={`${activityRangeLabel(props.input.range)} · ${props.input.windowText} · ${sourceLabel(props.view)}`}
+        onClose={props.onClose}
+        title={props.input.title}
+        titleId={titleId}
+      />
       {props.input.card === "runs" && finished !== undefined ? (
         <div className="code-home-activity-records__finished">
           <p className="oct-meta">

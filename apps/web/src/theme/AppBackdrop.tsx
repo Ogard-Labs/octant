@@ -21,9 +21,10 @@ const START_SCREEN_SELECTOR = ".draft-thread, .work-composer-adapter, .code-comp
  * a start screen is open, masked away behind its composer and running on under
  * the sidebar, where the window's ground over it leaves a whisper; under the
  * whole shell, where there is no composer to clear and only the edges soften;
- * or under a Zen space, which fills the window edge to edge.
+ * under a Zen space, which fills the window edge to edge; or in a sample in
+ * Settings (`data-octant-ground-sample`), which is composed for itself.
  */
-export type AppBackdropPlacement = "welcome" | "shell" | "zen";
+export type AppBackdropPlacement = "welcome" | "shell" | "zen" | "sample";
 
 export interface AppBackdropProps {
   readonly resolved: ResolvedAppBackground;

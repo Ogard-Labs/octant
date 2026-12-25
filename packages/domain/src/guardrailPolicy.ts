@@ -84,10 +84,10 @@ export type GuardrailResolution =
     };
 
 export const AUTO_UNSUPPORTED_REASON =
-  "This provider has no reviewer of its own, so this thread asks first.";
+  "Auto needs a reviewer, and this provider has none. You are asked instead.";
 
 export const SHIELD_UNAVAILABLE_REASON =
-  "No Octant Shield model can run for this thread, so it asks first.";
+  "Auto needs a reviewer model, and none can run here. You are asked instead.";
 
 /**
  * Who answers a Reviewed thread's prompts. The person's choice (a Project's,
@@ -392,7 +392,7 @@ export function hostReadsProviderCatalogUnconfined(input: {
 
 /**
  * Whether this host starts new threads at Full access with the sandbox off:
- * Settings › Code's default mode, or Work's default access on Settings › Chat & Work, with
+ * The default access on Settings › Threads, for general or for folder threads, with
  * the sandbox not kept. Choosing either shows the one-time Full access
  * warning. A Windows host reads a provider's model catalog unconfined only
  * then, because that catalog serves turns that run unconfined.
@@ -498,7 +498,7 @@ export function clampWorkAccess(thread: WorkAccess, ceiling: WorkAccess): WorkAc
 }
 
 /**
- * The Work default (Settings › Chat & Work, a Work Project's start mode) a Code mode
+ * The Work default (Settings › Threads, a Work Project's start mode) a Code mode
  * picker choice stands for, Plan included.
  */
 export function workAccessOfPermissionMode(mode: PermissionMode): WorkDefaultAccess {
@@ -523,7 +523,7 @@ export function workThreadAccessOfMode(mode: PermissionMode): WorkAccess {
 
 /**
  * The level a Work Project's new threads start at: the Project's own mode,
- * else Settings › Chat & Work, which reads as Ask first until it is first
+ * else Settings › Threads, which reads as Ask first until it is first
  * saved, as a new Work thread itself does.
  */
 export function workProjectNewThreadAccess(

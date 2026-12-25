@@ -3,6 +3,7 @@ import type { ThreadFolder, ThreadFolderRelatedSuggestion } from "@octant/contra
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import "../styles/thread-folders.css";
 
 export interface ThreadFolderRelatedDialogProps {
@@ -61,14 +62,11 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
       onClose={props.onClose}
       open={props.open}
     >
-      <div className="thread-folder-dialog__header">
-        <h2 className="thread-folder-dialog__title" id={titleId}>
-          Add related threads · {props.folder.name}
-        </h2>
-        <p className="thread-folder-dialog__description">
-          Review suggested unfiled threads before moving them into this folder.
-        </p>
-      </div>
+      <OctantDialogHeader
+        description="Review suggested unfiled threads before moving them into this folder."
+        title={`Add related threads · ${props.folder.name}`}
+        titleId={titleId}
+      />
 
       {loading ? (
         <p className="thread-folders__empty-copy" role="status">
@@ -95,8 +93,8 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
         </div>
       )}
 
-      <div className="thread-folder-dialog__footer">
-        <OctantButton onClick={props.onClose} type="button" variant="secondary">
+      <OctantDialogFooter>
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
           Cancel
         </OctantButton>
         <OctantButton
@@ -107,7 +105,7 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
         >
           Add {selected.size === 0 ? "threads" : String(selected.size)}
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

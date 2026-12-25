@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ProjectIconContext } from "../projects/ProjectIcon";
 import {
   SidebarRowLayoutDialog,
   SidebarRowLayoutEditor,
@@ -52,6 +53,7 @@ function previewRowTexts(): ReadonlyArray<string> {
 const LIVE_THREAD: SidebarRowPreviewThread = {
   id: "real-1",
   title: "My actual sidebar thread",
+  projectId: "20000000-0000-4000-8000-000000000001",
   projectName: "real-repo",
   environment: { label: "This computer", kind: "local" },
 };
@@ -88,29 +90,51 @@ describe("SidebarRowLayoutDialog", () => {
     expect(previewRowTexts()).toEqual([expect.stringContaining("My actual sidebar thread")]);
   });
 
-  it("names every row's Project and computer in the list whatever the row height", async () => {
+  it("names every row's Project in the list, and only another computer, whatever the row height", async () => {
     const user = userEvent.setup();
     render(<ControlledDialog initialView="activity" />);
     const rows = () => previewRowTexts();
-    expect(rows()).toHaveLength(5);
-    const computers = /Studio|build-linux|Laptop/;
-    const projects = /octant|website|docs/;
-    for (const row of rows()) {
-      expect(row).toMatch(computers);
-      expect(row).toMatch(projects);
-    }
-    // Same height once made the preview leave this computer off three of five rows.
+    const expectNames = () => {
+      expect(rows()).toHaveLength(5);
+      for (const row of rows()) expect(row).toMatch(/Octant|Website|Docs/);
+      expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
+      // The rows on this computer leave the place to nothing, as the sidebar's do.
+      expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
+    };
+    expectNames();
     await user.click(screen.getByRole("radio", { name: /Same height/ }));
-    for (const row of rows()) {
-      expect(row).toMatch(computers);
-      expect(row).toMatch(projects);
-    }
+    expectNames();
 
-    // A Project tree row sits under its Project on this computer and names only a server.
+    // The Project tree keeps the same rule for the computer.
     await user.click(screen.getByRole("button", { name: "Project tree" }));
     await user.click(screen.getByRole("button", { name: "Copy from List" }));
     expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
     expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
+  });
+
+  it("draws each sample Project's letters in its own colour, and asks for an icon only for real threads", async () => {
+    const user = userEvent.setup();
+    const load = vi.fn(async () => null);
+    render(
+      <ProjectIconContext.Provider
+        value={{ peek: () => undefined, load, dispose: () => undefined }}
+      >
+        <ControlledDialog initialView="activity" previewThreads={[LIVE_THREAD]} />
+      </ProjectIconContext.Provider>,
+    );
+    const marks = () =>
+      Array.from(
+        screen
+          .getByRole("region", { name: "Row preview" })
+          .querySelectorAll<HTMLElement>(".project-mark"),
+      );
+    expect(marks().map((mark) => mark.textContent)).toEqual(["OC", "WE", "OC", "WE", "DO"]);
+    const hues = marks().map((mark) => mark.style.getPropertyValue("--project-mark-hue"));
+    expect(new Set(hues).size).toBe(3);
+    expect(load).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Your threads" }));
+    expect(load).toHaveBeenCalledWith(LIVE_THREAD.projectId);
   });
 
   it("updates the live preview when items move out of Hidden and change display style", async () => {
@@ -122,15 +146,15 @@ describe("SidebarRowLayoutDialog", () => {
     const preview = screen.getByRole("region", { name: "Row preview" });
     expect(preview.querySelector("[data-activity-feed] .sidebar-navigation__thread")).toBeVisible();
     expect(within(preview).getAllByText("Studio").length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: "Hide Environment" }));
+    await user.click(screen.getByRole("button", { name: "Hide Computer" }));
     expect(within(preview).queryByText("Studio")).toBeNull();
 
-    // Reveal Environment on the row and confirm it appears in the live preview.
-    await user.click(screen.getByRole("button", { name: "Show Environment" }));
+    // Reveal Computer on the row and confirm it appears in the live preview.
+    await user.click(screen.getByRole("button", { name: "Show Computer" }));
     expect(within(preview).getAllByText("Studio").length).toBeGreaterThan(0);
 
-    // Switch Environment to Icon only and verify the text name disappears from the preview.
-    await user.click(screen.getByRole("combobox", { name: "Environment display" }));
+    // Switch Computer to Icon only and verify the text name disappears from the preview.
+    await user.click(screen.getByRole("combobox", { name: "Computer display" }));
     await user.click(await screen.findByRole("option", { name: "Icon only" }));
     expect(within(preview).queryByText("Studio")).toBeNull();
     expect(within(preview).getAllByRole("img", { name: "Studio" }).length).toBeGreaterThan(0);
@@ -188,11 +212,11 @@ describe("SidebarRowLayoutDialog", () => {
     expect(preview).toHaveTextContent("My actual sidebar thread");
     await user.click(screen.getByRole("button", { name: "Sample" }));
 
-    // Edit Environment display while it is hidden, then reveal it and verify Icon only persists.
-    await user.click(screen.getByRole("button", { name: "Hide Environment" }));
-    await user.click(screen.getByRole("combobox", { name: "Environment display" }));
+    // Edit Computer display while it is hidden, then reveal it and verify Icon only persists.
+    await user.click(screen.getByRole("button", { name: "Hide Computer" }));
+    await user.click(screen.getByRole("combobox", { name: "Computer display" }));
     await user.click(await screen.findByRole("option", { name: "Icon only" }));
-    await user.click(screen.getByRole("button", { name: "Show Environment" }));
+    await user.click(screen.getByRole("button", { name: "Show Computer" }));
     expect(within(preview).queryByText("Studio")).toBeNull();
     expect(within(preview).getAllByRole("img", { name: "Studio" }).length).toBeGreaterThan(0);
 

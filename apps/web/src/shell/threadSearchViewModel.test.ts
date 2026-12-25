@@ -334,6 +334,31 @@ describe("buildSidebarSearchResults", () => {
     expect(results.live[1]?.findText).toBe("backup");
   });
 
+  it("begins a line near a match the sidebar's one line would cut off", () => {
+    const snippet = "Yes. The invoice email reads the stored total and the order date";
+    const line = (text: string, word: string) =>
+      buildSidebarSearchResults({
+        query: word,
+        threads: [],
+        projects,
+        contentHits: [
+          hit("t1", "u1", text, {
+            matchRanges: [{ start: text.indexOf(word), end: text.indexOf(word) + word.length }],
+          }),
+        ],
+        contentTruncated: false,
+      }).live[0]?.lines[0];
+
+    const order = line(snippet, "order");
+    expect(order?.text).toBe("…total and the order date");
+    const range = order?.matchRanges[0];
+    expect(order?.text.slice(range?.start, range?.end)).toBe("order");
+    // A match the line already shows leaves the host's words as they are.
+    expect(line(snippet, "invoice")?.text).toBe(snippet);
+    // Nothing to begin after: the line starts at the match.
+    expect(line(`${"x".repeat(60)}order`, "order")?.text).toBe("…order");
+  });
+
   it("marks literal title matches locally and keeps separate words from a clipped host match", () => {
     const local = buildSidebarSearchResults({
       query: "a+b",

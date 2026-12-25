@@ -80,7 +80,7 @@ const REFUSED = {
   "provider-not-linked": () =>
     message(
       "This address already has an account here",
-      "<p>Sign in with an email code first. Then link this provider under Settings, Octant Connect, on a computer that is signed in.</p>",
+      "<p>Sign in with an email code first. Then link this provider under Settings › Computers &amp; devices on a computer that is signed in.</p>",
       { status: 403 },
     ),
 } as const;

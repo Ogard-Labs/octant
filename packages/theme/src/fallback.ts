@@ -6,8 +6,10 @@ import {
 } from "@octant/contracts/theme";
 import {
   applyPresetContrast,
+  glassGrounds,
   labelSurfaces,
   meetsContrast,
+  paintedRoles,
   readableAccent,
   workspaceSurfaces,
   type WorkspaceSurfaces,
@@ -31,7 +33,12 @@ export interface DroppedOverride {
 export interface ResolvedTheme {
   readonly mode: "light" | "dark";
   readonly surfaces: WorkspaceSurfaces;
+  /** The theme's own roles: what an export writes and a token editor shows. */
   readonly tokens: Readonly<Record<string, string>>;
+  /** The same roles as the window paints them (`paintedRoles`). */
+  readonly painted: Readonly<Record<string, string>>;
+  /** The page's and the sidebar's colour under window glass (`glassGrounds`). */
+  readonly glass: ReturnType<typeof glassGrounds>;
   readonly droppedOverrides: ReadonlyArray<DroppedOverride>;
 }
 
@@ -183,7 +190,9 @@ export function resolveEffectiveTokens(
       ...labelSurfaces(surfaces),
     ]);
   }
-  return { mode, surfaces, tokens, droppedOverrides };
+  const painted = paintedRoles(tokens, surfaces, mode, applied);
+  const glass = glassGrounds(tokens, mode, applied);
+  return { mode, surfaces, tokens, painted, glass, droppedOverrides };
 }
 
 // Mono keeps a tinted preset's own fill while active glyphs use neutral ink.
@@ -203,5 +212,13 @@ function withMonoRoles(
 export function safeFallbackTheme(systemPrefersDark: boolean): ResolvedTheme {
   const mode = systemPrefersDark ? "dark" : "light";
   const base = mode === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
-  return { mode, tokens: base, surfaces: workspaceSurfaces(base, mode), droppedOverrides: [] };
+  const surfaces = workspaceSurfaces(base, mode);
+  return {
+    mode,
+    surfaces,
+    tokens: base,
+    painted: paintedRoles(base, surfaces, mode),
+    glass: glassGrounds(base, mode),
+    droppedOverrides: [],
+  };
 }

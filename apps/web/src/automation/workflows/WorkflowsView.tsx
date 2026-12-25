@@ -1,4 +1,5 @@
 import type { AutomationClient } from "@octant/client-runtime";
+import "../../styles/surface-table.css";
 import "../../styles/workflows.css";
 import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import {
@@ -12,10 +13,22 @@ import {
 } from "@octant/contracts/scripted-workflow-routes";
 import type { HostPlatform } from "@octant/contracts/host";
 import type { ShellSettings } from "@octant/contracts";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type RefCallback,
+} from "react";
+import { FilterMenu, FilterMenuGroup } from "../../surface/FilterMenu";
+import { SurfaceSection } from "../../surface/SurfaceHeader";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
+import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import {
   OctantTabs,
@@ -23,9 +36,13 @@ import {
   OctantTabsPanel,
   OctantTabsTab,
 } from "../../ui/base/OctantTabs";
-import { ArrowLeft, Network } from "../../ui/icons";
+import { ArrowLeft, Network, Search } from "../../ui/icons";
 import type { AutomationThreadTarget } from "../automationCenterModel";
-import { useWorkflowsController, type WorkflowsCommandDraft } from "./useWorkflowsController";
+import {
+  useWorkflowsController,
+  type WorkflowsCommandDraft,
+  type WorkflowsRunPage,
+} from "./useWorkflowsController";
 import { WorkflowDefinitions } from "./WorkflowDefinitions";
 import type {
   WorkflowCommandOutcome,
@@ -34,11 +51,12 @@ import type {
   WorkflowsLoad,
 } from "./workflowLoads";
 import type { WorkflowRunTarget } from "./workflowRunsAccess";
-import { workflowCommandConfirmationAnswer } from "./workflowRunLabel";
+import { workflowCommandConfirmationAnswer, workflowRunLabel } from "./workflowRunLabel";
+import { WORKFLOW_STARTERS, workflowDraftPrompt } from "./workflowStarters";
 import { WorkflowReauthorizeSheet } from "./WorkflowReauthorizeSheet";
 import { WorkflowReviewSheet, type WorkflowReviewSheetProps } from "./WorkflowReviewSheet";
 import { WorkflowRunDetail } from "./WorkflowRunDetail";
-import { WorkflowRunList } from "./WorkflowRunList";
+import { workflowRunFacts, WorkflowRunList } from "./WorkflowRunList";
 import { WorkflowStartDialog } from "./WorkflowStartDialog";
 
 /**
@@ -65,12 +83,22 @@ export interface WorkflowsViewProps {
   readonly focusRun?: WorkflowRunTarget;
   readonly onOpenThread: (target: AutomationThreadTarget & { readonly title: string }) => void;
   readonly onOpenSettings: (target: "workflows-switch" | "workflow-limits") => void;
+  /** Opens a New thread draft in the Project with these words; absent where no thread can start. */
+  readonly onStartThread?: (draft: {
+    readonly projectId: string;
+    readonly mode: "work" | "code";
+    readonly prompt: string;
+  }) => void;
   readonly narrow?: boolean;
   readonly now?: () => number;
   readonly generateId?: () => string;
 }
 
 type Tab = "runs" | "definitions";
+
+/** The one sentence every page without a workflow leads with, whatever keeps it empty. */
+const WHAT_A_WORKFLOW_IS =
+  "A workflow runs the same steps every time, such as sorting each new issue, and asks you where you want a say.";
 
 const INVALID_COMMAND: WorkflowCommandOutcome = { status: "refused", reason: "invalid-command" };
 const DONE: WorkflowCommandOutcome = { status: "done" };
@@ -105,7 +133,7 @@ export function WorkflowsView(props: WorkflowsViewProps) {
         <div className="surface-page-empty">
           <OctantEmpty
             layout="line"
-            detail="Workflows run on macOS and Linux for now."
+            detail={`${WHAT_A_WORKFLOW_IS} Workflows run on macOS and Linux for now.`}
             title="Workflows are not supported on Windows yet."
           />
         </div>
@@ -121,6 +149,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     props.focusRun?.projectId ?? props.projects[0]?.projectId,
   );
   const [tab, setTab] = useState<Tab>("runs");
+  const [query, setQuery] = useState("");
   const controller = useWorkflowsController({
     client: props.client,
     projectId,
@@ -163,7 +192,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     | undefined
   >(undefined);
 
-  const projectNames = new Map(props.projects.map((project) => [project.projectId, project.name]));
+  const project = props.projects.find((candidate) => candidate.projectId === projectId);
   const found = controller.run?.status === "ready" ? controller.run.value : undefined;
 
   const send = (input: Readonly<Record<string, unknown>>): Promise<WorkflowCommandOutcome> => {
@@ -175,6 +204,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     if (next === projectId) return;
     setProjectId(next);
     selectRun(undefined);
+    setQuery("");
     controller.setRunFilter({});
     setReview(undefined);
   };
@@ -305,6 +335,44 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     workflowNames.push(controller.runFilter.workflow);
   }
 
+  // Definitions says when each workflow last ran, from the runs read without a
+  // filter: a filtered page would say a workflow outside it never ran.
+  const [recentRuns, setRecentRuns] = useState<WorkflowsRunPage>({ items: [] });
+  useEffect(() => {
+    if (!filtered && controller.runs.status === "ready") setRecentRuns(controller.runs.value);
+  }, [controller.runs, filtered]);
+
+  const root = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<{ readonly runId: string | undefined } | undefined>(undefined);
+  const hideList =
+    props.narrow === true && tab === "runs" && controller.selectedRunId !== undefined;
+
+  // Check before removal, while the browser still knows which control had focus.
+  // A resize can remove the whole list. A poll can remove just one row.
+  const rememberFocus = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    return () => {
+      if (node.contains(node.ownerDocument.activeElement)) {
+        pendingFocus.current ??= { runId: node.dataset.returnToRun };
+      }
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    pendingFocus.current = undefined;
+    const page = root.current;
+    if (!target || !page) return;
+    if (hideList) {
+      page.querySelector<HTMLButtonElement>(".workflows__back")?.focus();
+      return;
+    }
+    const row = Array.from(page.querySelectorAll<HTMLButtonElement>("[data-workflow-run]")).find(
+      (button) => button.dataset.workflowRun === target.runId,
+    );
+    (row ?? page.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
+  }, [hideList, controller.runs]);
+
   const loaded =
     controller.runs.status !== "loading" && controller.definitions.status !== "loading";
   const openSwitch = () => props.onOpenSettings("workflows-switch");
@@ -313,6 +381,17 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   const offNotice =
     !props.settings.workflowsEnabled &&
     (noProjects || refusedUnavailable || (loaded && !nothingYet));
+
+  const startThread = props.onStartThread;
+  const describe =
+    startThread === undefined || project === undefined || !props.settings.workflowsEnabled
+      ? undefined
+      : (task?: string) =>
+          startThread({
+            projectId: project.projectId,
+            mode: project.mode,
+            prompt: workflowDraftPrompt(task),
+          });
 
   const projectSelect = (
     <OctantSelectField
@@ -333,6 +412,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       // files have landed, so a picture shows rows or an empty state.
       data-ready={loaded}
       data-narrow={props.narrow === true}
+      ref={root}
     >
       {offNotice ? (
         <OctantAlert
@@ -369,27 +449,57 @@ function WorkflowsPage(props: WorkflowsViewProps) {
           {props.projects.length > 1 ? (
             <div className="workflows__toolbar">{projectSelect}</div>
           ) : null}
-          <div className="surface-page-empty">
-            <OctantEmpty
-              layout="line"
-              {...(props.settings.workflowsEnabled
-                ? {
-                    detail:
-                      "Put a workflow file in the Project's workflows folder and it will be listed here.",
-                  }
-                : {
-                    detail:
-                      "Turn Workflows on in Settings, then put a workflow file in the Project's workflows folder.",
-                    action: (
-                      <OctantButton onClick={openSwitch} type="button" variant="outline">
-                        Open Settings
+          {props.settings.workflowsEnabled ? (
+            <div className="workflows__start">
+              <OctantEmpty
+                layout="line"
+                {...(describe === undefined
+                  ? {}
+                  : {
+                      action: (
+                        <OctantButton onClick={() => describe()} type="button" variant="outline">
+                          Describe a workflow
+                        </OctantButton>
+                      ),
+                    })}
+                detail={`${WHAT_A_WORKFLOW_IS} Workflow files live in .octant/workflows in the Project's folder.`}
+                icon={<Network size={20} />}
+                title="No workflows yet"
+              />
+              {describe === undefined ? null : (
+                <SurfaceSection label="Suggested workflows">
+                  <div className="automation-center__suggestion-grid">
+                    {WORKFLOW_STARTERS.map((starter) => (
+                      <OctantButton
+                        className="automation-center__suggestion"
+                        key={starter.label}
+                        onClick={() => describe(starter.task)}
+                        type="button"
+                        variant="bare"
+                      >
+                        <strong>{starter.label}</strong>
+                        <span>{starter.description}</span>
                       </OctantButton>
-                    ),
-                  })}
-              icon={<Network size={20} />}
-              title="No workflows yet"
-            />
-          </div>
+                    ))}
+                  </div>
+                </SurfaceSection>
+              )}
+            </div>
+          ) : (
+            <div className="surface-page-empty">
+              <OctantEmpty
+                layout="line"
+                action={
+                  <OctantButton onClick={openSwitch} type="button" variant="outline">
+                    Open Settings
+                  </OctantButton>
+                }
+                detail={`${WHAT_A_WORKFLOW_IS} Turn Workflows on in Settings to write one.`}
+                icon={<Network size={20} />}
+                title="No workflows yet"
+              />
+            </div>
+          )}
         </>
       ) : (
         <OctantTabs
@@ -404,20 +514,51 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               <OctantTabsTab value="runs">Runs</OctantTabsTab>
               <OctantTabsTab value="definitions">Definitions</OctantTabsTab>
             </OctantTabsList>
-            {projectSelect}
+            <div className="workflows__tools">
+              {/* What narrows the list goes with the list: a narrow window shows the
+                  run alone, and Back returns to both. */}
+              {hideList ? null : (
+                <div className="workflows__narrowing" ref={rememberFocus}>
+                  <label className="surface-toolbar__search workflows__search">
+                    <span className="sr-only">
+                      {tab === "runs" ? "Search runs" : "Search workflows"}
+                    </span>
+                    <Search aria-hidden="true" size={16} />
+                    <OctantInput
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={tab === "runs" ? "Search runs" : "Search workflows"}
+                      type="search"
+                      value={query}
+                    />
+                  </label>
+                  {tab === "runs" ? (
+                    <RunFilterMenu controller={controller} workflowNames={workflowNames} />
+                  ) : null}
+                </div>
+              )}
+              {projectSelect}
+              {describe === undefined || hideList ? null : (
+                <OctantButton onClick={() => describe()} type="button" variant="outline">
+                  Describe a workflow
+                </OctantButton>
+              )}
+            </div>
           </div>
           <OctantTabsPanel className="workflows__panel" value="runs">
             <RunsTab
               controller={controller}
               found={found}
+              hideList={hideList}
               narrow={props.narrow === true}
               now={now}
               onButton={onButton}
               onOpenLimits={() => props.onOpenSettings("workflow-limits")}
               onOpenThread={props.onOpenThread}
-              projectNames={projectNames}
+              pendingFocus={pendingFocus}
+              projectName={props.projects.length > 1 ? project?.name : undefined}
+              query={query}
+              rememberFocus={rememberFocus}
               threadsAwaitingPerson={props.threadsAwaitingPerson}
-              workflowNames={workflowNames}
               send={send}
             />
           </OctantTabsPanel>
@@ -425,6 +566,9 @@ function WorkflowsPage(props: WorkflowsViewProps) {
             {controller.definitions.status === "ready" ? (
               <WorkflowDefinitions
                 answer={controller.definitions.value}
+                now={now}
+                query={query}
+                recentRuns={recentRuns}
                 hasMore={hasMoreDefinitions}
                 loadingMore={controller.loadingMoreDefinitions}
                 loadMoreFailure={controller.loadMoreDefinitionsFailure}
@@ -507,123 +651,73 @@ type Controller = ReturnType<typeof useWorkflowsController>;
 function RunsTab(props: {
   readonly controller: Controller;
   readonly found: WorkflowFoundRun | undefined;
+  /** A narrow window shows one pane at a time: the open run in place of the list. */
+  readonly hideList: boolean;
   readonly narrow: boolean;
   readonly now: number;
-  readonly projectNames: ReadonlyMap<string, string>;
+  /** Names the run's Project where the page has several to choose from. */
+  readonly projectName: string | undefined;
+  readonly query: string;
+  readonly pendingFocus: MutableRefObject<{ readonly runId: string | undefined } | undefined>;
+  readonly rememberFocus: RefCallback<HTMLElement>;
   readonly threadsAwaitingPerson: ReadonlySet<string>;
-  readonly workflowNames: ReadonlyArray<string>;
   readonly onButton: (button: ScriptedWorkflowRouteButton) => Promise<WorkflowCommandOutcome>;
   readonly onOpenLimits: () => void;
   readonly onOpenThread: WorkflowsViewProps["onOpenThread"];
   readonly send: (input: Readonly<Record<string, unknown>>) => Promise<WorkflowCommandOutcome>;
 }) {
-  const { controller, found } = props;
+  const { controller, found, hideList, pendingFocus, rememberFocus } = props;
   const detailOpen = controller.selectedRunId !== undefined;
-  const hideList = props.narrow && detailOpen;
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<{ readonly runId: string | undefined } | undefined>(undefined);
-
-  // Check before removal, while the browser still knows which control had focus.
-  // A resize can remove the whole list. A poll can remove just one row.
-  const rememberFocus = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    return () => {
-      if (node.contains(node.ownerDocument.activeElement)) {
-        pendingFocus.current ??= { runId: node.dataset.returnToRun };
-      }
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    const target = pendingFocus.current;
-    pendingFocus.current = undefined;
-    const body = bodyRef.current;
-    if (!target || !body) return;
-    if (hideList) {
-      body.querySelector<HTMLButtonElement>(".workflows__back")?.focus();
-      return;
-    }
-    const row = Array.from(body.querySelectorAll<HTMLButtonElement>("[data-workflow-run]")).find(
-      (button) => button.dataset.workflowRun === target.runId,
-    );
-    (row ?? body.querySelector<HTMLElement>('[role="combobox"]'))?.focus();
-  }, [hideList, controller.runs]);
+  const runs = controller.runs.status === "ready" ? controller.runs.value : undefined;
+  const shown = runs?.items.filter((run) =>
+    matchesQuery(props.query, [workflowRunLabel(run).title, ...workflowRunFacts(run), run.runId]),
+  );
+  const narrowed =
+    props.query.trim() !== "" ||
+    controller.runFilter.workflow !== undefined ||
+    controller.runFilter.status !== undefined;
 
   return (
-    <div
-      className="workflows__body"
-      data-detail-open={detailOpen}
-      data-narrow={props.narrow}
-      ref={bodyRef}
-    >
+    <div className="workflows__body" data-detail-open={detailOpen} data-narrow={props.narrow}>
       {hideList ? null : (
         <div className="workflows__list-pane" ref={rememberFocus}>
-          <div className="workflows__filters">
-            <OctantSelectField
-              aria-label="Workflow"
-              onValueChange={(workflow) => {
-                const { status } = controller.runFilter;
-                controller.setRunFilter({
-                  ...(workflow === "" ? {} : { workflow }),
-                  ...(status === undefined ? {} : { status }),
-                });
-              }}
-              options={[
-                { id: "", label: "All workflows" },
-                ...props.workflowNames.map((name) => ({ id: name, label: name })),
-              ]}
-              value={controller.runFilter.workflow ?? ""}
-            />
-            <OctantSelectField
-              aria-label="Status"
-              onValueChange={(status) => {
-                const next = SCRIPTED_WORKFLOW_RUN_STATUSES.find((value) => value === status);
-                const { workflow } = controller.runFilter;
-                controller.setRunFilter({
-                  ...(workflow === undefined ? {} : { workflow }),
-                  ...(next === undefined ? {} : { status: next }),
-                });
-              }}
-              options={[
-                { id: "", label: "Any status" },
-                ...SCRIPTED_WORKFLOW_RUN_STATUSES.map((status) => ({
-                  id: status,
-                  label: STATUS_FILTER_LABELS[status],
-                })),
-              ]}
-              value={controller.runFilter.status ?? ""}
-            />
-          </div>
-          {controller.runs.status === "ready" ? (
-            controller.runs.value.items.length === 0 && controller.runsLeftOut === undefined ? (
-              <OctantEmpty
-                layout="line"
-                detail="Nothing matches. Start a workflow from Definitions."
-                title="No runs"
-              />
-            ) : (
+          {runs === undefined || shown === undefined ? (
+            <LoadNote load={controller.runs} what="the runs" />
+          ) : (
+            <>
+              {shown.length > 0 ? null : (
+                <OctantEmpty
+                  layout="line"
+                  {...(narrowed
+                    ? {
+                        title: "No matching runs",
+                        detail:
+                          runs.next === undefined
+                            ? "Try other words, or reset the filter."
+                            : "Only the runs loaded so far were searched. Show more to look further back.",
+                      }
+                    : { title: "No runs yet", detail: "Start a workflow from Definitions." })}
+                />
+              )}
               <WorkflowRunList
-                hasMore={controller.runs.value.next !== undefined}
+                hasMore={runs.next !== undefined}
                 loadingMore={controller.loadingMoreRuns}
                 loadMoreFailure={controller.loadMoreRunsFailure}
                 leftOut={controller.runsLeftOut}
-                now={props.now}
                 onLoadMore={controller.loadMoreRuns}
                 onSelect={(runId) => {
                   if (props.narrow) pendingFocus.current = { runId };
                   controller.selectRun(runId);
                 }}
-                projectNames={props.projectNames}
-                runs={controller.runs.value.items}
+                now={props.now}
+                runs={shown}
                 rowRef={rememberFocus}
                 threadsAwaitingPerson={props.threadsAwaitingPerson}
                 {...(controller.selectedRunId === undefined
                   ? {}
                   : { selectedRunId: controller.selectedRunId })}
               />
-            )
-          ) : (
-            <LoadNote load={controller.runs} what="the runs" />
+            </>
           )}
         </div>
       )}
@@ -669,6 +763,7 @@ function RunsTab(props: {
               onLoadMoreSteps={controller.loadMoreSteps}
               onOpenLimits={props.onOpenLimits}
               onOpenThread={props.onOpenThread}
+              projectName={props.projectName}
               onSignal={(wait, value) =>
                 controller.signal({ runId: found.run.runId, waitId: wait.waitId, value })
               }
@@ -679,17 +774,72 @@ function RunsTab(props: {
             <LoadNote load={controller.run} what="the run" />
           )}
         </div>
-      ) : props.narrow ? null : (
-        <p className="workflows__note">Choose a run to see where it stands.</p>
-      )}
+      ) : null}
     </div>
   );
 }
 
+/** Every word of the search, somewhere in what the row says. */
+function matchesQuery(query: string, words: ReadonlyArray<string>): boolean {
+  const text = words.join(" ").toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+}
+
+/** Which workflow's runs, and in which state; the host answers both, so they reach past the loaded page. */
+function RunFilterMenu(props: {
+  readonly controller: Controller;
+  readonly workflowNames: ReadonlyArray<string>;
+}) {
+  const { runFilter, setRunFilter } = props.controller;
+  const { workflow, status } = runFilter;
+  return (
+    <FilterMenu
+      count={(workflow === undefined ? 0 : 1) + (status === undefined ? 0 : 1)}
+      onReset={() => setRunFilter({})}
+    >
+      <FilterMenuGroup<string>
+        label="Workflow"
+        onChange={(next) =>
+          setRunFilter({
+            ...(next === "" ? {} : { workflow: next }),
+            ...(status === undefined ? {} : { status }),
+          })
+        }
+        options={[
+          { value: "", label: "All workflows" },
+          ...props.workflowNames.map((name) => ({ value: name, label: name })),
+        ]}
+        value={workflow ?? ""}
+      />
+      <FilterMenuGroup<ScriptedWorkflowRouteRunStatus | "">
+        label="Status"
+        onChange={(next) =>
+          setRunFilter({
+            ...(workflow === undefined ? {} : { workflow }),
+            ...(next === "" ? {} : { status: next }),
+          })
+        }
+        options={[
+          { value: "", label: "Any status" },
+          ...SCRIPTED_WORKFLOW_RUN_STATUSES.map((value) => ({
+            value,
+            label: STATUS_FILTER_LABELS[value],
+          })),
+        ]}
+        separated
+        value={status ?? ""}
+      />
+    </FilterMenu>
+  );
+}
+
 const STATUS_FILTER_LABELS: Readonly<Record<ScriptedWorkflowRouteRunStatus, string>> = {
-  queued: "Queued",
-  running: "Running",
-  paused: "Paused",
+  queued: RUN_STATUS_PRESENTATION.queued.label,
+  running: RUN_STATUS_PRESENTATION.running.label,
+  paused: RUN_STATUS_PRESENTATION.paused.label,
   cancelling: "Cancelling",
   ended: "Ended",
 };

@@ -481,7 +481,10 @@ export class CanvasExportService {
     }
     if (this.#planMode?.(document) === true) {
       return decodeCanvasExportPrepareResult(
-        refused("unauthorized", "A Plan thread's Canvas cannot be exported or published."),
+        refused(
+          "unauthorized",
+          "The Canvas of a thread with Plan access cannot be exported or published.",
+        ),
       );
     }
     if (
@@ -798,7 +801,10 @@ export class CanvasExportService {
       if (currentDocument === undefined || this.#planMode(currentDocument)) {
         this.#pending.delete(key);
         return decodeCanvasExportDecideResult(
-          refused("unauthorized", "A Plan thread's Canvas cannot be exported or published."),
+          refused(
+            "unauthorized",
+            "The Canvas of a thread with Plan access cannot be exported or published.",
+          ),
         );
       }
     }

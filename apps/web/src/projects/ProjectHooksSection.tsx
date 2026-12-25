@@ -105,8 +105,8 @@ export function ProjectHooksSection(props: {
   return (
     <div className="project-provider-policy project-hooks">
       <p>
-        Checks run offline in the read-only Work Project folder or Code checkout. Plan turns skip
-        hooks.
+        Checks run offline in the read-only Work Project folder or Code checkout. Turns with Plan
+        access skip hooks.
         {props.mode === "code"
           ? " Before-commit hooks apply to the Commit action in Octant’s Git panel. Commits made in a shell are outside this check."
           : ""}

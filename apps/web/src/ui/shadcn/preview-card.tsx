@@ -1,5 +1,6 @@
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
 import type { ComponentProps } from "react";
+import { useFloat } from "./float";
 
 export function PreviewCard(props: ComponentProps<typeof PreviewCardPrimitive.Root>) {
   return <PreviewCardPrimitive.Root {...props} />;
@@ -20,5 +21,11 @@ export function PreviewCardPositioner(
 }
 
 export function PreviewCardPopup(props: ComponentProps<typeof PreviewCardPrimitive.Popup>) {
-  return <PreviewCardPrimitive.Popup data-slot="preview-card-content" {...props} />;
+  return (
+    <PreviewCardPrimitive.Popup
+      data-slot="preview-card-content"
+      {...props}
+      {...useFloat(props.children)}
+    />
+  );
 }

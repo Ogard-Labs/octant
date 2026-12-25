@@ -1278,7 +1278,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
     // An existing thread keeps its own level; running this prompt at another
     // one than asked would be worse than refusing.
     input.stderr.write(
-      "--access sets a new thread's level. To change an existing thread's level, use its mode picker.\n",
+      "--access sets a new thread's level. To change an existing thread's level, use its Access menu.\n",
     );
     return undefined;
   }

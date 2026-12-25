@@ -278,8 +278,7 @@ export function CodeProviderFileReview(props: {
             {canDecide && confirming ? (
               <OctantConfirmDialog
                 title={saved ? "Revert saved changes?" : "Revert provider edit?"}
-                confirmLabel="Revert edit"
-                cancelLabel="Keep edit"
+                confirmLabel={saved ? "Revert changes" : "Revert edit"}
                 destructive
                 pending={pending}
                 onCancel={() => setConfirming(false)}

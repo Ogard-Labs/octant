@@ -99,7 +99,7 @@ export { MODEL_ROLES_NOT_FOR_HELPERS } from "./helperModelRoles";
  * always do for a thread that reads as a coordinator and for a worker a
  * coordinator started, since that is where the person asked for
  * orchestration. In any other thread the helper takes the thread's own model
- * unless the person chose Use model roles for the threads they start.
+ * unless the person chose Model roles for the threads they start.
  */
 export function modelRolesRouteHelpers(input: {
   /** The thread reads as a coordinator, or a coordinator started it. */

@@ -22,6 +22,7 @@ import {
   type ScriptedWorkflowPrincipal,
   scriptedWorkflowJsonBytes,
 } from "@octant/contracts/scripted-workflows";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
 import {
   compareScriptedWorkflowLevels,
@@ -513,6 +514,7 @@ export interface ScriptedWorkflowRunSummary {
     readonly limit?: "steps" | "agent-turns";
   };
   readonly outcome?: string;
+  readonly endedAt?: string;
   /** What a running run waits on; absent when it waits on nothing outside itself. */
   readonly waiting?: NonNullable<ScriptedWorkflowRouteRunSummary["waiting"]>;
   /** The buttons the command rule admits now, computed by the driver. */
@@ -1022,7 +1024,7 @@ export class ScriptedWorkflowService {
         return { status: "refused", reason: "confirmation-unavailable" };
       }
       const answer = await caller.confirm(
-        `Start the workflow "${request.name}" (revision ${before.revisionId}) with input ${scriptedWorkflowDigest(canonical.text)} at level ${before.level}.`,
+        `Start the workflow "${request.name}" (revision ${before.revisionId}) with input ${scriptedWorkflowDigest(canonical.text)} at level ${accessLevelName(before.level)}.`,
       );
       if (answer !== "approved") {
         return {
@@ -1783,7 +1785,9 @@ export class ScriptedWorkflowService {
                 : {}),
             },
           }),
-      ...(run.ended === undefined ? {} : { outcome: run.ended.payload.outcome }),
+      ...(run.ended === undefined
+        ? {}
+        : { outcome: run.ended.payload.outcome, endedAt: run.ended.occurredAt }),
       ...(waiting === undefined ? {} : { waiting }),
       admits: this.#options.driver.admits(run),
       label: run.label,

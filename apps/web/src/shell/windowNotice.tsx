@@ -1,10 +1,10 @@
-import { Component, createContext, type ReactNode } from "react";
+import { Component, createContext, useEffect, useRef, type ReactNode } from "react";
 import type { OctantToastAction } from "../ui/base/OctantToast";
 
 /**
  * What the window's notice stack says about something that belongs to the app
  * or the window rather than to one thread: a title that names it, one
- * sentence, and a tone (a failure is a warning or danger, a done thing is
+ * sentence, and a tone (a failure is danger, a done thing is
  * success, a plain fact is neutral).
  */
 export interface WindowNotice {
@@ -13,11 +13,46 @@ export interface WindowNotice {
   readonly tone?: "neutral" | "success" | "warning" | "danger";
   /** Where the person goes to change it, as the notice's one button. */
   readonly action?: OctantToastAction;
+  /** It is about the page in view, so it goes when the person leaves that page. */
+  readonly leavesWithPage?: true;
 }
 
-/** A refusal or failure of something the person asked for. */
-export function couldNotDo(detail: string): WindowNotice {
-  return { title: "Couldn't do that", detail, tone: "warning" };
+/**
+ * Something the person asked for did not happen. The title names the act
+ * ("Couldn't pin the thread"), never a shared heading, and `action` is the
+ * remedy wherever `detail` names one. The notice goes with the page it was
+ * said on: a failure that followed the person around stood over pages it had
+ * nothing to do with.
+ */
+export function couldNot(act: string, detail: string, action?: OctantToastAction): WindowNotice {
+  return {
+    title: `Couldn't ${act}`,
+    detail,
+    tone: "danger",
+    leavesWithPage: true,
+    ...(action === undefined ? {} : { action }),
+  };
+}
+
+/**
+ * Takes a page's failure away once the person has left that page. `page` names
+ * what the window shows, and is undefined while the window has no page yet; the
+ * page a notice belongs to is the one it was first drawn on, since a failed
+ * open is said after the page has changed.
+ */
+export function useNoticeLeavesWithPage(
+  notice: WindowNotice | undefined,
+  page: string | undefined,
+  dismiss: () => void,
+): void {
+  const drawn = useRef<{ readonly notice: WindowNotice; readonly page: string }>(undefined);
+  const leave = useRef(dismiss);
+  leave.current = dismiss;
+  useEffect(() => {
+    if (notice === undefined || page === undefined) return;
+    if (drawn.current?.notice !== notice) drawn.current = { notice, page };
+    else if (notice.leavesWithPage && drawn.current.page !== page) leave.current();
+  }, [notice, page]);
 }
 
 /** Says a notice where this window's notices appear. Parts that load on first use report a load failure through it. */
@@ -33,14 +68,20 @@ export const WindowNoticeContext = createContext<((notice: WindowNotice) => void
  */
 export const WindowNoticeStackContext = createContext<HTMLElement | null>(null);
 
-/** The sentence for a part of the window that could not be loaded. */
-export function couldNotLoad(what: string): string {
-  return `Couldn't load ${what}. Reload the window to try again.`;
-}
+const RELOAD: OctantToastAction = {
+  label: "Reload",
+  inPlace: true,
+  onSelect: () => globalThis.location.reload(),
+};
 
-/** The notice for a part of the window that could not be loaded. */
+/** The notice for a part of the window that could not be loaded. It stays: the part is missing on every page. */
 export function couldNotLoadNotice(what: string): WindowNotice {
-  return { title: "Part of the window did not load", detail: couldNotLoad(what), tone: "warning" };
+  return {
+    title: `Couldn't load ${what}`,
+    detail: "Reload the window to try again.",
+    tone: "danger",
+    action: RELOAD,
+  };
 }
 
 /**
@@ -52,7 +93,13 @@ export function couldNotLoadNotice(what: string): WindowNotice {
  * and say nothing once the first notice was dismissed.
  */
 export class LazyPartBoundary extends Component<
-  { readonly children: ReactNode; readonly what: string; readonly asked?: number },
+  {
+    readonly children: ReactNode;
+    readonly what: string;
+    readonly asked?: number;
+    /** For a part whose opener holds something, such as the keyboard, until it is drawn. */
+    readonly onFailed?: () => void;
+  },
   { readonly failed: boolean }
 > {
   static override contextType = WindowNoticeContext;
@@ -63,6 +110,7 @@ export class LazyPartBoundary extends Component<
   }
   override componentDidCatch() {
     this.context?.(couldNotLoadNotice(this.props.what));
+    this.props.onFailed?.();
   }
   override componentDidUpdate(previous: { readonly asked?: number }) {
     if (this.state.failed && previous.asked !== this.props.asked) {

@@ -470,7 +470,7 @@ describe("the person's computers on this phone", () => {
       "Cancel",
     ]);
     expect(container.textContent).toContain(
-      "Sign one out in Settings › Octant Connect on a computer.",
+      "Sign one out in Settings › Computers & devices on a computer.",
     );
   });
 
@@ -547,14 +547,14 @@ describe("the person's computers on this phone", () => {
     const nobodyLeft = seen("mobile-connect-no-computer")?.textContent;
     expect(nobodyLeft).toContain("No computer is on your list");
     expect(nobodyLeft).toContain(
-      "Open Octant on one of your computers. Settings › Octant Connect says there how to go on.",
+      "Open Octant on one of your computers. Settings › Computers & devices says there how to go on.",
     );
     expect(nobodyLeft).not.toContain("Studio");
     act(() => root.unmount());
     root = createRoot(container);
     await show({ connect: phone(left).connect });
     expect(seen("mobile-connect-no-computer")?.textContent).toContain(
-      "On one, open Octant › Settings › Octant Connect and sign in as me@example.com.",
+      "On one, open Octant › Settings › Computers & devices and sign in as me@example.com.",
     );
     act(() => root.unmount());
     root = createRoot(container);

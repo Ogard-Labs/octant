@@ -53,7 +53,7 @@ export function ProjectPermissionModeSection(props: ProjectPermissionModeSection
   return (
     <>
       <OctantSelectField
-        aria-label="Default mode for this Project"
+        aria-label="Default access for this Project"
         className="window-no-drag"
         disabled={props.disabled === true || pending}
         onValueChange={(next) => {

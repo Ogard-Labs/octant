@@ -696,18 +696,26 @@ export function FlowBoard(props: FlowBoardProps) {
           viewBox={viewBox}
         >
           <defs>
-            <marker
-              className="canvas-block__diagram-arrowhead"
-              id={`${markerScope}-arrow`}
-              markerHeight={8}
-              markerWidth={8}
-              orient="auto-start-reverse"
-              refX={9}
-              refY={5}
-              viewBox="0 0 10 10"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" />
-            </marker>
+            {/* One head for a link at rest and one in the accent, for the link
+                that is chosen or being drawn. Both keep one size, so a chosen
+                link's wider line never swells its head into the caption. */}
+            {(["neutral", "accent"] as const).map((tone) => (
+              <marker
+                className="canvas-block__diagram-arrowhead"
+                data-tone={tone}
+                id={`${markerScope}-arrow-${tone}`}
+                key={tone}
+                markerHeight={12}
+                markerUnits="userSpaceOnUse"
+                markerWidth={12}
+                orient="auto-start-reverse"
+                refX={9}
+                refY={5}
+                viewBox="0 0 10 10"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" />
+              </marker>
+            ))}
           </defs>
           {layout.edges.map((edge) => {
             // The label sits at the route's middle, offset above the line, so it
@@ -753,7 +761,7 @@ export function FlowBoard(props: FlowBoardProps) {
                 <polyline
                   className="canvas-block__diagram-edge canvas-flow-board__edge"
                   data-tone={edge.tone}
-                  markerEnd={`url(#${markerScope}-arrow)`}
+                  markerEnd={`url(#${markerScope}-arrow-${selected ? "accent" : "neutral"})`}
                   points={points}
                 />
                 {caption === undefined ? null : (
@@ -896,7 +904,7 @@ export function FlowBoard(props: FlowBoardProps) {
           {linkLine?.to === undefined || linkSource === undefined ? null : (
             <line
               className="canvas-flow-board__link-line"
-              markerEnd={`url(#${markerScope}-arrow)`}
+              markerEnd={`url(#${markerScope}-arrow-accent)`}
               x1={linkSource.x + linkSource.width}
               x2={linkLine.to.x}
               y1={linkSource.y + linkSource.height / 2}

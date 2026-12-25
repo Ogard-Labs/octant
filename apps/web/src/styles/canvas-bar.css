@@ -1,0 +1,65 @@
+/* The one bar of a Canvas, wherever it is open (a tab, the side panel) and of
+   the Design Studio: 42px on the ground it stands on, its hairline inside, 12px
+   leading and 8px trailing, 4px between 28px controls. What is open and its
+   version stand first, then history and zoom, then the document's own tools;
+   Comments and Share, in words, and one More end the row. Controls that do not
+   fit take a second row in the same bar. */
+.canvas-bar {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+  min-height: var(--oct-pane-header-h);
+  padding: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2) var(--oct-space-2)
+    calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2) var(--oct-space-3);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
+}
+
+/* The name takes the room it needs before anything after it grows, and gives
+   way first where there is less. */
+.canvas-bar__name {
+  flex: 1000 1 0;
+  min-width: 6ch;
+  max-width: max-content;
+  margin: 0 var(--oct-space-1);
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-bar__middle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline: var(--oct-space-2);
+}
+
+.canvas-bar__history {
+  display: inline-flex;
+  align-items: center;
+}
+
+.canvas-bar__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-1);
+  margin-inline-start: auto;
+}
+
+/* The side panel lays the document's tools on the row after the name and the
+   version where they fit beside the name's first six characters, and whole on
+   the bar's second row where they do not: the name is cut before the tools
+   leave the row, whole in its tooltip. */
+.canvas-bar__tools {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: var(--oct-space-1);
+}

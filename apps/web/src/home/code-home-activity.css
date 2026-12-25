@@ -1,6 +1,6 @@
 /* ── Home activity: the timeframe and a count's records ─────────────── */
 
-/* The board's timeframe, in Home's header. */
+/* The counts' timeframe, at their section's heading. */
 .activity-range-field {
   display: inline-flex;
   min-width: 0;
@@ -23,13 +23,10 @@
 
 /* The records drill-down: one list of timestamped, navigable rows. */
 .code-home-activity-records {
-  --octant-dialog-width: 560px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: grid;
   gap: var(--oct-space-2);
-}
-
-.code-home-activity-records__scope {
-  margin: 0;
 }
 
 .code-home-activity-records__finished {

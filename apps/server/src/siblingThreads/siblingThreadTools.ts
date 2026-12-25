@@ -62,6 +62,7 @@ import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
   SIBLING_THREAD_UNACTIONABLE,
   SIBLING_THREAD_UNREACHABLE,
+  accessLevelName,
   boundThreadMentionTranscript,
   decideProfileToolConstraint,
   decideSiblingThreadCall,
@@ -1510,10 +1511,10 @@ export function threadsToolDefinition(
 }
 
 const NOT_MESSAGING = "This thread cannot message other threads.";
-const PLAN_REFUSAL = "Plan mode is read-only; this thread cannot send an agent message.";
+const PLAN_REFUSAL = "Plan access is read-only; this thread cannot send an agent message.";
 const NOT_PLANNER = "Only the Project's designated planner thread may read the board.";
 const NOT_COORDINATOR = "Only a coordinator thread may start workers.";
-const PLAN_REFUSAL_MOVE = "Plan mode is read-only; this thread cannot move into a worktree.";
+const PLAN_REFUSAL_MOVE = "Plan access is read-only; this thread cannot move into a worktree.";
 
 /**
  * What the threads tool needs from the host's coordinator start. `levelOf`
@@ -2284,7 +2285,7 @@ export function createThreadsTools(input: {
           (operation === "pending-requests" &&
             (fields.action === "list" || fields.action === "read"));
         if (posture === "plan" && !isReadOnlySubAction) {
-          return policy(`Plan mode is read-only; operation "${operation}" is refused.`);
+          return policy(`Plan access is read-only; operation "${operation}" is refused.`);
         }
         if (
           operation === "attach" ||
@@ -3203,7 +3204,7 @@ function remoteActionSummary(
         `Start ${String(specs.length)} thread(s) in Project ${String(target.projectId)} on another computer?`,
         ...specs.map(
           (spec) =>
-            `- "${spec.title}" at ${spec.level === undefined ? callerLevel : workAccessOf(spec.level)} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
+            `- "${spec.title}" at ${accessLevelName(spec.level === undefined ? callerLevel : workAccessOf(spec.level))} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
         ),
       ].join("\n");
     }

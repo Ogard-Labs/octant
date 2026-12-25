@@ -805,7 +805,7 @@ without reporting an empty account list as proof of revocation.
     agent-grant devices are refused, and a paired device's approval, denial, or
     cancellation is journaled with the device's `EventActor`; secret values
     never leave the host or enter network payloads or logs.
-    Ask for approvals and Auto-accept edits keep the recipient OS-confined;
+    Ask first, Auto and Accept edits keep the recipient OS-confined;
     Full access with Strict off permits ordinary unrestricted commands. Strict
     keeps the recipient confined at Full access too. A host command borrows the
     active turn's immutable policy or owns a freshly admitted command scope;

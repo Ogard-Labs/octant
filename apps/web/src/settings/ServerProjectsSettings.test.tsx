@@ -24,8 +24,9 @@ import { Schema } from "effect";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import { cleanup, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ServerAccessSettings, ServerProjectsSettings } from "./ServerProjectsSettings";
+import { ServerAccess, ServerProjectsSettings } from "./ServerProjectsSettings";
 
 const WEB: ShieldServer = {
   serverId: "5e7e0000-0000-4000-8000-000000000001" as ShieldServer["serverId"],
@@ -42,6 +43,25 @@ const SITE: ServerProject = {
   folder: "/srv/website",
   boundAt: "2026-11-01T12:00:00.000Z" as ServerProject["boundAt"],
 };
+/** The registry and the server Projects as Computers & devices draws them, one over the other. */
+function ServerAccessPage(props: Omit<ComponentProps<typeof ServerAccess>, "children">) {
+  return (
+    <ServerAccess {...props}>
+      {({ frame, projects, rows, setup, state }) => (
+        <>
+          {frame(
+            <>
+              {state}
+              {rows("Server")}
+              {setup}
+            </>,
+          )}
+          {projects}
+        </>
+      )}
+    </ServerAccess>
+  );
+}
 const TEST_ACTION = {
   id: decodeProjectActionId("93000000-0000-4000-8000-000000000001"),
   name: "Test",
@@ -383,7 +403,7 @@ describe("ServerProjectsSettings", () => {
     const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
 
     await user.click(within(form).getByRole("combobox", { name: "Project kind" }));
-    await user.click(await screen.findByRole("option", { name: "Older folder threads" }));
+    await user.click(await screen.findByRole("option", { name: "Folder threads" }));
     await user.type(within(form).getByLabelText("Project name"), "Notes");
     await user.type(within(form).getByLabelText("Folder on the server"), "/srv/notes");
     await user.click(within(form).getByRole("button", { name: "Bind folder" }));
@@ -436,7 +456,7 @@ describe("ServerProjectsSettings", () => {
     };
     const user = userEvent.setup();
     render(
-      <ServerAccessSettings
+      <ServerAccessPage
         projectNames={new Map()}
         projects={projects as never}
         servers={servers as never}
@@ -798,7 +818,7 @@ describe("machines in the person's cloud account", () => {
     });
   });
 
-  it("threads the signed relayed-preview opener through ServerAccessSettings and ServerProjectsSettings to open a listening relayed preview", async () => {
+  it("threads the signed relayed-preview opener through ServerAccess and ServerProjectsSettings to open a listening relayed preview", async () => {
     const { createRemoteServerLiveOpener } = await import("../home/remoteServerLiveOpener");
     const grantId = `rsg_${"d".repeat(64)}`;
     const relayedView = {
@@ -837,7 +857,7 @@ describe("machines in the person's cloud account", () => {
     };
     const user = userEvent.setup();
     render(
-      <ServerAccessSettings
+      <ServerAccessPage
         onOpenRelayedPreview={(view) =>
           view.grantId === undefined
             ? Promise.resolve({ kind: "refused", message: "Missing grant" })

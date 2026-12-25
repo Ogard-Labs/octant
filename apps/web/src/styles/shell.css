@@ -24,13 +24,16 @@
   grid-template-rows: var(--oct-window-row-h) minmax(0, 1fr);
   overflow: hidden;
   position: relative;
-  /* The window is one ground with one sheet on it. The ground is painted here,
-     once, and the rail and the list are read straight on it; the stage (the
-     thread, the dock's tiles and the bottom panel) is the sheet (see "The
-     window's one sheet" below). When the host resolved glass, the ground and
-     the sheet are the tint over the window's native material, so the frost
-     reaches the whole window and not the sidebar alone. */
-  background: var(--octant-window-surface);
+  /* The window is two flat grounds side by side: the sidebar's, which the rail
+     and the list are read on, and the page's, a step off it. Both are painted
+     here, once, and meet at the stage's left edge (see "The window's frame"
+     below). When the host resolved glass both are tints over the window's
+     native material, so the frost reaches the whole window. */
+  background: linear-gradient(
+    to right,
+    var(--octant-window-surface) var(--octant-stage-left, 0px),
+    var(--octant-stage-ground) 0
+  );
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -41,13 +44,12 @@
 }
 
 .shell {
-  --octant-ground-opaque: var(--octant-workspace-base);
+  --octant-ground-opaque: var(--octant-sidebar);
   --octant-panel-opaque: var(--octant-workspace-base);
-  --octant-sheet-page: var(--octant-workspace-base);
   --octant-window-surface: var(--octant-ground-opaque);
-  --octant-stage-surface: var(--octant-app-background);
+  --octant-stage-ground: var(--octant-panel-opaque);
   --octant-panel-surface: var(--octant-panel-opaque);
-  --octant-stage-page: var(--octant-app-background);
+  --octant-stage-page: var(--octant-panel-opaque);
   /* A surface that holds running text (a thread pane or destination page over
      an application ground) lays one uniform veil over the ground so the
      background glows gently across the whole surface with no center-column
@@ -57,15 +59,10 @@
   /* The sidebar keeps a slightly denser ground keep so narrow navigation rows
      stay razor-sharp over busy backgrounds. */
   --octant-sidebar-keep: 90%;
-  /* Pane bars share the base. On glass their opacity follows the veil. */
+  /* A pane's bar is the pane's own colour. */
   --octant-sidebar-fill: color-mix(
     in srgb,
-    color-mix(
-        in srgb,
-        var(--octant-panel-opaque) var(--octant-bar-keep, 70%),
-        var(--octant-ground-opaque)
-      )
-      var(--octant-sidebar-keep),
+    var(--octant-panel-opaque) var(--octant-sidebar-keep),
     transparent
   );
   /* Every pane (the thread, a tool tile, the bottom panel, the dock's
@@ -81,57 +78,55 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
   --oct-meta: color-mix(in srgb, var(--octant-text-muted) 72%, var(--octant-text-secondary));
 }
 
-/* One coat, and the window on the glass. The window paints the workspace
-   colour at the glass level's alpha, and lays most of one veil of the same
-   colour over it: the two are one fill, the window's ground, and the rail and
-   the list are read on it. The sheet (the stage, with every tile and the bottom
-   panel) lays the rest of that veil over the ground, so it reads as one pane on
-   the glass: with no veil at all the rail, sidebar and stage measured one grey
-   in the packaged app and the window had no structure (maintainer decision,
-   2026-11-29). The sidebar shared the whole veil with the stage while the two
-   stood in one panel. On the coat alone its ages and captions fell to 3.94:1
-   and 2.27:1 (dark Subtle and Strong, a white desktop), so the ground keeps all
-   of the veil but a small step (2026-12-03), and the sheet is as dense as it
-   was. Ground and step together are never more than 90% in dark and 92% in
-   light, so the window stays glass rather than nearly opaque; the theme provider
-   writes both per level, and the fallbacks are the dark defaults. Stacking
-   further coats inside the sheet made about 93% / 78% / 49% in dark, so no
-   pane paints another. Everything that sits on the sheet is an ink wash with
-   no blur: the packaged window's material is not re-blurred by a backdrop
-   filter, so a blur here lays a second copy of the coat under the surface. A
-   picture's veil is the one place a further tint is kept, so what lies over the
-   picture stays readable. */
+/* One coat, and the window on the glass. The window paints the sidebar's colour
+   and the page's at one density over its native material, each once, and
+   everything is read on those two. The step between them is the theme's own,
+   where one colour at two densities measured 1.02:1 in the packaged app and
+   the window had no structure. The density is the coat with most of a second
+   one, as one fill: on the coat alone the list's ages and captions fell to
+   3.94:1 and 2.27:1 (dark Subtle and Strong, a white desktop). It is never more
+   than 90% in dark and 92% in light, so the window stays glass rather than
+   nearly opaque; the theme provider writes it per level, and the fallbacks are
+   the dark defaults. No pane paints another coat: stacked they made about 93%.
+   Everything that sits on them is an ink wash with no blur: the packaged
+   window's material is not re-blurred by a backdrop filter, so a blur here lays
+   a second copy of the coat under the surface. A picture's veil is the one
+   place a further tint is kept, so what lies over the picture stays readable. */
 /* Sidebar-only transparency: let the desktop show softly behind the icon rail
-   and sidebar at the person's chosen Opacity while the workspace sheet stays
+   and sidebar at the person's chosen Opacity while the workspace stays
    solid and opaque (maintainer request, 2026-12-07). */
 .shell.shell--sidebar-translucent {
   --octant-window-surface: var(
     --octant-sidebar-translucent,
-    color-mix(in srgb, var(--octant-workspace-base) 74%, transparent)
+    color-mix(in srgb, var(--octant-sidebar) 88.3%, transparent)
   );
 }
 
 .shell.shell--material-translucent {
+  /* On glass the page is the theme's own workspace colour, not the step off it
+     that the opaque window paints, so whatever mixes the page's colour here
+     mixes the one the window is tinted with. A pane that stays solid over a
+     picture is that same colour. */
+  --octant-workspace: var(--octant-glass-workspace);
+  --octant-panel-opaque: var(--octant-glass-workspace);
+  --octant-terminal-well: var(--octant-workspace);
+  --octant-instrument-well: var(--octant-workspace);
   --octant-window-surface: var(
+    --octant-sidebar-ground-subtle,
+    color-mix(in srgb, var(--octant-glass-sidebar) 88.3%, transparent)
+  );
+  --octant-stage-ground: var(
     --octant-workspace-ground-subtle,
-    color-mix(in srgb, var(--octant-workspace) 86.4%, transparent)
+    color-mix(in srgb, var(--octant-workspace) 88.3%, transparent)
   );
-  --octant-stage-surface: transparent;
-  --octant-sheet-veil: var(
-    --octant-workspace-sheet-veil-subtle,
-    color-mix(in srgb, var(--octant-workspace) 14%, transparent)
-  );
-  --octant-panel-surface: var(--octant-sheet-veil);
-  /* The sheet's edge is a step stronger on glass, and translucent, so it reads
-     at one strength over the ground all the way round. */
+  --octant-panel-surface: transparent;
+  /* The pane line is a step stronger on glass, and translucent, so it reads at
+     one strength over whatever the window shows. */
   --octant-pane-line-ink: 12%;
   --octant-pane-line-under: transparent;
-  /* The ground's share of a bar is a tint over the veil here, so the opaque
-     window's 30% would lie across the sheet as a second coat. */
-  --octant-bar-keep: 90%;
   /* The coat alone, which a start screen's stage lays half of over its picture
      (surface.css). Half of the denser ground would draw every picture fainter;
-     a page's veil is the ground itself (below). */
+     a page's veil is the page's ground itself (below). */
   --octant-veil-surface: var(--octant-workspace-translucent);
   --octant-card: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
   --card: var(--octant-card);
@@ -144,29 +139,26 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
   --octant-window-surface: var(
-    --octant-workspace-ground-strong,
-    color-mix(in srgb, var(--octant-workspace) 78.02%, transparent)
+    --octant-sidebar-ground-strong,
+    color-mix(in srgb, var(--octant-glass-sidebar) 81.1%, transparent)
   );
-  --octant-sheet-veil: var(
-    --octant-workspace-sheet-veil-strong,
-    color-mix(in srgb, var(--octant-workspace) 14%, transparent)
+  --octant-stage-ground: var(
+    --octant-workspace-ground-strong,
+    color-mix(in srgb, var(--octant-workspace) 81.1%, transparent)
   );
   --octant-veil-surface: var(--octant-workspace-translucent-strong);
 }
 
 /* A destination page is read on a veil of its own where a picture runs behind
-   everything (surface.css), and under Glass that veil is the window's surface.
-   It stays so now that the surface is denser than the coat: the sheet's veil
-   between the picture and the page is a small step where it was half of what
-   lay behind, and a veil of the coat left 12% of a white picture and desktop
-   behind a page's rows in dark Strong, where there had been 10%. Of the ground
-   it leaves 7%. It is set on the page's column, where the resets below do not
-   reach, so it carries their guard itself. */
+   everything (surface.css), and under Glass that veil is the page's own ground:
+   a veil of the coat left 15% of a white picture and desktop behind a page's
+   rows in dark Strong. It is set on the page's column, where the resets below
+   do not reach, so it carries their guard itself. */
 @media (prefers-reduced-transparency: no-preference) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell.shell--material-translucent
     .primary-workspace-layer {
-    --octant-veil-surface: var(--octant-window-surface);
+    --octant-veil-surface: var(--octant-stage-ground);
   }
 }
 
@@ -191,8 +183,8 @@ html[data-octant-desktop-window="true"]:not(
 /* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
    opaque coat, so under Glass, at every coat, the shell's meta text takes the
    secondary ink. Titles stay in the reading ink and secondary and meta text
-   share the secondary ink, which holds 3.0:1 or more over
-   the worst desktop, the exemption the styleguide glass already carries. Folding
+   share the secondary ink, which holds about 3.5:1 over
+   the worst desktop at the coat's floor, the exemption the styleguide glass already carries. Folding
    them into the reading ink took the quiet steps away from every row. */
 html[data-octant-host-vibrancy="active"]
   :is(
@@ -227,17 +219,18 @@ html[data-octant-host-vibrancy="active"]
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   :is(.shell, .shell[data-octant-sidebar-vibrancy]) {
   --octant-window-surface: var(--octant-ground-opaque);
-  --octant-stage-surface: var(--octant-app-background);
+  --octant-workspace: inherit;
+  --octant-terminal-well: inherit;
+  --octant-instrument-well: inherit;
+  --octant-panel-opaque: var(--octant-workspace-base);
+  --octant-stage-ground: var(--octant-panel-opaque);
   --octant-panel-surface: var(--octant-panel-opaque);
-  /* The window is opaque here, so the sheet takes the Glass-off tones: no
-     veil, the pane line mixed into the sheet's colour at the Glass-off step, a
-     bar's own step, and a pane's veil in the sheet's colour, where the coat it
-     is made of on glass would let a picture through. The sidebar keeps no fill:
-     the ground under it is opaque. */
-  --octant-sheet-veil: initial;
+  /* The window is opaque here, so it takes the Glass-off tones: the pane line
+     mixed into the page's colour at the Glass-off step, and a pane's veil in
+     the page's colour, where the coat it is made of on glass would let a
+     picture through. */
   --octant-pane-line-ink: initial;
   --octant-pane-line-under: initial;
-  --octant-bar-keep: initial;
   --octant-veil-surface: initial;
   --octant-sidebar-keep: 100%;
   --octant-reading-surface-keep: 100%;
@@ -253,12 +246,14 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     .shell.shell--material-translucent[data-octant-sidebar-vibrancy]
   ) {
     --octant-window-surface: var(--octant-ground-opaque);
-    --octant-stage-surface: var(--octant-app-background);
+    --octant-workspace: inherit;
+    --octant-terminal-well: inherit;
+    --octant-instrument-well: inherit;
+    --octant-panel-opaque: var(--octant-workspace-base);
+    --octant-stage-ground: var(--octant-panel-opaque);
     --octant-panel-surface: var(--octant-panel-opaque);
-    --octant-sheet-veil: initial;
     --octant-pane-line-ink: initial;
     --octant-pane-line-under: initial;
-    --octant-bar-keep: initial;
     --octant-veil-surface: initial;
     --octant-sidebar-keep: 100%;
     --octant-reading-surface-keep: 100%;
@@ -281,7 +276,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
    Environment beside a tool in a 1400px window moved the thread, its title and
    its tool row 60px. What stands right of the stage counts as well, its inset and
    Navigator's panel: left out, a 1280px window with both open drew Environment
-   46px under the sheet's edge (2026-12-03). */
+   46px under the stage's edge (2026-12-03). */
 .shell.shell-frame.shell--wide-context-open {
   --octant-sidebar-target-width: max(
     min(var(--octant-sidebar-width, 264px), 240px),
@@ -289,7 +284,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
       var(--octant-sidebar-width, 264px),
       calc(
         100vw - var(--octant-rail-offset, 0px) - var(--octant-narrow-primary-min) -
-          var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)
+          var(--octant-context-sidebar-min) - var(--octant-stage-right, 0px)
       )
     )
   );
@@ -304,7 +299,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
     calc(var(--octant-sidebar-width, 264px) + 320px),
     calc(
       100vw - var(--octant-rail-offset, 0px) - var(--octant-wide-primary-min) -
-        var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)
+        var(--octant-context-sidebar-min) - var(--octant-stage-right, 0px)
     )
   );
 }
@@ -321,7 +316,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
 /* `hiddenInset` does not make the renderer's transparent top edge draggable.
    One drag layer covers the whole window row, edge to edge, and stands first in
    the shell. It ends where the rail, the list and the pane bodies start, so it
-   covers the sheet's top headers and none of a pane's own rows. Electron
+   covers the stage's top headers and none of a pane's own rows. Electron
    applies drag and no-drag rectangles in document order, a later one overriding
    an earlier one, so every control in the row subtracts itself with
    `window-no-drag` on its own box. No container that spans empty space in the
@@ -337,6 +332,9 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
   pointer-events: none;
 }
 
+/* A page's header stands in the row too. Its controls are the pages' own, so
+   they are named by what they are rather than each by the class. */
+.surface__head :is(button, a, input, select, label),
 .window-no-drag,
 .window-no-drag * {
   -webkit-app-region: no-drag;
@@ -345,32 +343,28 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
 
 /* Where the Environment card floats when no thread pane is in focus to hold it
    (the focused thread's own place is `.workspace-pane__environment`): over the
-   stage's top-right corner, 10px inside the sheet's right edge and 8px under
+   stage's top-right corner, 10px inside its right edge and 8px under
    its top row, as tall as its
-   content down to 12px above the sheet's foot (the card's body scrolls past
-   that). It stands outside the stage's grid, so the thread keeps the sheet's
+   content down to 12px above its foot (the card's body scrolls past
+   that). It stands outside the stage's grid, so the thread keeps the stage's
    whole width whether the card is open or not, and above the stage's panes but
    under every menu, popover and dialog, which stand on the popup layer. Only
    the card takes presses; the rest of its place is the stage's. */
 .shell-frame > .shell-frame__environment {
   position: absolute;
   z-index: var(--oct-z-sticky);
-  /* Under the sheet's top row, wherever the sheet starts: a hidden sidebar's
-     sheet starts a window row down, and a fixed top laid the card over that
-     row's corner actions. */
-  top: calc(var(--octant-panel-gap-top, 0px) + var(--oct-pane-header-h) + var(--oct-space-2));
-  right: calc(var(--octant-sheet-right, 0px) + 10px);
+  top: calc(var(--octant-stage-top, 0px) + var(--oct-pane-header-h) + var(--oct-space-2));
+  right: calc(var(--octant-stage-right, 0px) + 10px);
   display: flex;
   max-height: calc(
-    100% - var(--octant-panel-gap-top, 0px) - var(--oct-pane-header-h) - var(--oct-space-2) -
-      var(--octant-panel-gap, 0px) - 12px
+    100% - var(--octant-stage-top, 0px) - var(--oct-pane-header-h) - var(--oct-space-2) - 12px
   );
   flex-direction: column;
   pointer-events: none;
 }
 
-/* The chrome, the open surface's actions at the sheet's corner, shares the
-   sheet's top row with the drag layer, the pane header, and whatever the
+/* The chrome, the open surface's actions at the stage's corner, shares the
+   stage's top row with the drag layer, the pane header, and whatever the
    workspace column paints under it; its controls explicitly opt out of dragging
    and the empty stretch stays draggable underneath. The chrome must outrank
    every one of them outright — while it merely tied the pane header, the header
@@ -382,7 +376,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
    Match the pane headers without moving native controls. */
 .shell-frame > .window-chrome {
   position: relative;
-  top: var(--octant-panel-gap-top, 0px);
+  top: var(--octant-stage-top, 0px);
   z-index: 7;
   display: flex;
   min-width: 0;
@@ -403,13 +397,13 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
    stand at one place in the window while everything under them opens, shuts and
    slides. On the same line as the headers (y 18), 28px each and touching, as
    the design draws them after the window buttons. With the sidebar open they
-   stand on the ground over the rail and the list; hidden, over the sheet,
+   stand on the sidebar's ground over the rail and the list; hidden, over the stage,
    which then starts under their row (below). One step above the chrome, which
    paints a row of its own at phone width. */
 .shell-frame > .window-controls {
   position: absolute;
   z-index: 8;
-  top: var(--octant-window-row-top, 0px);
+  top: var(--octant-stage-top, 0px);
   left: 0;
   display: flex;
   height: var(--oct-pane-header-h);
@@ -472,7 +466,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The rail beside the open sidebar takes a column of its own in front of it.
    `--octant-rail-offset` moves everything placed at the sidebar's trailing
-   edge (the resize handle, the sheet, an application ground under it)
+   edge (the resize handle, the stage, an application ground under it)
    right by the rail's width; the sidebar column keeps its own width rules,
    including the Projects pane and the wide-context clamp. */
 .shell.shell-frame.shell--rail-beside {
@@ -503,8 +497,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     var(--octant-navigator-width);
 }
 
-/* A sheet of its own beside the stage's: the same fill, line, corner and inset
-   from the window's edges, and the same inset again between the two. */
+/* A pane of its own beside the stage, parted from it by one line that runs the
+   window's height. */
 .shell-frame > .navigator-side-panel {
   display: flex;
   min-width: 0;
@@ -512,11 +506,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   grid-column: 3;
   grid-row: 1 / -1;
   flex-direction: column;
-  margin: var(--octant-panel-gap-top, 0px) var(--octant-panel-gap, 0px) var(--octant-panel-gap, 0px)
-    0;
+  padding-top: var(--octant-stage-top, 0px);
   overflow: hidden;
-  border: 1px solid var(--octant-pane-line, var(--oct-border));
-  border-radius: var(--oct-radius-md);
+  border-left: 1px solid var(--octant-pane-line, var(--oct-border));
   background: var(--octant-pane-fill);
 }
 
@@ -537,7 +529,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first face stands at y 34 and the edge its icons fade at lies clear of the
+   first face stands at y 44 and the edge its icons fade at lies clear of the
    badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
@@ -688,31 +680,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--octant-warning-text);
 }
 
-/* A Project letter is drawn at icon size, as an outline in the icons' meta
-   ink. Filled 28px tiles in full ink were the loudest thing in the rail, five
-   bright blocks that outweighed the places beside them. */
-.sidebar-rail__project {
-  display: flex;
-  width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 22%, transparent);
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
-.sidebar-rail__button:hover .sidebar-rail__project,
-.sidebar-rail__button:focus-visible .sidebar-rail__project,
-.sidebar-rail__button[aria-current="page"] .sidebar-rail__project {
-  border-color: color-mix(in oklab, var(--oct-fg) 40%, transparent);
-  color: var(--oct-fg);
-}
-
 /* The context-menu trigger around a pinned Project tile; it adds no box of its own. */
 .sidebar-rail__tile {
   display: flex;
@@ -756,7 +723,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   gap: var(--oct-space-1);
 }
 
-/* The Project actions are controls at the sheet's corner: the rail button's 28px height
+/* The Project actions are controls at the stage's corner: the rail button's 28px height
    and control radius, as the window buttons beside them, not the recipe's
    compact 24px step. */
 .project-action-buttons [data-slot="button"] {
@@ -764,7 +731,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-radius: var(--oct-radius-sm);
 }
 
-/* The 28px rail control, centred on the sheet's headers' line.
+/* The 28px rail control, centred on the stage's headers' line.
    Paint stays on the owned icon-button recipe. */
 .window-chrome__button {
   display: grid;
@@ -785,27 +752,24 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   background: var(--oct-fg-soft);
 }
 
-/* "On" (a panel is open, a menu is open, a tool is on screen, the dock's
-   toggle is on) is one look: a control pressed into the sheet, a filled tile
-   with the sunk shadow. It was the pointed-at wash, so a toggle that was on
-   looked like one being hovered; and a tool button had a second, flat look of
-   its own. Pressing sinks it further. The dot under a tool marks one that is
-   open in the dock but not on screen. */
+/* "On" (a panel is open, a menu is open, a tool is on screen) is one look:
+   the wash every other selected thing wears. The control fill it had before is
+   the stage's own colour in a light window, so a toggle that was on could not
+   be told from one that was off. A pointer over it changes nothing: it is
+   already the stronger wash. The dot under a tool marks one that is open in
+   the dock but not on screen. */
 .window-chrome__button[aria-expanded="true"],
-.window-chrome__button[aria-pressed="true"] {
-  color: var(--oct-fg);
-  background: var(--octant-control);
-}
-
+.window-chrome__button[aria-pressed="true"],
 .window-chrome__button[aria-expanded="true"]:hover,
 .window-chrome__button[aria-pressed="true"]:hover {
-  background: var(--octant-control-hover);
+  color: var(--oct-fg);
+  background: var(--oct-wash-selected);
 }
 
 .window-chrome__button:active,
 .window-chrome__button[aria-expanded="true"]:active,
 .window-chrome__button[aria-pressed="true"]:active {
-  background: var(--octant-control-pressed);
+  background: var(--oct-wash-pressed);
 }
 
 .window-chrome__button[aria-disabled="true"] {
@@ -905,13 +869,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   z-index: 4;
   top: 0;
   bottom: 0;
-  /* Centred on the sheet's left outline. With the sidebar hidden and no rail
-     that outline is the inset from the window's edge, so the handle still
-     stands whole inside the window. */
-  left: calc(
-    var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width) +
-      var(--octant-stage-gap-left, 0px) - 3px
-  );
+  /* Centred on the line between the sidebar and the stage, and whole inside the
+     window when neither the sidebar nor the rail stands before it. */
+  left: max(0px, calc(var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width) - 3px));
   width: 7px;
   background: transparent;
   cursor: col-resize;
@@ -968,6 +928,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+}
+
+/* With no foot and nothing after it, the thread list runs to the window's edge
+   and holds the column's bottom room inside its own scroll. Ending above that
+   room it cut a row in two over an empty strip. */
+.sidebar__browse:last-child > .sidebar-navigation:has(.project-nav__list:last-child) {
+  margin-bottom: calc(-1 * var(--oct-space-2));
+
+  .project-nav__list {
+    padding-bottom: var(--oct-space-2);
+  }
 }
 
 .sidebar__primary-actions {
@@ -1054,14 +1025,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* There the Inbox row ends with the rail's own 6px dot (its badge, placed at
-   the row's end), not a number: one fact, one form at every width. Home in
-   the head takes the rail's current face. */
-.sidebar-item__dot {
-  position: static;
-  margin-inline-start: auto;
-}
-
+/* Home in the head takes the rail's current face. */
 .sidebar__head-mode [data-navigation-id="home"][aria-current="page"] {
   background: var(--oct-wash-selected);
   color: var(--oct-fg-strong);
@@ -1298,14 +1262,18 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   );
 }
 
-.project-nav__toolbar > :first-child:not(.project-nav__list-switch) {
+.project-nav__toolbar > :first-child:not(button) {
   flex: 1 1 auto;
   min-width: 0;
 }
 
+/* The glyph buttons end the row, whether or not anything leads it. */
+.project-nav__toolbar > button:first-child {
+  margin-inline-start: auto;
+}
+
 .project-nav__list-switch {
   flex: 0 0 auto;
-  margin-inline-start: auto;
 }
 
 /* Square glyph buttons. The recipe's text padding made each 32px wide, and
@@ -1320,6 +1288,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    4px between neighbours, so the filter and the view switches read as one set. */
 .project-nav__toolbar:not(.project-nav__quiet-head) button {
   min-height: 28px;
+}
+
+.project-nav__toolbar:not(.project-nav__quiet-head) .project-section__action {
+  width: var(--oct-rail-button-h);
 }
 
 /* The row's glyph buttons rest in the secondary ink, never the muted meta ink
@@ -1427,16 +1399,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    the age or state ends the title line, the provider mark ends the quiet line,
    and the actions fade in over both. Measured before, the age ended 28px short of the
    edge every other row's trailing mark ends on, and the mark stood 58px short
-   of it under the age. A forked row keeps its older room for the fork mark. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
-  .sidebar-navigation__thread-context {
-  --thread-action-room: 28px;
-  padding-inline-end: 28px;
-}
-
+   of it under the age. */
 @media not ((pointer: coarse) or (max-width: 560px)) {
   /* When both facts move below, keep the title clear of the two hover
-     buttons. The fork mark has its own trailing space outside this slot. */
+     buttons. */
   .sidebar-navigation__thread-row[data-has-actions="true"]
     .sidebar-navigation__thread-copy[data-status-below]
     > .sidebar-navigation__thread-main:only-child::after {
@@ -1446,19 +1412,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     content: "";
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"][data-has-lineage="true"]:has(
-    .sidebar-navigation__thread-main:only-child > [data-wake]
-  ) {
-    > .sidebar-navigation__thread {
-      padding-inline-end: 40px;
-    }
-
-    .sidebar-navigation__thread-main {
-      padding-inline-end: 0;
-    }
-  }
-
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
+  .sidebar-navigation__thread-row[data-has-actions="true"]
     .sidebar-navigation__thread-context
     > .sidebar-navigation__thread-provider:last-child {
     inline-size: 50px;
@@ -1466,12 +1420,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     margin-inline-start: 0;
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
+  .sidebar-navigation__thread-row[data-has-actions="true"]
     .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-provider:last-child) {
     --thread-provider-slot: 50px;
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"]):is(
+  .sidebar-navigation__thread-row[data-has-actions="true"]:is(
       :has(.sidebar-navigation__thread-context),
       :has(.sidebar-navigation__thread-copy[data-custom-layout="true"])
     )
@@ -1479,7 +1433,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     right: var(--oct-nav-inset);
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"]):is(
+  .sidebar-navigation__thread-row[data-has-actions="true"]:is(
       :hover,
       :focus-within,
       :has([aria-expanded="true"]),
@@ -1553,17 +1507,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 /* The Project's mark on a row is a 12px tile; the glyphs on the line are 16px.
-   Its two letters are decoration beside the name that follows them. The
-   neutral folder is a glyph, which is never scaled, so it keeps its 16px. */
-:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line)
-  :is(.project-mark:not([data-neutral="true"]), .project-icon) {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-}
-
-:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) .project-mark__letters {
-  scale: 0.66;
+   Its two letters are decoration beside the name that follows them. */
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) {
+  --project-mark-size: 12;
 }
 
 .sidebar-navigation__thread-copy {
@@ -1613,13 +1559,12 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 /* The provider's mark is what every row ends with, so it does not come and go
    with how much a row carries. Where it ends a line that wraps this way it
    stands out of the wrapping run, on the line's end, and the line keeps its
-   room (the mark's slot and the gap before it), so the chips before it are the
-   ones that leave. Last in the run, it left first: the fullest row read
+   room (the mark's slot and the line's own gap before it), so the chips before
+   it are the ones that leave. Last in the run, it left first: the fullest row read
    "PLATFORM-… · +1 · #1205 · +2 · 3" and no provider. The slot is the mark's
-   width, or the trailing column it ends (below); a row whose action keeps room
-   at the line's end keeps the mark before that room. Out of the run the mark
-   no longer gives the line its height, so a line with nothing else on it
-   keeps the mark's. */
+   width, or the trailing column it ends (below). Out of the run the mark no
+   longer gives the line its height, so a line with nothing else on it keeps
+   the mark's. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
   :has(.sidebar-navigation__thread-title)
 ):has(> .sidebar-navigation__thread-provider:last-child) {
@@ -1627,8 +1572,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   position: relative;
   min-block-size: var(--thread-provider-mark);
   padding-inline-end: calc(
-    var(--thread-action-room, 0px) + var(--thread-provider-slot, var(--thread-provider-mark)) +
-      var(--oct-space-2)
+    var(--thread-provider-slot, var(--thread-provider-mark)) + var(--feed-gap, var(--oct-space-2))
   );
 }
 
@@ -1644,7 +1588,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   > .sidebar-navigation__thread-provider:last-child {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: var(--thread-action-room, 0px);
+  inset-inline-end: 0;
 }
 
 /* With provider marks off in Settings the mark is not drawn, and its room is
@@ -1654,7 +1598,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     :has(.sidebar-navigation__thread-title)
   ):has(> .sidebar-navigation__thread-provider:last-child) {
   min-block-size: 0;
-  padding-inline-end: var(--thread-action-room, 0px);
+  padding-inline-end: 0;
 }
 
 /* A quiet line never shrinks a name to nothing. The counted marks and the
@@ -1705,8 +1649,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 :is(
   .sidebar-navigation__thread-project,
   .sidebar-navigation__thread-checkout,
-  .sidebar-navigation__thread-environment,
-  .sidebar-navigation__thread-count[data-count="issue-key"]
+  .sidebar-navigation__thread-environment
 )[data-floor="none"] {
   grid-template-columns: auto;
 }
@@ -1874,20 +1817,31 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: nowrap;
 }
 
-/* A Project with no icon of its own gets two letters on a small rounded square
-   whose hue comes from the Project, so it is the same colour on every row. It
-   is the one colour a row spends besides its state. */
-.project-mark {
-  --project-mark-hue: 250;
-  --project-mark-fill: oklch(0.42 0.07 var(--project-mark-hue));
-  --project-mark-ink: oklch(0.93 0.03 var(--project-mark-hue));
-  display: inline-flex;
-  width: 16px;
-  height: 16px;
+/* A Project's mark: its own icon, or two letters on a rounded square in the
+   Project's colour, so it is the same colour everywhere. It is the one colour
+   a row spends besides its state. One fill serves both schemes: dark enough
+   for the white letters, and clear of a light and a dark ground alike. The
+   letters follow the mark's size. */
+.project-mark,
+.project-icon {
+  width: calc(var(--project-mark-size, 16) * 1px);
+  height: calc(var(--project-mark-size, 16) * 1px);
   flex: none;
+  border-radius: 4px;
+}
+
+/* The picture keeps its proportions rather than being cropped to a square. */
+.project-icon {
+  display: block;
+  object-fit: contain;
+}
+
+.project-mark {
+  --project-mark-fill: oklch(0.54 0.14 var(--project-mark-hue));
+  --project-mark-ink: white;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
   background: var(--project-mark-fill);
   color: var(--project-mark-ink);
   font-family: var(--oct-font-display);
@@ -1896,25 +1850,38 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   font-weight: var(--oct-weight-strong);
   letter-spacing: 0;
   line-height: 1;
+  /* A line that may break anywhere put one letter under the other. */
+  white-space: nowrap;
 }
 
 /* The initials are part of a fixed-size icon. Scaling them with the text
-   would let them overlap the Project name at larger interface sizes. */
+   would let them overlap the Project name at larger interface sizes. A pair
+   keeps a sixteenth of the mark clear on each side (1px at 16): each wide
+   letter in it (ProjectMark.tsx) takes 15% off, or "WE" ran to the edge and
+   "WM" over it. */
 .project-mark__letters {
+  --project-mark-fit: calc(1 - var(--project-mark-wide, 0) * 0.15);
   display: block;
-  scale: 0.84;
+  scale: calc(var(--project-mark-size, 16) * 0.05 * var(--project-mark-fit));
 }
 
-:root[data-octant-theme-mode="light"] .project-mark {
-  --project-mark-fill: oklch(0.92 0.045 var(--project-mark-hue));
-  --project-mark-ink: oklch(0.38 0.1 var(--project-mark-hue));
-}
-
-/* A thread with no Project draws the folder glyph alone: a 16px drawing fills
-   the tile, so the tile would only be an edge around it. */
+/* A thread with no Project draws the folder glyph alone, never scaled: a 16px
+   drawing fills the tile, so the tile would only be an edge around it. */
 .project-mark[data-neutral="true"] {
+  --project-mark-size: 16;
   background: transparent;
   color: var(--oct-meta);
+}
+
+/* A mark in a line of words, before the Project's name: 12px, as on a row. */
+.project-named {
+  --project-mark-size: 12;
+}
+
+.project-named > :is(.project-mark, .project-icon) {
+  display: inline-flex;
+  margin-inline-end: var(--oct-space-1);
+  vertical-align: middle;
 }
 
 /* The title line: the thread's name, one line, the strongest text in the row,
@@ -2143,10 +2110,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   padding-block: var(--feed-inset);
 }
 
-.project-nav[data-activity-feed] .sidebar-navigation__thread-state-word[data-glyph="question"] {
-  color: color-mix(in oklab, var(--oct-in-progress), var(--oct-pr-merged) 45%);
-}
-
 .project-nav[data-activity-feed]
   .sidebar-navigation__thread-state-word[data-activity="working"]
   + .sidebar-navigation__thread-state-time {
@@ -2187,16 +2150,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: var(--feed-caption-h);
 }
 
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread-project-icon
-  :is(.project-mark:not([data-neutral="true"]), .project-icon) {
-  width: var(--oct-icon-md);
-  height: var(--oct-icon-md);
-  border-radius: 4px;
-}
-
-.project-nav[data-activity-feed] .project-mark__letters {
-  scale: 0.8;
+.project-nav[data-activity-feed] .sidebar-navigation__thread-project-icon {
+  --project-mark-size: 16;
 }
 
 .project-nav[data-activity-feed]
@@ -2221,10 +2176,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   margin-inline-start: calc(-1 * var(--feed-gap));
 }
 
-/* In a crowded feed keep the local monitor and wrap the name out of sight
-   as a unit when even its short form cannot fit. A server keeps its name. */
+/* In a crowded feed keep the local monitor and the issue's ticket, and wrap
+   the name, or the key with its "+N", out of sight as a unit when even its
+   short form cannot fit. A server keeps its name. */
 .project-nav[data-activity-feed]
-  .sidebar-navigation__thread-environment[data-kind="local"][data-display="icon-and-name"] {
+  :is(
+    .sidebar-navigation__thread-environment[data-kind="local"][data-display="icon-and-name"],
+    .sidebar-navigation__thread-count[data-count="issue-key"]
+  ) {
   display: inline-flex;
   flex-wrap: wrap;
   align-content: flex-start;
@@ -2236,14 +2195,30 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     margin-block: calc((var(--thread-line-context) - var(--oct-icon-md)) / 2);
   }
 
-  > .sidebar-navigation__thread-environment-label {
+  > :is(.sidebar-navigation__thread-environment-label, .sidebar-navigation__thread-issue) {
     flex: 1 1 0;
+  }
+
+  > .sidebar-navigation__thread-environment-label {
     min-width: 5ch;
   }
 
-  &[data-floor="none"] > .sidebar-navigation__thread-environment-label {
+  &[data-floor="none"] > * {
     flex: none;
     min-width: auto;
+  }
+}
+
+/* The issue fills out before this computer's name. Its key and count ask for
+   more than a name's floor, so beside a server an even share would fold a key
+   that both floors have room for. */
+.project-nav[data-activity-feed] .sidebar-navigation__thread-detail {
+  > .sidebar-navigation__thread-environment[data-kind="local"] {
+    flex-grow: 100;
+  }
+
+  > .sidebar-navigation__thread-count[data-count="issue-key"] {
+    flex-grow: 1500;
   }
 }
 
@@ -2307,65 +2282,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   min-width: 0;
 }
 
-/* Fork mark sits beside the status dot as its own control. It is a sibling of
-   the row's button, because a button cannot hold another, and as a flex item
-   in front of that button it pushed the button in: a forked thread's fill
-   began 28px from the sidebar's edge while every other row's began 8px from
-   it. It now floats over the row's end, in room the status makes for it.
-   Sizing only otherwise: colour, focus, and hover stay on the ghost-icon
-   recipe. */
-.sidebar-navigation__thread-lineage {
-  position: absolute;
-  top: 50%;
-  right: calc(var(--oct-nav-inset) + 18px);
-  z-index: 1;
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
-  padding: 0;
-  transform: translateY(-50%);
-}
-
-/* The 18px mark keeps its size; its press target reaches the 24px minimum. */
-.sidebar-navigation__thread-lineage::after {
-  position: absolute;
-  inset: -3px;
-  content: "";
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
-  .sidebar-navigation__thread-main {
-  padding-inline-end: var(--oct-space-5);
-}
-
-/* A view that hides the status leaves no slot to stand beside, so the room is
-   kept at the row's end instead. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
-  > .sidebar-navigation__thread:not(:has(.sidebar-navigation__thread-status)) {
-  padding-inline-end: calc(var(--oct-nav-inset) + var(--oct-space-6));
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage):not(
-    :has(.sidebar-navigation__thread-status)
-  )
-  .sidebar-navigation__thread-lineage {
-  right: var(--oct-nav-inset);
-}
-
-/* While the row's actions show, the mark steps left of them rather than
-   sitting under them, and the row makes that much more room. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-    .sidebar-navigation__thread-lineage
-  )
-  > .sidebar-navigation__thread {
-  padding-inline-end: 80px;
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-lineage {
-  right: 58px;
-}
-
 .thread-lineage {
   display: flex;
   flex-direction: column;
@@ -2423,6 +2339,26 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 .sidebar-navigation__thread-actions:has([data-popup-open]) {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* A forked row lies as every other row does, and its fork mark leads its
+   actions: one 24px button more than the slot the row keeps for them. What
+   that button stands over fades while the actions show, so nothing moves and
+   nothing is drawn through. */
+@media (pointer: fine) and (width > 560px) {
+  .sidebar-navigation__thread-row[data-has-lineage="true"] .sidebar-navigation__thread-actions {
+    right: var(--oct-nav-inset);
+  }
+
+  .sidebar-navigation__thread-row[data-has-lineage="true"]:is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]),
+      :has([data-popup-open])
+    )
+    .sidebar-navigation__thread-copy {
+    mask-image: linear-gradient(to left, transparent 80px, black 96px);
+  }
 }
 
 /* The age and the status give their place to the actions, so neither is ever
@@ -2510,34 +2446,14 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
      Keep the status visible beside it, including after a tap or focus. */
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
     > .sidebar-navigation__thread,
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-lineage
-    )
-    > .sidebar-navigation__thread,
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):focus-within
     > .sidebar-navigation__thread {
     padding-inline-end: 32px;
   }
 
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-lineage
-    )
-    .sidebar-navigation__thread-lineage {
-    right: 50px;
-  }
-
-  /* A fork mark takes the hidden status's place beside the action. */
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):not(
-      :has(.sidebar-navigation__thread-status)
-    )
-    .sidebar-navigation__thread-lineage {
-    right: 32px;
-  }
-
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-lineage
-    )
-    > .sidebar-navigation__thread:not(:has(.sidebar-navigation__thread-status)) {
+  /* The fork mark stands before the overflow target, and shows as it does. */
+  .sidebar-navigation__thread-row[data-has-lineage="true"]:has(.sidebar-navigation__thread-actions)
+    > .sidebar-navigation__thread {
     padding-inline-end: 56px;
   }
 
@@ -2596,26 +2512,19 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   background: transparent;
 }
 
-/* The window's one sheet. The rail and the list stand on the window's ground,
-   painted once, with no fill, line or gap drawn round them. The stage (the
-   thread, Environment, the dock's tiles and the bottom panel) is one sheet laid
-   on that ground: from the sidebar's right edge, or the rail's, to 4px inside
-   the window's top, right and bottom edges, with the container corner at all
-   four and one hairline all the way round. Its columns are flat panes that
-   share their edges with no gap and one 1px line between two neighbours, drawn
-   by whichever lies below or to the right of the edge; where a pane meets the
-   sheet's own edge the outline is the line, so nothing is drawn twice. Each
-   pane's fill starts at the sheet's top, and its header is the sheet's top row.
-   The application ground lies over the sheet's paint and under everything else.
-   A narrow window keeps its overlay drawer and has no sheet. */
-/* Registered so the sheet's left edge travels as the sidebar slides; an
+/* The window's frame. The rail and the list stand on the sidebar's ground and
+   the stage (the thread, Environment, the dock's tiles and the bottom panel) on
+   the page's, both painted once by the shell. They meet at one hairline that
+   runs the window's height, and nothing is framed: the stage has no inset, no
+   corner and no shadow at the window's edges (maintainer decision, 2026-12-23,
+   over the sheet of 2026-12-02). Its columns are flat panes that share their
+   edges with no gap and one 1px line between two neighbours, drawn by whichever
+   lies below or to the right of the edge. Each pane's header is the stage's top
+   row, which starts 2px down so it stands on the line of the window's own
+   controls. The application ground lies over the page's paint and under
+   everything else. A narrow window keeps its overlay drawer and has no line. */
+/* Registered so the stage's left edge travels as the sidebar slides; an
    unregistered custom property flips at the first frame. */
-@property --octant-stage-gap-left {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-
 @property --octant-rendered-sidebar-width {
   syntax: "<length>";
   inherits: true;
@@ -2629,66 +2538,58 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 }
 
 @media (min-width: 681px) {
-  /* The sheet's paint sits at a negative level so the application ground can
+  /* The stage's paint sits at a negative level so the application ground can
      lie over it; the shell has to hold that level itself, or the paint drops
-     below the shell's own background and the stage shows the window's ground.
+     below the shell's own background.
 
-     The pane line is the one colour the sheet's outline and every divider on it
-     take. It is a share of the ink, not the theme's border: on a near-black
+     The pane line is the one colour the stage's left edge and every divider on
+     it take. It is a share of the ink, not the theme's border: on a near-black
      preset the border is a shade off the page and the panes ran together, and
      under Window glass it is lost on the tint. With the window opaque it is
-     mixed into the sheet's opaque colour instead of left translucent: over the
-     sheet's fill and a picture a translucent line read two different strengths.
-     9% is enough in dark, where the sheet is lighter than its ground; a near
-     white sheet on a near white ground needs 14% to read as a sheet. Under Glass
-     it is 12% over the ground (see the one-coat rule above).
+     mixed into the page's opaque colour instead of left translucent: over the
+     page and a picture a translucent line read two different strengths. Under
+     Glass it is 12% over the ground (see the one-coat rule above).
 
-     The sheet's edges are said here once, for the outline, the stage and an
-     application ground that keeps to the stage: its left edge is the sidebar's
-     right edge, or the rail's, and the inset stands at the other three. */
-  .shell.shell-frame {
-    --octant-sheet-edge-ink: 9%;
+     Settings stands over the shell with a frame of its own, so it draws the
+     same line. */
+  .shell.shell-frame,
+  .octant-page {
+    --octant-stage-edge-ink: 9%;
     --octant-pane-line: color-mix(
       in oklab,
       var(--octant-text-strong)
         calc(
-          var(--octant-pane-line-ink, var(--octant-sheet-edge-ink)) * var(--oct-contrast-scale, 1)
+          var(--octant-pane-line-ink, var(--octant-stage-edge-ink)) * var(--oct-contrast-scale, 1)
         ),
       var(--octant-pane-line-under, var(--octant-panel-opaque))
     );
-    --octant-stage-page: var(--octant-sheet-page);
-    --octant-panel-gap: var(--oct-space-1);
-    --octant-panel-gap-top: var(--oct-sheet-top);
-    /* Where the window's row starts: the sheet's top while the sidebar is open,
-       and above it while it is hidden (below), so the controls never move. */
-    --octant-window-row-top: var(--oct-sheet-top);
-    --octant-stage-gap-left: 0px;
-    --octant-sheet-right: var(--octant-panel-gap);
-    --octant-sheet-left: calc(
-      var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width) +
-        var(--octant-stage-gap-left)
+  }
+
+  /* The stage's edges are said here once, for the line, the panes and an
+     application ground that keeps to the stage: its left edge is the sidebar's
+     right edge, or the rail's, and its right the window's, or Navigator's pane. */
+  .shell.shell-frame {
+    /* Where the window's row starts. The same whether the sidebar shows or not,
+       so the controls and the headers beside them never move. */
+    --octant-stage-top: var(--oct-sheet-top);
+    --octant-stage-right: 0px;
+    --octant-stage-left: calc(
+      var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width)
     );
     isolation: isolate;
   }
 
-  html[data-octant-theme-mode="light"] .shell.shell-frame {
-    --octant-sheet-edge-ink: 14%;
+  html[data-octant-theme-mode="light"] :is(.shell.shell-frame, .octant-page) {
+    --octant-stage-edge-ink: 14%;
   }
 
-  html[data-octant-increased-contrast="true"] .shell.shell-frame {
+  html[data-octant-increased-contrast="true"] :is(.shell.shell-frame, .octant-page) {
     --octant-pane-line: var(--octant-border-strong);
   }
 
-  /* Hidden with no rail, nothing stands before the sheet, so it keeps the
-     inset from the window's left edge too. */
-  .shell--sidebar-collapsed.shell-frame:not(.shell--sidebar-rail) {
-    --octant-stage-gap-left: var(--octant-panel-gap);
-  }
-
   /* With no window buttons before them the controls start at the window's inset,
-     and touching, the second lay across the sheet's left edge: Back stood at x 36
-     to 64 with the edge at x 44, its chevron on the round corner (2026-12-03). So
-     the sidebar control keeps the rail's column, straight above its faces, and
+     and touching, the second lay across the stage's left edge: Back stood at x 36
+     to 64 with the edge at x 44 (2026-12-03). So the sidebar control keeps the rail's column, straight above its faces, and
      the ones after it start as far past the rail as it stands from the window's
      edge (x 52), whatever the sidebar and the rail are doing. */
   .window-controls > .window-chrome__button:first-child {
@@ -2699,29 +2600,20 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     margin-right: 0;
   }
 
-  /* Hidden, there is no top bar and no card sheet: the icon rail and workspace
-     share one seamless background all the way to the top edge, separated only
-     by the vertical rail hairline. The leading pane's header keeps clearance
-     for the floating top-left window controls so pane tabs and titles share
-     the top row cleanly without overlapping them (maintainer request, 2026-12-11). */
-  .shell.shell--sidebar-collapsed.shell-frame {
-    --octant-panel-gap-top: 0px;
-    --octant-panel-gap: 0px;
-  }
-
-  html .shell.shell--sidebar-collapsed.shell-frame:not(.shell--material-translucent),
+  /* Hidden, there is no sidebar ground: the icon rail and the workspace share
+     the page's all the way to the top edge, parted only by the rail's own
+     hairline. The leading pane's header keeps clearance for the floating
+     top-left window controls so pane tabs and titles share the top row cleanly
+     without overlapping them (maintainer request, 2026-12-11). */
+  .shell.shell--sidebar-collapsed.shell-frame,
   html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell.shell--sidebar-collapsed.shell-frame {
-    --octant-window-surface: var(--octant-panel-opaque);
-    --octant-rail-ground: var(--octant-panel-opaque);
+    --octant-window-surface: var(--octant-stage-ground);
   }
 
-  .shell.shell--material-translucent.shell--sidebar-collapsed.shell-frame {
-    --octant-panel-surface: transparent;
-  }
-
-  /* The first pane starts after the floating controls. Count the chevron
-     only for Code, where the two faces share a one-pixel seam. */
+  /* The first pane, or a page's title, starts after the floating controls.
+     Count the chevron only for Code, where the two faces share a one-pixel
+     seam. */
   .shell-frame.shell--sidebar-collapsed {
     --window-actions: calc(4 * var(--oct-rail-button-h));
     --window-leading: calc(var(--oct-rail-w) + var(--oct-space-4));
@@ -2731,6 +2623,13 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     --window-actions: calc(5 * var(--oct-rail-button-h) - 1px);
   }
 
+  /* Back and Forward give their room to the title when they give way. */
+  @media (max-width: 840px) {
+    .shell-frame:has(> .window-controls[data-history-gives-way="true"]) {
+      --window-history-gone: calc(2 * var(--oct-rail-button-h));
+    }
+  }
+
   html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed {
     --window-leading: calc(
       var(--octant-native-traffic-light-leading-width, 80px) + var(--oct-rail-button-h) +
@@ -2738,46 +2637,31 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     );
   }
 
+  .shell-frame.shell--sidebar-collapsed .primary-workspace-layer .surface__head,
   .shell-frame.shell--sidebar-collapsed
     .primary-workspace-layer
     .workspace-pane[data-top-left-pane="true"]
     > .workspace-pane__header:not([data-header-kind="tools"]) {
-    min-height: var(--oct-window-row-h);
-    padding-top: calc(var(--oct-sheet-top) + 2px);
     --pane-header-inset: calc(
-      var(--window-leading) + var(--window-actions) - var(--octant-sidebar-target-width)
+      var(--window-leading) + var(--window-actions) - var(--octant-sidebar-target-width) -
+        var(--window-history-gone, 0px)
     );
-  }
-
-  /* Navigator's own sheet keeps only the line at its leading edge, as the
-     rail does: the page meets it with no inset and no corners. */
-  .shell-frame.shell--sidebar-collapsed > .navigator-side-panel {
-    border-width: 0 0 0 1px;
-    border-radius: 0;
   }
 
   .shell-frame.shell--sidebar-collapsed::after {
     content: none;
   }
 
-  .shell-frame.shell--sidebar-collapsed > .workspace-layer {
-    clip-path: none;
-  }
-
-  /* With Navigator's own sheet beside it the stage ends one inset before that,
-     as it ends one inset from the window's edge. */
+  /* With Navigator's pane beside it the stage ends where that starts. */
   .shell--navigator-open.shell-frame {
-    --octant-sheet-right: calc(var(--octant-panel-gap) + var(--octant-navigator-width));
+    --octant-stage-right: var(--octant-navigator-width);
   }
 
   /* The sidebar slides like a Mac sidebar, but only while the shell carries
      data-octant-sidebar-sliding, which it sets when the sidebar opens or shuts
      and never for a drag of its edge or a window resize, so those stay glued
-     to the pointer. The width the grid, the ground and the stage read glides,
-     and they move together. The sheet is a card only while the sidebar
-     shows, and the state flips as the slide starts, so the card is drawn or
-     dropped at once rather than half way. The
-     window row's drag layer and the window's controls are placed by the window,
+     to the pointer. The width the grid, the grounds and the stage read glides,
+     and they move together. The window row's drag layer and the window's controls are placed by the window,
      not by this column. The width travels on the surface spring; the
      shell never sets the attribute under either Reduce motion, and the guards
      below say so again in the cascade. */
@@ -2786,8 +2670,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
       .shell.shell-frame[data-octant-sidebar-sliding] {
       transition:
         --octant-rendered-sidebar-width var(--oct-motion-panel) var(--oct-ease-spring-surface),
-        --octant-rail-offset var(--oct-motion-panel) var(--oct-ease-spring-surface),
-        --octant-stage-gap-left var(--oct-motion-panel) var(--oct-ease-spring-surface);
+        --octant-rail-offset var(--oct-motion-panel) var(--oct-ease-spring-surface);
     }
   }
 
@@ -2843,25 +2726,24 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     }
   }
 
-  /* The outline, drawn above the sheet's content so a pane never covers it, and
-     under the sidebar's grab edge, whose line lights on the same pixels. */
+  /* The one line between the sidebar and the stage, from the window's top to its
+     foot. It is drawn above the stage's content so a pane never covers it, and
+     under the sidebar's grab edge, whose line lights on the same pixels. A
+     border rather than a fill, so forced colours keeps it. */
   .shell-frame::after {
     position: absolute;
     z-index: 3;
-    top: var(--octant-panel-gap-top);
-    right: var(--octant-sheet-right);
-    bottom: var(--octant-panel-gap);
-    left: var(--octant-sheet-left);
-    border: 1px solid var(--octant-pane-line);
-    border-radius: var(--oct-radius-md);
-    box-shadow: var(--octant-depth-sheet);
+    top: 0;
+    bottom: 0;
+    left: var(--octant-stage-left);
+    border-left: 1px solid var(--octant-pane-line);
     content: "";
     pointer-events: none;
   }
 
   /* The sidebar stands on the ground and runs to the window's bottom edge. The
-     shared container recipe's line at its right would stand beside the sheet's
-     own outline. */
+     shared container recipe's line at its right would stand beside the stage's
+     own. */
   .shell-frame > .sidebar {
     border-right: 0;
   }
@@ -2883,14 +2765,15 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     pointer-events: none;
   }
 
-  /* The stage stands on the outline's own box and clips to its inside, so no
-     pane paints over a round corner or doubles the line. Its headers are its
-     top row, so nothing of it lies outside that box. */
+  /* The stage is a stacking context of its own, so a page that rises over the
+     panes stays under the window's line and controls. */
   .shell-frame > .workspace-layer {
     position: relative;
-    margin: var(--octant-panel-gap-top) var(--octant-panel-gap) var(--octant-panel-gap)
-      var(--octant-stage-gap-left);
-    clip-path: inset(1px round calc(var(--oct-radius-md) - 1px));
+    margin-top: var(--octant-stage-top);
+    overflow: clip;
+    /* The dock's line runs on over the row's 2px, to the window's top. */
+    overflow-clip-margin: var(--octant-stage-top);
+    isolation: isolate;
   }
 
   /* The thread's pane. It is a grid item rather than an absolute piece, so it
@@ -2905,11 +2788,8 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     pointer-events: none;
   }
 
-  /* A thread, a start screen, a page and a tool are read on the sheet itself.
-     Each paints a page colour of its own for a window with no sheet, and it starts
-     under the pane's header: a thread a step darker than the row over it drew
-     the row as a band, and a start screen darker than the window's own ground
-     turned the sheet inside out. */
+  /* A thread, a start screen, a page and a tool are read on the stage itself,
+     so nothing of theirs covers the window's glass or an application ground. */
   .shell-frame
     > .workspace-layer
     :is(
@@ -2968,15 +2848,15 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   /* A pane's content paints over its own background, so the line is drawn
      again above the content by a pseudo-element, on the edge the pane shares
      with the one above or beside it: that edge is the other pane's bottom or
-     right, which draws nothing. An edge of the sheet is the outline's. A border
-     rather than a shadow, so forced colours keeps it. The panel draws its own
-     leading line, from the sheet's top edge to its foot, whether or not a tool
-     is open: drawn by the first tool's pane, it started under the panel's tab
-     bar and the bar's run of the top row had no edge. */
+     right, which draws nothing. A border rather than a shadow, so forced
+     colours keeps it. The panel draws its own leading line, from the window's
+     top edge to its foot, whether or not a tool is open: drawn by the first
+     tool's pane, it started under the panel's tab bar and the bar's run of the
+     top row had no edge. */
   .shell-frame .right-utility-dock::after {
     position: absolute;
     z-index: 4;
-    inset: 0;
+    inset: calc(-1 * var(--octant-stage-top)) 0 0;
     border-left: 1px solid var(--octant-pane-line);
     content: "";
     pointer-events: none;
@@ -2986,13 +2866,9 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     background: transparent;
   }
 
-  /* The sheet's outline already draws the edge between the sidebar and the
-     stage, so the handle's own line shows only while it is pointed at or
-     grabbed, and only along the outline's straight run: at the sheet's full
-     height it crossed the two round corners. */
+  /* The frame already draws the line between the sidebar and the stage, so the
+     handle's own shows only while it is pointed at or grabbed. */
   .shell-frame__sidebar-resize::before {
-    top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));
-    bottom: calc(var(--octant-panel-gap) + var(--oct-radius-md));
     background: transparent;
   }
 
@@ -3042,11 +2918,13 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     background: var(--oct-meta);
   }
 
-  /* The window's clusters float over the sheet's top row. A destination page's
-     header started inside that row and crowded the controls, so the page keeps
-     the row clear and its header stands a gap under it. */
+  /* The window's clusters float over the stage's top row. A page's title and
+     actions stand in that row, on the line a thread's title stands on: under it
+     the row stood empty, and the heading dropped 57px on the way from a thread
+     to a page. With the sidebar hidden the title starts after the clusters. */
   .shell-frame .primary-workspace-layer {
-    --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4));
+    --oct-surface-head-pad: 0px;
+    --oct-surface-header-h: var(--oct-pane-header-h);
   }
 
   /* The list a hidden sidebar shows while the pointer rests on Home in the
@@ -3070,7 +2948,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     outline-offset: -1px;
   }
 
-  /* A start screen has no pane heading to hold the sheet's top row open, and
+  /* A start screen has no pane heading to hold the stage's top row open, and
      its column would start under the window's clusters. Tabs can still supply a
      header, so reserve the row only when none exists. */
   .shell-frame
@@ -3080,7 +2958,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     padding-top: var(--oct-pane-header-h);
   }
 
-  /* That row is part of the column's distance from the sheet's top. Counted
+  /* That row is part of the column's distance from the stage's top. Counted
      twice, Chat's welcome, the one start screen with no tools row, stood the
      question a row lower than New thread does, and pressing New thread moved
      the question and the composer 42px. */
@@ -3092,7 +2970,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     padding-top: calc(var(--oct-welcome-top) - var(--oct-pane-header-h));
   }
 
-  /* The sheet's header, which a tile's bar beside it also takes. No hairline
+  /* The stage's header, which a tile's bar beside it also takes. No hairline
      is drawn under it: the thread's text runs on from its title. */
   .shell-frame .workspace-pane__header {
     min-height: var(--oct-pane-header-h);
@@ -3147,14 +3025,16 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     grid-row: 1;
     /* The narrow sidebar is an overlay drawer, so the chrome row must paint
        its own ground instead of relying on the workspace underneath. */
-    background: var(--octant-stage-surface);
+    background: var(--octant-panel-surface);
   }
 
-  /* A narrow window has no sheet: the workspace is one flat stage under the
-     toolbar row. Its panes are clear everywhere, so the layer paints the stage
-     itself rather than letting the window's ground through. */
+  /* A narrow window has no frame line: the workspace is one flat stage under the
+     toolbar row, and the window paints the page's ground from edge to edge. Its
+     panes are clear everywhere, so with the window opaque the layer paints the
+     page over a picture; under Glass both rows stay clear, or the page's coat
+     would lie there twice. */
   .shell-frame > .workspace-layer {
-    background: var(--octant-stage-surface);
+    background: var(--octant-panel-surface);
   }
 
   .shell-frame > .sidebar {
@@ -3426,7 +3306,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
    ways to make one, so the two read as separate groups. */
 .composer-folder-selector__divider {
   height: 1px;
-  margin: var(--oct-space-1) var(--oct-menu-row-inset);
+  margin: var(--oct-space-1) 0;
   background: var(--oct-hairline);
 }
 
@@ -4192,15 +4072,24 @@ form > .attachment-strip.work-composer-adapter__attachments {
 }
 
 /* An issue key can be long (a team prefix and five digits), so it is the one
-   mark that gives way in a narrow sidebar: the key truncates, and its "+N" and
-   the counts after it stay whole. Its tooltip and name keep the full key. */
+   mark that gives way in a narrow sidebar: the key truncates, down to a short
+   team prefix, and its "+N" and the counts after it stay whole. Its tooltip
+   and name keep the full key. */
 .sidebar-navigation__thread-count[data-count="issue-key"] {
+  min-width: auto;
+  flex: 0 1 auto;
+}
+
+.sidebar-navigation__thread-issue {
   display: inline-grid;
   grid-auto-columns: auto;
   grid-auto-flow: column;
-  grid-template-columns: auto minmax(5ch, max-content);
-  min-width: auto;
-  flex: 0 1 auto;
+  grid-template-columns: minmax(4ch, max-content);
+  gap: var(--oct-space-1);
+}
+
+[data-floor="none"] > .sidebar-navigation__thread-issue {
+  grid-template-columns: auto;
 }
 
 .sidebar-navigation__thread-issue-key {
@@ -4435,7 +4324,7 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 
 .code-project-planner__review {
   /* The shared popup caps a width set here at its 420px default. */
-  --octant-dialog-width: 760px;
+  --octant-dialog-width: var(--oct-dialog-lg);
   max-height: calc(100dvh - 32px);
   overflow: auto;
 }
@@ -4472,14 +4361,4 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 
 .sidebar-item__key {
   margin-inline-start: auto;
-}
-
-/* The system's reduced transparency makes every window opaque, Glass and a
-   see-through sidebar included, so a hidden sidebar's one surface is the
-   pane's colour there too (see "Hidden, there is no sheet"). */
-@media (min-width: 681px) and (prefers-reduced-transparency: reduce) {
-  html .shell.shell--sidebar-collapsed.shell-frame {
-    --octant-window-surface: var(--octant-panel-opaque);
-    --octant-rail-ground: var(--octant-panel-opaque);
-  }
 }

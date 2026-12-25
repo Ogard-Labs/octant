@@ -208,7 +208,7 @@ describe("PDF attachment viewer", () => {
         `(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`,
       ).exec(styles)?.[1] ?? "";
     const dialog = rule(".attachment-file-dialog--pdf");
-    expect(dialog).toMatch(/--octant-dialog-width:\s*var\(--oct-surface-measure\);/);
+    expect(dialog).toMatch(/--octant-dialog-width:\s*880px;/);
     expect(dialog).toMatch(/--octant-dialog-height:\s*100dvh;/);
     expect(dialog).toMatch(/flex-direction:\s*column;/);
     expect(rule(".attachment-file-dialog--pdf > .attachment-file-dialog__body")).toMatch(
@@ -217,6 +217,10 @@ describe("PDF attachment viewer", () => {
     // The title, the page count's row and the actions never give way.
     expect(rule(".attachment-file-dialog--pdf > :not(.attachment-file-dialog__body)")).toMatch(
       /flex:\s*none;/,
+    );
+    // The body's margin is the room under the name; the header adds none to it.
+    expect(rule(".attachment-file-dialog--pdf > .octant-dialog__header")).toMatch(
+      /--octant-dialog-part-margin:\s*0px;/,
     );
     const region = rule(".attachment-file-dialog__body > .pdf-attachment");
     expect(region).toMatch(/overflow:\s*auto;/);

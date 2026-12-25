@@ -976,7 +976,7 @@ describe("ExtensionsSettingsView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
     const uninstallDialog = await screen.findByRole("dialog", { name: /uninstall/i });
-    fireEvent.click(within(uninstallDialog).getByRole("button", { name: /^uninstall$/i }));
+    fireEvent.click(within(uninstallDialog).getByRole("button", { name: "Uninstall extension" }));
     await waitFor(() =>
       expect(c.calls.some((command) => command.kind === "uninstall-package")).toBe(true),
     );
@@ -1644,7 +1644,9 @@ describe("ExtensionsSettingsView", () => {
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
     const uninstallFailureDialog = await screen.findByRole("dialog", { name: /uninstall/i });
-    fireEvent.click(within(uninstallFailureDialog).getByRole("button", { name: /^uninstall$/i }));
+    fireEvent.click(
+      within(uninstallFailureDialog).getByRole("button", { name: "Uninstall extension" }),
+    );
     await waitFor(() => expect(screen.getByText(/^waiting$/i)).toBeInTheDocument());
     expect(screen.getByText(/cleanup is waiting/i)).toBeInTheDocument();
   });
@@ -1661,10 +1663,12 @@ describe("ExtensionsSettingsView", () => {
       })();
     }) as never;
     render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() =>
-      expect(screen.getByRole("status", { name: /extensions unavailable/i })).toBeInTheDocument(),
-    );
+    const line = await screen.findByText("Extensions could not be read.");
+    expect(line).toHaveAttribute("role", "status");
     expect(screen.queryByText(/private transport detail/i)).toBeNull();
+    // The line carries the way back: the same read, once more.
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(c.snapshot).toHaveBeenCalledTimes(2));
   });
 
   it("clears the preview and blocks stale confirm when a new search returns a different version/digest for the same extension/package IDs", async () => {
@@ -2245,18 +2249,28 @@ describe("ExtensionsSettingsView", () => {
         client={c}
         marketplaceFetchesEnabled={false}
         scope={scope}
+        sources={
+          <div data-setting-id="marketplace-fetches">
+            <button type="button">Marketplace fetches</button>
+          </div>
+        }
       />,
     );
     fireEvent.click(await findViewButton(/marketplace/i));
     expect(
-      screen.getByText(
-        /Marketplace fetches are off in Settings → Skills & Extensions → Marketplace/i,
-      ),
+      screen.getByText(/Marketplace fetches are off, so nothing here can/),
     ).toBeInTheDocument();
+    // Sources stand on Installed alone.
+    expect(screen.queryByRole("button", { name: "Marketplace fetches" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /search skills/i })).toBeDisabled();
     expect(c.calls.map((command) => command.kind)).not.toContain("search-skills");
     expect(c.calls.map((command) => command.kind)).not.toContain("inspect-package");
     expect(c.calls.map((command) => command.kind)).not.toContain("preview-skill");
+    // The line's button lands on the switch that holds the Marketplace back.
+    fireEvent.click(screen.getByRole("button", { name: "Open Sources" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Marketplace fetches" })).toHaveFocus(),
+    );
   });
 });
 
@@ -2632,7 +2646,7 @@ describe("local Agent Plugin import", () => {
     expect(screen.getByText(/"program": "\{\{program\}\}"/)).toBeVisible();
     expect(
       screen.getByText(
-        /it runs programs from the checkout and can write the checkout\. it reaches only the hosts the thread's network rules allow, and runs only a configuration you confirm and start yourself\. it never runs in plan, for a paired device, or for an agent\./i,
+        /it runs programs from the checkout and can write the checkout\. it reaches only the hosts the thread's network rules allow, and runs only a configuration you confirm and start yourself\. it never runs with plan access, for a paired device, or for an agent\./i,
       ),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: /confirm install/i })).toBeInTheDocument();
@@ -2714,7 +2728,7 @@ describe("local Agent Plugin import", () => {
     await reviewLanguageServer("repo-tooling");
     expect(
       screen.getByText(
-        /it runs the repository's own tools\. it starts only after you allow it for a checkout or a project, and then it can write that checkout, run programs, and reach the hosts your project's network rules allow\. it never runs in plan or for a paired device\./i,
+        /it runs the repository's own tools\. it starts only after you allow it for a checkout or a project, and then it can write that checkout, run programs, and reach the hosts your project's network rules allow\. it never runs with plan access or for a paired device\./i,
       ),
     ).toBeVisible();
   });
@@ -2924,7 +2938,7 @@ describe("Sign in to a server you added", () => {
       mounted.rerender(pane(false));
       expect(dialog).toHaveAccessibleName("Uninstall Opal office?");
       mounted.rerender(pane(true));
-      await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+      await user.click(within(dialog).getByRole("button", { name: "Uninstall extension" }));
       await waitFor(() =>
         expect(c.calls).toContainEqual({ kind: "uninstall-package", extensionId, packageId }),
       );
@@ -3233,7 +3247,7 @@ describe("Sign in to a server you added", () => {
     const dialog = await screen.findByRole("dialog", { name: "Team Pulse" });
     const homeWidgetsList = within(dialog).getByRole("list", { name: "Home widgets" });
     expect(within(homeWidgetsList).getByText("Team active threads")).toBeVisible();
-    expect(within(homeWidgetsList).getByText(/Working now/)).toBeVisible();
+    expect(within(homeWidgetsList).getByText(/\bWorking\b/)).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Trust this source" })).toBeVisible();
   });
 

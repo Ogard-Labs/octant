@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ToolEgressThreadView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { NativeHarnessEgressCard } from "../harness/NativeHarnessEgressCard";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { ChevronRight } from "../ui/icons";
 import "../agents/agent-hierarchy.css";
 import "../harness/native-harness.css";
@@ -48,6 +48,7 @@ export function AgentsNetworkAccess(props: {
 }) {
   const [view, setView] = useState<ToolEgressThreadView | null>();
   const [open, setOpen] = useState(false);
+  const titleId = useId();
   const row = useRef<HTMLButtonElement>(null);
   const { client, threadId } = props;
 
@@ -119,10 +120,12 @@ export function AgentsNetworkAccess(props: {
       <OctantDialog
         className="agents-network-access__dialog"
         label="Network access"
+        labelledBy={titleId}
         onClose={() => setOpen(false)}
         open={open}
         restoreFocus={row}
       >
+        <OctantDialogHeader title="Network access" titleId={titleId} />
         <NativeHarnessEgressCard client={client} threadId={threadId} />
         {/* Every rule is kept as it is made, so the one answer is Done. */}
         <OctantDialogFooter>

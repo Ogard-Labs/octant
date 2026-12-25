@@ -46,7 +46,7 @@ describe("OctantStatusChip", () => {
     expect(base).not.toMatch(/box-shadow|outline/);
   });
 
-  it("inks only a positive or negative state, and never in amber", () => {
+  it("inks a word without a glyph only when the state passed or failed, never in amber or blue", () => {
     expect(rule(".octant-status-chip")).toMatch(/color:\s*var\(--oct-fg-2\);/);
     expect(rule('.octant-status-chip[data-tone="positive"]')).toMatch(
       /color:\s*var\(--oct-success-fg\);/,
@@ -54,13 +54,36 @@ describe("OctantStatusChip", () => {
     expect(rule('.octant-status-chip[data-tone="negative"]')).toMatch(
       /color:\s*var\(--oct-danger-fg\);/,
     );
-    // Held, in progress and neutral keep the neutral ink: no rule of their own.
+    // Held, in progress and neutral keep the neutral ink: no rule of their own for the word.
     for (const tone of ["held", "progress", "neutral"]) {
-      expect(components).not.toContain(`.octant-status-chip[data-tone="${tone}"]`);
+      expect(rule(`.octant-status-chip[data-tone="${tone}"]`)).toBe("");
     }
-    const chipRules = [...components.matchAll(/\.octant-status-chip[^{]*\{([^}]*)\}/g)]
-      .map((match) => match[1] ?? "")
+    const wordRules = [...components.matchAll(/([^{}]*\.octant-status-chip[^{}]*)\{([^}]*)\}/g)]
+      .filter((match) => !(match[1] ?? "").includes("> svg"))
+      .map((match) => match[2] ?? "")
       .join("\n");
-    expect(chipRules).not.toMatch(/warning|--oct-held|--oct-in-progress|accent/);
+    expect(wordRules).not.toMatch(/warning|--oct-held|--oct-in-progress|accent/);
+  });
+
+  it("keeps the word neutral beside a glyph, which carries the colour", () => {
+    expect(rule(".octant-status-chip[data-tone]:has(> svg)")).toMatch(
+      /color:\s*var\(--oct-fg-2\);/,
+    );
+    expect(rule('.octant-status-chip[data-tone="positive"] > svg')).toMatch(
+      /color:\s*var\(--oct-success-fg\);/,
+    );
+    expect(rule('.octant-status-chip[data-tone="negative"] > svg')).toMatch(
+      /color:\s*var\(--oct-danger-fg\);/,
+    );
+  });
+
+  it("draws the glyph of a wait on the person in amber and of work under way in blue", () => {
+    expect(rule('.octant-status-chip[data-tone="held"] > svg')).toMatch(
+      /color:\s*var\(--octant-warning-text\);/,
+    );
+    expect(rule('.octant-status-chip[data-tone="progress"] > svg')).toMatch(
+      /color:\s*var\(--oct-in-progress\);/,
+    );
+    expect(components).not.toContain('.octant-status-chip[data-tone="neutral"]');
   });
 });

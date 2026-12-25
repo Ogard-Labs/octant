@@ -2,12 +2,14 @@ import type {
   CloudDocumentDestination,
   CloudDocumentEdit,
 } from "@octant/contracts/cloud-documents";
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -23,6 +25,12 @@ const formats = {
   docx: "Word (.docx)",
   xlsx: "Excel (.xlsx)",
   pptx: "PowerPoint (.pptx)",
+};
+/** What a selection is called in the document it belongs to. */
+export const selectionLabels = {
+  paragraph: "Paragraph number",
+  formula: "Cell or range",
+  shape: "Shape ID",
 };
 function native(format: Format) {
   return format === "docs" || format === "sheets" || format === "slides";
@@ -83,40 +91,49 @@ function Destination(props: {
   readonly selected: string;
   readonly onSelect: (value: string) => void;
   readonly name: string | undefined;
+  readonly nameHint?: ReactNode;
   readonly nameDisabled?: boolean;
   readonly onNameChange: (value: string) => void;
   readonly busy: boolean;
 }) {
   const hiding = useHideAccountIdentities();
+  const id = useId();
   const current = props.available.find((item) => item.opaqueRef === props.selected);
   return (
     <>
-      <OctantSelectField
-        aria-label="Destination"
-        placeholder="Choose a destination"
-        value={props.selected}
-        options={props.available.map((item, index) => ({
-          id: item.opaqueRef,
-          label: item.label + " · " + (hiding ? "Account " + (index + 1) : item.account),
-        }))}
-        disabled={props.busy}
-        onValueChange={props.onSelect}
-      />
-      {hiding && current && (
-        <span className="oct-meta">
-          Account · <MaskedIdentity kind="account" value={current.account} />
-        </span>
-      )}
-      {props.name !== undefined && (
-        <OctantInput
-          aria-label="Name"
-          placeholder="Name"
-          value={props.name}
-          autoComplete="off"
-          maxLength={255}
-          disabled={props.busy || props.nameDisabled}
-          onChange={(event) => props.onNameChange(event.currentTarget.value)}
+      <OctantField>
+        <OctantFieldLabel htmlFor={id + "-destination"}>Destination</OctantFieldLabel>
+        <OctantSelectField
+          id={id + "-destination"}
+          aria-label="Destination"
+          placeholder="Choose a destination"
+          value={props.selected}
+          options={props.available.map((item, index) => ({
+            id: item.opaqueRef,
+            label: item.label + " · " + (hiding ? "Account " + (index + 1) : item.account),
+          }))}
+          disabled={props.busy}
+          onValueChange={props.onSelect}
         />
+        {hiding && current && (
+          <span className="oct-meta">
+            Account · <MaskedIdentity kind="account" value={current.account} />
+          </span>
+        )}
+      </OctantField>
+      {props.name !== undefined && (
+        <OctantField>
+          <OctantFieldLabel htmlFor={id + "-name"}>Name</OctantFieldLabel>
+          <OctantInput
+            id={id + "-name"}
+            value={props.name}
+            autoComplete="off"
+            maxLength={255}
+            disabled={props.busy || props.nameDisabled}
+            onChange={(event) => props.onNameChange(event.currentTarget.value)}
+          />
+          {props.nameHint}
+        </OctantField>
       )}
     </>
   );
@@ -133,26 +150,33 @@ export function CloudCopyForm(props: {
   const [name, setName] = useState("");
   const [selected, setSelected] = useState("");
   const [compared, setCompared] = useState(false);
+  const reasonId = useId();
   const extension = native(props.format) ? "" : "." + props.format;
-  const ready =
-    (!props.compare || compared) &&
-    name.trim() &&
-    name.trim().toLowerCase().endsWith(extension) &&
-    props.available.some((item) => item.opaqueRef === selected);
+  // The first thing the form still waits for, in the order of its fields.
+  const reason =
+    props.compare && !compared
+      ? "Confirm where your edit goes."
+      : !props.available.some((item) => item.opaqueRef === selected)
+        ? "Choose a destination."
+        : !name.trim()
+          ? "Enter a name."
+          : !name.trim().toLowerCase().endsWith(extension)
+            ? "End the name with " + extension + "."
+            : undefined;
   return (
     <form
       noValidate
       aria-label="Save a copy"
-      className="grid min-w-0 gap-2"
+      className="grid min-w-0 gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !props.busy)
+        if (reason === undefined && !props.busy)
           props.onCopy({ name: name.trim(), destinationRef: selected, format: props.format });
       }}
     >
-      <p>Save a copy · {formats[props.format]}</p>
+      <h3 className="oct-meta">Save a copy · {formats[props.format]}</h3>
       {props.compare && (
-        <label className="flex items-start gap-2">
+        <label className="flex items-baseline gap-2">
           <OctantCheckbox
             checked={compared}
             disabled={props.busy}
@@ -166,14 +190,15 @@ export function CloudCopyForm(props: {
         selected={selected}
         onSelect={setSelected}
         name={name}
+        nameHint={
+          extension && (
+            <OctantFieldDescription>Include {extension} in the file name.</OctantFieldDescription>
+          )
+        }
         onNameChange={setName}
         busy={props.busy}
       />
-      {extension && <p className="oct-meta">Include {extension} in the file name.</p>}
-      <div className="flex flex-wrap gap-2">
-        <OctantButton type="submit" disabled={props.busy || !ready}>
-          Create copy
-        </OctantButton>
+      <OctantDialogFooter {...(props.busy ? {} : { reason, reasonId })}>
         <OctantButton
           type="button"
           variant="outline"
@@ -182,7 +207,14 @@ export function CloudCopyForm(props: {
         >
           Cancel
         </OctantButton>
-      </div>
+        <OctantButton
+          type="submit"
+          {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
+          disabled={props.busy || reason !== undefined}
+        >
+          Create copy
+        </OctantButton>
+      </OctantDialogFooter>
     </form>
   );
 }
@@ -272,6 +304,18 @@ function CreateForm({
     native(format) &&
     options.includes(format),
   );
+  const id = useId();
+  // The first thing the form still waits for, in the order of its fields.
+  const reason =
+    busy || operation || ready
+      ? undefined
+      : !location
+        ? "Choose a destination."
+        : !name.trim()
+          ? "Enter a name."
+          : !format
+            ? "Choose a format."
+            : "Enter a cell or range.";
   function submit() {
     const create = client.create;
     if (busy || !location || !create) return;
@@ -327,61 +371,76 @@ function CreateForm({
           />
           {!operation && (
             <>
-              <OctantSelectField
-                aria-label="Format"
-                value={format ?? ""}
-                placeholder="Choose a format"
-                disabled={busy || !options.length}
-                options={options.map((id) => ({ id, label: formats[id] }))}
-                onValueChange={(value) => {
-                  const next = options.find((id) => id === value);
-                  update({
-                    format: next,
-                    anchor:
-                      next === "docs"
-                        ? "1"
-                        : next === "slides"
-                          ? "title"
-                          : next === "sheets"
-                            ? "A1"
-                            : "",
-                  });
-                }}
-              />
-              <OctantInput
-                aria-label="Selection"
-                placeholder="Paragraph, cell or shape"
-                maxLength={256}
-                value={anchor}
-                autoComplete="off"
-                disabled={busy || format !== "sheets"}
-                onChange={(event) => update({ anchor: event.currentTarget.value })}
-              />
-              <OctantTextarea
-                aria-label="Initial content"
-                placeholder="Initial content"
-                value={text}
-                maxLength={65536}
-                disabled={busy || !location}
-                onChange={(event) => update({ text: event.currentTarget.value })}
-              />
+              <OctantField>
+                <OctantFieldLabel htmlFor={id + "-format"}>Format</OctantFieldLabel>
+                <OctantSelectField
+                  id={id + "-format"}
+                  aria-label="Format"
+                  value={format ?? ""}
+                  placeholder="Choose a format"
+                  disabled={busy || !options.length}
+                  options={options.map((id) => ({ id, label: formats[id] }))}
+                  onValueChange={(value) => {
+                    const next = options.find((id) => id === value);
+                    update({
+                      format: next,
+                      anchor:
+                        next === "docs"
+                          ? "1"
+                          : next === "slides"
+                            ? "title"
+                            : next === "sheets"
+                              ? "A1"
+                              : "",
+                    });
+                  }}
+                />
+              </OctantField>
+              <OctantField>
+                <OctantFieldLabel htmlFor={id + "-anchor"}>
+                  {format ? selectionLabels[kind] : "Selection"}
+                </OctantFieldLabel>
+                <OctantInput
+                  id={id + "-anchor"}
+                  placeholder="Paragraph, cell or shape"
+                  maxLength={256}
+                  value={anchor}
+                  autoComplete="off"
+                  disabled={busy || format !== "sheets"}
+                  onChange={(event) => update({ anchor: event.currentTarget.value })}
+                />
+              </OctantField>
+              <OctantField>
+                <OctantFieldLabel htmlFor={id + "-text"}>Initial content</OctantFieldLabel>
+                <OctantTextarea
+                  id={id + "-text"}
+                  value={text}
+                  maxLength={65536}
+                  disabled={busy || !location}
+                  onChange={(event) => update({ text: event.currentTarget.value })}
+                />
+              </OctantField>
             </>
           )}
-          <div>
-            <OctantButton disabled={(!operation && !ready) || busy} onClick={submit}>
-              {operation ? "Check result" : "Create document"}
-            </OctantButton>
-          </div>
           {operation && (
             <OctantAlert layout="row" tone="warning">
               Creation is unconfirmed. Check the result before trying again.
             </OctantAlert>
           )}
           {status === "failed" && (
-            <OctantAlert layout="row" tone="warning">
-              The document couldn’t be created. Check the name and destination.
+            <OctantAlert layout="row" tone="danger">
+              Couldn't create the document. Check the name and destination.
             </OctantAlert>
           )}
+          <OctantDialogFooter reason={reason} reasonId={id + "-reason"}>
+            <OctantButton
+              {...(reason === undefined ? {} : { "aria-describedby": id + "-reason" })}
+              disabled={(!operation && !ready) || busy}
+              onClick={submit}
+            >
+              {operation ? "Check result" : "Create document"}
+            </OctantButton>
+          </OctantDialogFooter>
         </>
       )}
     </CloudPane>

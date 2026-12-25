@@ -168,7 +168,7 @@ authorize a Strict launch.
   heading when it completes; its deltas are not shown, so the plan reads once.
   Codex itself exposes no upstream `ExitPlanMode` tool; to put a structured
   `ThreadPlan` before the person on the **Approve plan** / **Request changes**
-  card, Codex (like any tool-capable provider in Plan mode) can call Octant's
+  card, Codex (like any tool-capable provider with Plan access) can call Octant's
   Plan-only `octant_propose_plan` tool while Plan remains read-only.
 - An `agentMessage` completed with `delivery: "async"` and a question set
   offers an optional reply above the composer. Codex exposes this tool to a

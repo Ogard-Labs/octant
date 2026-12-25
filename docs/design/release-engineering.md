@@ -89,7 +89,7 @@
   check before it is kept. The listing's signature, not the host, is the
   trust root, so this adds no host and no key beyond the updater's.
 - **Fleet updates across connected computers** (maintainer decision,
-  2026-11-28). From one confirmation in Settings › Updates (**Update all
+  2026-11-28). From one confirmation in Settings › General › Updates (**Update all
   computers…**), a person sees every connected computer's Octant and provider
   CLI versions — desktop apps and headless servers alike — or a concrete skip
   reason. A failed Octant update check on a connected computer leaves its

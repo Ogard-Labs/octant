@@ -124,7 +124,7 @@ export function ConnectComputerChoices(props: {
 const REACH: Readonly<Record<ConnectHostStatus["remoteAccess"], string>> = {
   on: "Your other computers and devices can connect to it when away.",
   paused: "Remote access is paused, so nothing can connect until you resume it.",
-  off: "Remote access is off, so nothing can connect. Turn it on in Settings › Remote access.",
+  off: "Remote access is off, so nothing can connect. Turn it on under Remote listener.",
 };
 
 const DIRECT_ONLY =

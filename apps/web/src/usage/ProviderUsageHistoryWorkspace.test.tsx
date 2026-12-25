@@ -163,24 +163,19 @@ describe("Local provider usage history", () => {
     },
     { inputTokens: 0, cacheReadInputTokens: 0 },
     { inputTokens: 100, cacheReadInputTokens: 200 },
-  ])(
-    "leaves the cache hit rate unavailable without a complete valid denominator: %j",
-    async (totals) => {
-      const data = history();
-      render(
-        <ProviderUsageHistoryWorkspace
-          client={{
-            load: vi.fn().mockResolvedValue({ ...data, totals: { ...data.totals, ...totals } }),
-          }}
-        />,
-      );
-      await waitFor(() =>
-        expect(screen.getByText("Input cache hit rate").parentElement).toHaveTextContent(
-          "Unavailable",
-        ),
-      );
-    },
-  );
+  ])("leaves the cache hit rate out without a complete valid denominator: %j", async (totals) => {
+    const data = history();
+    render(
+      <ProviderUsageHistoryWorkspace
+        client={{
+          load: vi.fn().mockResolvedValue({ ...data, totals: { ...data.totals, ...totals } }),
+        }}
+      />,
+    );
+    // The other figures are there; the one that cannot be given is not.
+    expect(await screen.findByText("Uncached input")).toBeVisible();
+    expect(screen.queryByText("Input cache hit rate")).not.toBeInTheDocument();
+  });
 
   it("inside Settings puts each reading in a kit section and adds no title of its own", async () => {
     render(
@@ -271,8 +266,14 @@ describe("Local provider usage history", () => {
       from: "2026-09-09T06:00:00.000Z",
       to: "2026-09-11T06:00:00.000Z",
     });
-    render(<ProviderUsageHistoryWorkspace client={{ load: async () => data }} />);
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
+    );
     expect(await screen.findByText("1 day reported · Sep 9")).toBeVisible();
+    // Each run of days with no report is a stretch of the baseline, not a block.
+    const gaps = [...container.querySelectorAll("line.provider-history__gap")];
+    expect(gaps).toHaveLength(2);
+    for (const gap of gaps) expect(gap.getAttribute("y1")).toBe(gap.getAttribute("y2"));
     expect(screen.getByRole("img", { name: /Sep 8.*No report/ })).toBeVisible();
     expect(screen.getByRole("img", { name: /Sep 10.*No report/ })).toBeVisible();
     expect(screen.queryByRole("img", { name: /Sep 11/ })).toBeNull();
@@ -577,8 +578,11 @@ describe("Local provider usage history", () => {
 
   it("explains when no supported history reader is enabled", async () => {
     const empty = history();
+    const onOpenProviders = vi.fn();
     render(
       <ProviderUsageHistoryWorkspace
+        embedded
+        onOpenProviders={onOpenProviders}
         client={{
           load: async () => ({
             ...empty,
@@ -592,11 +596,11 @@ describe("Local provider usage history", () => {
         }}
       />,
     );
-    expect(
-      await screen.findByText(
-        "No supported local history source is enabled. Check Providers & Models.",
-      ),
-    ).toBeVisible();
+    // The empty line holds what would change it.
+    const line = await screen.findByText(/^No usage in this period\./);
+    expect(line).toBeVisible();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open Providers & Models" }));
+    expect(onOpenProviders).toHaveBeenCalledOnce();
   });
   it("says once that nothing was used in the period, rather than an Unavailable figure over empty tables", async () => {
     const empty = history();
@@ -690,7 +694,7 @@ describe("Local provider usage history", () => {
     expect(screen.getByRole("button", { name: /Refresh/ })).toBeEnabled();
   });
 
-  it("keeps unknown cost unavailable instead of presenting free usage", async () => {
+  it("leaves an unknown cost out instead of presenting free usage", async () => {
     const data = history();
     render(
       <ProviderUsageHistoryWorkspace
@@ -702,8 +706,9 @@ describe("Local provider usage history", () => {
     await showTokens();
     await screen.findByRole("heading", { name: "1.2K" });
     await chooseMeasure("Cost");
-    expect(screen.getByRole("heading", { name: "Unavailable" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Unavailable" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "$0.00" })).not.toBeInTheDocument();
+    expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
   });
 
   it("shows Cached input, Uncached input, and Output alongside Processed tokens in Totals", async () => {

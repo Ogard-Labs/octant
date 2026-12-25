@@ -6,11 +6,14 @@ import {
   type Questionnaire,
   type QuestionnaireQuestion,
   type QuestionnaireResponse,
-  type WorkAccess,
   type WorkLevelChangeRequest,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
-import { questionAnswerIsAllowed, validateQuestionnaireAnswer } from "@octant/domain";
+import {
+  accessLevelName,
+  questionAnswerIsAllowed,
+  validateQuestionnaireAnswer,
+} from "@octant/domain";
 import type { OpenedLocalControlSession } from "./localControl";
 import { refusalMessage } from "./agentHost";
 
@@ -371,13 +374,6 @@ export function workQuestionnaireText(
   ].join("\n");
 }
 
-const WORK_ACCESS_LABEL: Readonly<Record<WorkAccess, string>> = {
-  "ask-first": "Ask first",
-  "auto-accept-edits": "Accept edits",
-  auto: "Auto",
-  "full-access": "Full access",
-  plan: "Plan",
-};
 /**
  * What a Work approval that changes the thread's level authorizes, as the
  * app's approval card shows it: the whole plan the agent hands over, then the level
@@ -390,6 +386,6 @@ export function workLevelChangeText(levelChange: WorkLevelChangeRequest | undefi
   if (levelChange === undefined) return "";
   const lines: string[] = [];
   if (levelChange.plan !== undefined) lines.push("Plan:", levelChange.plan);
-  lines.push(`Allowing moves this thread to ${WORK_ACCESS_LABEL[levelChange.to]}.`);
+  lines.push(`Allowing moves this thread to ${accessLevelName(levelChange.to)}.`);
   return lines.join("\n");
 }

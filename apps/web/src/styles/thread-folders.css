@@ -203,40 +203,13 @@
   color: var(--oct-fg);
 }
 
-/* ── Customize, Rule, and Related dialogs (near-solid, no backdrop-filter) ── */
+/* ── Customize, Rule, and Related dialogs ───────────────────────────────── */
 
 .thread-folder-dialog {
-  width: min(440px, calc(100vw - 32px));
+  --octant-dialog-part-margin: 0px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: var(--oct-space-4);
-  background: var(--octant-float);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-lg);
-}
-
-.thread-folder-dialog__header {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-/* The dialog title role and the detail role under it, as every dialog's
-   title block draws them: a step smaller, these three titles read as a label. */
-.thread-folder-dialog__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  line-height: 1.35;
-}
-
-.thread-folder-dialog__description {
-  margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
 }
 
 .thread-folder-dialog__form {
@@ -371,17 +344,6 @@
   padding-left: 16px;
   font-size: var(--oct-text-xs);
   color: var(--oct-fg);
-}
-
-.thread-folder-dialog__footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.thread-folder-dialog__footer-spacer {
-  flex: 1 1 auto;
 }
 
 /* ── Organize into folders proposal card ───────────────────────────────── */

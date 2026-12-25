@@ -207,6 +207,20 @@ describe("Desktop pane", () => {
     expect(kinds(requests)).toEqual([]);
   });
 
+  it("shows a refused window the reason alone, with no toolbar over it", async () => {
+    const { client } = fakeClient({ overview: overviewOf([]) });
+    const refused: DesktopPaneClient = {
+      ...client,
+      request: async () => ({ status: "refused", reason: "not-permitted" }),
+    };
+    render(<DesktopPane client={refused} threadId={threadId} />);
+    expect(await screen.findByRole("heading", { name: "Desktop can't open here" })).toBeVisible();
+    expect(screen.getByText("This window can't open this thread's desktops.")).toBeVisible();
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(screen.queryByText("Unavailable")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("opens the Project's settings from a refusal those settings resolve, and nowhere else", async () => {
     const onOpenProjectSettings = vi.fn();
     const { client } = fakeClient({
@@ -242,7 +256,7 @@ describe("Desktop pane", () => {
     const fake = fakeClient({ overview: overviewOf([], plan) });
     render(<DesktopPane client={fake.client} threadId={threadId} />);
     expect(await screen.findByText("No desktop to start")).toBeTruthy();
-    expect(screen.getByText("A thread in Plan can't start a desktop.")).toBeTruthy();
+    expect(screen.getByText("A thread with Plan access can't start a desktop.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start desktop" })).toBeNull();
     cleanup();
 
@@ -251,7 +265,7 @@ describe("Desktop pane", () => {
     });
     render(<DesktopPane client={ended.client} threadId={threadId} />);
     expect(await screen.findByText("Desktop ended")).toBeTruthy();
-    expect(screen.getByText(/A thread in Plan can't start a desktop\.$/)).toBeTruthy();
+    expect(screen.getByText(/A thread with Plan access can't start a desktop\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start a new desktop" })).toBeNull();
     expect([...kinds(fake.requests), ...kinds(ended.requests)]).toEqual([]);
   });

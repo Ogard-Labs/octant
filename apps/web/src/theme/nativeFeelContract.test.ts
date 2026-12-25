@@ -64,6 +64,10 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ],
   ["styles/canvas.css .canvas-view__header h1", "a Canvas document's title, 22px"],
   [
+    "styles/canvas.css .canvas-view[data-look] > .canvas-view__header h1",
+    "a Canvas document's title under a look, 28px and up",
+  ],
+  [
     'styles/canvas.css :is(.canvas-view, .canvas-share__snapshot-document)[data-look] :is(h1.canvas-block__heading, .canvas-block__rich-text h1):not([data-block-kind="deck"] *)',
     "a first heading in a Canvas wearing a look, 36px",
   ],
@@ -80,7 +84,6 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
     "styles/code-overview.css .code-overview__toolbar .project-overview__name",
     "a Project's name heading its page, 22px",
   ],
-  ["styles/project-threads.css .project-overview__prompt h2", "the Project page's prompt, 22px"],
   [
     "styles/project-threads.css .project-overview:has(.chat-project-overview--home) .project-overview__name",
     "a Project's name heading its page, 22px",
@@ -249,10 +252,13 @@ describe("native feel", () => {
     // A group's caption in the thread list folds its group. It is drawn with
     // the link recipe, whose hover underlined "Idle" and its count like a link
     // on a web page; it answers with its ink instead.
-    const fold = rule(read("styles.css"), ".activity-nav__fold:hover");
+    const fold = rule(read("styles.css"), ".sidebar-fold:hover");
     expect(fold).toContain("text-decoration: none;");
     expect(
-      rule(read("styles.css"), ".activity-nav__fold:hover > :is(span:first-child, svg)"),
+      rule(
+        read("styles.css"),
+        ".sidebar-fold:hover > :is(.sidebar-fold__label, .sidebar-fold__count, .sidebar-fold__chevron)",
+      ),
     ).toContain("color: var(--oct-fg);");
   });
 
@@ -265,15 +271,18 @@ describe("native feel", () => {
       if (token !== undefined) return px(declared(octant, token));
       return Number(/^(\d+)px$/.exec(value)?.[1]);
     };
-    const inset = declared(shell, "--octant-panel-gap-top");
+    const inset = declared(shell, "--octant-stage-top");
     const header = declared(octant, "--oct-pane-header-h");
     expect(px(inset)).toBe(2);
     expect(px(header)).toBe(42);
     const tab = px(declared(octant, "--oct-workspace-tab-h"));
     expect(tab).toBe(32);
     expect((px(header) - tab) / 2).toBe(5);
-    // The sheet's right and bottom edges keep the 4px step.
-    expect(px(declared(shell, "--octant-panel-gap"))).toBe(4);
+    // It is the only inset: the stage runs to the window's right edge and foot.
+    const stage = /\.shell-frame > \.workspace-layer \{([^}]*margin[^}]*)\}/.exec(shell)?.[1] ?? "";
+    expect(stage.match(/(?<![a-z-])(?:margin|padding|inset|right|bottom)[a-z-]*: [^;]+;/g)).toEqual(
+      ["margin-top: var(--octant-stage-top);"],
+    );
     // The row's height is written as the sum of the other two, so neither can
     // move without it: the rail and the list would stop lining up with the
     // thread and the dock, and the drag layer with both.
@@ -284,7 +293,7 @@ describe("native feel", () => {
     expect(sum?.[2]).toBe("var(--oct-pane-header-h)");
     expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(44);
     expect(px(inset) + px(header) / 2).toBe(23);
-    // Headers that are not on the sheet keep their own 44px.
+    // Headers that are not on the stage keep their own 44px.
     expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
     // The design system names the same two heights in both of its tables: its
     // Heights table had kept 36 and 40 after the tokens moved to 32 and 34.

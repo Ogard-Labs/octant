@@ -202,7 +202,7 @@ describe("useServerCodeProjectsSource", () => {
     render(<Probe />);
     await waitFor(() =>
       expect(
-        screen.getByText("Service is suspended. Resume it in Settings › Permissions."),
+        screen.getByText("Service is suspended. Resume it in Settings › Computers & devices."),
       ).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: "Check status" })).toBeNull();

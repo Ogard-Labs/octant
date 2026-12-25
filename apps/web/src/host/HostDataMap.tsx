@@ -8,10 +8,11 @@ import type {
 } from "@octant/contracts/host-data-map";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 import {
+  SettingGroup,
   SettingsCompactRow,
   SettingsFactList,
   SettingsFold,
-  SettingsSection,
+  SettingsLinkedSetting,
 } from "../settings/primitives";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
@@ -39,6 +40,7 @@ export interface HostDataMapViewProps {
  * a category the host could not verify is shown as unknown, never filled in.
  */
 export function HostDataMapView({ report }: HostDataMapViewProps) {
+  const linked = useContext(SettingsLinkedSetting);
   const host = report.host;
   const places = [host.journal, host.projections, ...host.artifacts.map((entry) => entry.location)];
   const known = new Set(
@@ -47,27 +49,22 @@ export function HostDataMapView({ report }: HostDataMapViewProps) {
     ),
   );
   // Reference material, read when something is wrong: two fold rows of one
-  // group, each closed line saying what it holds. As two folded cards of
-  // their own they were a second fold look beside the page's rows.
+  // group in Diagnostics' details for support, each closed line saying what
+  // it holds.
   return (
     <DataFolder.Provider value={dataFolderOf(places)}>
-      <div className="host-data-map" data-setting-id="data-map">
-        <SettingsSection
-          description="What this computer stores, and where. Names and places only, never secrets. Read-only."
-          id="settings-data-map"
-          title="Data map"
+      <SettingGroup description="Names and places only, never secrets." label="Data map">
+        <SettingsFold
+          className="host-data-map"
+          focused={linked === "data-map"}
+          settingId="data-map"
+          state={`${String(known.size)} ${known.size === 1 ? "place" : "places"} on ${host.displayName}`}
+          title="Octant's own files"
         >
-          <div className="setgroup">
-            <SettingsFold
-              state={`${String(known.size)} ${known.size === 1 ? "place" : "places"} on ${host.displayName}`}
-              title="Octant's own files"
-            >
-              <HostFacts report={report} />
-            </SettingsFold>
-            <ProjectList report={report} />
-          </div>
-        </SettingsSection>
-      </div>
+          <HostFacts report={report} />
+        </SettingsFold>
+        <ProjectList report={report} />
+      </SettingGroup>
     </DataFolder.Provider>
   );
 }
@@ -135,6 +132,7 @@ function ProjectList({ report }: { readonly report: HostDataMap }) {
   }
   return (
     <SettingsFold
+      className="host-data-map"
       state={`${String(count)} ${count === 1 ? "Project" : "Projects"}`}
       title="Projects"
     >

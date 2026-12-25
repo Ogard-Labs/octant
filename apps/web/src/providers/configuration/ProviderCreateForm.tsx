@@ -183,7 +183,7 @@ export function ProviderCreateForm(
         ? "optional"
         : "none";
   const allowedProviderTypes = props.allowedProviderTypes;
-  // An image or video profile is connected on Voice & images, whose fields
+  // An image or video profile is connected on Voice, images & video, whose fields
   // stand as Settings rows: label at the start, control on the content edge.
   const mediaProfile =
     providerType === "openai-image" ||

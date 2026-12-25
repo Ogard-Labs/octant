@@ -6,18 +6,25 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ScopeIndicator,
   scopeLabel,
+  SettingAnchor,
   SettingGroup,
   SettingRow,
+  SettingsAddRow,
   SettingsCompactRow,
   SettingsDisclosure,
+  SettingsEmptyPage,
+  SettingsEmptyRow,
   SettingsFactList,
   SettingsFold,
+  SettingsLinkedSetting,
+  SettingsLinkedWhole,
   SettingsOutlineRegistration,
   SettingsOutputWell,
   SettingsSkeletonRows,
   SettingsPanel,
   SettingsSection,
   SettingsState,
+  SettingsStateWord,
 } from "./primitives";
 
 describe("scopeLabel", () => {
@@ -42,6 +49,29 @@ describe("ScopeIndicator", () => {
     expect(screen.getByText("This computer")).toBeInTheDocument();
     // No host id, name, or address is rendered.
     expect(screen.queryByText(/host-|localhost|127\./i)).not.toBeInTheDocument();
+  });
+});
+
+describe("SettingAnchor", () => {
+  it("lands a link on a section's first control, or on the section when that control undoes something", () => {
+    const { unmount } = render(
+      <SettingsLinkedSetting.Provider value="data-map">
+        <SettingAnchor settingId="data-map">
+          <button type="button">Octant's own files</button>
+        </SettingAnchor>
+      </SettingsLinkedSetting.Provider>,
+    );
+    expect(screen.getByRole("button", { name: "Octant's own files" })).toHaveFocus();
+    unmount();
+
+    const { container } = render(
+      <SettingsLinkedSetting.Provider value="access-activity">
+        <SettingAnchor landsOn="section" settingId="access-activity">
+          <button type="button">Undo</button>
+        </SettingAnchor>
+      </SettingsLinkedSetting.Provider>,
+    );
+    expect(container.querySelector('[data-setting-id="access-activity"]')).toHaveFocus();
   });
 });
 
@@ -112,6 +142,31 @@ describe("SettingRow", () => {
     const row = screen.getByText("Sidebar width").closest("[data-setting-id]");
     expect(row).toHaveAttribute("data-focused", "true");
     expect(screen.getByRole("slider", { name: "Sidebar width" })).toHaveFocus();
+  });
+
+  it("stands in for a part of it that is not drawn, and leaves a drawn part the focus", () => {
+    const page = (partDrawn: boolean) => (
+      <SettingsLinkedSetting.Provider value="sync-bucket">
+        <SettingsLinkedWhole.Provider value="sync-store">
+          <SettingRow label="Store" scope="host" settingId="sync-store">
+            <button type="button">Choose a store</button>
+          </SettingRow>
+          {partDrawn ? (
+            <SettingRow label="Bucket" scope="host" settingId="sync-bucket">
+              <button type="button">Edit the bucket</button>
+            </SettingRow>
+          ) : null}
+        </SettingsLinkedWhole.Provider>
+      </SettingsLinkedSetting.Provider>
+    );
+    const { rerender, unmount } = render(page(false));
+    expect(screen.getByRole("button", { name: "Choose a store" })).toHaveFocus();
+    // The part arrives once the page has read what is chosen.
+    rerender(page(true));
+    expect(screen.getByRole("button", { name: "Edit the bucket" })).toHaveFocus();
+    unmount();
+    render(page(true));
+    expect(screen.getByRole("button", { name: "Edit the bucket" })).toHaveFocus();
   });
 
   it("does not steal focus when not focused", () => {
@@ -345,6 +400,93 @@ describe("shared Settings surfaces", () => {
     expect(within(head as HTMLElement).getByRole("button", { name: "Refresh" })).toBeVisible();
   });
 
+  it("stands on the page unless it asks for a box, which a destructive section always has", () => {
+    render(
+      <>
+        <SettingsSection title="Rows" />
+        <SettingsSection boxed title="Set up a provider" />
+        <SettingsSection title="Remove this computer" tone="danger" />
+      </>,
+    );
+    expect(screen.getByRole("region", { name: "Rows" })).not.toHaveAttribute("data-boxed");
+    for (const name of ["Set up a provider", "Remove this computer"]) {
+      expect(screen.getByRole("region", { name })).toHaveAttribute("data-boxed", "true");
+    }
+  });
+
+  it("names a section by its title alone when a mark leads it", () => {
+    render(<SettingsSection mark={<svg data-testid="mark" />} title="GitHub" />);
+    const heading = screen.getByRole("heading", { name: "GitHub" });
+    expect(within(heading).getByTestId("mark").closest("[aria-hidden]")).not.toBeNull();
+  });
+
+  it("says an empty list in one line, with what fills it at the line's end", () => {
+    const { rerender } = render(<SettingsEmptyRow>None added.</SettingsEmptyRow>);
+    expect(screen.getByRole("status")).toHaveTextContent("None added.");
+    rerender(
+      <SettingsEmptyRow action={<button type="button">Add folder</button>}>
+        None added.
+      </SettingsEmptyRow>,
+    );
+    // The button stands in the row and is not read as part of the line.
+    expect(screen.getByRole("status")).toHaveTextContent(/^None added\.$/);
+    expect(screen.getByRole("status").parentElement).toContainElement(
+      screen.getByRole("button", { name: "Add folder" }),
+    );
+  });
+
+  it("puts the way to add at the end of a list that holds something", () => {
+    render(
+      <div className="setgroup">
+        <SettingRow label="notes" scope="host" settingId="folder">
+          <span />
+        </SettingRow>
+        <SettingsAddRow>
+          <button type="button">Add folder</button>
+        </SettingsAddRow>
+      </div>,
+    );
+    expect(screen.getByRole("button", { name: "Add folder" }).parentElement).toBe(
+      document.querySelector(".setgroup")?.lastElementChild,
+    );
+  });
+
+  it("gives a whole empty page one group with its mark, or the brands it can hold, and one button", () => {
+    const { container, rerender } = render(
+      <SettingsEmptyPage
+        action={<button type="button">Add provider</button>}
+        icon={<svg />}
+        title="Connect a provider"
+      >
+        Octant needs one to start.
+      </SettingsEmptyPage>,
+    );
+    const page = screen.getByRole("region", { name: "Connect a provider" });
+    expect(within(page).getAllByRole("button")).toHaveLength(1);
+    expect(container.querySelector(".setpage-empty__mark")).toHaveAttribute("aria-hidden", "true");
+    rerender(
+      <SettingsEmptyPage icon={<svg />} iconKind="brands" title="Connect a provider">
+        Octant needs one to start.
+      </SettingsEmptyPage>,
+    );
+    // Brand marks keep their own inks, on no tile.
+    expect(container.querySelector(".setpage-empty__brands")).toBeInTheDocument();
+    expect(container.querySelector(".setpage-empty__mark")).not.toBeInTheDocument();
+  });
+
+  it("tones a state word for what works, what needs the person and what failed, and leaves off plain", () => {
+    for (const [tone, painted] of [
+      ["ok", "ok"],
+      ["attention", "warn"],
+      ["failed", "danger"],
+      ["off", null],
+    ] as const) {
+      const { unmount } = render(<SettingsStateWord tone={tone}>A word</SettingsStateWord>);
+      expect(screen.getByText("A word").getAttribute("data-tone")).toBe(painted);
+      unmount();
+    }
+  });
+
   it("renders one quiet panel hierarchy", () => {
     render(
       <SettingsPanel title="Identity" description="Facts reported by this host.">
@@ -570,7 +712,7 @@ describe("SettingsFold head", () => {
       expect(body, selector?.trim()).not.toMatch(/radius:\s*inherit/);
     }
     expect(styles).toMatch(
-      /\.setfold:not\(\.provider-details__fold\) > \.setfold__head\s*\{\s*border-radius:\s*var\(--oct-radius-sm\);/,
+      /\.setfold:not\(\.provider-details__fold\) > \.setfold__head\s*\{[^}]*border-radius:\s*var\(--oct-radius-sm\);/,
     );
   });
 });

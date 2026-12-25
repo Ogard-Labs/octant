@@ -46,15 +46,15 @@ function optionNames(): ReadonlyArray<string> {
 }
 
 describe("NewThreadProjectList", () => {
-  it("puts No project first when no Project is current and keeps the first folder on Mod+1", () => {
+  it("puts No Project first when no Project is current and keeps the first folder on Mod+1", () => {
     const { onPick } = renderList({ currentProjectId: undefined });
-    expect(optionNames()).toEqual(["No project", "site", "octant", "notes"]);
+    expect(optionNames()).toEqual(["No Project", "site", "octant", "notes"]);
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "1", metaKey: true, ctrlKey: true });
     expect(onPick).toHaveBeenCalledWith(PROJECTS[0]?.id);
   });
-  it("lists the current Project first, then No project, then the rest, each with its computer and folder", async () => {
+  it("lists the current Project first, then No Project, then the rest, each with its computer and folder", async () => {
     renderList();
-    expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);
+    expect(optionNames()).toEqual(["octant", "No Project", "site", "notes"]);
     const current = screen.getByRole("option", { name: /octant/ });
     // A folder named as its Project is not said a second time.
     expect(current).toHaveTextContent("Current · Local");
@@ -101,10 +101,10 @@ describe("NewThreadProjectList", () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it("starts a thread with no folder from No project or Alt+Mod+N", async () => {
+  it("starts a thread with no folder from No Project or Alt+Mod+N", async () => {
     const user = userEvent.setup();
     const { onPick } = renderList();
-    await user.click(screen.getByRole("option", { name: /No project/ }));
+    await user.click(screen.getByRole("option", { name: /No Project/ }));
     expect(onPick).toHaveBeenCalledWith(undefined);
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Search Projects" }), {
       key: "n",
@@ -146,7 +146,7 @@ describe("NewThreadProjectList", () => {
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(box).toHaveValue("");
     expect(box).toHaveFocus();
-    expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);
+    expect(optionNames()).toEqual(["octant", "No Project", "site", "notes"]);
     expect(screen.getByText("Select")).toBeVisible();
   });
 
@@ -154,12 +154,12 @@ describe("NewThreadProjectList", () => {
     const user = userEvent.setup();
     const onAddProject = vi.fn();
     renderList({ onAddProject });
-    expect(optionNames()).toEqual(["octant", "No project", "site", "notes", "Add Project…"]);
+    expect(optionNames()).toEqual(["octant", "No Project", "site", "notes", "Add Project…"]);
     await user.click(screen.getByRole("option", { name: /Add Project/ }));
     expect(onAddProject).toHaveBeenCalledTimes(1);
   });
 
-  it("offers no No project row where the mode needs a Project", () => {
+  it("offers no No Project row where the mode needs a Project", () => {
     renderList({ offersNoProject: false });
     expect(optionNames()).toEqual(["octant", "site", "notes"]);
   });

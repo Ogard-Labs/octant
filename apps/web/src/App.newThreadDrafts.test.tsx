@@ -35,8 +35,10 @@ import {
   chats,
   client,
   codeDraftShellBootstrap,
+  codeShellBootstrap,
   codeThreadId,
   codes,
+  codesRecordingCreates,
   contextClient,
   credentialHostOperations,
   hostClient,
@@ -608,6 +610,125 @@ describe("New thread's drafts", () => {
     ]);
   });
 
+  it("moves the words sent from Home into recovery and leaves Chat's welcome under it alone", async () => {
+    const user = userEvent.setup();
+    const base = chats();
+    const chatApi = {
+      ...base,
+      thread: vi.fn(async () => {
+        throw new Error("Computer unavailable");
+      }),
+      execute: vi.fn<typeof base.execute>(async (command) => {
+        if (command.kind === "create-chat-thread") {
+          throw new ChatClientFailure({ category: "unavailable", message: "Chat is busy." }, 503);
+        }
+        return base.execute(command);
+      }),
+    };
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
+    await user.type(
+      within(welcome).getByRole("textbox", { name: "First message" }),
+      "Words for the welcome",
+    );
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    const home = within(await screen.findByRole("region", { name: "Home" }));
+    await user.type(
+      await home.findByRole("textbox", { name: "First message" }),
+      "Words sent from Home",
+    );
+    await waitFor(() =>
+      expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain(
+        "Words sent from Home",
+      ),
+    );
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+    await waitFor(() =>
+      expect(home.getByRole("textbox", { name: "First message" })).toHaveValue(""),
+    );
+    expect(
+      [...disk.recovered.values()].filter(({ draft }) => draft.text === "Words sent from Home"),
+    ).toMatchObject([{ firstSend: { mode: "chat", phase: "creating" } }]);
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(
+      await within(await screen.findByRole("region", { name: "Thread welcome" })).findByRole(
+        "textbox",
+        { name: "First message" },
+      ),
+    ).toHaveValue("Words for the welcome");
+  });
+
+  it("shows and sends on Home the access of the Project it names while the window has another open", async () => {
+    const user = userEvent.setup();
+    const codeApi = codesRecordingCreates();
+    const directory = projectBootstrap();
+    const [octant] = directory.active;
+    if (octant === undefined) throw new Error("The fixture lists no Project.");
+    const named = (id: string, name: string, access: "plan" | "full-access") => ({
+      ...octant,
+      id: decodeProjectId(id),
+      name,
+      pinned: false,
+      defaultPermissionMode: access,
+    });
+    const active = [
+      octant,
+      named("00000000-0000-4000-8000-0000000008a1", "Open", "full-access"),
+      named(String(otherProjectId), "Careful", "plan"),
+    ] as ProjectBootstrap["active"];
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...directory, active, availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    const home = within(await screen.findByRole("region", { name: "Home" }));
+
+    for (const [project, access] of [
+      ["Octant", "Access: Ask first"],
+      ["Open", "Access: Full access"],
+      ["Careful", "Access: Plan"],
+    ] as const) {
+      await user.click(await home.findByRole("button", { name: /^Project: / }));
+      await user.click(await screen.findByRole("option", { name: new RegExp(`^${project}`) }));
+      await home.findByRole("button", { name: `Project: ${project}` });
+      expect(await home.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(access);
+    }
+
+    await user.type(home.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(home.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-code-thread",
+          thread: expect.objectContaining({ projectId: otherProjectId, executionPolicy: "plan" }),
+        }),
+      ),
+    );
+  });
+
   it("restores a Code draft to Saved drafts after a managed branch collision without retrying", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
@@ -1105,9 +1226,12 @@ describe("New thread's drafts", () => {
     expect(
       await group.findByRole("button", { name: "Draft: Review the parser, in Octant" }),
     ).toBeVisible();
-    await user.click(group.getByRole("button", { name: "Collapse saved drafts" }));
+    const heading = group.getByRole("button", { name: /^Saved drafts \d+$/ });
+    await user.click(heading);
+    expect(heading).toHaveAttribute("aria-expanded", "false");
     expect(group.queryByRole("button", { name: /Draft: Review/ })).toBeNull();
-    await user.click(group.getByRole("button", { name: "Expand saved drafts" }));
+    await user.click(heading);
+    expect(heading).toHaveAttribute("aria-expanded", "true");
 
     // Mod+S in the new draft's composer keeps that one too.
     await user.type(next, "Tidy the README");
@@ -1166,7 +1290,7 @@ describe("New thread's drafts", () => {
     await user.type(within(dialog).getByRole("searchbox"), "design");
     await user.click(within(dialog).getByRole("button", { name: /^Delete saved draft/ }));
     const confirm = await screen.findByRole("dialog", { name: "Delete this saved draft?" });
-    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await user.click(within(confirm).getByRole("button", { name: "Delete draft" }));
     expect(await within(dialog).findByText("No saved drafts")).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -1556,7 +1680,7 @@ describe("New thread's drafts", () => {
     await user.click(
       within(await screen.findByRole("dialog", { name: "Discard this draft?" })).getByRole(
         "button",
-        { name: "Discard" },
+        { name: "Discard draft" },
       ),
     );
 
@@ -1622,7 +1746,7 @@ describe("New thread's drafts", () => {
   it.each([
     ["Work", "Strategy Docs"],
     ["Code, where threads may start in a plain folder", "Octant"],
-  ] as const)("takes No project from the composer in place in %s", async (mode, projectName) => {
+  ] as const)("takes No Project from the composer in place in %s", async (mode, projectName) => {
     const user = userEvent.setup();
     const codeApi = codes();
     const codeBootstrap = codeApi.bootstrap;
@@ -1659,7 +1783,7 @@ describe("New thread's drafts", () => {
     );
     await user.click(
       within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
-        name: /No project/,
+        name: /No Project/,
       }),
     );
 
@@ -1990,7 +2114,7 @@ describe("Work scratch folders and Turn into project", () => {
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
-  it("starts a Work thread with No project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
+  it("starts a Work thread with No Project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
     const user = userEvent.setup();
     writeThreadArrangement("projects", undefined, globalThis, "all");
     const activeProjects: ProjectBootstrap["active"][number][] = [workProjectSummary({})];
@@ -2079,8 +2203,8 @@ describe("Work scratch folders and Turn into project", () => {
     await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Project: Strategy Docs" }));
     const options = await screen.findByRole("listbox", { name: "Project options" });
-    await user.click(within(options).getByRole("option", { name: /No project/ }));
-    await screen.findByRole("button", { name: "Project: No project" });
+    await user.click(within(options).getByRole("option", { name: /No Project/ }));
+    await screen.findByRole("button", { name: "Project: No Project" });
 
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await user.type(composer, "Plan offsite agenda");

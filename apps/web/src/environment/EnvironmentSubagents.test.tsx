@@ -95,7 +95,7 @@ describe("EnvironmentSubagents", () => {
     expect(first.querySelector("svg[data-driver-kind='codex']")).not.toBeNull();
     expect(second.querySelector("svg[data-driver-kind='claude']")).not.toBeNull();
     expect(
-      within(screen.getByRole("list", { name: "Running agents" })).getAllByRole("listitem"),
+      within(screen.getByRole("list", { name: "Working agents" })).getAllByRole("listitem"),
     ).toHaveLength(2);
     expect(screen.queryByRole("list", { name: "Previous agents" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Previous agents 3" }));
@@ -126,7 +126,7 @@ describe("EnvironmentSubagents", () => {
     expect(await screen.findByText("1 waiting · 1 working")).toBeVisible();
     const waiting = screen.getByRole("button", { name: /Claude, Opus Sonata, Waiting, 4m/ });
     expect(waiting).toHaveTextContent(/Waiting.*4m/);
-    expect(screen.getByRole("list", { name: "Running agents" }).firstElementChild).toContainElement(
+    expect(screen.getByRole("list", { name: "Working agents" }).firstElementChild).toContainElement(
       waiting,
     );
   });

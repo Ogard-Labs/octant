@@ -247,6 +247,8 @@ describe("CanvasGeneratorDialog", () => {
       await userEvent.click(screen.getByRole("button", { name: "Add a generated picture…" }));
       const offered = await screen.findByRole("list", { name: "Your generated pictures" });
       expect(within(offered).getByText("Atlas")).toBeInTheDocument();
+      // Each choice shows the picture itself, not only the words it was asked with.
+      await waitFor(() => expect(offered.querySelectorAll("img")).toHaveLength(entries.length));
       await userEvent.click(within(offered).getByRole("button", { name: /Ink-blue moodboard/ }));
       await waitFor(() => expect(read).toHaveBeenCalledWith(entries[0]));
       const chosen = await screen.findByRole("list", { name: "Chosen references" });

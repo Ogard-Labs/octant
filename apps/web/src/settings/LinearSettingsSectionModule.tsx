@@ -6,6 +6,7 @@ import type {
   SettingsSettingId,
 } from "@octant/contracts";
 import { LinearConnectionSettings } from "./LinearConnectionSettings";
+import { SettingsSection, SettingsState } from "./primitives";
 
 export interface LinearSettingsSectionModuleProps {
   readonly integrationClient?: IntegrationClient | undefined;
@@ -24,12 +25,11 @@ export interface LinearSettingsSectionModuleProps {
 export default function LinearSettingsSectionModule(props: LinearSettingsSectionModuleProps) {
   if (props.integrationClient === undefined) {
     return (
-      <section aria-label="Linear" id="settings-linear">
-        <p>
-          Linear is set up on the computer that owns it. Open Settings there to set it up or inspect
-          the workspace.
-        </p>
-      </section>
+      <SettingsSection id="settings-linear" title="Linear">
+        <SettingsState kind="empty">
+          Linear is set up on the computer running Octant. Open Settings there.
+        </SettingsState>
+      </SettingsSection>
     );
   }
   return (

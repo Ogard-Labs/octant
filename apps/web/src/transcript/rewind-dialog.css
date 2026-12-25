@@ -2,21 +2,15 @@
    go back, and the two answers. One column at every width, so the path list
    wraps rather than pushing the dialog past a phone's edge. */
 .rewind-dialog {
+  --octant-dialog-part-margin: 0px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
   /* Said as the shared dialog's variable: a width set here loses to the
      shared popup's own cap, and the dialog opened at the 420px default. */
-  --octant-dialog-width: 32rem;
+  --octant-dialog-width: var(--oct-dialog-md);
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
-}
-
-.rewind-dialog__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
 }
 
 .rewind-dialog__detail,
@@ -54,13 +48,6 @@
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
-}
-
-.rewind-dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
 }
 
 .rewind-dialog__folder {

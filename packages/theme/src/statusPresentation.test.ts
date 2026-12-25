@@ -12,6 +12,11 @@ import {
   type StatusPresentation,
 } from "./statusPresentation";
 import { isKnownThemeTokenRole } from "./tokens";
+import {
+  RUN_STATUS_PRESENTATION,
+  WORK_GROUP_PRESENTATION,
+  WORKER_STATE_PRESENTATION,
+} from "./workPresentation";
 
 const TABLES: ReadonlyArray<readonly [string, Readonly<Record<string, StatusPresentation>>]> = [
   ["thread", THREAD_STATUS_PRESENTATION],
@@ -20,6 +25,9 @@ const TABLES: ReadonlyArray<readonly [string, Readonly<Record<string, StatusPres
   ["check", CHECK_PRESENTATION],
   ["review", REVIEW_PRESENTATION],
   ["diff mark", DIFF_MARK_PRESENTATION],
+  ["work group", WORK_GROUP_PRESENTATION],
+  ["run", RUN_STATUS_PRESENTATION],
+  ["worker", WORKER_STATE_PRESENTATION],
 ];
 
 describe("status presentation", () => {
@@ -82,7 +90,63 @@ describe("status presentation", () => {
         .map(([state]) => `${table} ${state}`),
     );
     expect(held.toSorted()).toEqual(
-      ["ask approval", "ask user-input", "thread attention", "thread limited"].toSorted(),
+      [
+        "ask approval",
+        "ask user-input",
+        "thread attention",
+        "thread limited",
+        "run held",
+        "work group needs-you",
+        "worker needs-you",
+      ].toSorted(),
     );
+  });
+
+  it("calls running work Working, in one blue with one glyph, whatever runs", () => {
+    const working = { tone: "progress", glyph: "spinner", label: "Working" };
+    expect(THREAD_STATUS_PRESENTATION.working).toEqual(working);
+    expect(WORK_GROUP_PRESENTATION.working).toEqual(working);
+    expect(RUN_STATUS_PRESENTATION.running).toEqual(working);
+    expect(TABLES.flatMap(([, entries]) => Object.values(entries))).not.toContainEqual(
+      expect.objectContaining({ glyph: "spinner", tone: "neutral" }),
+    );
+  });
+
+  it("calls work that ended Finished, with the check in the passing colour", () => {
+    const finished = { tone: "positive", glyph: "check-circle", label: "Finished" };
+    expect(THREAD_STATUS_PRESENTATION.unread).toEqual(finished);
+    expect(WORK_GROUP_PRESENTATION.finished).toEqual(finished);
+    expect(RUN_STATUS_PRESENTATION.completed).toEqual(finished);
+  });
+
+  it("names the groups of work with one word each, calls nothing Done and a run never Settled", () => {
+    expect(Object.values(WORK_GROUP_PRESENTATION).map((entry) => entry.label)).toEqual([
+      "Needs you",
+      "Working",
+      "Finished",
+      "Waiting",
+      "Paused",
+      "Settled",
+    ]);
+    const words = TABLES.flatMap(([, entries]) => Object.values(entries)).map(
+      (entry) => entry.label,
+    );
+    expect(words).not.toContain("Done");
+    expect(Object.values(RUN_STATUS_PRESENTATION).map((entry) => entry.label)).not.toContain(
+      "Settled",
+    );
+  });
+
+  it("says Input or Permission on one thing that waits for the person", () => {
+    expect(ASK_PRESENTATION["user-input"]).toEqual({
+      tone: "held",
+      glyph: "question",
+      label: "Input",
+    });
+    expect(ASK_PRESENTATION.approval).toEqual({
+      tone: "held",
+      glyph: "shield",
+      label: "Permission",
+    });
   });
 });

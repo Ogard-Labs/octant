@@ -3,6 +3,9 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 /** The room the narrow sheet leaves between its foot and the composer's top. */
 const SHEET_COMPOSER_GAP = 8;
 
+/** The composer and the cards that ask over it: what a thread needs to be answered. */
+export const THREAD_FOOT = ".thread-composer, .ask-stack";
+
 const parentLayer = (sheet: HTMLElement): Element | null => sheet.parentElement;
 
 /**

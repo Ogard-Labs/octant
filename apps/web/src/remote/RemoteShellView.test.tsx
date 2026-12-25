@@ -843,9 +843,9 @@ describe("RemoteShellView", () => {
     }
     render(<PairedShell />);
 
-    await user.click(await screen.findByRole("button", { name: "Revoke this device" }));
+    await user.click(await screen.findByRole("button", { name: "Revoke this device…" }));
     const revokeSelfDialog = await screen.findByRole("dialog", { name: "Revoke this device?" });
-    await user.click(within(revokeSelfDialog).getByRole("button", { name: "Revoke this device" }));
+    await user.click(within(revokeSelfDialog).getByRole("button", { name: "Revoke device" }));
     expect(await screen.findByText("Pairing entry")).toBeInTheDocument();
 
     await waitFor(() =>
@@ -906,11 +906,15 @@ describe("RemoteShellView", () => {
     expect(seen.some((request) => request.path === "/api/active-work")).toBe(false);
     await user.click(toggle);
     // The panel is its own chunk, loaded on this click.
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" }, { timeout: 10_000 });
+    const waiting = await screen.findByRole(
+      "region",
+      { name: "Needs you (1)" },
+      { timeout: 10_000 },
+    );
     expect(within(waiting).getByText("Waiting for a decision or answer")).toBeVisible();
 
     await user.click(within(waiting).getByRole("button", { name: /Remote Work/ }));
-    expect(screen.queryByRole("region", { name: "Waiting (1)" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Needs you (1)" })).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Remote Work" })).toHaveAttribute(
         "aria-current",
@@ -928,7 +932,7 @@ describe("RemoteShellView", () => {
     const personView = render(<RemoteShellView bridge={personBridge} onReset={() => undefined} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Active work" }));
-    await screen.findByRole("region", { name: "Waiting (1)" }, { timeout: 10_000 });
+    await screen.findByRole("region", { name: "Needs you (1)" }, { timeout: 10_000 });
     await waitFor(() => expect(feedRequests(person)).toBe(1), { timeout: 10_000 });
     // The workspace, active work and change notices share that one stream, and
     // a refused one is not asked for again.
@@ -956,7 +960,7 @@ describe("RemoteShellView", () => {
       await user.click(await screen.findByRole("button", { name: "Active work" }));
       const waiting = await screen.findByRole(
         "region",
-        { name: "Waiting (1)" },
+        { name: "Needs you (1)" },
         { timeout: 10_000 },
       );
       await user.click(within(waiting).getByRole("button", { name: /Remote Work/ }));
@@ -1463,11 +1467,11 @@ describe("RemoteShellView", () => {
     const list = within(await screen.findByRole("navigation", { name: "Thread list" }));
     await user.click(await list.findByRole("button", { name: "New thread" }));
     expect(await list.findByRole("textbox", { name: "First message" })).toBeInTheDocument();
-    expect(list.queryByRole("button", { name: /New Project from a folder/ })).toBeNull();
+    expect(list.queryByRole("button", { name: /Add Project from a folder/ })).toBeNull();
     await user.click(list.getByRole("combobox", { name: "Project for the new thread" }));
     expect(await screen.findByRole("option", { name: "Octant" })).toBeVisible();
     expect(screen.queryByRole("option", { name: "Reports" })).toBeNull();
-    expect(screen.queryByRole("option", { name: "No project" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "No Project" })).toBeNull();
   });
 
   it("opens the host's Extensions and Providers settings for a browser the host's own person paired", async () => {
@@ -1846,6 +1850,13 @@ describe("RemoteShellView", () => {
     await waitFor(
       () => expect(seen.map((request) => request.path)).toContain("/api/artifacts/library"),
       { timeout: 4000 },
+    );
+    // The library is a page with no Back of its own; the dialog it stands in
+    // has a way out a finger can press.
+    const library = await screen.findByRole("dialog", { name: "Artifact library" });
+    await user.click(within(library).getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Artifact library" })).toBeNull(),
     );
 
     for (const request of seen) {

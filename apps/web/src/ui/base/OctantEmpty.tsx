@@ -92,6 +92,10 @@ export interface OctantEmptyLineProps {
   readonly action?: ReactNode;
   /** A quiet mark above the line, for a page with nothing on it. Decorative. */
   readonly icon?: ReactNode;
+  /** The line is all a pane shows, so its title is that pane's heading. */
+  readonly heading?: boolean;
+  /** "alert" for a line that says something just failed; a status otherwise. */
+  readonly role?: "alert" | "status";
   /**
    * "page" is a surface with nothing on it, where the sentence is the only
    * thing to read. "lane" is one empty column beside full ones, where the same
@@ -250,13 +254,18 @@ function DottedMark(props: { readonly state: OctantEmptyState }) {
 
 function LineEmpty(props: OctantEmptyLineProps) {
   return (
-    <div className="surface-empty" data-tone={props.tone ?? "page"} role="status">
+    <div className="surface-empty" data-tone={props.tone ?? "page"} role={props.role ?? "status"}>
       {props.icon === undefined ? null : (
         <span aria-hidden="true" className="surface-empty__icon">
           {props.icon}
         </span>
       )}
-      <span className={props.tone === "lane" ? "oct-meta" : "oct-row-label"}>{props.title}</span>
+      <span
+        className={props.tone === "lane" ? "oct-meta" : "oct-row-label"}
+        {...(props.heading === true ? { "aria-level": 2, role: "heading" } : {})}
+      >
+        {props.title}
+      </span>
       {props.detail === undefined ? null : <span className="oct-row-detail">{props.detail}</span>}
       {props.action === undefined ? null : (
         <span className="surface-empty__action">{props.action}</span>

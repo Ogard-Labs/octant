@@ -536,7 +536,7 @@ export function SshHostSessionSheet({
       {state.kind === "refused" || state.kind === "release-failed" ? (
         <OctantAlert tone="danger">{state.message}</OctantAlert>
       ) : null}
-      <OctantDialogFooter className="member-install__actions">
+      <OctantDialogFooter>
         {state.kind === "attached" ||
         (state.kind === "detached" && state.session.state !== "closed") ? (
           <OctantButton

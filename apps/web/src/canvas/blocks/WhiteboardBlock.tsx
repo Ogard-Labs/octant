@@ -267,6 +267,68 @@ function ItemWords(props: { readonly placed: WhiteboardPlacedItem }) {
   );
 }
 
+/** The least room an item's words are written in, in board units: a short label has little of its own. */
+const EDITOR_MIN_WIDTH = 140;
+const EDITOR_MIN_HEIGHT = 44;
+
+/**
+ * An item's words while they are written, on the item in its own size and
+ * place. Leaving it keeps them, as one edit; Escape leaves them as they were.
+ */
+function ItemEditor(props: {
+  readonly placed: WhiteboardPlacedItem;
+  readonly onDone: (words: string | undefined, keepFocus: boolean) => void;
+}) {
+  const { item, box, role } = props.placed;
+  const type = WHITEBOARD_TYPE[role];
+  const width = Math.max(box.width, EDITOR_MIN_WIDTH);
+  const height = Math.max(box.height, EDITOR_MIN_HEIGHT);
+  const field = useRef<HTMLTextAreaElement>(null);
+  // Escape and the shortcut end the writing before the field loses focus, so
+  // the blur that follows them is not a second answer.
+  const done = useRef(false);
+  const { onDone } = props;
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+  const finish = (words: string | undefined, keepFocus: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(words, keepFocus);
+  };
+  return (
+    <foreignObject
+      height={height}
+      onPointerDown={(event) => event.stopPropagation()}
+      width={width}
+      x={item.type === "shape" ? box.x - (width - box.width) / 2 : box.x}
+      y={box.y}
+    >
+      <OctantTextarea
+        aria-label={item.type === "shape" ? "Label" : "Words"}
+        className="canvas-whiteboard__editor"
+        data-item-type={item.type}
+        defaultValue={wordsOf(item)}
+        onBlur={(event) => finish(event.currentTarget.value, false)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            finish(undefined, true);
+          } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            finish(event.currentTarget.value, true);
+          }
+        }}
+        ref={field}
+        style={{ fontSize: type.fontSize, lineHeight: `${String(type.lineHeight)}px` }}
+        unstyled
+      />
+    </foreignObject>
+  );
+}
+
 function ItemShape(props: { readonly placed: WhiteboardPlacedItem }) {
   const { item, box } = props.placed;
   if (item.type === "image") return null;
@@ -330,8 +392,8 @@ function ItemShape(props: { readonly placed: WhiteboardPlacedItem }) {
  * A whiteboard: notes, text, and shapes placed freely, with connectors and
  * sections, drawn from the shared layout. The board zooms, pans, and fits as
  * a diagram board does. Where the Canvas can be edited, an item or a section
- * moves by drag or by arrow keys, a selected item's words are edited below the
- * board, and each change is journaled as the person's own edit. Where the
+ * moves by drag or by arrow keys, an item's words are written on the item
+ * itself, and each change is journaled as the person's own edit. Where the
  * Canvas's thread can be asked, a selected section can be turned into a
  * diagram, an outline, or a deck.
  */
@@ -377,7 +439,8 @@ export function WhiteboardBlock(props: {
   const [viewport, setViewport] = useState<Viewport>(fitViewport);
   useEffect(() => setViewport(fitViewport()), [fitViewport]);
   const [selection, setSelection] = useState<Selection | undefined>(undefined);
-  const [draft, setDraft] = useState<string | undefined>(undefined);
+  /** The item whose words are being written, on the item itself. */
+  const [writing, setWriting] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState<string>();
   const [asking, setAsking] = useState(false);
   const markerScope = useId().replace(/[^A-Za-z0-9_-]/g, "");
@@ -400,7 +463,6 @@ export function WhiteboardBlock(props: {
     selection?.kind === "section"
       ? (block.sections ?? []).find((section) => String(section.sectionId) === selection.id)
       : undefined;
-  useEffect(() => setDraft(undefined), [selection]);
 
   // A pointer's move in board units. The board fits its view by width or by
   // height, whichever is tighter, and the workspace may scale it too, so the
@@ -594,10 +656,17 @@ export function WhiteboardBlock(props: {
     }
   };
 
+  const write = (item: CanvasWhiteboardItem) => {
+    if (!editable || item.type === "image") return;
+    setSelection({ kind: "item", id: String(item.itemId) });
+    setWriting(String(item.itemId));
+  };
+
   const onItemKeyDown = (event: KeyboardEvent<SVGGElement>, item: CanvasWhiteboardItem) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       setSelection({ kind: "item", id: String(item.itemId) });
+      if (event.key === "Enter") write(item);
       return;
     }
     const delta = nudge(event);
@@ -634,10 +703,13 @@ export function WhiteboardBlock(props: {
     }
   };
 
-  const saveWords = () => {
-    if (selectedItem === undefined || draft === undefined) return;
-    const next = editWhiteboardItemText(block, String(selectedItem.itemId), draft);
-    setDraft(undefined);
+  const finishWords = (itemId: string, words: string | undefined, keepFocus: boolean) => {
+    setWriting(undefined);
+    if (keepFocus) {
+      svgRef.current?.querySelector<SVGGElement>(`[data-item-id="${CSS.escape(itemId)}"]`)?.focus();
+    }
+    if (words === undefined) return;
+    const next = editWhiteboardItemText(block, itemId, words);
     if (next.items.some((item, index) => item !== block.items[index])) save(next, "words");
   };
 
@@ -656,6 +728,7 @@ export function WhiteboardBlock(props: {
     }
     save(added.block, "add");
     setSelection({ kind: "item", id: added.itemId });
+    setWriting(added.itemId);
   };
 
   const removeSelected = () => {
@@ -696,6 +769,11 @@ export function WhiteboardBlock(props: {
     [block, pictures.blocks],
   );
   const selectedId = selection?.id;
+  const writingItem = editable
+    ? layout.items.find(
+        (placed) => placed.item.type !== "image" && String(placed.item.itemId) === writing,
+      )
+    : undefined;
 
   // Pictures draw first, below connectors, notes, and words, so a picture
   // never covers a note or a connector's label.
@@ -712,6 +790,7 @@ export function WhiteboardBlock(props: {
         data-tone={tone ?? "neutral"}
         data-type={placed.item.type}
         key={id}
+        onDoubleClick={() => write(placed.item)}
         onKeyDown={(event) => onItemKeyDown(event, placed.item)}
         onPointerDown={(event) => onItemPointerDown(event, placed.item)}
         role="button"
@@ -724,7 +803,7 @@ export function WhiteboardBlock(props: {
             placed={placed}
           />
         ) : null}
-        <ItemWords placed={placed} />
+        {writing === id && editable ? null : <ItemWords placed={placed} />}
       </g>
     );
   };
@@ -838,65 +917,43 @@ export function WhiteboardBlock(props: {
           </g>
         ))}
         {layout.items.filter((placed) => placed.item.type !== "image").map(drawItem)}
+        {writingItem === undefined ? null : (
+          <ItemEditor
+            key={writing}
+            onDone={(words, keepFocus) =>
+              finishWords(String(writingItem.item.itemId), words, keepFocus)
+            }
+            placed={writingItem}
+          />
+        )}
       </svg>
-      {selectedItem?.type !== "image" || !editable ? null : (
+      {selectedItem === undefined || !editable ? null : (
         <div
-          aria-labelledby={`${markerScope}-picture`}
-          className="canvas-whiteboard__panel canvas-whiteboard__picture-panel"
+          aria-labelledby={`${markerScope}-picked`}
+          className="canvas-whiteboard__panel canvas-whiteboard__picked"
           role="group"
         >
-          <span className="canvas-whiteboard__panel-label" id={`${markerScope}-picture`}>
+          <span className="canvas-whiteboard__panel-label" id={`${markerScope}-picked`}>
             {itemName(selectedItem, pictures)}
           </span>
+          {selectedItem.type === "image" ? null : (
+            <OctantButton
+              disabled={writingItem !== undefined}
+              onClick={() => write(selectedItem)}
+              type="button"
+              variant="ghost"
+            >
+              {selectedItem.type === "shape" ? "Edit label" : "Edit words"}
+            </OctantButton>
+          )}
           <OctantButton
             disabled={block.items.length <= 1}
             onClick={removeSelected}
-            size="sm"
             type="button"
-            variant="outline"
+            variant="ghost"
           >
             Remove from board
           </OctantButton>
-        </div>
-      )}
-      {selectedItem === undefined || selectedItem.type === "image" || !editable ? null : (
-        <div className="canvas-whiteboard__panel">
-          <label className="canvas-whiteboard__panel-label" htmlFor={`${markerScope}-words`}>
-            {selectedItem.type === "shape" ? "Label" : "Words"}
-          </label>
-          <OctantTextarea
-            id={`${markerScope}-words`}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                saveWords();
-              }
-            }}
-            rows={2}
-            value={draft ?? wordsOf(selectedItem)}
-          />
-          <div className="canvas-whiteboard__panel-actions">
-            <OctantButton
-              disabled={block.items.length <= 1}
-              onClick={removeSelected}
-              type="button"
-              variant="ghost"
-            >
-              Remove
-            </OctantButton>
-            <OctantButton
-              disabled={draft === undefined}
-              onClick={() => setDraft(undefined)}
-              type="button"
-              variant="ghost"
-            >
-              Cancel
-            </OctantButton>
-            <OctantButton disabled={draft === undefined} onClick={saveWords} type="button">
-              Save words
-            </OctantButton>
-          </div>
         </div>
       )}
       {selectedSection === undefined || agentRuntime === undefined ? null : (

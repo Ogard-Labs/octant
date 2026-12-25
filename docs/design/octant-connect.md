@@ -346,23 +346,23 @@ device at another.
   been paired with a code: the same first access, the same place under Paired
   devices, the same rename, limits and revoke. One that is added again gets the
   access the person last left it with, also when it ran out, comes with another
-  key, or was let back in, and when this computer signed out meanwhile. Its answer (addresses, certificate
-  pin) is signed with its host identity key and sealed to that request, so
-  Connect reads neither. A desktop window asks through its own computer, which
-  vouches for it.
+  key, or was let back in, and when this computer signed out meanwhile. Its
+  answer (addresses, certificate pin) is signed with its host identity key and
+  sealed to that request, so Connect reads neither. A desktop window asks
+  through its own computer, which vouches for it.
 - A device already paired with a code keeps that pairing, and the computer notes
   whose it is. The app asks for that also when the person pairs it with a code
   after Connect added it. A pairing noted for two sign-ins of one device goes
   with the last of them.
 - A computer whose listener serves a certificate the person pasted is not added
   this way. Its pin changes outside Octant's sight, so it is paired with a code.
-- **Taken off on one computer stays off there.** Revoking such a device under
-  Paired devices keeps that computer from adding it again until the person
-  chooses **Let back in** in Settings › Octant Connect there, also after that
-  computer signed out and in again. The same holds for one paired with a code
-  that was revoked while the computer was signed out: its pairing stays through
-  a sign-out, and so does what the computer knows about whose it is. Pairing
-  it with a code again is the person's own word that lets that device in.
+- **Taken off on one computer stays off there.** Revoking such a device keeps
+  that computer from adding it again until the person chooses **Let back in** in
+  Settings › Computers & devices there, also after that computer signed out and
+  in again. The same holds for one paired with a code that was revoked while the
+  computer was signed out: its pairing stays through a sign-out, and so does
+  what the computer knows about whose it is. Pairing it with a code again is the
+  person's own word that lets that device in.
 - **What has to go while remote access is off goes when it is on again,** also
   once the computer's sign-in has ended or while a new one waits.
 
@@ -472,8 +472,8 @@ out.
   that cannot get to it asks it through Connect where it answers now, about once
   a minute while the app is open, and tries it there. A window finds out that a
   computer moved when it next renews its session with it, within fifteen
-  minutes. Only a computer that Connect added is asked. The answer
-  is sealed, so Connect does not learn the addresses it names.
+  minutes. Only a computer that Connect added is asked. The answer is sealed, so
+  Connect does not learn the addresses it names.
 - **Direct first, by itself.** A device uses its direct routes while they answer
   and Connect while they do not, and [moves between them by
   itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
@@ -869,21 +869,24 @@ own clock.
 
 ## Where it appears
 
-- **First run** offers **Octant Connect** on its last step, under **Your other
-  devices**, in a window on that computer. It stands in view rather than among
-  the folds of Optional setup, because on a second computer it is what brings
-  the others there. It is not a counted step, and leaving it is the way to skip
-  it. **Set up** opens it: it asks for the address, then for a sign-in, then
-  shows the code this computer is accepted by. Once it is in, reach is on and
-  the profile is offered. Nothing is contacted before the person continues from
-  the address.
+- **First run** offers **Octant Connect** on **Your first thread**, under **Your
+  other devices**, in a window on that computer. It stands in view rather than
+  among the folds of Optional setup, because on a second computer it is what
+  brings the others there. Leaving it is the way to skip it. **Set up** opens
+  it: it asks for the address, then for a sign-in, then shows the code this
+  computer is accepted by. Once it is in, reach is on and the profile is
+  offered. Nothing is contacted before the person continues from the address.
 - **Any desktop window** asks for a new device's code, and whether the person
   started the list over, on whatever page is open. It adds the person's
   computers to its list by itself.
-- **Settings › Octant Connect** holds the same questions and choices, the
+- **Settings › Computers & devices** holds the same questions and choices, the
   computers and devices, passkeys, linking a provider, the profile and thread
-  settings copies, a guide to setting a service up and Sign out ([Settings](settings.md#octant-connect)).
-  A paired browser says that a computer is signed in on that computer.
+  settings copies, a guide to setting a service up, Sign out, and signing
+  everything out, last under Account ([Settings](settings.md#octant-connect)).
+  Until this computer is accepted, the page shows its sign-in and what the
+  person must answer, and reads nothing of the account.
+  A paired browser says that each computer signs itself in, in its own Octant
+  app or with `octant connect`.
 - **The phone** offers it on its first screen beside pairing with a code, first
   under Add computer, and in Settings. It asks one thing on each page, shows the
   code it is accepted by, and ends on the person's computers, which of them
@@ -990,7 +993,8 @@ forgets its key at once and says that the service may still list it.
   answered. The next one is refused, and another device's there is not.
 - A device added again has the access the person last left it with, also after
   the computer signed out and was accepted again. One the person took off there
-  stays off, also when it was paired with a code. Signing in again leaves remote access and the switch as they were.
+  stays off, also when it was paired with a code. Signing in again leaves remote
+  access and the switch as they were.
 - The share service in Connect mode refuses a create without a pass, with a pass
   for another link, and in the older form.
 - After a restore through the command, every earlier key and passkey is refused,

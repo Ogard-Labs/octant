@@ -1,5 +1,5 @@
 import type { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import {
   COMMAND_CONFIRMATION_LABEL,
@@ -27,10 +27,12 @@ export interface WorkflowQuestionRowProps {
   readonly now: number;
   readonly projectName?: string | undefined;
   /**
-   * Drawn in one 48px slot of a Home tile, with at most two choices, or as the
-   * Inbox's open question, whose choice is previewed until Reply sends it.
+   * Drawn as one row of Home, with at most two choices, or as the Inbox's open
+   * question, whose choice is previewed until Reply sends it.
    */
   readonly presentation?: "slot" | "inbox";
+  /** What a slot draws as the question's mark: its Project's, on Home. */
+  readonly slotMark?: ReactNode;
   /** Another question is open in the Inbox: fold to the workflow and its question. */
   readonly onShowChoices?: (() => void) | undefined;
   /** Called once the run took the answer, so the list can read again. */
@@ -157,7 +159,11 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
             .join(" · ")
         }
         lineIsStatus={statusLine !== undefined}
-        mark={<ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />}
+        mark={
+          props.slotMark ?? (
+            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+          )
+        }
         onOpenThread={() => access?.openRun(target)}
         title={headline}
       />
@@ -273,15 +279,6 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
                   </OctantButton>
                 );
               })}
-          <span aria-hidden="true" className="pending-request__rule" />
-          <OctantButton
-            onClick={() => access?.openRun(target)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Open run
-          </OctantButton>
           {answered !== undefined ? null : (
             <OctantButton
               className="pending-request__reply"
@@ -297,6 +294,15 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
               Reply <ArrowUp aria-hidden="true" size={16} />
             </OctantButton>
           )}
+          <span aria-hidden="true" className="pending-request__rule" />
+          <OctantButton
+            onClick={() => access?.openRun(target)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Open run
+          </OctantButton>
         </div>
         {statusLine === undefined ? null : (
           <p className="oct-meta pending-request__notice" role="status">

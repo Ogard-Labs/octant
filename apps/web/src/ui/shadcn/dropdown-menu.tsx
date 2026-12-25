@@ -9,6 +9,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { menuChoiceList, menuChoiceRow, menuGroupLabel, menuRow, menuSeparator } from "./menu-row";
+import { useFloat } from "./float";
 import { cn } from "./utils";
 
 /** Whether the open in progress came from the keyboard, set by the root, read by the popup. */
@@ -109,6 +110,7 @@ export function DropdownMenuPopup({
       )}
       data-slot="dropdown-menu-content"
       {...props}
+      {...useFloat(props.children)}
     />
   );
 }

@@ -96,7 +96,7 @@ function delegationPair(
     childModelWithheld?: boolean;
     /**
      * Model roles route this thread's helper that names no model, as the host
-     * answers for a coordinator, for a worker, and under Use model roles. Off
+     * answers for a coordinator, for a worker, and under Model roles. Off
      * is a thread a person started, whose helper takes the thread's own model.
      */
     modelRolesApply?: boolean;

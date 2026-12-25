@@ -45,41 +45,24 @@
   color: var(--oct-fg);
 }
 
+/* The bar is the shared Canvas bar on the page's tone. Where it is narrow
+   Agent keeps its glyph and the zoom its reading and Fit, so a side panel's
+   studio keeps one row. The wheel, + and - still zoom there; a touch screen has
+   neither, so it keeps the zoom's buttons. */
 .design-studio__topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  height: var(--oct-toolbar-h);
-  padding: 0 var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface);
-  flex-shrink: 0;
+  container: design-studio-bar / inline-size;
 }
 
-.design-studio__topbar-left,
-.design-studio__topbar-right {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-}
+@container design-studio-bar (max-width: 640px) {
+  .design-studio__topbar .canvas-bar__word {
+    display: none;
+  }
 
-.design-studio__title {
-  min-width: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* A menu's trigger fills its row elsewhere; here the frames and pages
-   pickers sit side by side, so each keeps its words' width and gives way
-   only when the bar runs out of room. */
-.design-studio__topbar-left .octant-menu__trigger {
-  flex: 0 1 auto;
-  width: auto;
+  @media (pointer: fine) {
+    .design-studio__topbar .canvas-board__zoom-group > .shell-icon-button {
+      display: none;
+    }
+  }
 }
 
 .design-studio__readonly-pill {
@@ -140,8 +123,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__notice {
   margin: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: color-mix(in srgb, currentColor 10%, var(--oct-surface));
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-border));
+  background: color-mix(in srgb, currentColor 4%, var(--oct-bg));
   font-size: var(--oct-text-xs);
 }
 
@@ -159,16 +142,46 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: var(--oct-surface);
+  background: var(--oct-bg);
 }
 
 .design-studio__panel--left {
-  border-right: 1px solid var(--oct-border);
+  border-right: 1px solid var(--octant-pane-line, var(--oct-border));
 }
 
 .design-studio__panel--right {
   width: 288px;
-  border-left: 1px solid var(--oct-border);
+  overflow: hidden;
+  border-left: 1px solid var(--octant-pane-line, var(--oct-border));
+}
+
+/* What the right panel shows is chosen by word at its top, on the bar's own
+   height, and only what it shows scrolls. */
+.design-studio__side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.design-studio__side-tabs {
+  flex: none;
+  width: 100%;
+  height: var(--oct-pane-header-h);
+  padding: 0 var(--oct-space-2);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
+}
+
+.design-studio__side-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.design-studio__side-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
 /* In narrow side-by-side docks, Layers and Inspector float as drawers over the
@@ -194,7 +207,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
+  border-bottom: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 
 .design-studio__section--grow {
@@ -209,15 +222,11 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: var(--oct-space-2);
 }
 
-.design-studio__section-title {
+.design-studio__layer-title {
   display: inline-flex;
   align-items: center;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-wide);
-  text-transform: uppercase;
-  color: var(--oct-muted);
+  gap: var(--oct-space-2);
+  min-width: 0;
 }
 
 .design-studio__section-count {
@@ -281,6 +290,16 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   white-space: nowrap;
 }
 
+.design-studio__row-role {
+  flex: none;
+}
+
+/* A layer's own words stand after what it is, as a hint. */
+.design-studio__row-hint {
+  margin-inline-start: var(--oct-space-1);
+  color: var(--oct-meta);
+}
+
 .design-studio__row-meta {
   flex: none;
   margin-left: auto;
@@ -337,24 +356,21 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   overflow: hidden;
 }
 
+/* The board is the one ground that differs: a step darker than the page and in
+   its hue, light and dark, with the bar and the panels on the page's own tone.
+   A frame's hairline and lift part a dark frame from it. */
 .design-studio__viewport {
   width: 100%;
   height: 100%;
   overflow: hidden;
   position: relative;
-  background-color: var(--oct-bg);
+  background-color: var(--octant-surface-inset);
   background-image: radial-gradient(
     color-mix(in srgb, var(--oct-fg) 14%, transparent) 1px,
     transparent 1px
   );
   background-size: 20px 20px;
   cursor: default;
-}
-
-/* In dark the board is the in-page card's fill, a step above the page: on the
-   window's near-black ground a dark frame stood level with the board around it. */
-html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
-  background-color: var(--octant-card-surface);
 }
 
 .design-studio__viewport[data-panning="true"] {
@@ -392,20 +408,36 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
 .design-studio__frame-bar {
   display: flex;
   /* As wide as its caption: stretched to the frame's width and scaled back up
-     by the zoom, its box ran past the window's edge at a narrow pane. */
+     by the zoom, its box ran past the window's edge at a narrow pane. It ends
+     where its frame is drawn to end, so two captions never run together. */
   justify-self: start;
+  max-width: calc(100% * var(--design-studio-zoom, 1));
   align-items: center;
   transform: scale(calc(1 / var(--design-studio-zoom, 1)));
   transform-origin: left bottom;
 }
 
+/* One line: a size with no room beside the name wraps under it, out of sight,
+   and then the name is cut. */
 .design-studio__frame-label {
   display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  justify-content: flex-start;
+  align-content: flex-start;
+  gap: 0 var(--oct-space-2);
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
   color: var(--oct-muted);
+}
+
+.design-studio__frame-label > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .design-studio__artboard-frame--selected .design-studio__frame-label {
@@ -422,7 +454,7 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   position: relative;
   border-radius: var(--oct-radius-sm);
   overflow: hidden;
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--octant-border-strong);
   box-shadow: var(--oct-shadow-float);
   background: white;
 }
@@ -585,11 +617,13 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
 }
 
 .design-studio__connect-here {
+  flex: none;
   margin-left: var(--oct-space-2);
 }
 
 /* The motion a link moves into this frame with, beside its name. */
 .design-studio__frame-entrance {
+  flex: none;
   margin-left: var(--oct-space-2);
   padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
@@ -631,7 +665,7 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   overflow: hidden;
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
+  background: var(--octant-float);
   box-shadow: var(--oct-shadow-float);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
@@ -671,7 +705,7 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
 .design-studio__inline-editor {
   position: absolute;
   z-index: 5;
-  background: var(--oct-surface);
+  background: var(--octant-float);
   border-radius: var(--oct-radius-sm);
   box-shadow: var(--oct-shadow-float);
 }
@@ -688,16 +722,9 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   padding: var(--oct-space-1) var(--oct-space-2);
   border-radius: var(--oct-radius-md);
   border: 1px solid var(--oct-border);
-  background: color-mix(in srgb, var(--oct-surface) 94%, transparent);
+  background: color-mix(in srgb, var(--octant-float) 94%, transparent);
   backdrop-filter: blur(10px);
   box-shadow: var(--oct-shadow-float);
-}
-
-.design-studio__toolbar-sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 var(--oct-space-1);
-  background: var(--oct-border);
 }
 
 .design-studio__grid-2 {
@@ -735,12 +762,47 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
 }
 
 .design-studio__font-chips,
-.design-studio__preset-row,
 .design-studio__export-row,
 .design-studio__declared-fonts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1);
+}
+
+/* Every frame size drawn to the same measure, three to a row. */
+.design-studio__preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--oct-space-1);
+}
+
+.design-studio__preset {
+  display: grid;
+  justify-items: center;
+  gap: var(--oct-space-1);
+  height: auto;
+  /* A name on one line keeps to its drawing beside a name on two. */
+  align-content: start;
+  padding: var(--oct-space-2) var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+  white-space: normal;
+}
+
+.design-studio__preset-art {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.design-studio__preset-outline {
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.design-studio__section-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oct-space-2);
 }
 
 .design-studio__font-badge {
@@ -788,7 +850,7 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   padding: var(--oct-space-2);
   border-radius: var(--oct-radius-md);
   border: 1px solid var(--oct-border);
-  background: var(--oct-surface);
+  background: var(--octant-float);
   box-shadow: var(--oct-shadow-float);
 }
 
@@ -974,7 +1036,7 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
 /* Explore holds a row per direction and the shared footer, whose held
    reason, Cancel, and Explore stand on one line only at this width. */
 .octant-dialog__popup.design-studio-agent-dialog--explore {
-  --octant-dialog-width: 560px;
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 /* A direction's name, its routing, and Remove on one line: the name keeps a

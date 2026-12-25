@@ -205,6 +205,21 @@ describe("importing a theme file whose photos this computer lacks", () => {
     expect("backgroundId" in result.settings.appBackground).toBe(false);
   });
 
+  it("writes a plain page into a theme file without the photo it replaced", () => {
+    const written = file({
+      appBackground: {
+        kind: "none",
+        previous: { kind: "photo", backgroundId: PHOTO },
+        photoOpacity: 60,
+      },
+    });
+    expect(JSON.stringify(written)).not.toContain(PHOTO);
+    const result = importThemeSettings(written, { photoIds: new Set() });
+    expect(result.missing).toEqual([]);
+    expect(result.settings.appBackground).toMatchObject({ kind: "none", photoOpacity: 60 });
+    expect(result.settings.appBackground).not.toHaveProperty("previous");
+  });
+
   it("drops a missing Picture photo and keeps the Pixels ground", () => {
     const result = importThemeSettings(
       file({ appBackground: { kind: "pixels", scene: "picture", backgroundId: PHOTO } }),

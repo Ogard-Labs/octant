@@ -17,6 +17,7 @@ import {
   CHECK_PRESENTATION,
   REVIEW_PRESENTATION,
   type ReviewPresentationState,
+  type StatusGlyph,
   type StatusPresentation,
   type StatusTone,
 } from "@octant/theme/status-presentation";
@@ -123,6 +124,7 @@ export function pullRequestReviewState(
 export interface PullRequestCardStatus {
   readonly word: string;
   readonly tone: StatusTone;
+  readonly glyph: StatusGlyph;
 }
 
 /** The checks and the review in the shared presentation table's states. */
@@ -141,7 +143,7 @@ const REVIEW_STATE: Readonly<Record<PullRequestReviewState, ReviewPresentationSt
 };
 
 function statusOf(presentation: StatusPresentation): PullRequestCardStatus {
-  return { word: presentation.label, tone: presentation.tone };
+  return { word: presentation.label, tone: presentation.tone, glyph: presentation.glyph };
 }
 
 /**

@@ -130,30 +130,30 @@ describe("RemoteDeviceSelfPanel key rotation", () => {
     renderPanel(bridge);
     const originalPem = server.devicePublicKey();
 
-    const rotate = await screen.findByRole("button", { name: "Rotate this device's key" });
+    const rotate = await screen.findByRole("button", { name: "Rotate this device's key…" });
     expect(rotate).toHaveAttribute("aria-expanded", "false");
     await user.click(rotate);
 
     // Naming the button is not enough: nothing may leave the browser until the
     // second, explicit confirmation.
     expect(rotate).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("dialog", { name: "Confirm device key rotation" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Rotate this browser's device key?" }),
+    ).toBeInTheDocument();
     expect(server.devicePublicKey()).toBe(originalPem);
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Keep current key" })).toHaveFocus(),
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     await user.keyboard("{Escape}");
     expect(
-      screen.queryByRole("dialog", { name: "Confirm device key rotation" }),
+      screen.queryByRole("dialog", { name: "Rotate this browser's device key?" }),
     ).not.toBeInTheDocument();
     await waitFor(() => expect(rotate).toHaveFocus());
     expect(server.devicePublicKey()).toBe(originalPem);
 
     await user.click(rotate);
-    await user.click(screen.getByRole("button", { name: "Keep current key" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
-      screen.queryByRole("dialog", { name: "Confirm device key rotation" }),
+      screen.queryByRole("dialog", { name: "Rotate this browser's device key?" }),
     ).not.toBeInTheDocument();
     expect(server.devicePublicKey()).toBe(originalPem);
     expect(bridge.getState().kind).toBe("ready");
@@ -165,7 +165,7 @@ describe("RemoteDeviceSelfPanel key rotation", () => {
     renderPanel(bridge);
     const originalPem = server.devicePublicKey();
 
-    await user.click(await screen.findByRole("button", { name: "Rotate this device's key" }));
+    await user.click(await screen.findByRole("button", { name: "Rotate this device's key…" }));
     await user.click(screen.getByRole("button", { name: "Rotate key" }));
 
     const status = await screen.findByRole("status");
@@ -185,7 +185,7 @@ describe("RemoteDeviceSelfPanel key rotation", () => {
     renderPanel(bridge);
     const originalPem = server.devicePublicKey();
 
-    await user.click(await screen.findByRole("button", { name: "Rotate this device's key" }));
+    await user.click(await screen.findByRole("button", { name: "Rotate this device's key…" }));
     await user.click(screen.getByRole("button", { name: "Rotate key" }));
 
     const alert = await screen.findByRole("alert");
@@ -203,7 +203,7 @@ describe("RemoteDeviceSelfPanel key rotation", () => {
     const { bridge, server } = await readyBridge();
     renderPanel(bridge);
 
-    const rotate = await screen.findByRole("button", { name: "Rotate this device's key" });
+    const rotate = await screen.findByRole("button", { name: "Rotate this device's key…" });
     rotate.focus();
     await user.keyboard("{Enter}");
     await user.click(screen.getByRole("button", { name: "Rotate key" }));
@@ -215,12 +215,12 @@ describe("RemoteDeviceSelfPanel key rotation", () => {
   it("disables device actions while the session is not ready", async () => {
     const { bridge } = await readyBridge();
     renderPanel(bridge);
-    await screen.findByRole("button", { name: "Rotate this device's key" });
+    await screen.findByRole("button", { name: "Rotate this device's key…" });
 
     bridge.connection()?.disconnect();
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Rotate this device's key" })).toBeDisabled(),
+      expect(screen.getByRole("button", { name: "Rotate this device's key…" })).toBeDisabled(),
     );
   });
 
@@ -237,7 +237,7 @@ describe("RemoteDeviceSelfPanel key rotation", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Rotate this device's key" }));
+    await user.click(await screen.findByRole("button", { name: "Rotate this device's key…" }));
     await user.click(screen.getByRole("button", { name: "Rotate key" }));
 
     await screen.findByRole("status");

@@ -2060,7 +2060,7 @@ function AgentsStep(props: AgentsStepProps) {
       </fieldset>
       {props.roles === undefined || verified.length === 0 ? null : (
         <fieldset className="endpoint-flow__group">
-          <legend>Octant Harness roles</legend>
+          <legend>Model roles</legend>
           {routing.kind === "loading" ? (
             <p className="endpoint-flow__note" role="status">
               Reading Model roles…

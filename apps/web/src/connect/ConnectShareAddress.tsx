@@ -2,6 +2,7 @@ import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasPublicLinkSettings } from "@octant/contracts/canvas-public-share";
 import { useEffect, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { SettingRow, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -33,6 +34,8 @@ export function ConnectShareAddress(props: {
       closed = true;
     };
   }, [read]);
+  const display = useSettingsDisplay();
+  const nameOf = (address: string) => display.text(connectAddressName(address), "host");
   if (read === undefined || write === undefined || settings === undefined) return null;
   const inUse = sameOrigin(settings.serviceUrl, props.shareAddress);
   const accept = async () => {
@@ -62,14 +65,14 @@ export function ConnectShareAddress(props: {
       <SettingRow
         description={
           inUse
-            ? `Links you publish go to ${connectAddressName(props.shareAddress)}.`
+            ? `Links you publish go to ${nameOf(props.shareAddress)}.`
             : settings.serviceUrl === ""
-              ? `Publish Canvas links to ${connectAddressName(props.shareAddress)}, which runs beside Octant Connect.`
-              : `Publish Canvas links to ${connectAddressName(props.shareAddress)} instead of ${connectAddressName(settings.serviceUrl)}.`
+              ? `Publish Canvas links to ${nameOf(props.shareAddress)}, which runs beside Octant Connect.`
+              : `Publish Canvas links to ${nameOf(props.shareAddress)} instead of ${nameOf(settings.serviceUrl)}.`
         }
         focused={props.focused}
         label="Public links"
-        more="Links already published stay where they are. Turn public links on or off in Settings › Permissions."
+        more="Links already published stay where they are. Turn public links on or off under Public links."
         scope="host"
         settingId="connect-share"
       >

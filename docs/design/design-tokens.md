@@ -35,8 +35,8 @@ stylesheets, and a package must not import an app.
 `octant-bridge.css` (the runtime mapping, which wins over the static value),
 `apps/web/src/styles.css` (the theme roles' first-paint values and the material
 recipes, with the light block), and the type-role classes in `surface.css`. It
-cross-checks every colour role's stylesheet value against the defaults in
-`packages/theme/src/tokens.ts` and refuses to export if they differ. A name
+cross-checks every colour role's stylesheet value against the default theme's painted
+roles ([below](#theme-roles-and-painted-roles)) and refuses to export if they differ. A name
 declared twice in one block, an unresolved `var()`, a circular reference or a
 `light-dark()` without both values fails the export.
 
@@ -102,6 +102,51 @@ and 78px for `--oct-text-2xs`, `-xs`, `-detail`, `-sm`, `-base`, `-lg`, `-xl`, `
 `-3xl` and `-4xl`. `--oct-text-transcript-code` (14px) is inline code beside the default
 transcript size (`--oct-transcript-font-size`, 15px at Medium). The 1.6 reading
 leading gives messages a 24px line at that size.
+
+### Theme roles and painted roles
+
+A theme's roles are written once and painted in two materials, so a role can have
+three values. `resolveEffectiveTokens` (`packages/theme/src/fallback.ts`) returns
+them side by side:
+
+| Value       | What it is                                     | Who reads it                                                                                                                                                                                        |
+| ----------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| As written  | What the preset, the person or a plugin gave   | The theme editor and Custom's seeds; a theme file and a token file exported from the app (`exportThemeTokens`); the phone; the desktop's approval window; the answers and lines of a card that asks |
+| Painted     | The role as an opaque window paints it         | Every `--octant-*` role in the renderer's stylesheets, the code editor and the terminal                                                                                                             |
+| Under Glass | The workspace and sidebar colours of the glass | The window's two grounds ([Translucency](../../DESIGN.md#translucency))                                                                                                                             |
+
+A person therefore edits, saves and shares the colours they chose, and the window
+moves them only by the rules here (`paintedRoles`, `packages/theme/src/contrast.ts`):
+
+1. **The page.** `app-background`, `chrome` and `workspace` are the page's colour,
+   which stands a step off the theme's workspace colour in most dark themes and in
+   the default light one
+   ([The page and what is painted](../../DESIGN.md#colour-roles-and-surfaces)).
+2. **Steps from the page.** `sidebar`, `floating`, the three `control` roles,
+   `selection`, `border` and `border-strong` move by the same distance in OKLab as the
+   page did, lightness and tint alike, so each keeps the step it was drawn with.
+3. **The sidebar beside the page.** It is at least 0.03 of OKLab lightness darker than
+   the page, in its own hue, with black as the floor.
+4. **Words.** `text-muted`, `text-secondary` and the hued text roles (accent, success,
+   danger, warning, addition, deletion) are deepened only where they would miss 4.5:1
+   on a surface they are read on: the first two toward the reading ink, the hued ones
+   in lightness with their hue kept.
+5. **What a person set stays set.** A role with an override of its own is painted as
+   written, whatever the rules above would do to it.
+
+Every other role is painted as written: the strong, reading and faint inks, the
+accent, the strong divider, the status surfaces and the palette.
+
+_Why._ A theme's fills and lines are chosen against its workspace colour. With the page
+a step off that and the rest left behind, a dark control stood at 1.01:1 on the page
+under it. Moving the stored values instead would have rewritten every saved theme and
+every override in it.
+
+The stylesheet fallback holds the painted values of the default theme, so `tokens.css`
+and `tokens.json` carry them too, and a page built on them stands beside the app's in
+the same tones. A theme or a token file exported from the app carries the values as
+written. The default theme's own and painted values are in
+[Colour roles and surfaces](../../DESIGN.md#colour-roles-and-surfaces).
 
 ## Loading the tokens
 
@@ -173,10 +218,10 @@ Use a gap for stacks and groups. A padding or margin off the scale is a defect.
 icon control and of the default button; `--oct-menu-row-h` (28px) is a menu or
 picker row. `--oct-nav-row-h` (32px) is a navigation or list row.
 `--oct-rail-face-h` (36px) sets the rail buttons and the mode row height.
-`--oct-pane-header-h` (32px) is every header on the window's sheet,
-`--oct-window-row-h` (34px, that and the sheet's 2px top inset, `--oct-sheet-top`) is where the sidebar and
+`--oct-pane-header-h` (42px) is every header on the window's stage,
+`--oct-window-row-h` (44px, that and the 2px above it, `--oct-sheet-top`) is where the sidebar and
 a pane's body start, and `--oct-toolbar-h` (44px) is a header that is not on the
-sheet. `--oct-control-height` and
+stage. `--oct-control-height` and
 `-sm` (44 and 34px) are the touch sizes, not the desktop default.
 
 **Radius** ([Radii](../../DESIGN.md#radii)). Four numbers and
@@ -196,7 +241,7 @@ the container's. A radius is a token, `0`, `50%`, or the 1 to 4px of a chart
 mark, never a bare pixel value. There is no `--oct-radius-composer`.
 
 **Hairlines.** Panes and the lines between rows are divided by one 1px line in the
-ink at 10% (`--oct-hairline`; the app's pane line, the sheet's outline included, is ink 9% in
+ink at 10% (`--oct-hairline`; the app's pane line, the one beside the sidebar included, is ink 9% in
 dark and 14% in light);
 `--octant-border` is a card's edge on a surface that draws one, and
 `--octant-border-strong` is a field's edge. The line must register on the
@@ -221,7 +266,7 @@ is the box of a checkbox and the marks the ask cards draw in CSS.
 
 ## The app feel
 
-Controls stay compact and flat. The workspace and its cards use subtle depth by default. Each rule names the section that owns it. Where a rule is
+Controls stay compact and flat, and so do the window's frame and, by default, its cards. Each rule names the section that owns it. Where a rule is
 in the stylesheets and not in DESIGN.md, it is marked **implemented, not
 specified** with its `file:line` at the time this page was written.
 
@@ -229,22 +274,21 @@ specified** with its `file:line` at the time this page was written.
 
 Source: [Depth](../../DESIGN.md#depth).
 
-The window sets `data-octant-depth` to `flat`, `subtle` (default) or `raised`.
-The Appearance sample resolves the same roles in its own colour scheme.
-`--octant-depth-sheet` only paints the outer perimeter. An ordinary card,
+The window sets `data-octant-depth` to `flat` (default), `subtle` or `raised`.
+The Appearance sample resolves the same roles in its own colour scheme. An ordinary card,
 a board card and the selected thread use `--octant-depth-sheen` and
 `--octant-depth-shadow`. Flat, increased contrast and forced colours set
-all three to `none`. Control fills, overlay separation, composer and decision
-card paint are independent of this setting.
+both to `none`. The window's frame, control fills, overlay separation, composer and
+decision card paint are independent of this setting.
 
-| Level      | What it is                                                                          | Tokens                                                                                                   |
-| ---------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 0 Ground   | The window's ground: the rail and the sidebar's rows, with nothing drawn round them | `--octant-ground-opaque` from `--octant-workspace-base`, no shadow                                       |
-| 1 Pane     | The stage as one sheet on the ground; its panes are flat and share edges            | `--octant-panel-opaque` from the same base, one 1px line (`--oct-hairline`) all round, `--oct-radius-md` |
-| 2 Card     | An ordinary in-page card                                                            | `--octant-card-surface`, hairline, shared depth                                                          |
-| 3 Control  | A filled button, a chip, a segmented thumb                                          | `--octant-control`: a flat fill                                                                          |
-| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                                  |
-| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, sheet                      | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                   |
+| Level      | What it is                                                                           | Tokens                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 0 Ground   | The sidebar's ground: the rail and the sidebar's rows, with nothing drawn round them | `--octant-sidebar-opaque`, no shadow                                                                         |
+| 1 Pane     | The page's ground beside it; its panes are flat and share edges                      | `--octant-workspace`, one 1px line where it meets the sidebar and between two panes, no corner and no shadow |
+| 2 Card     | An ordinary in-page card                                                             | `--octant-card-surface`, hairline, and the chosen depth, none by default                                     |
+| 3 Control  | A filled button, a chip, a segmented thumb                                           | `--octant-control`: a flat fill                                                                              |
+| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                         | `--octant-well` or the field fill, one hairline at most                                                      |
+| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, sheet                       | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                       |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
@@ -255,7 +299,7 @@ card paint are independent of this setting.
 - **A card is for one object a person acts on as a whole**, not for a plain list,
   an empty state or a header.
 - **Popups follow the workspace.** The theme derives the opaque base for
-  menus, pickers, dialogs and sheets from the workspace base with 4% white
+  menus, pickers, dialogs and sheets from the page's colour with 4% white
   in dark and 75% white in light, mixed in sRGB. An explicit floating override
   wins in its mode. Controls, hover, pressed states and internal dividers
   mix in 4%, 7%, 10% and 10% strong ink respectively. Keep the choice check
@@ -273,8 +317,8 @@ card paint are independent of this setting.
   increased-contrast preference puts the opaque `--octant-float` back. What sits
   on a floating surface steps up from it (`--octant-float-control`, `-hover`,
   `-pressed`, `-line`).
-- **Panes are flat.** They share edges on one sheet, whose outline and corners are
-  the only ones, so a pane has
+- **Panes are flat.** They share edges on the page's ground, which runs to the
+  window's edges with no outline or corner of its own, so a pane has
   no shadow (it would fall on its neighbour); only the one line divides it from
   the next.
 - **The row being shown is a flat fill**; the row under the pointer is a lighter
@@ -292,7 +336,7 @@ Source: [Type](../../DESIGN.md#type),
   18px. Reserve 12px on 16px for captions. Nothing essential sits under 12px at the
   default size and above.
 - Controls are 28px tall by default (20, 24, 28 and 32 across the sizes), rows
-  32px, a menu row 28px, a header on the sheet 32px. A page that sets a bigger control
+  32px, a menu row 28px, a header on the stage 42px. A page that sets a bigger control
   for a desktop surface is not using the system.
 - Padding is on the 4px scale and small: a button's inline padding is
   `--oct-space-2`, a card row's is `--oct-space-4`.
@@ -311,7 +355,8 @@ Source: [Spacing](../../DESIGN.md#spacing),
 - **One gutter per surface.** A page has one inline inset and everything stands
   on it. A grouped card takes a 16px inset for everything inside, including
   content that is not a row, and its row hairlines are inset by the same 16px so
-  the line starts where the text does.
+  the line starts where the text does. A Settings section has no card: its rows
+  and its hairlines start where its heading does.
 - **Text and icons share a left edge within a surface.** A Back control's glyph
   sits on the content's left edge; every leading icon in the sidebar stands on
   the nav inset (`--oct-nav-inset`), so no row's text begins to the left of
@@ -430,12 +475,9 @@ regression.
 - The export carries each token's default value. The app overrides some of them
   by context, and the export does not:
   - Glass (`.shell.shell--material-translucent`, `apps/web/src/styles/shell.css`)
-    replaces the card fill with a tint of the ink and lays one see-through ground of
-    the workspace colour on the window, with the rail and the sidebar clear on it and
-    one small step of the same colour on the sheet;
-  - the app's ground is mixed from the workspace and the sidebar role
-    (`--octant-ground-opaque`, `apps/web/src/styles/shell.css`), a smaller step under
-    the sheet than the sidebar role the recipes use;
+    replaces the card fill with a tint of the ink and paints the sidebar's and the
+    page's colour as two see-through grounds at one density, with every pane clear on
+    them;
   - `--oct-contrast-scale` (1 unless a Custom preset sets a step) scales the
     washes and the hairline;
   - some layers repoint `--oct-surface` (`apps/web/src/styles/surface.css:994`

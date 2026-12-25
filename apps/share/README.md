@@ -33,7 +33,7 @@ link down from inside the running container with
 `docker compose -f apps/share/compose.yaml exec share bun apps/share/src/takedown.ts <share-id>`.
 Without a token the operator listener does not start and takedown is
 unavailable; without an abuse contact link pages name no one to report to.
-Enter `https://` followed by your viewer domain under **Settings › Permissions
+Enter `https://` followed by your viewer domain under **Settings › Computers & devices
 › Public links › Service address**. A Canvas with a design block exercises both
 origins. The same setup steps are available beside the address in Settings.
 
@@ -115,7 +115,7 @@ service must be running.
 
 ## Point Octant at your service
 
-In Octant: **Settings › Permissions › Public links** — turn the switch on and set
+In Octant: **Settings › Computers & devices › Public links** — turn the switch on and set
 **Service address** to your public origin (for example
 `https://share.example.com`). Nothing is sent until you approve a publish card
 for one Canvas. `http://` addresses are accepted only on this computer's

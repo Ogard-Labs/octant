@@ -97,6 +97,9 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
   const active = memory?.active.filter((entry) => filter === "all" || entry.kind === filter) ?? [];
   const history =
     memory?.history.filter((entry) => filter === "all" || entry.kind === filter) ?? [];
+  // Before the first entry there is nothing to filter, count or audit.
+  const holdsEntries =
+    memory !== undefined && (memory.active.length > 0 || memory.history.length > 0);
   const InspectorRoot = props.embedded ? "div" : "aside";
 
   return (
@@ -127,21 +130,29 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
         </header>
       )}
       <div className="project-memory-inspector__toolbar">
-        <label>
-          <span className="sr-only">Filter memory by kind</span>
-          <OctantSelectField
-            aria-label="Filter memory by kind"
-            onValueChange={(value) => setFilter(value as MemoryKind | "all")}
-            options={[
-              { id: "all", label: "All kinds" },
-              ...kinds.map((kind) => ({
-                id: kind,
-                label: kindLabel(kind),
-              })),
-            ]}
-            value={filter}
-          />
-        </label>
+        {holdsEntries ? (
+          <label>
+            <span className="sr-only">Filter memory by kind</span>
+            <OctantSelectField
+              aria-label="Filter memory by kind"
+              onValueChange={(value) => setFilter(value as MemoryKind | "all")}
+              options={[
+                { id: "all", label: "All kinds" },
+                ...kinds.map((kind) => ({
+                  id: kind,
+                  label: kindLabel(kind),
+                })),
+              ]}
+              value={filter}
+            />
+          </label>
+        ) : memory === undefined ? null : (
+          <p className="project-memory-inspector__blank">
+            {readOnly
+              ? "Nothing was saved in this Project's memory."
+              : "Facts and decisions agents should remember about this Project."}
+          </p>
+        )}
         {readOnly ? null : (
           <OctantButton
             className="project-button"
@@ -168,26 +179,22 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
             <p role="status">Reloading Project memory…</p>
           ) : null}
           {props.status === "error" ? (
-            <OctantAlert className="project-memory-inspector__error" tone="danger">
+            <OctantAlert
+              className="project-memory-inspector__error"
+              onRetry={() => void props.onRetry(props.project.id)}
+              tone="danger"
+            >
               <p>{props.errorMessage ?? "Project memory is unavailable."}</p>
-              <OctantButton
-                className="project-button"
-                onClick={() => void props.onRetry(props.project.id)}
-                type="button"
-                variant="secondary"
-              >
-                Retry memory
-              </OctantButton>
             </OctantAlert>
           ) : null}
         </div>
       ) : null}
-      {props.status === "ready" && memory !== undefined ? (
+      {props.status === "ready" && memory !== undefined && holdsEntries ? (
         <div className="project-memory-scroll">
           <MemorySection
             title="Active memory"
             count={active.length}
-            empty="No approved entries in this view."
+            empty={filter === "all" ? "No approved entries." : "No approved entries of this kind."}
           >
             {active.map((entry) => (
               <MemoryRow
@@ -200,15 +207,17 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
               />
             ))}
           </MemorySection>
-          <MemorySection
-            title="Audit history"
-            count={history.length}
-            empty="No superseded or retracted entries."
-          >
-            {history.map((entry) => (
-              <MemoryRow entry={entry} key={entry.id} readOnly />
-            ))}
-          </MemorySection>
+          {memory.history.length === 0 ? null : (
+            <MemorySection
+              title="Audit history"
+              count={history.length}
+              empty="No superseded or retracted entries of this kind."
+            >
+              {history.map((entry) => (
+                <MemoryRow entry={entry} key={entry.id} readOnly />
+              ))}
+            </MemorySection>
+          )}
         </div>
       ) : null}
       <OctantDialogPresence>

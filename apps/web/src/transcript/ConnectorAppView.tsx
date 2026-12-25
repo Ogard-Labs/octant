@@ -31,7 +31,7 @@ import {
 import { DesktopPrototypeSurface } from "../canvas/blocks/DesktopPrototypeSurface";
 import { getInjectedHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Play, Square } from "../ui/icons";
+import { Maximize2, Minimize2, Play, Square } from "../ui/icons";
 
 /**
  * The turn whose tool calls' apps a surface draws, and the host it reaches
@@ -474,40 +474,50 @@ export default function ConnectorAppView(props: {
       ref={section}
     >
       <div className="connector-app__bar">
-        <p className="connector-app__label">{name} · outside content</p>
-        {state.kind === "running" ? (
-          <OctantButton
-            onClick={fullScreen ? leaveFullScreen : () => enterFullScreen(true)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            {fullScreen ? "Exit full screen" : "Full screen"}
-          </OctantButton>
-        ) : null}
-        {state.kind === "running" ? (
-          <OctantButton
-            onClick={() => stop()}
-            ref={stopButton}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Square aria-hidden="true" size={12} />
-            Stop
-          </OctantButton>
-        ) : (
-          <OctantButton
-            disabled={state.kind === "starting"}
-            onClick={() => void start(app)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Play aria-hidden="true" size={12} />
-            Run
-          </OctantButton>
-        )}
+        <p className="connector-app__label">
+          <span className="connector-app__name">{name}</span>
+          <span className="connector-app__origin"> · outside content</span>
+        </p>
+        <div className="connector-app__actions">
+          {state.kind === "running" ? (
+            <OctantButton
+              onClick={fullScreen ? leaveFullScreen : () => enterFullScreen(true)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {fullScreen ? (
+                <Minimize2 aria-hidden="true" size={16} />
+              ) : (
+                <Maximize2 aria-hidden="true" size={16} />
+              )}
+              {fullScreen ? "Exit full screen" : "Full screen"}
+            </OctantButton>
+          ) : null}
+          {state.kind === "running" ? (
+            <OctantButton
+              onClick={() => stop()}
+              ref={stopButton}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Square aria-hidden="true" size={16} />
+              Stop
+            </OctantButton>
+          ) : (
+            <OctantButton
+              disabled={state.kind === "starting"}
+              onClick={() => void start(app)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Play aria-hidden="true" size={16} />
+              Run
+            </OctantButton>
+          )}
+        </div>
       </div>
       {state.kind === "running" && displayNotice ? (
         <p className="connector-app__note" role="status">

@@ -1,9 +1,12 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { connectAddressName, connectRefusalWords } from "@octant/client-runtime/connect-words";
-import type { ConnectHostAccount, ConnectHostStatus } from "@octant/contracts/octant-connect";
+import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import type { ShellSettings } from "@octant/contracts/shell";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import {
+  SettingAnchor,
+  SettingGroup,
   SettingRow,
   SettingsAddField,
   SettingsEmptyRow,
@@ -17,7 +20,6 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { useConnectAcceptDialog } from "./ConnectAcceptDialog";
-import { ConnectAccountSection } from "./ConnectAccountSection";
 import { ConnectComputerChoices } from "./ConnectComputerChoices";
 import { ConnectSetupGuide } from "./ConnectSetupGuide";
 import { ConnectShareAddress } from "./ConnectShareAddress";
@@ -28,16 +30,17 @@ import {
   connectStandingNeedsPerson,
 } from "./ConnectStandingRows";
 import { connectSignedOutWords } from "./connectWindowWords";
+import { useConnectAccount, type ConnectAccountParts } from "./useConnectAccount";
 import { useConnectPage, type ConnectHost } from "./useConnectHost";
 
 /**
- * Settings › Octant Connect: sign this computer in to a service the person
- * runs, accept their other computers and devices once, and choose which
- * computers this app shows. Rules live in docs/design/octant-connect.md.
+ * Octant Connect on Settings › Computers & devices: sign this computer in to a
+ * service the person runs, accept their other computers and devices once, and
+ * choose which computers this app shows. What the account holds stands in the
+ * page's one list. Rules live in docs/design/octant-connect.md.
  */
-export interface OctantConnectSettingsProps {
-  /** Absent in a paired browser: a computer is signed in on that computer. */
-  readonly hub?: HubAdministrationBridge | undefined;
+export interface OctantConnectOptions {
+  readonly hub: HubAdministrationBridge;
   /** How this app adds the person's other computers. Desktop app only. */
   readonly addComputerThroughConnect?: OctantHostBridge["addComputerThroughConnect"];
   readonly settings: Pick<ShellSettings, "userProfile">;
@@ -47,51 +50,83 @@ export interface OctantConnectSettingsProps {
     | undefined;
   readonly externalUrlHost?: ExternalUrlHost | undefined;
   readonly focusedSetting?: string | undefined;
-  readonly now?: () => number;
+  readonly now?: (() => number) | undefined;
+}
+
+export interface OctantConnectParts {
+  /** What the person must answer about being accepted, while there is something to. */
+  readonly accept: ReactNode;
+  /** The account's computers and devices; absent while signed out, or not accepted yet. */
+  readonly list: ConnectAccountParts | undefined;
+  /** Signing in, and what this computer lets Connect do. */
+  readonly section: ReactNode;
 }
 
 const INTRO =
   "A service you run yourself. Sign in once on each device, and all your computers connect wherever you are.";
 
-export default function OctantConnectSettings(props: OctantConnectSettingsProps) {
-  const { hub } = props;
-  return hub === undefined ? (
-    <SettingsSection description={INTRO} title="Sign in">
-      <SettingsEmptyRow>
-        Sign a computer in on that computer, in the Octant app or with octant connect.
-      </SettingsEmptyRow>
-    </SettingsSection>
-  ) : (
-    <ThisComputer {...props} hub={hub} />
+/** A paired browser signs nothing in: that is done on the computer itself. */
+export function OctantConnectElsewhere() {
+  return (
+    <SettingAnchor settingId="connect-address">
+      <SettingsSection description={INTRO} title="Octant Connect">
+        <SettingsEmptyRow>
+          Each computer signs itself in, in its own Octant app or with the{" "}
+          <code>octant connect</code> command.
+        </SettingsEmptyRow>
+      </SettingsSection>
+    </SettingAnchor>
   );
 }
 
-type ThisComputerProps = OctantConnectSettingsProps & { readonly hub: HubAdministrationBridge };
-
-function ThisComputer(props: ThisComputerProps) {
+export function OctantConnect(
+  props: OctantConnectOptions & {
+    readonly children: (parts: OctantConnectParts) => ReactNode;
+  },
+) {
   const connect = useConnectPage(props.hub);
   const { status } = connect;
   const [ended, setEnded] = useState<string>();
+  const display = useSettingsDisplay();
+  const account = useConnectAccount({
+    addComputerThroughConnect: props.addComputerThroughConnect,
+    connect,
+    externalUrlHost: props.externalUrlHost,
+    focusedSetting: props.focusedSetting,
+    hub: props.hub,
+    now: props.now,
+  });
   if (status === undefined) {
-    return (
-      <SettingsSection description={INTRO} title="Sign in">
-        <SettingsState kind={connect.unread === undefined ? "loading" : "error"}>
-          {connect.unread ?? "Reading Octant Connect…"}
-        </SettingsState>
-      </SettingsSection>
-    );
+    return props.children({
+      accept: null,
+      list: undefined,
+      section: (
+        <SettingsSection description={INTRO} title="Octant Connect">
+          <SettingsState kind={connect.unread === undefined ? "loading" : "error"}>
+            {connect.unread ?? "Reading Octant Connect…"}
+          </SettingsState>
+        </SettingsSection>
+      ),
+    });
   }
   const { signedIn } = status;
-  return (
-    <div className="settings-section-stack" id="settings-octant-connect">
-      {signedIn === undefined || signedIn.contact === "ended" ? (
-        <SettingsSection description={INTRO} title="Sign in">
+  const unread =
+    connect.unread === undefined ? null : (
+      <SettingsState kind="error">{connect.unread}</SettingsState>
+    );
+  if (signedIn === undefined || signedIn.contact === "ended") {
+    return props.children({
+      accept: null,
+      list: undefined,
+      section: (
+        <SettingsSection description={INTRO} id="settings-octant-connect" title="Octant Connect">
           <div className="setgroup">
             <ConnectSignIn
               connect={connect}
               externalUrlHost={props.externalUrlHost}
               focused={
-                props.focusedSetting !== undefined && props.focusedSetting !== "connect-setup"
+                props.focusedSetting?.startsWith("connect-") === true &&
+                props.focusedSetting !== "connect-setup"
               }
               // A later sign-in starts from the address of the one that ended.
               key={signedIn?.entryId ?? "first"}
@@ -105,7 +140,7 @@ function ThisComputer(props: ThisComputerProps) {
             ) : (
               <SettingRow
                 description="To change account, sign out here first."
-                label={signedIn.email}
+                label={display.text(signedIn.email, "account")}
                 scope="host"
                 settingId="connect-account"
               >
@@ -115,52 +150,66 @@ function ThisComputer(props: ThisComputerProps) {
           </div>
           {signedIn === undefined ? null : (
             <SettingsState kind="error">
-              This computer's sign-in to {connectAddressName(signedIn.address)} has ended. Sign in
-              again with the same address.
+              This computer's sign-in to{" "}
+              {display.text(connectAddressName(signedIn.address), "host")} has ended. Sign in again
+              with the same address.
             </SettingsState>
           )}
+          {signedIn !== undefined || ended === undefined ? null : (
+            <SettingsState kind="error">{ended}</SettingsState>
+          )}
+          {unread}
         </SettingsSection>
-      ) : (
-        <SignedIn
-          {...props}
-          connect={connect}
-          onSignedOut={setEnded}
-          signedIn={signedIn}
-          status={status}
-        />
-      )}
-      {signedIn !== undefined || ended === undefined ? null : (
-        <SettingsState kind="error">{ended}</SettingsState>
-      )}
-      {connect.unread === undefined ? null : (
-        <SettingsState kind="error">{connect.unread}</SettingsState>
-      )}
-    </div>
-  );
+      ),
+    });
+  }
+  const focusedSetting = drawnSetting(props.focusedSetting, status, signedIn);
+  return props.children({
+    accept: (
+      <Accept
+        connect={connect}
+        externalUrlHost={props.externalUrlHost}
+        focusedSetting={focusedSetting}
+        now={props.now}
+        status={status}
+      />
+    ),
+    list: account,
+    section: (
+      <SignedIn
+        account={account}
+        connect={connect}
+        focusedSetting={focusedSetting}
+        // Another sign-in is another name to edit.
+        key={signedIn.entryId}
+        onSettingsChange={props.onSettingsChange}
+        onSignedOut={setEnded}
+        profile={props.settings.userProfile}
+        publicLinks={props.publicLinks}
+        signedIn={signedIn}
+        status={status}
+        unread={unread}
+      />
+    ),
+  });
 }
 
 type SignedInStatus = NonNullable<ConnectHostStatus["signedIn"]>;
 
-/** A link to a row that is not drawn now lands on what it depends on: being accepted, or the sign-in. */
+/**
+ * A link to a row of Connect that is not drawn now lands on what it depends on:
+ * being accepted, or the sign-in. The page's other rows are not Connect's to move.
+ */
 function drawnSetting(
   wanted: string | undefined,
-  now: {
-    readonly needsPerson: boolean;
-    readonly settled: boolean;
-    readonly signedIn: SignedInStatus;
-  },
+  status: ConnectHostStatus,
+  signedIn: SignedInStatus,
 ): string | undefined {
-  const { needsPerson, settled, signedIn } = now;
-  switch (wanted) {
-    case undefined:
-    case "connect-address":
-    case "connect-name":
-      return wanted;
-    case "connect-accept":
-      return needsPerson ? wanted : "connect-address";
-    default:
-  }
-  if (!settled) return needsPerson ? "connect-accept" : "connect-address";
+  if (wanted?.startsWith("connect-") !== true) return wanted;
+  if (wanted === "connect-address" || wanted === "connect-name") return wanted;
+  const needsPerson = connectStandingNeedsPerson(status);
+  if (wanted === "connect-accept") return needsPerson ? wanted : "connect-address";
+  if (!connectStandingIsSettled(status)) return needsPerson ? "connect-accept" : "connect-address";
   return wanted === "connect-setup" ||
     (wanted === "connect-provider" && signedIn.provider === undefined) ||
     (wanted === "connect-share" && signedIn.shareAddress === undefined)
@@ -168,12 +217,41 @@ function drawnSetting(
     : wanted;
 }
 
-/** Whether the list has no computer left without this one. */
-function isOnlyComputer({ accepted, entries, leftBehind }: ConnectHostAccount): boolean {
-  const on = new Set(accepted.map(({ entryId }) => entryId));
-  const others = entries.filter(({ current, role }) => !current && role !== "device");
+/**
+ * What the person must answer about being accepted, first on the page. The
+ * dialog that takes a code stands beside the rows and outlives them, since the
+ * row it was opened from goes with the request.
+ */
+function Accept(
+  props: Pick<OctantConnectOptions, "externalUrlHost" | "focusedSetting" | "now"> & {
+    readonly connect: ConnectHost;
+    readonly status: ConnectHostStatus;
+  },
+) {
+  const { connect, status } = props;
+  const accept = useConnectAcceptDialog(connect, { now: props.now });
   return (
-    !others.some(({ entryId }) => on.has(entryId)) && !leftBehind.some((left) => left.computer)
+    <>
+      {/* Why the list was not changed is said here too while no row stands yet. */}
+      {!connectStandingNeedsPerson(status) && status.notDone === undefined ? null : (
+        <SettingsSection
+          description="You accept each computer and device once, on a computer you already use."
+          title="Accept"
+        >
+          <div className="setgroup">
+            <ConnectStandingRows
+              connect={connect}
+              externalUrlHost={props.externalUrlHost}
+              focusedSetting={props.focusedSetting}
+              now={props.now}
+              onEnterCode={accept.open}
+              status={status}
+            />
+          </div>
+        </SettingsSection>
+      )}
+      {accept.dialog}
+    </>
   );
 }
 
@@ -198,7 +276,7 @@ function SignOutButton(props: {
         }}
         size="sm"
         type="button"
-        variant="secondary"
+        variant="destructive"
       >
         Sign out…
       </OctantButton>
@@ -237,131 +315,94 @@ const CONTACT: Readonly<Record<SignedInStatus["contact"], string>> = {
 };
 
 function SignedIn(
-  props: ThisComputerProps & {
+  props: Pick<OctantConnectOptions, "onSettingsChange" | "publicLinks" | "focusedSetting"> & {
     readonly connect: ConnectHost;
     readonly status: ConnectHostStatus;
     readonly signedIn: SignedInStatus;
+    readonly profile: ShellSettings["userProfile"];
+    /** What the account holds, once this computer is in. */
+    readonly account: ConnectAccountParts | undefined;
+    readonly unread: ReactNode;
     readonly onSignedOut: (reason: string | undefined) => void;
   },
 ) {
   const { connect, signedIn, status } = props;
+  const display = useSettingsDisplay();
   const [name, setName] = useState(signedIn.name);
   const [problem, setProblem] = useState<string>();
-  const [account, setAccount] = useState<ConnectHostAccount>();
   const change = async (command: Parameters<ConnectHost["run"]>[0]) =>
     setProblem((await connect.run(command)).refused);
-  const accept = useConnectAcceptDialog(connect, { now: props.now });
-  const needsPerson = connectStandingNeedsPerson(status);
-  const settled = connectStandingIsSettled(status);
-  const focusedSetting = drawnSetting(props.focusedSetting, { needsPerson, settled, signedIn });
-  const focused = (settingId: string) => focusedSetting === settingId;
-  // Another account's devices are read, and its groups chosen, anew.
-  const person = `${signedIn.address} ${signedIn.email}`;
+  const focused = (settingId: string) => props.focusedSetting === settingId;
   return (
-    <>
-      <SettingsSection description={INTRO} title="Sign in">
-        <div className="setgroup">
-          <SettingRow
-            description={`${connectAddressName(signedIn.address)} · ${CONTACT[signedIn.contact]}`}
-            focused={focused("connect-address")}
-            label={signedIn.email}
-            scope="host"
-            settingId="connect-address"
-          >
-            <SignOutButton
-              connect={connect}
-              onlyComputer={
-                status.standing.kind === "in" && account !== undefined && isOnlyComputer(account)
-              }
-              onSignedOut={props.onSignedOut}
-            />
-          </SettingRow>
-          <SettingRow
-            description="What your other apps call it, on Octant Connect only."
-            focused={focused("connect-name")}
-            htmlFor="connect-name-field"
-            label="Name of this computer"
-            scope="host"
-            settingId="connect-name"
-          >
-            <SettingsAddField>
-              <OctantInput
-                id="connect-name-field"
-                maxLength={64}
-                onChange={(event) => setName(event.target.value)}
-                value={name}
-              />
-              <OctantButton
-                disabled={connect.busy || name.trim() === "" || name.trim() === signedIn.name}
-                onClick={() => void change({ kind: "rename", name: name.trim() })}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Save
-              </OctantButton>
-            </SettingsAddField>
-          </SettingRow>
-        </div>
-        {signedIn.problem === undefined ? null : (
-          <SettingsState kind="error">{connectRefusalWords(signedIn.problem)}</SettingsState>
-        )}
-        {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
-      </SettingsSection>
-      {/* Why the list was not changed is said here too while no row stands yet. */}
-      {!needsPerson && status.notDone === undefined ? null : (
-        <SettingsSection
-          description="You accept each computer and device once, on a computer you already use."
-          title="Accept"
+    <SettingsSection description={INTRO} id="settings-octant-connect" title="Octant Connect">
+      <div className="setgroup">
+        <SettingRow
+          description={`${display.text(connectAddressName(signedIn.address), "host")} · ${CONTACT[signedIn.contact]}`}
+          focused={focused("connect-address")}
+          label={display.text(signedIn.email, "account")}
+          scope="host"
+          settingId="connect-address"
         >
-          <div className="setgroup">
-            <ConnectStandingRows
+          <SignOutButton
+            connect={connect}
+            onSignedOut={props.onSignedOut}
+            onlyComputer={props.account?.onlyComputer === true}
+          />
+        </SettingRow>
+        <SettingRow
+          description="What your other apps call it, on Octant Connect only."
+          focused={focused("connect-name")}
+          htmlFor="connect-name-field"
+          label="Name of this computer"
+          scope="host"
+          settingId="connect-name"
+        >
+          <SettingsAddField>
+            <OctantInput
+              id="connect-name-field"
+              maxLength={64}
+              {...display.field(name, setName, "host")}
+            />
+            <OctantButton
+              disabled={connect.busy || name.trim() === "" || name.trim() === signedIn.name}
+              onClick={() => void change({ kind: "rename", name: name.trim() })}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Save
+            </OctantButton>
+          </SettingsAddField>
+        </SettingRow>
+      </div>
+      {signedIn.problem === undefined ? null : (
+        <SettingsState kind="error">{connectRefusalWords(signedIn.problem)}</SettingsState>
+      )}
+      {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
+      {props.unread}
+      {!connectStandingIsSettled(status) ? null : (
+        <>
+          <SettingGroup label="This computer">
+            <ConnectComputerChoices
               connect={connect}
-              externalUrlHost={props.externalUrlHost}
-              focusedSetting={focusedSetting}
-              now={props.now}
-              onEnterCode={accept.open}
+              focusedSetting={props.focusedSetting}
+              // Another account's groups are chosen anew.
+              key={`${signedIn.address} ${signedIn.email}`}
+              onSettingsChange={props.onSettingsChange}
+              profile={props.profile}
               status={status}
             />
-          </div>
-        </SettingsSection>
-      )}
-      {accept.dialog}
-      {!settled ? null : (
-        <>
-          <ConnectAccountSection
-            addComputerThroughConnect={props.addComputerThroughConnect}
-            connect={connect}
-            externalUrlHost={props.externalUrlHost}
-            focusedSetting={focusedSetting}
-            hub={props.hub}
-            key={`devices of ${person}`}
-            onRead={setAccount}
-            signedIn={signedIn}
-            status={status}
-            {...(props.now === undefined ? {} : { now: props.now })}
-          />
-          <SettingsSection title="This computer">
-            <div className="setgroup">
-              <ConnectComputerChoices
-                connect={connect}
-                focusedSetting={focusedSetting}
-                key={`choices of ${person}`}
-                onSettingsChange={props.onSettingsChange}
-                profile={props.settings.userProfile}
-                status={status}
+            {signedIn.shareAddress === undefined ? null : (
+              <ConnectShareAddress
+                client={props.publicLinks}
+                focused={focused("connect-share")}
+                shareAddress={signedIn.shareAddress}
               />
-              {signedIn.shareAddress === undefined ? null : (
-                <ConnectShareAddress
-                  client={props.publicLinks}
-                  focused={focused("connect-share")}
-                  shareAddress={signedIn.shareAddress}
-                />
-              )}
-            </div>
-          </SettingsSection>
+            )}
+          </SettingGroup>
+          {props.account?.account}
         </>
       )}
-    </>
+    </SettingsSection>
   );
 }

@@ -2,7 +2,7 @@ import type { CodeBoardCard, CodeBoardView, CodePlannerView } from "@octant/cont
 import type { ProjectAvailability, ProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkspaceLayoutNode, decodeWorkspaceTab } from "@octant/contracts/shell";
 import type { CodeController } from "../code/useCodeController";
-import { CODE_PROJECT, VISUAL_NOW } from "./fixtures";
+import { CODE_PROJECT, RELEASE_NOTES, STOREFRONT, VISUAL_NOW } from "./fixtures";
 
 /**
  * Fixed answers for the Projects page and a Code Project's own page: the
@@ -45,17 +45,20 @@ const THREADS = [
     branch: "fix/wide-table-export",
     status: "in-progress",
     statusReason: "executing",
-    activityAt: "2026-08-18T08:40:00.000Z",
+    // The start of its turn, as the sidebar beside the page says it.
+    activityAt: "2026-08-18T08:51:00.000Z",
     insertions: 42,
     deletions: 7,
     unread: false,
   },
   {
     id: "10000000-0000-4000-8000-0000000000c3",
-    title: "Move the phone app to the new router",
+    // Not a title the sidebar holds: cut short there, "Move the phone app to
+    // the new SDK" read as this thread, told another way.
+    title: "Name the computer a check ran on",
     branch: "main",
     status: "ready",
-    statusReason: "idle",
+    statusReason: "idle-unmet-delivery",
     activityAt: "2026-08-17T09:00:00.000Z",
     insertions: 0,
     deletions: 0,
@@ -158,7 +161,7 @@ export const PROJECT_PAGE_CONTROLLER = {
     title: thread.title,
     ...(thread.unread ? { unread: true } : {}),
     ...(thread.statusReason === "awaiting-input"
-      ? { awaitingInput: true, awaitingKind: "user-input" }
+      ? { awaitingInput: true, awaitingKind: "approval" }
       : {}),
   })),
 } as unknown as CodeController;
@@ -171,19 +174,6 @@ export const PROJECT_PAGE_AVAILABILITY = {
 /** The Projects page's rows: a Code Project open in the window, and two more. */
 export const DIRECTORY_PROJECTS: ReadonlyArray<ProjectSummary> = [
   CODE_PROJECT,
-  {
-    ...CODE_PROJECT,
-    id: "20000000-0000-4000-8000-0000000000d2",
-    name: "Storefront",
-    pinned: false,
-    binding: { canonicalRoot: "/Users/example/Dev/Repos/storefront" },
-  } as unknown as ProjectSummary,
-  {
-    ...CODE_PROJECT,
-    id: "20000000-0000-4000-8000-0000000000d3",
-    type: "work",
-    name: "Release notes",
-    pinned: false,
-    binding: { canonicalRoot: "/Users/example/Documents/Release notes" },
-  } as unknown as ProjectSummary,
+  STOREFRONT,
+  RELEASE_NOTES,
 ];

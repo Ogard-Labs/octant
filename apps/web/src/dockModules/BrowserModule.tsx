@@ -28,7 +28,7 @@ const BrowserWorkspace = lazy(() =>
 
 export default function BrowserModule(props: Props) {
   if (props.subject.mode === "chat" || props.browserAutomationClient === undefined) {
-    return unavailable("Browser", "This thread has no Browser utility available.");
+    return unavailable("browser", "It opens from a Work or Code thread on this computer.");
   }
   const tab: Extract<WorkspaceTab, { readonly kind: "browser" }> = {
     kind: "browser",

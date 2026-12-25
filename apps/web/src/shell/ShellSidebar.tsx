@@ -127,7 +127,6 @@ export interface ShellSidebarProps {
   readonly githubIssuesReadAvailable?: boolean;
   /** Threads waiting on the user right now; mirrors the dock badge count. */
   readonly inboxCount?: number;
-  readonly decisionCount?: number;
   /** Open to-dos not yet started, for the To-dos row's badge. */
   readonly todosCount?: number;
   /**
@@ -232,8 +231,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const workReady = activeMode === "work" && props.workNavigation !== undefined;
   const codeActions = codeReady ? props.codeNavigation.actions : {};
   const workActions = workReady ? props.workNavigation.actions : {};
+  // Every place the plugins contribute, whichever kind of thread is in front.
   const sidebarContributions = resolveSidebarContributions(
-    activeMode === "chat" ? "code" : activeMode,
+    "code",
     props.firstPartyPluginsEffective ?? hostFirstPartyPluginsEffective,
   );
   const chatStatusMessage = !props.settings.chatEnabled
@@ -254,7 +254,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const navigationInput: SidebarNavigationInput = {
     activeMode,
     inbox: navigationActions.inbox === undefined ? "unavailable" : "available",
-    decisions: navigationActions.decisions === undefined ? "unavailable" : "available",
     todos: navigationActions.todos === undefined ? "unavailable" : "available",
     artifactLibrary: props.artifactLibraryAvailable === false ? "unavailable" : "available",
     imageLibrary: props.imageLibraryAvailable === true ? "available" : "unavailable",
@@ -269,17 +268,17 @@ export function ShellSidebar(props: ShellSidebarProps) {
     plugins: "available",
     projects: "available",
     pullRequests:
-      codeActions["pull-requests"] === undefined || !sidebarContributions.has("pull-requests")
+      navigationActions["pull-requests"] === undefined || !sidebarContributions.has("pull-requests")
         ? "unavailable"
         : "available",
     githubIssues:
-      codeActions["github-issues"] === undefined ||
+      navigationActions["github-issues"] === undefined ||
       !sidebarContributions.has("github-issues") ||
       props.githubIssuesReadAvailable !== true
         ? "unavailable"
         : "available",
     linearIssues:
-      codeActions["linear-issues"] === undefined || !sidebarContributions.has("linear-issues")
+      navigationActions["linear-issues"] === undefined || !sidebarContributions.has("linear-issues")
         ? "unavailable"
         : "available",
     threadBoard:
@@ -288,15 +287,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
         : "unavailable",
   };
   const navigationCounts: Partial<Record<SidebarNavigationDescriptorId, number>> | undefined =
-    (props.inboxCount ?? 0) === 0 &&
-    (props.decisionCount ?? 0) === 0 &&
-    (props.todosCount ?? 0) === 0
+    (props.inboxCount ?? 0) === 0 && (props.todosCount ?? 0) === 0
       ? undefined
       : {
           ...(props.inboxCount === undefined || props.inboxCount === 0
             ? {}
             : { inbox: props.inboxCount }),
-          ...(props.decisionCount ? { decisions: props.decisionCount } : {}),
           ...(props.todosCount === undefined || props.todosCount === 0
             ? {}
             : { todos: props.todosCount }),
@@ -322,8 +318,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     const action = navigationActions[descriptor.id];
     return action === undefined ? [] : [{ ...descriptor, onSelect: action }];
   });
-  // The rail lists places only: the Board is the one place Running, To review
-  // and Done today live.
+  // The rail lists places only: threads by state stand in the list and on the Board.
   const railDestinations = destinationRows.flatMap((id) => {
     const action = navigationActions[id];
     return id === "projects" || action === undefined
@@ -636,11 +631,13 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 ) : null}
                 {props.chatErrorMessage === undefined ? null : (
                   <OctantButton
-                    onClick={() => props.onOpenSettings({ section: "chat-work" })}
+                    onClick={() =>
+                      props.onOpenSettings({ section: "code", setting: "chat-default-model" })
+                    }
                     type="button"
                     variant="ghost"
                   >
-                    Open Instructions &amp; replies
+                    Open Threads settings
                   </OctantButton>
                 )}
               </div>

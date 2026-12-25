@@ -14,13 +14,15 @@ export interface ComposerAttachButtonProps {
   readonly onFileSelected: (file: File) => void;
   /**
    * What the thread offers besides attachments, such as how it delivers
-   * documents, as its own group in the same menu. The plus is then
+   * documents, under its own caption in the same menu. The plus is then
    * always a menu, since the thread's actions are not an attachment.
    */
   readonly threadActions?: ReadonlyArray<ComposerThreadAction>;
 }
 
 export interface ComposerThreadAction {
+  /** What the action is about: the thread, or the draft in the box. The thread when absent. */
+  readonly about?: "draft" | undefined;
   readonly disabled?: boolean;
   readonly icon?: ReactNode;
   readonly label: string;
@@ -43,7 +45,10 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   // What the thread's own controls registered (its info, a plan to propose)
   // follows what the surface passes.
   const registered = useComposerMenuActions();
-  const threadActions = [...(props.threadActions ?? []), ...registered];
+  const threadActions = [...(props.threadActions ?? []), ...registered]
+    .map((action) => ({ ...action, caption: action.about === "draft" ? "Draft" : "Thread" }))
+    // The thread's own actions first, whichever control registered first.
+    .toSorted((left, right) => Number(left.about === "draft") - Number(right.about === "draft"));
   function canChoose(): boolean {
     if (props.busy === true) return false;
     if (props.refusedReason === undefined) return true;
@@ -89,6 +94,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
         <>
           <OctantMenu
             actions={threadActions}
+            itemsCaption={threadActions.length === 0 ? undefined : "Add to message"}
             items={[
               {
                 icon: <FolderOpen aria-hidden="true" size={16} />,

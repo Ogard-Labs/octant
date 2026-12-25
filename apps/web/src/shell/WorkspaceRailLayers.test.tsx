@@ -306,7 +306,7 @@ describe("WorkspaceRailLayers", () => {
     await screen.findByText("Catalogue search");
     await user.click(screen.getByRole("button", { name: "Closed" }));
     await waitFor(() => expect(issueReads).toBe(2));
-    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("region", { name: "GitHub issues" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Issues" }));
     expect(await screen.findByText("Catalogue search")).toBeVisible();
@@ -362,7 +362,7 @@ describe("WorkspaceRailLayers", () => {
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
     expect(await screen.findByRole("button", { name: "Nightly build check" })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("heading", { name: "Automation Center" })).not.toBeInTheDocument();
     expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
     await user.click(screen.getByRole("button", { name: "More destinations" }));
@@ -563,8 +563,74 @@ describe("WorkspaceRailLayers", () => {
     await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pull requests" })).not.toBeInTheDocument();
     await openMoreDestination(user, "Board");
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
+  });
+
+  it("opens Pull requests from a Chat thread, the same page it is from a Code one", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
+    expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
+    await user.click(await sidebar.findByRole("button", { name: "Pull requests" }));
+    expect(await screen.findByRole("region", { name: "Pull requests" })).toBeVisible();
+    await waitFor(() => {
+      expect(codeApi.queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 });
+    });
+  });
+
+  it("opens Automations, Agents and Artifacts beside a Chat thread, and Back returns to it", async () => {
+    automationGate.enabled = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ entries: [], runs: [], items: [] })),
+    );
+    const user = userEvent.setup();
+    const shell = client(chatShellBootstrap());
+    render(
+      <App
+        automationClient={
+          { list: vi.fn(async () => ({ items: [] })) } as unknown as AutomationClient
+        }
+        chatClient={chats()}
+        codeClient={codes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shell}
+      />,
+    );
+
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
+    const pane = await screen.findByRole("region", { name: "Workspace pane: Older chat" });
+    // A thread view still loading can close the menu opened next.
+    await act(() => vi.dynamicImportSettled());
+    for (const place of ["Automations", "Agents", "Artifacts"]) {
+      await user.click(screen.getByRole("button", { name: "More destinations" }));
+      await user.click(await screen.findByRole("menuitem", { name: place }));
+      // Each place is a chunk of its own, loaded the first time it is opened.
+      await act(() => vi.dynamicImportSettled());
+      expect(await screen.findByRole("heading", { name: place, level: 1 })).toBeVisible();
+      expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.queryByRole("heading", { name: place, level: 1 })).not.toBeInTheDocument();
+      expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
+      expect(pane).toBeVisible();
+    }
   });
 });

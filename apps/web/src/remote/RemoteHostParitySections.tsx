@@ -18,8 +18,10 @@ import { NavigatorAssistantSettingsView } from "../settings/NavigatorAssistantSe
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingsState } from "../settings/primitives";
 import { useRemoteShellSettings, type RemoteShellSettingsState } from "./useRemoteShellSettings";
-import { ProviderRuntimeSettings, ThreadLifecycleSettings } from "../settings/ComputerPreferences";
+import { ProviderRuntimeSettings } from "../settings/ComputerPreferences";
 import { CompactionSettings } from "../settings/CompactionSettings";
+import { StalledTurnSettings } from "../settings/StalledTurnSettings";
+import { SettledThreadSettings } from "../settings/ThreadsSettings";
 import type { ProviderController } from "../providers/useProviderController";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArtifactMirrorSettings } from "../artifacts/ArtifactMirrorSettings";
@@ -63,9 +65,9 @@ export function RemoteComputerPreferences(
     <>
       <SettingsProblem state={state} />
       {state.settings === undefined ? null : (
-        <div inert={state.busy} aria-busy={state.busy}>
+        <div className="settings-section-stack" inert={state.busy} aria-busy={state.busy}>
           {props.section === "threads" ? (
-            <ThreadLifecycleSettings {...shared} settings={state.settings} />
+            <SettledThreadSettings {...shared} settings={state.settings} />
           ) : props.section === "compaction" ? (
             <CompactionSettings
               {...shared}
@@ -91,7 +93,7 @@ interface RemoteModelsProps extends RemoteRolesProps {
   readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
 }
 
-/** The paired browser's Orchestration: this computer's model roles, review flows and agents. */
+/** The paired browser's Orchestration: this computer's roles, flows, agents and stalled turns. */
 export function RemoteHostOrchestration(
   props: RemoteRolesProps & { readonly providerClient: ProviderClient },
 ) {
@@ -108,13 +110,15 @@ export function RemoteHostAutomaticModels(
 }
 
 /**
- * Model roles, review flows and agents on the selected computer. Coordinators
- * and playbooks are left out: each is set on the computer it runs on.
+ * Model roles, review flows, agents and stalled turns on the selected
+ * computer. Coordinators, playbooks and the other waits are left out: each is
+ * set on the computer it runs on.
  */
 export function RemoteOrchestrationSettings(
   props: RemoteRolesProps & { readonly providerController: ProviderController },
 ) {
   const { port, providerController, onOpenProviders, focusedSetting } = props;
+  const shell = useRemoteShellSettings(port);
   const routing = useMemo(() => createNativeHarnessClient(port), [port]);
   // That computer's flows, through its own route, under the rule its model
   // roles follow: its person at Full access reads and changes them.
@@ -139,6 +143,16 @@ export function RemoteOrchestrationSettings(
         reviewFlowsClient={reviewFlows}
         routingClient={routing}
       />
+      <SettingsProblem state={shell} />
+      {shell.settings === undefined ? null : (
+        <div inert={shell.busy} aria-busy={shell.busy}>
+          <StalledTurnSettings
+            focusedSetting={focusedSetting}
+            onSettingsChange={shell.update}
+            settings={shell.settings}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -187,6 +201,7 @@ export function RemoteNavigatorSettings(
         <div inert={shell.busy} aria-busy={shell.busy}>
           <NavigatorAssistantSettingsView
             focusedSetting={focusedSetting}
+            onOpenProviders={onOpenProviders}
             onSettingsChange={shell.update}
             providerSnapshot={providerController.snapshot}
             settings={shell.settings.navigatorAssistant}

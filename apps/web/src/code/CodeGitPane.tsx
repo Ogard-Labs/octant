@@ -19,7 +19,8 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
 import { useDiffDisplay } from "./diffDisplayMask";
-import { CodeGitFileDiff } from "./CodeGitFileDiff";
+import { CodeGitFileDiff, useGitDiff } from "./CodeGitFileDiff";
+import { FileChangeCounts, FileChangeMark, type FileChangeKind } from "./FileChangeMark";
 import type { CodeRepositoryOption } from "./threadRepositories";
 
 const LazyCodeSubmodulesSection = lazy(() =>
@@ -29,26 +30,54 @@ const LazyCodeSubmodulesSection = lazy(() =>
 type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
 type ApprovalAction = "stage" | "unstage" | "discard" | "commit" | "pull" | "push";
 
-/**
- * Git reports a two-character porcelain code. A person reads one plain word
- * for what happened to the file; the code itself ("??", " M") is not shown.
- */
-function gitStatusWord(index: string, worktree: string): string {
-  if (index === "U" || worktree === "U" || (index === "A" && worktree === "A")) return "Conflict";
-  if (index === "D" && worktree === "D") return "Conflict";
-  if (index === "?" || worktree === "?" || index === "A") return "New";
-  if (index === "R" || index === "C") return "Renamed";
-  if (index === "D" || worktree === "D") return "Deleted";
-  return "Changed";
+interface GitStatusCode {
+  readonly index: string;
+  readonly worktree: string;
 }
 
-/** In the index: part or all of the file's change goes into the next commit. */
-function isStaged(entry: { readonly index: string }): boolean {
+/** Both sides of a merge changed the file and nobody has settled it yet. */
+function isConflict({ index, worktree }: GitStatusCode): boolean {
+  if (index === "U" || worktree === "U") return true;
+  return index === worktree && (index === "A" || index === "D");
+}
+
+/**
+ * Git reports a two-character porcelain code. The row draws the change's
+ * letter and its name says the plain word; the code itself ("??", " M") is
+ * not shown.
+ */
+function gitChange({ index, worktree }: GitStatusCode): FileChangeKind {
+  if (isConflict({ index, worktree })) return "conflict";
+  if (index === "?" || worktree === "?" || index === "A") return "created";
+  if (index === "R" || index === "C") return "renamed";
+  if (index === "D" || worktree === "D") return "deleted";
+  return "modified";
+}
+
+const CHANGE_WORDS: Readonly<Record<FileChangeKind, string>> = {
+  conflict: "conflict",
+  created: "new",
+  deleted: "deleted",
+  modified: "changed",
+  renamed: "renamed",
+};
+
+/** Git lists the path in the index. The host checks a commit against exactly these. */
+function isInIndex(entry: GitStatusCode): boolean {
   return entry.index !== " " && entry.index !== "?";
 }
 
+/**
+ * Part or all of the file's change goes into the next commit. A conflict does
+ * not: Git holds both sides of it in the index and refuses to commit either,
+ * until ticking the file says it is settled.
+ */
+function isStaged(entry: GitStatusCode): boolean {
+  return isInIndex(entry) && !isConflict(entry);
+}
+
 /** All of the file's change is in the index, none left in the working folder. */
-function isFullyStaged(entry: { readonly index: string; readonly worktree: string }): boolean {
+function isFullyStaged(entry: GitStatusCode): boolean {
   return isStaged(entry) && entry.worktree === " ";
 }
 
@@ -93,6 +122,12 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   const [suggesting, setSuggesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shownPath, setShownPath] = useState<string>();
+  const diff = useGitDiff({
+    evidence: props.observation.diff,
+    operationId: props.observation.operationId,
+    read: props.client.operationContent,
+    threadId: props.scope.threadId,
+  });
   const staged = props.observation.status.filter(isStaged);
   const head = props.observation.head;
   const remote = props.observation.upstream?.remote ?? props.observation.remotes[0]?.name;
@@ -147,7 +182,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             : result.state === "rejected" && result.reason === "no-remote-branch"
               ? "Pull refused: the remote has no branch with this name."
               : result.state === "rejected" && result.reason === "identity-missing"
-                ? `${label} needs an identity: set your name and email in Settings → Your profile, or add user.name and user.email to the checkout.`
+                ? `${label} needs an identity: set your name and email in Settings → General, or add user.name and user.email to the checkout.`
                 : result.state === "failed" && result.unconfirmed === true
                   ? `${label} may have reached the remote: the connection ended before Git confirmed it. Refresh to check the remote branch before pushing again.`
                   : result.state === "failed" && result.detail !== undefined
@@ -232,7 +267,8 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   };
   // A checkbox is the file's place in the next commit: ticking it stages the
   // file and clearing it unstages it, through the same operations and
-  // approvals the separate Stage and Unstage buttons used.
+  // approvals the separate Stage and Unstage buttons used. A dash is a file
+  // only part of which is staged; pressing it stages the rest.
   const include = (entries: ReadonlyArray<StatusEntry>) => {
     const paths = entries.map((entry) => entry.path);
     if (paths.length === 0) return;
@@ -266,6 +302,12 @@ export function CodeGitPane(props: CodeGitPaneProps) {
     status.find((entry) => !untracked(entry)) ??
     status[0];
   const readDiff = props.client.operationContent;
+  // At the cut a file's own lines may be cut too, so its count would be low.
+  const counted = new Map(
+    (diff.cut ? diff.files.slice(0, -1) : diff.files)
+      .filter((file) => !file.binary)
+      .map((file) => [file.path, file] as const),
+  );
   const everyIncluded = status.length > 0 && status.every(isFullyStaged);
   const discardPaths =
     discarding === undefined || discarding.index === "?" || discarding.worktree === "?"
@@ -338,10 +380,10 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       </header>
       {plan ? (
         <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
-          <p>Plan mode is read-only. Git mutation is unavailable.</p>
+          <p>Plan access is read-only. Git mutation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
             <OctantButton onClick={props.onOpenModeMenu} type="button" variant="outline">
-              Change mode
+              Change access
             </OctantButton>
           )}
         </div>
@@ -383,7 +425,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       operationId: props.createOperationId(),
                       gitOperationId: props.createGitOperationId(),
                       message: commitMessage,
-                      stagedSummary: staged as never,
+                      stagedSummary: props.observation.status.filter(isInIndex) as never,
                       expectedStateToken: props.observation.stateToken,
                       ...props.scope,
                     },
@@ -439,6 +481,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                 aria-label={everyIncluded ? "Leave every file out" : "Include every file"}
                 checked={everyIncluded}
                 disabled={busy}
+                indeterminate={staged.length > 0 && !everyIncluded}
                 onChange={() =>
                   everyIncluded
                     ? leaveOut(status)
@@ -457,8 +500,10 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           </div>
           <ul aria-label="Changed files" className="code-git-pane__files">
             {status.map((entry) => {
-              const word = gitStatusWord(entry.index, entry.worktree);
+              const change = gitChange(entry);
               const partly = isStaged(entry) && !isFullyStaged(entry);
+              const word = `${CHANGE_WORDS[change]}${partly ? ", partly included" : ""}`;
+              const lines = counted.get(String(entry.path));
               const path = display.text(entry.path);
               const slash = path.lastIndexOf("/");
               // No trailing slash: the folder is cut from its start (right to
@@ -466,23 +511,22 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               const folder = slash < 0 ? "" : path.slice(0, slash);
               const name = path.slice(slash + 1);
               return (
-                <li
-                  className="code-git-pane__file"
-                  data-state={word.toLowerCase()}
-                  key={entry.path}
-                >
+                <li className="code-git-pane__file" key={entry.path}>
                   {plan ? null : (
                     <OctantCheckbox
                       aria-label={`Include ${path}`}
                       checked={isFullyStaged(entry)}
                       disabled={busy}
+                      indeterminate={partly}
                       onChange={(event) =>
                         event.target.checked ? include([entry]) : leaveOut([entry])
                       }
                     />
                   )}
+                  <FileChangeMark change={change} word={word} />
                   {readDiff === undefined ? (
-                    <span className="code-git-pane__path" title={path}>
+                    <span className="code-git-pane__path" title={`${path} (${word})`}>
+                      <span className="sr-only">{word}: </span>
                       <span className="code-git-pane__name">{name}</span>
                       {folder === "" ? null : (
                         <span className="code-git-pane__folder">{folder}</span>
@@ -491,10 +535,10 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                   ) : (
                     <OctantButton
                       aria-current={entry === shown}
-                      aria-label={`Show the changes in ${path}`}
+                      aria-label={`Show the changes in ${path} (${word})`}
                       className="code-git-pane__path"
                       onClick={() => setShownPath(String(entry.path))}
-                      title={path}
+                      title={`${path} (${word})`}
                       type="button"
                       variant="bare"
                     >
@@ -504,9 +548,9 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       )}
                     </OctantButton>
                   )}
-                  <span className="code-git-pane__state">
-                    {partly ? `${word}, partly included` : word}
-                  </span>
+                  {lines === undefined ? null : (
+                    <FileChangeCounts additions={lines.additions} deletions={lines.deletions} />
+                  )}
                   {plan || entry.index === "?" || entry.worktree === "?" ? null : (
                     <OctantTooltip label={`Discard changes to ${name}`}>
                       <OctantIconButton
@@ -526,14 +570,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             })}
           </ul>
           {readDiff === undefined || shown === undefined ? null : (
-            <CodeGitFileDiff
-              evidence={props.observation.diff}
-              operationId={props.observation.operationId}
-              path={String(shown.path)}
-              read={readDiff}
-              threadId={props.scope.threadId}
-              untracked={untracked(shown)}
-            />
+            <CodeGitFileDiff diff={diff} path={String(shown.path)} untracked={untracked(shown)} />
           )}
         </div>
       )}

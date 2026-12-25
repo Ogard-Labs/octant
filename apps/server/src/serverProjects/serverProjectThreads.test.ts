@@ -277,7 +277,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's turn", () => {
 
   it("refuses a turn on a suspended machine with its reason before anything runs", () => {
     const suspended =
-      "This machine is suspended; resume it first in Settings › Permissions › Servers.";
+      "This machine is suspended; resume it first in Settings › Computers & devices › Your servers.";
     expect(turn({ level: () => "full-access", refusal: suspended }).bound).toEqual({
       status: "refused",
       message: suspended,

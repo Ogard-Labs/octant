@@ -52,6 +52,8 @@ export function ProviderUsageHistoryWorkspace(props: {
    * its controls and its readings but not a second "Usage" heading.
    */
   readonly embedded?: boolean;
+  /** Settings: where a provider is switched on, from a page with no source. */
+  readonly onOpenProviders?: () => void;
 }) {
   const [range, setRange] = useState<Range>("30d");
   // Cost first: it is the question a person opens this page with, and it is
@@ -169,6 +171,10 @@ export function ProviderUsageHistoryWorkspace(props: {
   // A period with nothing in it says so once. It led with a 36px
   // "Unavailable", a row of zero totals and an empty table under it.
   const nothingRecorded = data !== undefined && !busy && data.totals.requestCount === 0;
+  const noHistorySource = data?.coverage.length === 0;
+  const emptyPeriodDetail = noHistorySource
+    ? "Usage shows here once a provider keeps a local history on this computer."
+    : "Try a longer period, or check the source coverage below.";
   // A read that failed with nothing to show says so once, in a notice where
   // the Overview would be: a hero "Unavailable", six "Unavailable" tiles and an
   // empty table under a loose grey line repeated the one fact seven times.
@@ -294,11 +300,9 @@ export function ProviderUsageHistoryWorkspace(props: {
                   ? data?.fromLastRead === true
                     ? "Reading local provider history… The last reading is shown."
                     : "Reading local provider history…"
-                  : data?.coverage.length === 0
-                    ? "No supported local history source is enabled. Check Providers & Models."
-                    : data?.coverage.some((source) => source.status !== "ready")
-                      ? "Some sources are incomplete or unavailable. See source coverage."
-                      : ""}
+                  : data?.coverage.some((source) => source.status !== "ready")
+                    ? "Some sources are incomplete or unavailable. See source coverage."
+                    : ""}
           </p>
           {failedEmpty ? (
             // The notice carries its own way back, so nobody has to find the
@@ -324,10 +328,22 @@ export function ProviderUsageHistoryWorkspace(props: {
             // In Settings an empty period is the one grey line of every empty
             // Settings group, where the Overview's figures would be.
             <SettingsSection ariaLabel="Usage overview" title="Overview">
-              <SettingsEmptyRow>
-                {(data?.coverage.length ?? 0) === 0
-                  ? "No usage in this period."
-                  : "No usage in this period. Try a longer period, or check the source coverage below."}
+              <SettingsEmptyRow
+                {...(noHistorySource && props.onOpenProviders !== undefined
+                  ? {
+                      action: (
+                        <OctantButton
+                          onClick={props.onOpenProviders}
+                          type="button"
+                          variant="secondary"
+                        >
+                          Open Providers & Models
+                        </OctantButton>
+                      ),
+                    }
+                  : {})}
+              >
+                No usage in this period. {emptyPeriodDetail}
               </SettingsEmptyRow>
             </SettingsSection>
           ) : (
@@ -345,30 +361,27 @@ export function ProviderUsageHistoryWorkspace(props: {
               {nothingRecorded ? (
                 <OctantEmpty
                   layout="line"
-                  {...((data?.coverage.length ?? 0) === 0
-                    ? {}
-                    : { detail: "Try a longer period, or check the source coverage below." })}
+                  detail={emptyPeriodDetail}
                   title="No usage in this period"
                   tone="page"
                 />
               ) : (
                 <div className="provider-history__summary">
-                  <h3>
-                    {data === undefined
-                      ? current?.failed
-                        ? "Unavailable"
-                        : "—"
-                      : primary === undefined
-                        ? "Unavailable"
+                  {/* A period with no price has no total to lead with: the word
+                      "Unavailable" at the total's size outweighed the sessions
+                      that were counted. */}
+                  {data !== undefined && primary === undefined ? null : (
+                    <h3>
+                      {primary === undefined
+                        ? "—"
                         : metric === "tokens"
                           ? compactTokens(primary)
                           : dollars(primary)}
-                  </h3>
+                    </h3>
+                  )}
                   <p>
                     {data === undefined
-                      ? current?.failed
-                        ? "Refresh to try again"
-                        : "Collecting usage"
+                      ? "Collecting usage"
                       : busy && data.fromLastRead !== true
                         ? `${data.totals.sessionCount.toLocaleString("en")} sessions so far`
                         : `${data.totals.sessionCount.toLocaleString("en")} sessions`}
@@ -597,6 +610,7 @@ export function ProviderUsageHistoryWorkspace(props: {
   );
 }
 
+/** One total. A figure nobody measured is left out, not named as missing. */
 function Metric(props: {
   readonly label: string;
   readonly value: number | undefined;
@@ -605,15 +619,14 @@ function Metric(props: {
   readonly format?: "money" | "percent";
   readonly detail?: string;
 }) {
+  if (props.value === undefined && props.loading !== true) return null;
   const partial = props.coverage !== undefined && props.coverage.measured < props.coverage.total;
   return (
     <div>
       <span>{props.label}</span>
       <strong>
         {props.value === undefined
-          ? props.loading
-            ? "—"
-            : "Unavailable"
+          ? "—"
           : props.format === "money"
             ? dollars(props.value)
             : props.format === "percent"

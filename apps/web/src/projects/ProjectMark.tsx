@@ -1,6 +1,8 @@
+import { useContext, type CSSProperties } from "react";
 import { Folder } from "../ui/icons";
-import type { CSSProperties } from "react";
-import { ProjectIcon } from "./ProjectIcon";
+import { ProjectHuesContext, ProjectIcon } from "./ProjectIcon";
+import { fallbackProjectHue } from "./projectMarkHues";
+import { SCRATCH_PROJECT_GROUP_LABEL } from "./scratchProject";
 
 /**
  * The two letters a Project's mark carries: the first letters of its first two
@@ -19,55 +21,72 @@ export function projectMarkInitials(name: string): string {
   return letters.join("").toLocaleUpperCase();
 }
 
-/**
- * The amber and yellow band of the mark's hue circle (oklch degrees), which
- * the mark never takes: amber means a thread is held and nothing else, and
- * every row carries a mark. An "Octant" Project landed at an olive yellow on
- * every row of the default list.
- */
-export const PROJECT_MARK_EXCLUDED_HUES = { from: 50, to: 120 } as const;
+/** Letters so wide that a pair with one runs to the mark's edge at the common size. */
+const WIDE_LETTERS = /[MWÆŒЖШЩЮ\p{Lo}]/gu;
+
+/** What a mark is drawn at: 12 on a thread row, 16 beside a name, 20 on the rail and in a list, 24 on a card. */
+export type ProjectMarkSize = 12 | 16 | 20 | 24;
 
 /**
- * A stable hue in degrees for a Project: the same Project is the same colour
- * on every row and across launches. A hue that falls in the amber band moves
- * to the neighbour on its side, the warmer half to the reds and the cooler
- * half to the greens, by the same arithmetic every time.
+ * A Project's mark, the one drawing of it everywhere: its own icon when the
+ * host found or was given one, otherwise two initials on a rounded square in
+ * the Project's colour, the one a person picked or the one Octant assigned. A
+ * thread with no Project gets a neutral folder. The mark is decoration; the
+ * Project's name is always beside it or on the control that holds it.
  */
-export function projectMarkHue(key: string): number {
-  let hash = 2166136261;
-  for (const char of key) {
-    hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619);
+export function ProjectMark(props: {
+  readonly name: string;
+  readonly projectId?: string | undefined;
+  /** Left out, the mark takes the size its row sets, 16px when it sets none. */
+  readonly size?: ProjectMarkSize;
+}) {
+  const hues = useContext(ProjectHuesContext);
+  const initials = projectMarkInitials(props.name);
+  if (
+    props.projectId === undefined ||
+    initials === "" ||
+    props.name === SCRATCH_PROJECT_GROUP_LABEL
+  ) {
+    return (
+      <span aria-hidden="true" className="project-mark" data-neutral="true">
+        <Folder aria-hidden="true" size={16} />
+      </span>
+    );
   }
-  const hue = (hash >>> 0) % 360;
-  const { from, to } = PROJECT_MARK_EXCLUDED_HUES;
-  if (hue < from || hue >= to) return hue;
-  const half = (to - from) / 2;
-  return hue < from + half ? hue - half : hue + half;
+  const size = (
+    props.size === undefined ? {} : { "--project-mark-size": props.size }
+  ) as CSSProperties;
+  const hue = {
+    "--project-mark-hue": hues.get(props.projectId) ?? fallbackProjectHue(props.projectId),
+  } as CSSProperties;
+  const wide = { "--project-mark-wide": initials.match(WIDE_LETTERS)?.length } as CSSProperties;
+  return (
+    <ProjectIcon
+      fallback={
+        <span aria-hidden="true" className="project-mark" style={{ ...size, ...hue }}>
+          <span className="project-mark__letters" style={wide}>
+            {initials}
+          </span>
+        </span>
+      }
+      projectId={props.projectId}
+      style={size}
+    />
+  );
 }
 
-/**
- * A Project's mark on a row: its own icon when the host found one in the
- * folder, otherwise two initials on a small rounded square whose colour is
- * derived from the Project, so a Project is recognised across rows without
- * reading its name. A thread with no Project gets a neutral folder. The mark is
- * decoration; the Project's name is always beside it.
- */
-export function ProjectMark(props: { readonly name: string; readonly projectId?: string }) {
-  const initials = projectMarkInitials(props.name);
-  const neutral = (
-    <span aria-hidden="true" className="project-mark" data-neutral="true">
-      <Folder aria-hidden="true" size={16} />
+/** A Project named in a line of words, behind its mark. With no Project it is the words alone. */
+export function ProjectNamed(props: {
+  readonly name: string;
+  readonly projectId?: string | undefined;
+}) {
+  if (props.projectId === undefined || props.name === SCRATCH_PROJECT_GROUP_LABEL) {
+    return props.name;
+  }
+  return (
+    <span className="project-named">
+      <ProjectMark name={props.name} projectId={props.projectId} />
+      {props.name}
     </span>
   );
-  if (props.projectId === undefined || initials === "") return neutral;
-  const lettered = (
-    <span
-      aria-hidden="true"
-      className="project-mark"
-      style={{ "--project-mark-hue": projectMarkHue(props.projectId) } as CSSProperties}
-    >
-      <span className="project-mark__letters">{initials}</span>
-    </span>
-  );
-  return <ProjectIcon fallback={lettered} projectId={props.projectId} size={16} />;
 }

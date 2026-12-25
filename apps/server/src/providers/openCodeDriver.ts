@@ -312,7 +312,7 @@ export interface OpenCodeDriverOptions {
   /** The person's own OpenCode rules and MCP servers; read from their configuration by default. */
   readonly readOwnSetup?: () => OpenCodeOwnSetup;
   /**
-   * The person's own MCP servers they marked "Read-only — allowed in Plan" on
+   * The person's own MCP servers they marked "Read-only — allowed with Plan access" on
    * this host, read at each Plan session start. Absent starts none in Plan.
    */
   readonly planMcpServers?: () => ReadonlyArray<string>;
@@ -4611,7 +4611,7 @@ function makeConnection(
               ? Effect.fail(fail("protocol", "Provider session is already terminal."))
               : state.executionPolicy === "plan" &&
                   !isPlanServerCall(state.own, state.approvalCalls.get(input.requestId)?.tool)
-                ? Effect.fail(fail("unauthorized", "Plan mode cannot approve provider actions."))
+                ? Effect.fail(fail("unauthorized", "Plan access cannot approve provider actions."))
                 : !state.approvals.has(input.requestId)
                   ? Effect.fail(fail("protocol", "Provider approval request is not pending."))
                   : Effect.suspend(() => {

@@ -58,7 +58,7 @@ describe("ThreadSearchOverlay", () => {
     // Said as the shared dialog's width, which a width of its own loses to:
     // the overlay opened at the 420px default.
     expect(threadSearchStyles).toMatch(
-      /\.thread-search\s*\{[^}]*--octant-dialog-width:\s*520px;[^}]*--octant-dialog-height:/s,
+      /\.thread-search\s*\{[^}]*--octant-dialog-width:\s*var\(--oct-dialog-md\);[^}]*--octant-dialog-height:/s,
     );
     expect(threadSearchStyles).not.toMatch(/\.thread-search\s*\{[^}]*\bwidth:\s*min\(/s);
   });
@@ -140,7 +140,7 @@ describe("ThreadSearchOverlay", () => {
     expect(onClose).toHaveBeenCalledOnce();
     expect(onNewThread).toHaveBeenCalledOnce();
 
-    expect(screen.getByRole("button", { name: "New Project" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add Project" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
   });
 
@@ -155,7 +155,8 @@ describe("ThreadSearchOverlay", () => {
     const options = screen.getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
       "Release branchNo Project",
-      "Release checklistOctant",
+      // The Project's mark stands before its name; a thread with none is words alone.
+      "Release checklistOCOctant",
       "Release notesNo Project",
       "Release planNo Project",
       "Release archiveNo ProjectArchived",

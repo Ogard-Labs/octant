@@ -2,10 +2,14 @@ import type { ScriptedWorkflowRouteDefinitionsAnswer } from "@octant/contracts/s
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { WorkflowDefinitions } from "./WorkflowDefinitions";
+import { WorkflowDefinitions, type WorkflowDefinitionsProps } from "./WorkflowDefinitions";
 import { WorkflowStartDialog } from "./WorkflowStartDialog";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
-import { workflowDefinitionsPageFixture } from "./workflowTestFixtures";
+import {
+  WORKFLOW_FIXTURE_NOW,
+  workflowDefinitionsPageFixture,
+  workflowRunSummaryFixture,
+} from "./workflowTestFixtures";
 
 function baseItems() {
   const page = workflowDefinitionsPageFixture();
@@ -16,14 +20,18 @@ const done = (): Promise<WorkflowCommandOutcome> => Promise.resolve({ status: "d
 
 function renderDefinitions(
   answer: ScriptedWorkflowRouteDefinitionsAnswer = workflowDefinitionsPageFixture(),
+  overrides: Partial<WorkflowDefinitionsProps> = {},
 ) {
   const props = {
     answer,
+    now: Date.parse(WORKFLOW_FIXTURE_NOW),
+    recentRuns: { items: [] },
     hasMore: false,
     onLoadMore: vi.fn(),
     onReview: vi.fn(),
     onStart: vi.fn(),
     onDisable: vi.fn(done),
+    ...overrides,
   };
   render(<WorkflowDefinitions {...props} />);
   return props;
@@ -52,6 +60,27 @@ describe("the workflow definitions list", () => {
     expect(rowText("broken")).toContain("Invalid");
     expect(rowText("linked")).toContain("Invalid");
     expect(rowText("linked")).toMatch(/link/i);
+  });
+
+  it("says when each workflow last ran, and a dash for one that never did", () => {
+    const earlier = workflowRunSummaryFixture({ startedAt: "2026-12-14T08:00:00.000Z" });
+    renderDefinitions(workflowDefinitionsPageFixture(), {
+      recentRuns: { items: [workflowRunSummaryFixture(), earlier] },
+    });
+    expect(screen.getByRole("listitem", { name: "triage" })).toHaveTextContent("Last run 2h ago");
+    expect(screen.getByRole("listitem", { name: "release-notes" })).toHaveTextContent(
+      "—No runs yet",
+    );
+  });
+
+  it("keeps the workflows whose name holds the search, and says where the files live", () => {
+    renderDefinitions(workflowDefinitionsPageFixture(), { query: "NOTES" });
+    expect(screen.getAllByRole("listitem").map((row) => row.getAttribute("aria-label"))).toEqual([
+      "release-notes",
+    ]);
+    expect(
+      screen.getByText("Workflow files live in .octant/workflows in the Project's folder."),
+    ).toBeInTheDocument();
   });
 
   it("offers the action each state allows", async () => {
@@ -94,7 +123,7 @@ describe("the workflow definitions list", () => {
     expect(props.onDisable).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/active runs become Revoked/i)).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Disable" }));
+    await user.click(within(dialog).getByRole("button", { name: "Disable workflow" }));
     expect(props.onDisable).toHaveBeenCalledWith("triage");
   });
 

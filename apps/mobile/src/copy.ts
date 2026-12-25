@@ -294,10 +294,10 @@ export const MOBILE_COPY = {
     "A computer was removed, but its device key could not be deleted from this phone's secure storage.",
   /** Where a first tester finds the code: which app, which page, which button. */
   pairWhere:
-    "On your computer, open Octant › Settings › Remote access, choose Create pairing code, and scan its QR code.",
+    "On your computer, open Octant › Settings › Computers & devices, choose Create pairing code, and scan its QR code.",
   pairScanTitle: "Scan pairing code",
   pairScanHint:
-    "Point the camera at the pairing QR code on your computer, in Octant › Settings › Remote access or in the terminal.",
+    "Point the camera at the pairing QR code on your computer, in Octant › Settings › Computers & devices or in the terminal.",
   pairScanOtherCode:
     "That QR code isn't an Octant pairing code. Scan the one the other computer shows.",
   pairScanCameraAsk:
@@ -326,7 +326,7 @@ export const MOBILE_COPY = {
   pairCheckNow: "Check now",
   pairLinkInsecure: "A pairing link starts with https://.",
   pairLinkIncomplete:
-    "That pairing link is incomplete. Copy the whole link from Octant › Settings › Remote access.",
+    "That pairing link is incomplete. Copy the whole link from Octant › Settings › Computers & devices.",
   pairFailedGeneric: "Pairing didn't work. Check the pairing link, or scan the QR code again.",
   welcomeReturn: "Back to start",
   // The same app runs on an iPad, so the welcome names no device.
@@ -340,7 +340,7 @@ export const MOBILE_COPY = {
     "All your computers at once, at home and away. It needs an Octant Connect of your own, or of someone you trust.",
   startPair: "Pair with a code",
   startPairBody:
-    "One computer, with no account. Scan the code in Octant › Settings › Remote access on it.",
+    "One computer, with no account. Scan the code in Octant › Settings › Computers & devices on it.",
   placementHere: "New threads go here",
   placementMakeHere: "Make new threads go here",
   allHosts: "All computers",
@@ -453,7 +453,7 @@ export const MOBILE_COPY = {
   asksPrevious: "Previous request",
   asksNext: "Next request",
   threadFiles: "Files",
-  threadModeSheet: "Mode",
+  threadModeSheet: "Access",
   attachSheetTitle: "Attach",
   forkFromHere: "Fork from here",
   forking: "Forking…",
@@ -948,8 +948,8 @@ export const MOBILE_COPY = {
   pullRequestMergeAction: "Merge…",
   pullRequestMergeWhenReadyAction: "Merge when ready…",
   pullRequestMergeWhenReadyOff: "Turn off Merge when ready",
-  pullRequestMergeConfirm: "Confirm merge",
-  pullRequestMergeWhenReadyConfirm: "Confirm Merge when ready",
+  pullRequestMergeConfirm: (reference: string): string => `Merge ${reference}`,
+  pullRequestMergeWhenReadyConfirm: "Merge when ready",
   pullRequestMergeCancel: "Cancel",
   pullRequestMergeHelp: "Merging asks you first. Conflicts are resolved at the computer.",
   shareTitle: "Send to…",
@@ -1064,7 +1064,7 @@ export const MOBILE_COPY = {
   projectActionsReviewing: "Checking action…",
   projectActionsRunning: "Running",
   projectActionsFinished: "Finished",
-  workNoProjectOption: "No project",
+  workNoProjectOption: "No Project",
   promoteScratchAction: "Turn into project",
   promoteScratchTitle: "Turn into project",
   promoteScratchNameLabel: "Project name",

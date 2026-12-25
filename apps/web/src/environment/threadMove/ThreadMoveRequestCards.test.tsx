@@ -67,7 +67,7 @@ describe("a thread's computer-link card", () => {
     expect(screen.getByText("Its tests need Linux.")).toBeTruthy();
     expect(
       screen.getByText(
-        "In Settings › Remote access, pair the computer and review its link. Then confirm which computer you linked. The agent says it is at 100.64.0.9. It suggests Auto.",
+        "In Settings › Computers & devices, pair the computer and review its link. Then confirm which computer you linked. The agent says it is at 100.64.0.9. It suggests Auto.",
       ),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Decline" }));

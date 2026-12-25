@@ -1,7 +1,7 @@
 import type { CanvasBlockId, CanvasId } from "@octant/contracts/canvas";
 import type { HomeWidgetGlyph, HomeWidgetSize } from "@octant/contracts/home-widgets";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
-import { findPinnedCanvasBlockWidget, saveCustomHomeWidget } from "@octant/domain/home-board";
+import { findPinnedCanvasBlockWidget, saveCustomHomeWidget } from "@octant/domain/home-sections";
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 
 const EMPTY_HOME_CUSTOMIZATION: HomeCardCustomization = { order: [], visibility: [] };
@@ -59,21 +59,17 @@ export function useHomePinningPort(options: {
         findPinnedCanvasBlockWidget(local, String(canvasId), String(blockId)) !== undefined,
       pinCanvasBlock: (request) => {
         const base = latestRef.current ?? EMPTY_HOME_CUSTOMIZATION;
-        const result = saveCustomHomeWidget(
-          base,
-          {},
-          {
-            id: `custom:${globalThis.crypto.randomUUID()}`,
-            kind: "canvas-block",
-            title: request.title,
-            canvasId: request.canvasId,
-            blockId: request.blockId,
-            ...(request.sourceLabel === undefined ? {} : { sourceLabel: request.sourceLabel }),
-            icon: request.icon,
-            sizes: [...request.sizes],
-            defaultSize: request.defaultSize,
-          },
-        );
+        const result = saveCustomHomeWidget(base, {
+          id: `custom:${globalThis.crypto.randomUUID()}`,
+          kind: "canvas-block",
+          title: request.title,
+          canvasId: request.canvasId,
+          blockId: request.blockId,
+          ...(request.sourceLabel === undefined ? {} : { sourceLabel: request.sourceLabel }),
+          icon: request.icon,
+          sizes: [...request.sizes],
+          defaultSize: request.defaultSize,
+        });
         latestRef.current = result.customization;
         setLocal(result.customization);
         onChangeRef.current(result.customization);

@@ -40,6 +40,7 @@ import { useContinuationInputPolicy } from "../continuity/useContinuationInputPo
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
+import { ProjectMark } from "../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
@@ -79,7 +80,6 @@ import type { BrowserToolApproval } from "@octant/contracts/browser-automation-r
 import { workAccessOfMode, workModeOf } from "./workPermissionModes";
 import { ThreadGuardrailLevel } from "../code/GuardrailLevelIndicator";
 import {
-  PERMISSION_MODE_LABEL,
   PermissionModePicker,
   threadKeepsFullAccessSandbox,
   threadProviderDriverKind,
@@ -93,12 +93,17 @@ import {
   prependEarlierTurns,
   refreshNewestTurns,
   startedConversationPickerGroups,
-  workThreadAccessOf,
   type PickerGroup,
   resolveStrict,
   showsStrictNotice,
   strictKeptSentence,
 } from "@octant/domain";
+import {
+  ASK_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type AskPresentationState,
+  type StatusPresentation,
+} from "@octant/theme/status-presentation";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import {
   WorkRequestClientFailure,
@@ -215,6 +220,7 @@ import { PathMentionTypeahead } from "../code/CodePathMentionPicker";
 import { selectedModelReadsImages, useWorkComposerImages } from "./composer/useWorkComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
+import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
 import { SentAttachmentStrip } from "../composer/SentAttachmentStrip";
 import { attachmentOpenKind } from "../composer/attachmentOpenKind";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
@@ -280,12 +286,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
-import {
-  runningStepTitle,
-  NO_TURN_ACTIVITY,
-  settledTurnFoldsActivity,
-  toolStepsActivity,
-} from "../transcript/turnActivity";
+import { runningStepTitle, NO_TURN_ACTIVITY, toolStepsActivity } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
@@ -677,10 +678,11 @@ function WorkTurnHeader(props: {
   readonly onRestorePrompt?: (prompt: string) => void;
   /** The thread's resume record, when it names this turn's stop. */
   readonly usageResume?: UsageResumeThreadState;
+  /** What the card above the composer asks, which holds the running turn. */
+  readonly heldOn?: AskPresentationState | undefined;
 }) {
   const outcome = turnHeaderOutcome(props.turn);
   const usageLimit = props.turn.failure?.usageLimit;
-  const workedFor = workTurnWorkedFor(props.turn);
   const activity = toolStepsActivity(
     props.turn.toolSteps,
     props.turn.toolStepsTruncated,
@@ -690,15 +692,10 @@ function WorkTurnHeader(props: {
   return (
     <>
       <TurnHeader
-        at={props.turn.updatedAt}
         outcome={outcome}
-        provider={providerModelLabel(props.providerGroups, props.turn.authority)}
         startedAt={props.turn.acceptedAt}
         step={runningStepTitle(activity)}
-        {...(workedFor === undefined ||
-        (activity !== undefined && settledTurnFoldsActivity(activity))
-          ? {}
-          : { workedFor })}
+        held={workTurnHeld(props.turn, props.heldOn)}
         {...(props.turn.failure === undefined ? {} : { reason: props.turn.failure.message })}
       />
       {props.turn.inputReceipt === undefined ? null : (
@@ -769,6 +766,7 @@ function WorkToolGroup(props: {
   readonly canvasClient?: CanvasClient;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
+  readonly heldOn?: AskPresentationState | undefined;
 }) {
   const activity = toolStepsActivity(
     props.turn.toolSteps,
@@ -787,7 +785,6 @@ function WorkToolGroup(props: {
     from: props.turn.acceptedAt,
     ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),
   };
-  const workedFor = workTurnWorkedFor(props.turn);
   const status = props.turn.status;
   const canvasClient = props.canvasClient;
   const threadId = String(props.turn.threadId);
@@ -799,10 +796,8 @@ function WorkToolGroup(props: {
         publishedSnapshotRunRuntimeFor(canvasClient, { mode: "work", threadId, toolCallId })
       }
       running={status === "accepted" || status === "running"}
+      heldOn={props.heldOn}
       settled={status === "completed" || status === "failed" || status === "cancelled"}
-      {...(workedFor !== undefined && activity !== undefined && settledTurnFoldsActivity(activity)
-        ? { workedFor }
-        : {})}
       {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
       connectorApps={{
         client: canvasClient,
@@ -822,17 +817,6 @@ function WorkToolGroup(props: {
   );
 }
 
-/**
- * Where a turn's header sits: before its first assistant entry, or after the
- * whole turn when no reply exists yet. A turn that ended without a reply used
- * to leave the transcript silent — the journal recorded the failure while the
- * surface showed only the user's own message — so the header is emitted for
- * every turn, reply or not.
- */
-function workTurnWorkedFor(turn: WorkTurnState): string | undefined {
-  return turnWorkedFor(turnHeaderOutcome(turn), turn.acceptedAt, turn.updatedAt);
-}
-
 /** A journaled Work task as the task list draws it. */
 function threadTaskRow(task: NonNullable<WorkTurnState["tasks"]>[number]): ThreadTaskRow {
   return {
@@ -841,6 +825,19 @@ function threadTaskRow(task: NonNullable<WorkTurnState["tasks"]>[number]): Threa
     summary: task.summary,
     ...(task.runningSummary === undefined ? {} : { runningSummary: task.runningSummary }),
   };
+}
+
+/** What holds a turn: the open ask while it runs, or the usage limit it is parked on. */
+function workTurnHeld(
+  turn: WorkTurnState,
+  heldOn: AskPresentationState | undefined,
+): StatusPresentation | undefined {
+  if (turn.status === "waiting" && turn.failure?.usageLimit !== undefined) {
+    return THREAD_STATUS_PRESENTATION.limited;
+  }
+  return heldOn !== undefined && turnHeaderOutcome(turn) === "running"
+    ? ASK_PRESENTATION[heldOn]
+    : undefined;
 }
 
 function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
@@ -1426,6 +1423,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     readonly turnId: string;
     readonly text: string;
   }>();
+  const harnessAsk = useThreadHarnessAsk();
+  // What the card above the composer asks, which holds the running turn. Of
+  // several, the stack shows the first and a later one waits behind it.
+  const heldOn =
+    pendingRequests.find((request) => request.status === "pending")?.detail.kind ?? harnessAsk;
   const [providerChanging, setProviderChanging] = useState(false);
   const [completing, setCompleting] = useState(false);
   const changeDriven = props.changeRevision !== undefined;
@@ -1508,13 +1510,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         ...(strict === undefined ? {} : { strict: strict === "inherit" ? null : strict }),
       });
       if (!("kind" in result) || result.kind !== "thread-updated") {
-        setErrorMessage("This thread’s mode could not be saved.");
+        setErrorMessage("This thread’s access could not be saved.");
         return;
       }
       setThread(result.thread);
       props.onThreadUpdated?.(result.thread);
     } catch {
-      setErrorMessage("This thread’s mode could not be saved.");
+      setErrorMessage("This thread’s access could not be saved.");
     } finally {
       setAccessChanging(false);
     }
@@ -1760,14 +1762,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     return { actions, forkPoint, rewindFrom };
   }
 
-  /** The action row that ends a turn's reply, the same one Chat and Code draw. */
+  /** The foot line that ends a turn's reply, the same one Chat and Code draw. */
   function workTurnActions(turn: WorkTurnState, copyValue: string | undefined) {
     const canFork = turnActionsFor("assistant", turn).actions.some(
       (action) => action.value === "fork",
     );
     return (
       <TurnActions
+        answeredBy={turn.authority}
+        providerGroups={props.providerGroups}
         at={turn.updatedAt}
+        workedFor={turnWorkedFor(turnHeaderOutcome(turn), turn.acceptedAt, turn.updatedAt)}
         copyValue={copyValue}
         forkDisabled={forking}
         latest={String(turn.turnId) === String(turns.at(-1)?.turnId)}
@@ -3426,7 +3431,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const placeControl = (
     <>
       <span className="composer-place__icon">
-        <Folder aria-hidden="true" size={16} />
+        {projectLabel === undefined || thread === undefined ? (
+          <Folder aria-hidden="true" size={16} />
+        ) : (
+          <ProjectMark name={projectLabel} projectId={String(thread.projectId)} />
+        )}
       </span>
       {projectLabel === undefined ? null : (
         <span className="composer-place__name" title={folderRepeatsProject ? path : projectLabel}>
@@ -3571,8 +3580,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             ? {}
             : {
                 levelChange: {
-                  to: workThreadAccessOf(levelChange.to).executionPolicy,
-                  toLabel: PERMISSION_MODE_LABEL[workModeOf(levelChange.to)],
+                  to: levelChange.to,
                   ...(levelChange.plan === undefined ? {} : { plan: levelChange.plan }),
                 },
               })}
@@ -4076,6 +4084,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                               {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
                               providerGroups={props.providerGroups ?? []}
                               turn={row.head}
+                              heldOn={heldOn}
                               previousStrictKept={previousStrictKeptOf(row.head)}
                               {...(readOnly ||
                               props.turnClient === undefined ||
@@ -4094,6 +4103,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             <WorkToolGroup
                               serverUrl={props.serverUrl}
                               turn={row.head}
+                              heldOn={heldOn}
                               {...subagentsUntil(nextTurnStart.get(workTurnKey(row.head)))}
                               windowCapability={props.windowCapability}
                               {...(props.canvasClient === undefined
@@ -4146,6 +4156,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
                         providerGroups={props.providerGroups ?? []}
                         turn={row.turn}
+                        heldOn={heldOn}
                         previousStrictKept={previousStrictKeptOf(row.turn)}
                         {...(readOnly ||
                         props.turnClient === undefined ||
@@ -4164,6 +4175,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       <WorkToolGroup
                         serverUrl={props.serverUrl}
                         turn={row.turn}
+                        heldOn={heldOn}
                         {...subagentsUntil(nextTurnStart.get(workTurnKey(row.turn)))}
                         windowCapability={props.windowCapability}
                         {...(props.canvasClient === undefined
@@ -4259,6 +4271,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   return (
                     <TurnLiveLine
                       outcome={turnHeaderOutcome(row.turn)}
+                      held={workTurnHeld(row.turn, heldOn)}
                       startedAt={row.turn.acceptedAt}
                       step={runningStepTitle(
                         toolStepsActivity(

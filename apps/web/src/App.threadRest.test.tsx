@@ -6,6 +6,7 @@ import {
   decodeWorkThreadCommandResult,
   decodeWorkThreadNavigation,
 } from "@octant/contracts";
+import { decodeWorkBoardView } from "@octant/contracts/work-board";
 import {
   decodeChatCommandResult,
   decodeChatNavigation,
@@ -28,6 +29,7 @@ import {
   codeThreadId,
   codes,
   oldChatThreadId,
+  openMoreDestination,
   openSidebarProject,
   projectConversationCodes,
   projectId,
@@ -41,6 +43,7 @@ import {
   workShellBootstrap,
   workThreadId,
 } from "./App.test-fixtures";
+import { workBoardCard } from "./threadBoard/boardCards.test-fixtures";
 
 /**
  * Completing, snoozing, and waking from a sidebar row, rendered through the
@@ -385,7 +388,7 @@ describe("thread rest from the sidebar", () => {
     expect(codeApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "snooze-code-thread" }),
     );
-    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.keyboard("{Control>}k{/Control}snooze");
     await userEvent.click(await screen.findByRole("option", { name: /^Snooze · In 1 hour/ }));
 
     await waitFor(() =>
@@ -428,7 +431,7 @@ describe("thread rest from the sidebar", () => {
     // below proves by the thread it reaches.
     const pin = await screen.findByRole("option", { name: /^Pin$/ });
     expect(screen.getByRole("option", { name: /^Settle$/ })).toBeVisible();
-    expect(screen.getByRole("option", { name: /^Snooze · In 1 hour/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /^Snooze · Custom…/ })).toBeVisible();
     await user.click(pin);
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
@@ -449,9 +452,10 @@ describe("thread rest from the sidebar", () => {
     await act(() => vi.dynamicImportSettled());
     await screen.findByRole("region", { name: "New thread" });
     await userEvent.keyboard("{Control>}k{/Control}");
-    await screen.findByRole("combobox", { name: "Search commands" });
+    await screen.findByRole("combobox", { name: "Search threads, Projects and commands" });
 
-    expect(screen.getByRole("option", { name: /^New thread/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /^Home/ })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "This thread" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /^Snooze · / })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /^Settle/ })).not.toBeInTheDocument();
   });
@@ -484,9 +488,10 @@ describe("thread rest from the sidebar", () => {
       }),
     );
 
-    const shelf = (await screen.findByText("Snoozed")).closest("details");
-    expect(shelf).toHaveAttribute("data-shelf", "snoozed");
-    expect(within(shelf!).getByRole("button", { name: /Controller foundation/ })).toBeVisible();
+    const shelf = within(await screen.findByRole("region", { name: "Snoozed" }));
+    expect(shelf.getByRole("button", { name: "Snoozed 1" })).toBeVisible();
+    // The shelf starts folded, and still shows the thread the window has open.
+    expect(shelf.getByRole("button", { name: /Controller foundation/ })).toBeVisible();
   });
 
   it("says why the host refused to snooze a Chat thread from its sidebar row", async () => {
@@ -725,83 +730,120 @@ describe("thread rest from the sidebar", () => {
     });
   });
 
-  it("puts a Work thread's pin back when its Settle is undone, each command at the version the one before it left", async () => {
-    let held = decodeWorkThread({
-      id: workThreadId,
-      projectId: workProjectId,
-      title: "Draft brief",
-      lifecycle: "active",
-      providerInstanceId: "90000000-0000-4000-8000-000000000001",
-      modelId: "gpt-5",
-      bindingRevisionId: "30000000-0000-4000-8000-000000000001",
-      workingDirectory: ".",
-      pinned: true,
-      version: 1,
-      createdAt: "2026-07-26T09:30:00.000Z",
-      updatedAt: "2026-07-26T09:30:00.000Z",
-    });
-    // The host's own check: a command that names an older version is refused.
-    const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
-      if (!("expectedVersion" in command) || command.expectedVersion !== held.version) {
-        throw new Error("Work thread changed; reload and retry.");
-      }
-      const { pinned: _pinned, completedAt: _completedAt, ...rest } = held;
-      const version = held.version + 1;
-      if (command.kind === "complete-work-thread") {
-        // Settling drops the pin.
-        held = decodeWorkThread({ ...rest, completedAt: "2026-07-26T10:00:00.000Z", version });
-      } else if (command.kind === "reopen-work-thread") {
-        held = decodeWorkThread({ ...rest, version });
-      } else if (command.kind === "pin-work-thread") {
-        held = decodeWorkThread({ ...rest, ...(command.pinned ? { pinned: true } : {}), version });
+  it.each(["sidebar row", "Board card"])(
+    "puts a Work thread's pin back when a Settle from its %s is undone, each command at the version the one before it left",
+    async (place) => {
+      const onBoard = place === "Board card";
+      let held = decodeWorkThread({
+        id: workThreadId,
+        projectId: workProjectId,
+        title: "Draft brief",
+        lifecycle: "active",
+        providerInstanceId: "90000000-0000-4000-8000-000000000001",
+        modelId: "gpt-5",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        workingDirectory: ".",
+        pinned: true,
+        version: 1,
+        createdAt: "2026-07-26T09:30:00.000Z",
+        updatedAt: "2026-07-26T09:30:00.000Z",
+      });
+      const finishedCard = workBoardCard("01", "Draft brief", {
+        threadId: workThreadId,
+        projectId: workProjectId,
+      });
+      // The host's own check: a command that names an older version is refused.
+      const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
+        if (!("expectedVersion" in command) || command.expectedVersion !== held.version) {
+          throw new Error("Work thread changed; reload and retry.");
+        }
+        const { pinned: _pinned, completedAt: _completedAt, ...rest } = held;
+        const version = held.version + 1;
+        if (command.kind === "complete-work-thread") {
+          // Settling drops the pin.
+          held = decodeWorkThread({ ...rest, completedAt: "2026-07-26T10:00:00.000Z", version });
+        } else if (command.kind === "reopen-work-thread") {
+          held = decodeWorkThread({ ...rest, version });
+        } else if (command.kind === "pin-work-thread") {
+          held = decodeWorkThread({
+            ...rest,
+            ...(command.pinned ? { pinned: true } : {}),
+            version,
+          });
+        } else {
+          throw new Error("This fixture serves no such command.");
+        }
+        return decodeWorkThreadCommandResult({ kind: "thread-updated", thread: held });
+      });
+      const notServed = async (): Promise<never> => {
+        throw new Error("This fixture serves no such read.");
+      };
+      const workApi: WorkThreadClient = {
+        bootstrap: vi.fn(async () => decodeWorkThreadBootstrap({ threads: [held] })),
+        navigation: vi.fn(async () => decodeWorkThreadNavigation({ threads: [held], runtime: [] })),
+        execute,
+        // The host's Board leaves out a settled thread.
+        queryBoard: vi.fn(async (query) =>
+          decodeWorkBoardView({
+            version: 1,
+            query,
+            cards: held.completedAt === undefined ? [finishedCard] : [],
+            generatedAt: "2026-07-26T10:00:00.000Z",
+          }),
+        ),
+        searchTranscript: vi.fn(notServed),
+      };
+      render(
+        <App
+          codeClient={codes()}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={workProjects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(workShellBootstrap())}
+          workThreadClient={workApi}
+        />,
+      );
+      await act(() => vi.dynamicImportSettled());
+
+      if (onBoard) {
+        await openMoreDestination(userEvent.setup(), "Board");
+        expect(await screen.findByRole("region", { name: "Finished (1)" })).toBeVisible();
+        await userEvent.click(screen.getByRole("button", { name: "Settle: Draft brief" }));
       } else {
-        throw new Error("This fixture serves no such command.");
+        const sidebar = await screen.findByRole("navigation", { name: "Projects" });
+        const row = await within(sidebar).findByRole("button", { name: /Draft brief/ });
+        await userEvent.pointer({ target: row, keys: "[MouseRight]" });
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Settle" }));
       }
-      return decodeWorkThreadCommandResult({ kind: "thread-updated", thread: held });
-    });
-    const notServed = async (): Promise<never> => {
-      throw new Error("This fixture serves no such read.");
-    };
-    const workApi: WorkThreadClient = {
-      bootstrap: vi.fn(async () => decodeWorkThreadBootstrap({ threads: [held] })),
-      navigation: vi.fn(async () => decodeWorkThreadNavigation({ threads: [held], runtime: [] })),
-      execute,
-      queryBoard: vi.fn(notServed),
-      searchTranscript: vi.fn(notServed),
-    };
-    render(
-      <App
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providersWithToolModel()}
-        shellClient={client(workShellBootstrap())}
-        workThreadClient={workApi}
-      />,
-    );
-    await act(() => vi.dynamicImportSettled());
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: "complete-work-thread", expectedVersion: 1 }),
+        ),
+      );
+      if (onBoard) {
+        await waitFor(() =>
+          expect(screen.queryByRole("region", { name: /^Finished/ })).not.toBeInTheDocument(),
+        );
+        expect(screen.getByRole("heading", { name: "Board" })).toHaveFocus();
+      }
 
-    const sidebar = await screen.findByRole("navigation", { name: "Projects" });
-    const row = await within(sidebar).findByRole("button", { name: /Draft brief/ });
-    await userEvent.pointer({ target: row, keys: "[MouseRight]" });
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Settle" }));
-    await waitFor(() =>
-      expect(execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "complete-work-thread", expectedVersion: 1 }),
-      ),
-    );
-
-    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() =>
-      expect(execute).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: "pin-work-thread", pinned: true, expectedVersion: 3 }),
-      ),
-    );
-    expect(execute).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ kind: "reopen-work-thread", expectedVersion: 2 }),
-    );
-    await waitFor(() => expect(held).toMatchObject({ pinned: true, version: 4 }));
-    expect(screen.queryByText("Work thread changed; reload and retry.")).not.toBeInTheDocument();
-  });
+      await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+      await waitFor(() =>
+        expect(execute).toHaveBeenLastCalledWith(
+          expect.objectContaining({ kind: "pin-work-thread", pinned: true, expectedVersion: 3 }),
+        ),
+      );
+      expect(execute).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ kind: "reopen-work-thread", expectedVersion: 2 }),
+      );
+      await waitFor(() => expect(held).toMatchObject({ pinned: true, version: 4 }));
+      expect(screen.queryByText("Work thread changed; reload and retry.")).not.toBeInTheDocument();
+      if (onBoard) {
+        expect(await screen.findByRole("region", { name: "Finished (1)" })).toBeVisible();
+        expect(screen.getByRole("button", { name: "Settle: Draft brief" })).toBeVisible();
+      }
+    },
+  );
 });

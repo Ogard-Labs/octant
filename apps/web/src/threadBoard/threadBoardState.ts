@@ -46,25 +46,6 @@ export function writeStoredValue(
   }
 }
 
-export function readStoredBoolean(
-  storage: BoardStorage | undefined,
-  key: string,
-): boolean | undefined {
-  const value = readStoredValue(storage, key, (stored) => {
-    if (stored === "true" || stored === "false") return stored;
-    return undefined;
-  });
-  return value === undefined ? undefined : value === "true";
-}
-
-export function writeStoredBoolean(
-  storage: BoardStorage | undefined,
-  key: string,
-  value: boolean,
-): void {
-  writeStoredValue(storage, key, String(value));
-}
-
 export function activityLabel(timestamp: string): string {
   const parsed = Date.parse(timestamp);
   if (!Number.isFinite(parsed)) return timestamp;

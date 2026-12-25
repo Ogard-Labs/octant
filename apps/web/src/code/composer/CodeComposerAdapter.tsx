@@ -35,6 +35,7 @@ import {
   useThreadProviderMentions,
 } from "../../composer/useComposerAtMenu";
 import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
+import { ProjectMark } from "../../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import { CodeComparisonAction } from "./CodeComparisonAction";
@@ -83,7 +84,7 @@ import {
   type WorktreeRemoteFacts,
   type WorktreeSourceResolution,
 } from "@octant/domain/code-worktree-source-policy";
-import { FolderOpen, HostTower, X, type IconComponent } from "../../ui/icons";
+import { HostTower, X, type IconComponent } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
@@ -116,6 +117,7 @@ import { providerFamilyForThread } from "../../providers/providerFamily";
 import { ComposerStartTray } from "../../composer/ComposerStartTray";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
+import { ComposerOnHomeContext } from "../../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { appendTranscript } from "../../voice/appendTranscript";
 import { CodeDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
@@ -160,7 +162,7 @@ import { CodeBranchNameField, type BranchSuggestionStatus } from "./CodeBranchNa
 import { useComposerSendKeys } from "../../composer/composerSendKey";
 
 export interface CodeComposerAdapterProps {
-  /** Settings › Code › Worktrees: the prefix and naming a new worktree's branch follows. */
+  /** Settings › Worktrees: the prefix and naming a new worktree's branch follows. */
   readonly worktreeSettings?: CodeWorktreeSettings;
   readonly stashSource?: ComposerStashSource;
   readonly stashTodo?: ComposerStashTodoSource;
@@ -191,15 +193,18 @@ export interface CodeComposerAdapterProps {
   readonly remoteName?: string;
   readonly baseRepository?: string;
   readonly baseBranch?: string;
-  /** The mode the new thread starts in: the Project's, else Settings'. */
-  readonly defaultPermissionMode: PermissionMode;
+  /**
+   * The mode the new thread starts in until the person picks one: the
+   * Project's, else Settings'. Undefined until both have been read: the
+   * composer then names no level, and a start carries none.
+   */
+  readonly defaultPermissionMode: PermissionMode | undefined;
   /**
    * The modes this creation may offer, in picker order; all of them when
    * absent. A coordinator's proposal limits them to its requested level.
    */
   readonly permissionModes?: ReadonlyArray<PermissionMode>;
   readonly defaultPermissionPersistence: PermissionPersistence;
-  readonly onPermissionModeChange?: (mode: PermissionMode) => void;
   /** Whether the selected provider has a reviewer of its own, so Auto applies. */
   readonly autoSupported?: boolean;
   /** Who would answer the new thread's prompts at Auto, or why nobody can. */
@@ -327,7 +332,8 @@ export interface CodeComposerSubmitInput {
   readonly computerUseSelection?: ExtensionSelection;
   readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
   readonly prompt: string;
-  readonly executionPolicy: ProviderExecutionPolicy;
+  /** Undefined when Send came before the level was known; nothing starts without one. */
+  readonly executionPolicy?: ProviderExecutionPolicy;
   readonly permissionPersistence: PermissionPersistence;
   /** Start in Auto: the provider's reviewer answers the thread's prompts. */
   readonly autoApprove?: boolean;
@@ -578,18 +584,21 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     onDraftChange: (next) => setPrompt(next),
     attachDroppedThread: threadMentions.attachDroppedThread,
   });
-  const [permissionMode, setPermissionMode] = useState(() => {
+  // Only a level the person picked is the draft's own. Until then the draft
+  // follows its Project's default, also when that is read late or changes.
+  const [pickedMode, setPickedMode] = useState(() => {
     const stored = keptCheckout?.permissionMode;
-    // A remembered draft mode never reaches above the modes this creation offers.
+    // A remembered pick never reaches above the modes this creation offers.
     return stored !== undefined &&
       (props.permissionModes === undefined || props.permissionModes.includes(stored))
       ? stored
-      : props.defaultPermissionMode;
+      : undefined;
   });
-  const [permissionPersistence] = useState(
-    keptCheckout?.permissionPersistence ?? props.defaultPermissionPersistence,
-  );
-  const { executionPolicy, autoApprove } = threadAccessOf(permissionMode);
+  const permissionMode = pickedMode ?? props.defaultPermissionMode;
+  const permissionPersistence = props.defaultPermissionPersistence;
+  const access = permissionMode === undefined ? undefined : threadAccessOf(permissionMode);
+  const executionPolicy = access?.executionPolicy;
+  const autoApprove = access?.autoApprove === true;
   const slash = useComposerSlashCommands({
     textarea: () => textareaRef.current,
     draft: prompt,
@@ -862,8 +871,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       ...(projectId === undefined ? {} : { projectId: String(projectId) }),
       baseBranch,
       baseBranchChosen: baseBranchChosen.current,
-      permissionMode,
-      permissionPersistence,
+      ...(pickedMode === undefined ? {} : { permissionMode: pickedMode }),
       ...(workspaceOverride === undefined ? {} : { workspaceOverride }),
       ...(worktreeRemote === undefined ? {} : { worktreeRemote }),
       ...(startFromOriginOverride === undefined ? {} : { startFromOriginOverride }),
@@ -874,8 +882,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     drafts,
     draftScope,
     fanOutModels,
-    permissionMode,
-    permissionPersistence,
+    pickedMode,
     projectId,
     startFromOriginOverride,
     worktreeRemote,
@@ -1283,7 +1290,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         modelOptionValues,
         ...(agentsModelToSend === undefined ? {} : { helperModel: agentsModelToSend }),
         ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
-        executionPolicy,
+        ...(executionPolicy === undefined ? {} : { executionPolicy }),
         permissionPersistence: isServer || isScratch ? "current-session" : permissionPersistence,
         ...(autoApprove ? { autoApprove: true } : {}),
         deliveryTarget: {
@@ -1540,7 +1547,10 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     props.folderControl ??
     (props.projectName === undefined ? null : (
       <span className="composer-tray__item" title={props.projectRoot}>
-        <FolderOpen aria-hidden="true" size={16} />
+        <ProjectMark
+          name={props.projectName}
+          {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
+        />
         <span>{props.projectName}</span>
       </span>
     ));
@@ -1655,6 +1665,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             (props.creating === true ? launch.blocked !== true : launch.blocked === true),
         );
   const computers = useContext(CodeDraftComputerContext);
+  // Home has the person's work under its composer instead of prompts to try.
+  const suggestions = useContext(ComposerOnHomeContext) ? undefined : props.suggestions;
   const environmentControl = (
     <HostSelector
       presentation="environment"
@@ -2013,6 +2025,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   project={comparisonProject}
                   groups={providerGroups}
                   models={primaryModel ? [primaryModel, ...extraModels] : extraModels}
+                  onOpenSettings={props.onOpenSettings}
                 />
               ),
               trailing: (
@@ -2063,15 +2076,12 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   {withoutGit ? null : props.poolControl}
                 </>
               ),
-              approval: (
-                <>
+              approval:
+                permissionMode === undefined ? null : (
                   <PermissionModePicker
                     autoSupported={props.autoSupported === true}
                     autoReview={props.autoReview}
-                    onChange={(next) => {
-                      setPermissionMode(next);
-                      props.onPermissionModeChange?.(next);
-                    }}
+                    onChange={setPickedMode}
                     value={permissionMode}
                     {...(props.permissionModes === undefined
                       ? {}
@@ -2083,8 +2093,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                     }
                     {...(props.creating === true ? { disabled: true } : {})}
                   />
-                </>
-              ),
+                ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true || props.fixedPrompt !== undefined}
@@ -2133,7 +2142,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             person has typed, the chips step out of sight and out of reach but
             keep their place: removed, everything under them jumped up on the
             first keystroke. */}
-        {props.suggestions === undefined || props.suggestions.length === 0 ? null : (
+        {suggestions === undefined || suggestions.length === 0 ? null : (
           <div
             aria-hidden={trimmed === "" ? undefined : true}
             aria-label="Suggested prompts"
@@ -2141,7 +2150,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             data-away={trimmed === "" ? undefined : "true"}
             role="group"
           >
-            {props.suggestions.map((suggestion) => (
+            {suggestions.map((suggestion) => (
               <StartSuggestionChip
                 disabled={props.creating === true || trimmed !== ""}
                 key={suggestion.id}

@@ -1,4 +1,5 @@
 import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
+import { ProjectMark } from "../projects/ProjectMark";
 import { useArtifactCommandRequest } from "../composer/artifactCommands";
 import {
   composerTextWasTyped,
@@ -58,7 +59,6 @@ import { localHostDisplayName } from "@octant/client-runtime";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type {
-  PermissionMode,
   PermissionPersistence,
   ProviderExecutionPolicy,
   ProviderInstanceId,
@@ -68,7 +68,7 @@ import type {
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import type { CodeCommand, CodeCommandResult } from "@octant/contracts/code";
+import type { CodeCommand, CodeCommandResult, CodeSettings } from "@octant/contracts/code";
 import type {
   GithubIssueContextRequest,
   LinearIssueContextRequest,
@@ -91,12 +91,12 @@ import {
   type PickerGroup,
   type WorkerRoles,
 } from "@octant/domain";
+import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import {
   BookOpen,
   Bug,
   FileSearch,
   FlaskConical,
-  Folder,
   GitBranch,
   Network,
   ShieldCheck,
@@ -147,6 +147,7 @@ import { appendTranscript } from "../voice/appendTranscript";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
+import { ComposerOnHomeContext } from "../home/homeComposerSlot";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -248,10 +249,12 @@ export interface DraftThreadWorkspaceProps {
     command: CodeCommand,
     signal?: AbortSignal,
   ) => Promise<CodeCommandResult | undefined>;
-  readonly defaultPermissionMode?: PermissionMode;
-  readonly defaultPermissionPersistence?: PermissionPersistence;
+  /**
+   * The Code settings a new thread's access falls back on when its Project
+   * names none; null while this window has not read them.
+   */
+  readonly codeSettings?: CodeSettings | null;
   readonly worktreeSettings?: import("@octant/contracts/code").CodeWorktreeSettings | undefined;
-  readonly onPermissionModeChange?: (mode: PermissionMode) => void;
   /** Whether the selected provider has a reviewer of its own, so Auto applies. */
   readonly autoSupported?: boolean;
   /** Who would answer the new thread's prompts at Auto, or why nobody can. */
@@ -278,7 +281,7 @@ export interface DraftThreadWorkspaceProps {
    */
   readonly defaultFolder?: string;
   /**
-   * Whether Work starts a No project thread in its own scratch folder on send
+   * Whether Work starts a No Project thread in its own scratch folder on send
    * rather than provisioning the shared default Work Project up front.
    */
   readonly workScratchFolders?: boolean;
@@ -726,8 +729,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           ...(props.mode === "code" && props.codeDefaultFolderThreads !== true
             ? {
                 disabled: true,
-                disabledReason:
-                  "A Git repository is required. Change this in Settings › Threads & files.",
+                disabledReason: "A Git repository is required. Change this in Settings › Threads.",
               }
             : {}),
         } satisfies ComposerProjectEntry)
@@ -1035,6 +1037,17 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         </CoordinatorDraftSettings>
       );
     const projectAvailable = selectedProject !== undefined || selectedServerProject !== undefined;
+    // The access of the Project this draft names, whichever Project the window
+    // has open. Unknown until that Project and the settings have been read.
+    const accessProject = props.projects?.find(({ id }) => id === selectedProjectId);
+    const defaultPermissionMode =
+      props.codeSettings === null ||
+      (selectedProjectId !== undefined && accessProject === undefined && !projectAvailable)
+        ? undefined
+        : defaultPermissionModeFor({
+            project: accessProject?.type === "code" ? accessProject : undefined,
+            settings: props.codeSettings ?? { defaultExecutionPolicy: "approval-gated" },
+          });
     const nextStep = !hasCodeModel
       ? !pickerHasReadyInstance(codeGroups)
         ? "Set up a provider before sending. You can save a draft now."
@@ -1085,14 +1098,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : { heading: <CoordinatorDraftHeading coordinator={props.coordinator} /> })}
         newThreadWorkspace={newThreadWorkspace}
         {...(worktreeRemoteFacts === undefined ? {} : { worktreeRemoteFacts })}
-        defaultPermissionMode={props.defaultPermissionMode ?? "ask-first"}
-        defaultPermissionPersistence={props.defaultPermissionPersistence ?? "current-session"}
+        defaultPermissionMode={defaultPermissionMode}
+        defaultPermissionPersistence={
+          props.codeSettings?.defaultPermissionPersistence ?? "current-session"
+        }
         {...(props.worktreeSettings === undefined
           ? {}
           : { worktreeSettings: props.worktreeSettings })}
-        {...(props.onPermissionModeChange === undefined
-          ? {}
-          : { onPermissionModeChange: props.onPermissionModeChange })}
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
         folderControl={folderControl}
@@ -1599,6 +1611,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                     {...(props.mode === "chat" || props.projectName === undefined
                       ? {}
                       : { projectName: props.projectName })}
+                    {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
                     {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
                   />
                 }
@@ -1753,6 +1766,18 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
  * fields came before the box the person types the work into.
  */
 function CoordinatorDraftHeading(props: { readonly coordinator: CoordinatorDraft }) {
+  // Home's title already asks what to build, so there a coordinator is one line
+  // over the box.
+  if (useContext(ComposerOnHomeContext)) {
+    return (
+      <p className="oct-row-detail welcome__status">
+        New coordinator: one thread plans the work and hands it to workers.{" "}
+        <OctantButton onClick={props.coordinator.onCancel} type="button" variant="link">
+          Start an ordinary thread instead
+        </OctantButton>
+      </p>
+    );
+  }
   return (
     <>
       <Network aria-hidden="true" className="welcome__mark" size={20} />
@@ -1924,6 +1949,7 @@ function DraftContextStrip(props: {
   readonly lastSelectedHealthyHostId?: HostId;
   readonly viewScope?: CreateHostViewScope;
   readonly onSelectHost?: (hostId: HostId) => void;
+  readonly projectId?: ProjectId;
   readonly projectName?: string;
   readonly projectRoot?: string;
 }) {
@@ -1943,7 +1969,10 @@ function DraftContextStrip(props: {
       />
       {props.mode !== "chat" && props.projectName !== undefined ? (
         <span className="draft-thread__context-item" title={props.projectRoot}>
-          <Folder aria-hidden="true" size={16} />
+          <ProjectMark
+            name={props.projectName}
+            {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
+          />
           <span>{props.projectName}</span>
         </span>
       ) : null}

@@ -178,7 +178,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
       input.stdout.write(
         remembered
           ? `Project ${project.name} already remembers Full access.\n`
-          : `Project ${project.name} already starts Code threads approval-gated.\n`,
+          : `Project ${project.name} does not remember Full access.\n`,
       );
       return 0;
     }
@@ -200,7 +200,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
     input.stdout.write(
       command.access === "full-access"
         ? `Project ${project.name} remembers Full access. New Code threads that ask for it start without a per-thread confirmation.\n`
-        : `Project ${project.name} starts Code threads approval-gated. Full access needs a per-thread confirmation again.\n`,
+        : `Project ${project.name} no longer remembers Full access. It needs a per-thread confirmation again.\n`,
     );
     return 0;
   }

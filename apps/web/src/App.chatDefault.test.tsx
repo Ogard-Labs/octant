@@ -1,0 +1,102 @@
+import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
+import { decodeChatCommandResult, type ChatSettings } from "@octant/contracts/chat";
+import { render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import {
+  chats,
+  chatShellBootstrap,
+  client,
+  codes,
+  projectWindowCapability,
+  projects,
+  providersWithToolModel,
+  windowId,
+} from "./App.test-fixtures";
+
+/** A host whose Chat has no default model yet, and how it answers the write that sets one. */
+function chatWithoutDefault(answer: (settings: ChatSettings) => unknown) {
+  const base = chats();
+  let settings: ChatSettings | undefined;
+  const read = async () => {
+    const loaded = await base.bootstrap();
+    if (settings === undefined) {
+      const {
+        defaultModelId: _model,
+        defaultProviderInstanceId: _provider,
+        ...unset
+      } = loaded.settings;
+      settings = unset;
+    }
+    return { ...loaded, settings };
+  };
+  const posts: Array<string | undefined> = [];
+  const chatClient: ChatClient = {
+    ...base,
+    bootstrap: vi.fn(read),
+    execute: vi.fn<ChatClient["execute"]>(async (command) => {
+      if (command.kind !== "update-chat-settings") return base.execute(command);
+      posts.push(command.defaultModelId);
+      // An answer crosses the network, so the window draws before it arrives.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const { settings: current } = await read();
+      settings = {
+        ...current,
+        ...(command.defaultProviderInstanceId === undefined
+          ? {}
+          : { defaultProviderInstanceId: command.defaultProviderInstanceId }),
+        ...(command.defaultModelId === undefined ? {} : { defaultModelId: command.defaultModelId }),
+        version: (current.version + 1) as ChatSettings["version"],
+      };
+      try {
+        return decodeChatCommandResult(answer(settings));
+      } catch (error) {
+        settings = current;
+        throw error;
+      }
+    }),
+  };
+  return { chatClient, posts };
+}
+
+const refuse = () => {
+  throw new ChatClientFailure(
+    { category: "unavailable", message: "The default Chat provider is not ready." },
+    503,
+  );
+};
+const save = (settings: ChatSettings) => ({ kind: "settings-updated", settings });
+
+/** Long enough for a write that is repeated at once to be sent many times over. */
+async function settle() {
+  const end = performance.now() + 600;
+  await waitFor(() => expect(performance.now()).toBeGreaterThan(end));
+}
+
+describe("the automatic Chat default", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is sent once to a host that refuses it, and again to the next host", async () => {
+    const refusing = chatWithoutDefault(refuse);
+    const accepting = chatWithoutDefault(save);
+    const shared = {
+      codeClient: codes(),
+      isNarrow: false,
+      launch: { serverUrl: "http://127.0.0.1:13773", windowId },
+      projectClient: projects(),
+      projectWindowCapability,
+      providerClient: providersWithToolModel(),
+      shellClient: client(chatShellBootstrap()),
+    };
+    const { rerender } = render(<App {...shared} chatClient={refusing.chatClient} />);
+    await waitFor(() => expect(refusing.posts).not.toHaveLength(0), { timeout: 10_000 });
+    await settle();
+    expect(refusing.posts).toEqual(["gpt-5"]);
+
+    rerender(<App {...shared} chatClient={accepting.chatClient} />);
+    await waitFor(() => expect(accepting.posts).not.toHaveLength(0));
+    await settle();
+    expect(accepting.posts).toEqual(["gpt-5"]);
+    expect(refusing.posts).toEqual(["gpt-5"]);
+  });
+});

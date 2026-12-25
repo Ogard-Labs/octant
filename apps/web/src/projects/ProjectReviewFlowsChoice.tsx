@@ -1,5 +1,7 @@
 import { useId, useState } from "react";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import "../harness/model-roles.css";
 
 const USE_SETTINGS = "settings";
 const OFF = "off";
@@ -41,16 +43,15 @@ export function ProjectReviewFlowsChoice(props: ProjectReviewFlowsChoiceProps) {
     <div className="project-model-roles__role">
       <div aria-labelledby={headingId} className="model-role" role="group">
         <div className="model-role__head">
-          <span className="model-role__name" id={headingId}>
-            Review flows
-          </span>
-          {/* A refusal takes the help line's place, so the row never grows. */}
-          <span aria-live="polite" className="oct-meta">
-            {refused
-              ? "This choice could not be saved."
-              : "Off sends this Project's threads no review flows."}
-          </span>
-          <span className="model-role__head-action">
+          <div className="model-role__words">
+            <span className="model-role__name" id={headingId}>
+              Review flows
+            </span>
+            <span className="model-role__meaning">
+              Off sends this Project's threads no review flows.
+            </span>
+          </div>
+          <div className="model-role__head-action">
             <OctantSelectField
               aria-label="Review flows for this Project"
               className="project-model-roles__choice"
@@ -64,8 +65,9 @@ export function ProjectReviewFlowsChoice(props: ProjectReviewFlowsChoiceProps) {
               ]}
               value={props.off ? OFF : USE_SETTINGS}
             />
-          </span>
+          </div>
         </div>
+        {refused ? <OctantFieldError>This choice could not be saved.</OctantFieldError> : null}
       </div>
     </div>
   );

@@ -543,7 +543,12 @@ export function TableBlock({
   return (
     <div className="canvas-block__table">
       {still ? null : (
-        <div className="canvas-block__table-toolbar">
+        <div
+          className="canvas-block__table-toolbar canvas-block__tools"
+          data-in-use={
+            query !== "" || groupBy !== undefined || hidden.size > 0 ? "true" : undefined
+          }
+        >
           <OctantInput
             aria-label="Filter rows"
             className="canvas-block__table-filter"

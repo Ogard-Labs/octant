@@ -219,6 +219,7 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
 - TypeScript uses `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
   Narrow with `as` only when the type is known but invisible to the compiler.
   Keep `any`, non-null `!`, `as unknown as` and tracker IDs out of shipped code.
+  Name an access level with `accessLevelName`, never with a local string.
 - Use `readonly` and `ReadonlyArray<T>` at boundaries and `#private` for class
   state. Keep mutation inside the function that owns the value.
 - Compare branded IDs such as `CodeThreadId` and `WindowId` with

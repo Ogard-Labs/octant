@@ -23,16 +23,19 @@ const incidents = decodeNavigatorFollowedThread({
   actedAt: "2026-12-01T10:01:00.000Z",
 });
 
-function row(thread: NavigatorFollowedThread, status: "in-progress" | "waiting"): ActiveWorkRow {
+function row(
+  thread: NavigatorFollowedThread,
+  status: "in-progress" | "waiting",
+  reason: ActiveWorkRow["board"]["reason"] = status === "in-progress"
+    ? "executing"
+    : "awaiting-input",
+): ActiveWorkRow {
   return decodeActiveWorkRow({
     kind: "thread",
     mode: thread.mode,
     threadId: thread.threadId,
     title: thread.title,
-    board: {
-      status,
-      reason: status === "in-progress" ? "executing" : "awaiting-input",
-    },
+    board: { status, reason },
     pullRequests: [],
     issues: [],
     updatedAt: "2026-12-01T10:02:00.000Z",
@@ -79,9 +82,7 @@ describe("Navigator's Following list", () => {
 
     const finished = await screen.findByRole("button", { name: /Upload incidents/ });
     expect(finished).toHaveTextContent("Finished");
-    expect(screen.getByRole("button", { name: /Flaky upload test/ })).toHaveTextContent(
-      "In progress",
-    );
+    expect(screen.getByRole("button", { name: /Flaky upload test/ })).toHaveTextContent("Working");
 
     await userEvent.click(finished);
 
@@ -103,14 +104,23 @@ describe("Navigator's Following list", () => {
     );
   });
 
-  it("offers no report while every followed thread is still running", async () => {
+  it("offers no report while every followed thread is still working", async () => {
     const lent = clients([upload], [row(upload, "in-progress")]);
     following(lent);
 
     expect(await screen.findByRole("button", { name: /Flaky upload test/ })).toHaveTextContent(
-      "In progress",
+      "Working",
     );
     expect(screen.getByRole("button", { name: "Report back" })).toBeDisabled();
+  });
+
+  it("says a thread that was cut off is Paused, as the Board does, and lets a report be asked", async () => {
+    following(clients([upload], [row(upload, "waiting", "interrupted")]));
+
+    const cutOff = await screen.findByRole("button", { name: /Flaky upload test/ });
+    await waitFor(() => expect(cutOff).toHaveTextContent("Paused"));
+    expect(screen.queryByText("Finished")).toBeNull();
+    expect(screen.getByRole("button", { name: "Report back" })).toBeEnabled();
   });
 
   it("claims no state before this computer's work has been read", async () => {

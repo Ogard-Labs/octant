@@ -278,8 +278,8 @@ function BoundTurnReview(props: Props) {
         </OctantButton>
         {props.view.thread.executionPolicy === "plan" ? (
           <p>
-            Plan can read retained captures. Creating a fresh checkout comparison is unavailable at
-            this access level.
+            Plan access can read retained captures. Creating a fresh checkout comparison is
+            unavailable at this access level.
           </p>
         ) : null}
         <OctantButton

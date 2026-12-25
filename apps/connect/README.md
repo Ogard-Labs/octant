@@ -40,7 +40,7 @@ docker compose -f apps/connect/compose.yaml up -d --build
 curl --fail https://octant.example.com/healthz
 ```
 
-Then enter `octant.example.com` under **Settings › Octant Connect** in Octant,
+Then enter `octant.example.com` under **Settings › Computers & devices** in Octant,
 or run `octant connect sign-in octant.example.com` on a computer without a
 window. Do it on a computer first: that one accepts the others. Each new one
 shows six digits, and you type them once on a computer that is in already. No
@@ -95,10 +95,10 @@ Set `SERVER_CODES=1` instead, and print a code on the server each time.
 ### Passkeys
 
 There is nothing to set up here. Once a computer is in, add a passkey in Octant,
-under **Settings › Octant Connect**. You can then sign in with a fingerprint, a
-face or a screen lock in place of a code, and open `https://octant.example.com`
-in a browser to see your computers and sign one out. A new device still has to
-be accepted.
+under **Settings › Computers & devices**. You can then sign in with a
+fingerprint, a face or a screen lock in place of a code, and open
+`https://octant.example.com` in a browser to see your computers and sign one
+out. A new device still has to be accepted.
 
 A passkey needs a name to belong to, and it stays with that name. An address
 that is a number has none. To try one on your own computer, use
@@ -131,7 +131,7 @@ data here: see [What the service keeps](../../docs/design/octant-connect.md#what
 
 ## Thread settings
 
-Turn on **Sync thread settings** in **Settings › Octant Connect** on each
+Turn on **Sync thread settings** in **Settings › Computers & devices** on each
 accepted computer that should take part. Choose the groups on each computer.
 Settle and archive start selected. Stalled-turn limits and compaction defaults
 are optional. Compaction can make paid model calls.
@@ -165,7 +165,7 @@ stays out. Sign in on one of your own computers first: until one is signed in,
 someone who reads your mail could start your list over. Then add your passkeys
 again. A new server cannot know that someone signed out everywhere since the
 backup. Ask them to choose **Start over…** on one of their computers, in
-Settings › Octant Connect. After putting back a copy of the whole disk, run
+Settings › Computers & devices. After putting back a copy of the whole disk, run
 `connect sign-out-everyone` yourself.
 
 ## Without Docker

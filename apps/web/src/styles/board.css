@@ -1,16 +1,21 @@
 /* Board card and list details layered over the static board recipes in
    octant.css. */
 /* The width belongs to the pane. The lanes share it evenly, each at least
-   240px, and the row scrolls sideways when four do not fit: one lane three
-   times as wide as its empty neighbours read as a different kind of column. */
+   240px, and the row scrolls sideways when they do not fit: one lane three
+   times as wide as its neighbours read as a different kind of column. A lane
+   with nothing in it is left out, so a lane also has a widest measure: two of
+   them across a wide page made cards of one long line. */
 .code-board .surface__body > .surface__inner {
   container: thread-board / inline-size;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding-bottom: 0;
   font-size: var(--octant-ui-font-size);
 }
 
 .code-board .board[data-grouping="status"] {
   display: flex;
-  align-items: flex-start;
   gap: var(--oct-space-4);
   /* The lanes' shadow room reaches a space-1 past each side; the row holds
      it, so it scrolls only when the lanes themselves do not fit. */
@@ -22,6 +27,7 @@
 .code-board .board[data-grouping="status"] .board-col {
   flex: 1 0 0;
   min-width: 240px;
+  max-width: 440px;
   min-height: 0;
   padding: 0;
   border: none;
@@ -55,32 +61,17 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.board + .board-empty-summary {
-  display: none;
-}
-
 /* Four 10.5em lanes and three gutters. The pane's font grows independently
    of the window, and the fixed icons still need room at small text sizes. */
 @container thread-board (width < max(640px, 42em + 48px)) {
   .code-board .board[data-grouping="status"] {
     flex-direction: column;
-    align-items: stretch;
   }
 
   .code-board .board[data-grouping="status"] .board-col {
     flex-basis: auto;
     min-width: 0;
-    max-height: none;
-  }
-
-  .code-board
-    .board[data-columns="focus"]:has(+ .board-empty-summary)
-    .board-col[data-empty="true"] {
-    display: none;
-  }
-
-  .board + .board-empty-summary {
-    display: block;
+    max-width: none;
   }
 
   .code-board .board[data-grouping="status"] .board-col[data-empty="true"] .board-col-body {
@@ -88,14 +79,9 @@
   }
 }
 
-.code-board .board-col {
-  max-height: min(calc(100vh - 230px), 720px);
-  overflow: hidden;
-}
-
 .code-board .board-col-body {
   gap: var(--oct-space-3);
-  max-height: 100%;
+  max-height: none;
   padding: 0;
 }
 
@@ -103,6 +89,64 @@
 .code-board .board[data-grouping="status"] .board-col-body {
   padding: var(--oct-space-3) var(--oct-space-1) var(--oct-space-2);
   margin-inline: calc(-1 * var(--oct-space-1));
+}
+
+@property --board-lane-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Lanes side by side run to the foot of the page, whatever the window's
+   height, and each scrolls inside itself: capped at a height of their own they
+   cut a card in half over a blank page. The foot of a lane fades while more
+   cards lie below it, by a scroll timeline, and is clear once the lane fits or
+   stands at its end. A page too short for a readable lane (the filter bar
+   open in a low window) scrolls instead. */
+@container thread-board (width >= max(640px, 42em + 48px)) {
+  .code-board .code-board__body[data-grouping="status"][data-layout="columns"] {
+    display: flex;
+    flex: 1 1 0px;
+    flex-direction: column;
+    min-height: 240px;
+  }
+
+  /* Lanes alone run to the window's edge. Where the empty ones' line ends the
+     page, it keeps the bottom room every page has. */
+  .code-board
+    .code-board__body[data-grouping="status"][data-layout="columns"]:not(
+      :has(> .board-empty-summary)
+    ) {
+    padding-bottom: 0;
+  }
+
+  .code-board .board[data-grouping="status"] {
+    flex: 1 1 0px;
+    min-height: 0;
+  }
+
+  .code-board .board[data-grouping="status"] .board-col-body {
+    padding-bottom: var(--oct-space-6);
+    scroll-padding-block-end: var(--oct-space-6);
+    mask-image: linear-gradient(
+      to bottom,
+      var(--oct-fg) calc(100% - var(--board-lane-fade-bottom)),
+      transparent
+    );
+    animation: board-lane-fade-bottom linear both;
+    animation-range: calc(100% - var(--oct-space-6)) 100%;
+    animation-timeline: scroll(self block);
+  }
+}
+
+@keyframes board-lane-fade-bottom {
+  from {
+    --board-lane-fade-bottom: var(--oct-space-6);
+  }
+
+  to {
+    --board-lane-fade-bottom: 0px;
+  }
 }
 
 .code-board .board-col-body > li {
@@ -185,9 +229,7 @@
   text-overflow: ellipsis;
 }
 
-/* Waiting remains a server-derived status, but the board no longer turns
-   every blocked card into a brass warning banner. */
-.code-board .st-waiting,
+/* What a card waits on is quiet text: the lane's mark carries the amber. */
 .code-board .board-card-facts .fact.warn,
 .code-board .board-card-blocked {
   color: var(--oct-muted);
@@ -295,7 +337,7 @@ ul.board-col-body {
 /* the column heading is an h2 for the document outline; a long Project
    name truncates rather than wrapping the count onto a second line */
 .board-col-head h2 {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -310,6 +352,11 @@ ul.board-col-body {
   gap: var(--oct-space-2);
   padding-right: 0;
   overflow: visible;
+}
+
+/* The page is the sections' one scroller, so a section's head stays with it. */
+.code-board .board[data-grouping="project"] .board-col-head {
+  position: static;
 }
 
 /* the visible status chip must not compress against a long title */
@@ -330,54 +377,21 @@ ul.board-col-body {
 }
 
 @media (max-width: 260px) {
-  /* When the user zooms in, the column width may exceed the viewport. Keep
-     the board horizontally scrollable and shrink the minimum column width so a
-     single column is still usable. */
-  .board {
-    grid-template-columns: repeat(4, minmax(180px, 1fr));
-  }
-
   .code-board .board-card-facts .fact {
     white-space: normal;
   }
 }
 
-/* The running mark keeps the same slot as the idle clock. */
-.board-status-mark {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  color: var(--oct-muted);
-}
-
-.board-status-mark[data-status="in-progress"] {
-  color: var(--oct-fg);
-}
-
-.board-status-mark[data-status="done"] {
-  color: var(--oct-fg-2);
-}
-
-.board-status-mark__dot {
-  width: 12px;
-  height: 12px;
-  border: 1px solid currentColor;
-  border-radius: var(--oct-radius-pill);
-}
-
-:root[data-octant-style="colour"] .board-status-mark[data-status="in-progress"] {
-  color: var(--octant-palette-blue);
-}
-
-:root[data-octant-style="colour"] .board-status-mark[data-status="waiting"] {
-  color: var(--octant-palette-purple);
-}
-
-:root[data-octant-style="colour"] .board-status-mark[data-status="done"] {
-  color: var(--octant-palette-green);
+/* Why every card is in the group, once beside its name. It gives way before
+   the name does. */
+.board-group-note {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin-inline-start: var(--oct-space-1);
+  font-weight: var(--oct-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Card footer with the provider mark, branch and signed diff. */
@@ -512,10 +526,12 @@ ul.board-col-body {
 }
 
 /* 20rem, as on the page tables, so the search ends at one x on Projects,
-   Artifacts and the Board. */
+   Artifacts and the Board. It starts at its least width and grows, so on a
+   narrow page the search gives way before a button drops to a line alone. */
 .code-board .code-board__search {
-  flex: 0 1 20rem;
+  flex: 1 1 0px;
   min-width: min(100%, max(160px, 10em));
+  max-width: 20rem;
 }
 
 .code-board__filters {
@@ -529,15 +545,6 @@ ul.board-col-body {
   gap: var(--oct-space-1);
   height: var(--oct-rail-button-h);
   padding: 0 12px;
-}
-
-.code-board__view-popover {
-  position: absolute;
-  top: calc(100% + var(--oct-space-1));
-  right: 0;
-  left: auto;
-  max-width: 100%;
-  z-index: 6;
 }
 
 /* The filters open as a bar under the toolbar and push the lanes down: as a
@@ -614,18 +621,11 @@ ul.board-col-body {
   background: var(--oct-wash-hover);
 }
 
-/* One dot form for every status, on or off: the check says which are on.
-   The shared dots are hollow for two statuses and filled for two, so beside
-   a faded "off" the dot told nothing. */
-.code-board__status-option > span .st {
-  background: currentColor;
-}
-
-/* An off chip has no check and centres its dot and words in the width the
+/* An off chip has no check and centres its mark and words in the width the
    check (12px and its 4px gap) takes when on, half on each side, so turning
    one off moves none of its neighbours; an empty check slot read as a gap
-   before the dot. It keeps the chip's edge as a quiet hairline, so its dot
-   stands inside a chip as the others' do: with no edge the dot read as
+   before the mark. It keeps the chip's edge as a quiet hairline, so its mark
+   stands inside a chip as the others' do: with no edge the mark read as
    indented 17px past the Status label above it. */
 .code-board__status-option input:not(:checked) + span {
   padding-inline: var(--oct-space-4);
@@ -669,11 +669,6 @@ ul.board-col-body {
   flex-direction: column;
 }
 
-.code-board__refresh {
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-}
-
 .code-board__view-toggle {
   display: inline-flex;
   height: var(--oct-rail-button-h);
@@ -682,22 +677,11 @@ ul.board-col-body {
   padding: 0 var(--oct-space-2);
 }
 
-/* Every control on the Board toolbar is one 28px rail control: the Board
-   and Group segmented choices, the search, Filters, Refresh, and View. The
-   segmented track keeps a 2px inset around 24px items so it lands on the
-   same height as the buttons beside it. */
+/* Every control on the Board toolbar is one 28px rail control: the search,
+   Filter, a branch preview and View. */
 .code-board .surface-toolbar > button {
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
-}
-
-.code-board .surface-toolbar [data-slot="toggle-group"] {
-  padding: 2px;
-}
-
-.code-board .surface-toolbar [data-slot="toggle-group-item"] {
-  height: calc(var(--oct-rail-button-h) - 4px);
-  min-height: 0;
 }
 
 .code-board__card-details summary {
@@ -718,18 +702,15 @@ ul.board-col-body {
   background: var(--oct-wash-pressed);
 }
 
-/* One column of labels and one of choices, so both switches start at one x,
-   inside the popover's 12px inset; the checkbox spans both. */
+/* One column of labels and one of choices, so every switch starts at one x,
+   inside the popover's 12px inset. */
 .code-board__view-popover {
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
-  left: auto;
-  right: 0;
   /* As wide as its longest row, so "Group by" stays on one line. */
   width: max-content;
   min-width: 220px;
-  max-width: none;
   padding: var(--oct-space-3);
   gap: var(--oct-space-2) var(--oct-space-4);
 }
@@ -738,26 +719,12 @@ ul.board-col-body {
   display: contents;
 }
 
-.code-board__view-popover > :is(.code-board__layout, .code-board__grouping),
-.code-board__view-row > :is(.code-board__layout, .code-board__grouping) {
+.code-board__view-row > [data-slot="toggle-group"] {
   justify-self: start;
-}
-
-.code-board__view-popover > label {
-  grid-column: 1 / -1;
 }
 
 .code-board__view-label {
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-}
-
-.code-board__view-popover label {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg);
   font-size: var(--oct-text-detail);
 }
 
@@ -769,24 +736,22 @@ ul.board-col-body {
   margin: 0 0 var(--oct-space-3);
 }
 
-/* Keep overflow inside the pane, even for a long branch or a large diff. */
+/* Keep overflow inside the pane, even for a long branch or a large diff. The
+   outside edges keep the shadow inset of the lanes and the stacked cards:
+   without it the last lane alone made the whole board scroll sideways. */
 .code-board__body {
-  padding: 0 0 var(--oct-space-6);
+  flex: none;
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1) calc(var(--oct-space-12) + var(--oct-space-4));
   overflow-x: auto;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
-/* Leave the same space on the outside edges as the shadow inset in each
-   lane. Otherwise the last lane alone makes the whole board scroll sideways. */
-.code-board__body[data-grouping="status"]:not([data-layout="list"]) {
-  margin-inline: calc(-1 * var(--oct-space-1));
-  padding-inline: var(--oct-space-1);
-}
-
+/* The sections flow down the page, which scrolls them. */
 .code-board__body[data-grouping="project"] {
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .code-board .code-board__card-details {
@@ -910,9 +875,42 @@ ul.board-col-body {
   padding: 0;
 }
 
+/* A narrow board stacks the lanes' cards at the gap they keep in a lane. */
+.code-board__list-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-board__list-cards > li {
+  min-width: 0;
+}
+
 .code-board__list .issuerow {
   display: grid;
   gap: var(--oct-space-1);
+}
+
+/* Settle stands at the end of a finished row's title line; what follows keeps
+   the row's whole width. */
+.code-board__list .issuerow:has(> .settle-thread) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.code-board__list .issuerow:has(> .settle-thread) > * {
+  grid-column: 1 / -1;
+}
+
+.code-board__list .issuerow:has(> .settle-thread) > .issuerow-main {
+  grid-column: 1;
+}
+
+.code-board__list .issuerow:has(> .settle-thread) > .settle-thread {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .code-board__list .issuerow .issuerow-title,
@@ -946,10 +944,4 @@ ul.board-col-body {
   font-weight: var(--oct-weight-medium);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
-}
-
-/* An outline button rests on the in-page card's fill, a step lighter than the
-   page in dark; on the page's card token it stood darker, a hole in the page. */
-.code-board {
-  --octant-outline-rest: var(--octant-card-surface);
 }

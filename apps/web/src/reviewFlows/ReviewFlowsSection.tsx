@@ -41,8 +41,10 @@ import {
   INSTRUCTIONS_SECRET_WARNING,
 } from "../settings/OctantInstructionsSettings";
 import {
+  SettingsAddRow,
   SettingsEmptyRow,
   SettingsSection,
+  SettingsSkeletonRows,
   revealSettingsAncestors,
   useRevealedFocus,
 } from "../settings/primitives";
@@ -53,7 +55,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { ChevronRight, Ellipsis, Plus } from "../ui/icons";
+import { ChevronRight, Ellipsis } from "../ui/icons";
 import { ReviewFlowLimits } from "./ReviewFlowLimits";
 import { ReviewFlowStageBox, stageName } from "./ReviewFlowStageBox";
 import {
@@ -234,7 +236,14 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
     );
   }
   if (!ready || view === undefined || settings === undefined) {
-    return <p role="status">Loading review flows…</p>;
+    // The heading stands where it will, so nothing below it moves when the flows arrive.
+    return (
+      <section aria-label="Review flows" className="review-flows">
+        <SettingsSection description={SECTION_NOTE} title="Review flows">
+          <SettingsSkeletonRows label="Loading review flows…" />
+        </SettingsSection>
+      </section>
+    );
   }
 
   const document = flows.document;
@@ -549,7 +558,15 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
     void apply((stored) => moveFlow(stored, at, by), { kind: "flow", flow: at + by });
   };
 
+  /** Whether the form holds words the stored flow does not. */
+  const draftChanged = (current: FlowDraft) => {
+    const flow = current.at === "new" ? undefined : document.flows[current.at];
+    return (
+      flow === undefined || flow.name !== current.name.trim() || flow.when !== current.when.trim()
+    );
+  };
   const saveDraft = async (current: FlowDraft) => {
+    if (!draftChanged(current)) return;
     const text = { name: current.name.trim(), when: current.when.trim() };
     const at = current.at;
     const saved = await apply(
@@ -642,7 +659,12 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
           ) : null}
         </OctantField>
         <div className="review-flow__form-actions settings-view__actions">
-          <OctantButton onClick={() => void saveDraft(current)} size="sm" variant="secondary">
+          <OctantButton
+            disabled={!draftChanged(current)}
+            onClick={() => void saveDraft(current)}
+            size="sm"
+            variant="secondary"
+          >
             {current.at === "new" ? "Add flow" : "Save"}
           </OctantButton>
           <OctantButton onClick={() => cancelDraft(current)} size="sm" variant="ghost">
@@ -700,7 +722,7 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
                       disabled: at === document.flows.length - 1,
                       onSelect: () => moveFlowBy(at, 1),
                     },
-                    { label: "Delete", destructive: true, onSelect: () => setDeleting(at) },
+                    { label: "Delete…", destructive: true, onSelect: () => setDeleting(at) },
                   ]}
                   align="end"
                   items={[]}
@@ -767,9 +789,8 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
                   });
                 }}
                 size="sm"
-                variant="ghost"
+                variant="secondary"
               >
-                <Plus aria-hidden="true" size={16} />
                 Add stage
               </OctantButton>
             </li>
@@ -889,6 +910,23 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
   const deletingFlow = deleting === undefined ? undefined : document.flows[deleting];
   const flowsProblem = problemAt("flows");
   const checksProblem = problemAt("other-checks");
+  const flowsRefusal =
+    flowsProblem === undefined ? null : (
+      <OctantFieldError className="review-flows__refusal">{flowsProblem}</OctantFieldError>
+    );
+  const addFlowButton = (
+    <OctantButton
+      data-add-flow=""
+      onClick={() => {
+        setProblem(undefined);
+        setDraft({ at: "new", name: "", when: "" });
+      }}
+      size="sm"
+      variant="secondary"
+    >
+      Add flow
+    </OctantButton>
+  );
 
   return (
     <section aria-label="Review flows" className="review-flows" ref={root}>
@@ -906,24 +944,30 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
         description={SECTION_NOTE}
         title="Review flows"
       >
-        {notice === undefined ? null : (
-          <OctantAlert role="status" tone="warning">
-            {notice}
-          </OctantAlert>
+        {notice === undefined && canChange && props.agentsOn !== false ? null : (
+          <div className="review-flows__notices">
+            {notice === undefined ? null : (
+              <OctantAlert role="status" tone="warning">
+                {notice}
+              </OctantAlert>
+            )}
+            {canChange ? null : (
+              <OctantAlert tone="neutral">{INSTRUCTIONS_READ_ONLY_NOTE}</OctantAlert>
+            )}
+            {props.agentsOn === false ? (
+              <OctantAlert
+                action={
+                  <OctantButton onClick={openAgentsSetting} size="sm" variant="secondary">
+                    Open Agents
+                  </OctantButton>
+                }
+                tone="warning"
+              >
+                Agents are off, so checks by a role do not run.
+              </OctantAlert>
+            ) : null}
+          </div>
         )}
-        {canChange ? null : <OctantAlert tone="neutral">{INSTRUCTIONS_READ_ONLY_NOTE}</OctantAlert>}
-        {props.agentsOn === false ? (
-          <OctantAlert
-            action={
-              <OctantButton onClick={openAgentsSetting} size="sm" variant="secondary">
-                Open Agents
-              </OctantButton>
-            }
-            tone="warning"
-          >
-            Agents are off, so checks by a role do not run.
-          </OctantAlert>
-        ) : null}
         <div
           aria-label="Flows"
           className="setgroup review-flows__flows"
@@ -935,38 +979,35 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
           tabIndex={-1}
         >
           {document.flows.length === 0 && draft?.at !== "new" ? (
-            <SettingsEmptyRow>No flows yet.</SettingsEmptyRow>
+            <SettingsEmptyRow
+              {...(canChange
+                ? {
+                    action: (
+                      <span className="settings-view__actions">
+                        <OctantButton onClick={() => setExamples(true)} size="sm" variant="ghost">
+                          Start from examples…
+                        </OctantButton>
+                        {addFlowButton}
+                      </span>
+                    ),
+                  }
+                : {})}
+            >
+              No flows yet.
+            </SettingsEmptyRow>
           ) : null}
           {document.flows.map(flowBlock)}
           {draft?.at === "new" ? (
             <div className="review-flow">{flowForm(draft, "New flow", undefined)}</div>
           ) : null}
-          {canChange && draft?.at !== "new" ? (
-            <div className="review-flows__foot settings-view__actions">
-              {flowsProblem === undefined ? null : (
-                <OctantFieldError className="review-flows__foot-problem">
-                  {flowsProblem}
-                </OctantFieldError>
-              )}
-              {document.flows.length === 0 ? (
-                <OctantButton onClick={() => setExamples(true)} size="sm" variant="ghost">
-                  Start from examples
-                </OctantButton>
-              ) : null}
-              <OctantButton
-                data-add-flow=""
-                onClick={() => {
-                  setProblem(undefined);
-                  setDraft({ at: "new", name: "", when: "" });
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                <Plus aria-hidden="true" size={16} />
-                Add flow
-              </OctantButton>
-            </div>
-          ) : null}
+          {canChange && document.flows.length > 0 && draft?.at !== "new" ? (
+            <SettingsAddRow>
+              {flowsRefusal}
+              {addFlowButton}
+            </SettingsAddRow>
+          ) : (
+            flowsRefusal
+          )}
         </div>
         {document.flows.length === 0 && document.otherChecks.length === 0 ? null : (
           <div
@@ -984,9 +1025,9 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
             ) : null}
             {document.otherChecks.map(checkBlock)}
             {canChange ? (
-              <div className="review-flows__foot settings-view__actions">
+              <SettingsAddRow>
                 {checksProblem === undefined ? null : (
-                  <OctantFieldError className="review-flows__foot-problem">
+                  <OctantFieldError className="review-flows__refusal">
                     {checksProblem}
                   </OctantFieldError>
                 )}
@@ -1005,10 +1046,9 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
                   size="sm"
                   variant="secondary"
                 >
-                  <Plus aria-hidden="true" size={16} />
                   Add check
                 </OctantButton>
-              </div>
+              </SettingsAddRow>
             ) : null}
           </div>
         )}
@@ -1027,7 +1067,7 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
       </SettingsSection>
       {examples ? (
         <OctantConfirmDialog
-          confirmLabel="Use these"
+          confirmLabel="Use these flows"
           details={
             <ul aria-label="Example flows" className="review-flows-examples">
               {EXAMPLE_REVIEW_FLOWS.map((flow) => (
@@ -1046,14 +1086,14 @@ export function ReviewFlowsSection(props: ReviewFlowsSectionProps) {
             setExamples(false);
             void apply(withExampleFlows, { kind: "flows" });
           }}
-          title="Example flows"
+          title="Use these example flows?"
         >
-          Nothing is saved until you choose Use these. You can change any flow afterwards.
+          Nothing is saved until you choose Use these flows. You can change any flow afterwards.
         </OctantConfirmDialog>
       ) : null}
       {deleting === undefined || deletingFlow === undefined ? null : (
         <OctantConfirmDialog
-          confirmLabel="Delete"
+          confirmLabel="Delete flow"
           destructive
           onCancel={() => setDeleting(undefined)}
           onConfirm={() => {

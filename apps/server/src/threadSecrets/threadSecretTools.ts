@@ -138,7 +138,8 @@ export function threadSecretOperations(options: {
     runWithSecret: async (input, signal) => {
       const decoded = decodeThreadSecretRunInput(input);
       if (Result.isFailure(decoded)) return invalid;
-      if (options.planning()) return replyRefused("plan", "Plan runs no commands with secrets.");
+      if (options.planning())
+        return replyRefused("plan", "Plan access runs no commands with secrets.");
       if (options.onServer)
         return replyRefused(
           "server-project",

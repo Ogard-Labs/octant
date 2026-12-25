@@ -10,7 +10,7 @@ import type {
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons";
+import { CircleDot, Filter, Inbox, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import {
   useContext,
@@ -49,8 +49,8 @@ import {
   type PendingRequestRowEntry,
   type PendingRequestRowsSource,
 } from "../pendingRequests/usePendingRequestRows";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Surface, SurfaceHeader, useAnsweredAt } from "../surface/SurfaceHeader";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
@@ -66,6 +66,7 @@ import {
   groupInboxByProject,
   inboxAskItem,
   inboxAttentionMeta,
+  inboxAttentionState,
   inboxFilterCounts,
   inboxRequestItem,
   inboxWaitingItems,
@@ -77,8 +78,16 @@ import {
   type InboxFilter,
   type InboxWaitingItem,
 } from "./inboxModel";
+import {
+  InboxFinishedSection,
+  inboxFinishedSentence,
+  useInboxFinishedThreads,
+} from "./InboxFinished";
 import { markInboxKeySeen, useSeenInboxKeys } from "./inboxSeen";
-import { ProjectIcon } from "../projects/ProjectIcon";
+import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
+import type { SettleListed } from "../threadBoard/SettleThread";
+import { StatusMark } from "../ui/StatusMark";
+import { ProjectMark } from "../projects/ProjectMark";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 /**
@@ -105,7 +114,10 @@ export interface InboxViewProps {
   /** The window-wide read includes earlier turns, suggestions and paired hosts. */
   readonly decisionAccess?: DecisionAccess;
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
-  readonly onClose: () => void;
+  /** The Board's reads, for the finished threads under what needs an answer; absent hides them. */
+  readonly finished?: ThreadBoardSource | undefined;
+  /** Settle on a finished thread's row; absent where the window cannot send it. */
+  readonly settleListed?: SettleListed | undefined;
   /** Absent while the GitHub issues read is not connected; hides the section. */
   readonly loadAssignedGithubWork?: () => Promise<GithubCatalogueReadResponse>;
   /** Absent while Linear issue browsing is not connected; hides the section. */
@@ -115,6 +127,9 @@ export interface InboxViewProps {
   /** The one action from an empty Inbox: start a thread in the current mode. */
   readonly onStartThread?: () => void;
 }
+
+/** The empty list's title. It claims no more than it knows: finished threads may stand below. */
+const NOTHING_ASKED = "Nothing needs an answer";
 
 type GithubSection =
   | { readonly kind: "loading" }
@@ -131,8 +146,9 @@ type LinearSection =
 /**
  * Everything waiting on the user, in one glance: threads blocked on an
  * approval or question, decisions finished turns asked (answered right here,
- * as the thread's next turn), finished turns, and open GitHub/Linear work
- * assigned to the connected accounts. Rows are pointers — a thread opens in its own
+ * as the thread's next turn), and open GitHub/Linear work assigned to the
+ * connected accounts. The finished threads the Board lists stand below, with a
+ * count of their own: they ask nothing. Rows are pointers — a thread opens in its own
  * surface, external work opens where it lives — so the inbox never becomes a
  * fourth browser. A source that fails reports on its own section; the others
  * still render.
@@ -278,6 +294,10 @@ export function InboxView(props: InboxViewProps) {
     restoreScroll.current = undefined;
   }, [loading]);
   const workflowRuns = useWorkflowRunsAccess();
+  const finished = useInboxFinishedThreads(
+    props.finished,
+    `${String(source?.feedRevision ?? 0)}:${String(refreshNonce)}`,
+  );
   // Questions use their exact pending request so attention deferral does not
   // hide an execution approval or create a duplicate thread attention row.
   const decisionRows = (localUnavailable ? [] : (requestRows ?? [])).filter(
@@ -297,16 +317,10 @@ export function InboxView(props: InboxViewProps) {
     decisionRows,
     (request) => request.kind === "question" || isLeadQuestionPendingRequest(request),
   );
-  // Only a current decision accounts for the latest finished turn.
-  const deciding = threadsWith(
-    decisionRows,
-    (request) => request.kind === "decision" && !request.historical,
-  );
   const attentionItems = props.attentionItems.filter(
     (item) =>
       !(item.signal.reason === "approval-required" && approving.has(inboxThreadKey(item.signal))) &&
-      !(item.signal.reason === "question-asked" && asking.has(inboxThreadKey(item.signal))) &&
-      !(item.signal.reason === "turn-finished" && deciding.has(inboxThreadKey(item.signal))),
+      !(item.signal.reason === "question-asked" && asking.has(inboxThreadKey(item.signal))),
   );
 
   const waiting = [
@@ -369,7 +383,10 @@ export function InboxView(props: InboxViewProps) {
   const requestCounts = inboxFilterCounts(
     [...waiting, ...pairedOpen.map(({ item }) => item)],
     suggestions,
+    finished.threads.length,
   );
+  const showFinished = filter === "all" || filter === "finished";
+  const finishedCount = showFinished ? finished.threads.length : 0;
   const showSections = visibleSections.length > 0 || (paired?.asks.length ?? 0) > 0;
   const counts = {
     ...requestCounts,
@@ -419,6 +436,11 @@ export function InboxView(props: InboxViewProps) {
     });
   }
 
+  function openThread(signal: ThreadAttentionSignal) {
+    remember(signal.source, signal.threadId);
+    props.onOpenThread(signal);
+  }
+
   // The Decisions panel shares the same source. Only Inbox rows start a return trip.
   function fromInbox<T extends { readonly mode: OctantMode; readonly threadId: string }>(
     open: (row: T) => void,
@@ -433,7 +455,14 @@ export function InboxView(props: InboxViewProps) {
   // too, which has no decision source and so no app clock. The page keeps its
   // own minute tick, cleared on unmount.
   const today = useMinuteTick();
-  const refreshing = github.kind === "refreshing" || linear.kind === "refreshing";
+  const githubPage = "page" in github ? github.page : github.kind;
+  const linearPage = "page" in linear ? linear.page : linear.kind;
+  const settled =
+    (access === undefined || read?.status === "ready") &&
+    finished.status !== "loading" &&
+    (loadGithub === undefined || githubPage !== "loading") &&
+    (loadLinear === undefined || linearPage !== "loading");
+  const updatedAt = useAnsweredAt(settled, [read, finished.status, githubPage, linearPage]);
 
   return (
     <Surface
@@ -442,18 +471,21 @@ export function InboxView(props: InboxViewProps) {
       className="inbox-page"
       header={
         <SurfaceHeader
-          onBack={props.onClose}
           title="Inbox"
-          {...(counts.all === 0
-            ? {}
-            : {
-                detail: inboxStateSentence(
-                  counts.all,
-                  counts.urgent,
-                  today.getTime(),
-                  access === undefined ? "thread" : "item",
-                ),
-              })}
+          {...(externalSectionsPresent || access !== undefined || finished.status !== "off"
+            ? {
+                refresh: {
+                  label: "Refresh Inbox",
+                  updatedAt,
+                  busy: !settled || github.kind === "refreshing" || linear.kind === "refreshing",
+                  onRefresh: () => {
+                    if (access !== undefined) refresh();
+                    setRefreshNonce((nonce) => nonce + 1);
+                  },
+                },
+              }
+            : {})}
+          {...(counts.all === 0 ? {} : { detail: inboxDateLine(counts.urgent, today.getTime()) })}
         />
       }
     >
@@ -484,40 +516,21 @@ export function InboxView(props: InboxViewProps) {
               />
             )}
           </OctantTabsList>
-          {/* Filter and Refresh share the tabs' row at one height. Refresh on
-              the title's row alone put its tooltip over Filter below it. */}
-          <div className="inbox-page__actions">
-            <OctantButton
-              aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
-              aria-expanded={filtersOpen}
-              aria-label="Inbox filters"
-              className="inbox-page__filter"
-              onClick={() => setFiltersOpen(!filtersOpen)}
-              type="button"
-              variant="ghost"
-            >
-              <Filter aria-hidden="true" size={16} />
-              <span>Filter</span>
-              {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
-                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
-              )}
-            </OctantButton>
-            {externalSectionsPresent || access !== undefined ? (
-              <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"} side="top">
-                <OctantIconButton
-                  label={refreshing ? "Refreshing…" : "Refresh"}
-                  onClick={() => {
-                    if (access !== undefined) refresh();
-                    setRefreshNonce((nonce) => nonce + 1);
-                  }}
-                  title=""
-                  type="button"
-                >
-                  <RefreshCw aria-hidden="true" size={16} />
-                </OctantIconButton>
-              </OctantTooltip>
-            ) : null}
-          </div>
+          <OctantButton
+            aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
+            aria-expanded={filtersOpen}
+            aria-label="Inbox filters"
+            className="inbox-page__filter"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            type="button"
+            variant="ghost"
+          >
+            <Filter aria-hidden="true" size={16} />
+            <span>Filter</span>
+            {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
+              <OctantStatusDot small tone="accent" className="work-list__active-dot" />
+            )}
+          </OctantButton>
         </div>
         <InboxCard
           actions={
@@ -531,7 +544,9 @@ export function InboxView(props: InboxViewProps) {
                 }}
                 value={[filter]}
               >
-                {INBOX_FILTERS.map((entry) => (
+                {INBOX_FILTERS.filter(
+                  ({ id }) => id !== "finished" || props.finished !== undefined,
+                ).map((entry) => (
                   <OctantToggleGroupItem key={entry.id} value={entry.id}>
                     {entry.label}
                     <span className="oct-meta">{counts[entry.id]}</span>
@@ -562,42 +577,53 @@ export function InboxView(props: InboxViewProps) {
             </p>
           )}
           {groups.length === 0 && !showSections && !unavailable && !loading && !truncated ? (
-            <div className="surface-page-empty">
-              <OctantEmpty
-                icon={<Inbox size={20} />}
-                layout="line"
-                {...(filter === "all"
-                  ? { title: "Nothing needs you", detail: activeFilter?.empty ?? "" }
-                  : { title: activeFilter?.empty ?? "" })}
-                {...(filter !== "all"
-                  ? {
-                      action: (
-                        <OctantButton
-                          onClick={() => setFilter("all")}
-                          size="sm"
-                          type="button"
-                          variant="outline"
-                        >
-                          Show all
-                        </OctantButton>
-                      ),
-                    }
-                  : props.onStartThread !== undefined
+            finishedCount > 0 ? (
+              // The page is not empty: the finished threads stand right below.
+              filter === "all" ? (
+                <OctantEmpty
+                  detail={inboxFinishedSentence(finishedCount)}
+                  layout="line"
+                  title={NOTHING_ASKED}
+                />
+              ) : null
+            ) : (
+              <div className="surface-page-empty">
+                <OctantEmpty
+                  icon={<Inbox size={20} />}
+                  layout="line"
+                  {...(filter === "all"
+                    ? { title: NOTHING_ASKED, detail: activeFilter?.empty ?? "" }
+                    : { title: activeFilter?.empty ?? "" })}
+                  {...(filter !== "all"
                     ? {
                         action: (
                           <OctantButton
-                            onClick={props.onStartThread}
+                            onClick={() => setFilter("all")}
                             size="sm"
                             type="button"
                             variant="outline"
                           >
-                            Start a thread
+                            Show all
                           </OctantButton>
                         ),
                       }
-                    : {})}
-              />
-            </div>
+                    : props.onStartThread !== undefined
+                      ? {
+                          action: (
+                            <OctantButton
+                              onClick={props.onStartThread}
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                            >
+                              Start a thread
+                            </OctantButton>
+                          ),
+                        }
+                      : {})}
+                />
+              </div>
+            )
           ) : (
             groups.map((group) => (
               <section
@@ -609,17 +635,15 @@ export function InboxView(props: InboxViewProps) {
                 group.items[0]?.key === current &&
                 group.projectKey !== "" ? null : (
                   <h3 className="inbox-group__head">
-                    {group.projectKey === "" ? (
-                      <Folder aria-hidden="true" className="icon" size={16} />
-                    ) : (
-                      <ProjectIcon
-                        fallback={<Folder aria-hidden="true" className="icon" size={16} />}
-                        projectId={group.projectKey}
-                        size={16}
-                      />
-                    )}
+                    <ProjectMark
+                      name={group.name}
+                      {...(group.projectKey === "" ? {} : { projectId: group.projectKey })}
+                    />
                     <span className="oct-row-label">{group.name}</span>
-                    <span className="oct-meta">{group.items.length}</span>
+                    {/* One group's count is the tab's own, said just above it. */}
+                    {groups.length === 1 ? null : (
+                      <span className="oct-meta">{group.items.length}</span>
+                    )}
                     {group.urgentCount === 0 ? null : (
                       <span className="oct-meta inbox-view__urgent">{`${group.urgentCount} urgent`}</span>
                     )}
@@ -634,6 +658,7 @@ export function InboxView(props: InboxViewProps) {
                             ? "surface-row inbox-row decisions-view__card"
                             : "surface-row inbox-row"
                         }
+                        data-open={item.key === current || undefined}
                         key={item.key}
                       >
                         {access ? (
@@ -672,7 +697,11 @@ export function InboxView(props: InboxViewProps) {
                         )}
                       </li>
                     ) : item.kind === "workflow" ? (
-                      <li className="surface-row inbox-row" key={item.key}>
+                      <li
+                        className="surface-row inbox-row"
+                        data-open={item.key === current || undefined}
+                        key={item.key}
+                      >
                         <WorkflowQuestionRow
                           now={decisions?.now ?? 0}
                           onAnswered={refresh}
@@ -708,16 +737,16 @@ export function InboxView(props: InboxViewProps) {
                       <li className="surface-row inbox-row" key={item.key}>
                         <OctantButton
                           className="inbox-view__row"
-                          onClick={() => {
-                            remember(item.item.signal.source, item.item.signal.threadId);
-                            props.onOpenThread(item.item.signal);
-                          }}
+                          onClick={() => openThread(item.item.signal)}
                           type="button"
                           variant="bare"
                         >
                           <span className="surface-row__copy">
                             <span className="oct-row-label">{item.item.signal.title}</span>
-                            <span className="oct-meta">{inboxAttentionMeta(item.item)}</span>
+                            <span className="oct-meta inbox-view__reason">
+                              <StatusMark state={inboxAttentionState(item.item)} />
+                              {inboxAttentionMeta(item.item)}
+                            </span>
                             {item.item.signal.detail === undefined ? null : (
                               <span className="oct-row-detail">{item.item.signal.detail}</span>
                             )}
@@ -737,6 +766,15 @@ export function InboxView(props: InboxViewProps) {
                 <PairedDecisionCards paired={paired} now={now} />
               ) : null}
             </div>
+          ) : null}
+          {showFinished ? (
+            <InboxFinishedSection
+              finished={finished}
+              now={today.getTime()}
+              onOpenThread={openThread}
+              projectNames={projectNames}
+              settleListed={props.settleListed}
+            />
           ) : null}
         </InboxCard>
         <div className="inbox-page__side">
@@ -1059,25 +1097,17 @@ function InboxCard(props: {
 }
 
 /**
- * The page's state in one line beside the title: today's date in the person's
- * locale and what waits. No greeting by time of day. An empty page has no such
- * line: the card below already says nothing is there, so the header would say
- * it twice.
+ * The line beside the title: today's date in the person's locale, and how much
+ * of what waits is urgent. No greeting by time of day, and no count of what
+ * waits: Needs you carries that one. An empty page has no such line.
  */
-export function inboxStateSentence(
-  waiting: number,
-  urgent: number,
-  now: number,
-  noun: "thread" | "item" = "thread",
-): string {
+export function inboxDateLine(urgent: number, now: number): string {
   const date = new Intl.DateTimeFormat(undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",
   }).format(now);
-  const state =
-    waiting === 1 ? `1 ${noun} is waiting on you.` : `${waiting} ${noun}s are waiting on you.`;
-  return urgent === 0 ? `${date} · ${state}` : `${date} · ${state} ${urgent} urgent.`;
+  return urgent === 0 ? date : `${date} · ${String(urgent)} urgent`;
 }
 
 /** The threads whose listed request is of one find-only kind. */

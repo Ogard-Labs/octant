@@ -33,7 +33,9 @@ describe("Project default mode", () => {
     const onChange = vi.fn(async () => true);
     render(<ProjectPermissionModeSection onChange={onChange} project={project("work")} />);
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Default mode for this Project" }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Default access for this Project" }),
+    );
     await userEvent.click(await screen.findByRole("option", { name: "Plan" }));
 
     expect(onChange).toHaveBeenCalledWith("plan");
@@ -47,7 +49,7 @@ describe("Project default mode", () => {
       />,
     );
     expect(
-      screen.getByRole("combobox", { name: "Default mode for this Project" }),
+      screen.getByRole("combobox", { name: "Default access for this Project" }),
     ).toHaveTextContent("Accept edits");
   });
 
@@ -101,14 +103,18 @@ describe("Project default mode", () => {
         project={project("work", { defaultFullAccessSandbox: true })}
       />,
     );
-    await userEvent.click(screen.getByRole("combobox", { name: "Default mode for this Project" }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Default access for this Project" }),
+    );
     await userEvent.click(await screen.findByRole("option", { name: "Auto" }));
     expect(onChange).toHaveBeenCalledWith("auto");
   });
 
   it("offers Plan for a Code Project", async () => {
     render(<ProjectPermissionModeSection onChange={async () => true} project={project("code")} />);
-    await userEvent.click(screen.getByRole("combobox", { name: "Default mode for this Project" }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Default access for this Project" }),
+    );
     expect(await screen.findByRole("option", { name: "Plan" })).toBeVisible();
   });
 });

@@ -51,13 +51,13 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
       ? view.thread.projectId
       : undefined;
   if (props.subject.mode !== "code" || threadId === undefined) {
-    return unavailable("Run and debug", "A program is debugged from a Code thread.");
+    return unavailable("debug", "It opens from a Code thread.");
   }
   if (checkoutId === undefined) {
-    return unavailable("Run and debug", "This thread has no checkout to debug in yet.");
+    return unavailable("debug", "This thread has no checkout to run a program in yet.");
   }
   if (client === undefined) {
-    return unavailable("Run and debug", "This window has no connection to this computer.");
+    return unavailable("debug", "This window can't reach this computer.");
   }
   return (
     <RunDebugPanel

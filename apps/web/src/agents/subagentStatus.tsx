@@ -1,15 +1,14 @@
-import { TriangleAlert, CircleCheck, CirclePause } from "../ui/icons";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
+import {
+  RUN_STATUS_PRESENTATION,
+  type RunPresentationState,
+} from "@octant/theme/work-presentation";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
+import { StatusMark } from "../ui/StatusMark";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 
 export { subagentRoleWord, subagentStatusWord } from "@octant/domain/subagent-words";
 
-/**
- * The four shapes a subagent's state takes on screen. Every one of them is
- * drawn as an icon *and* named in words beside it: the default theme is
- * monochrome, so neither the icon's shape nor any colour may carry the state
- * alone.
- */
+/** The four edges a subagent's card takes in the graph; its mark and word say the state. */
 export type SubagentPhase = "working" | "waiting" | "done" | "stopped";
 
 export function subagentPhase(lifecycleStatus: string): SubagentPhase {
@@ -34,11 +33,24 @@ export function subagentElapsedLabel(since: string, now: number): string {
   return `${Math.floor(minutes / 60)}h`;
 }
 
+function isRunPresentationState(status: string): status is RunPresentationState {
+  return Object.hasOwn(RUN_STATUS_PRESENTATION, status);
+}
+
+/** A status this build does not know still gets a mark, beside the host's own word. */
+const UNKNOWN_RUN: Pick<StatusPresentation, "glyph" | "tone"> = { glyph: "dot", tone: "neutral" };
+
+/** A subagent's state from the shared table, always drawn beside its word. */
 export function SubagentStatusIcon(props: { readonly lifecycleStatus: string }) {
-  const phase = subagentPhase(props.lifecycleStatus);
-  if (phase === "working") {
-    return <OctantSpinner className="subagent-status-icon" size={16} />;
-  }
-  const Icon = phase === "waiting" ? CirclePause : phase === "done" ? CircleCheck : TriangleAlert;
-  return <Icon aria-hidden="true" className="subagent-status-icon" size={16} />;
+  const { lifecycleStatus } = props;
+  return (
+    <StatusMark
+      className="subagent-status-icon"
+      state={
+        isRunPresentationState(lifecycleStatus)
+          ? RUN_STATUS_PRESENTATION[lifecycleStatus]
+          : UNKNOWN_RUN
+      }
+    />
+  );
 }

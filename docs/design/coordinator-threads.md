@@ -85,8 +85,8 @@ unanswered request until the person answers it.
   the role, lineage, switches, bounds, done-when condition, workers' level, or
   [the coordinator's own choices](#a-coordinators-own-choices).
 - **Several per Project.** A Code Project may have as many coordinators at
-  once as Settings › Limits › Coordinators per Project allows (default 4,
-  1 to 32), for separate lines of work (one for the backlog, one for a
+  once as Settings › Orchestration › Coordinators per Project allows
+  (default 4, 1 to 32), for separate lines of work (one for the backlog, one for a
   dependency audit). Each coordinator has its own workers. The host reads the
   setting when a person makes a coordinator or designates a planner; lowering
   it stops none that exist (maintainer decision, 2026-11-16; built, under
@@ -107,9 +107,9 @@ unanswered request until the person answers it.
 - **Code and Work.** Both Code Projects and Work Projects support coordinator
   threads while preserving strict mode and Project boundaries
   ([Architecture: modes](../architecture.md#modes-chat-work-and-code)). A Code
-  Project allows multiple coordinators (up to Settings › Limits › Coordinators
-  per Project) with Code worktree/checkout and model-role options. A Work
-  Project allows one designated coordinator thread at a time (person-designated
+  Project allows multiple coordinators (up to Settings › Orchestration ›
+  Coordinators per Project) with Code worktree/checkout and model-role options.
+  A Work Project allows one designated coordinator thread at a time (person-designated
   or cleared on the Project overview). Local Work workers stay inside that
   Project's confined folders. [Linked workers](#workers-on-linked-computers)
   stay in their destination Work Project. Both keep their Work thread kind
@@ -144,7 +144,7 @@ make changes itself.
   Rationale: the gate was a limit Octant added, and a coordinator that could
   not write handed every small edit to a worker. Under the thread's Strict,
   read as each turn starts, it reads and its workers write: its own file,
-  shell, and Git actions go through the same read-only gate Plan mode
+  shell, and Git actions go through the same read-only gate Plan access
   applies, at every level, Full access included (built). Reading the
   checkout, GitHub reads, Canvas, `ask-user`, Project memory, and the
   coordinator operations below stay offered there, and child runs it
@@ -173,9 +173,9 @@ make changes itself.
   setting lists them in the sidebar, on the board, or both, outside the
   coordinator, as a view preference with no authority (maintainer decision,
   2026-11-15; [Workspace: Coordinators](workspace.md#coordinators)). A worker is
-  still an ordinary Code thread on its own worktree, with its own delivery
-  target, review, and Done, and a person can open, stop, or archive it from the
-  panel or from the worker itself. On local host-started turns of a
+  still an ordinary Code thread on its own worktree, with its own branch and
+  review, and a person can open it from the panel and stop, settle, or archive
+  it as any other thread. On local host-started turns of a
   coordinator or worker thread (worker starts, coordinator/worker wakes, child
   and side-task deliveries, plan/worktree/restart continuations, and
   usage-limit resumes — never scheduled or webhook routine runs, peer-member
@@ -189,8 +189,8 @@ make changes itself.
 Rationale: a thread that may start other threads without asking, whose context
 keeps growing and keeps reading what its workers wrote, is the worst place to
 also hold write authority over the checkout. Keeping its own actions read-only
-means every change happens in a worker that has its own worktree, delivery
-target, review, and Done, which the person already knows how to check.
+means every change happens in a worker that has its own worktree, branch and
+review, which the person already knows how to check and settle.
 
 ## Starting workers
 
@@ -564,12 +564,14 @@ on). The person's fallback list is their consent (maintainer decision,
   channel, while the coordinator's state notice carries only the closed-set
   kind plus cached host-verified evidence (PR state/checks and changed-file
   counts) so the roster stays untainted.
-- **Opt-in automatic worker review.** **Automatic worker review** in Settings
-  › Orchestration › Coordinators (with per-Project override on the Project
-  overview, off by default) lets a coordinator under Start without asking
-  automatically start a cross-provider `task: "review"` worker once a
-  non-review worker finishes with observed file changes or an open PR, under
-  all normal open-worker, hourly, Strict, and Reviewer ask-first bounds. When
+- **Automatic worker review.** Off by default. A person turns it on in Settings
+  › Orchestration › Coordinators › **Automatic worker review**, and a Code
+  Project's overview has the same choice with **Use Settings**, **On** and
+  **Off**, its own section after Starting workers. While it is on, a
+  coordinator under Start without asking starts a cross-provider
+  `task: "review"` worker by itself once a non-review worker finishes with
+  observed file changes or an open PR, under all normal open-worker, hourly,
+  Strict, and Reviewer ask-first bounds. When
   the Project configures named Project actions, the auto-review prompt notes
   their names for verification (host execution gates remain under explicit
   Review flows / Project actions per [Review flows](review-flows.md)).
@@ -868,7 +870,9 @@ each step's helper through `octant_agents` and drives the run with
   the person, not a host ask, so it is not on the
   [Full access rule's](approvals.md#guardrail-levels-and-strict) list. The
   question lives in the run's journal, not in a turn, so it survives a restart
-  with its deadline. The person answers or withdraws it. An agent may too, only
+  with its deadline. The person answers or withdraws it: the choices stand
+  together as one group, and **Withdraw**, which ends the question without an
+  answer, stands apart from them at the row's far end. An agent may too, only
   at Full access and only on a step whose author allowed agents; Octant Shield
   and a provider's reviewer never answer one. A withdrawn question, or one past
   its author's timeout, is recorded unanswered, and the coordinator decides what
@@ -925,7 +929,8 @@ never starts work the coordinator's agent did not start.
 - **The person's side.** **Coordinator → Playbooks** in the
   pane header ([Workspace: Coordinators](workspace.md#coordinators))
   shows each live run and the Project's playbooks, and the person stops a
-  run, answers or withdraws a waiting step, and deletes a playbook there; the
+  run, answers or withdraws a waiting step, and deletes a playbook there, and
+  stopping and deleting each ask first; the
   three limits sit in Settings › Orchestration. Its routes (`/api/playbooks`)
   take only a session acting as the person: a local window, which reads only
   the runs of a thread in a Project it holds, or a device the host's person
@@ -938,7 +943,7 @@ never starts work the coordinator's agent did not start.
   the device for a paired device. Opening the routes to a person-paired
   device is a ruling reported to the maintainer for veto (2026-12-09). The
   phone shows Playbooks runs, step statuses, waiting-step ask cards, Retry
-  step, Stop run, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
+  step, Stop run…, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
   `useCoordinatorPlaybooks.ts`); a paired browser acting as the host's person
   offers the same Playbooks dialog from a coordinator thread's toolbar over
   the authenticated remote session port.
@@ -1142,7 +1147,8 @@ edits them is described in
   when it closes; **Edit in Settings** at its foot closes it and opens Model
   roles. On a designated planner the item opens the same dialog read-only. The
   Project conversation's pane header carries a **Coordinator** menu with that
-  item alone, which opens it read-only for the Project's own choices. After
+  item, which opens it read-only for the Project's own choices, and **Limits
+  and Done when…** before it. After
   **Stop coordinating** the menu, the item and an open dialog are gone.
 
 Not built: the choices on a Work Project's coordinator, and changing them from

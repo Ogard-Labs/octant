@@ -13,9 +13,10 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { CloudCopyForm, copyDestinations } from "./CloudDocumentDestination";
+import { CloudCopyForm, copyDestinations, selectionLabels } from "./CloudDocumentDestination";
 import { CloudEntries } from "./CloudFolder";
 import { CloudPane } from "./CloudPane";
 import { CloudSheetRange } from "./CloudSheetRange";
@@ -28,8 +29,8 @@ type Draft = NonNullable<Opened["draft"]> & {
   readonly onCopyRefusal?: "copy-only" | "conflict" | "refused";
 };
 type Native = Exclude<CloudDocumentEdit, { kind: "bytes" }>;
-const conflictNotice = "Conflict. The earlier change wasn’t saved.";
-const refusedNotice = "The earlier save was refused. Check your access.";
+const conflictNotice = "The original changed. The earlier change wasn't saved.";
+const refusedNotice = "Couldn't save the earlier change. Check your access.";
 type Success = "Saved" | "Copy saved";
 interface CheckedSave {
   readonly operationId: string;
@@ -83,6 +84,31 @@ function refusedCopy(draft: Draft): Draft {
 
 function sameSelection(a: CloudDocumentEdit, b: CloudDocumentEdit) {
   return a.kind === b.kind && (a.kind === "bytes" || (b.kind !== "bytes" && a.anchor === b.anchor));
+}
+
+/** What a checked save came to: a quiet line when it was saved, an alert when it was not. */
+function CheckedNotice(props: {
+  readonly notice: CheckedSave["notice"];
+  /** Another draft or check is on the page, so the line says which save it means. */
+  readonly earlier?: boolean;
+}) {
+  const { notice } = props;
+  if (notice === conflictNotice || notice === refusedNotice) {
+    return (
+      <OctantAlert layout="row" tone={notice === conflictNotice ? "warning" : "danger"}>
+        {notice}
+      </OctantAlert>
+    );
+  }
+  return (
+    <p className="oct-meta" role="status">
+      {props.earlier !== true
+        ? notice
+        : notice === "Saved"
+          ? "Earlier change saved."
+          : "Earlier copy saved."}
+    </p>
+  );
 }
 
 /** Reload only the same selection. Never move a draft to another revision or anchor. */
@@ -144,23 +170,25 @@ export function CloudDocumentReader(props: ReaderProps) {
   return (
     <CloudPane title={entry.title} onBack={props.onBack}>
       <p className="oct-meta">{props.detail}</p>
-      {request.checked && <p role="status">{request.checked.notice}</p>}
+      {request.checked && <CheckedNotice notice={request.checked.notice} />}
       {!read ? (
-        <OctantEmpty state="loading" title="Opening document" />
-      ) : read.outcome === "refused" ? (
         <OctantEmpty
-          state="warning"
-          title={entry.kind === "message" ? "Message body unavailable" : "This item is unavailable"}
-          message={
-            entry.kind === "message"
-              ? "You can still check for attachments."
-              : "Check this account’s access."
-          }
-          action={{
-            label: entry.kind === "message" ? "Retry message" : "Check access",
-            onClick: () => reload({ ...request }),
-          }}
+          state="loading"
+          title={entry.kind === "message" ? "Opening message" : "Opening document"}
         />
+      ) : read.outcome === "refused" ? (
+        entry.kind === "message" ? (
+          <OctantAlert layout="row" tone="danger" onRetry={() => reload({ ...request })}>
+            Couldn't open the message. You can still check for attachments.
+          </OctantAlert>
+        ) : (
+          <OctantEmpty
+            state="warning"
+            title="Couldn't open this item"
+            message="Check this account's access."
+            action={{ label: "Try again", onClick: () => reload({ ...request }) }}
+          />
+        )
       ) : (
         read.content.kind === "message" && (
           <p className="whitespace-pre-wrap">{read.content.text}</p>
@@ -179,6 +207,7 @@ function MailAttachments(props: ReaderProps) {
       opaqueRef={props.entry.opaqueRef}
       query=""
       onChoose={props.onChoose}
+      place="message"
     />
   ) : (
     <div>
@@ -325,13 +354,7 @@ function Selection(
         />
       )}
       {checked && !describedByDraft && (
-        <p className="oct-meta" role="status">
-          {(draft || pending) && checked.notice === "Saved"
-            ? "Earlier change saved."
-            : (draft || pending) && checked.notice === "Copy saved"
-              ? "Earlier copy saved."
-              : checked.notice}
-        </p>
+        <CheckedNotice earlier={draft !== undefined || pending} notice={checked.notice} />
       )}
       {pending ? (
         <>
@@ -394,10 +417,10 @@ function Selection(
           {conflict && (
             <>
               <OctantAlert layout="row" tone="warning">
-                Conflict. The original changed. Your edits are still here.
+                The original changed. Your edits are still here.
               </OctantAlert>
               {base.content.kind !== "bytes" && (
-                <div>
+                <div className="grid min-w-0 gap-1">
                   <h3 className="oct-meta">Current version · {base.content.anchor}</h3>
                   {rangePreview ?? <p className="whitespace-pre-wrap">{base.content.text}</p>}
                   <p className="oct-meta">
@@ -408,13 +431,13 @@ function Selection(
             </>
           )}
           {outcome === "refused" && (
-            <OctantAlert layout="row" tone="warning">
-              The save was refused. Check your access.
+            <OctantAlert layout="row" tone="danger">
+              Couldn't save your changes. Check your access.
             </OctantAlert>
           )}
           {editable && !canSave && !conflict && (
             <p className="oct-meta">
-              Save changes as a copy. The original can’t be safely replaced.
+              Save changes as a copy. The original can't be safely replaced.
             </p>
           )}
           {copy && opened.copyFormat ? (
@@ -439,7 +462,7 @@ function Selection(
                   disabled={busy || changedAnchor}
                   onClick={() => setCopy(true)}
                 >
-                  Save a copy
+                  Save a copy…
                 </OctantButton>
               )}
               <span className="oct-meta" role="status">
@@ -453,7 +476,7 @@ function Selection(
         {leaving && (
           <OctantConfirmDialog
             title="Leave this document?"
-            confirmLabel="Leave"
+            confirmLabel="Leave document"
             onCancel={() => setLeaving(false)}
             onConfirm={props.onBack}
           >
@@ -494,35 +517,26 @@ function NativeSelection(props: {
 }) {
   const { edit, anchor } = props;
   const [restoredChanges] = useState(props.dirty);
-  const fieldId = useId();
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
   const hint = {
-    paragraph: "Page layout and formatting aren’t shown.",
-    shape: "Slide layout and formatting aren’t shown.",
+    paragraph: "Page layout and formatting aren't shown.",
+    shape: "Slide layout and formatting aren't shown.",
     formula: edit.anchor.includes(":")
       ? "Separate cells with tabs and rows with line breaks."
       : undefined,
   }[edit.kind];
   const disabled = props.locked || props.dirty;
-  const selectionLabel = {
-    paragraph: "Paragraph number",
-    formula: "Cell or range",
-    shape: "Shape ID",
-  }[edit.kind];
+  const id = useId();
   const field = (
-    <div className="grid min-w-0 grid-cols-1 gap-1">
-      <label className="oct-meta" htmlFor={fieldId}>
+    <OctantField>
+      <OctantFieldLabel htmlFor={id + "-text"}>
         {label} · {edit.anchor}
         {props.editable ? "" : " · Read only"}
-      </label>
-      {hint && (
-        <span className="oct-meta" id={fieldId + "-hint"}>
-          {hint}
-        </span>
-      )}
+      </OctantFieldLabel>
+      {hint && <OctantFieldDescription id={id + "-hint"}>{hint}</OctantFieldDescription>}
       <OctantTextarea
-        id={fieldId}
-        aria-describedby={hint ? fieldId + "-hint" : undefined}
+        id={id + "-text"}
+        aria-describedby={hint ? id + "-hint" : undefined}
         className={edit.kind === "formula" ? undefined : "cloud-document-text"}
         onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
         value={edit.text}
@@ -530,26 +544,29 @@ function NativeSelection(props: {
         readOnly={!props.editable || props.locked || anchor !== edit.anchor}
         onChange={(event) => props.onChange(event.currentTarget.value)}
       />
-    </div>
+    </OctantField>
   );
   return (
     <>
       <form
         noValidate
-        className="flex min-w-0 items-center gap-2"
+        className="flex min-w-0 items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (!disabled && anchor.trim()) props.onSelect(anchor.trim());
         }}
       >
-        <OctantInput
-          aria-label={selectionLabel}
-          value={anchor}
-          autoComplete="off"
-          maxLength={256}
-          disabled={disabled}
-          onChange={(event) => props.onAnchorChange(event.currentTarget.value)}
-        />
+        <OctantField className="min-w-0 flex-1">
+          <OctantFieldLabel htmlFor={id + "-anchor"}>{selectionLabels[edit.kind]}</OctantFieldLabel>
+          <OctantInput
+            id={id + "-anchor"}
+            value={anchor}
+            autoComplete="off"
+            maxLength={256}
+            disabled={disabled}
+            onChange={(event) => props.onAnchorChange(event.currentTarget.value)}
+          />
+        </OctantField>
         <OctantButton type="submit" variant="outline" disabled={disabled || !anchor.trim()}>
           Open selection
         </OctantButton>
@@ -565,7 +582,7 @@ function NativeSelection(props: {
               summary={props.dirty ? "Your changes" : "Edit as text"}
               open={restoredChanges}
             >
-              {field}
+              <div className="pt-2">{field}</div>
             </OctantCollapsible>
           )}
         </>
@@ -597,10 +614,10 @@ function FileBytes({ base64 }: { readonly base64: string }) {
         {text !== undefined && " · Plain text"}
       </p>
       {text === undefined ? (
-        <p>A preview isn’t available for this file.</p>
+        <p>A preview isn't available for this file.</p>
       ) : (
         <p
-          className="cloud-document-text"
+          className="cloud-document-text document-text-well"
           role="region"
           aria-label="Plain text preview"
           tabIndex={0}

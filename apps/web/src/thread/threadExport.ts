@@ -13,7 +13,7 @@ export async function prepareThreadLink(
 ): Promise<string> {
   const outcome = await prepareThreadSnapshot(prepare, mode, threadId, open);
   return outcome.kind === "prepared"
-    ? "Private snapshot saved. Review the text before choosing Export → Public link. Files and tool records are excluded. Set the destination in Settings → Permissions → Public links."
+    ? "Private snapshot saved. Review the text before choosing Export → Public link. Files and tool records are excluded. Set the destination in Settings → Computers & devices → Public links."
     : outcome.message;
 }
 
@@ -60,6 +60,11 @@ export function resolveThreadExportClient(input: {
   });
 }
 
+const NOT_EXPORTED = {
+  kind: "not-saved",
+  message: "This thread could not be exported.",
+} as const;
+
 /**
  * Asks the host for its portable cut of the thread and downloads it. Returns
  * the user-facing outcome message so any surface (button, menu item) can show
@@ -72,17 +77,21 @@ export function resolveThreadExportClient(input: {
 export async function exportThreadBundle(
   client: Pick<ThreadExportClient, "exportThread" | "offerArchive">,
   input: { readonly mode: OctantMode; readonly threadId: string; readonly title: string },
-): Promise<string | ThreadVideoArchiveDownload> {
+): Promise<
+  ThreadVideoArchiveDownload | { readonly kind: "saved" | "not-saved"; readonly message: string }
+> {
   try {
     const request = { mode: input.mode, threadId: input.threadId };
     const outcome = (await client.offerArchive?.(request)) ?? (await client.exportThread(request));
     if (outcome.kind === "archive-ready") return outcome;
-    if (outcome.kind !== "exported") return "This thread could not be exported.";
+    if (outcome.kind !== "exported") return NOT_EXPORTED;
     const fileName = `${exportFileSlug(input.title)}.octant-thread.json`;
     const saved = saveJson(serializeThreadExportBundle(outcome.bundle), fileName);
-    return saved ? `Saved ${fileName}.` : "The thread could not be saved from this window.";
+    return saved
+      ? { kind: "saved", message: `Saved ${fileName}.` }
+      : { kind: "not-saved", message: "The thread could not be saved from this window." };
   } catch {
-    return "This thread could not be exported.";
+    return NOT_EXPORTED;
   }
 }
 

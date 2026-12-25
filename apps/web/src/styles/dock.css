@@ -9,8 +9,6 @@
   color: var(--oct-fg);
   background: var(--oct-bg);
   border-left: 0;
-  /* Every tool body stands on the panel's own ground, a Terminal included. */
-  --octant-terminal-well: var(--octant-workspace-base);
 }
 
 /* Review names a lone file once, in its sticky header, not again in a list.
@@ -130,9 +128,15 @@
 /* The edge is drawn only where the card floats: pinned on a wide window it is
    a column of the pane, and is given no edge rather than having one taken
    away, which would read as a suppressed focus edge. */
-.floating-environment:not([data-pinned="true"]) {
+.floating-environment:not([data-pinned="true"], [data-placement="tools"]) {
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
+}
+
+/* In the side panel's column it is one of the panel's own pages: square, under
+   the panel's bar, between lines the panel already draws. */
+.floating-environment[data-placement="tools"] {
+  border-radius: 0;
 }
 
 @media (max-width: 680px) {
@@ -181,6 +185,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: 1 1 auto;
   padding: 0 0 var(--oct-space-5);
   overflow: hidden auto;
+}
+
+/* A fact is read from its label to its value. In a wide column the two ended
+   up half a screen apart, so the list keeps the width it has beside a thread
+   (it grows with the interface size) and the rest of the column stays empty. */
+.floating-environment__body > * {
+  max-width: 25.75rem;
 }
 
 .floating-environment__controls {
@@ -344,200 +355,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: 2px;
 }
 
-/* The overview is a column of cards, so the body keeps a 12px inset: a card
-   draws its own edge, and that edge needs room on both sides. */
-.right-utility-dock__content:has(> .dock-start) {
-  padding: 0 var(--oct-space-3) var(--oct-space-3);
-  overflow-y: auto;
-}
-
-/* The overview is one scrolling column of cards; the tools open from the
-   buttons at the sheet's corner above it. */
-.dock-start {
-  display: grid;
-  align-content: start;
-  gap: var(--oct-space-4);
-}
-
-.dock-overview {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding-top: var(--oct-space-2);
-}
-
-/* One fact group per card: a title row, then rows at the 28px step. The card
-   is a wash of the ink over the dock, like the Environment's cards; the opaque
-   surface fill with a hairline drew black boxes on the glass dock. */
-.dock-card {
-  display: grid;
-  gap: var(--oct-space-1);
-  min-width: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
-  border-radius: var(--oct-radius-md);
-}
-
-.dock-card__head {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  min-height: 24px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-1);
-  padding: 0;
-  /* A card's title that is a button has no border of its own: the recipe's
-     transparent 1px one pushed it a pixel right of a title that is not. */
-  border: 0;
-  font: inherit;
-  text-align: left;
-}
-
-.dock-card__title {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-label);
-}
-
-.dock-card__chevron {
-  flex: none;
-  color: var(--oct-meta);
-}
-
-.dock-card__figure {
-  margin-inline-start: auto;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.dock-card__rows {
-  display: grid;
-  min-width: 0;
-}
-
-.dock-card__rows:empty {
-  display: none;
-}
-
-.dock-card__row {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  min-height: 28px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  padding: 0;
-  font-size: var(--oct-text-sm);
-  text-align: left;
-}
-
-.dock-card__icon {
-  flex: none;
-  color: var(--oct-muted);
-}
-
-.dock-card__label {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-label);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A diff figure in a card row is the mono figure it is everywhere else, not a
-   name: it keeps the regular weight and the row's own line height. */
-.dock-card__label.diffstat {
-  font-weight: var(--oct-weight-regular);
-  line-height: inherit;
-}
-
-/* The fold row's own words are a hint, not a name: they keep the regular weight. */
-.dock-card__label--meta {
-  color: var(--oct-meta);
-  font-weight: var(--oct-weight-regular);
-}
-
-.dock-card__meta {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-inline-start: auto;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-/* A run time keeps one width while it ticks and when the run finishes. */
-.dock-card__time {
-  justify-content: flex-end;
-  min-width: 48px;
-}
-
-.dock-card__meta + .dock-card__meta {
-  margin-inline-start: var(--oct-space-2);
-}
-
-.dock-card__meta[data-checks="passing"] {
-  color: var(--octant-success-text);
-}
-
-.dock-card__meta[data-checks="failing"] {
-  color: var(--octant-danger-text);
-}
-
-.dock-card__detail {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-/* The 14px slot an icon takes (4 + the small status dot's 6 + 4), so a row's
-   name starts on one column whether its mark is an icon or a dot. */
-.dock-card__dot {
-  margin-inline: var(--oct-space-1);
-}
-
-/* The context window's fill: a short bar in the meta ink, no hue. */
-.dock-card__bar {
-  position: relative;
-  flex: none;
-  width: 40px;
-  height: 3px;
-  overflow: hidden;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fg-soft);
-}
-
-.dock-card__bar > span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--oct-muted);
-}
-
-/* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
-.dock-card__action:hover,
-.dock-card__action:focus-visible {
-  --octant-text-muted: var(--octant-text-primary);
-  --oct-meta: var(--octant-text-primary);
-  --muted-foreground: var(--octant-text-primary);
-  background: var(--octant-control-hover);
-}
-.dock-card__action:active:not(:has(:is(button, a, [role="button"]):active)) {
-  background: var(--octant-control-pressed);
-}
-
-.dock-card__spinner {
-  color: var(--oct-muted);
-}
-
 .right-utility-dock__tool[hidden] {
   display: none;
 }
@@ -695,8 +512,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /* A tool whose controls stand in the tile's bar keeps no header of its own. A
-   field that is content (Files' filter) keeps one row under the bar: 32px, the
-   bar's insets and hairline, so the two read as one header. */
+   field that is content (Files' filter) keeps one row under the bar: the bar's
+   height, insets and hairline, so the two read as one header. */
 /* The tree's first glyph stands on the bar's 12px: the row box keeps its 8px
    inset from the tile and the glyph sits 4px into it. */
 .right-utility-dock__tool .code-file-explorer[data-bar-hosted="true"] {
@@ -828,7 +645,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: var(--oct-space-2) var(--oct-space-3) 0;
 }
 
-/* Hosted, the header is the one 32px row on the bar's insets and hairline: it
+/* Hosted, the header is one row at the bar's height, insets and hairline: it
    says what the chat is about, and the thread menu stands in it as a header
    control, the 28px face with the 16px drawing, at the bar's 8px end inset.
    The title stops a 4px step before it. */
@@ -939,9 +756,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: var(--oct-meta);
 }
 
-/* The same bar a dock pane has: the sheet's header, 24px controls 4px
-   apart, the last one 8px from the edge, everything centred on the row. It was
-   44px with 28px tabs a pixel low between 24px and 28px controls. */
+/* The same bar a dock pane has: the sheet's header, 28px controls 4px
+   apart, the last one 8px from the edge, everything centred on the row. */
 .bottom-utility-panel__toolbar {
   display: flex;
   min-width: 0;
@@ -1008,6 +824,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 @media (min-width: 681px) {
+  .right-utility-dock__surface:has(> .floating-environment[data-placement="tools"])
+    > .side-panel-bar::after,
   .side-panel-bar:has(+ .right-utility-dock__content > .dock-tiles)::after {
     position: absolute;
     right: 1px;
@@ -1165,6 +983,15 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What is going on in the tool now, before its letter: the quiet meta words
+   every list ends its rows with. */
+.side-panel-empty__state {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .side-panel-empty__divider {
@@ -1338,35 +1165,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
 }
 
-.dock-tile__identity {
-  display: inline-flex;
-  min-width: 0;
-  height: var(--oct-pane-header-h);
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.dock-tile__identity > svg {
-  flex: none;
-}
-
-.dock-tile__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dock-tile__identity:has(+ :not(:empty)) {
-  max-width: 45%;
-  margin-inline-end: var(--oct-space-2);
-}
-
-.dock-tile[data-focused="true"] .dock-tile__identity {
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
-  box-shadow: inset 0 -2px currentColor;
-}
-
 /* Open documents occupy the rest of the bar. */
 .dock-tile__lead-slot {
   display: flex;
@@ -1401,38 +1199,16 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   display: none;
 }
 
-/* The tool's own controls, between its name and the tile's Arrange and Close:
-   navigation and status lead, actions trail, 24px controls 4px apart, never a
-   second row. The controls fold before the name is cut (DockBarRow). */
+/* The tool's own controls after its tabs: navigation and status lead, actions
+   trail, 4px apart. They fold before the tabs are cut (DockBarRow). */
 .dock-tile__bar {
   position: relative;
 }
 
-/* The name gives way last: the status text and the folded view control beside
-   it give way first. Measured at 1440 wide with Environment
-   open, a 280px Review tile at the window's corner (88px trailing inset) left
-   the view control 90px of words in 81px; the name shrank with it ("Revi…")
-   while the control read "W…"; a share of even 0.3px was enough to cut the
-   name. A tool that leads with tabs keeps the slower tenth so its pages still
-   give way. */
+/* A tool that leads with tabs keeps them last: they give way at a tenth of the
+   controls' rate. */
 .dock-tile__bar[data-has-controls="true"] > .dock-tile__lead {
   flex: 0 0.1 auto;
-}
-
-/* A name-led lead shrinks like any item, and the controls after it ten
-   thousand times as fast: the name's share of a squeeze rounds to nothing
-   until the controls have no width left, and then the name yields, so the
-   bar's own Close is never pushed past the tile's edge. Fixed at its full
-   width, a long name in a 280px corner tile would have done that. */
-.dock-tile__bar[data-has-controls="true"]
-  > .dock-tile__lead:not(:has(> .dock-tile__lead-slot:not(:empty))) {
-  flex: 0 1 auto;
-}
-
-.dock-tile__bar[data-has-controls="true"]
-  > .dock-tile__lead:not(:has(> .dock-tile__lead-slot:not(:empty)))
-  ~ .dock-tile__tool-controls {
-  flex-shrink: 10000;
 }
 
 .dock-tile__tool-controls {
@@ -1482,7 +1258,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /* Navigation keeps its words: a small tray of segments, the tray 28px and each
-   segment 24px, centred in the bar's 32px (2px above and below). The shared
+   segment 24px, centred in the bar. The shared
    toggle group sets the same padding and segment height on the real switch;
    they are repeated here because the unseen ruler that decides the fold is
    plain spans with these classes, and must measure the same width. */
@@ -1845,16 +1621,17 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /*
- * 420px suits a confirm or a short form, and nothing else. A dialog that
- * carries columns says so by setting `--octant-dialog-width`; the viewport
- * clamp still applies, so a wider dialog is only wider where there is room.
+ * The small width suits a confirm or a short form, and nothing else. A dialog
+ * that needs more says so by setting `--octant-dialog-width` to the medium or
+ * large width; the viewport clamp still applies, so a wider dialog is only
+ * wider where there is room.
  */
 .octant-dialog__popup {
-  width: min(var(--octant-dialog-width, 420px), calc(100vw - 48px));
+  width: min(var(--octant-dialog-width, var(--oct-dialog-sm)), calc(100vw - 48px));
   /* A dialog that declares a wider `--octant-dialog-width` means it; the
      explicit max-width guards it against any clamp a shared recipe might
      reintroduce (the old Tailwind `max-w-lg` did exactly that). */
-  max-width: min(var(--octant-dialog-width, 420px), calc(100vw - 48px));
+  max-width: min(var(--octant-dialog-width, var(--oct-dialog-sm)), calc(100vw - 48px));
   height: auto;
   max-height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
   min-width: 0;
@@ -1957,7 +1734,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 .settings-loading__rail {
   padding: var(--oct-space-6) var(--oct-space-5);
-  border-right: 1px solid var(--oct-border);
+  background: var(--octant-sidebar-opaque);
+  border-right: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 
 .settings-loading__page {
@@ -2035,8 +1813,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 :where(.octant-dialog__popup) dt {
   color: var(--oct-muted);
 }
-.octant-dialog__title,
-.octant-confirmation__title {
+.octant-dialog__title {
   margin: 0;
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
@@ -2058,7 +1835,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--oct-space-2);
-  margin-top: var(--oct-space-4);
+  margin-top: var(--octant-dialog-part-margin, var(--oct-space-4));
 }
 
 .octant-confirmation__description {
@@ -2126,7 +1903,7 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
 
 /* The dock's content box clips, so the list scrolls inside its own body: sized
    to its rows, fourteen artifacts ran past the dock's foot and could not be
-   reached. The bar is the one 32px controls row a tool alone keeps. */
+   reached. The bar is the one controls row a tool alone keeps. */
 .dock-artifacts {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -2156,8 +1933,7 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
 }
 
 /* The Review and Files heads inside a dock tile stand 28px tall in 12px type,
-   so their first line sits on the same rhythm as the tile's 40px header
-   above them. */
+   so their first line sits on the same rhythm as the bar above them. */
 .right-utility-dock__tool .code-delivery-pane__toolbar,
 .right-utility-dock__tool .work-files-panel__heading {
   min-height: 28px;

@@ -204,7 +204,7 @@ export function worktreeMoveRefusalText(
     case "server-project":
       return "a task in a Project on a server cannot move into a worktree here.";
     case "plan":
-      return "Plan mode is read-only.";
+      return "Plan access is read-only.";
     case "turn-running":
       return "a turn was still running in this task.";
     case "checkout-in-use":

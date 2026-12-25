@@ -6,6 +6,8 @@ export const DESIGN_STUDIO_AGENT_MENU_SCENE = "design-studio-agent-menu";
 export const DESIGN_STUDIO_ASK_SCENE = "design-studio-ask";
 /** The open frame beside its phone and tablet widths. */
 export const DESIGN_STUDIO_RESPONSIVE_SCENE = "design-studio-responsive";
+/** The expanded studio: the design named beside its pages and frames, a dark page on the board. */
+export const DESIGN_STUDIO_EXPANDED_SCENE = "design-studio-expanded";
 /** Assets: page sections, icons, and a generated image. */
 export const DESIGN_STUDIO_ASSETS_SCENE = "design-studio-assets";
 /** Assets with the design's components, and the selected layer an instance of one. */
@@ -45,7 +47,7 @@ export const FLOW_PLAY_RECORD_OFF_SCENE = "flow-play-record-off";
 export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   {
     id: DESIGN_STUDIO_AGENT_MENU_SCENE,
-    open: '.design-studio__topbar-right button[aria-label="Agent"]',
+    open: '.design-studio__topbar button[aria-label="Agent"]',
     waitFor: '[role="menu"]',
   },
   { id: DESIGN_STUDIO_ASK_SCENE, narrow: true },
@@ -56,9 +58,10 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
     waitFor:
       'body:has([data-studio-responsive-width="390"] [data-measured="true"]):has([data-studio-responsive-width="820"] [data-measured="true"])',
   },
+  { id: DESIGN_STUDIO_EXPANDED_SCENE, narrow: true },
   {
     id: DESIGN_STUDIO_ASSETS_SCENE,
-    open: '[data-testid="design-studio-assets-toggle"]',
+    open: '[data-testid="design-studio-tab-assets"]',
     waitFor: '[data-testid="design-studio-assets"]',
   },
   { id: DESIGN_STUDIO_COMPONENTS_SCENE, waitFor: '[data-testid="design-studio-instance-note"]' },
@@ -72,7 +75,7 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   { id: DESIGN_RECORDING_SCENE, waitFor: '[data-testid="design-record"]', narrow: true },
   {
     id: DESIGN_STUDIO_HANDOFF_MENU_SCENE,
-    open: '.design-studio__topbar-right button[aria-label="Hand off"]',
+    open: '.design-studio__topbar button[aria-label="Hand off"]',
     waitFor: '[role="menu"]',
   },
   { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, waitFor: '[data-testid="canvas-export-frames"]' },

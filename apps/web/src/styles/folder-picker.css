@@ -1,31 +1,3 @@
-.folder-picker__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.folder-picker__header span {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.folder-picker__header h2 {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-}
-
-.folder-picker__header > button {
-  flex: none;
-}
-
 .folder-picker__hint {
   margin: 0;
   color: var(--octant-text-secondary);
@@ -180,27 +152,6 @@
   text-align: center;
 }
 
-.folder-picker__status--error {
-  color: var(--octant-danger-text);
-}
-
-.folder-picker__status button {
-  min-height: 30px;
-  padding: 0 12px;
-  color: var(--octant-text-primary);
-  background: var(--octant-control);
-  border: 1px solid var(--octant-border-strong);
-  border-radius: var(--oct-radius-sm);
-  cursor: default;
-  font: inherit;
-}
-
-.folder-picker__error {
-  margin: 0;
-  color: var(--octant-danger-text);
-  font-size: var(--oct-text-detail);
-}
-
 .folder-picker__git-init {
   display: flex;
   align-items: flex-start;
@@ -214,12 +165,6 @@
 
 .folder-picker__git-init input {
   margin-top: 0.15rem;
-}
-
-.folder-picker__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .folder-picker__item-tick {

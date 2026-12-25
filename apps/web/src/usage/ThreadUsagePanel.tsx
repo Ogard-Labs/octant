@@ -4,7 +4,7 @@ import {
   USED_BY_THIS_THREAD,
   threadUsedReading,
   threadUsedDetail,
-  threadUsedTotal,
+  threadUsedValue,
 } from "./threadUsageReading";
 import {
   decodeAggregateVersion,
@@ -73,7 +73,7 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
   const incomplete = used.kind === "incomplete";
   // The same figure, under the same name, as the composer's popover and the
   // Agents tool read it (threadUsageReading).
-  const reading = threadUsedTotal(used);
+  const reading = threadUsedValue(used);
   const detail = threadUsedDetail(used);
 
   return (

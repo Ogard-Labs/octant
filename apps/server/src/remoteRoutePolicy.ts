@@ -2306,7 +2306,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 262_144,
   },
-  // Shield server registry (`Settings › Permissions › Servers`), read and
+  // Shield server registry (`Settings › Computers & devices › Your servers`), read and
   // changed by a device the host's own person paired; the route refuses a
   // change from every other device session and journals the device as actor.
   {

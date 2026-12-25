@@ -29,7 +29,7 @@ const GitHubRepositoryOnboardingFlow = lazy(() =>
 );
 
 /**
- * What the Create Project dialog needs to offer a GitHub repository as the
+ * What the Add Project dialog needs to offer a GitHub repository as the
  * Project's source. The parent-folder chooser is deliberately absent: the
  * dialog itself owns the native picker or host folder browser it already
  * uses for the Folder tab, so a clone destination is requested through the
@@ -134,12 +134,11 @@ function ProjectNameField(props: {
   );
 }
 
-/** Why Create Project waits, said once at the footer's leading edge. */
-function createHeldReason(name: string, folderChosen: boolean): string | undefined {
-  if (!folderChosen) {
-    // A name that is too long says so under its field.
-    return name.trim() === "" ? "Add a name and a folder." : "Choose a folder first.";
-  }
+/** What a Work or Code Project does with its folder, said once above the form. */
+const FOLDER_SENTENCE = "Agents in this Project read and change files in this folder.";
+
+/** Why Add Project waits, said once at the footer's leading edge. */
+function createHeldReason(name: string): string | undefined {
   const problem = projectNameProblem(name);
   if (problem === undefined) return undefined;
   return name.trim() === "" ? "Add a name first." : "Shorten the name first.";
@@ -157,7 +156,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
   const alive = useRef(true);
   const operationGeneration = useRef(0);
   const [name, setName] = useState("");
-  const [status, setStatus] = useState("");
+  const [failure, setFailure] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -180,7 +179,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
     if (projectNameProblem(name) !== undefined || submitting) return;
     const operation = ++operationGeneration.current;
     setSubmitting(true);
-    setStatus("");
+    setFailure(undefined);
     try {
       const projectId = await props.onCreate("chat", normalized, undefined);
       if (!alive.current || operation !== operationGeneration.current) return;
@@ -188,11 +187,11 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
         props.onCreated(projectId, "chat", normalized);
         props.onClose();
       } else {
-        setStatus("Could not create the Project. Check its status and try again.");
+        setFailure(ADD_FAILED);
       }
     } catch {
       if (!alive.current || operation !== operationGeneration.current) return;
-      setStatus("Project creation could not be completed.");
+      setFailure(ADD_FAILED);
     } finally {
       if (alive.current && operation === operationGeneration.current) {
         setSubmitting(false);
@@ -200,21 +199,22 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
     }
   }
 
-  const chatHeld = createHeldReason(name, true);
+  const chatHeld = createHeldReason(name);
   return (
     <OctantDialog
       className="project-dialog"
       initialFocus={nameInputRef}
-      label="Create Project"
+      label="Add Project"
       labelledBy="create-project-title"
       onClose={requestClose}
       open
       popupId="create-project-dialog"
     >
-      <OctantDialogHeader title="Create Project" titleId="create-project-title" />
+      <OctantDialogHeader title="Add Project" titleId="create-project-title" />
       <p>A place for chats and what they remember. It cannot open files or run commands.</p>
       <form noValidate onSubmit={submit}>
         <ProjectNameField autoFocus inputRef={nameInputRef} name={name} onChange={setName} />
+        <AddProjectFailure>{failure}</AddProjectFailure>
         <OctantDialogFooter reason={chatHeld} reasonId="create-project-reason">
           <OctantButton
             disabled={submitting}
@@ -229,13 +229,10 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
             disabled={submitting || chatHeld !== undefined}
             type="submit"
           >
-            Create Project
+            Add Project
           </OctantButton>
         </OctantDialogFooter>
       </form>
-      <p aria-live="polite" className="project-dialog__status">
-        {status}
-      </p>
     </OctantDialog>
   );
 }
@@ -263,7 +260,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   const alive = useRef(true);
   const operationGeneration = useRef(0);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const [status, setStatus] = useState("");
+  const [failure, setFailure] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [name, setName] = useState("");
@@ -332,7 +329,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   ) {
     const operation = ++operationGeneration.current;
     setSubmitting(true);
-    setStatus("");
+    setFailure(undefined);
     try {
       const projectId = await props.onCreate(
         mode,
@@ -345,11 +342,11 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         props.onCreated(projectId, mode, projectName);
         props.onClose();
       } else {
-        setStatus("Could not create the Project. Check its status and try again.");
+        setFailure(ADD_FAILED);
       }
     } catch {
       if (!alive.current || operation !== operationGeneration.current) return;
-      setStatus("Project creation could not be completed.");
+      setFailure(ADD_FAILED);
     } finally {
       if (alive.current && operation === operationGeneration.current) {
         setSubmitting(false);
@@ -362,7 +359,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     if (bridge === undefined || choosing || submitting) return;
     const operation = ++operationGeneration.current;
     setChoosing(true);
-    setStatus("");
+    setFailure(undefined);
     try {
       const selection = await bridge.selectProjectRoot(mode);
       // `alive` alone answers whether this dialog is still on screen. The
@@ -384,7 +381,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     } catch (error) {
       if (!alive.current || operation !== operationGeneration.current) return;
       setChoosing(false);
-      setStatus(safeNativePickerMessage(error));
+      setFailure(chooserFailure(error));
     }
   }
 
@@ -392,7 +389,12 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     event.preventDefault();
     const normalized = name.trim();
     const chosen = folder;
-    if (chosen === undefined || projectNameProblem(name) !== undefined || submitting) return;
+    // The footer's filled button is the next thing to do, and Return presses it.
+    if (chosen === undefined) {
+      void chooseFolder();
+      return;
+    }
+    if (projectNameProblem(name) !== undefined || submitting) return;
     void createProject(chosen.receiptId, normalized, mode === "code" && initializeGit);
   }
 
@@ -407,14 +409,14 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     if (bridge !== undefined) {
       // A new pick starts clean, as the folder form's does, so a failure from
       // an earlier attempt is not still announced over a folder that worked.
-      setStatus("");
+      setFailure(undefined);
       let selection: Awaited<ReturnType<OctantHostBridge["selectProjectRoot"]>>;
       try {
         selection = await bridge.selectProjectRoot("code");
       } catch (error) {
         // A failed native pick is host state the person can act on, not a
         // reason for the destination step to sit idle without a word.
-        setStatus(safeNativePickerMessage(error));
+        setFailure(chooserFailure(error));
         return undefined;
       }
       if (selection.kind === "cancelled") return undefined;
@@ -442,13 +444,13 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     receiptId: string,
     displayName: string,
     selection?: { readonly initializeGit?: boolean },
-  ) {
+  ): Promise<void> | undefined {
     if (browsing === "destination") {
       settleDestinationChoice({ receiptId, displayName });
-      return;
+      return undefined;
     }
     setBrowsing(undefined);
-    void createProject(
+    return createProject(
       receiptId,
       displayName,
       mode === "code" && (selection?.initializeGit ?? true),
@@ -472,7 +474,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   }
 
   // A second way in, at the end of the Folder label's line: in the answers'
-  // row it took the leading edge, where the footer says why Create Project
+  // row it took the leading edge, where the footer says why Add Project
   // waits.
   const addSeveral =
     addCodeFolders === undefined ? null : (
@@ -486,11 +488,12 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         Add several folders…
       </OctantButton>
     );
-  const createHeld = createHeldReason(name, folder !== undefined);
+  const createHeld = folder === undefined ? undefined : createHeldReason(name);
 
   const folderBody =
     props.hostBridge !== undefined ? (
       <form noValidate onSubmit={submit}>
+        <p className="project-dialog__about">{FOLDER_SENTENCE}</p>
         <ProjectNameField inputRef={nameInputRef} name={name} onChange={setName} />
         <div className="project-dialog__folder-head">
           <p className="project-dialog__field-label" id="project-folder-label">
@@ -528,6 +531,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             <span>Initialize as a Git repository</span>
           </label>
         ) : null}
+        <AddProjectFailure>{failure}</AddProjectFailure>
         <OctantDialogFooter
           reason={submitting || choosing ? undefined : createHeld}
           reasonId="create-project-reason"
@@ -535,6 +539,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
+          {/* One filled button, the next thing to do: a folder first, then the
+              Project in it. */}
           <OctantButton
             // Only while the reason is drawn: it is not while a folder is chosen.
             {...(createHeld === undefined || submitting || choosing
@@ -543,37 +549,24 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             disabled={submitting || choosing || createHeld !== undefined}
             type="submit"
           >
-            Create Project
+            {folder === undefined ? "Choose folder…" : "Add Project"}
           </OctantButton>
         </OctantDialogFooter>
       </form>
     ) : (
       <>
-        <p>
-          {mode === "code"
-            ? "One folder for this Code Project. Octant records it."
-            : "One folder for this Project. Octant records it."}
-        </p>
-        <div className="project-dialog__actions project-dialog__actions--leading">
+        <p className="project-dialog__about">{FOLDER_SENTENCE}</p>
+        <AddProjectFailure>{failure}</AddProjectFailure>
+        <OctantDialogFooter {...(addSeveral === null ? {} : { leading: addSeveral })}>
+          <OctantButton onClick={requestClose} type="button" variant="outline">
+            Cancel
+          </OctantButton>
           <OctantButton
-            className="project-dialog__folder oct-field rounded-lg"
-            data-chosen="false"
             disabled={browsing === "create"}
             onClick={() => setBrowsing("create")}
             type="button"
-            // Drawn as the shared field, not a button: it holds a value.
-            variant="bare"
           >
-            <FolderOpen aria-hidden="true" size={16} />
-            <span className="project-dialog__folder-name">
-              {browsing === "create" ? "Waiting for the folder browser…" : "Choose a folder"}
-            </span>
-          </OctantButton>
-        </div>
-        {addSeveral}
-        <OctantDialogFooter>
-          <OctantButton onClick={requestClose} type="button" variant="outline">
-            Cancel
+            Choose folder…
           </OctantButton>
         </OctantDialogFooter>
       </>
@@ -586,24 +579,16 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     if (props.hostBridge !== undefined) {
       return (
         <OctantDialog
-          className="project-dialog"
+          className="project-dialog project-dialog--create"
           initialFocus={nameInputRef}
-          label="Create Project"
+          label="Add Project"
           labelledBy="create-project-title"
           onClose={requestClose}
           open
           popupId="create-project-dialog"
         >
-          <OctantDialogHeader title="Create Project" titleId="create-project-title" />
-          <p>
-            {mode === "code"
-              ? "One folder for this Code Project. Set up Git here so Code threads can start now."
-              : "One folder for this Project. Octant records it."}
-          </p>
+          <OctantDialogHeader title="Add Project" titleId="create-project-title" />
           {folderBody}
-          <p aria-live="polite" className="project-dialog__status">
-            {status}
-          </p>
         </OctantDialog>
       );
     }
@@ -612,10 +597,12 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
       return (
         <FolderPicker
           client={props.folderBrowseClient}
+          failure={failure}
           hostId={props.hostId}
           mode={mode}
           onCancel={props.onClose}
           onSelect={onFolderBrowserSelection}
+          title="Add Project"
         />
       );
     }
@@ -623,13 +610,13 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     return (
       <OctantDialog
         className="project-dialog"
-        label="Create Project"
+        label="Add Project"
         labelledBy="create-project-title"
         onClose={props.onClose}
         open
         popupId="create-project-dialog"
       >
-        <OctantDialogHeader title="Create Project" titleId="create-project-title" />
+        <OctantDialogHeader title="Add Project" titleId="create-project-title" />
         <OctantAlert tone="warning">
           You cannot pick a folder here. The signed-in web app needs this computer's folder browser;
           Electron needs the native picker bridge.
@@ -646,7 +633,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   const dialogTitle =
     source === "github" && props.initialGithubMode === "bulk"
       ? "Clone repositories"
-      : "Create Project";
+      : "Add Project";
 
   return (
     <>
@@ -654,7 +641,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         className={
           source === "github" && bulkActive
             ? "project-dialog project-dialog--wide"
-            : "project-dialog"
+            : "project-dialog project-dialog--create"
         }
         initialFocus={source === "folder" ? nameInputRef : githubSearchRef}
         label={dialogTitle}
@@ -702,6 +689,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
               </p>
             }
           >
+            <AddProjectFailure>{failure}</AddProjectFailure>
             <GitHubRepositoryOnboardingFlow
               chooseDestination={chooseCloneDestination}
               cloneClient={github.cloneClient}
@@ -739,9 +727,6 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             />
           </Suspense>
         )}
-        <p aria-live="polite" className="project-dialog__status">
-          {status}
-        </p>
       </OctantDialog>
       <OctantDialogPresence>
         {browsing !== undefined &&
@@ -770,10 +755,18 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
   );
 }
 
-function safeNativePickerMessage(error: unknown): string {
-  if (!(error instanceof Error)) return "Project creation could not be completed.";
-  if (error.message === "Choose an accessible directory.") {
-    return error.message;
-  }
-  return "Project creation could not be completed.";
+/** Why the last try added nothing, above the buttons that try again. */
+function AddProjectFailure(props: { readonly children: string | undefined }) {
+  return props.children === undefined ? null : (
+    <OctantAlert tone="danger">{props.children}</OctantAlert>
+  );
+}
+
+const ADD_FAILED = "Couldn't add the Project. Try again.";
+
+/** Only the host's own words for a folder it refused; any other error may hold a path. */
+function chooserFailure(error: unknown): string {
+  return error instanceof Error && error.message === "Choose an accessible directory."
+    ? "Octant can't open that folder. Choose another one."
+    : "Couldn't open the folder chooser. Try again.";
 }

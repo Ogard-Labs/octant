@@ -6,7 +6,6 @@ import {
   type ReactNode,
 } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
 
 /** A part that loads on first use, and loads again when the person retries. */
 export interface RetryableLazy<P extends object> {
@@ -44,20 +43,11 @@ export class RetryOnLoadFailure extends Component<
     if (!this.state.failed) return this.props.children;
     return (
       <OctantAlert
-        action={
-          <OctantButton
-            onClick={() => {
-              this.props.onRetry();
-              this.setState({ failed: false });
-            }}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Retry
-          </OctantButton>
-        }
         layout="row"
+        onRetry={() => {
+          this.props.onRetry();
+          this.setState({ failed: false });
+        }}
         tone="danger"
       >
         {this.props.what} could not load.

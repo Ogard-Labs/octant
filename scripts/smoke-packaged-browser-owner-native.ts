@@ -102,7 +102,7 @@ export async function waitForStartupControls(
 
 // With no saved Projects, New thread opens the Code composer directly.
 // Chat can show the same picker while its starter ideas are still on screen.
-const noProjectPicker = "Project: No project";
+const noProjectPicker = "Project: No Project";
 export const noProjectPickerReady = (snapshot: string): boolean => {
   if (hasNamedControl(snapshot, "AXButton", "Write")) return false;
   const rows = namedControlRows(snapshot, "AXPopUpButton", (name) => name.startsWith("Project: "));
@@ -113,8 +113,8 @@ export const noProjectPickerReady = (snapshot: string): boolean => {
 // it as AXStaticText. The Swift reader reports it under either role with the
 // fixed name as its title, and reports no other static text.
 export const projectFolderOptionShown = (snapshot: string): boolean =>
-  hasNamedControl(snapshot, "AXMenuItem", "New Project from folder…") ||
-  hasNamedControl(snapshot, "AXStaticText", "New Project from folder…");
+  hasNamedControl(snapshot, "AXMenuItem", "Add Project from folder…") ||
+  hasNamedControl(snapshot, "AXStaticText", "Add Project from folder…");
 
 // The folder dialog is shared with Work. Only Code offers Git initialization.
 export const codeFolderDialogReady = (snapshot: string): boolean =>
@@ -1083,6 +1083,16 @@ end run`;
           );
           await native("reveal", "Providers & Models");
           await native("click", "Providers & Models");
+          // The page folds its less common ways in under Advanced, and the
+          // fold is closed until a person opens it.
+          await wait(
+            "providers-advanced",
+            (s) => hasNamedControl(s, "AXButton", "Advanced"),
+            12_000,
+            500,
+          );
+          await native("reveal", "Advanced");
+          await native("click", "Advanced");
           await wait(
             "add-endpoint",
             (s) => hasNamedControl(s, "AXButton", "Add endpoint"),
@@ -1187,7 +1197,7 @@ end run`;
             await wait("project-folder-picker", projectFolderOptionShown);
             // The owned fixture has no saved Projects, so the create row is
             // already on screen. Native click still proves its exact bounds.
-            await native("click", "New Project from folder…");
+            await native("click", "Add Project from folder…");
             await wait("project-choose-folder", codeFolderDialogReady);
             await native("reveal", "Choose a folder");
             if (ownerBirth === undefined)
@@ -1662,7 +1672,7 @@ end run`;
                     pickerSelection: "one normal chooser click; exact binding verified separately",
                     subsequentInteractionDispatched: true,
                     subsequentInteraction:
-                      "fixed owned location, normal Go, chooser and Create Project only",
+                      "fixed owned location, normal Go, chooser and Add Project only",
                     fixedOwnedFieldValueCompared: true,
                     rawValueCaptured: false,
                   }

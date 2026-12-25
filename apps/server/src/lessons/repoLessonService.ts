@@ -271,7 +271,7 @@ export class RepoLessonService {
     if (!admission.local) return refusal(availableOnlyLocally);
     const open = await this.#open(admission, offerId);
     if (open === undefined) return refusal("This repository lesson is unavailable.");
-    if (open.root.plan) return refusal("Plan mode cannot apply repository lessons.");
+    if (open.root.plan) return refusal("Plan access cannot apply repository lessons.");
     const reviewed = open.pending.reviewed;
     if (reviewed?.view.previewId !== previewId)
       return refusal("Preview the current rule before applying it.");

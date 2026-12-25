@@ -122,11 +122,11 @@ store signing, account or paired computer, and retains screenshot protection.
 The job publishes test receipts and cleans up its own Simulator. This does not
 replace physical-device, paired-vault, push or store acceptance.
 
-For a live connection, enable **Settings → Remote access** on the Octant host
+For a live connection, enable **Settings → Computers & devices** on the Octant host
 with a private HTTPS address and a certificate trusted by the device. Both
 endpoints must be on the same LAN or user-controlled mesh. With no host paired,
 the Inbox opens the pairing screen with the QR scanner ready: scan the code
-shown in Settings → Remote access, compare the code on the host, and approve
+shown in Settings → Computers & devices, compare the code on the host, and approve
 there. The phone checks for approval itself every two seconds. "Enter a code
 instead" takes the pasted code, and "Type the details instead" takes the
 address, pairing ticket and ticket secret. The loopback desktop URL is not a phone endpoint.

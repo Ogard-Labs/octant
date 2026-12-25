@@ -12,6 +12,7 @@ import { useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -170,9 +171,7 @@ export function CoordinatorBoundsDialog(props: {
       onClose={props.onClose}
       open
     >
-      <h2 className="coordinator-bounds-dialog__title" id="coordinator-bounds-dialog-title">
-        {label}
-      </h2>
+      <OctantDialogHeader title={label} titleId="coordinator-bounds-dialog-title" />
       <p className="oct-row-detail" id="coordinator-bounds-dialog-detail">
         {props.workerLevel === undefined
           ? `${props.title}: how often this coordinator and its workers wake for each other, and how many workers it starts. Changes apply from the next wake or start.`
@@ -340,14 +339,14 @@ export function CoordinatorBoundsDialog(props: {
           )}
         </section>
       )}
-      <footer className="coordinator-bounds-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton onClick={props.onClose} ref={cancel} type="button" variant="outline">
           Cancel
         </OctantButton>
         <OctantButton onClick={save} type="button">
           Save
         </OctantButton>
-      </footer>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

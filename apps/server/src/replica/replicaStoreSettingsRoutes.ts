@@ -1,5 +1,5 @@
 /**
- * Routes for Settings › Sync: read the store choice, change it, and run Test
+ * Routes for Settings › Computers & devices › Sync: read the store choice, change it, and run Test
  * connection.
  *
  * Store setup requires host-person authority (`principalActsAsHostPerson`), so

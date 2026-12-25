@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { MINIMUM_CONTRAST, meetsContrast } from "./contrast";
+import { contrastRatio, hexToOklch } from "./color";
+import {
+  MINIMUM_CONTRAST,
+  glassGrounds,
+  meetsContrast,
+  paintedRoles,
+  workspaceSurfaces,
+} from "./contrast";
+import { THEME_PRESETS, resolveThemePresetTokens } from "./presets";
 
 describe("theme contrast validation", () => {
   it("publishes WCAG minimum contrast thresholds", () => {
@@ -18,5 +26,68 @@ describe("theme contrast validation", () => {
 
   it("passes ui-level contrast for borders and controls", () => {
     expect(meetsContrast("#d8d8d4", "#0d0d0f", "ui")).toBe(true);
+  });
+});
+
+describe("the colours a window paints", () => {
+  const OLED = new Set(["ink", "obsidian", "onyx"]);
+  const schemes = THEME_PRESETS.flatMap((preset) =>
+    (["light", "dark"] as const).map((mode) => {
+      const tokens = resolveThemePresetTokens(preset.id, mode);
+      const surfaces = workspaceSurfaces(tokens, mode, { presetId: preset.id });
+      const painted = paintedRoles(tokens, surfaces, mode);
+      const role = (name: string): string => painted[name] ?? "";
+      return { name: `${preset.id} ${mode}`, id: preset.id, mode, tokens, surfaces, role };
+    }),
+  );
+
+  it("sets the sidebar a step darker than the page in every preset, down to black", () => {
+    for (const { name, id, mode, surfaces, role } of schemes) {
+      const step = hexToOklch(surfaces.base).l - hexToOklch(role("sidebar")).l;
+      if (mode === "dark" && OLED.has(id)) expect(role("sidebar"), name).toBe("#000000");
+      else expect(step, name).toBeGreaterThan(0.028);
+    }
+  });
+
+  it("tints window glass with the theme's own page and a sidebar a step darker", () => {
+    for (const { name, id, mode, tokens } of schemes) {
+      const glass = glassGrounds(tokens, mode);
+      expect(glass.workspace, name).toBe(tokens.workspace);
+      const step = hexToOklch(glass.workspace).l - hexToOklch(glass.sidebar).l;
+      if (mode === "dark" && OLED.has(id)) expect(glass.sidebar, name).toBe("#000000");
+      else expect(step, name).toBeGreaterThan(0.028);
+    }
+  });
+
+  it("parts a card, a control and a line from the page in every preset", () => {
+    for (const { name, surfaces, role } of schemes) {
+      expect(contrastRatio(surfaces.card, surfaces.base), name).toBeGreaterThanOrEqual(1.045);
+      expect(contrastRatio(role("control"), surfaces.base), name).toBeGreaterThanOrEqual(1.06);
+      expect(contrastRatio(role("border"), surfaces.base), name).toBeGreaterThanOrEqual(1.18);
+    }
+  });
+
+  it("keeps text readable on every ground it is painted on", () => {
+    for (const { name, surfaces, role } of schemes) {
+      const quiet = [surfaces.base, surfaces.card, role("sidebar"), role("floating")];
+      const spoken = [...quiet, surfaces.selected, role("control"), role("selection")];
+      for (const under of quiet) {
+        for (const ink of ["text-muted", "accent-text", "danger-text", "warning-text"]) {
+          expect(meetsContrast(role(ink), under, "normal-text"), `${name} ${ink}`).toBe(true);
+        }
+      }
+      for (const under of spoken) {
+        expect(meetsContrast(role("text-secondary"), under, "normal-text"), name).toBe(true);
+      }
+    }
+  });
+
+  it("paints a role as the person set it", () => {
+    const tokens = { ...resolveThemePresetTokens("system", "dark"), sidebar: "#303040" };
+    const overrides = new Set(["sidebar"]);
+    const surfaces = workspaceSurfaces(tokens, "dark", { presetId: "system", overrides });
+    const painted = paintedRoles(tokens, surfaces, "dark", overrides);
+    expect(painted.sidebar).toBe("#303040");
+    expect(painted.workspace).toBe(surfaces.base);
   });
 });

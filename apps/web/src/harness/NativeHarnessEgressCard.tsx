@@ -258,18 +258,15 @@ export function NativeHarnessEgressCard(props: NativeHarnessEgressCardProps) {
 
   return (
     <section aria-label="Network access" className="native-harness-card native-harness-egress">
-      <div className="native-harness-card__head">
-        <h3>Network access</h3>
-        <label className="native-harness-egress__learn">
-          <span>Ask about blocked hosts</span>
-          <OctantSwitch
-            checked={view.learnMode}
-            disabled={busy}
-            label="Ask about blocked hosts"
-            onCheckedChange={(enabled) => void send({ kind: "set-learn-mode", enabled })}
-          />
-        </label>
-      </div>
+      <label className="native-harness-egress__learn">
+        <span>Ask about blocked hosts</span>
+        <OctantSwitch
+          checked={view.learnMode}
+          disabled={busy}
+          label="Ask about blocked hosts"
+          onCheckedChange={(enabled) => void send({ kind: "set-learn-mode", enabled })}
+        />
+      </label>
       {view.enforced ? null : (
         <p className="native-harness-card__detail">
           Commands on this thread do not go through these rules under its current access.

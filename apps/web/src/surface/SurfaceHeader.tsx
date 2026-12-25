@@ -1,14 +1,20 @@
-import { ArrowLeft } from "../ui/icons";
-import type { ReactNode, Ref } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { useMinuteTick } from "../polling/useMinuteTick";
 import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { ArrowLeft, RefreshCw } from "../ui/icons";
 
 export interface SurfaceProps {
   /** Names the landmark; surfaces use a labelled `<section>` by default. */
   readonly ariaLabel: string;
   readonly className?: string;
   readonly landmark?: "section" | "nav";
-  /** Boards and canvases use the full width; lists keep the reading measure. */
-  readonly measure?: "reading" | "wide";
+  /**
+   * Lists end at one right edge, the list measure. Boards and pages with a
+   * reader beside their list use the full width.
+   */
+  readonly measure?: "list" | "wide";
   /**
    * The page's `SurfaceHeader`, for a page that scrolls. It stands over what
    * scrolls, not in it: a header pinned inside the scroller had to paint over
@@ -22,7 +28,7 @@ export interface SurfaceProps {
 
 /**
  * The one page shell for lists, boards, readers, and preference pages. It
- * owns the reading measure and the ground, and with a `header` the scrolling
+ * owns the list measure and the ground, and with a `header` the scrolling
  * too; the header, toolbar, and sections inside it come from `SurfaceHeader`
  * and the `surface-*` recipes.
  */
@@ -38,9 +44,7 @@ export function Surface(props: SurfaceProps) {
         <div className="surface__inner">{props.children}</div>
       ) : (
         <>
-          <div className="surface__head">
-            <div className="surface__inner">{props.header}</div>
-          </div>
+          <SurfaceHead>{props.header}</SurfaceHead>
           <div className="surface__body" ref={props.bodyRef}>
             <div className="surface__inner">{props.children}</div>
           </div>
@@ -48,6 +52,28 @@ export function Surface(props: SurfaceProps) {
       )}
     </Landmark>
   );
+}
+
+/** The row a page's header stands in, for a page that lays out its own columns under it. */
+export function SurfaceHead(props: { readonly children: ReactNode }) {
+  return (
+    <div className="surface__head">
+      <div className="surface__inner">{props.children}</div>
+    </div>
+  );
+}
+
+/** How fresh a page's content is, and the one control that reads it again. */
+export interface SurfaceRefresh {
+  /** Names the button, and is its tooltip: "Refresh board". */
+  readonly label: string;
+  /** When the page last read its content; absent before the first answer. */
+  readonly updatedAt?: number | undefined;
+  readonly busy?: boolean;
+  /** The last read failed, so what the page shows is from the one before. */
+  readonly failed?: boolean;
+  /** Absent while there is nothing the page could read again. */
+  readonly onRefresh?: (() => void) | undefined;
 }
 
 export interface SurfaceHeaderProps {
@@ -63,19 +89,27 @@ export interface SurfaceHeaderProps {
    * takes focus from script only (tabindex -1), so Tab never stops on it.
    */
   readonly titleRef?: Ref<HTMLHeadingElement>;
+  /** What the page shows, picked beside its title: a repository, a workspace. */
+  readonly scope?: ReactNode;
+  readonly refresh?: SurfaceRefresh | undefined;
   /** Primary actions for the whole surface, at the trailing edge. */
   readonly actions?: ReactNode;
   /**
-   * The one way to leave a reader route. Every surface that replaces the
-   * workspace offers the same icon control at the leading edge; Close, ×, and
-   * raised variants are not part of the language.
+   * The way out of a page opened from another page. A page the rail opens has
+   * none: the rail says where the person is, and the window's own Back steps
+   * through the pages they came by. Close, ×, and raised variants are not part
+   * of the language.
    */
-  readonly onBack?: () => void;
+  readonly onBack?: (() => void) | undefined;
+  /** Where Back leads, when that is not the workspace: "Back to Artifacts". */
+  readonly backLabel?: string;
 }
 
 /**
  * The page's toolbar: one row, at the size of the Settings page title, so a
- * destination opens on its content rather than on a heading about it.
+ * destination opens on its content rather than on a heading about it. It reads
+ * in one order on every page: the title, its line of state, what the page
+ * shows, how fresh that is with Refresh, then the page's actions.
  */
 export function SurfaceHeader(props: SurfaceHeaderProps) {
   return (
@@ -83,7 +117,7 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
       {props.onBack === undefined ? null : (
         <OctantIconButton
           className="surface-header__back"
-          label="Back to workspace"
+          label={props.backLabel ?? "Back to workspace"}
           onClick={props.onBack}
           type="button"
         >
@@ -101,12 +135,78 @@ export function SurfaceHeader(props: SurfaceHeaderProps) {
         {props.detail === undefined ? null : (
           <p className="oct-meta surface-header__detail">{props.detail}</p>
         )}
+        {props.scope === undefined ? null : (
+          <div className="surface-header__scope">{props.scope}</div>
+        )}
       </div>
-      {props.actions === undefined ? null : (
-        <div className="surface-header__actions">{props.actions}</div>
+      {props.actions === undefined && props.refresh === undefined ? null : (
+        <div className="surface-header__actions">
+          {props.refresh === undefined ? null : <HeaderRefresh {...props.refresh} />}
+          {props.actions}
+        </div>
       )}
     </header>
   );
+}
+
+function HeaderRefresh(props: SurfaceRefresh) {
+  const now = useMinuteTick();
+  const { busy = false, failed = false, onRefresh, updatedAt } = props;
+  const at = updatedAt === undefined ? undefined : new Date(updatedAt);
+  return (
+    <>
+      <span
+        className="oct-meta surface-header__freshness"
+        data-failed={failed ? "" : undefined}
+        role="status"
+      >
+        {busy && (failed || at === undefined) ? (
+          "Checking…"
+        ) : (
+          <>
+            {failed ? "Couldn't refresh" : null}
+            {failed && at !== undefined ? " · " : null}
+            {at === undefined ? null : (
+              <time dateTime={at.toISOString()} title={absoluteTimeFormatter.format(at)}>
+                {`Updated ${relativeTimeLabel(at.toISOString(), now.getTime())}`}
+              </time>
+            )}
+          </>
+        )}
+      </span>
+      {onRefresh === undefined ? null : (
+        // Pressed again while it reads it does nothing, rather than turning
+        // off: a disabled button drops the focus the press put on it.
+        <OctantIconButton
+          aria-busy={busy}
+          aria-disabled={busy}
+          label={props.label}
+          onClick={() => {
+            if (!busy) onRefresh();
+          }}
+          type="button"
+        >
+          {busy ? <OctantSpinner /> : <RefreshCw aria-hidden="true" size={16} />}
+        </OctantIconButton>
+      )}
+    </>
+  );
+}
+
+/**
+ * When one of `answers` last changed on a page that has `settled`: the moment
+ * its "Updated" counts from. Every read that lands counts, the page's own
+ * polling as much as a press on Refresh.
+ */
+export function useAnsweredAt(
+  settled: boolean,
+  answers: ReadonlyArray<unknown>,
+): number | undefined {
+  const [at, setAt] = useState<number>();
+  useEffect(() => {
+    if (settled) setAt(Date.now());
+  }, [settled, ...answers]);
+  return at;
 }
 
 export interface SurfaceSectionProps {

@@ -34,7 +34,7 @@ const ABOUT_OCTANT = [
   "- Octant is a local-first workspace on the person's computer for Chat, Work, and Code with AI models from several providers.",
   "- A Chat thread is a conversation with no folder, filesystem, or shell. A Work thread works in its Project's folder on documents, research, and local tasks; a Code thread does software work in a checkout of its Project's folder. Both may read, write, and run commands there at the thread's access level. A thread keeps its kind; coding work in Work moves to a linked Code thread only with the person's approval.",
   "- A Project groups threads. Work and Code Projects have a board showing each thread's state. Keep work visible while it runs or needs input. A completed turn is not proof of delivery. Report evidence: when octant_report_finished is offered, report finished with proof from host-run checks, and otherwise report what is finished and what is left.",
-  "- The access level decides which actions the person approves first. Plan mode is read-only: investigate and propose, change nothing.",
+  "- The access level decides which actions the person approves first. Plan access only reads: investigate and propose, change nothing.",
   "- Project memory is the Project's curated notes; they reach every thread in the Project. When a memory tool is offered, keep durable facts and decisions there; below Full access the person approves each change unless the Project lets agents write it.",
   "- Skills the person turned on arrive as instructions. When a skill tool is offered, load a skill whose description fits the task before you start it.",
   "- When octant_canvas is offered, put substantial deliverables (reports, plans, designs) in a Canvas document, and lead findings that carry numbers or screenshots in an inline Canvas summary above your reply.",
@@ -53,7 +53,7 @@ export const NATIVE_HARNESS_INSTRUCTIONS_BLOCK: ProviderContextBlock = {
 
 /**
  * The `bash` tool keeps its name everywhere, but on a Windows host it runs the
- * shell Settings › Code › Terminal shell names, so the model is told which
+ * shell Settings › Editor & terminal › Terminal shell names, so the model is told which
  * one before it writes a POSIX command.
  */
 export function windowsShellInstruction(shell: WindowsTerminalShell | undefined): string {

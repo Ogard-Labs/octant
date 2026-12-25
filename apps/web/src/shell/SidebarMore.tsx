@@ -56,7 +56,12 @@ export function SidebarMore(props: SidebarMoreProps) {
         </OctantMenuTrigger>
       )}
       <OctantMenuPortal>
-        <OctantMenuPositioner align="start" side="right">
+        {/* Beside the sidebar; where a phone-width window has no room there, below the row. */}
+        <OctantMenuPositioner
+          align="start"
+          collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}
+          side="right"
+        >
           <OctantMenuPopup
             aria-label="More destinations"
             className="w-[min(248px,calc(100vw-24px))]"

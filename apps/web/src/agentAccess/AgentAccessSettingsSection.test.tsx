@@ -118,7 +118,7 @@ describe("Settings › Agent access", () => {
     expect(makeGrant).toHaveAccessibleDescription("Add a name for this grant.");
     await user.type(screen.getByLabelText("Name"), "Laptop agent");
     expect(makeGrant).toHaveAccessibleDescription(
-      "Choose a Project for general or older folder threads.",
+      "Choose a Project for general or folder threads.",
     );
     await user.click(screen.getByRole("checkbox", { name: "repo" }));
     expect(makeGrant).toBeEnabled();
@@ -184,7 +184,7 @@ describe("Settings › Agent access", () => {
             kind: "refused",
             reason: "listener-off",
             message:
-              "Remote access is off. Turn it on in Settings › Remote access (or run octant listener enable on a headless host) first.",
+              "Remote access is off. Turn it on in Settings › Computers & devices (or run octant listener enable on a headless host) first.",
           },
     );
     render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
@@ -194,7 +194,9 @@ describe("Settings › Agent access", () => {
     await userEvent.click(screen.getByRole("button", { name: "Make grant" }));
 
     expect(
-      await screen.findByText(/Remote access is off\. Turn it on in Settings › Remote access/),
+      await screen.findByText(
+        /Remote access is off\. Turn it on in Settings › Computers & devices/,
+      ),
     ).toBeVisible();
     expect(screen.queryByText("Connect Offline bot")).not.toBeInTheDocument();
   });

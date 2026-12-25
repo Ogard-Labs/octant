@@ -21,7 +21,7 @@ interface PreviewProps {
 
 const states: Record<SiblingThreadState, string> = {
   working: "Working",
-  "waiting-for-person": "Waiting for you",
+  "waiting-for-person": "Needs you",
   idle: "Idle",
 };
 

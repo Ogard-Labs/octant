@@ -1,4 +1,4 @@
-import { useId, useState, type MouseEvent } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import type { CanvasDesignBlock, CanvasFlowTransition } from "@octant/contracts/canvas";
 import { canvasFlowTransitionName, readDesignFrameLinks } from "@octant/domain";
 import {
@@ -26,10 +26,61 @@ import {
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
+import {
+  OctantTabs,
+  OctantTabsList,
+  OctantTabsPanel,
+  OctantTabsTab,
+} from "../../ui/base/OctantTabs";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { SectionMiniature } from "../CanvasMiniature";
 import { designFrameTheme } from "../blocks/designDocument";
 import type { DesignStudioAgentOutcome } from "./designStudioHost";
 import { STUDIO_SECTION_PATTERNS, studioIconMarkup } from "./studioAssets";
+
+const STUDIO_SIDE_TABS = [
+  { id: "inspect", label: "Inspect" },
+  { id: "assets", label: "Assets" },
+  { id: "prototype", label: "Prototype" },
+] as const;
+
+export type StudioSideTab = (typeof STUDIO_SIDE_TABS)[number]["id"];
+
+/** The Studio's one right-hand panel, with what it can show named at its top. */
+export function StudioSidePanel(props: {
+  readonly tab: StudioSideTab;
+  readonly onTabChange: (tab: StudioSideTab) => void;
+  /** What the open tab shows. */
+  readonly children: ReactNode;
+}) {
+  return (
+    <aside
+      aria-label="Design panel"
+      className="design-studio__panel design-studio__panel--right"
+      data-testid="design-studio-panel"
+    >
+      <OctantTabs
+        className="design-studio__side"
+        onValueChange={(value) => {
+          const tab = STUDIO_SIDE_TABS.find((candidate) => candidate.id === value);
+          if (tab !== undefined) props.onTabChange(tab.id);
+        }}
+        value={props.tab}
+      >
+        <OctantTabsList aria-label="Design panel" className="design-studio__side-tabs">
+          {STUDIO_SIDE_TABS.map((tab) => (
+            <OctantTabsTab data-testid={`design-studio-tab-${tab.id}`} key={tab.id} value={tab.id}>
+              {tab.label}
+            </OctantTabsTab>
+          ))}
+        </OctantTabsList>
+        <OctantTabsPanel className="design-studio__side-body mt-0" value={props.tab}>
+          {props.children}
+        </OctantTabsPanel>
+      </OctantTabs>
+    </aside>
+  );
+}
 
 const STUDIO_ICONS = [
   { label: "Search", icon: Search },
@@ -134,14 +185,10 @@ export function StudioAssetsPanel({
     if (markup !== undefined) onInsert(markup, label);
   };
   return (
-    <aside
-      aria-label="Assets"
-      className="design-studio__panel design-studio__panel--right"
-      data-testid="design-studio-assets"
-    >
+    <div className="design-studio__side-content" data-testid="design-studio-assets">
       <section className="design-studio__section" data-testid="design-studio-components">
         <div className="design-studio__section-header">
-          <span className="design-studio__section-title">Components</span>
+          <span className="oct-section-label">Components</span>
           <span className="design-studio__section-count">{components.length}</span>
         </div>
         {components.length === 0 ? (
@@ -239,31 +286,37 @@ export function StudioAssetsPanel({
       </section>
       <section className="design-studio__section">
         <div className="design-studio__section-header">
-          <span className="design-studio__section-title">Page sections</span>
+          <span className="oct-section-label">Page sections</span>
         </div>
         {unthemed ? (
           <p className="design-studio__panel-note">
             Sections take the design's look. Give the design a look to style them.
           </p>
         ) : null}
-        <div className="design-studio__asset-grid">
+        <ul className="picture-tiles design-studio__section-tiles">
           {STUDIO_SECTION_PATTERNS.map((pattern) => (
-            <OctantButton
-              data-testid={`design-studio-section-${pattern.id}`}
-              key={pattern.id}
-              onClick={() => onInsert(pattern.html, pattern.label)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {pattern.label}
-            </OctantButton>
+            <li key={pattern.id}>
+              <OctantButton
+                className="picture-tile"
+                data-testid={`design-studio-section-${pattern.id}`}
+                onClick={() => onInsert(pattern.html, pattern.label)}
+                type="button"
+                variant="bare"
+              >
+                <span className="picture-tile__picture">
+                  <SectionMiniature section={pattern.id} />
+                </span>
+                <span className="picture-tile__words">
+                  <span className="picture-tile__name">{pattern.label}</span>
+                </span>
+              </OctantButton>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
       <section className="design-studio__section">
         <div className="design-studio__section-header">
-          <span className="design-studio__section-title">Icons</span>
+          <span className="oct-section-label">Icons</span>
         </div>
         <div className="design-studio__icon-grid">
           {STUDIO_ICONS.map((entry) => {
@@ -287,7 +340,7 @@ export function StudioAssetsPanel({
       {onGenerateImage === undefined ? null : (
         <section className="design-studio__section">
           <div className="design-studio__section-header">
-            <label className="design-studio__section-title" htmlFor={promptId}>
+            <label className="oct-section-label" htmlFor={promptId}>
               Generate image
             </label>
           </div>
@@ -341,7 +394,7 @@ export function StudioAssetsPanel({
           )}
         </section>
       )}
-    </aside>
+    </div>
   );
 }
 
@@ -393,14 +446,10 @@ export function StudioPrototypePanel({
       .map((frame) => ({ id: String(frame.frameId), label: frame.title })),
   ];
   return (
-    <aside
-      aria-label="Prototype"
-      className="design-studio__panel design-studio__panel--right"
-      data-testid="design-studio-prototype"
-    >
+    <div className="design-studio__side-content" data-testid="design-studio-prototype">
       <section className="design-studio__section">
         <div className="design-studio__section-header">
-          <span className="design-studio__section-title">On click</span>
+          <span className="oct-section-label">On click</span>
         </div>
         {selectedLayerId === undefined ? (
           <p className="design-studio__panel-note">
@@ -446,7 +495,7 @@ export function StudioPrototypePanel({
       </section>
       <section className="design-studio__section design-studio__section--grow">
         <div className="design-studio__section-header">
-          <span className="design-studio__section-title">Links in this frame</span>
+          <span className="oct-section-label">Links in this frame</span>
           <span className="design-studio__section-count">{links.length}</span>
         </div>
         {links.length === 0 ? (
@@ -469,6 +518,6 @@ export function StudioPrototypePanel({
           </ul>
         )}
       </section>
-    </aside>
+    </div>
   );
 }

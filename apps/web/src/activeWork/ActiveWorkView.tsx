@@ -1,16 +1,26 @@
 import "../styles/board.css";
 import "./active-work.css";
 import type { ActiveWorkIssue, ActiveWorkKind, ActiveWorkRow } from "@octant/contracts/active-work";
-import type { ThreadBoardStatus } from "@octant/contracts/thread-board";
-import { THREAD_BOARD_PROJECT_STATUS_ORDER } from "@octant/domain/thread-board-policy";
-import { useContext, useState } from "react";
-import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
-import { ThreadBoardStatusMark } from "../threadBoard/ThreadBoardCardParts";
 import {
-  threadBoardStatusLabel,
-  threadBoardStatusReasonLabel,
+  THREAD_BOARD_OPEN_GROUP_ORDER,
+  threadBoardGroup,
+  type ThreadBoardGroup,
+} from "@octant/domain/thread-board-policy";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { useContext, useMemo, useState } from "react";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
+import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
+import { revealRows } from "../threadBoard/revealRows";
+import {
+  threadBoardGroupLabel,
+  threadBoardGroupNote,
+  threadBoardReasonBesideGroup,
 } from "../threadBoard/threadBoardGrouping";
+import { ThreadGroupHeading } from "../threadBoard/ThreadGroupHeading";
+import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
+import { StatusMark } from "../ui/StatusMark";
 import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -26,8 +36,6 @@ const KIND_LABEL: Readonly<Record<ActiveWorkKind, string | undefined>> = {
   "routine-run": "Automation run",
 };
 
-const SECTIONS = THREAD_BOARD_PROJECT_STATUS_ORDER.filter((status) => status !== "done");
-
 interface ListedRow {
   readonly host: ActiveWorkHost;
   readonly row: ActiveWorkRow;
@@ -41,15 +49,30 @@ export interface ActiveWorkViewProps {
   readonly canOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
   readonly onOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => void;
   readonly onStartThread?: () => void;
+  /** Settle on this computer's finished threads; absent where the window cannot send it. */
+  readonly settleListed?: SettleListed;
 }
 
 /**
- * The work that is not Done on every computer this window reaches, in the
- * Board's words. Each computer answers for itself; one that does not answer is
+ * The work that is not settled on every computer this window reaches, in the
+ * Board's groups and words. Each computer answers for itself; one that does not answer is
  * named as that, with no rows.
  */
 export function ActiveWorkView(props: ActiveWorkViewProps) {
-  const readings = useActiveWork(props.hosts);
+  // Settling a thread here asks its computer again, as its change signal does.
+  const [settled, setSettled] = useState(0);
+  const hosts = useMemo(
+    () =>
+      settled === 0
+        ? props.hosts
+        : props.hosts.map((host) =>
+            isThisComputer(host)
+              ? { ...host, revision: `${String(host.revision)}:${String(settled)}` }
+              : host,
+          ),
+    [props.hosts, settled],
+  );
+  const readings = useActiveWork(hosts);
   const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
   const listed = props.hosts.flatMap((host): ListedRow[] => {
@@ -65,23 +88,25 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
   });
   return (
     <div className="active-work">
-      {SECTIONS.map((status) => (
+      {THREAD_BOARD_OPEN_GROUP_ORDER.map((group) => (
         <ActiveWorkSection
           canOpen={props.canOpen}
-          key={status}
+          group={group}
+          key={group}
           now={now}
           onOpen={props.onOpen}
+          onSettled={() => setSettled((count) => count + 1)}
+          settleListed={props.settleListed}
           rows={listed
-            .filter(({ row }) => row.board.status === status)
+            .filter(({ row }) => threadBoardGroup(row.board) === group)
             .toSorted((left, right) => right.at.localeCompare(left.at))}
-          status={status}
         />
       ))}
       {listed.length > 0 ? null : reading ? (
         <OctantEmpty layout="line" title="Reading active work…" />
       ) : (
         <OctantEmpty
-          detail="Threads that are running or waiting on you show here."
+          detail="Threads that are working, need you or have finished show here."
           icon={<Bot size={20} />}
           layout="line"
           title={
@@ -125,38 +150,73 @@ export function ageAt(row: ActiveWorkRow, listedAt: ReadonlyMap<string, string>)
   return listed ?? row.updatedAt;
 }
 
+function isThisComputer(host: ActiveWorkHost): boolean {
+  return host.hostId === String(LOCAL_HOST_ID);
+}
+
 function ActiveWorkSection(props: {
-  readonly status: ThreadBoardStatus;
+  readonly group: ThreadBoardGroup;
   readonly rows: ReadonlyArray<ListedRow>;
   readonly now: number;
   readonly canOpen: ActiveWorkViewProps["canOpen"];
   readonly onOpen: ActiveWorkViewProps["onOpen"];
+  readonly settleListed: SettleListed | undefined;
+  readonly onSettled: () => void;
 }) {
   const [all, setAll] = useState(false);
   if (props.rows.length === 0) return null;
-  const label = threadBoardStatusLabel(props.status);
+  const label = threadBoardGroupLabel(props.group);
   const shown = all ? props.rows : props.rows.slice(0, SECTION_ROWS);
   return (
     <section aria-label={`${label} (${String(props.rows.length)})`}>
-      <header className="active-work__head oct-meta">
-        <h2>{label}</h2>
-        <span aria-hidden="true">{props.rows.length}</span>
+      <header className="active-work__head">
+        <ThreadGroupHeading
+          count={props.rows.length}
+          group={props.group}
+          label={label}
+          note={threadBoardGroupNote(props.group)}
+          running={props.rows.some(({ row }) => row.board.reason === "executing")}
+        />
       </header>
       <ul className="active-work__rows">
-        {shown.map(({ host, row, at }) => (
-          <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
-            <ActiveWorkRowItem
-              at={at}
-              host={host}
-              now={props.now}
-              row={row}
-              {...(props.canOpen(host, row) ? { onOpen: () => props.onOpen(host, row) } : {})}
-            />
-          </li>
-        ))}
+        {shown.map(({ host, row, at }) => {
+          const onOpen = props.canOpen(host, row) ? () => props.onOpen(host, row) : undefined;
+          const item = (
+            <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
+          );
+          // A paired computer's thread is settled there, as in the sidebar, and
+          // a subagent's or a routine's row stands for a run, not for a thread.
+          const settleable =
+            props.group === "finished" && isThisComputer(host) && row.kind === "thread";
+          return (
+            <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
+              {props.settleListed === undefined || !settleable || row.mode === "chat" ? (
+                item
+              ) : (
+                <SettleThread
+                  onListChanged={props.onSettled}
+                  onOpenThread={onOpen}
+                  onSettle={props.settleListed({ mode: row.mode, threadId: row.threadId })}
+                  title={row.title ?? "Thread"}
+                >
+                  {(settle) => (
+                    <div className="active-work__finished">
+                      {item}
+                      {settle}
+                    </div>
+                  )}
+                </SettleThread>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {shown.length === props.rows.length ? null : (
-        <OctantButton onClick={() => setAll(true)} type="button" variant="ghost">
+        <OctantButton
+          onClick={(event) => revealRows(event.currentTarget, () => setAll(true))}
+          type="button"
+          variant="ghost"
+        >
           {`Show all ${String(props.rows.length)}`}
         </OctantButton>
       )}
@@ -164,22 +224,32 @@ function ActiveWorkSection(props: {
   );
 }
 
-/** One row of active work, as the overview and Navigator's digest both show it. */
+/**
+ * One row of active work, as the overview and Navigator's digest both show it.
+ * Under a group's heading the heading says the state, so the row leads with its
+ * Project's mark; a list with no headings leads with the state's mark. Only
+ * work on another computer names its computer: naming this one on every row
+ * made it look like one more place to go.
+ */
 export function ActiveWorkRowItem(props: {
   readonly host: ActiveWorkHost;
   readonly row: ActiveWorkRow;
   readonly now: number;
-  readonly onOpen?: () => void;
+  readonly onOpen?: (() => void) | undefined;
   /** When the row's work last moved; the host's time when absent. */
   readonly at?: string;
+  /** Draws the group's mark on the row, for a list with no group headings. */
+  readonly marked?: boolean;
 }) {
   const { host, row } = props;
   const at = props.at ?? row.updatedAt;
-  const facts = [
+  const place = [
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
-    host.name,
-    row.projectName,
+    // A row nothing opens already says which computer to open it on.
+    isThisComputer(host) || props.onOpen === undefined ? undefined : host.name,
+  ].filter((fact) => fact !== undefined);
+  const details = [
     row.repository,
     row.branch === undefined
       ? undefined
@@ -193,18 +263,33 @@ export function ActiveWorkRowItem(props: {
     ...row.issues.map((issue) => issueLabel(row, issue)),
     props.onOpen === undefined ? `Open it on ${host.name}` : undefined,
   ].filter((fact) => fact !== undefined);
+  const project = row.projectName === undefined ? [] : [row.projectName];
   const body = (
     <>
-      <ThreadBoardStatusMark
-        executing={row.board.reason === "executing"}
-        status={row.board.status}
-      />
+      {props.marked === true ? (
+        <StatusMark
+          state={WORK_GROUP_PRESENTATION[threadBoardGroup(row.board)]}
+          still={row.board.reason !== "executing"}
+        />
+      ) : (
+        <ProjectMark name={row.projectName ?? ""} projectId={row.projectId} size={16} />
+      )}
       <span className="active-work__title">{row.title ?? "Agent"}</span>
       <span className="active-work__reason oct-meta">
-        {row.board.status === "waiting" ? threadBoardStatusReasonLabel(row.board.reason) : null}
+        {threadBoardReasonBesideGroup(row.board.reason)}
       </span>
       <span className="active-work__facts oct-meta">
-        <span className="active-work__facts-text">{facts.join(" · ")}</span>
+        <span className="active-work__facts-text">
+          {props.marked === true && row.projectName !== undefined ? (
+            <>
+              {place.map((fact) => `${fact} · `).join("")}
+              <ProjectNamed name={row.projectName} projectId={row.projectId} />
+              {details.map((fact) => ` · ${fact}`).join("")}
+            </>
+          ) : (
+            [...place, ...project, ...details].join(" · ")
+          )}
+        </span>
         <time dateTime={at} title={absoluteTimeFormatter.format(new Date(at))}>
           {threadRowShortAge(at, props.now)}
         </time>
@@ -217,7 +302,7 @@ export function ActiveWorkRowItem(props: {
     <OctantButton
       className="active-work__row"
       onClick={props.onOpen}
-      title={facts.join(" · ")}
+      title={[...place, ...project, ...details].join(" · ")}
       type="button"
       variant="bare"
     >

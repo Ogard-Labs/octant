@@ -2,7 +2,7 @@ import type { OwnerSpoke } from "@octant/client-runtime";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { openExternalUrl } from "../shell/openExternalUrl";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 
 /** A browser passkey can act only at that computer's origin. Keep its address out of the masked DOM. */
 export function OwnerComputerLink(props: { readonly url: string; readonly label: string }) {
@@ -17,7 +17,12 @@ export function OwnerComputerLink(props: { readonly url: string; readonly label:
       {props.label}
     </OctantButton>
   ) : (
-    <a href={props.url} target="_blank" rel="noopener noreferrer">
+    <a
+      className={octantButtonClassName({ size: "sm", variant: "secondary" })}
+      href={props.url}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
       {props.label}
     </a>
   );

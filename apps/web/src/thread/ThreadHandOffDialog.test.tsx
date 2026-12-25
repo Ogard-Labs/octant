@@ -17,7 +17,9 @@ describe("ThreadHandOffDialog", () => {
         onHandedOff={vi.fn()}
       />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Write a hand-off for this conversation?",
+    });
     expect(dialog).toHaveTextContent("Move the conversation into a Project first.");
     expect(within(dialog).getByRole("button", { name: "Write hand-off" })).toBeDisabled();
     expect(handOffThread).not.toHaveBeenCalled();
@@ -37,7 +39,9 @@ describe("ThreadHandOffDialog", () => {
         onMoveToProject={onMoveToProject}
       />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Write a hand-off for this conversation?",
+    });
     expect(within(dialog).queryByRole("button", { name: "Write hand-off" })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Move to Project…" }));
     expect(onMoveToProject).toHaveBeenCalledOnce();

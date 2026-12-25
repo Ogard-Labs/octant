@@ -51,8 +51,11 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
  * (the sidebar's "No threads yet" and the start screen's question), which the
  * first two cards covered, the composer, whose top row the Projects card
  * covered at 900 wide, and the suggestions under the start screen's composer,
- * which the composer's card covered.
+ * which the composer's card covered. A notice stands over the card, so the
+ * card keeps clear of one: a failure that arrived during the tour covered
+ * the card's Close button.
  */
+const NOTICE = ".toast-stack .toast";
 const TEXT_TO_LEAVE_READABLE = [
   ".sidebar-rail",
   SIDEBAR_ACCOUNT_TRIGGER_SELECTOR,
@@ -60,19 +63,31 @@ const TEXT_TO_LEAVE_READABLE = [
   ".welcome__question",
   ".composer",
   ".start-suggestions",
+  NOTICE,
 ];
 
 function textToLeaveReadable(target: HTMLElement): ReadonlyArray<TourPlacementRect> {
   const rects: TourPlacementRect[] = [];
   for (const selector of TEXT_TO_LEAVE_READABLE) {
-    const element = document.querySelector<HTMLElement>(selector);
-    if (element === null || element === target || element.contains(target)) continue;
-    const rect = element.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      rects.push({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+    for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+      if (element === target || element.contains(target)) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        rects.push({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+      }
     }
   }
   return rects;
+}
+
+/** Where the notices stand now, so the card is placed again when one comes or goes. */
+function noticesShown(): string {
+  return [...document.querySelectorAll<HTMLElement>(NOTICE)]
+    .map((element) => {
+      const { top, width, height } = element.getBoundingClientRect();
+      return `${String(top)},${String(width)},${String(height)}`;
+    })
+    .join(" ");
 }
 
 export function GuidedTourSurface() {
@@ -83,6 +98,7 @@ export function GuidedTourSurface() {
   const [steps, setSteps] = useState(resolveSteps);
   const [from, setFrom] = useState(0);
   const [rect, setRect] = useState<DOMRect>();
+  const [notices, setNotices] = useState("");
   const [placement, setPlacement] = useState<{ left: number; top: number }>();
 
   const active = steps.find((entry) => entry.order >= from) ?? steps[steps.length - 1];
@@ -114,6 +130,7 @@ export function GuidedTourSurface() {
       frame = 0;
       const resolved = resolveSteps();
       setSteps((current) => (sameSteps(current, resolved) ? current : resolved));
+      setNotices(noticesShown());
       const current =
         resolved.find((entry) => entry.order >= from) ?? resolved[resolved.length - 1];
       const measured = current?.element.getBoundingClientRect();
@@ -189,7 +206,7 @@ export function GuidedTourSurface() {
     setPlacement((before) =>
       before !== undefined && before.left === spot.left && before.top === spot.top ? before : spot,
     );
-  }, [active, rect]);
+  }, [active, rect, notices]);
 
   // Escape closes and the arrows move, wherever focus is, unless a surface the
   // person opened beside the tour (a menu) or a field owns the key.

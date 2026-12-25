@@ -43,7 +43,8 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { ProjectIcon, useProjectIconDetails, useProjectIconSource } from "./ProjectIcon";
+import { useProjectIconDetails, useProjectIconSource } from "./ProjectIcon";
+import { ProjectMark } from "./ProjectMark";
 import { FolderPicker } from "./FolderPicker";
 import { ProjectMemorySection } from "./ProjectMemorySection";
 import { ProjectThreadsSection } from "./ProjectThreadsSection";
@@ -85,10 +86,9 @@ import { ProjectProviderPolicySection } from "./ProjectProviderPolicySection";
 import { ProjectNativeProvidersSection } from "./ProjectNativeProvidersSection";
 import {
   PROJECT_COLOR_MENU_ITEMS,
-  ProjectTile,
   projectColorFromMenuValue,
   projectColorMenuValue,
-} from "./ProjectTile";
+} from "./projectColorMenu";
 import {
   ProjectSpendCeilingSection,
   useProjectSpendCeilingSet,
@@ -253,17 +253,6 @@ export interface ProjectOverviewProps {
 
 const MAX_ICON_BYTES = 262_144;
 
-/** The Project's own icon when its folder has one, else the coloured tile; the colour menu opens from either. */
-function ProjectPageMark(props: { readonly project: ProjectOverviewProps["project"] }) {
-  return (
-    <ProjectIcon
-      fallback={<ProjectTile project={props.project} projectId={String(props.project.id)} />}
-      projectId={String(props.project.id)}
-      size={20}
-    />
-  );
-}
-
 export function ProjectOverview(props: ProjectOverviewProps) {
   const projectCeilingSet = useProjectSpendCeilingSet(
     props.spendCeilingClient,
@@ -278,6 +267,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const [picking, setPicking] = useState(false);
   const [modeRows, setModeRows] = useState<HTMLElement | null>(null);
   const archived = props.project.lifecycle === "archived";
+  const pageMark = (
+    <ProjectMark name={props.project.name} projectId={String(props.project.id)} size={20} />
+  );
   const connectionStale = props.connectionStale === true;
   // Review flows reach only a Code Project's coordinators and workers.
   const reviewFlows =
@@ -517,7 +509,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
         <header className="project-overview__toolbar">
           <div className="project-overview__identity">
             {props.onColorChange === undefined || archived || connectionStale ? (
-              <ProjectPageMark project={props.project} />
+              pageMark
             ) : (
               <OctantMenu
                 items={PROJECT_COLOR_MENU_ITEMS}
@@ -525,7 +517,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   const color = projectColorFromMenuValue(value);
                   if (color !== undefined) void props.onColorChange?.(props.project.id, color);
                 }}
-                trigger={<ProjectPageMark project={props.project} />}
+                trigger={pageMark}
                 triggerClassName="project-overview__color"
                 triggerLabel={`Project colour for ${props.project.name}`}
                 value={projectColorMenuValue(props.project.color)}
@@ -747,17 +739,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               {props.workOverview}
               {props.workPromotion}
             </div>
-          ) : props.project.type === "work" && props.workPromotion !== undefined ? (
+          ) : props.project.type === "work" ? (
             props.workPromotion
-          ) : (
-            <section className="project-overview__prompt">
-              <span aria-hidden="true" className="project-overview__prompt-mark">
-                ○
-              </span>
-              <h2>Project workspace</h2>
-              <p>Project controls and approved context are ready.</p>
-            </section>
-          )}
+          ) : null}
         </div>
         {/*
           The things people use most (Memory, then Instructions under its own
@@ -1214,6 +1198,13 @@ function useSettingToggleFeedback() {
   return { pending, failed, run };
 }
 
+/** Says which setting the host did not take. The switch beside it is how to try again. */
+function SettingFailure(props: { readonly failed: boolean; readonly setting: string }) {
+  return props.failed ? (
+    <OctantAlert tone="danger">Couldn't change {props.setting}.</OctantAlert>
+  ) : null;
+}
+
 function WorkStatusFileSetting(props: {
   readonly disabled: boolean;
   readonly enabled: boolean;
@@ -1241,7 +1232,7 @@ function WorkStatusFileSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Status file”" />
     </section>
   );
 }
@@ -1281,7 +1272,7 @@ function CrossProjectThreadReadsSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Agents from other Projects”" />
     </section>
   );
 }
@@ -1316,7 +1307,7 @@ function AgentMemoryWritesSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Agent memory writes”" />
     </section>
   );
 }
@@ -1356,7 +1347,7 @@ function OwnToolchainSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Language services toolchain”" />
     </section>
   );
 }
@@ -1409,7 +1400,7 @@ function LinkedIssueSettings(props: {
           onCheckedChange={(enabled) => change({ agentsMayUpdateIssues: enabled })}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="the linked issue settings" />
     </section>
   );
 }
@@ -1444,7 +1435,7 @@ function DeveloperToolsSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Developer tools”" />
     </section>
   );
 }

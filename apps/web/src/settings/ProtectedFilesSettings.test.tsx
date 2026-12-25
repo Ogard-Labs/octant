@@ -174,7 +174,7 @@ describe("ProtectedFilesSettings", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Every agent on this computer/u)).toBeVisible();
     expect(change).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByRole("button", { name: "Remove protection" }));
+    await user.click(within(dialog).getByRole("button", { name: "Stop protecting" }));
 
     await waitFor(() =>
       expect(change).toHaveBeenCalledWith({

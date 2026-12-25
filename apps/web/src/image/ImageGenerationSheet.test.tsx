@@ -270,6 +270,42 @@ describe("ImageGenerationSheet", () => {
     expect(screen.queryByRole("option", { name: "5" })).not.toBeInTheDocument();
   });
 
+  it("asks for the prompt first, and awaits each picture in a frame of its shape", async () => {
+    const user = userEvent.setup();
+    const sheet = (job?: ImageJob) => (
+      <ImageGenerationSheet
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        open
+        profiles={[openAiProfile()]}
+        {...(job === undefined ? {} : { job })}
+      />
+    );
+    const { rerender } = render(sheet());
+    const prompt = screen.getByLabelText("Image prompt");
+    const profile = screen.getByLabelText("Image profile");
+    expect(prompt.compareDocumentPosition(profile)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await user.click(screen.getByLabelText("Size"));
+    await user.click(await screen.findByRole("option", { name: "1536x1024" }));
+    await user.click(screen.getByLabelText("Variant count"));
+    await user.click(await screen.findByRole("option", { name: "3" }));
+    await user.type(prompt, "a lighthouse");
+    expect(screen.queryByTestId("image-generation-frames")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Generate" }));
+    rerender(sheet(runningJob()));
+    const awaited = () => [...screen.getByTestId("image-generation-frames").children];
+    expect(awaited()).toHaveLength(3);
+    for (const frame of awaited()) expect(frame).toHaveStyle({ aspectRatio: "1536 / 1024" });
+
+    // Choosing for the next request leaves the one being made as it was asked for.
+    await user.click(screen.getByLabelText("Size"));
+    await user.click(await screen.findByRole("option", { name: "1024x1536" }));
+    await user.click(screen.getByLabelText("Variant count"));
+    await user.click(await screen.findByRole("option", { name: "1" }));
+    expect(awaited()).toHaveLength(3);
+    for (const frame of awaited()) expect(frame).toHaveStyle({ aspectRatio: "1536 / 1024" });
+  });
+
   it("cancels an in-flight job without blocking the rest of the thread", async () => {
     const user = userEvent.setup();
     const onCancelJob = vi.fn();

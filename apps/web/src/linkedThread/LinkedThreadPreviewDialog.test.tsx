@@ -142,7 +142,7 @@ describe("LinkedThreadPreviewDialog", () => {
         skillName="review-in-parallel"
       />,
     );
-    const dialog = screen.getByRole("dialog", { name: "Confirm parallel review" });
+    const dialog = screen.getByRole("dialog", { name: "Start this parallel review?" });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveAccessibleDescription(
       "Read-only plan authority applies to every peer thread. No approvals, credentials, or authority are transferred.",
@@ -159,7 +159,7 @@ describe("LinkedThreadPreviewDialog", () => {
     render(
       <LinkedThreadPreviewDialog onClose={onClose} onConfirm={onConfirm} open preview={preview} />,
     );
-    await user.click(screen.getByRole("button", { name: "Confirm fan-out" }));
+    await user.click(screen.getByRole("button", { name: "Start review" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();

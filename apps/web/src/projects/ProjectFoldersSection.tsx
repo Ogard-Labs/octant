@@ -64,7 +64,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
   const [pending, setPending] = useState(false);
   const [picking, setPicking] = useState(false);
   const [discovered, setDiscovered] = useState<ProjectRepositoriesList>();
-  // The host stopped at the home folder warning; Confirm spends its fresh receipt.
+  // The host stopped at the home folder warning; Add home folder spends its fresh receipt.
   const [homeWarning, setHomeWarning] = useState<
     | { readonly canonicalRoot: string; readonly receiptId: string; readonly warning: string }
     | undefined
@@ -296,7 +296,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
                 type="button"
                 variant="secondary"
               >
-                Confirm
+                Add home folder
               </OctantButton>
               <OctantButton
                 disabled={pending}

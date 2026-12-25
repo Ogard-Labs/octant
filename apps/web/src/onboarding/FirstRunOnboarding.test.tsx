@@ -161,6 +161,13 @@ async function openHandoff(user: ReturnType<typeof userEvent.setup>) {
   await user.click(railStep("First thread"));
 }
 
+const offInstance: ProviderInstance = {
+  ...instance,
+  id: "22222222-2222-4222-8222-222222222222" as ProviderInstanceId,
+  displayName: "Spare Ollama",
+  enabled: false,
+};
+
 function readyHandoff(): Partial<FirstRunOnboardingProps> {
   return {
     codeModelGroups: groupsFor([readyModel()]),
@@ -168,7 +175,7 @@ function readyHandoff(): Partial<FirstRunOnboardingProps> {
     projects: [codeProject],
     readiness: summarizeFirstRunReadiness({
       providerStatus: "ready",
-      instances: [instance],
+      instances: [instance, offInstance],
       observedByInstance: new Map([[instanceId, readyObserved()]]),
       discovery: searchedThisMac,
     }),
@@ -201,7 +208,7 @@ describe("FirstRunOnboarding", () => {
     const pending = Promise.withResolvers<boolean>();
     const view = mount({ ...readyHandoff(), onSetProviderEnabled: () => pending.promise });
     await user.click(railStep("Providers"));
-    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
+    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
     await openHandoff(user);
     await user.click(screen.getByText("Choose a first message"));
     const task = screen.getByRole("button", { name: "Map the codebase" });
@@ -649,7 +656,7 @@ describe("FirstRunOnboarding", () => {
       providerFolderScan: { strict: false, scan, importFolders: vi.fn() },
     });
 
-    expect(screen.getByText("No project")).toBeVisible();
+    expect(screen.getByText("No Project")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Ready to start" })).toBeVisible();
     expect(screen.queryByText("Choose a first message")).toBeNull();
     expect(screen.queryByText(/Step [0-9]+ of/)).toBeNull();
@@ -661,7 +668,7 @@ describe("FirstRunOnboarding", () => {
     expect(scan).not.toHaveBeenCalled();
   });
 
-  it("leaves a No project draft unopened if the person leaves the last step while settings save", async () => {
+  it("leaves a No Project draft unopened if the person leaves the last step while settings save", async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<boolean>();
     const onSetDefaultMode = vi.fn(() => pending.promise);
@@ -674,7 +681,7 @@ describe("FirstRunOnboarding", () => {
     expect(view.onStartThread).not.toHaveBeenCalled();
   });
 
-  it("explains private folder creation only while No project is available", async () => {
+  it("explains private folder creation only while No Project is available", async () => {
     const view = mount({ ...readyHandoff(), projects: [], allowNoProject: true });
     await userEvent.click(railStep("Project"));
     expect(
@@ -685,11 +692,11 @@ describe("FirstRunOnboarding", () => {
     expect(screen.getByText(/Choose a folder for your first thread/)).toBeVisible();
   });
 
-  it("can choose a folder or return to No project without inheriting its prompt", async () => {
+  it("can choose a folder or return to No Project without inheriting its prompt", async () => {
     const user = userEvent.setup();
     const view = mount({ ...readyHandoff(), allowNoProject: true });
     await user.click(screen.getByRole("button", { name: "Change Project" }));
-    expect(screen.getByRole("button", { name: "No project" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "No Project" })).toBeDisabled();
     const picker = screen.queryByRole("combobox", { name: "First thread folder" });
     if (picker !== null) await user.click(picker);
     await user.click(await screen.findByText("octant"));
@@ -697,9 +704,9 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByText("Choose a first message"));
     await user.click(screen.getByRole("button", { name: "Map the codebase" }));
     await user.click(railStep("Project"));
-    await user.click(screen.getByRole("button", { name: "Use No project" }));
+    await user.click(screen.getByRole("button", { name: "Use No Project" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText("No project")).toBeVisible();
+    expect(screen.getByText("No Project")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() =>
       expect(view.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: undefined }),
@@ -758,7 +765,8 @@ describe("FirstRunOnboarding", () => {
       workModelGroups: groupsFor([readyModel()]),
     });
     await user.click(railStep("Project"));
-    await user.click(screen.getByRole("radio", { name: "Notes" }));
+    await user.click(screen.getByRole("combobox", { name: "First thread folder" }));
+    await user.click(await screen.findByRole("option", { name: "Notes" }));
     await user.click(railStep("Model"));
     await user.click(screen.getByRole("option", { name: /Llama Test/ }));
     expect(props.onSelectModel).toHaveBeenCalledWith("work", {
@@ -772,6 +780,20 @@ describe("FirstRunOnboarding", () => {
     );
   });
 
+  it("closes the open folder list on Escape and stays in setup", async () => {
+    const user = userEvent.setup();
+    const props = mount(readyHandoff());
+    await user.click(railStep("Project"));
+    await user.click(screen.getByRole("combobox", { name: "First thread folder" }));
+    await screen.findByRole("option", { name: codeProject.name });
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    expect(screen.getByRole("combobox", { name: "First thread folder" })).toBeVisible();
+    expect(props.controller.skip).not.toHaveBeenCalled();
+  });
+
   it("excludes existing Work folders when Work is turned off", async () => {
     const user = userEvent.setup();
     const props = mount({
@@ -781,7 +803,8 @@ describe("FirstRunOnboarding", () => {
 
     await user.click(railStep("Project"));
 
-    expect(screen.queryByRole("radio", { name: "Notes" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "First thread folder" })).toBeNull();
+    expect(screen.queryByText("Notes")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
   });
@@ -797,7 +820,7 @@ describe("FirstRunOnboarding", () => {
     // arrives as one more row from the host.
     props.rerender({ projects: [codeProject, { ...codeProject, id: chosenId, name: "site" }] });
 
-    expect(screen.getByRole("radio", { name: "site" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("combobox", { name: "First thread folder" })).toHaveTextContent("site");
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
@@ -823,7 +846,16 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const props = mount();
     expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
-    expect(screen.getByText(/Skip setup to write a draft/)).toBeVisible();
+    expect(screen.getByText(/One is enough/)).toBeVisible();
+    // Setting a provider up leads until one is ready; then Continue does.
+    expect(screen.getByRole("button", { name: "Set up a provider" })).toHaveAttribute(
+      "data-variant",
+      "default",
+    );
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(railStep("First thread")).toHaveAttribute("aria-current", "page");
     await user.click(screen.getByRole("button", { name: "Skip setup" }));
@@ -868,7 +900,7 @@ describe("FirstRunOnboarding", () => {
     expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
   });
 
-  it("waits for a provider switch to land before recording completion", async () => {
+  it("waits for turning a provider on to land before recording completion", async () => {
     const user = userEvent.setup();
     let acceptEnable!: (accepted: boolean) => void;
     const onSetProviderEnabled = vi.fn(
@@ -879,12 +911,9 @@ describe("FirstRunOnboarding", () => {
     );
     const props = mount({ ...readyHandoff(), onSetProviderEnabled });
 
-    // The discovered provider is on, so this switch turns it off; the wizard
-    // waits on the write either way, and asserting the direction keeps the
-    // fixture from drifting out from under the test.
     await user.click(railStep("Providers"));
-    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
-    expect(onSetProviderEnabled).toHaveBeenCalledWith(instanceId, false);
+    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
+    expect(onSetProviderEnabled).toHaveBeenCalledWith(offInstance.id, true);
 
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
@@ -988,7 +1017,7 @@ describe("FirstRunOnboarding", () => {
     const props = mount({ ...readyHandoff(), onSelectModel, onSetProviderEnabled });
 
     await user.click(railStep("Providers"));
-    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
+    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
@@ -1133,7 +1162,8 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => true, onSetDefaultMode });
 
-    const modes = screen.getByRole("radiogroup", { name: "Mode for new threads" });
+    expect(screen.getByRole("heading", { name: "Access" })).toBeVisible();
+    const modes = screen.getByRole("radiogroup", { name: "Access for new threads" });
     expect(within(modes).getByRole("radio", { name: /Auto/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -1158,7 +1188,7 @@ describe("FirstRunOnboarding", () => {
     const auto = screen.getByRole("radio", { name: /Auto/ });
     expect(auto).toBeDisabled();
     expect(auto).toHaveAccessibleDescription(
-      "This provider has no reviewer of its own, so this thread asks first.",
+      "Auto needs a reviewer, and this provider has none. You are asked instead.",
     );
     expect(screen.getByRole("radio", { name: /Ask first/ })).toHaveAttribute(
       "aria-checked",
@@ -1323,6 +1353,8 @@ describe("FirstRunOnboarding", () => {
     await openHandoff(user);
 
     expect(screen.getByText("No provider is ready yet")).toBeVisible();
+    expect(screen.getByText(/Your first thread needs these/)).toBeVisible();
+    expect(screen.queryByText(/Skip setup to/)).toBeNull();
     expect(screen.getByText("No folder selected yet.")).toBeVisible();
     expect(screen.getByText("No model available for this thread yet.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up a provider" })).toBeVisible();

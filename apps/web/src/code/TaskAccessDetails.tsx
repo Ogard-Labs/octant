@@ -2,12 +2,12 @@ import { useThreadControlNavigation } from "../composer/threadControlNavigation"
 import { useThreadInfoPanel } from "../composer/ThreadInfo";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { PermissionMode, TaskAccessSnapshot, TaskAccessRecovery } from "@octant/contracts";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { ChevronRight } from "../ui/icons";
 import { useContext, useEffect, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
-import { PERMISSION_MODE_LABEL } from "./PermissionModePicker";
 
 export { TaskAccessContext, type TaskAccessContextValue } from "./TaskAccessContext";
 import { TaskAccessContext } from "./TaskAccessContext";
@@ -169,24 +169,24 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
                       : "Inactive; restore before another turn"}
                 </dd>
                 <dt>Selected level</dt>
-                <dd>{PERMISSION_MODE_LABEL[facts.selectedMode]}</dd>
+                <dd>{accessLevelName(facts.selectedMode)}</dd>
                 <dt>Effective level</dt>
                 <dd>
                   {facts.effectiveMode === undefined
                     ? "Not reported"
-                    : PERMISSION_MODE_LABEL[facts.effectiveMode]}
+                    : accessLevelName(facts.effectiveMode)}
                 </dd>
                 <dt>Current default</dt>
                 <dd>
                   {facts.default.status === "unknown"
                     ? "Not reported"
-                    : `${PERMISSION_MODE_LABEL[facts.default.mode]} · ${facts.default.scope === "project" ? "Project" : "global"} default${facts.default.matchesSelected ? " (matches the selected level)" : " (differs from the selected level)"}`}
+                    : `${accessLevelName(facts.default.mode)} · ${facts.default.scope === "project" ? "Project" : "global"} default${facts.default.matchesSelected ? " (matches the selected level)" : " (differs from the selected level)"}`}
                 </dd>
                 <dt>Current turn/session limit</dt>
                 <dd>
                   {facts.ceiling === undefined
                     ? "No narrower limit reported"
-                    : PERMISSION_MODE_LABEL[facts.ceiling]}
+                    : accessLevelName(facts.ceiling)}
                 </dd>
                 <dt>Reviewer route</dt>
                 <dd>

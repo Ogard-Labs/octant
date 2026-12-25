@@ -379,7 +379,7 @@ describe("Code app-managed tools", () => {
     expect(result).toEqual({
       result: {
         error: "plan-mode-read-only",
-        message: "Plan mode is read-only; this tool cannot run.",
+        message: "Plan access is read-only; this tool cannot run.",
       },
       isError: true,
     });
@@ -2852,7 +2852,7 @@ describe("Code app-managed tools", () => {
     ).resolves.toEqual({
       result: {
         error: "plan-mode-read-only",
-        message: "Plan mode is read-only; this tool cannot run.",
+        message: "Plan access is read-only; this tool cannot run.",
       },
       isError: true,
     });

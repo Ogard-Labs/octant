@@ -222,7 +222,7 @@
   confined shell. Writes are placed through a confined process, and execution
   posture is re-checked for every write and terminal creation.
   Provider terminal overlays cannot replace `TMPDIR`, `PATH`, or `HOME`.
-  They are journaled as app-managed tool events, refused in Plan mode, and
+  They are journaled as app-managed tool events, refused with Plan access, and
   governed by the thread's execution posture together with provider-approved
   permission; the ACP provider does not gain a second permission prompt or a
   path outside the bound checkout. These capabilities are offered whenever the

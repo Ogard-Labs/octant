@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createRemotePairingClient, type RemotePairingClient } from "@octant/client-runtime";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { useRemotePairing, REMOTE_WEB_BUILD_VERSION } from "../remote/useRemotePairing";
 import { SettingsFactList, SettingsState } from "../settings/primitives";
 import type { PairedComputer, PairedComputersBridge } from "../shell/hostBridge";
@@ -29,12 +30,16 @@ export function PairedComputerClaim(props: {
   readonly bridge: Pick<PairedComputersBridge, "requestPairedComputer" | "settlePairedComputer">;
   readonly federation: HostFederationStack;
   readonly pairing: PairedComputerPairing;
+  /** What its row calls the computer; the name the code gave it without one. */
+  readonly name?: string;
   /** Replaces the transport-backed client; only tests do. */
   readonly client?: RemotePairingClient;
   /** Said once the computer is connected, or when the person leaves without pairing it. */
   readonly onFinished: (outcome: "paired" | "left") => void;
 }) {
   const { bridge, federation, pairing } = props;
+  const name = props.name ?? pairing.computer.displayName;
+  const display = useSettingsDisplay();
   const labelId = useId();
   const [deviceLabel, setDeviceLabel] = useState("Octant desktop");
   const client = useMemo(
@@ -115,7 +120,6 @@ export function PairedComputerClaim(props: {
     };
   }, [connecting, lifecycle, onFinished, pairing.computer.origin]);
 
-  const name = pairing.computer.displayName;
   const { screen } = flow;
   // `entry` is where the flow lands after Cancel or Close; it is also the
   // screen before the ticket is read, which is not leaving.
@@ -146,7 +150,7 @@ export function PairedComputerClaim(props: {
         <div className="settings-panel__stack">
           <SettingsFactList
             facts={[
-              { label: "Computer", value: screen.hostHello.displayName },
+              { label: "Computer", value: display.text(screen.hostHello.displayName, "host") },
               {
                 label: "Key fingerprint",
                 value: (
@@ -157,11 +161,7 @@ export function PairedComputerClaim(props: {
           />
           <OctantField>
             <OctantFieldLabel htmlFor={labelId}>Name for this computer</OctantFieldLabel>
-            <OctantInput
-              id={labelId}
-              onChange={(event) => setDeviceLabel(event.target.value)}
-              value={deviceLabel}
-            />
+            <OctantInput id={labelId} {...display.field(deviceLabel, setDeviceLabel, "host")} />
           </OctantField>
           <div className="host-settings__controls">
             <OctantButton
@@ -206,7 +206,7 @@ export function PairedComputerClaim(props: {
     case "failed":
       return (
         <div className="settings-panel__stack">
-          <SettingsState kind="error">{screen.message}</SettingsState>
+          <SettingsState kind="error">{display.text(screen.message)}</SettingsState>
           <div className="host-settings__controls">
             {screen.category === "unavailable" || screen.category === "rate-limited" ? (
               <OctantButton onClick={flow.retry} size="sm" type="button" variant="secondary">

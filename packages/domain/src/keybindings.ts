@@ -101,7 +101,7 @@ export interface OctantKeybindingAction {
   readonly id: OctantKeybindingActionId;
   readonly label: string;
   /** Where the action lives, so the settings list can group it. */
-  readonly area: "Shell" | "Composer" | "Code" | "Review" | "Terminal";
+  readonly area: "App" | "Composer" | "Code" | "Review" | "Terminal";
   /**
    * The default on Apple hardware, and everywhere when no other is given. An
    * action without one ships unbound and answers only once the person records
@@ -151,43 +151,43 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "command-palette",
     label: "Open the command palette",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+K",
   },
   {
     id: "context-usage",
     label: "Show context usage",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+Shift+U",
   },
   {
     id: "toggle-sidebar",
     label: "Show or hide the sidebar",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+\\",
   },
-  { id: "home", label: "Go to the home screen", area: "Shell", defaultChord: "Mod+Shift+H" },
-  { id: "new-thread", label: "Start a new thread", area: "Shell", defaultChord: "Mod+N" },
+  { id: "home", label: "Go to the home screen", area: "App", defaultChord: "Mod+Shift+H" },
+  { id: "new-thread", label: "Start a new thread", area: "App", defaultChord: "Mod+N" },
   {
     id: "new-coordinator",
     label: "Start a new coordinator",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+Alt+C",
   },
   // L for list. Held by no other default and no desktop menu item. Like the
   // home chord it answers in a text field, where a thought to note down often
   // arrives.
-  { id: "new-todo", label: "Add a to-do", area: "Shell", defaultChord: "Mod+Shift+L" },
+  { id: "new-todo", label: "Add a to-do", area: "App", defaultChord: "Mod+Shift+L" },
   {
     id: "next-waiting-thread",
     label: "Jump to the next thread that needs you",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+Shift+J",
   },
   {
     id: "reply-detail-cycle",
     label: "Change reply detail in this thread",
-    area: "Shell",
+    area: "App",
     // R for reply. Its first default, Mod+Shift+D, now dictates, as the
     // composer pickers' chords follow the reference product (maintainer
     // decision, 2026-12-07). Held by no other default, no desktop menu item,
@@ -198,13 +198,13 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "zen-next-space",
     label: "Show the next Zen space",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+Alt+]",
   },
   {
     id: "zen-previous-space",
     label: "Show the previous Zen space",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+Alt+[",
   },
   { id: "code-file-search", label: "Find a file by name", area: "Code", defaultChord: "Mod+P" },
@@ -280,7 +280,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "dictate",
     label: "Dictate into the focused message (tap to toggle, hold to talk)",
-    area: "Shell",
+    area: "App",
     // D for dictate. Its first default, Mod+Shift+M, now opens the model
     // picker (maintainer decision, 2026-12-07). A terminal's split takes the
     // chord while a terminal has focus; dictation starts only from a focused
@@ -291,7 +291,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "zen-mode",
     label: "Toggle Zen desk",
-    area: "Shell",
+    area: "App",
     // E for enter. Mod+Shift+E now opens the effort picker (maintainer
     // decision, 2026-12-07), and its first default, Mod+Shift+Z, is Redo in a
     // text field. Held by no other default and no desktop menu item; on Apple
@@ -301,7 +301,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "composer-stash",
     label: "Save or restore a draft in the composer",
-    area: "Shell",
+    area: "App",
     scope: "composer",
     // Keep existing custom chords ahead of the newly introduced default.
     defaultChord: "Mod+S",
@@ -327,7 +327,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "open-navigator",
     label: "Open Navigator",
-    area: "Shell",
+    area: "App",
     // A for ask. Mod+Shift+A now opens the access picker (maintainer decision,
     // 2026-12-07). Held by no other default and no desktop menu item, and it
     // types nothing in a text field, where it also answers; on Apple hardware
@@ -337,7 +337,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "thread-search",
     label: "Search threads",
-    area: "Shell",
+    area: "App",
     // K beside the palette's Mod+K: one key for finding a command, the other
     // for finding a thread. Held by no other default and no desktop menu item;
     // the code editor keeps its own Delete Line on it. Listed last, so a chord
@@ -347,7 +347,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "toggle-side-panel",
     label: "Show or hide the side panel",
-    area: "Shell",
+    area: "App",
     // B for beside. Held by no other default and no desktop menu item, and it
     // types nothing in a text field, where it also answers: hiding the tools
     // while writing is when a person wants the room. Listed last, so a chord a
@@ -508,84 +508,84 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   {
     id: "thread-next",
     label: "Open the next thread in the sidebar",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+Alt+ArrowDown",
     unsetOnWindowsLinux: true,
   },
   {
     id: "thread-previous",
     label: "Open the previous thread in the sidebar",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+Alt+ArrowUp",
     unsetOnWindowsLinux: true,
   },
   {
     id: "thread-jump-1",
     label: "Open visible thread 1",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+1",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-2",
     label: "Open visible thread 2",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+2",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-3",
     label: "Open visible thread 3",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+3",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-4",
     label: "Open visible thread 4",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+4",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-5",
     label: "Open visible thread 5",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+5",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-6",
     label: "Open visible thread 6",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+6",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-7",
     label: "Open visible thread 7",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+7",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-8",
     label: "Open visible thread 8",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+8",
     desktopAppOnly: true,
   },
   {
     id: "thread-jump-9",
     label: "Open visible thread 9",
-    area: "Shell",
+    area: "App",
     defaultChord: "Mod+9",
     desktopAppOnly: true,
   },
   {
     id: "thread-stop",
     label: "Stop the running turn",
-    area: "Shell",
+    area: "App",
     // Escape already closes cards, pickers and Find, so it cannot stop a turn.
     // The code editor keeps Mod+. for Quick Fix.
     defaultChord: "Mod+.",
@@ -698,7 +698,7 @@ export function parseChord(
     .split("+")
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
-  if (parts.length === 0) return { status: "invalid", reason: "Write a chord, such as Mod+K." };
+  if (parts.length === 0) return { status: "invalid", reason: "Write a shortcut, such as Mod+K." };
   let mod = false;
   let shift = false;
   let alt = false;
@@ -718,11 +718,11 @@ export function parseChord(
       continue;
     }
     if (key !== undefined) {
-      return { status: "invalid", reason: "A chord may name only one key." };
+      return { status: "invalid", reason: "A shortcut may name only one key." };
     }
     key = normalized;
   }
-  if (key === undefined) return { status: "invalid", reason: "A chord must name a key." };
+  if (key === undefined) return { status: "invalid", reason: "A shortcut must name a key." };
   const reserved =
     options.terminal === true
       ? TERMINAL_RESERVED_KEYS
@@ -737,7 +737,7 @@ export function parseChord(
   if (!mod && !alt && options.page !== true) {
     return {
       status: "invalid",
-      reason: "A chord must hold Mod or Alt, so it cannot swallow ordinary typing.",
+      reason: "A shortcut must hold Command, Ctrl or Alt, so it cannot swallow ordinary typing.",
     };
   }
   const chord = { mod, shift, alt, key };
@@ -1064,24 +1064,45 @@ export function parseKeybindingOverrides(text: string):
     return { status: "invalid", reason: "This is not valid JSON." };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { status: "invalid", reason: "Keybindings must be a JSON object of action to chord." };
+    return {
+      status: "invalid",
+      reason: "Keybindings must be a JSON object of action to shortcut.",
+    };
   }
   const overrides: Record<string, string> = {};
   for (const [actionId, chord] of Object.entries(parsed)) {
     if (typeof chord !== "string") {
-      return { status: "invalid", reason: `The chord for ${actionId} must be text.` };
+      return { status: "invalid", reason: `The shortcut for ${actionId} must be text.` };
     }
     overrides[actionId] = chord;
   }
   return { status: "ok", overrides };
 }
 
-/** How the chord reads on this platform's keyboard. */
+const ARROW_SYMBOLS: Readonly<Record<string, string>> = {
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
+};
+
+/** The keys an Apple keyboard prints and its menus write as a symbol. */
+const APPLE_KEY_SYMBOLS: Readonly<Record<string, string>> = {
+  ...ARROW_SYMBOLS,
+  enter: "↩",
+  escape: "⎋",
+};
+
+/**
+ * How the chord reads on this platform's keyboard. Every key has the one
+ * spelling a person meets: an arrow is its arrow, and on Apple hardware Enter
+ * and Escape are the symbols beside ⌘, never a word next to it.
+ */
 export function describeChord(chord: OctantChord, apple: boolean): string {
   return [
     ...(chord.mod ? [apple ? "⌘" : "Ctrl"] : []),
     ...(chord.alt ? [apple ? "⌥" : "Alt"] : []),
     ...(chord.shift ? [apple ? "⇧" : "Shift"] : []),
-    part(chord.key),
+    (apple ? APPLE_KEY_SYMBOLS : ARROW_SYMBOLS)[chord.key] ?? part(chord.key),
   ].join(apple ? "" : "+");
 }

@@ -59,7 +59,7 @@ macOS draws Liquid Glass or vibrancy; Linux keeps an opaque framed window
 [Scratch folders](workspace.md#scratch-folders) are designed, not built, on
 Windows: `%USERPROFILE%\.octant\scratch` from the Profile known folder, never an
 environment string, with an owner-plus-SYSTEM ACL and reparse points refused,
-as for the Windows profile directories. Until then No project is refused there.
+as for the Windows profile directories. Until then No Project is refused there.
 
 **Windows sequence** (maintainer decision, 2026-11-14). Each step is its own
 deliverable and keeps every gate above:
@@ -94,13 +94,13 @@ deliverable and keeps every gate above:
      live turn's narrower posture, never only the thread's stored level. A
      Code command that only journals (creating, renaming, moving a thread) and
      host-side Git a person confirms are not process launches and run at any
-     level. The mode picker reads the host's reported platform: it offers each
+     level. The Access menu reads the host's reported platform: it offers each
      guarded level with the provider's-own-approvals line, shows them
      unavailable on a Strict thread with the Strict reason, and shows Keep the
      sandbox unavailable with its reason; the one-time Full access warning
      shows as on every platform.
    - **Terminals.** A Code or Project terminal on Windows opens the shell
-     Settings › Code › Terminal shell names (`windowsTerminalShell`): Windows
+     Settings › Editor & terminal › Terminal shell names (`windowsTerminalShell`): Windows
      PowerShell by default (`System32\WindowsPowerShell\v1.0\powershell.exe`),
      PowerShell 7 (`%ProgramFiles%\PowerShell\7\pwsh.exe`) or Command Prompt,
      each by absolute path with its own arguments (`-NoLogo`, `-Command`;
@@ -161,7 +161,7 @@ deliverable and keeps every gate above:
      catalog lease, OpenCode's and an ACP agent's readiness check) runs
      unconfined only while
      the host's new threads run with no Octant sandbox: neither Settings ›
-     Code's default nor Work's on Settings › Chat & Work is Strict, or either default is
+     general threads' default nor folder threads' on Settings › Threads is Strict, or either default is
      Full access with the sandbox off (`hostReadsProviderCatalogUnconfined`),
      and is refused otherwise. A version read keeps a Windows host's `Path`,
      `SystemRoot` and profile names whatever their case, and its tree is
@@ -183,7 +183,7 @@ deliverable and keeps every gate above:
      command, at Full access and, outside Strict, below it (since 2026-11-18;
      before then the composition still routed a Windows lead's commands to
      the POSIX sandboxed shell, which refused every one), in the terminal
-     shell Settings › Code names
+     shell Settings › Editor & terminal names
      (Windows PowerShell by default) from a `.ps1` (`-NoProfile
 -NonInteractive -ExecutionPolicy Bypass -File`) or `.cmd` script in its
      own script folder, with the Windows names a shell needs in its

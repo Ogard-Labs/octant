@@ -46,6 +46,7 @@
   font-weight: var(--oct-weight-medium);
 }
 
+.thread-info__panel > .thread-stats__details,
 .thread-stats .thread-stats__details {
   justify-content: space-between;
   width: 100%;

@@ -11,6 +11,7 @@ import {
   decodeCodeThreadId,
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
+  decodeProjectMemoryView,
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeProviderUsageLimitsSnapshot,
@@ -36,6 +37,7 @@ import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library"
 import type {
   AutomationThreadDefinition,
   AutomationEventSourceCheckpoint,
+  AutomationRunLifecycle,
 } from "@octant/contracts/automation";
 import { buildModelPickerGroups } from "@octant/domain";
 import {
@@ -62,6 +64,9 @@ import type { LoadWebhookDeliveries } from "../automation/AutomationWebhookDeliv
 export const VISUAL_NOW = "2026-08-18T09:00:00.000Z";
 
 const never = (): Promise<never> => new Promise<never>(() => undefined);
+
+const CODE_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000901");
+const STOREFRONT_ID = decodeProjectId("00000000-0000-4000-8000-000000000902");
 
 // --- Agents table ----------------------------------------------------------
 
@@ -181,12 +186,33 @@ const AUTOMATION_IDS = [
   "aa000000-0000-4000-8000-000000000005",
 ] as const;
 
+/** A weekly routine's last runs, oldest first, the last of them at `lastAt`. */
+function weeklyRuns(
+  lastAt: string,
+  lifecycles: ReadonlyArray<AutomationRunLifecycle>,
+): ReadonlyArray<{ readonly lifecycle: AutomationRunLifecycle; readonly at: string }> {
+  const week = 7 * 24 * 60 * 60_000;
+  return lifecycles.map((lifecycle, index) => ({
+    lifecycle,
+    at: new Date(Date.parse(lastAt) - (lifecycles.length - 1 - index) * week).toISOString(),
+  }));
+}
+
 export function automationClient(): AutomationClient {
   const items = [
     automationSummaryFixture({
       id: AUTOMATION_IDS[0],
       displayName: "Weekly summary",
       nextDueAt: "2026-08-24T09:00:00.000Z",
+      recentRuns: weeklyRuns("2026-08-17T09:00:00.000Z", [
+        "completed",
+        "completed",
+        "failed",
+        "completed",
+        "completed",
+        "completed",
+        "completed",
+      ]),
     } as never),
     automationSummaryFixture({
       id: AUTOMATION_IDS[1],
@@ -196,12 +222,14 @@ export function automationClient(): AutomationClient {
       lifecycle: "paused",
       nextDueAt: null,
       latestRunLifecycle: "failed",
+      recentRuns: weeklyRuns("2026-08-10T09:00:00.000Z", ["completed", "failed", "failed"]),
     } as never),
     automationSummaryFixture({
       id: AUTOMATION_IDS[2],
       displayName: "Friday digest",
       trigger: { kind: "weekly-local", weekdays: [5], localTime: "16:30", timeZone: "UTC" },
       nextDueAt: "2026-08-21T16:30:00.000Z",
+      recentRuns: weeklyRuns("2026-08-14T16:30:00.000Z", ["completed", "skipped", "completed"]),
     } as never),
     automationSummaryFixture({
       id: AUTOMATION_IDS[3],
@@ -210,13 +238,16 @@ export function automationClient(): AutomationClient {
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       trigger: { kind: "weekly-local", weekdays: [2], localTime: "07:00", timeZone: "UTC" },
       nextDueAt: "2026-08-25T07:00:00.000Z",
-      latestRunLifecycle: "completed",
+      latestRunLifecycle: "running",
+      recentRuns: weeklyRuns("2026-08-18T07:00:00.000Z", ["completed", "completed", "running"]),
     } as never),
     automationSummaryFixture({
       id: AUTOMATION_IDS[4],
       displayName: "Check for the reply",
       trigger: { kind: "once", scheduledAt: "2026-08-19T09:00:00.000Z" },
       nextDueAt: "2026-08-19T09:00:00.000Z",
+      latestRunLifecycle: undefined,
+      recentRuns: [],
     } as never),
   ];
   return {
@@ -316,7 +347,7 @@ export function automationCatalog(): AutomationEditorCatalog {
       },
     ],
     executionProfiles: [{ label: "Work default", receipt: draft.executionProfile }],
-    authorityProfiles: [{ label: "Ask for approvals Work", receipt: draft.authorityProfile }],
+    authorityProfiles: [{ label: "Ask first Work", receipt: draft.authorityProfile }],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
   };
 }
@@ -328,7 +359,7 @@ export const ARTIFACT_LISTING = {
   entries: [
     {
       canvasId: "10000000-0000-4000-8000-00000000000a",
-      projectId: "20000000-0000-4000-8000-000000000001",
+      projectId: STOREFRONT_ID,
       projectName: "Storefront",
       mode: "work",
       kind: "chart",
@@ -342,7 +373,7 @@ export const ARTIFACT_LISTING = {
     },
     {
       canvasId: "10000000-0000-4000-8000-00000000000b",
-      projectId: "20000000-0000-4000-8000-000000000002",
+      projectId: CODE_PROJECT_ID,
       projectName: "Octant",
       mode: "code",
       kind: "diagram",
@@ -355,7 +386,7 @@ export const ARTIFACT_LISTING = {
     },
     {
       canvasId: "10000000-0000-4000-8000-00000000000c",
-      projectId: "20000000-0000-4000-8000-000000000001",
+      projectId: STOREFRONT_ID,
       projectName: "Storefront",
       mode: "work",
       kind: "document",
@@ -369,7 +400,7 @@ export const ARTIFACT_LISTING = {
     },
     {
       canvasId: "10000000-0000-4000-8000-00000000000d",
-      projectId: "20000000-0000-4000-8000-000000000002",
+      projectId: CODE_PROJECT_ID,
       projectName: "Octant",
       mode: "code",
       kind: "chart",
@@ -382,7 +413,7 @@ export const ARTIFACT_LISTING = {
     },
     {
       canvasId: "10000000-0000-4000-8000-00000000000e",
-      projectId: "20000000-0000-4000-8000-000000000001",
+      projectId: STOREFRONT_ID,
       projectName: "Storefront",
       mode: "work",
       kind: "diagram",
@@ -396,13 +427,13 @@ export const ARTIFACT_LISTING = {
   ],
   projects: [
     {
-      projectId: "20000000-0000-4000-8000-000000000002",
+      projectId: CODE_PROJECT_ID,
       name: "Octant",
       mode: "code",
       artifactCount: 2,
     },
     {
-      projectId: "20000000-0000-4000-8000-000000000001",
+      projectId: STOREFRONT_ID,
       name: "Storefront",
       mode: "work",
       artifactCount: 3,
@@ -419,7 +450,6 @@ export const ARTIFACT_LISTING = {
 
 // --- Code side panel -------------------------------------------------------
 
-const CODE_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const CODE_THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
 
 export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
@@ -444,6 +474,66 @@ export const CODE_PROJECT = {
   binding: { canonicalRoot: "/Users/example/Dev/Repos/octant" },
   codeAccessPersistence: "current-session",
 } as unknown as ProjectSummary;
+
+function otherProject(
+  id: ProjectSummary["id"],
+  name: string,
+  canonicalRoot: string,
+  type: "code" | "work" = "code",
+): ProjectSummary {
+  return {
+    ...CODE_PROJECT,
+    id,
+    type,
+    name,
+    pinned: false,
+    rank: "1/2",
+    binding: { canonicalRoot },
+  } as unknown as ProjectSummary;
+}
+
+export const STOREFRONT = otherProject(
+  STOREFRONT_ID,
+  "Storefront",
+  "/Users/example/Dev/Repos/storefront",
+);
+export const OCTANT_SITE = otherProject(
+  decodeProjectId("00000000-0000-4000-8000-000000000903"),
+  "octant-site",
+  "/Users/example/Dev/Repos/octant-site",
+);
+export const NOTES = otherProject(
+  decodeProjectId("00000000-0000-4000-8000-000000000904"),
+  "Notes",
+  "/Users/example/Documents/Notes",
+  "work",
+);
+export const FIELD_NOTES = otherProject(
+  decodeProjectId("00000000-0000-4000-8000-000000000905"),
+  "Field notes",
+  "/Users/example/Documents/field-notes",
+  "work",
+);
+export const RELEASE_NOTES = otherProject(
+  decodeProjectId("00000000-0000-4000-8000-000000000906"),
+  "Release notes",
+  "/Users/example/Documents/Release notes",
+  "work",
+);
+
+/**
+ * Every Project a picture marks. They get their colours together, as a
+ * window's Projects do, so one Project has one colour in every scene and no
+ * two share one.
+ */
+export const SCENE_PROJECTS: ReadonlyArray<ProjectSummary> = [
+  CODE_PROJECT,
+  STOREFRONT,
+  OCTANT_SITE,
+  NOTES,
+  FIELD_NOTES,
+  RELEASE_NOTES,
+];
 
 const CODE_OBSERVATION = {
   status: "ready",
@@ -485,12 +575,32 @@ export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
     hiddenCount: 0,
   });
 
+/** What the Code Project remembers: one decision the person wrote. */
+const CODE_PROJECT_MEMORY = decodeProjectMemoryView({
+  projectId: CODE_PROJECT_ID,
+  active: [
+    {
+      id: "00000000-0000-4000-8000-000000000911",
+      projectId: CODE_PROJECT_ID,
+      kind: "decision",
+      content: "Keep composer focus after a message is sent.",
+      provenance: { kind: "user-authored" },
+      author: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000919" },
+      status: "active",
+      version: 1,
+      createdAt: "2026-08-17T09:00:00.000Z",
+      updatedAt: "2026-08-17T09:00:00.000Z",
+    },
+  ],
+  history: [],
+});
+
 export function codeProjectClient(): ProjectClient {
   return {
     bootstrap: never,
     search: never,
     executeProject: never,
-    memory: never,
+    memory: async () => CODE_PROJECT_MEMORY,
     environment: async () => CODE_OBSERVATION,
     environmentForThread: async () => CODE_OBSERVATION,
     executeMemory: never,

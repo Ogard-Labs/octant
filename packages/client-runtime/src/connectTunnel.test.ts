@@ -128,6 +128,34 @@ describe("a device's tunnel through Octant Connect", () => {
     expect(ScriptedSocket.last).toBe(before);
   });
 
+  it("closes once a service that does not answer, though the socket says error from inside close", async () => {
+    const closed: Array<number | undefined> = [];
+    class UnansweredSocket extends ScriptedSocket {
+      override readyState = 0;
+      override close(code?: number): void {
+        closed.push(code);
+        // As in Node: still connecting while it tells of the error.
+        if (closed.length < 5) this.dispatchEvent(new Event("error"));
+        this.readyState = 3;
+        this.dispatchEvent(new Event("close"));
+      }
+    }
+    const tunnel = await openConnectTunnel(
+      {
+        hostId: HOST,
+        open: async () => ({ address: ADDRESS, hello: "hello" }),
+        admit: async () => {
+          throw new Error("not asked");
+        },
+        timeoutMs: 1,
+      },
+      { data: () => undefined, end: () => undefined },
+      UnansweredSocket as never,
+    );
+    expect(tunnel).toBeUndefined();
+    expect(closed).toEqual([undefined]);
+  });
+
   it("holds what the computer has no room for, and sends it before it closes", async () => {
     const { tunnel, socket, ended } = await carrying();
     const sent = () =>

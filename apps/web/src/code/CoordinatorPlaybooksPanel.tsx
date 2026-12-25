@@ -15,9 +15,11 @@ import type {
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog, type ConfirmQuestion } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { X } from "../ui/icons";
 import "./coordinator-playbooks.css";
 
 /** How often a visible panel reads the runs again, so a step that changes shows. */
@@ -25,9 +27,9 @@ const REFRESH_MS = 5_000;
 
 const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>> = {
   pending: "Not started",
-  running: "Running",
-  "waiting-for-person": "Waiting for you",
-  done: "Done",
+  running: "Working",
+  "waiting-for-person": "Needs you",
+  done: "Finished",
   unanswered: "Unanswered",
   failed: "Failed",
 };
@@ -69,6 +71,7 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
   const [view, setView] = useState<PlaybooksView>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<Asking>();
 
   // A command supersedes any pending poll. Keep its controls busy until the
   // host answers the follow-up read, and never publish the superseded answer.
@@ -128,103 +131,133 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
 
   const liveRuns = view?.runs.filter((run) => run.settled === undefined) ?? [];
   return (
-    <OctantDialog
-      className="octant-confirmation coordinator-playbooks"
-      label="Playbooks"
-      labelledBy={titleId}
-      onClose={props.onClose}
-      open
-      {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
-    >
-      <div className="octant-dialog__head">
-        <h2 className="octant-confirmation__title" id={titleId}>
-          Playbooks
-        </h2>
-        <OctantButton
-          aria-label="Close playbooks"
-          onClick={props.onClose}
-          size="icon-sm"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" />
-        </OctantButton>
-      </div>
-      {message === undefined ? null : (
-        <p className="coordinator-playbooks__message" role="status">
-          {message}
-        </p>
-      )}
-      {view === undefined ? null : (
-        <>
-          <section aria-label="Runs" className="coordinator-playbooks__section">
-            <h3 className="coordinator-playbooks__heading">Runs</h3>
-            {liveRuns.map((run) =>
-              run.stepStates.map((state) => {
-                const step = run.steps[state.step - 1];
-                if (state.status !== "waiting-for-person" || step?.question === undefined)
-                  return null;
-                const questionId = `${titleId}-${run.playbookRunId}-${state.step}`;
-                return (
-                  <OctantButton
-                    aria-controls={questionId}
-                    className="coordinator-playbooks__review"
-                    key={questionId}
-                    onClick={(event) =>
-                      event.currentTarget.ownerDocument.getElementById(questionId)?.focus()
-                    }
-                    variant="link"
-                    type="button"
-                  >
-                    {liveRuns.length > 1 ? `${run.name} · ` : ""}Review “{step.title}”
-                  </OctantButton>
-                );
-              }),
-            )}
-            {liveRuns.length === 0 ? (
-              <p className="coordinator-playbooks__empty">No playbook is running.</p>
-            ) : (
-              liveRuns.map((run) => (
-                <RunCard
-                  busy={busy}
-                  idPrefix={titleId}
-                  key={run.playbookRunId}
-                  onAct={(command) => void act(command)}
-                  run={run}
-                />
-              ))
-            )}
-          </section>
-          <section aria-label="Saved playbooks" className="coordinator-playbooks__section">
-            <h3 className="coordinator-playbooks__heading">Saved playbooks</h3>
-            {view.playbooks.length === 0 ? (
-              <p className="coordinator-playbooks__empty">
-                This Project has no playbooks. Ask the coordinator to save a plan as one.
-              </p>
-            ) : (
-              <ul className="coordinator-playbooks__list">
-                {view.playbooks.map((playbook) => (
-                  <SavedPlaybookRow
+    <>
+      <OctantDialog
+        className="coordinator-playbooks"
+        label="Playbooks"
+        labelledBy={titleId}
+        onClose={props.onClose}
+        open
+        {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
+      >
+        <OctantDialogHeader onClose={props.onClose} title="Playbooks" titleId={titleId} />
+        {message === undefined ? null : (
+          <p className="coordinator-playbooks__message" role="status">
+            {message}
+          </p>
+        )}
+        {view === undefined ? null : (
+          <>
+            <section aria-label="Runs" className="coordinator-playbooks__section">
+              <h3 className="coordinator-playbooks__heading">Runs</h3>
+              {liveRuns.map((run) =>
+                run.stepStates.map((state) => {
+                  const step = run.steps[state.step - 1];
+                  if (state.status !== "waiting-for-person" || step?.question === undefined)
+                    return null;
+                  const questionId = `${titleId}-${run.playbookRunId}-${state.step}`;
+                  return (
+                    <OctantButton
+                      aria-controls={questionId}
+                      className="coordinator-playbooks__review"
+                      key={questionId}
+                      onClick={(event) =>
+                        event.currentTarget.ownerDocument.getElementById(questionId)?.focus()
+                      }
+                      variant="link"
+                      type="button"
+                    >
+                      {liveRuns.length > 1 ? `${run.name} · ` : ""}Review “{step.title}”
+                    </OctantButton>
+                  );
+                }),
+              )}
+              {liveRuns.length === 0 ? (
+                <p className="coordinator-playbooks__empty">No playbook is running.</p>
+              ) : (
+                liveRuns.map((run) => (
+                  <RunCard
                     busy={busy}
-                    key={playbook.id}
-                    onDelete={() =>
-                      void act({
-                        kind: "delete-playbook",
-                        // The pane names its own coordinator thread.
-                        threadId: decodeCodeThreadId(coordinatorThreadId),
-                        name: playbook.name,
+                    idPrefix={titleId}
+                    key={run.playbookRunId}
+                    onAct={(command) => void act(command)}
+                    onStop={() =>
+                      setAsking({
+                        title: `Stop ${run.name}?`,
+                        cost: "The run ends here and none of its later steps start. Results it already has stay.",
+                        confirmLabel: "Stop run",
+                        command: {
+                          kind: "stop-playbook-run",
+                          threadId: run.threadId,
+                          playbookRunId: run.playbookRunId,
+                        },
                       })
                     }
-                    playbook={playbook}
+                    run={run}
                   />
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-    </OctantDialog>
+                ))
+              )}
+            </section>
+            <section aria-label="Saved playbooks" className="coordinator-playbooks__section">
+              <h3 className="coordinator-playbooks__heading">Saved playbooks</h3>
+              {view.playbooks.length === 0 ? (
+                <p className="coordinator-playbooks__empty">
+                  This Project has no playbooks. Ask the coordinator to save a plan as one.
+                </p>
+              ) : (
+                <ul className="coordinator-playbooks__list">
+                  {view.playbooks.map((playbook) => (
+                    <SavedPlaybookRow
+                      busy={busy}
+                      key={playbook.id}
+                      onDelete={() =>
+                        setAsking({
+                          title: `Delete ${playbook.name}?`,
+                          cost: "This Project loses the playbook. To use it again, ask the coordinator to save it again.",
+                          confirmLabel: "Delete playbook",
+                          command: {
+                            kind: "delete-playbook",
+                            // The pane names its own coordinator thread.
+                            threadId: decodeCodeThreadId(coordinatorThreadId),
+                            name: playbook.name,
+                          },
+                        })
+                      }
+                      playbook={playbook}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </OctantDialog>
+      <OctantDialogPresence>
+        {asking === undefined ? null : (
+          <OctantConfirmDialog
+            confirmLabel={asking.confirmLabel}
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              setAsking(undefined);
+              void act(asking.command);
+            }}
+            title={asking.title}
+          >
+            {asking.cost}
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+    </>
   );
+}
+
+/** An act that cannot be taken back, held until the person answers. */
+interface Asking {
+  readonly title: ConfirmQuestion;
+  readonly cost: string;
+  readonly confirmLabel: string;
+  readonly command: PlaybookPersonCommand;
 }
 
 function RunCard(props: {
@@ -232,6 +265,7 @@ function RunCard(props: {
   readonly run: PlaybookRun;
   readonly busy: boolean;
   readonly onAct: (command: PlaybookPersonCommand) => void;
+  readonly onStop: () => void;
 }) {
   const { run } = props;
   return (
@@ -239,19 +273,14 @@ function RunCard(props: {
       <div className="coordinator-playbooks__run-head">
         <h4 className="coordinator-playbooks__run-name">{run.name}</h4>
         <OctantButton
+          aria-haspopup="dialog"
           disabled={props.busy}
-          onClick={() =>
-            props.onAct({
-              kind: "stop-playbook-run",
-              threadId: run.threadId,
-              playbookRunId: run.playbookRunId,
-            })
-          }
+          onClick={props.onStop}
           size="sm"
           type="button"
           variant="ghost"
         >
-          Stop run
+          Stop run…
         </OctantButton>
       </div>
       <ol className="coordinator-playbooks__steps">
@@ -369,19 +398,22 @@ function WaitingQuestion(props: {
           />
         </label>
       ) : null}
-      <div className="coordinator-playbooks__choices">
-        {props.choices.map((choice) => (
-          <OctantButton
-            disabled={props.busy}
-            key={choice}
-            onClick={() => props.onAnswer(choice, reason.trim())}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {choice}
-          </OctantButton>
-        ))}
+      <div className="coordinator-playbooks__answer">
+        <div aria-labelledby={props.id} className="coordinator-playbooks__choices" role="group">
+          {props.choices.map((choice) => (
+            <OctantButton
+              disabled={props.busy}
+              key={choice}
+              onClick={() => props.onAnswer(choice, reason.trim())}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {choice}
+            </OctantButton>
+          ))}
+        </div>
+        {/* It ends the question without an answer, so it is not one of them. */}
         <OctantButton
           disabled={props.busy}
           onClick={props.onWithdraw}
@@ -401,7 +433,6 @@ function SavedPlaybookRow(props: {
   readonly busy: boolean;
   readonly onDelete: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
   const { playbook } = props;
   const steps = playbook.steps.length;
   return (
@@ -410,39 +441,17 @@ function SavedPlaybookRow(props: {
       <span className="coordinator-playbooks__saved-meta">
         {steps === 1 ? "1 step" : `${String(steps)} steps`}
       </span>
-      {confirming ? (
-        <span className="coordinator-playbooks__confirm">
-          <OctantButton
-            aria-label={`Delete ${playbook.name} for good`}
-            disabled={props.busy}
-            onClick={props.onDelete}
-            size="sm"
-            type="button"
-            variant="destructive"
-          >
-            Delete
-          </OctantButton>
-          <OctantButton
-            onClick={() => setConfirming(false)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Keep
-          </OctantButton>
-        </span>
-      ) : (
-        <OctantButton
-          aria-label={`Delete ${playbook.name}`}
-          disabled={props.busy}
-          onClick={() => setConfirming(true)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Delete
-        </OctantButton>
-      )}
+      <OctantButton
+        aria-haspopup="dialog"
+        aria-label={`Delete ${playbook.name}`}
+        disabled={props.busy}
+        onClick={props.onDelete}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        Delete…
+      </OctantButton>
     </li>
   );
 }

@@ -31,7 +31,7 @@ export default function ConnectInWindow(props: {
   readonly hub: HubAdministrationBridge;
   readonly stack: HostFederationStack | undefined;
   readonly addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"];
-  /** Opens Settings › Octant Connect where this computer waits to be accepted. */
+  /** Opens Settings › Computers & devices where this computer waits to be accepted. */
   readonly onOpenSettings: () => void;
 }) {
   const { addComputerThroughConnect, hub, stack } = props;
@@ -209,7 +209,7 @@ function otherListIsMine(
   if (standing?.kind === "stopped") {
     return {
       title: "The code kept changing",
-      detail: "Octant stopped showing codes. Try again in Settings › Octant Connect.",
+      detail: "Octant stopped showing codes. Try again in Settings › Computers & devices.",
     };
   }
   if (standing?.kind !== "waiting") return undefined;
@@ -218,14 +218,14 @@ function otherListIsMine(
       title: "No computer is on your list",
       detail:
         standing.ownList === true
-          ? "This computer still has your earlier list. Put it back, or start a new one, in Settings › Octant Connect."
-          : "Start a new list with this one in Settings › Octant Connect.",
+          ? "This computer still has your earlier list. Put it back, or start a new one, in Settings › Computers & devices."
+          : "Start a new list with this one in Settings › Computers & devices.",
     };
   }
   const code =
     standing.code === undefined
-      ? "This computer's code will be in Settings › Octant Connect once another of your computers answers."
-      : "This computer's code is in Settings › Octant Connect.";
+      ? "This computer's code will be in Settings › Computers & devices once another of your computers answers."
+      : "This computer's code is in Settings › Computers & devices.";
   const where = startedOver
     ? "Type it on the computer that started over."
     : "Type it on the computer that put the list back.";
@@ -234,6 +234,6 @@ function otherListIsMine(
 const OTHER_LIST_IS_NOT: WindowNotice = {
   title: "Nothing changed on this computer",
   detail:
-    "Someone else can sign in as you. Check who can open your mail, then put your list back in Settings › Octant Connect.",
+    "Someone else can sign in as you. Check who can open your mail, then put your list back in Settings › Computers & devices.",
   tone: "warning",
 };

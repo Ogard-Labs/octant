@@ -30,15 +30,9 @@
   color: var(--oct-muted);
 }
 
-/* A deck's slide row wraps to put its bar on a line of its own beneath it. */
-.canvas-deck__slide {
-  flex-wrap: wrap;
-}
-
-.canvas-deck__ask {
-  margin-inline-start: auto;
-}
-
-.canvas-deck__slide > .canvas-selection-ask {
-  flex-basis: 100%;
+/* A question about a slide spans the deck's grid under the row its slide is
+   in: the grid packs densely, so the slides after it keep their places. */
+.canvas-deck__asking {
+  grid-column: 1 / -1;
+  min-width: 0;
 }

@@ -220,7 +220,7 @@ function serverProjectRefusal(
   if (!server.serverRegistered) {
     return blocked(
       "binding-mismatch",
-      "This automation's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.",
+      "This automation's server is no longer registered in Settings › Computers & devices › Your servers, so nothing can run there.",
     );
   }
   // A file routine watches a folder of this host; a server Project has none.

@@ -13,7 +13,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { IntegrationServiceCard } from "./IntegrationServiceCard";
-import { SettingRow, SettingsFold, SettingsState } from "./primitives";
+import { SettingRow, SettingsFold, SettingsState, SettingsStateWord } from "./primitives";
 
 /**
  * The compact Settings connection card for one host's
@@ -42,6 +42,18 @@ const STATE_LABELS: Readonly<Record<GithubAuthenticationState, string>> = {
   "external-token": "Blocked: ambient token detected",
   "rate-limited": "Rate limited",
   unavailable: "Unavailable",
+};
+
+const STATE_TONES: Readonly<
+  Record<GithubAuthenticationState, "ok" | "attention" | "failed" | "off">
+> = {
+  ready: "ok",
+  "scope-limited": "ok",
+  unauthorized: "off",
+  "insecure-storage": "attention",
+  "external-token": "attention",
+  "rate-limited": "attention",
+  unavailable: "failed",
 };
 
 const CAPABILITY_LABELS: Readonly<Record<GithubCapabilityKind, string>> = {
@@ -242,15 +254,9 @@ export function GitHubConnectionSettings({
               scope="host"
               settingId={`github-read-${capability.kind}`}
             >
-              <span
-                className={
-                  capability.available
-                    ? "github-settings__capability-state github-settings__capability-state--available"
-                    : "github-settings__capability-state github-settings__capability-state--unavailable"
-                }
-              >
+              <SettingsStateWord tone={capability.available ? "ok" : "attention"}>
                 {capability.available ? "Available" : "Unavailable"}
-              </span>
+              </SettingsStateWord>
             </SettingRow>
           ))}
         </SettingsFold>
@@ -283,13 +289,7 @@ export function GitHubConnectionSettings({
               scope="host"
               settingId={`github-profile-${index + 1}`}
             >
-              <span
-                className={
-                  profile.state === "ready"
-                    ? "github-settings__capability-state github-settings__capability-state--available"
-                    : "github-settings__capability-state github-settings__capability-state--unavailable"
-                }
-              >
+              <SettingsStateWord tone={profile.state === "ready" ? "ok" : "attention"}>
                 {profile.state === "ready"
                   ? profile.active
                     ? "Ready (active)"
@@ -299,7 +299,7 @@ export function GitHubConnectionSettings({
                     : profile.state === "insecure-storage"
                       ? "Insecure storage"
                       : "Unavailable"}
-              </span>
+              </SettingsStateWord>
             </SettingRow>
           ))}
         </SettingsFold>
@@ -424,13 +424,13 @@ export function GitHubConnectionSettings({
 
   return (
     <IntegrationServiceCard
-      account={
-        connected && account !== undefined ? (
-          <MaskedIdentity kind="username" value={display.text(account.login, "account")} />
-        ) : (
-          STATE_LABELS[snapshot.state]
-        )
-      }
+      {...(connected && account !== undefined
+        ? {
+            account: (
+              <MaskedIdentity kind="username" value={display.text(account.login, "account")} />
+            ),
+          }
+        : {})}
       action={mainAction}
       attention={
         snapshot.interaction !== undefined ||
@@ -441,11 +441,13 @@ export function GitHubConnectionSettings({
       detail={
         snapshot.remediation ??
         (connected
-          ? STATE_LABELS[snapshot.state]
+          ? "Repositories, issues and pull requests."
           : "Connect to read repositories, issues and pull requests.")
       }
       id="settings-github"
+      mark="github"
       name="GitHub"
+      state={{ label: STATE_LABELS[snapshot.state], tone: STATE_TONES[snapshot.state] }}
       notice={
         <>
           <OctantDialogPresence>

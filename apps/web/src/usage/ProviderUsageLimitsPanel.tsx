@@ -379,7 +379,7 @@ export function ProviderUsageLimitsPanel(props: {
           )}
           {!localSelected && shownHosts.length === 0 ? (
             <p className="surface-section__note" role="status">
-              Select an environment to see its limits.
+              Select a computer to see its limits.
             </p>
           ) : null}
         </>

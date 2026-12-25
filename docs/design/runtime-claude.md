@@ -559,7 +559,7 @@ for the person", and `canUseTool` refuses it too, since no grant was
 recorded. Claude Code's own answer to an approved `ExitPlanMode` switches the
 session to a mode that edits; refused, the session stays in `plan` and the
 turn ends. The person accepts the plan by moving the thread out of Plan, so
-Plan stays read-only throughout. Tool-capable providers in Plan mode can also
+Plan stays read-only throughout. Tool-capable providers with Plan access can also
 propose a structured `ThreadPlan` via Octant's Plan-only `octant_propose_plan`
 tool or a normalized `exit-plan` approval carrying `structuredPlan`, surfacing
 the **Approve plan** card with **Keep planning**, **Request changes**, and
@@ -1111,7 +1111,7 @@ provider hears the answer; a change the host cannot make leaves the request
 pending. The turn that asked then ends, and the next one launches at the
 new level, unless it entered Plan in place, as below. Entering Plan records the level the thread left as its
 `planReturnAccess` (Full access is recorded as Ask first), whether the
-agent asked or the person chose Plan from the mode picker, and an approved
+agent asked or the person chose Plan from the Access menu, and an approved
 plan returns the thread there, never to Full access.
 
 **Changing the level inside the running turn** (maintainer decision,
@@ -1500,7 +1500,7 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
   activate). Entering Plan mid-turn refuses in-place switching while Code Mode
   is active so the thread relaunches into Plan on its next turn with ordinary
   read-only tools. When a later turn resumes a Code Mode session with Code Mode
-  off (in Plan, under Strict, or after disabling the account switch):
+  off (with Plan access, under Strict, or after disabling the account switch):
   - On Claude Code 2.1.330–2.1.338 (which refuses resuming a Code Mode session
     without Code Mode on), the driver preserves the narrower posture and refuses
     before launch with `stale-resume`, keeping the stored resume identity intact

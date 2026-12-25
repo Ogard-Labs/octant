@@ -6,7 +6,7 @@ import {
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
-import type { PermissionMode, PermissionPersistence } from "@octant/contracts/providers";
+import type { PermissionMode } from "@octant/contracts/providers";
 import type { ModelPickerSelection } from "@octant/domain";
 import {
   createContext,
@@ -43,8 +43,8 @@ export interface NewTaskCodeCheckoutDraft {
   readonly workspaceOverride?: CodeNewThreadWorkspace;
   readonly worktreeRemote?: string;
   readonly startFromOriginOverride?: boolean;
+  /** Only a level the person picked; a draft with none follows its Project. */
   readonly permissionMode?: PermissionMode;
-  readonly permissionPersistence?: PermissionPersistence;
   /** The models added beside the chosen one, each starting a thread of its own. */
   readonly fanOutModels?: ReadonlyArray<ModelPickerSelection>;
 }
@@ -169,7 +169,6 @@ function sameCodeCheckout(
     left.worktreeRemote === right.worktreeRemote &&
     left.startFromOriginOverride === right.startFromOriginOverride &&
     left.permissionMode === right.permissionMode &&
-    left.permissionPersistence === right.permissionPersistence &&
     left.fanOutModels === right.fanOutModels
   );
 }

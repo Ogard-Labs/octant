@@ -115,7 +115,7 @@ function scaffoldArgv(
 export function scaffoldRefusalText(reason: ScaffoldRefusal, entry: ScaffoldEntry): string {
   switch (reason) {
     case "plan-mode-is-read-only":
-      return "Plan mode does not write files. Leave Plan mode to start a project.";
+      return "Plan access does not write files. Change the access level to start a project.";
     case "tool-unavailable":
       return `This scaffold needs ${entry.requiresTool}, which is not on this machine.`;
     case "directory-exists":

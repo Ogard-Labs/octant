@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { CodeOverview } from "../code/CodeOverview";
 import { ProjectOverview } from "../projects/ProjectOverview";
 import { CODE_PROJECT, codeProjectClient } from "./fixtures";
@@ -13,7 +14,13 @@ const accepted = async (): Promise<boolean> => true;
 
 const PROJECT_CLIENT = codeProjectClient();
 
-export function ProjectPageScene() {
+/** Models is drawn over the providers, roles and flows the caller has. */
+export function ProjectPageScene(
+  props: Pick<
+    ComponentProps<typeof ProjectOverview>,
+    "modelRoles" | "providerSnapshot" | "reviewFlowsSettings"
+  >,
+) {
   if (CODE_PROJECT.type !== "code") return null;
   return (
     <ProjectOverview
@@ -43,6 +50,7 @@ export function ProjectPageScene() {
       onRename={accepted}
       project={CODE_PROJECT}
       projectClient={PROJECT_CLIENT}
+      {...props}
     />
   );
 }

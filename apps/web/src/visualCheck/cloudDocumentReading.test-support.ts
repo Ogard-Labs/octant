@@ -134,7 +134,7 @@ export async function verifyCloudDocumentReading(page: Page, artifacts: string) 
           expect(await field.inputValue()).toBe(content.text);
           expect(await field.isEditable()).toBe(false);
           await body
-            .getByText((paragraph ? "Page" : "Slide") + " layout and formatting aren’t shown.")
+            .getByText((paragraph ? "Page" : "Slide") + " layout and formatting aren't shown.")
             .waitFor();
           await back.focus();
           const open = body.getByRole("button", { name: "Open selection" });
@@ -154,7 +154,7 @@ export async function verifyCloudDocumentReading(page: Page, artifacts: string) 
             await readText(page, field, false);
             await tabTo(page, back, true);
           } else {
-            await body.getByText("A preview isn’t available for this file.").waitFor();
+            await body.getByText("A preview isn't available for this file.").waitFor();
             expect(await field.count()).toBe(0);
           }
         }

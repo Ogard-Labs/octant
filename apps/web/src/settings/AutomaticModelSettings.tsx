@@ -42,7 +42,7 @@ export interface AutomaticModelSettingsProps {
  * where a section has a one-line note.
  */
 export const AUTOMATIC_MODEL_INTRO =
-  "Choose which models Octant uses for background tasks. Calls appear in Usage.";
+  "What Octant asks a model by itself. Each call shows in Usage.";
 
 const DEFAULT_LABEL = "The thread's provider, smallest model";
 
@@ -428,8 +428,8 @@ function ThreadTitleRows(props: {
   return (
     <>
       <SettingRow
-        description="Choose whether to use the first message as the title or send an excerpt to a model for a title."
-        more={`Octant remembers each model choice. ${props.leadMore}`}
+        description="The first message itself, or a title a model writes from an excerpt of it."
+        more={props.leadMore}
         focused={
           props.focusedSetting === "automatic-model-thread-title" ||
           (focusModel && source === "first-message")

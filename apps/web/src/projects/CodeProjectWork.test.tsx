@@ -250,9 +250,49 @@ describe("the Project report", () => {
     fireEvent.click(screen.getByRole("button", { name: "Other coordinators" }));
     expect(screen.queryByText("Own worker finished cleanly.")).toBeNull();
     expect(screen.getByText("Owned by release coordinator.")).toBeVisible();
+
+    // A filter nothing matches offers its way back.
+    fireEvent.click(screen.getByRole("button", { name: "Needs you" }));
+    expect(screen.queryByRole("article")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getAllByRole("article")).toHaveLength(2);
   });
 
-  it("surfaces Project brief rules and a shortcut to start a focused coordinator", async () => {
+  it("names the brief's model roles and models as the rest of the app does", async () => {
+    const { props } = await projectReportFixture();
+    vi.mocked(props.client.execute).mockResolvedValue({ kind: "project-report-page", reports: [] });
+    const nativeHarnessClient = {
+      routing: vi.fn(async () => ({
+        configuration: {
+          slots: [
+            { id: "smol", candidates: [{ providerInstanceId: "one", modelId: "small-1" }] },
+            {
+              id: "release-notes",
+              label: "Release notes",
+              candidates: [{ providerInstanceId: "one", modelId: "large-1" }],
+            },
+          ],
+        },
+      })),
+    };
+    render(
+      <CodeProjectWork
+        {...props}
+        brief={{ startingLabel: "Start without asking", autoReviewLabel: "Off" }}
+        modelName={(model) => (model.modelId === "small-1" ? "Small One" : "Large One")}
+        nativeHarnessClient={nativeHarnessClient as never}
+        reportCount={0}
+        reportSequence={0}
+        threads={[]}
+      />,
+    );
+    fireEvent.click(screen.getByText("Project brief"));
+    expect(
+      await screen.findByText("Small jobs: Small One · Release notes: Large One"),
+    ).toBeVisible();
+  });
+
+  it("says how workers start and are reviewed on the closed Project brief and starts a coordinator", async () => {
     const { props } = await projectReportFixture();
     vi.mocked(props.client.execute).mockResolvedValue({
       kind: "project-report-page",
@@ -265,7 +305,7 @@ describe("the Project report", () => {
         {...props}
         brief={{
           startingLabel: "Start without asking",
-          autoReviewLabel: "On (cross-provider Reviewer)",
+          autoReviewLabel: "On",
           onOpenSettings,
         }}
         onNewCoordinator={onNewCoordinator}
@@ -274,13 +314,13 @@ describe("the Project report", () => {
         threads={[]}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "New focused coordinator" }));
+    fireEvent.click(screen.getByRole("button", { name: "New coordinator" }));
     expect(onNewCoordinator).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Project brief & orchestration rules/)).toBeVisible();
+    expect(screen.getByText("Project brief")).toBeVisible();
     expect(
-      screen.getByText(/Starting workers: Start without asking · Automatic review: On/),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Orchestration settings" }));
+      screen.getByText("Starting workers: Start without asking · Automatic worker review: On"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByText("Edit in Settings"));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
@@ -325,10 +365,13 @@ describe("the Project report", () => {
       />,
     );
 
-    expect(await screen.findByText("3 files · +48 −12")).toBeVisible();
+    const changes = await screen.findByText("3 files ·");
+    expect(changes).toHaveTextContent("3 files · +48 −12");
+    expect(within(changes).getByText("+48")).toHaveAttribute("data-diff-kind", "addition");
+    expect(within(changes).getByText("−12")).toHaveAttribute("data-diff-kind", "deletion");
     // Lazy brief details load only when opened.
     expect(loadDetails).not.toHaveBeenCalled();
-    const briefSummary = screen.getByText(/Project brief & orchestration rules/);
+    const briefSummary = screen.getByText("Project brief");
     fireEvent.click(briefSummary);
     expect(await screen.findByText("Always run bun run test before handoff.")).toBeVisible();
     expect(screen.getByText("Prefer cross-provider reviewers.")).toBeVisible();
@@ -402,7 +445,8 @@ describe("the Project report", () => {
     fireEvent.change(input, { target: { value: "Keep this draft on refusal." } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText("Provider is busy.")).toBeVisible();
+    const failure = await screen.findByText("Couldn't send the follow-up. Provider is busy.");
+    expect(screen.getByRole("article")).toContainElement(failure);
     expect(executeOperation.mock.calls[1]?.[0]).toMatchObject({ typedByPerson: true });
     expect(screen.getByLabelText(`Follow-up for ${worker.title}`)).toHaveValue(
       "Keep this draft on refusal.",

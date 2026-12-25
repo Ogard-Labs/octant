@@ -1,4 +1,3 @@
-import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { createContext } from "react";
 import type { SidebarThreadAsk } from "./sidebarPendingRequests";
 
@@ -19,14 +18,6 @@ export interface ThreadRowAsk {
 
 /** Set round a Needs-you row whose thread the window does not show. */
 export const ThreadRowAskContext = createContext<ThreadRowAsk | undefined>(undefined);
-
-/**
- * The word a waiting row ends its second line with. A host that does not say
- * what is asked is an older one, which only ever reported an approval.
- */
-export function threadRowAwaitsWord(kind: "approval" | "user-input" | undefined): string {
-  return ASK_PRESENTATION[kind ?? "approval"].label;
-}
 
 /**
  * Answers from a menu, which has no line to show a refusal on: when the host

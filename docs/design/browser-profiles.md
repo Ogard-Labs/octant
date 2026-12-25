@@ -404,8 +404,8 @@ thread made.
   (`rememberedBrowserProfileSites`), journaled like today's remembered origins:
   it grows only through the approval answer, and a settings write may forget a
   pair but never add one. The pairs are listed in
-  Settings › Permissions › Remembered websites with the profile beside the
-  site. A remembered Private origin never covers a profile page, and a pair
+  Settings › Permissions › What you have allowed, under Remembered websites, with
+  the profile beside the site. A remembered Private origin never covers a profile page, and a pair
   remembered for one Project's profile never covers another Project's profile or
   the Personal profile.
 - **Allow all sites in this profile.** The same card offers "Allow all sites
@@ -433,9 +433,9 @@ thread made.
   local Code task needs exact-source one-use permission
   naming that account authority, plus native credential/coverage checks. Private
   describes storage lifetime and never proves that a page is signed out.
-- **Plan mode** admits on every profile only the reads of the page already
+- **Plan access** admits on every profile only the reads of the page already
   open and stopping the thread's own Browser, and refuses every other
-  operation ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode));
+  operation ([Browser for agents: Plan access](browser-agent-tool.md#plan-access));
   a read of a profile page still needs its (origin, profile) approval.
 - **Paired devices.** A person-paired device opens a profile page, switches a
   page to a profile, answers a profile site approval, acts on a profile page,
@@ -789,7 +789,7 @@ page they are allowed on, including what the agent reads.
 - Only the person installs an extension (at a local window, since the folder
   picker is native; importing below is open to a paired device), from an unpacked
   extension folder chosen with the native folder picker (a host-issued binding
-  receipt, as for Add folder), or by
+  receipt, as for Add Project), or by
   [importing it from another browser](#importing-from-another-browser) on this
   Mac. There is no web store.
 - The host validates the manifest (Manifest V3, a name, a version), copies the

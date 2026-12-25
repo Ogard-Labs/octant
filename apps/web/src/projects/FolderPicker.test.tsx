@@ -48,7 +48,7 @@ describe("FolderPicker", () => {
     );
 
     expect(
-      await screen.findByRole("dialog", { name: "Add Code folder" }),
+      await screen.findByRole("dialog", { name: "Choose folder" }),
     ).toHaveAccessibleDescription("Navigate into a folder, then Select the directory to bind.");
     expect(
       screen.getByText("Navigate into a folder, then Select the directory to bind."),
@@ -387,7 +387,7 @@ describe("FolderPicker", () => {
       />,
     );
 
-    expect(await screen.findByRole("dialog", { name: "Add Code folder" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Choose folder" })).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(onCancel).toHaveBeenCalled());
   });

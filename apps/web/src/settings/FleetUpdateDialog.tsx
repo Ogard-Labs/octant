@@ -15,6 +15,7 @@ import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import {
@@ -267,9 +268,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
       onClose={handleClose}
       open={props.open}
     >
-      <h2 className="octant-dialog__title" id={titleId}>
-        Update all computers
-      </h2>
+      <OctantDialogHeader title="Update all computers" titleId={titleId} />
 
       {loading ? (
         <p className="fleet-update__note" role="status">
@@ -409,7 +408,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
             </p>
           )}
 
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               {plan.steps.length > 0 ? "Cancel" : "Close"}
             </OctantButton>
@@ -430,7 +429,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
                   : `Update ${plan.actionableMachineCount} computers`}
               </OctantButton>
             ) : null}
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
 
@@ -475,7 +474,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
           <div aria-live="polite">
             {!running && deferredLocalApp ? (
               <p className="fleet-update__note">
-                This app's restart was deferred. Relaunch from Settings › Updates when ready.
+                This app's restart was deferred. Relaunch from Settings › General when ready.
               </p>
             ) : null}
             {!running && allSucceeded && !deferredLocalApp ? (
@@ -488,11 +487,11 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
             ) : null}
           </div>
 
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={handleClose} type="button" variant="outline">
               {running ? "Hide" : "Close"}
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
     </OctantDialog>

@@ -5,7 +5,7 @@ import type { ShellActions } from "./shellActions";
 import { decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeCheckTarget } from "@octant/contracts/code";
-import { couldNotDo, couldNotLoadNotice } from "../shell/windowNotice";
+import { couldNot, couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<
   ThreadRowActions,
@@ -61,6 +61,7 @@ export type ThreadRestRow = Pick<
   | "checkWaitSupported"
   | "codeVersion"
   | "pinned"
+  | "shelf"
 >;
 
 /** A five-second offer to take back the change the host just accepted. */
@@ -80,6 +81,12 @@ let lastRestChange = 0;
 
 /** The number of the newest sidebar change asked for in this window. */
 export function latestThreadRestChange(): number {
+  return lastRestChange;
+}
+
+/** Counts one more of the person's changes, and gives it its number. */
+export function nextThreadRestChange(): number {
+  lastRestChange += 1;
   return lastRestChange;
 }
 
@@ -110,8 +117,7 @@ export function runAsOneThreadRestBatch(send: () => void): void {
   }
   const first = items[0];
   if (first === undefined) return;
-  lastRestChange += 1;
-  const sequence = lastRestChange;
+  const sequence = nextThreadRestChange();
   void import("./threadRestRun").then(
     ({ runThreadRestBatch }) => runThreadRestBatch({ items, sequence }),
     () => first.actions.setWindowNotice(couldNotLoadNotice("this change to the threads")),
@@ -149,7 +155,7 @@ export type ThreadRestShellActions = Pick<
  * so its Restore names what it knows of the thread itself. Inside a selection
  * the change is gathered for the batch instead, which answers for it.
  */
-function runRestChange(
+export function runRestChange(
   actions: ThreadRestShellActions,
   mode: OctantMode,
   threadId: string,
@@ -161,8 +167,7 @@ function runRestChange(
     gathering.push({ actions, mode, threadId, change, before });
     return Promise.resolve(undefined);
   }
-  lastRestChange += 1;
-  const sequence = lastRestChange;
+  const sequence = nextThreadRestChange();
   return import("./threadRestRun").then(
     ({ runThreadRestChange }) =>
       runThreadRestChange({
@@ -213,6 +218,9 @@ export function restoreArchivedThread(
   ).then((outcome) => outcome?.status === "ok");
 }
 
+/** What a refused "Never settle automatically" says it could not do, from every menu that has it. */
+export const AUTO_SETTLE_ACT = "change automatic settling";
+
 /**
  * Settle, reopen, snooze, wake, pin and Archive for each mode's
  * threads. The sidebar row menu, a row dragged within the sidebar and the
@@ -247,7 +255,9 @@ export function threadRestRowActions(
               autoSettle,
             }));
     void sent.then((outcome) => {
-      if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
+      if (outcome.status === "refused") {
+        actions.setWindowNotice(couldNot(AUTO_SETTLE_ACT, outcome.message));
+      }
     });
   };
   const rowActions = (mode: OctantMode): ThreadRestRowActions => ({

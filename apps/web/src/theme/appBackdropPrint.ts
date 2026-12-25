@@ -14,6 +14,7 @@ import {
   isDarkPage,
   readContentColumns,
   readSidebarColumns,
+  readStageStart,
 } from "./appBackdropColumn";
 import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
 import { createScene, type SceneKind, type SceneSample } from "./appBackdropScenes";
@@ -372,9 +373,7 @@ export function runMovingPrint(
     const rect = canvas.getBoundingClientRect();
     const nextColumns = Math.max(1, Math.ceil(rect.width / cell));
     const nextRows = Math.max(1, Math.ceil(rect.height / cell));
-    const stageStart = document
-      .querySelector("main.workspace:not([hidden]) .welcome-stage")
-      ?.getBoundingClientRect().left;
+    const stageStart = readStageStart(canvas);
     const contentColumn = readContentColumns(canvas, nextColumns * cell);
     const sidebarColumn = readSidebarColumns(canvas);
     const innerHeight = window.innerHeight;

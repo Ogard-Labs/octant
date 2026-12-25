@@ -113,7 +113,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
       <p className="canvas-share__note" data-testid="canvas-public-links-off">
         {props.onRevoke === undefined && props.onUpdate === undefined
           ? "Public links are off on this computer."
-          : "Public links are off. Turn them on in Settings › Data & privacy › Public links."}
+          : "Public links are off. Turn them on in Settings › Computers & devices › Public links."}
       </p>
     );
   }

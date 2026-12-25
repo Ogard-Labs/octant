@@ -4,6 +4,7 @@ import { linkedIssueLabel } from "@octant/domain/tracker-issue-write-policy";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 
 export interface LinkedIssuesDialogProps {
@@ -54,9 +55,7 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
       open
       popupId="linked-issues-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={titleId}>Linked issues</h1>
-      </div>
+      <OctantDialogHeader title="Linked issues" titleId={titleId} />
       <p id={descriptionId}>
         The agent may update only the issues linked here, and a pull request this thread opens names
         them as fixed. When the Project keeps linked issues up to date, Octant moves them to In
@@ -103,7 +102,7 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
         />
       </label>
       {message === undefined ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
-      <div className="project-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
@@ -115,7 +114,7 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
         >
           Link
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

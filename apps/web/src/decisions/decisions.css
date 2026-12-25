@@ -15,7 +15,6 @@
 .decisions-view {
   container: inbox-cards / inline-size;
   gap: var(--oct-space-4);
-  --octant-outline-rest: var(--octant-card-surface);
 }
 
 .decisions-view__group :is(h2, h3, p) {

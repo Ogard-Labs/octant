@@ -11,7 +11,7 @@ import {
 } from "@octant/domain/guardrail-policy";
 
 export const SHIELD_MODEL_UNAVAILABLE_REASON =
-  "The chosen Shield model's provider is turned off or removed, so this thread asks first.";
+  "The reviewer model's provider is turned off or removed. You are asked instead.";
 
 /** Who answers a thread's prompts at Auto, or why nobody can. */
 export type AutoReview =

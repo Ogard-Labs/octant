@@ -1,3 +1,4 @@
+import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { ChevronDown, Network } from "../ui/icons";
 import { Suspense, useRef, useState } from "react";
 import { WorkerMark } from "../projects/coordinatorMarks";
@@ -14,10 +15,8 @@ import {
   OctantMenuSwitchItem,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
-import {
-  COORDINATOR_WORKER_STATE_WORDS,
-  type CoordinatorWorkerRow,
-} from "./coordinatorWorkerPanel";
+import { StatusMark } from "../ui/StatusMark";
+import { type CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
 import type { CoordinatorBranchPreviewContext } from "./CoordinatorWorkersSidePanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
@@ -51,11 +50,12 @@ export function CoordinatorWorkersToggle(props: {
       // begins on this control must stay a click.
       onPointerDown={(event) => event.stopPropagation()}
       size="sm"
+      title="Workers"
       type="button"
       variant="ghost"
     >
       <Network aria-hidden="true" size={16} />
-      Workers
+      <span className="coordinator-workers-toggle__word">Workers</span>
       {props.workerCount === 0 ? null : (
         <span className="coordinator-workers-toggle__count">{props.workerCount}</span>
       )}
@@ -116,7 +116,7 @@ export function CoordinatorWorkerCards(props: {
       {props.rows.map((row) => (
         <div key={row.threadId} className="coordinator-worker-card-actions">
           <OctantButton
-            aria-label={`Worker ${row.title}, ${COORDINATOR_WORKER_STATE_WORDS[row.state]}`}
+            aria-label={`Worker ${row.title}, ${WORKER_STATE_PRESENTATION[row.state].label}`}
             className="coordinator-worker-card"
             data-state={row.state}
             onClick={() => props.onOpenWorker(row.threadId)}
@@ -129,7 +129,8 @@ export function CoordinatorWorkerCards(props: {
             </span>
             <span className="coordinator-worker-card__model">{row.modelLabel}</span>
             <span className="coordinator-worker-card__state">
-              {COORDINATOR_WORKER_STATE_WORDS[row.state]}
+              <StatusMark state={WORKER_STATE_PRESENTATION[row.state]} />
+              {WORKER_STATE_PRESENTATION[row.state].label}
             </span>
           </OctantButton>
           {props.onOpenBeside && (
@@ -207,11 +208,11 @@ export function CoordinatorMenu(props: {
   readonly modelRouting: () => CoordinatorModelRoutingSource;
   /**
    * The Project conversation: it coordinates without the role a person gives,
-   * so its menu omits named-coordinator role controls and shows Model routing
-   * (plus Watches when `allowWatches` is passed).
+   * so its menu omits named-coordinator role controls and shows Model routing,
+   * with Limits and Done when before it while `allowWatches` is passed.
    */
   readonly routingOnly?: boolean;
-  /** Permits host-checked Done-when watches on a Project conversation menu. */
+  /** The host takes limits and Done when on this Project conversation. */
   readonly allowWatches?: boolean;
   readonly serverUrl: string;
   readonly windowCapability: string;
@@ -242,7 +243,7 @@ export function CoordinatorMenu(props: {
             >
               {bounds === undefined || (routingOnly && props.allowWatches !== true) ? null : (
                 <OctantMenuItem onClick={() => bounds(threadId)}>
-                  {routingOnly ? "Watches (Done when)" : "Limits and Done when"}
+                  Limits and Done when
                   {props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
                 </OctantMenuItem>
               )}

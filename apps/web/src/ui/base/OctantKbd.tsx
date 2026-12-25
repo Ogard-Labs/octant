@@ -8,6 +8,12 @@ export interface OctantKbdProps {
    * where a box on every row would read as a column of buttons.
    */
   readonly form?: "cap" | "bare";
+  /**
+   * `strong` is the key in full ink on a visible key face, for the one page a
+   * person opens to read the keys (Settings › Keybindings). Everywhere else the
+   * chord is a hint beside what it runs and keeps the quiet ink.
+   */
+  readonly tone?: "quiet" | "strong";
   /** Hidden from a screen reader where the control's own name or description already says the chord. */
   readonly decorative?: boolean;
   readonly className?: string;
@@ -19,12 +25,19 @@ export interface OctantKbdProps {
  * native menu sets its shortcuts: the hand-drawn hints used the interface, the
  * display and the mono face in turn, in two forms and seven paints.
  */
-export function OctantKbd({ children, className, decorative, form = "cap" }: OctantKbdProps) {
+export function OctantKbd({
+  children,
+  className,
+  decorative,
+  form = "cap",
+  tone = "quiet",
+}: OctantKbdProps) {
   return (
     <kbd
       aria-hidden={decorative === true ? true : undefined}
       className={cn("octant-kbd", className)}
       data-form={form}
+      data-tone={tone === "strong" ? "strong" : undefined}
     >
       {children}
     </kbd>

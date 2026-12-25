@@ -262,7 +262,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                     type="button"
                     variant="destructive"
                   >
-                    Revoke
+                    Revoke…
                   </OctantButton>
                 ) : null}
               </DeviceRow>
@@ -319,7 +319,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             type="button"
             variant="destructive"
           >
-            Revoke all devices
+            Revoke all…
           </OctantButton>
           <OctantButton
             disabled={busy || devices.length === 0 || otherCount === 0}
@@ -328,7 +328,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             type="button"
             variant="secondary"
           >
-            Sign out all other devices
+            Sign out all other devices…
           </OctantButton>
           {/* Pausing refuses this browser too, and only the computer itself resumes it. */}
           <OctantButton
@@ -338,14 +338,13 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             type="button"
             variant="secondary"
           >
-            Pause remote access
+            Pause remote access…
           </OctantButton>
         </DeviceRow>
       </DeviceRows>
       <OctantDialogPresence>
         {revokingDevice !== undefined ? (
           <OctantConfirmDialog
-            cancelLabel="Keep device"
             confirmLabel="Revoke device"
             destructive
             onCancel={() => setRevokingDevice(undefined)}
@@ -364,8 +363,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
       <OctantDialogPresence>
         {confirmingRevokeAll ? (
           <OctantConfirmDialog
-            cancelLabel="Keep devices"
-            confirmLabel="Revoke all, this browser included"
+            confirmLabel="Revoke all devices"
             destructive
             onCancel={() => setConfirmingRevokeAll(false)}
             onConfirm={() => {
@@ -381,7 +379,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
       <OctantDialogPresence>
         {confirmingSignOut ? (
           <OctantConfirmDialog
-            cancelLabel="Cancel"
             confirmDisabled={otherCount === 0}
             confirmLabel="Sign out other devices"
             destructive
@@ -400,8 +397,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
       <OctantDialogPresence>
         {confirmingPause ? (
           <OctantConfirmDialog
-            cancelLabel="Cancel"
-            confirmLabel="Pause, this browser included; resume on the computer"
+            confirmLabel="Pause remote access"
             destructive
             onCancel={() => setConfirmingPause(false)}
             onConfirm={() => {

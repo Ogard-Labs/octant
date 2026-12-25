@@ -125,7 +125,7 @@ async function showAccount() {
         say(
           entry.current
             ? "This browser is signed out."
-            : `${entry.name} is signed out here. Your computers may still accept it. Take it off in Octant on one of them, under Settings › Octant Connect.`,
+            : `${entry.name} is signed out here. Your computers may still accept it. Take it off in Octant on one of them, under Settings › Computers & devices.`,
         );
         if (entry.current) await askToSignIn();
         else row.remove();

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { OctantMode } from "@octant/contracts/modes";
 import {
   createComposerStashStore,
@@ -12,16 +12,9 @@ import { useMinuteTick } from "../polling/useMinuteTick";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import {
-  ChevronDown,
-  ChevronRight,
-  Ellipsis,
-  FileText,
-  Paperclip,
-  PencilLine,
-  Plus,
-  Trash2,
-} from "../ui/icons";
+import { Ellipsis, FileText, Paperclip, PencilLine, Plus, Trash2 } from "../ui/icons";
+import { SidebarFoldButton } from "./SidebarGroup";
+import { SAVED_DRAFTS_GROUP_ID, useSidebarFolds } from "./sidebarFolds";
 import "./sidebarDrafts.css";
 
 export interface SidebarDraftsProps {
@@ -118,7 +111,9 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
   );
   const saved = useSavedNewThreadDrafts(props.host, props.mode);
   const [discarding, setDiscarding] = useState<DraftRow>();
-  const [collapsed, setCollapsed] = useState(false);
+  const listId = useId();
+  const folds = useSidebarFolds(props.mode, "status");
+  const folded = folds.folded(SAVED_DRAFTS_GROUP_ID);
   const now = useMinuteTick().getTime();
   const rows: ReadonlyArray<DraftRow> = [
     ...(openText.trim() === "" && openImages === 0
@@ -140,29 +135,28 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
   return (
     <section aria-label="Saved drafts" className="sidebar-drafts">
       <div className="sidebar-drafts__head">
-        <OctantButton
-          type="button"
-          variant="bare"
-          size="sm"
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? "Expand saved drafts" : "Collapse saved drafts"}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          Saved drafts <span>{rows.length}</span>
-          {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-        </OctantButton>
+        <h2 className="oct-nav-group sidebar-section">
+          <SidebarFoldButton
+            controls={listId}
+            count={rows.length}
+            folded={folded}
+            onFold={(next) => folds.setFolded([SAVED_DRAFTS_GROUP_ID], next)}
+          >
+            <span className="sidebar-fold__label">Saved drafts</span>{" "}
+          </SidebarFoldButton>
+        </h2>
         <OctantIconButton
           label="New draft"
           type="button"
           onClick={() => {
-            setCollapsed(false);
+            folds.setFolded([SAVED_DRAFTS_GROUP_ID], false);
             props.onNewDraft();
           }}
         >
           <Plus size={16} />
         </OctantIconButton>
       </div>
-      <ul className="sidebar-drafts__list" hidden={collapsed}>
+      <ul className="sidebar-drafts__list" hidden={folded} id={listId}>
         {rows.map((row) => {
           const { title, project } = describe(row);
           const files = row.kind === "open" ? openImages : row.entry.draft.files.length;
@@ -231,7 +225,7 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
       </ul>
       {discarding === undefined ? null : (
         <OctantConfirmDialog
-          confirmLabel="Discard"
+          confirmLabel="Discard draft"
           destructive
           onCancel={() => setDiscarding(undefined)}
           onConfirm={() => {

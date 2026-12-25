@@ -26,7 +26,6 @@ import {
   fetchMobileProjectSummary,
   listMobilePullRequests,
   loadMobileThreadTurnMetrics,
-  MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
   mobileThreadHasDoneMark,
@@ -72,7 +71,7 @@ import {
   requestDesktopContinuation,
 } from "@octant/client-runtime/continue-on-desktop";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
-import { parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
+import { accessLevelName, parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { AndroidEmulatorSurfacePanel } from "../surfaces/AndroidEmulatorSurfacePanel";
@@ -2699,7 +2698,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const levelLabel =
     levelSubject === undefined || offlineDemo || !standing.actsAsHostPerson
       ? undefined
-      : MOBILE_THREAD_LEVEL_LABELS[mobileThreadLevel(levelSubject)];
+      : accessLevelName(mobileThreadLevel(levelSubject));
   // Outside content holds nothing back at Full access, so it is told in the
   // thread's details there and takes no room over the composer.
   const atFullAccess =
@@ -3497,6 +3496,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                                 ? String(code.thread.projectId)
                                 : String(selected.projectId)
                             }
+                            reviewed={code.thread?.autoApprove === true}
                             threadId={selected.threadId}
                             transport={transport}
                           />

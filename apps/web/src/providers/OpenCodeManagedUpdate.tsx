@@ -47,10 +47,7 @@ export function OpenCodeManagedUpdate(props: {
     let active = true;
     const read = async () => {
       if (!active) return;
-      if (bridge?.getManagedToolsStatus === undefined) {
-        setError("OpenCode updates require the Octant desktop app.");
-        return;
-      }
+      if (bridge?.getManagedToolsStatus === undefined) return;
       const request = ++revision.current;
       try {
         const next = decodeManagedToolsStatus(await bridge.getManagedToolsStatus());
@@ -100,6 +97,27 @@ export function OpenCodeManagedUpdate(props: {
     } finally {
       if (mounted.current) setBusy(false);
     }
+  }
+
+  // Only the desktop app can read or change its own copy, so elsewhere there
+  // are no versions to fold away, only where to go for them.
+  if (bridge?.getManagedToolsStatus === undefined) {
+    return (
+      <section aria-label="OpenCode update" id="opencode-managed-update">
+        <SettingsSection title="OpenCode">
+          <div className="setgroup">
+            <SettingRow
+              description="The Octant desktop app installs and updates it, and never replaces an OpenCode of your own."
+              label="Octant's OpenCode copy"
+              scope="host"
+              settingId="opencode-managed-update"
+            >
+              {null}
+            </SettingRow>
+          </div>
+        </SettingsSection>
+      </section>
+    );
   }
 
   return (

@@ -1,11 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
-import {
-  SettingRow,
-  SettingsSection,
-  SettingsState,
-  useRevealedFocus,
-} from "../settings/primitives";
+import { SettingAnchor, SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type {
   HubAdministrationBridge,
   RemoteAccessAdministrationBridge,
@@ -303,21 +298,6 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
         </SettingAnchor>
       ) : null}
     </section>
-  );
-}
-
-/** Where a search result or a link lands on a whole section: its first control. */
-function SettingAnchor(props: {
-  readonly settingId: string;
-  readonly focused: boolean;
-  readonly children: ReactNode;
-}) {
-  const anchor = useRef<HTMLDivElement>(null);
-  useRevealedFocus(anchor, props.focused);
-  return (
-    <div data-setting-id={props.settingId} ref={anchor} tabIndex={-1}>
-      {props.children}
-    </div>
   );
 }
 

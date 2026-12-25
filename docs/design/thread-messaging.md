@@ -66,7 +66,10 @@ installs, trusts, enables, or elevates anything. `/` lists Octant's
 commands and, beside them, the thread's provider's own slash commands,
 labelled as the provider's (maintainer principle, 2026-11-14: a workflow
 that works in the provider's own app works in Octant); `$skill` stays a
-typed alias. Octant's own `/doc`, `/sheet`, `/deck`, and `/design` stand
+typed alias. A bare `/` shows the thread's own commands, then these, and
+nothing that leads elsewhere until the query names it
+([Thread view: Composer behavior](thread-view.md#composer-behavior)).
+Octant's own `/doc`, `/sheet`, `/deck`, and `/design` stand
 under **Artifacts** in every composer (Chat, Work, Code, and a first-turn
 draft), and every composer reads a leading one before anything is sent.
 Alone, it opens the thread's newest artifact of its kind beside the

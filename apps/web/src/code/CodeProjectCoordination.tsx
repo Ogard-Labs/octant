@@ -9,10 +9,11 @@ import { usePlannerState } from "./plannerProposalReview";
 
 /**
  * The Project page's one row for how a Code Project's work is coordinated: its
- * board survey, how coordinators start workers and where workers are listed. They
- * are settings, set once and seldom read, so they wait behind a row among the
- * page's other settings. Until 2026-12-08 they were a card of three sections
- * beside the thread list, as tall as the list itself (maintainer request).
+ * board survey, how workers start, how they are reviewed and where they are
+ * listed. They are settings, set once and seldom read, so they wait behind a
+ * row among the page's other settings. Until 2026-12-08 they were a card of
+ * sections beside the thread list, as tall as the list itself (maintainer
+ * request).
  *
  * A proposal waits on the person's decision, so the row says how many wait and
  * opens by itself while one does.
@@ -46,12 +47,12 @@ export function CodeProjectCoordination(
           (thread) => String(thread.id) === String(plannerThreadId),
         )?.title;
   const summary = !planner.supported
-    ? "How coordinators start workers and where workers are listed"
+    ? "How workers start, how they are reviewed and where they are listed"
     : anyWaiting
       ? `${waiting} ${waiting === 1 ? "proposal awaits" : "proposals await"} your decision`
       : plannerThreadId !== undefined
         ? `Board survey · ${plannerTitle ?? "Designated coordinator"} · Always proposes`
-        : "Board survey, how workers start and where they are listed";
+        : "Board survey, how workers start, how they are reviewed and where they are listed";
 
   return (
     <ProjectOverviewInspector

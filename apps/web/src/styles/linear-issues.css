@@ -2,22 +2,9 @@
    what Linear has and Issues does not lives here: four filters and a search
    that clears. */
 
-/* The freshness line takes the row's free room, as on Issues; where the
-   narrow header hides it, Refresh takes it instead. */
-.linear-issue-browser .linear-issue-browser__refresh {
-  margin-inline-start: 0;
-}
-
-@container pr-page (max-width: max(520px, 37rem)) {
-  .linear-issue-browser .linear-issue-browser__refresh {
-    margin-inline-start: auto;
-  }
-}
-
 .linear-issue-browser .linear-issue-browser__workspace {
-  flex: 0 1 auto;
   min-width: 0;
-  max-width: 48%;
+  max-width: 100%;
   font-size: var(--oct-text-detail);
 }
 
@@ -27,7 +14,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-1) 0;
   margin-inline: calc(var(--oct-space-1) * -1);
 }
 
@@ -36,7 +23,8 @@
   max-width: 100%;
   min-width: 0;
   height: var(--oct-rail-button-h);
-  /* 4px a side keeps the four filters on one row in the list column: at 8px
+  /* 4px a side and no gap between them keeps the four filters on one row in
+     the list column beside its scroll bar, their words 8px apart: any wider and
      the fourth (All projects) wrapped alone onto a second line. */
   padding-inline: var(--oct-space-1);
   color: var(--oct-fg-2);

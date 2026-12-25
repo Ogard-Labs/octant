@@ -847,6 +847,8 @@ describe("design block", () => {
     expect(screenFrame?.style.width).toBe("390px");
     expect(screenFrame?.srcdoc).toContain("color-scheme: light; background: white; color: black;");
     expect(screenFrame?.srcdoc).not.toContain(".oct-tabs");
+    // The frame holds its children's margins, so no page ground shows above a design's own.
+    expect(screenFrame?.srcdoc).toContain(".octant-frame:has(:target) { display: flow-root; }");
     cleanup();
 
     render(

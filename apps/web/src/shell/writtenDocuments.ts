@@ -75,15 +75,9 @@ export interface WrittenDocumentOffers {
   readonly offered: ReadonlySet<string>;
   /** The document the dock shows for this thread, when one was written. */
   readonly current?: WrittenDocument;
-  /**
-   * Every document the window knows the thread has, oldest first: the ones it
-   * had when it was opened and the ones its turns wrote since. The dock's
-   * overview lists them as the thread's outputs.
-   */
-  readonly documents: ReadonlyArray<WrittenDocument>;
 }
 
-export const NO_WRITTEN_DOCUMENTS: WrittenDocumentOffers = { offered: new Set(), documents: [] };
+export const NO_WRITTEN_DOCUMENTS: WrittenDocumentOffers = { offered: new Set() };
 
 const DOCUMENT_EXTENSIONS: ReadonlySet<string> = new Set(["md", "markdown", "mdx", "txt"]);
 
@@ -95,7 +89,7 @@ export function isDocumentPath(path: string): boolean {
   return DOCUMENT_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
 }
 
-export function writtenDocumentId(document: WrittenDocument): string {
+function writtenDocumentId(document: WrittenDocument): string {
   return document.kind === "file" ? `file:${document.path}` : `canvas:${document.canvasId}`;
 }
 
@@ -109,19 +103,12 @@ export function noteWrittenDocument(
   document: WrittenDocument,
 ): { readonly offers: WrittenDocumentOffers; readonly open: boolean } {
   const id = writtenDocumentId(document);
-  if (offers.offered.has(id)) {
-    // A document deleted and later recreated stays offered, so it never
-    // reopens the tab, but it is a live output again and belongs in the list.
-    const documents = withDocument(offers.documents, document);
-    if (documents === offers.documents) return { offers, open: false };
-    return { offers: { ...offers, documents }, open: false };
-  }
+  // A document deleted and later recreated stays offered, so it never reopens
+  // the tab.
+  if (offers.offered.has(id)) return { offers, open: false };
   const offered = new Set(offers.offered);
   offered.add(id);
-  return {
-    offers: { offered, current: document, documents: withDocument(offers.documents, document) },
-    open: true,
-  };
+  return { offers: { offered, current: document }, open: true };
 }
 
 /**
@@ -135,7 +122,7 @@ export function showWrittenDocument(
 ): WrittenDocumentOffers {
   const offered = new Set(offers.offered);
   offered.add(writtenDocumentId(document));
-  return { offered, current: document, documents: withDocument(offers.documents, document) };
+  return { offered, current: document };
 }
 
 /**
@@ -149,12 +136,8 @@ export function noteExistingDocuments(
 ): WrittenDocumentOffers {
   if (documents.length === 0) return offers;
   const offered = new Set(offers.offered);
-  let known = offers.documents;
-  for (const document of documents) {
-    offered.add(writtenDocumentId(document));
-    known = withDocument(known, document);
-  }
-  return { ...offers, offered, documents: known };
+  for (const document of documents) offered.add(writtenDocumentId(document));
+  return { ...offers, offered };
 }
 
 /**
@@ -162,8 +145,7 @@ export function noteExistingDocuments(
  *
  * A turn can write a document and then remove it, which takes the path out of
  * the turn's written paths. The dock must stop offering a file that is no
- * longer there rather than hand the Document tool a path that cannot be read,
- * and must stop listing it among the thread's outputs.
+ * longer there rather than hand the Document tool a path that cannot be read.
  *
  * The rule reads the move from written to gone, not absence alone: a reopened
  * thread replays tool and reasoning steps without written paths, and that
@@ -175,29 +157,8 @@ export function forgetDeletedWrittenDocument(
   previousPaths: ReadonlySet<string>,
   livePaths: ReadonlySet<string>,
 ): WrittenDocumentOffers {
-  const deleted = (document: WrittenDocument) =>
-    document.kind === "file" && previousPaths.has(document.path) && !livePaths.has(document.path);
-  const documents = offers.documents.filter((document) => !deleted(document));
   const current = offers.current;
-  const currentDeleted = current !== undefined && deleted(current);
-  if (!currentDeleted && documents.length === offers.documents.length) return offers;
-  return {
-    offered: offers.offered,
-    documents,
-    ...(current === undefined || currentDeleted ? {} : { current }),
-  };
-}
-
-/** Adds a document once; a later sighting with a title names the one already listed. */
-function withDocument(
-  documents: ReadonlyArray<WrittenDocument>,
-  document: WrittenDocument,
-): ReadonlyArray<WrittenDocument> {
-  const id = writtenDocumentId(document);
-  const index = documents.findIndex((known) => writtenDocumentId(known) === id);
-  if (index === -1) return [...documents, document];
-  const known = documents[index];
-  if (document.kind !== "canvas" || document.title === undefined) return documents;
-  if (known?.kind === "canvas" && known.title === document.title) return documents;
-  return documents.map((entry, at) => (at === index ? document : entry));
+  return current?.kind === "file" && previousPaths.has(current.path) && !livePaths.has(current.path)
+    ? { offered: offers.offered }
+    : offers;
 }

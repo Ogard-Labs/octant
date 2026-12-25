@@ -606,7 +606,7 @@ describe("what its pages say", () => {
     expect(page.text).toContain(`Signed in as ${ME}.`);
     await page.at("Sign out Tablet").onclick?.();
     expect(page.at("notice").textContent).toBe(
-      "Tablet is signed out here. Your computers may still accept it. Take it off in Octant on one of them, under Settings › Octant Connect.",
+      "Tablet is signed out here. Your computers may still accept it. Take it off in Octant on one of them, under Settings › Computers & devices.",
     );
     await page.at("all").onclick?.();
     expect(page.at("notice").textContent).toBe(

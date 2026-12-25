@@ -10,13 +10,22 @@ export const CANVAS_LOOK_PLANS_SCENE = "canvas-look-plans";
 export const CANVAS_FINISHED_DOCUMENT_SCENE = "canvas-finished-document";
 /** The document editor open on text with each form it edits and a reference. */
 export const CANVAS_DOCUMENT_EDITOR_SCENE = "canvas-document-editor";
-/** A sheet with its tools: formats, a totals row, banding, data bars, and a marked value. */
+/**
+ * A sheet with its tools: formats, a totals row, banding, data bars, and a
+ * marked value; in the light look a formula's cell in focus, with the bar over it.
+ */
 export const CANVAS_SHEET_TOOLS_SCENE = "canvas-sheet-tools";
-/** A dashboard with its filters, a chart drawn from its sheet, and small multiples. */
+/**
+ * A dashboard with its filters, a chart drawn from its sheet, its data link in
+ * focus in the light look, and small multiples.
+ */
 export const CANVAS_DASHBOARD_TOOLS_SCENE = "canvas-dashboard-tools";
-/** Two metrics and a table drawn from a sheet, the first metric's rows open under it. */
+/**
+ * Two metrics and a table drawn from a sheet, the first metric's rows open
+ * under it, and the table's tools in focus in the light look.
+ */
 export const CANVAS_SHEET_READINGS_SCENE = "canvas-sheet-readings";
-/** New Canvas with its quick starts beside Blank, and Import document… in its footer. */
+/** New Canvas with its templates as drawn tiles, and Import document… in its footer. */
 export const CANVAS_CREATE_STARTS_SCENE = "canvas-create-starts";
 /** The Import document form before a file is chosen. */
 export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";
@@ -40,7 +49,10 @@ export const CANVAS_FILE_REFERENCES_SCENE = "canvas-file-references";
 export const CANVAS_SELECTION_ASK_SCENE = "canvas-selection-ask";
 /** The agent's suggestion under review: words, cells, slides, and the Canvas's title, two decided. */
 export const CANVAS_SUGGESTION_REVIEW_SCENE = "canvas-suggestion-review";
-/** The line above a Canvas while a suggestion waits, and once the Canvas moved on from it. */
+/**
+ * The line above a Canvas while a suggestion waits, and once the Canvas moved
+ * on from it, in the tab's bar and in the side panel.
+ */
 export const CANVAS_SUGGESTION_NOTICES_SCENE = "canvas-suggestion-notices";
 /** The review of a suggestion that replaced one the person had begun deciding. */
 export const CANVAS_SUGGESTION_REPLACED_SCENE = "canvas-suggestion-replaced";

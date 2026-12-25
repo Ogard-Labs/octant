@@ -1,4 +1,3 @@
-import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
   SPEECH_SYNTHESIS_MODEL_PRESETS,
   SPEECH_SYNTHESIS_VOICE_PRESETS,
@@ -34,7 +33,7 @@ import { MicrophonePicker } from "../voice/MicrophonePicker";
 import { MicrophoneTest } from "../voice/MicrophoneTest";
 import { useSpeechCapability } from "../voice/SpeechCapabilityContext";
 import { transcriptionChoices, type TranscriptionChoice } from "./harness/voiceModels";
-import { SettingRow, SettingsSection } from "./primitives";
+import { SettingAnchor, SettingRow, SettingsEmptyRow, SettingsSection } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import { settingId } from "./registry";
 
@@ -45,6 +44,13 @@ export interface VoiceSettingsViewProps {
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly onOpenModelEndpoints?: () => void;
 }
+
+const SPEECH_SETTINGS: ReadonlySet<string> = new Set([
+  "transcription",
+  "dictation-language",
+  "dictation-dictionary",
+  "synthesis",
+]);
 
 /**
  * Voice settings section: where speech is turned into text, which provider
@@ -67,38 +73,51 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const localOffered =
     props.settings.transcriptionEngine !== undefined ||
     (local.status !== undefined && local.status.status !== "unsupported");
-  const noEndpoint = (
-    <OctantEmpty
-      layout="line"
-      action={
-        props.onOpenModelEndpoints === undefined ? null : (
-          <OctantButton onClick={props.onOpenModelEndpoints} size="sm" variant="secondary">
-            Open Model endpoints
-          </OctantButton>
-        )
-      }
-      detail={
-        localOffered
-          ? "Reading replies aloud with a provider's voice needs an OpenAI-compatible endpoint; add one under Providers & Models › Model endpoints."
-          : "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Providers & Models › Model endpoints."
-      }
-      title={localOffered ? "No endpoint for reading aloud yet" : "No endpoint for voice yet"}
-      tone="page"
-    />
+  const endpointNeeded = (sentence: string) => (
+    <div className="setgroup">
+      <SettingsEmptyRow
+        {...(props.onOpenModelEndpoints === undefined
+          ? {}
+          : {
+              action: (
+                <OctantButton
+                  onClick={props.onOpenModelEndpoints}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Open Model endpoints
+                </OctantButton>
+              ),
+            })}
+      >
+        {sentence}
+      </SettingsEmptyRow>
+    </div>
   );
 
   return (
     <section aria-label="Voice" id="settings-voice">
       {!showEndpoints && !localOffered ? (
-        noEndpoint
+        <SettingsSection title="Speech">
+          {/* Every row of speech stands behind this one, so a link to any of
+              them lands here. */}
+          <SettingAnchor
+            focused={SPEECH_SETTINGS.has(String(props.focusedSetting))}
+            settingId="transcription"
+          >
+            {endpointNeeded(
+              "Dictation and reading aloud need an endpoint. An OpenAI or Mistral key works.",
+            )}
+          </SettingAnchor>
+        </SettingsSection>
       ) : (
         <>
           <SettingsSection title="Speech to text">
             <div className="setgroup">
               <SettingRow
-                // The row says what the choice does now in one sentence; what
-                // the row is for and how to name a model wait behind More,
-                // since all three ran to three lines beside a 180px select.
+                // The row says what the choice does now in one sentence; how
+                // to name a model waits behind More.
                 description={
                   <TranscriptionStatus
                     current={props.settings.transcription}
@@ -107,11 +126,11 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                     localChosen={props.settings.transcriptionEngine !== undefined}
                   />
                 }
-                more={`Where your speech is turned into text.${
+                more={
                   choices.length === 0 && props.settings.transcription === undefined
-                    ? " No endpoint lists a transcription model yet; Other model… takes one by name."
-                    : ""
-                }`}
+                    ? "No endpoint lists a transcription model yet; Other model… takes one by name."
+                    : undefined
+                }
                 focused={props.focusedSetting === settingId("transcription")}
                 label="Transcribe with"
                 scope="app"
@@ -145,8 +164,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
               <SettingRow
                 description={
                   props.settings.transcriptionEngine === undefined
-                    ? "The language you speak; Automatic lets the model work it out."
-                    : "The language you speak; Automatic uses this Mac's own language."
+                    ? "Automatic lets the model work it out."
+                    : "Automatic uses this Mac's own language."
                 }
                 focused={props.focusedSetting === settingId("dictation-language")}
                 label="Language"
@@ -162,7 +181,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Names and terms to spell your way, used by every transcription on this computer."
+                description="Names and terms to spell your way."
                 focused={props.focusedSetting === settingId("dictation-dictionary")}
                 label="Your dictionary"
                 scope="app"
@@ -178,8 +197,16 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
               </SettingRow>
             </div>
           </SettingsSection>
-          {showEndpoints ? null : noEndpoint}
-          {!showEndpoints ? null : (
+          {!showEndpoints ? (
+            <SettingsSection title="Text to speech">
+              <SettingAnchor
+                focused={props.focusedSetting === settingId("synthesis")}
+                settingId="synthesis"
+              >
+                {endpointNeeded("A provider's voice needs an OpenAI-compatible endpoint.")}
+              </SettingAnchor>
+            </SettingsSection>
+          ) : (
             <SettingsSection title="Text to speech">
               <div className="setgroup">
                 <SettingRow
@@ -189,7 +216,6 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                   )}
                   focused={props.focusedSetting === settingId("synthesis")}
                   label="Read aloud with"
-                  more="Pick a provider voice, or use this computer's voices with no provider call."
                   scope="app"
                   settingId="synthesis"
                 >
@@ -235,7 +261,6 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
       <SettingsSection title="Microphone">
         <div className="setgroup">
           <SettingRow
-            description="Dictation records from this microphone on this computer."
             focused={props.focusedSetting === settingId("microphone")}
             label="Microphone"
             scope="app"
@@ -244,8 +269,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             <MicrophonePicker />
           </SettingRow>
           <SettingRow
-            description="Record ten seconds and play it back."
-            more="The audio stays on this computer unless you transcribe it."
+            description="Records ten seconds and plays them back, kept on this computer unless you transcribe them."
             focused={props.focusedSetting === settingId("microphone-test")}
             label="Test microphone"
             scope="app"

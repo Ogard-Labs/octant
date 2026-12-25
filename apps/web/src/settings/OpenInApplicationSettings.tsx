@@ -100,17 +100,14 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
 
   if (listApplications === undefined) {
     return (
-      <SettingsSection
-        description="Available in the macOS desktop app."
-        title="Open in applications"
-      />
+      <SettingsSection description="Set in the Octant app on a Mac." title="Open in applications" />
     );
   }
 
   return (
     <SettingsSection
       className="open-in-settings"
-      description="Enabled apps show in this order. Apps that are not installed stay hidden."
+      description="The apps Open in offers, in this order."
       title="Open in applications"
     >
       {error !== undefined ? (
@@ -147,7 +144,7 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
             return (
               <SettingRow
                 accessibleLabel={entry.label}
-                description={entry.available ? "Installed" : "Not detected"}
+                description={entry.available ? undefined : "Not installed"}
                 key={entry.id}
                 label={
                   <span

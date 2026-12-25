@@ -369,6 +369,21 @@ describe("Workbook frozen panes", () => {
     expect(screen.getByRole("status", { name: "Formula bar" })).toHaveTextContent("A1000");
   });
 
+  it("sets the frozen edges on whole pixels, so no scrolling text shows between two columns", () => {
+    size(560);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return new DOMRect(0, 0, this.classList.contains("rownum") ? 48.4 : 62.4, 36.5);
+      },
+    );
+    render(workbook({ rows: 0, columns: 3 }));
+    expect(screen.getByRole("gridcell", { name: "A1" })).toHaveStyle({ left: "48px" });
+    // Each column starts where the one before it ends when both are drawn on whole pixels.
+    expect(screen.getByRole("gridcell", { name: "B1" })).toHaveStyle({ left: "110px" });
+    expect(screen.getByRole("gridcell", { name: "C1" })).toHaveStyle({ left: "172px" });
+    expect(screen.getByRole("columnheader", { name: "C" })).toHaveStyle({ left: "172px" });
+  });
+
   it("scrolls back to the first moving column without placing it behind the frozen column", async () => {
     size(300);
     const user = userEvent.setup();

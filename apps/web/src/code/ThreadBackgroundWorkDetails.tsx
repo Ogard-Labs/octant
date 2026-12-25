@@ -7,8 +7,8 @@ import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-p
 import type { ThreadLiveTaskWait, ThreadWorkingSubagentWait } from "@octant/contracts/thread-waits";
 import { useId, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { X } from "../ui/icons";
 import { observedChildSelectionId } from "../agents/ObservedChildActivity";
 import {
   firstLineText,
@@ -60,24 +60,11 @@ export function ThreadBackgroundWorkDetails(props: {
       open
       label="Background work"
       labelledBy={titleId}
-      className="octant-confirmation thread-background-work__dialog"
+      className="thread-background-work__dialog"
       restoreFocus={props.restoreFocus}
       onClose={props.onClose}
     >
-      <div className="octant-dialog__head">
-        <h2 className="octant-confirmation__title" id={titleId}>
-          Background work
-        </h2>
-        <OctantButton
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Close background work"
-          onClick={props.onClose}
-        >
-          <X aria-hidden="true" />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader onClose={props.onClose} title="Background work" titleId={titleId} />
       {total === 0 ? (
         <p className="thread-background-work__empty">
           Nothing is running or waiting in this thread.

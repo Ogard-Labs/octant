@@ -71,7 +71,7 @@ describe("Import from Octant", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Import from Octant" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Copy keys" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import from Octant" }));
     await waitFor(() => expect(f.importNightlyOctantData).toHaveBeenCalledWith(true));
     expect(await screen.findByText("Imported 3 threads from Octant.")).toBeTruthy();
     expect(screen.getByText(/2 items that were running in Octant arrived paused/)).toBeTruthy();
@@ -98,7 +98,9 @@ describe("Import from Octant", () => {
       show({ outcome });
       fireEvent.click(await screen.findByRole("button", { name: "Import from Octant" }));
       fireEvent.click(
-        within(await screen.findByRole("dialog")).getByRole("button", { name: "Import" }),
+        within(await screen.findByRole("dialog")).getByRole("button", {
+          name: "Import from Octant",
+        }),
       );
       expect(await screen.findByText(message)).toBeTruthy();
       cleanup();
@@ -111,7 +113,7 @@ describe("Import from Octant", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Import from Octant" }));
     fireEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Import" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Import from Octant" }),
     );
     expect(
       await screen.findByText(/Keys were not copied: Octant Nightly could not list them/),

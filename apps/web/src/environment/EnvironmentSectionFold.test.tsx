@@ -79,7 +79,9 @@ describe("the Context group", () => {
 
   it("says once that nothing is reported, with no meter and no zero, and blames no provider it has not confirmed", () => {
     render(<Context fallback={{ limits: [] }} />);
-    expect(screen.getByText("No context use reported.")).toBeVisible();
+    const row = screen.getByTitle("No context use reported.");
+    expect(row).toBeVisible();
+    expect(row).toHaveTextContent(/^Current context\s*Not reported$/);
     expect(screen.queryByText(/does not report/)).toBeNull();
     expect(screen.queryByRole("meter")).toBeNull();
     expect(screen.queryByText(/0%/)).toBeNull();

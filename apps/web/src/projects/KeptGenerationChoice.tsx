@@ -57,7 +57,7 @@ export function KeptGenerationChoice(props: KeptGenerationChoiceProps) {
           Ask again
         </OctantButton>
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      {failed ? <OctantAlert tone="danger">Couldn't change “{label}”.</OctantAlert> : null}
     </section>
   );
 }

@@ -17,6 +17,7 @@ import {
   type AgentGrantTool,
   type AgentGrantView,
 } from "@octant/contracts";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { failureMessage } from "../lib/failureMessage";
@@ -51,13 +52,6 @@ import "./agent-grant-dialog.css";
  */
 const REFRESH_MS = 5_000;
 
-const LEVEL_LABELS: Readonly<Record<AgentGrantLevel, string>> = {
-  "ask-first": "Ask first",
-  "accept-edits": "Accept edits",
-  auto: "Auto",
-  plan: "Plan",
-  "full-access": "Full access",
-};
 const OPT_IN_TOOL_LABELS: Readonly<Record<(typeof AGENT_GRANT_OPT_IN_TOOLS)[number], string>> = {
   answer_question: "Let it answer its threads' questions",
   archive_thread: "Let it archive and restore its threads",
@@ -83,7 +77,7 @@ type OneTime = {
 };
 
 /**
- * Settings › Remote access › Agent access. With `administration` (a local
+ * Settings › Computers & devices › Agent access. With `administration` (a local
  * window's desktop bridge, or a browser the host's own person paired, whose
  * commands travel over its session) it makes, changes, and revokes grants,
  * issues connection codes, and confirms the keys that claim them. Any other
@@ -347,7 +341,7 @@ export function AgentAccessSettingsSection(props: {
                           type="button"
                           variant="secondary"
                         >
-                          Remove key
+                          Remove key…
                         </OctantButton>
                       </div>
                     ))}
@@ -572,7 +566,6 @@ export function AgentAccessSettingsSection(props: {
       <OctantDialogPresence>
         {revoking === undefined ? null : (
           <OctantConfirmDialog
-            cancelLabel="Keep it"
             confirmLabel="Revoke grant"
             details={
               canStopTurns ? (
@@ -600,7 +593,6 @@ export function AgentAccessSettingsSection(props: {
       <OctantDialogPresence>
         {removingKey === undefined ? null : (
           <OctantConfirmDialog
-            cancelLabel="Keep key"
             confirmLabel="Remove key"
             destructive
             onCancel={() => setRemovingKey(undefined)}
@@ -693,7 +685,7 @@ function GrantForm(props: {
       : modes.length === 0
         ? "Choose a thread type."
         : needsProject && projects.length === 0
-          ? "Choose a Project for general or older folder threads."
+          ? "Choose a Project for general or folder threads."
           : props.initial === undefined && !daysValid
             ? "Fix the number of days."
             : undefined;
@@ -818,7 +810,7 @@ function GrantForm(props: {
                 }}
                 options={AGENT_GRANT_LEVELS.map((entry) => ({
                   id: entry,
-                  label: LEVEL_LABELS[entry],
+                  label: accessLevelName(entry),
                 }))}
                 value={level}
               />
@@ -991,7 +983,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
       : `last used ${new Date(view.lastUsedAt).toLocaleString()} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
   return [
     `${grant.scope.modes.map((mode) => THREAD_TYPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
-    `up to ${LEVEL_LABELS[grant.scope.highestLevel]}`,
+    `up to ${accessLevelName(grant.scope.highestLevel)}`,
     grant.scope.threads === "own" ? "only its own threads" : "every thread in its Projects",
     grant.state === "revoked"
       ? undefined

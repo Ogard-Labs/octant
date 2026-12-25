@@ -15,6 +15,7 @@ import { useEffect, useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { MemberBuildDownloadStatus } from "./MemberBuildDownloadStatus";
 
@@ -204,9 +205,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
       onClose={props.onClose}
       open
     >
-      <h2 className="octant-dialog__title" id={titleId}>
-        Make {server.alias} an Octant computer
-      </h2>
+      <OctantDialogHeader title={`Make ${server.alias} an Octant computer`} titleId={titleId} />
       {state.kind === "reading" ? (
         <p className="member-install__note" role="status">
           Reading {server.alias} over SSH…
@@ -220,11 +219,11 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             key={state.download.downloadId}
             onReady={() => setAttempt((count) => count + 1)}
           />
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
       {state.kind === "refused" ? (
@@ -323,7 +322,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
               </>
             )}
           </dl>
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               Cancel
             </OctantButton>
@@ -336,7 +335,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             >
               {state.plan.joins.kind === "direct" ? "Install and verify" : "Install and join"}
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
       {state.kind === "progress" ? (
@@ -365,11 +364,11 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
               <p className="member-install__note">Nothing ran after the step that failed.</p>
             ) : null}
           </div>
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
     </OctantDialog>

@@ -24,48 +24,47 @@ export function FirstRunModeStep(props: FirstRunModeStepProps) {
   const name = useId();
   const warning = useFullAccessWarning("machine");
   return (
-    <div className="first-run__step">
+    <section aria-label="Access" className="settings-card-section settings-card-section--open">
+      <h2>Access</h2>
       <p className="first-run__intro">
-        Choose when Octant asks for permission. You can switch modes in the composer or change the
-        default in Settings › Threads & files › Access.
+        Choose when Octant asks for permission. You can switch access in the composer or change the
+        default in Settings › Threads › Access.
       </p>
-      <div className="settings-card-section settings-card-section--open">
-        <OctantRadioGroup<PermissionMode>
-          aria-label="Mode for new threads"
-          className="setgroup first-run__modes"
-          onValueChange={(mode) => warning.guard(mode, () => props.onSelect(mode))}
-          value={props.value}
-        >
-          {PERMISSION_MODE_OPTIONS.map((option) => {
-            const unsupported = option.id === "auto" && !props.autoSupported;
-            const id = `${name}-${option.id}`;
-            return (
-              <OctantRadioGroupItem<PermissionMode>
-                aria-describedby={`${id}-detail`}
-                aria-labelledby={`${id}-label`}
-                className="first-run__mode"
-                disabled={unsupported}
-                key={option.id}
-                value={option.id}
-              >
-                <span aria-hidden="true" className="first-run__mode-mark" />
-                <span className="first-run__mode-text">
-                  <span className="first-run__mode-label" id={`${id}-label`}>
-                    {option.label}
-                    {option.id === "auto" && !unsupported ? (
-                      <OctantBadge>Recommended</OctantBadge>
-                    ) : null}
-                  </span>
-                  <span className="first-run__mode-detail" id={`${id}-detail`}>
-                    {unsupported ? AUTO_UNSUPPORTED_REASON : option.detail}
-                  </span>
+      <OctantRadioGroup<PermissionMode>
+        aria-label="Access for new threads"
+        className="setgroup first-run__modes"
+        onValueChange={(mode) => warning.guard(mode, () => props.onSelect(mode))}
+        value={props.value}
+      >
+        {PERMISSION_MODE_OPTIONS.map((option) => {
+          const unsupported = option.id === "auto" && !props.autoSupported;
+          const id = `${name}-${option.id}`;
+          return (
+            <OctantRadioGroupItem<PermissionMode>
+              aria-describedby={`${id}-detail`}
+              aria-labelledby={`${id}-label`}
+              className="first-run__mode"
+              disabled={unsupported}
+              key={option.id}
+              value={option.id}
+            >
+              <span aria-hidden="true" className="first-run__mode-mark" />
+              <span className="first-run__mode-text">
+                <span className="first-run__mode-label" id={`${id}-label`}>
+                  {option.label}
+                  {option.id === "auto" && !unsupported ? (
+                    <OctantBadge>Recommended</OctantBadge>
+                  ) : null}
                 </span>
-              </OctantRadioGroupItem>
-            );
-          })}
-        </OctantRadioGroup>
-      </div>
+                <span className="first-run__mode-detail" id={`${id}-detail`}>
+                  {unsupported ? AUTO_UNSUPPORTED_REASON : option.detail}
+                </span>
+              </span>
+            </OctantRadioGroupItem>
+          );
+        })}
+      </OctantRadioGroup>
       {warning.dialog}
-    </div>
+    </section>
   );
 }

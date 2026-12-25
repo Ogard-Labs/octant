@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
   CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
   DEFAULT_COORDINATOR_ROUNDS,
   DEFAULT_COORDINATOR_WAKES_PER_HOUR,
+  DEFAULT_RUNTIME_TURNS_PER_TURN,
+  DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
   DEFAULT_THREAD_WAKEUPS_WAITING,
   MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_ATTEMPTS_SETTING,
   MAX_CODE_PROJECT_PULL_REQUEST_WATCH_DAYS_SETTING,
@@ -12,7 +15,10 @@ import {
   MAX_COORDINATOR_WAKES_PER_HOUR,
   MAX_COORDINATORS_PER_PROJECT,
   MAX_COORDINATORS_PER_PROJECT_SETTING,
+  MAX_RUNTIME_TURNS_PER_TURN_SETTING,
+  MAX_THREAD_TOOL_STEPS_SETTING,
   MAX_THREAD_WAKEUPS_WAITING_SETTING,
+  RUNTIME_EVENTS_PER_TOOL_STEP,
 } from "@octant/contracts";
 import {
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
@@ -59,10 +65,13 @@ import {
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { SettingRow, SettingsSection } from "./primitives";
+import { SettingRow, SettingsCompactRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 
 type LimitKey =
+  | "toolStepsPerTurn"
+  | "fullAccessToolStepsPerTurn"
+  | "runtimeTurnsPerTurn"
   | "threadWakeupsWaitingLimit"
   | "messageWakesPerHour"
   | "messageWakeRounds"
@@ -100,6 +109,10 @@ interface LimitRow {
   /** The unit in words, for the field's spoken name ("in minutes"). */
   readonly unit?: string;
   readonly defaultValue: number;
+  /** What a value of 0 means, for a limit that 0 lifts. */
+  readonly zeroMeans?: string;
+  /** Said on the closed row: the limit holds only under Strict. */
+  readonly strictOnly?: true;
   readonly min?: number;
   readonly max: number;
 }
@@ -110,11 +123,49 @@ const STRICT_ONLY = "Outside Strict there is no limit.";
 /**
  * Octant's own limits that protect no hard line, each a host setting the
  * person may change (docs/design/approvals.md, Octant's own limits become
- * settings). The server reads each one where it applies; this page only
- * shows and replaces them through the ordinary journaled settings write.
+ * settings). The server reads each one where it applies; the rows only show
+ * and replace them through the ordinary journaled settings write. Settings ›
+ * Limits holds these sections; the coordinators', agents' and Browser's own
+ * numbers sit on their pages.
  */
 const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyArray<LimitRow> }> =
   [
+    {
+      title: "Tool steps",
+      rows: [
+        {
+          key: "toolStepsPerTurn",
+          id: "tool-steps-per-turn",
+          label: "Tool steps kept per turn",
+          description: "How many tool calls Octant shows and records per turn below Full access.",
+          more: `A turn that calls more still runs; its later calls have no row. A turn stops after ${String(RUNTIME_EVENTS_PER_TOOL_STEP)} runtime events for each step kept.`,
+          defaultValue: DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
+          max: MAX_THREAD_TOOL_STEPS_SETTING,
+        },
+        {
+          key: "fullAccessToolStepsPerTurn",
+          id: "tool-steps-per-turn-full-access",
+          label: "Tool steps kept per turn at Full access",
+          description:
+            "At Full access, 0 means no limit on the tool calls Octant shows and records per turn.",
+          more: "With no limit every call is kept, no event count stops the turn, and the spend ceiling is what bounds it.",
+          defaultValue: 0,
+          zeroMeans: "no limit",
+          min: 0,
+          max: MAX_THREAD_TOOL_STEPS_SETTING,
+        },
+        {
+          key: "runtimeTurnsPerTurn",
+          id: "runtime-turns-per-turn",
+          label: "Turns a runtime starts by itself",
+          description:
+            "How many turns a runtime may start by itself inside one of your turns below Full access.",
+          more: "A runtime starts one when a background command ends or a watch reports. Past the limit your turn completes and its session stops. Full access has no such count, and a message you send meanwhile goes into the turn.",
+          defaultValue: DEFAULT_RUNTIME_TURNS_PER_TURN,
+          max: MAX_RUNTIME_TURNS_PER_TURN_SETTING,
+        },
+      ],
+    },
     {
       title: "Wake-ups and messages",
       rows: [
@@ -154,6 +205,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           description:
             "Under Strict, how many times one turn may ask another thread you mentioned.",
           more: STRICT_ONLY,
+          strictOnly: true,
           defaultValue: DEFAULT_THREAD_MESSAGES_PER_TURN,
           max: MAX_THREAD_MESSAGES_PER_TURN_SETTING,
         },
@@ -164,6 +216,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           description:
             "Under Strict, how many times one turn may read another open thread in the same Project.",
           more: STRICT_ONLY,
+          strictOnly: true,
           defaultValue: DEFAULT_SIBLING_THREAD_READS_PER_TURN,
           max: MAX_SIBLING_THREAD_READS_PER_TURN_SETTING,
         },
@@ -174,6 +227,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           description:
             "Under Strict, how many times one turn may wait on another open thread in the same Project.",
           more: STRICT_ONLY,
+          strictOnly: true,
           defaultValue: DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
           max: MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
         },
@@ -199,21 +253,6 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
             "After Octant Shield denies this many calls in one thread, every later call there comes to you.",
           defaultValue: DEFAULT_SHIELD_DENIALS_PER_THREAD,
           max: MAX_SHIELD_DENIALS_PER_THREAD_SETTING,
-        },
-      ],
-    },
-    {
-      title: "Coordinators",
-      rows: [
-        {
-          key: "coordinatorsPerProject",
-          id: "coordinators-per-project",
-          label: "Coordinators per Project",
-          description:
-            "How many coordinators a Project for general threads can have, including the one that surveys the board.",
-          more: "Lowering it stops no coordinator that already exists.",
-          defaultValue: MAX_COORDINATORS_PER_PROJECT,
-          max: MAX_COORDINATORS_PER_PROJECT_SETTING,
         },
       ],
     },
@@ -260,6 +299,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           description:
             "Under Strict, how long an agent's Browser may wait for a page to show something.",
           more: "Outside Strict there is no wait limit. A Claude Code thread still ends any one tool call after eleven minutes.",
+          strictOnly: true,
           suffix: "min",
           unit: "minutes",
           defaultValue: DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
@@ -289,29 +329,6 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           defaultValue: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
           max: MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING,
         },
-        {
-          key: "childRunWaitLimitSeconds",
-          id: "child-run-wait-limit",
-          label: "Longest wait for an agent",
-          description:
-            "How long a thread may wait for an agent in one call before it hears the agent is still working.",
-          suffix: "s",
-          unit: "seconds",
-          defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
-          max: MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
-        },
-        {
-          key: "siblingThreadWaitLimitSeconds",
-          id: "sibling-thread-wait-limit",
-          label: "Longest wait for another thread",
-          description:
-            "How long a thread may wait for another thread in one call before it hears that thread is still working.",
-          more: "The agent's own provider may end a tool call sooner; Claude Code, for one, ends a call after about eleven minutes whatever this says.",
-          suffix: "s",
-          unit: "seconds",
-          defaultValue: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
-          max: MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
-        },
       ],
     },
     {
@@ -330,7 +347,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "workflow-steps-per-run",
           label: "Steps per workflow run",
           description: "A run that reaches this many steps pauses until you continue it.",
-          more: "Continue resumes a run paused at this limit once it is raised. At the top of the range only Cancel is left.",
+          more: "Continue resumes a run paused at this limit once it is raised. At the top of the range only Stop run is left.",
           defaultValue: DEFAULT_WORKFLOW_STEPS_PER_RUN,
           min: MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
           max: MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
@@ -357,32 +374,63 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         },
       ],
     },
-    {
-      title: "Pick element",
-      rows: [
-        {
-          key: "pickComponentPropertyReads",
-          id: "pick-component-property-reads",
-          label: "Property reads per picked element",
-          description:
-            "How many of a picked element's objects the Browser may list to find its component and source.",
-          more: "Past it, the pick still adds the element, without the component.",
-          defaultValue: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
-          max: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
-        },
-        {
-          key: "pickComponentDepth",
-          id: "pick-component-depth",
-          label: "Objects deep per picked element",
-          description:
-            "How many objects deep the Browser may follow from a picked element to find its component.",
-          more: "Past it, the pick still adds the element, without the component.",
-          defaultValue: DEFAULT_PICK_COMPONENT_DEPTH,
-          max: MAX_PICK_COMPONENT_DEPTH_SETTING,
-        },
-      ],
-    },
   ];
+
+/** How many coordinators a Project may have, beside the coordinators' other defaults. */
+const COORDINATORS_PER_PROJECT: LimitRow = {
+  key: "coordinatorsPerProject",
+  id: "coordinators-per-project",
+  label: "Coordinators per Project",
+  description:
+    "Counts the one that surveys the board, and lowering it stops none that already exist.",
+  defaultValue: MAX_COORDINATORS_PER_PROJECT,
+  max: MAX_COORDINATORS_PER_PROJECT_SETTING,
+};
+
+const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
+  {
+    key: "childRunWaitLimitSeconds",
+    id: "child-run-wait-limit",
+    label: "Longest wait for an agent",
+    description: "How long one call may wait before the thread hears the agent is still working.",
+    suffix: "s",
+    unit: "seconds",
+    defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
+    max: MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
+  },
+  {
+    key: "siblingThreadWaitLimitSeconds",
+    id: "sibling-thread-wait-limit",
+    label: "Longest wait for another thread",
+    description:
+      "A provider may end the call sooner, as Claude Code does after about eleven minutes.",
+    suffix: "s",
+    unit: "seconds",
+    defaultValue: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
+    max: MAX_SIBLING_THREAD_WAIT_LIMIT_SECONDS_SETTING,
+  },
+];
+
+const PICK_ELEMENT_ROWS: ReadonlyArray<LimitRow> = [
+  {
+    key: "pickComponentPropertyReads",
+    id: "pick-component-property-reads",
+    label: "Property reads per picked element",
+    description:
+      "How many of its objects the Browser may list to find the component before it adds the element alone.",
+    defaultValue: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+    max: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+  },
+  {
+    key: "pickComponentDepth",
+    id: "pick-component-depth",
+    label: "Objects deep per picked element",
+    description:
+      "How far the Browser may follow them to find the component before it adds the element alone.",
+    defaultValue: DEFAULT_PICK_COMPONENT_DEPTH,
+    max: MAX_PICK_COMPONENT_DEPTH_SETTING,
+  },
+];
 
 function limitPatch(key: LimitKey, value: number): Partial<ShellSettings> {
   const patch: Partial<Record<LimitKey, number>> = {};
@@ -390,67 +438,274 @@ function limitPatch(key: LimitKey, value: number): Partial<ShellSettings> {
   return patch;
 }
 
-export function OctantLimitsSettings(props: {
+interface LimitSettingsProps {
   readonly settings: ShellSettings;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly focusedSetting: string | undefined;
-}) {
-  const sections = props.settings.workflowsEnabled
-    ? SECTIONS
-    : SECTIONS.filter((section) => section.title !== "Workflows");
+}
+
+function LimitRows(props: LimitSettingsProps & { readonly rows: ReadonlyArray<LimitRow> }) {
   return (
     <>
-      {sections.map((section) => (
-        <SettingsSection key={section.title} title={section.title}>
-          <div className="setgroup">
-            {section.rows.map((row) => (
-              <SettingRow
-                atDefault={props.settings[row.key] === row.defaultValue}
-                defaultValue={
-                  row.suffix === undefined
-                    ? String(row.defaultValue)
-                    : `${String(row.defaultValue)} ${row.suffix}`
-                }
-                description={row.description}
-                focused={props.focusedSetting === settingId(row.id)}
-                key={row.key}
-                label={row.label}
-                {...(row.more === undefined ? {} : { more: row.more })}
-                scope="host"
-                settingId={row.id}
-              >
-                <OctantNumberStepper
-                  field
-                  label={row.unit === undefined ? row.label : `${row.label}, in ${row.unit}`}
-                  max={row.max}
-                  min={row.min ?? 1}
-                  onChange={(value) => props.onSettingsChange(limitPatch(row.key, value))}
-                  {...(row.suffix === undefined ? {} : { suffix: row.suffix })}
-                  value={props.settings[row.key]}
-                />
-              </SettingRow>
-            ))}
-            {section.title === "Wake-ups and messages" ? (
-              <SettingRow
-                description="A wake-up that came due while this computer was off or asleep runs once when Octant is back."
-                more="Off, it is shown as missed and waits for you to run or cancel it."
-                focused={props.focusedSetting === settingId("thread-wakeups-run-missed")}
-                label="Run missed wake-ups on return"
-                scope="host"
-                settingId="thread-wakeups-run-missed"
-              >
-                <OctantSwitch
-                  checked={props.settings.threadWakeupsRunMissedOnReturn}
-                  label="Run missed wake-ups on return"
-                  onCheckedChange={(checked) =>
-                    props.onSettingsChange({ threadWakeupsRunMissedOnReturn: checked })
-                  }
-                />
-              </SettingRow>
-            ) : null}
-          </div>
-        </SettingsSection>
+      {props.rows.map((row) => (
+        <SettingRow
+          atDefault={props.settings[row.key] === row.defaultValue}
+          defaultValue={limitWords(row, row.defaultValue)}
+          description={row.description}
+          focused={props.focusedSetting === settingId(row.id)}
+          key={row.key}
+          label={row.label}
+          {...(row.more === undefined ? {} : { more: row.more })}
+          scope="host"
+          settingId={row.id}
+        >
+          <OctantNumberStepper
+            field
+            label={row.unit === undefined ? row.label : `${row.label}, in ${row.unit}`}
+            max={row.max}
+            min={row.min ?? 1}
+            onChange={(value) => props.onSettingsChange(limitPatch(row.key, value))}
+            {...(row.suffix === undefined ? {} : { suffix: row.suffix })}
+            value={props.settings[row.key]}
+          />
+        </SettingRow>
       ))}
+    </>
+  );
+}
+
+/** A limit's value as its row and the reset name it: "8", "14 d", "0, no limit". */
+function limitWords(row: LimitRow, value: number): string {
+  if (value === 0 && row.zeroMeans !== undefined) return `0, ${row.zeroMeans}`;
+  return row.suffix === undefined ? String(value) : `${String(value)} ${row.suffix}`;
+}
+
+function limitSections(settings: ShellSettings) {
+  return settings.workflowsEnabled
+    ? SECTIONS
+    : SECTIONS.filter((section) => section.title !== "Workflows");
+}
+
+const MISSED_WAKEUPS = {
+  id: "thread-wakeups-run-missed",
+  label: "Run missed wake-ups on return",
+  section: "Wake-ups and messages",
+  atStart: true,
+} as const;
+
+/** One limit that no longer has the value Octant starts with, and how it goes back. */
+export interface ChangedLimit {
+  readonly id: string;
+  readonly label: string;
+  readonly now: string;
+  readonly atStart: string;
+}
+
+/** Every limit of these sections a person has changed, in the page's order. */
+export function changedLimits(settings: ShellSettings): ReadonlyArray<ChangedLimit> {
+  return limitSections(settings).flatMap((section) => [
+    ...section.rows
+      .filter((row) => settings[row.key] !== row.defaultValue)
+      .map((row) => ({
+        id: row.id,
+        label: row.label,
+        now: limitWords(row, settings[row.key]),
+        atStart: limitWords(row, row.defaultValue),
+      })),
+    ...(section.title === MISSED_WAKEUPS.section &&
+    settings.threadWakeupsRunMissedOnReturn !== MISSED_WAKEUPS.atStart
+      ? [{ id: MISSED_WAKEUPS.id, label: MISSED_WAKEUPS.label, now: "off", atStart: "on" }]
+      : []),
+  ]);
+}
+
+/** The write that puts every changed limit back, and touches no other setting. */
+export function limitDefaultsPatch(settings: ShellSettings): Partial<ShellSettings> {
+  const changed = new Set(changedLimits(settings).map((limit) => limit.id));
+  const patch: Partial<Record<LimitKey, number>> = {};
+  for (const row of limitSections(settings).flatMap((section) => section.rows)) {
+    if (changed.has(row.id)) patch[row.key] = row.defaultValue;
+  }
+  return changed.has(MISSED_WAKEUPS.id)
+    ? { ...patch, threadWakeupsRunMissedOnReturn: MISSED_WAKEUPS.atStart }
+    : patch;
+}
+
+/**
+ * One limit on one line: its name, which opens what it counts, and its value.
+ * The value Octant starts with is named beside the field once it differs, so a
+ * changed limit stands out while the rest read as a plain list.
+ */
+export function LimitLine(props: {
+  readonly id: string;
+  readonly label: string;
+  readonly description: ReactNode;
+  readonly more?: ReactNode;
+  readonly meta?: string;
+  /** What Octant starts with, given only while the value is another. */
+  readonly startsAt?: string | undefined;
+  readonly focusedSetting: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <SettingsCompactRow
+      detail={
+        <>
+          <p>{props.description}</p>
+          {props.more === undefined ? null : <p>{props.more}</p>}
+        </>
+      }
+      focused={props.focusedSetting === settingId(props.id)}
+      label={props.label}
+      {...(props.meta === undefined ? {} : { meta: props.meta })}
+      settingId={props.id}
+    >
+      {props.startsAt === undefined ? null : (
+        <span className="limit-line__default">Default {props.startsAt}</span>
+      )}
+      {props.children}
+    </SettingsCompactRow>
+  );
+}
+
+/**
+ * Settings › Limits, after what bounds agents and spending. `shown` narrows the
+ * page to the limits it names, for Show changed.
+ */
+export function OctantLimitsSettings(
+  props: LimitSettingsProps & { readonly shown?: ReadonlySet<string> | undefined },
+) {
+  const { settings, shown } = props;
+  const visible = (id: string) => shown === undefined || shown.has(id);
+  return (
+    <>
+      {limitSections(settings).map((section) => {
+        const rows = section.rows.filter((row) => visible(row.id));
+        const missed = section.title === MISSED_WAKEUPS.section && visible(MISSED_WAKEUPS.id);
+        if (rows.length === 0 && !missed) return null;
+        return (
+          <SettingsSection key={section.title} title={section.title}>
+            <div className="setgroup">
+              {rows.map((row) => (
+                <LimitLine
+                  description={row.description}
+                  focusedSetting={props.focusedSetting}
+                  id={row.id}
+                  key={row.key}
+                  label={row.label}
+                  {...(row.more === undefined ? {} : { more: row.more })}
+                  {...(row.strictOnly === true
+                    ? { meta: "Under Strict" }
+                    : row.zeroMeans !== undefined && settings[row.key] === 0
+                      ? { meta: `0 is ${row.zeroMeans}` }
+                      : {})}
+                  startsAt={
+                    settings[row.key] === row.defaultValue
+                      ? undefined
+                      : limitWords(row, row.defaultValue)
+                  }
+                >
+                  <OctantNumberStepper
+                    field
+                    label={row.unit === undefined ? row.label : `${row.label}, in ${row.unit}`}
+                    max={row.max}
+                    min={row.min ?? 1}
+                    onChange={(value) => props.onSettingsChange(limitPatch(row.key, value))}
+                    {...(row.suffix === undefined ? {} : { suffix: row.suffix })}
+                    value={settings[row.key]}
+                  />
+                </LimitLine>
+              ))}
+              {missed ? (
+                <LimitLine
+                  description="Runs once when Octant is back. Off, it waits for you to run or cancel it."
+                  focusedSetting={props.focusedSetting}
+                  id="thread-wakeups-run-missed"
+                  label={MISSED_WAKEUPS.label}
+                  startsAt={
+                    settings.threadWakeupsRunMissedOnReturn === MISSED_WAKEUPS.atStart
+                      ? undefined
+                      : "on"
+                  }
+                >
+                  <OctantSwitch
+                    checked={settings.threadWakeupsRunMissedOnReturn}
+                    label={MISSED_WAKEUPS.label}
+                    onCheckedChange={(checked) =>
+                      props.onSettingsChange({ threadWakeupsRunMissedOnReturn: checked })
+                    }
+                  />
+                </LimitLine>
+              ) : null}
+            </div>
+          </SettingsSection>
+        );
+      })}
+    </>
+  );
+}
+
+/** Coordinators per Project, a row of Orchestration's Coordinators group. */
+export function CoordinatorsPerProjectSetting(props: LimitSettingsProps) {
+  return <LimitRows {...props} rows={[COORDINATORS_PER_PROJECT]} />;
+}
+
+/** Settings › Orchestration: how long one thread waits for another. */
+export function AgentWaitSettings(props: LimitSettingsProps) {
+  return (
+    <SettingsSection title="Waiting for agents">
+      <div className="setgroup">
+        <LimitRows {...props} rows={AGENT_WAIT_ROWS} />
+      </div>
+    </SettingsSection>
+  );
+}
+
+/** Settings › Orchestration: how an automation an agent sets up begins. */
+export function AgentAutomationSettings(props: LimitSettingsProps) {
+  return (
+    <SettingsSection title="Automations">
+      <div className="setgroup">
+        <SettingRow
+          description="Off, one an agent suggests waits for you to turn it on, while one you asked for starts enabled."
+          more="Below Full access a suggested one starts paused, or asks with a card under Strict. Outside content does the same, unless the thread runs at Full access with this on."
+          focused={props.focusedSetting === settingId("agent-routines-start-active")}
+          label="Start agent-created automations active at Full access"
+          scope="host"
+          settingId="agent-routines-start-active"
+        >
+          <OctantSwitch
+            checked={props.settings.agentRoutinesStartActiveAtFullAccess}
+            label="Start agent-created automations active at Full access"
+            onCheckedChange={(checked) =>
+              props.onSettingsChange({ agentRoutinesStartActiveAtFullAccess: checked })
+            }
+          />
+        </SettingRow>
+        <SettingRow
+          description="Off, it is created at once with the access of the turn that set it up, except under Strict, where it waits for you."
+          focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
+          label="Confirm automations an agent repeats in its own thread"
+          scope="host"
+          settingId="agent-in-thread-routines-card"
+        >
+          <OctantSwitch
+            checked={props.settings.agentInThreadRoutinesWaitForCard}
+            label="Confirm automations an agent repeats in its own thread"
+            onCheckedChange={(checked) =>
+              props.onSettingsChange({ agentInThreadRoutinesWaitForCard: checked })
+            }
+          />
+        </SettingRow>
+      </div>
+    </SettingsSection>
+  );
+}
+
+/** Settings › Browser: what a recording and a picked element may hold. */
+export function BrowserCaptureLimitSettings(props: LimitSettingsProps) {
+  return (
+    <>
       <SettingsSection title="Browser recording">
         <div className="setgroup">
           <SettingRow
@@ -458,8 +713,7 @@ export function OctantLimitsSettings(props: {
               props.settings.browserRecordingFrameRate === DEFAULT_BROWSER_RECORDING_FRAME_RATE
             }
             defaultValue={`${String(DEFAULT_BROWSER_RECORDING_FRAME_RATE)} fps`}
-            description="How many frames a second a Browser recording keeps."
-            more="60 shows quick movement more smoothly and makes the video about twice as large."
+            description="60 makes the video about twice as large."
             focused={props.focusedSetting === settingId("browser-recording-frame-rate")}
             label="Browser recording, frames a second"
             scope="host"
@@ -487,8 +741,7 @@ export function OctantLimitsSettings(props: {
               DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES
             }
             defaultValue={`${DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES} MiB`}
-            description="How large a Browser recording may grow before it stops on its own."
-            more="A recording that reaches it stops taking frames and is kept up to there. 200 MiB is the most a recording can hold: it travels as one piece of text, and larger would not fit."
+            description="A recording that reaches it stops and is kept up to there."
             focused={props.focusedSetting === settingId("browser-recording-size-limit")}
             label="Browser recording, size limit"
             scope="host"
@@ -519,40 +772,9 @@ export function OctantLimitsSettings(props: {
           </SettingRow>
         </div>
       </SettingsSection>
-      <SettingsSection title="Automations">
+      <SettingsSection title="Pick element">
         <div className="setgroup">
-          <SettingRow
-            description="An automation an agent suggests while its thread runs at Full access starts enabled, with no card."
-            more="Off, it is created paused and waits for you to turn it on. An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on. Outside Strict, one requested in a text conversation that has read outside content waits for your card. Below Full access a suggested one starts paused, or waits for your card under Strict."
-            focused={props.focusedSetting === settingId("agent-routines-start-active")}
-            label="Start agent-created automations active at Full access"
-            scope="host"
-            settingId="agent-routines-start-active"
-          >
-            <OctantSwitch
-              checked={props.settings.agentRoutinesStartActiveAtFullAccess}
-              label="Start agent-created automations active at Full access"
-              onCheckedChange={(checked) =>
-                props.onSettingsChange({ agentRoutinesStartActiveAtFullAccess: checked })
-              }
-            />
-          </SettingRow>
-          <SettingRow
-            description="An agent that sets up a repeating automation in its own thread waits for you to confirm its card."
-            more="Off, such an automation is created at once at the level of the turn that set it up. Plan never creates one, and under Strict it always waits for your card."
-            focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
-            label="Confirm automations an agent repeats in its own thread"
-            scope="host"
-            settingId="agent-in-thread-routines-card"
-          >
-            <OctantSwitch
-              checked={props.settings.agentInThreadRoutinesWaitForCard}
-              label="Confirm automations an agent repeats in its own thread"
-              onCheckedChange={(checked) =>
-                props.onSettingsChange({ agentInThreadRoutinesWaitForCard: checked })
-              }
-            />
-          </SettingRow>
+          <LimitRows {...props} rows={PICK_ELEMENT_ROWS} />
         </div>
       </SettingsSection>
     </>

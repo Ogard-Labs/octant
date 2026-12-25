@@ -670,21 +670,8 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
         {isApplePlatform() ? "Cmd+Esc" : "Ctrl+Esc"} leaves the editor
       </p>
       {runtimeUnavailable ? (
-        <OctantAlert
-          action={
-            <OctantButton
-              onClick={() => setRetryCount((count) => count + 1)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Retry
-            </OctantButton>
-          }
-          layout="row"
-          tone="warning"
-        >
-          The Code editor engine is unavailable. Retry this tab.
+        <OctantAlert layout="row" onRetry={() => setRetryCount((count) => count + 1)} tone="danger">
+          Couldn't load the editor.
         </OctantAlert>
       ) : null}
     </>

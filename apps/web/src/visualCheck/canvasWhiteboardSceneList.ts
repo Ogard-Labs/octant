@@ -1,6 +1,6 @@
 import type { SceneMeta } from "./sceneList";
 
-/** A whiteboard someone can edit, with a note picked and its words open. */
+/** A whiteboard someone can edit, with a note picked and what can be done with it. */
 export const CANVAS_WHITEBOARD_SCENE = "canvas-whiteboard";
 /** A whiteboard with a section picked, offering to turn it into another kind. */
 export const CANVAS_WHITEBOARD_TURN_SCENE = "canvas-whiteboard-turn";
@@ -16,7 +16,7 @@ export const CANVAS_WHITEBOARD_SCENES: ReadonlyArray<SceneMeta> = [
   {
     id: CANVAS_WHITEBOARD_SCENE,
     open: '.canvas-whiteboard__item[data-item-id="sample"]',
-    waitFor: ".canvas-whiteboard__panel textarea",
+    waitFor: ".canvas-whiteboard__picked button",
     narrow: true,
   },
   {

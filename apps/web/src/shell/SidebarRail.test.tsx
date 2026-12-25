@@ -270,9 +270,31 @@ describe("SidebarRail", () => {
       const { rerender } = render(rail({ placement: "beside", pinned }));
       await user.click(screen.getByRole("button", { name: "Harbor" }));
       expect(onOpen).toHaveBeenCalledOnce();
-      expect(screen.getByText("H")).toBeInTheDocument();
+      expect(screen.getByText("HA")).toBeInTheDocument();
       rerender(rail({ placement: "collapsed", pinned }));
       expect(screen.getByRole("button", { name: "Harbor" })).toBeInTheDocument();
+    });
+
+    it("marks one place: a Project's page is its tile, or Projects where the rail draws no tile", () => {
+      const current = () =>
+        [...document.querySelectorAll('[aria-current="page"]')].map((button) =>
+          button.getAttribute("aria-label"),
+        );
+      const page = (active: boolean) => (
+        <SidebarRail
+          destinations={[]}
+          onOpenProjects={vi.fn()}
+          onOpenSettings={vi.fn()}
+          pinnedProjects={[{ ...project("p1", "Harbor"), active }]}
+          placement="beside"
+          projects={[]}
+          projectsActive
+        />
+      );
+      const { rerender } = render(page(true));
+      expect(current()).toEqual(["Harbor"]);
+      rerender(page(false));
+      expect(current()).toEqual(["Projects"]);
     });
 
     it("lists the pinned Projects first in the collapsed rail without repeating one", () => {

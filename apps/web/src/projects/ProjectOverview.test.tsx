@@ -601,7 +601,6 @@ describe("ProjectOverview", () => {
     expect(screen.getByRole("region", { name: "Project overview" })).toHaveTextContent(
       "Chat-only overview",
     );
-    expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
     expect(screen.queryByText("CHAT PROJECT")).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Virtual organization with approved memory/i),
@@ -699,7 +698,6 @@ describe("ProjectOverview", () => {
     expect(screen.getByRole("region", { name: "Project threads" })).toHaveTextContent(
       "Authoritative sessions",
     );
-    expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
   });
 
   it("offers the Code overview a place for a row of its own under More settings", async () => {
@@ -877,7 +875,6 @@ describe("ProjectOverview", () => {
     expect(screen.getByRole("region", { name: "Project overview" })).toHaveTextContent(
       "Confined overview",
     );
-    expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Git|worktree|pull request/i)).not.toBeInTheDocument();
     expect(screen.getByText("Stays inside the Project's folders.")).toBeVisible();
   });
@@ -996,7 +993,7 @@ describe("ProjectOverview", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Could not relink the Project folder. Check the Project status and try again.",
     );
-    expect(screen.getByRole("dialog", { name: "Add Work folder" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Choose folder" })).toBeVisible();
   });
 
   it("shows the repository path from home and keeps the full path for hover and screen readers", () => {

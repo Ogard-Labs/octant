@@ -48,6 +48,7 @@ import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { buildSidebarSearchResults, type ThreadSearchThread } from "../shell/threadSearchViewModel";
+import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { threadRowState } from "../projects/threadRowState";
 import {
   SidebarRowLayoutContext,
@@ -64,6 +65,7 @@ import {
   codeProjectClient,
   planUsageClient,
   RAIL_ACCOUNTS,
+  STOREFRONT,
   threadRoutinesClient,
   threadUsageClient,
   VISUAL_NOW,
@@ -85,7 +87,6 @@ import {
   SHELL_THREADS,
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
-  STOREFRONT,
 } from "./shellFixtures";
 import { desktopBehindGlass } from "./groundScenes";
 import {
@@ -375,7 +376,7 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
   {
     // The thread, Environment's card and a Browser in the side panel: the
     // pane bars of the three share one rule, and the panel's leading line
-    // runs from the sheet's top to its bottom. Drawn at 1600, where the
+    // runs from the window's top to its bottom. Drawn at 1600, where the
     // Browser keeps its floor beside the thread and the card.
     id: "shell-environment-browser",
     iconRail: "always",
@@ -508,12 +509,16 @@ function shellSearch(query: string): SidebarThreadSearchModel {
     onShowAll: noop,
     now: SEARCH_NOW,
     stateOf: (row) => {
-      const thread = SHELL_THREADS.find((each) => each.threadId === row.threadId);
+      const thread: ChatThreadNavigationItem | undefined = SHELL_THREADS.find(
+        (each) => each.threadId === row.threadId,
+      );
       if (thread === undefined) return undefined;
       return threadRowState({
-        activity: "activity" in thread ? thread.activity : "idle",
-        unread: false,
+        activity: thread.activity ?? "idle",
+        unread: thread.unread === true,
         woke: false,
+        startedAt: thread.turnStartedAt,
+        awaitingKind: thread.awaitingKind,
         updatedAt: thread.updatedAt,
         now: SEARCH_NOW,
       }).state;
@@ -869,7 +874,6 @@ function ShellWindowScene(props: {
                     <InboxView
                       {...SHELL_INBOX_SOURCES}
                       attentionItems={inboxItems}
-                      onClose={noop}
                       onOpenThread={noop}
                       onStartThread={noop}
                     />
@@ -928,7 +932,7 @@ function ShellWindowScene(props: {
                     }
                     showSinglePaneHeader
                     totalWorkspacePaneCount={3}
-                    waitingThreadIds={new Set([SHELL_THREAD_ID])}
+                    waitingThreadAsks={new Map([[SHELL_THREAD_ID, "approval"]])}
                   />
                 </main>
               </div>

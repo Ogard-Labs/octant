@@ -1,8 +1,8 @@
-import type { HomeBoardPlacements } from "@octant/contracts/shell";
-import { homeDateLabel } from "../home/homeDate";
-import { HomeBoardGrid } from "../home/HomeBoardGrid";
-import { HomeStatusLine, type HomeThreadCounts } from "../home/HomeStatusLine";
-import { HomeTileSkeletonSlots } from "../home/HomeTileSkeleton";
+import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
+import { homeDetail, type HomeThreadCounts } from "../home/homeCounts";
+import { HomeColumns } from "../home/HomeColumns";
+import { HomeRowsSkeleton } from "../home/HomeRowsSkeleton";
+import { ComposerOutline } from "../shell/NewThreadLoading";
 
 export type SurfaceLoadingProps =
   | {
@@ -10,9 +10,9 @@ export type SurfaceLoadingProps =
       /** What is opening, as assistive technology hears it: "Opening Inbox". */
       readonly label: string;
       /** The measure of the page that is on its way; most destinations are wide. */
-      readonly measure?: "reading" | "wide";
+      readonly measure?: "list" | "wide";
     }
-  | ({ readonly variant: "board" } & HomeBoardOutlineProps);
+  | ({ readonly variant: "home" } & HomeOutlineProps);
 
 const ROWS = ["first", "second", "third", "fourth", "fifth"] as const;
 
@@ -24,12 +24,12 @@ const ROWS = ["first", "second", "third", "fourth", "fifth"] as const;
  * see the shape.
  */
 export function SurfaceLoading(props: SurfaceLoadingProps) {
-  if (props.variant === "board") return <HomeBoardOutline {...props} />;
+  if (props.variant === "home") return <HomeOutline {...props} />;
   return (
     <div
       aria-label={props.label}
       className={
-        props.measure === "reading"
+        props.measure === "list"
           ? "surface surface-loading"
           : "surface surface--wide surface-loading"
       }
@@ -50,78 +50,55 @@ export function SurfaceLoading(props: SurfaceLoadingProps) {
   );
 }
 
-export interface HomeBoardOutlineProps {
-  readonly overview?: boolean;
-  /** The board's tiles in reading order, at their stored sizes. */
-  readonly placements: HomeBoardPlacements;
+export interface HomeOutlineProps {
   readonly counts: HomeThreadCounts;
-  /** Whether the status line has its pull requests part, as the page will draw it. */
-  readonly pullRequests: boolean;
-  /** Whether the host offers the activity timeframe. The grid keeps it in the header. */
-  readonly timeframe: boolean;
+  /** How many requests the window lists; undefined before its read of them has answered. */
+  readonly requests: number | undefined;
+  /** The sections the window can promise before the page asks, at as many rows as it can promise. */
+  readonly sections: ReadonlyArray<{ readonly id: string; readonly rows: number }>;
 }
 
 /**
- * Home while its code loads: the header and any status line as the page
- * draws them, and one placeholder per placement in the matching layout.
- * Its rules are start-up CSS, so it is the first
- * thing seen even before the reader pages' code arrives. A generic page
- * outline stood there first, then Home's list outline, then the page: three
- * shapes in a row on Home's first open (review, 2026-12-04).
+ * Home while its code loads: the title and its line of counts as the page
+ * draws them, the composer's box, and a section only for what the window
+ * already counts. A place held for a section that then has nothing in it is a
+ * page that empties as it arrives. Its rules are start-up CSS, so it is the
+ * first thing seen even before the reader pages' code arrives.
  */
-function HomeBoardOutline(props: HomeBoardOutlineProps) {
+function HomeOutline(props: HomeOutlineProps) {
   return (
-    <div
-      aria-label="Opening Home"
-      className={`surface surface--wide surface--headed home-page${props.overview ? " home-page--overview" : ""}`}
-      role="status"
-    >
+    <div aria-label="Opening Home" className="surface surface--headed home-page" role="status">
       <span className="sr-only">Opening Home…</span>
       <div aria-hidden="true" className="surface__head">
         <div className="surface__inner">
           <div className="surface-header">
-            {/* Back's place, so the title starts where the page puts it. */}
-            <span className="surface-header__back" />
             <div className="surface-header__copy">
-              <p className="oct-page-title">Home</p>
-              <p className="oct-meta surface-header__detail">{homeDateLabel(Date.now())}</p>
-            </div>
-            <div className="surface-header__actions">
-              {props.timeframe ? <span className="home-page__timeframe" /> : null}
-              {/* Refresh, Customize and New thread. */}
-              <span className="home-page__control" />
-              <span className="home-page__action home-page__customize" />
-              <span className="home-page__action" />
+              <p className="oct-page-title">{WELCOME_QUESTION}</p>
+              <p className="oct-meta surface-header__detail">
+                {homeDetail(Date.now(), props.counts, props.requests)}
+              </p>
             </div>
           </div>
         </div>
       </div>
       <div aria-hidden="true" className="surface__body">
         <div className="surface__inner">
-          {props.overview ? null : (
-            <HomeStatusLine
-              counts={props.counts}
-              {...(props.pullRequests ? { pullRequests: { total: undefined } } : {})}
-            />
-          )}
-          <div className="home-board">
-            <HomeBoardGrid overview={props.overview} placements={props.placements}>
-              {props.placements.map((placement) => (
-                <div
-                  className="home-tile"
-                  data-size={placement.size}
-                  data-widget={placement.id}
-                  key={placement.id}
-                >
-                  <div className="home-tile__head">
-                    <span className="skeleton home-tile__bar-glyph" />
-                    <span className="skeleton home-tile__bar-name" />
-                  </div>
-                  <HomeTileSkeletonSlots size={placement.size} />
-                </div>
-              ))}
-            </HomeBoardGrid>
+          <div className="home-composer">
+            <div className="welcome">
+              <ComposerOutline />
+            </div>
           </div>
+          <HomeColumns
+            main={props.sections.map(({ id, rows }) => (
+              <div className="home-section" data-widget={id} key={id}>
+                <div className="home-section__head">
+                  <span className="skeleton home-section__bar-name" />
+                </div>
+                <HomeRowsSkeleton rows={rows} />
+              </div>
+            ))}
+            side={[]}
+          />
         </div>
       </div>
     </div>

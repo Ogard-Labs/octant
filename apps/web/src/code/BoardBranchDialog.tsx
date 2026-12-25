@@ -10,6 +10,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { ArrowDown, ArrowUp } from "../ui/icons";
+import "./board-branch-preview.css";
 
 function sameSource(left: Choice, right: Choice) {
   return (
@@ -76,6 +77,10 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
             : new TextEncoder().encode(acceptanceCriteria).length > 4096
               ? "Shorten the acceptance criteria."
               : undefined;
+
+  // Once a combination is checked and a coordinator can take it, sending the
+  // plan is the dialog's step and checking again stands beside the way out.
+  const canSendPlan = snapshot !== undefined && props.onIntegrateWithCoordinator !== undefined;
 
   function invalidate() {
     pending.current?.abort();
@@ -302,7 +307,7 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
         </OctantAlert>
       )}
       {planError && (
-        <OctantAlert layout="row" tone="warning">
+        <OctantAlert layout="row" tone="danger">
           {planError}
         </OctantAlert>
       )}
@@ -310,10 +315,17 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
         <OctantButton variant="outline" onClick={props.onClose}>
           Close
         </OctantButton>
-        {snapshot !== undefined && props.onIntegrateWithCoordinator !== undefined ? (
+        <OctantButton
+          variant={canSendPlan ? "outline" : "default"}
+          disabled={busy || !!reason}
+          aria-describedby={reason ? reasonId : undefined}
+          onClick={() => void check()}
+        >
+          {busy ? "Checking…" : snapshot ? "Recheck" : "Check branches"}
+        </OctantButton>
+        {canSendPlan ? (
           <OctantButton
             disabled={busy || sendingPlan}
-            variant="secondary"
             onClick={() => {
               setSendingPlan(true);
               setPlanError(undefined);
@@ -332,11 +344,8 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
               )
                 .then(() => props.onClose())
                 .catch((error: unknown) => {
-                  setPlanError(
-                    error instanceof Error && error.message.length > 0
-                      ? error.message
-                      : "Could not send integration plan to the coordinator.",
-                  );
+                  const detail = error instanceof Error ? ` ${error.message}`.trimEnd() : "";
+                  setPlanError(`Couldn't send the integration plan to the coordinator.${detail}`);
                 })
                 .finally(() => setSendingPlan(false));
             }}
@@ -344,13 +353,6 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
             {sendingPlan ? "Sending…" : "Send integration plan to coordinator"}
           </OctantButton>
         ) : null}
-        <OctantButton
-          disabled={busy || !!reason}
-          aria-describedby={reason ? reasonId : undefined}
-          onClick={() => void check()}
-        >
-          {busy ? "Checking…" : snapshot ? "Recheck" : "Check branches"}
-        </OctantButton>
       </OctantDialogFooter>
     </OctantDialog>
   );

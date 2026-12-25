@@ -1002,7 +1002,7 @@ describe("CodeThreadWorkspace", () => {
       </AgentProfileNamesProvider>,
     );
     expect(screen.queryByText("Reviewer")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     expect(await screen.findByText("Started under Reviewer")).toBeVisible();
     await user.keyboard("{Escape}");
 
@@ -1029,7 +1029,7 @@ describe("CodeThreadWorkspace", () => {
     // Under the pill the row reads the model's name, then the approval control,
     // then the context ring: attach, the prompt, the microphone and send above.
     const attach = screen.getByRole("button", { name: /^Add attachment/ });
-    const access = screen.getByRole("button", { name: /^Mode:/ });
+    const access = screen.getByRole("button", { name: /^Access:/ });
     const model = screen.getByRole("button", { name: "Provider and model" });
     const follows = (before: Node, after: Node) =>
       (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -1087,6 +1087,23 @@ describe("CodeThreadWorkspace", () => {
     await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     expect(sendFollowUp).toHaveBeenCalledWith("check tests too", [], [], [], "approval-gated");
+  });
+
+  it("offers Set up a provider where no provider can run, as Chat and Work do", async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    render(
+      <CodeThreadWorkspace
+        controller={controller()}
+        onOpenSettings={onOpenSettings}
+        providerGroups={[]}
+        serverUrl="http://127.0.0.1:4000"
+        threadId={threadId}
+        windowCapability="capability"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Set up a provider" }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
   it("keeps Thread actions in the pane header's place, or in a row of its own where none is drawn", async () => {
@@ -2358,8 +2375,8 @@ describe("CodeThreadWorkspace", () => {
       <CodeThreadWorkspace
         controller={controller({
           turnStatus: "waiting",
-          turnError: "Plan mode cannot approve tools.",
-          providerAnswerRefusal: "Plan mode cannot approve tools.",
+          turnError: "Plan access cannot approve tools.",
+          providerAnswerRefusal: "Plan access cannot approve tools.",
           providerRequests: [
             {
               kind: "approval",
@@ -2373,9 +2390,73 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(
-      screen.getByText("Needs you · Plan mode cannot approve tools.").closest('[role="status"]'),
+      screen.getByText("Permission · Plan access cannot approve tools.").closest('[role="status"]'),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
+  });
+
+  it("says what a running turn is held on in its header, and draws no Working line", () => {
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId: "30000000-0000-4000-8000-000000000003" as never,
+              summary: "terminal: run bun test",
+            },
+          ],
+          conversation: [
+            {
+              id: "reply",
+              role: "assistant",
+              text: "Checking the tests.",
+              status: "incomplete",
+              startedAt: "2026-07-22T10:00:00.000Z",
+            },
+          ],
+        })}
+        threadId={threadId}
+      />,
+    );
+    expect(
+      within(screen.getByRole("article", { name: "Assistant message" })).getByText("Permission"),
+    ).toBeVisible();
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    expect(document.querySelector(".turn-live-line")).toBeNull();
+  });
+
+  it("names the ask its card shows, not one that waits behind it", () => {
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId: "30000000-0000-4000-8000-000000000003" as never,
+              summary: "terminal: run bun test",
+            },
+            { kind: "input", requestId: "req-1", prompt: "Which layout?", options: ["Grid"] },
+          ],
+          conversation: [
+            {
+              id: "reply",
+              role: "assistant",
+              text: "Checking the tests.",
+              status: "incomplete",
+              startedAt: "2026-07-22T10:00:00.000Z",
+            },
+          ],
+        })}
+        threadId={threadId}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Provider approval" })).toBeVisible();
+    const reply = within(screen.getByRole("article", { name: "Assistant message" }));
+    expect(reply.getByText("Permission")).toBeVisible();
+    expect(reply.queryByText("Input")).not.toBeInTheDocument();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {
@@ -3867,8 +3948,8 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const mode = screen.getByRole("button", { name: /^Mode:/ });
-    expect(mode).toHaveAccessibleName("Mode: Ask first");
+    const mode = screen.getByRole("button", { name: /^Access:/ });
+    expect(mode).toHaveAccessibleName("Access: Ask first");
     await user.click(mode);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
     await user.click(await screen.findByRole("menuitemradio", { name: "Auto Recommended" }));
@@ -3882,7 +3963,7 @@ describe("CodeThreadWorkspace", () => {
     });
 
     // The first Full access pick in a Project waits for the warning.
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Full access" }));
     expect(execute).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("dialog", { name: "Use Full access?" })).toHaveTextContent(
@@ -3898,11 +3979,11 @@ describe("CodeThreadWorkspace", () => {
     const user = userEvent.setup();
     render(<CodeThreadWorkspace controller={controller()} threadId={threadId} />);
 
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     const auto = await screen.findByRole("menuitemradio", { name: "Auto" });
     expect(auto).toHaveAttribute("aria-disabled", "true");
     expect(auto).toHaveAccessibleDescription(
-      "This provider has no reviewer of its own, so this thread asks first.",
+      "Auto needs a reviewer, and this provider has none. You are asked instead.",
     );
   });
 
@@ -3917,9 +3998,9 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    const mode = screen.getByRole("button", { name: /^Mode:/ });
-    expect(mode).toHaveAccessibleName("Mode: Full access");
-    expect(mode).toHaveAccessibleDescription("No sandbox or prompts, still recorded");
+    const mode = screen.getByRole("button", { name: /^Access:/ });
+    expect(mode).toHaveAccessibleName("Access: Full access");
+    expect(mode).toHaveAccessibleDescription("Nothing is asked. No sandbox, still recorded");
   });
 
   it("keeps sent messages free of access captions", () => {
@@ -3940,7 +4021,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText("Access · Auto-accept edits")).not.toBeInTheDocument();
+    expect(screen.queryByText("Access · Accept edits")).not.toBeInTheDocument();
   });
 
   it("keeps policy changes in the access control rather than repeating them in the transcript", () => {
@@ -3975,8 +4056,8 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText("Access · Ask for approvals")).not.toBeInTheDocument();
-    expect(screen.queryByText("Access · Auto-accept edits")).not.toBeInTheDocument();
+    expect(screen.queryByText("Access · Ask first")).not.toBeInTheDocument();
+    expect(screen.queryByText("Access · Accept edits")).not.toBeInTheDocument();
   });
 
   it("answers agent-initiated approvals and questions through the controller", async () => {
@@ -5268,7 +5349,7 @@ describe("CodeThreadWorkspace", () => {
     const separator = screen.getByRole("separator", { name: /model switch/i });
     expect(separator).toHaveTextContent("Model switch");
     expect(separator).toHaveTextContent("Model One");
-    expect(separator).toHaveTextContent(String(alternateModelId));
+    expect(separator).toHaveTextContent("Model Two");
     expect(screen.queryByText(/context handoff/i)).not.toBeInTheDocument();
   });
 
@@ -5719,6 +5800,70 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark for follow-up" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Complete follow-up" })).not.toBeInTheDocument();
+  });
+
+  it("ends the last reply with what a pull request came to, in the changed files' frame", () => {
+    const base = controller({
+      conversation: [
+        { id: "turn:user", role: "user", text: "Open the pull request." },
+        {
+          id: "turn:assistant",
+          role: "assistant",
+          text: "It is open.",
+          providerInstanceId: providerId,
+          modelId,
+          status: "completed",
+        },
+      ],
+      followUps: new Map([
+        [
+          String(threadId),
+          {
+            threadId,
+            followUpVersion: 3,
+            followUp: {
+              threadId,
+              state: "open",
+              origin: "automatic",
+              reason: "Pull request updates\nacme/store #42 merged.",
+              triggerSequence: 6,
+              acknowledgedThroughSequence: 0,
+              createdAt: "2026-07-27T09:00:00.000Z",
+            },
+          },
+        ],
+      ]) as never,
+    });
+    render(
+      <CodeThreadWorkspace
+        controller={
+          {
+            ...base,
+            client: {
+              ...base.client,
+              queryProjectPullRequestSwitches: vi.fn(async () => ({ switches: [] })),
+              setProjectPullRequestAutoFix: vi.fn(),
+            },
+          } as never
+        }
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+      />,
+    );
+
+    // Inside the transcript and after the reply it follows, never a loose
+    // block between the conversation and the cards that ask.
+    const offers = screen.getByRole("region", { name: "Pull request updates" });
+    expect(offers).toHaveTextContent("acme/store #42 merged.");
+    expect(offers.closest(".transcript-scroll")).not.toBeNull();
+    expect(
+      screen.getByText("It is open.").compareDocumentPosition(offers) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/code-thread.css"), "utf8");
+    expect(styles).toMatch(
+      /\.code-turn-files,\s*\.pull-request-offers \{[^}]*border: 1px solid var\(--octant-border\);/,
+    );
   });
 
   it("shows the host's observed changed-file evidence on the thread plan", async () => {

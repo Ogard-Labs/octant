@@ -56,9 +56,11 @@ import {
   toolPreview,
 } from "@octant/domain/tool-kinds";
 import { reviewVerdictWords, toolCallStopped } from "@octant/domain/turn-outcome-words";
+import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
 import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
@@ -80,21 +82,17 @@ export interface TurnActivityRowsProps {
   readonly activity: TurnActivity;
   readonly running: boolean;
   /**
-   * The turn is held on a card that asks the person. Its unfinished calls
-   * wait with it, so they show the waiting mark and no running clock.
+   * What the card that holds the turn on the person asks. The turn's
+   * unfinished calls wait with it, so they show the ask's mark and no running
+   * clock.
    */
-  readonly waitingOnPerson?: boolean;
+  readonly heldOn?: AskPresentationState | undefined;
   readonly liveCommand?: RunningCommand | undefined;
   /**
    * When true, runs of completed actions can fold. Pending work and diffs
    * remain visible.
    */
   readonly settled?: boolean;
-  /**
-   * "Worked for 1m 5s", for the fold's summary line. A caller passes it only
-   * where the turn header leaves it out, so the duration is shown once.
-   */
-  readonly workedFor?: string;
   /**
    * How a published page's snapshot runs its script, by the tool call that
    * published it. Absent leaves such a snapshot unable to run here.
@@ -586,13 +584,13 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           row={row}
           turnStartedAt={
             running &&
-            props.waitingOnPerson !== true &&
+            props.heldOn === undefined &&
             row.kind === "tool" &&
             row.id === props.liveCommand?.id
               ? props.liveCommand.turnStartedAt
               : undefined
           }
-          waitingOnPerson={running && props.waitingOnPerson === true}
+          heldOn={running ? props.heldOn : undefined}
           settled={settled && !running}
           onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
@@ -696,12 +694,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       props.subagents !== undefined &&
       (quiet.subagents === "all" ? subagentRows.length > 0 : quiet.attentionSubagents > 0);
     const thinking = quiet.showThinking ? thinkingDisclosure : null;
-    // The caller leaves the turn's duration out of its header when Low's
-    // settled fold would carry it; a quiet level draws no fold, so the
-    // duration is its own line here, open or not.
-    const workedFor = settled && !running ? props.workedFor : undefined;
     if (
-      workedFor === undefined &&
       !offerHidden &&
       !offerHide &&
       quiet.rows.length === 0 &&
@@ -719,7 +712,6 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         {...stepsTarget}
         {...(running ? { "data-live": "true" } : {})}
       >
-        {workedFor === undefined ? null : <p className="turn-activity__worked-for">{workedFor}</p>}
         {offerHidden || offerHide ? (
           <OctantButton
             aria-expanded={offerHide}
@@ -759,20 +751,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   }
 
   const runs = settled && !running ? settledActivityRuns(activity.rows) : undefined;
-  const firstFold = runs?.find((item) => item.kind === "fold");
-  function renderFold(
-    rows: ReadonlyArray<TurnActivityRow>,
-    id: string,
-    workedFor: string | undefined,
-  ) {
+  function renderFold(rows: ReadonlyArray<TurnActivityRow>, id: string) {
     const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
     const files = activityFiles(rows);
     const kindCounts = countToolKinds(toolNames);
-    const summary = settledTurnActivitySummary({ rows, reasoning: "" }, workedFor);
-    const groupName =
-      toolNames.length === 0
-        ? summary
-        : [workedFor, toolCallsAccessibleName(toolNames)].filter(Boolean).join(" · ");
+    const summary = settledTurnActivitySummary({ rows, reasoning: "" });
+    const groupName = toolNames.length === 0 ? summary : toolCallsAccessibleName(toolNames);
     const open = disclosures.isOpen(
       id,
       opening.toolCalls || rows.some((row) => disclosures.isOpen(rowKey(row), false)),
@@ -795,16 +779,11 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
           {kindCounts.length === 0 ? (
             <span className="turn-activity__name">{summary}</span>
-          ) : workedFor === undefined ? null : (
-            <span aria-hidden="true" className="turn-activity__duration">
-              {workedFor}
-            </span>
-          )}
-          {kindCounts.length > 0 ? (
+          ) : (
             <span className="turn-activity__count">
               {toolNames.length} {toolNames.length === 1 ? "tool call" : "tool calls"}
             </span>
-          ) : null}
+          )}
           {files === undefined ? null : (
             <span className="turn-activity__files" title={files}>
               {files}
@@ -860,11 +839,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         : runs.map((item) =>
             item.kind === "row"
               ? renderDisclosure(item.row, true)
-              : renderFold(
-                  item.rows,
-                  `fold:${rowKey(item.first)}`,
-                  item === firstFold ? props.workedFor : undefined,
-                ),
+              : renderFold(item.rows, `fold:${rowKey(item.first)}`),
           )}
       {props.subagents === undefined ? null : (
         <TurnSubagentRows rows={subagentRows} window={props.subagents} />
@@ -991,16 +966,19 @@ function ActivityDisclosure(props: {
   readonly onLoadRecords?: () => void;
   readonly findOpen?: boolean;
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
-  readonly waitingOnPerson?: boolean;
+  readonly heldOn: AskPresentationState | undefined;
 }) {
   const { row } = props;
-  // A call held on the person's answer waits with the turn: the clock mark,
-  // not a spinner beside a running timer.
-  const heldOnPerson =
-    props.waitingOnPerson === true &&
+  // A call held on the person's answer waits with the turn: the mark of what
+  // is asked, not a spinner beside a running timer.
+  const held =
+    props.heldOn !== undefined &&
     row.kind === "tool" &&
-    (row.state === "started" || row.state === "running");
-  const stateIcon = heldOnPerson ? Clock : outcomeIcon(row, props.settled);
+    (row.state === "started" || row.state === "running")
+      ? ASK_PRESENTATION[props.heldOn]
+      : undefined;
+  const stateIcon =
+    held === undefined ? outcomeIcon(row, props.settled) : STATUS_GLYPH_ICONS[held.glyph];
   const KindIcon = rowKindIcon(row);
   // The original tool name determines grouping, counts and which argument
   // becomes the preview. Only its label may be replaced.
@@ -1023,7 +1001,7 @@ function ActivityDisclosure(props: {
       className="turn-activity__disclosure"
       data-kind={row.kind}
       data-state={
-        heldOnPerson
+        held !== undefined
           ? "waiting"
           : unfinishedTool(row, props.settled)
             ? "unfinished"
@@ -1037,8 +1015,8 @@ function ActivityDisclosure(props: {
       <summary
         aria-expanded={props.open}
         aria-label={
-          heldOnPerson && row.kind === "tool"
-            ? `${name}, needs you`
+          held !== undefined
+            ? `${name}, needs you: ${held.label.toLowerCase()}`
             : disclosureName(row, name, props.settled)
         }
         onKeyDown={props.onKeyDown}
@@ -1069,7 +1047,7 @@ function ActivityDisclosure(props: {
             nothing beside it moves. The word is for assistive technology. */}
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">
-            {heldOnPerson ? "needs you" : outcomeLabel(row, props.settled)}
+            {held === undefined ? outcomeLabel(row, props.settled) : held.label.toLowerCase()}
           </span>
           <StatusMark icon={stateIcon} />
         </span>

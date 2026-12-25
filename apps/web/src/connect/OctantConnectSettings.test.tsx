@@ -16,7 +16,11 @@ import {
   HostFederationStackContext,
   type HostFederationStack,
 } from "../host/useHostFederationLifecycle";
-import OctantConnectSettings, { type OctantConnectSettingsProps } from "./OctantConnectSettings";
+import {
+  OctantConnect,
+  OctantConnectElsewhere,
+  type OctantConnectOptions,
+} from "./OctantConnectSettings";
 import {
   CONNECT_ADDRESS,
   JOIN,
@@ -44,16 +48,33 @@ const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOSt
 beforeEach(() => localStorage.clear());
 afterEach(() => void vi.useRealTimers());
 
-function show(props: Partial<OctantConnectSettingsProps>, stack?: HostFederationStack) {
+const NONE_PAIRED = () => undefined;
+
+/** Every part of Connect, in the order Computers & devices draws them. */
+function show(
+  { hub, ...props }: Omit<Partial<OctantConnectOptions>, "hub"> & Pick<OctantConnectOptions, "hub">,
+  stack?: HostFederationStack,
+) {
   const onSettingsChange = vi.fn();
   render(
     <HostFederationStackContext.Provider value={stack}>
-      <OctantConnectSettings
+      <OctantConnect
+        hub={hub}
         now={() => NOW}
         onSettingsChange={onSettingsChange}
         settings={{ userProfile: PROFILE }}
         {...props}
-      />
+      >
+        {({ accept, list, section }) => (
+          <>
+            {accept}
+            {list?.rows(NONE_PAIRED)}
+            {list?.problem}
+            {list?.question}
+            {section}
+          </>
+        )}
+      </OctantConnect>
     </HostFederationStackContext.Provider>,
   );
   return { onSettingsChange };
@@ -135,7 +156,7 @@ const account = {
   ],
 };
 
-describe("Settings › Octant Connect", () => {
+describe("Octant Connect on Settings › Computers & devices", () => {
   it("signs in with a mailed code, and contacts nothing before Continue", async () => {
     const { commands, hub, operations } = connectHub({
       status: connectStatus(),
@@ -199,7 +220,7 @@ describe("Settings › Octant Connect", () => {
     expect(within(waits).getByText("123 456")).toBeVisible();
     // Until then it reads nobody's names, and offers no choice that depends on being in.
     expect(operations).not.toContain("connect-account");
-    expect(screen.queryByText("Computers and devices")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
@@ -377,10 +398,26 @@ describe("Settings › Octant Connect", () => {
       name: "Did you just accept this computer? setting",
     });
     expect(within(asks).getByText(/only if you typed the code 123 456 on one of/)).toBeVisible();
-    expect(screen.queryByText("Computers and devices")).toBeNull();
+    expect(screen.queryByText("Ada's phone")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
     await userEvent.click(within(asks).getByRole("button", { name: "Yes" }));
-    expect(await screen.findByText("Computers and devices")).toBeVisible();
+    expect(await screen.findByText("Ada's phone")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Account" })).toBeVisible();
     expect(commands).toEqual([{ kind: "confirm", code: "123 456", matches: true }]);
+  });
+
+  it.each([
+    ["what needs it to be in lands on being accepted", "connect-devices", "connect-accept"],
+    ["the sign-in stays there", "connect-address", "connect-address"],
+    ["another part of the page is left alone", "remote-listener", undefined],
+  ])("while this computer waits, a link to %s", async (_what, focusedSetting, row) => {
+    const { hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs(), standing: { kind: "waiting" } }),
+    });
+    show({ hub, focusedSetting });
+    await screen.findByRole("group", { name: "Waiting to be accepted setting" });
+    const landed = document.querySelector('[data-focused="true"]');
+    expect(landed?.getAttribute("data-setting-id") ?? undefined).toBe(row);
   });
 
   /** A computer whose host wants to know who asks before it replaces a list. */
@@ -773,7 +810,7 @@ describe("Settings › Octant Connect", () => {
     show({ hub });
     expect(await screen.findByText(/older than this app/)).toBeVisible();
     expect(screen.queryByText(/Not accepted yet/)).toBeNull();
-    expect(screen.getByText(/Turn it on in Settings › Remote access/)).toBeVisible();
+    expect(screen.getByText(/Turn it on under Remote listener/)).toBeVisible();
     expect(screen.getByRole("switch", { name: "Sync thread settings" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -1075,11 +1112,15 @@ describe("Settings › Octant Connect", () => {
     show({ hub, addComputerThroughConnect }, stack);
     // Named as it named itself, not as the list does.
     const studio = await screen.findByRole("group", { name: "Studio setting" });
-    expect(within(studio).getByText("Linux · Online · In this app")).toBeVisible();
+    expect(within(studio).getByText("Paired · Linux · In this app")).toBeVisible();
+    // Its state stands as a word at the row's end, as every other computer's does.
+    expect(within(studio).getByText("Online")).toBeVisible();
     expect(screen.queryByText("Anything it says")).toBeNull();
     expect(await stack.registry.get(STUDIO_HOST)).toMatchObject({ displayName: "Studio" });
     await userEvent.click(screen.getByRole("switch", { name: "Show Studio in this app" }));
-    expect(await screen.findByText("Linux · Online · Not in this app")).toBeVisible();
+    expect(
+      await screen.findByText("Listed on Octant Connect · Linux · Not in this app"),
+    ).toBeVisible();
     expect(await stack.registry.get(STUDIO_HOST)).toBeUndefined();
   });
 
@@ -1092,7 +1133,7 @@ describe("Settings › Octant Connect", () => {
     const phone = await screen.findByRole("group", { name: "Ada's phone setting" });
     expect(
       within(phone).getByText(
-        "iPhone or iPad · Last used 3 minutes ago · Removed on this computer",
+        "Listed on Octant Connect · iPhone or iPad · Last used 3 minutes ago · Removed on this computer",
       ),
     ).toBeVisible();
     await userEvent.click(within(phone).getByRole("button", { name: "Let Ada's phone back in" }));
@@ -1360,12 +1401,35 @@ describe("Settings › Octant Connect", () => {
     });
     show({ hub });
     expect(await screen.findByText("Earlier computer")).toBeInTheDocument();
-    expect(screen.getAllByText(/^Signed out, but your computers still accept it/)).toHaveLength(2);
+    expect(
+      screen.getAllByText(/^Signed out of Octant Connect, but your computers still accept it/),
+    ).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: "Take off Old phone" }));
     const dialog = screen.getByRole("dialog", { name: "Take Old phone off?" });
     expect(commands).toEqual([]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Take off" }));
     await waitFor(() => expect(commands).toEqual([{ kind: "take-off", member: MEMBER }]));
+  });
+
+  it("signs everything out from the account's last row, and asks first", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => account,
+    });
+    show({ hub });
+    const group = await screen.findByRole("group", { name: "Account" });
+    const rows = within(group).getAllByRole("group", { name: / setting$/ });
+    const everywhere = within(group).getByRole("group", {
+      name: "Lost a computer or a phone? setting",
+    });
+    expect(rows.at(-1)).toBe(everywhere);
+    const button = within(everywhere).getByRole("button", { name: "Sign out everywhere…" });
+    expect(button).toHaveAttribute("data-variant", "destructive");
+    await userEvent.click(button);
+    const question = await screen.findByRole("dialog", { name: "Sign everything out?" });
+    expect(commands).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "Sign out everywhere" }));
+    await waitFor(() => expect(commands).toEqual([{ kind: "sign-out-everywhere" }]));
   });
 
   it.each([
@@ -1415,7 +1479,9 @@ describe("Settings › Octant Connect", () => {
       account: () => read,
     });
     show({ hub });
-    await screen.findByText(/^(iPhone or iPad · |Octant Connect did not answer)/);
+    await screen.findByText(
+      /^(Listed on Octant Connect · iPhone or iPad · |Octant Connect did not answer)/,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Sign out…" }));
     const question = await screen.findByRole("dialog", { name: "Sign this computer out?" });
     expect(question).toHaveTextContent(words);
@@ -1545,9 +1611,9 @@ describe("Settings › Octant Connect", () => {
     expect(operations).not.toContain("connect-account");
   });
 
-  it("leaves signing in to the computer itself in a paired browser", async () => {
-    show({});
-    expect(await screen.findByText(/Sign a computer in on that computer/)).toBeVisible();
+  it("leaves signing in to the computer itself in a paired browser", () => {
+    render(<OctantConnectElsewhere />);
+    expect(screen.getByText(/Each computer signs itself in/)).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 });

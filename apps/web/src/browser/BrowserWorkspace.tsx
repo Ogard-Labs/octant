@@ -56,12 +56,12 @@ import type { WorkspaceTab } from "@octant/contracts/shell";
 import {
   ArrowLeft,
   ArrowRight,
+  Bot,
   Camera,
   Globe,
   History,
   ExternalLink,
   Ellipsis,
-  Eye,
   Hand,
   KeyRound,
   HostTower,
@@ -83,6 +83,7 @@ import {
   Search,
   ShieldCheck,
   Undo2,
+  User,
   Video,
   X,
 } from "../ui/icons";
@@ -103,6 +104,7 @@ import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import type { BrowserElementSnapshot } from "@octant/contracts/product-feedback";
 import { useBrowserFeedbackPointing } from "./useBrowserFeedbackPointing";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { ToolUnavailable } from "../shell/ToolUnavailable";
 import { useNativeBrowserSurface } from "./useNativeBrowserSurface";
 import { BrowserMarkupStage, type MarkupNotice } from "./BrowserMarkupStage";
 import { PairedBrowserHoldStage } from "./PairedBrowserHoldStage";
@@ -265,6 +267,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     props.tab.threadId === undefined ? "unavailable" : "ready",
   );
   const [message, setMessage] = useState<string>();
+  // The thread this window was refused, by the last read of it. Nothing in the
+  // pane can work then, so the refusal is all it shows.
+  const [refusedThread, setRefusedThread] = useState<string>();
   // A capture the host declined to keep, and what a cookie import did, are
   // said once, apart from `message`, because every poll of the page rewrites
   // `message`.
@@ -1021,6 +1026,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               )
             : await props.client.inspect({ contextId, threadId: readThreadId }, controller.signal);
         if (!active || controller.signal.aborted) return;
+        setRefusedThread(undefined);
         const availability = next.agentAvailability;
         setAgentRead((previous) =>
           previous?.client === props.client &&
@@ -1106,6 +1112,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             rememberOffer(offerKey, thread.reopenOffer);
           return;
         }
+        if (refusesThread(error, contextId !== undefined)) {
+          setSnapshot(undefined);
+          setStatus("unavailable");
+          setMessage(undefined);
+          setRefusedThread(String(readThreadId));
+          return;
+        }
         applyFailure(error, setStatus, setMessage);
       } finally {
         if (active && !controller.signal.aborted) {
@@ -1134,18 +1147,15 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         aria-label="Browser automation"
         className="browser-workspace browser-workspace--state"
       >
-        {/* A pane's state: the mark, one line, one muted line with the
-            reason. An eyebrow over the title made it three. */}
-        <OctantEmpty
-          message="Open it from a Work or Code thread. A page is isolated to the thread that owns it."
-          state="neutral"
+        <ToolUnavailable
+          reason="Open it from a Work or Code thread. A page is isolated to the thread that owns it."
           title="Browser needs a thread"
+          tool="browser"
         />
       </section>
     );
   }
   const activeThreadId = props.tab.threadId;
-
   async function start(
     address: string = url,
     prepared?: LocalServerOpenTarget,
@@ -2137,6 +2147,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       .filter((part) => part !== undefined)
       .join(" ");
   const statusText = statusTextOf(controlLabel);
+  // The mark is who the page is with: a person while one holds or drives it, or
+  // while the agent cannot use it, and the agent otherwise. An open eye beside
+  // the profile's struck-through one read as a pair of switches.
+  const HolderIcon =
+    agentNote.omission !== undefined ||
+    personHasPage ||
+    snapshot?.remoteHolder !== undefined ||
+    nativeState?.control === "user"
+      ? User
+      : Bot;
   // Take over and Hand back hold the thread's shared page, the one the agent
   // uses. A tab that shows a page of its own, which no agent reaches, offers
   // neither: asked from there, the host would hold the shared page and answer
@@ -2218,6 +2238,22 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     keyboardInAddress.current = false;
     if (startPageInFront) addressInput.current?.focus();
   }, [keyboardInAddress, startPageInFront]);
+  // After the last hook, so a refusal that arrives or lifts keeps their order.
+  if (refusedThread === String(activeThreadId)) {
+    return (
+      <section
+        aria-label="Browser automation"
+        className="browser-workspace browser-workspace--state"
+      >
+        <ToolUnavailable
+          reason="The thread may have moved to another Project, or this window no longer has access to it."
+          failed
+          title={WINDOW_REFUSED}
+          tool="browser"
+        />
+      </section>
+    );
+  }
   // One predicate for the more menu's Login permission item and the control that
   // answers it: a live native page or a person-paired device holding a native
   // page in a Work or Code thread has a review to open. A headless page has no
@@ -2463,7 +2499,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {
             ...(agentDriving ? {} : { description: agentNote.message }),
             disabled: true,
-            icon: <Eye aria-hidden="true" size={16} />,
+            icon: <HolderIcon aria-hidden="true" size={16} />,
             label: [controlLabel, idleNote].filter((part) => part !== undefined).join(" · "),
             value: "status",
           },
@@ -2837,7 +2873,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             {nativeState?.loading || agentDriving ? (
               <OctantSpinner size={16} />
             ) : (
-              <Eye aria-hidden="true" size={16} />
+              <HolderIcon aria-hidden="true" size={16} />
             )}
           </span>
         )}
@@ -3250,11 +3286,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             />
           )}
           {nativeSurface.failed ? (
-            <OctantAlert className="browser-workspace__native-error" tone="danger">
+            <OctantAlert
+              className="browser-workspace__native-error"
+              onRetry={nativeSurface.retry}
+              tone="danger"
+            >
               <p>The live Chromium page could not attach to this pane.</p>
-              <OctantButton onClick={nativeSurface.retry} type="button" variant="secondary">
-                Retry
-              </OctantButton>
             </OctantAlert>
           ) : null}
         </div>
@@ -3670,6 +3707,38 @@ function failureNotice(category: string, hostMessage: string, load: boolean): st
   }
   if (category === "context-expired") return expiredPageNotice(hostMessage);
   if (category === "failed" && load) return PAGE_DID_NOT_LOAD;
+  return hostMessageInWords(hostMessage);
+}
+
+/** The title and the notice for a thread whose browser this window may not use. */
+const WINDOW_REFUSED = "This window can't use this thread's browser";
+
+/** Whether a read was refused for the thread as a whole, not for one page of it. */
+function refusesThread(error: unknown, readOnePage: boolean): boolean {
+  return (
+    error instanceof BrowserAutomationClientFailure &&
+    error.category === "unauthorized" &&
+    (!readOnePage || /\bthread is not owned by this window\b/i.test(error.message))
+  );
+}
+
+/**
+ * The host words who may use a page for the agent that asked ("Browser context
+ * belongs to another window."). A person reads what it means for the page.
+ */
+function hostMessageInWords(hostMessage: string): string {
+  if (/\bbelongs to another window\b/i.test(hostMessage)) {
+    return "This page is open in another window.";
+  }
+  if (/\bnot owned by this thread\b/i.test(hostMessage)) {
+    return "This page belongs to another thread.";
+  }
+  if (
+    /\bnot owned by this window\b/i.test(hostMessage) ||
+    /\bauthority (?:is no longer active|is invalid|was revoked)\b/i.test(hostMessage)
+  ) {
+    return `${WINDOW_REFUSED}.`;
+  }
   return hostMessage;
 }
 
@@ -3724,7 +3793,7 @@ function snapshotFailureNotice(
   if (failure.category === "context-expired") return expiredPageNotice(failure.message);
   if (failure.category === "failed" && load) return PAGE_DID_NOT_LOAD;
   if (failure.category !== "policy-denied" || failure.reason !== "origin-not-approved") {
-    return failure.message;
+    return hostMessageInWords(failure.message);
   }
   const site = siteOf(failure.refusedOrigin);
   return site === undefined

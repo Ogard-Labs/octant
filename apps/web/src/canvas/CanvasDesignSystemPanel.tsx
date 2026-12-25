@@ -23,6 +23,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { CanvasLookTile } from "./CanvasLookTile";
 import { saveCanvasLookFile, type CanvasLookFileSaver } from "./canvasLookFile";
 
 // The host stamps its own local person on the switch and ignores what is sent;
@@ -253,54 +254,32 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
         <ul aria-label="Looks" className="canvas-look-list">
           {CANVAS_LOOKS.map((look) => (
             <li className="canvas-look-list__item" key={look.id}>
+              <span className="canvas-look-list__schemes">
+                {CANVAS_BRAND_SCHEMES.map((scheme) => (
+                  <CanvasLookTile
+                    designSystem={{ name: look.name, brand: look.schemes[scheme] }}
+                    disabled={pending}
+                    key={scheme}
+                    label={`${look.name}, ${scheme}`}
+                    onChoose={() =>
+                      void apply(
+                        { look: look.id, scheme },
+                        `This Canvas now wears ${look.name}, ${scheme}.`,
+                      )
+                    }
+                    worn={wornLook === look.id && wornScheme === scheme}
+                  />
+                ))}
+              </span>
               <span className="canvas-look-list__name">{look.name}</span>
               <span className="canvas-look-list__character">{look.character}</span>
-              <span className="canvas-look-list__schemes">
-                {CANVAS_BRAND_SCHEMES.map((scheme) => {
-                  const brand = look.schemes[scheme];
-                  const worn = wornLook === look.id && wornScheme === scheme;
-                  const schemeName = scheme === "light" ? "Light" : "Dark";
-                  return (
-                    <OctantButton
-                      aria-label={`${look.name}, ${scheme}`}
-                      aria-pressed={worn}
-                      disabled={pending}
-                      key={scheme}
-                      onClick={() =>
-                        void apply(
-                          { look: look.id, scheme },
-                          `This Canvas now wears ${look.name}, ${scheme}.`,
-                        )
-                      }
-                      type="button"
-                      variant={worn ? "secondary" : "ghost"}
-                    >
-                      {/* The swatch shows the look's own colours, whatever the app's theme. */}
-                      <span
-                        aria-hidden="true"
-                        className="canvas-look-swatch"
-                        style={{ background: brand["color-background"] }}
-                      >
-                        {["color-primary", "color-chart-2", "color-chart-3"].map((name) => (
-                          <span
-                            className="canvas-look-swatch__chip"
-                            key={name}
-                            style={{ background: brand[name] }}
-                          />
-                        ))}
-                      </span>
-                      {schemeName}
-                    </OctantButton>
-                  );
-                })}
-              </span>
             </li>
           ))}
         </ul>
         {savedLooks.length === 0 ? null : (
           <div className="canvas-design-system-panel__part">
             <h3 className="oct-section-label">Your looks</h3>
-            <ul aria-label="Your looks" className="canvas-look-list">
+            <ul aria-label="Your looks" className="canvas-look-rows">
               {savedLooks.map((saved) => {
                 const name = saved.designSystem.name;
                 return (
@@ -308,14 +287,14 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                     designSystem={saved.designSystem}
                     detail={undefined}
                     key={String(saved.lookId)}
-                    onFile={() => saveFile(saved.designSystem)}
+                    onSaveFile={() => saveFile(saved.designSystem)}
                     onRemove={() =>
                       void changeLibrary(
                         { kind: "remove-look", lookId: saved.lookId },
                         `${name} is no longer in your looks.`,
                       )
                     }
-                    onWear={() =>
+                    onUse={() =>
                       void apply({ savedLook: saved.lookId }, `This Canvas now wears ${name}.`)
                     }
                     pending={pending}
@@ -329,7 +308,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
         {skillLooks.length === 0 ? null : (
           <div className="canvas-design-system-panel__part">
             <h3 className="oct-section-label">Looks from skills</h3>
-            <ul aria-label="Looks from skills" className="canvas-look-list">
+            <ul aria-label="Looks from skills" className="canvas-look-rows">
               {skillLooks.map((offered) => {
                 const name = offered.designSystem.name;
                 return (
@@ -337,9 +316,9 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                     designSystem={offered.designSystem}
                     detail={`from ${offered.skill}`}
                     key={String(offered.lookId)}
-                    onFile={() => saveFile(offered.designSystem)}
+                    onSaveFile={() => saveFile(offered.designSystem)}
                     onRemove={undefined}
-                    onWear={() =>
+                    onUse={() =>
                       void apply({ savedLook: offered.lookId }, `This Canvas now wears ${name}.`)
                     }
                     pending={pending}
@@ -375,7 +354,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                   type="button"
                   variant="ghost"
                 >
-                  Save as a look file
+                  Save as file…
                 </OctantButton>
               </>
             )}
@@ -486,9 +465,8 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
 }
 
 /**
- * One look kept on this host, the person's or a skill's: its name and
- * scheme, Wear with its own colours as the swatch, File, and Remove for the
- * person's own.
+ * One look kept on this host, the person's or a skill's: its picture, which
+ * puts it on the Canvas, its name and scheme, and what else it can do.
  */
 function LibraryLookRow(props: {
   readonly designSystem: Pick<CanvasDesignSystem, "name" | "brand">;
@@ -496,51 +474,37 @@ function LibraryLookRow(props: {
   readonly detail: string | undefined;
   readonly worn: boolean;
   readonly pending: boolean;
-  readonly onWear: () => void;
-  readonly onFile: () => void;
+  readonly onUse: () => void;
+  readonly onSaveFile: () => void;
   readonly onRemove: (() => void) | undefined;
 }) {
   const { brand, name } = props.designSystem;
   const scheme = canvasBrandScheme(brand) ?? "light";
   const schemeName = scheme === "dark" ? "Dark" : "Light";
   return (
-    <li className="canvas-look-list__item">
-      <span className="canvas-look-list__name">{name}</span>
-      <span className="canvas-look-list__character">
-        {props.detail === undefined ? schemeName : `${schemeName}, ${props.detail}`}
+    <li className="canvas-look-rows__row">
+      <CanvasLookTile
+        designSystem={props.designSystem}
+        disabled={props.pending}
+        label={`${name}, ${scheme}`}
+        onChoose={props.onUse}
+        worn={props.worn}
+      />
+      <span className="canvas-look-rows__words">
+        <span className="canvas-look-list__name">{name}</span>
+        <span className="canvas-look-list__character">
+          {props.detail === undefined ? schemeName : `${schemeName}, ${props.detail}`}
+        </span>
       </span>
-      <span className="canvas-look-list__schemes">
+      <span className="canvas-look-rows__actions">
         <OctantButton
-          aria-label={`${name}, ${scheme}`}
-          aria-pressed={props.worn}
+          aria-label={`Save as file: ${name}`}
           disabled={props.pending}
-          onClick={props.onWear}
-          type="button"
-          variant={props.worn ? "secondary" : "ghost"}
-        >
-          <span
-            aria-hidden="true"
-            className="canvas-look-swatch"
-            style={{ background: brand["color-background"] }}
-          >
-            {["color-primary", "color-chart-2", "color-chart-3"].map((token) => (
-              <span
-                className="canvas-look-swatch__chip"
-                key={token}
-                style={{ background: brand[token] }}
-              />
-            ))}
-          </span>
-          Wear
-        </OctantButton>
-        <OctantButton
-          aria-label={`Save ${name} as a look file`}
-          disabled={props.pending}
-          onClick={props.onFile}
+          onClick={props.onSaveFile}
           type="button"
           variant="ghost"
         >
-          File
+          Save as file…
         </OctantButton>
         {props.onRemove === undefined ? null : (
           <OctantButton

@@ -1,5 +1,6 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import type { ComponentProps } from "react";
+import { useFloat } from "./float";
 import { cn } from "./utils";
 
 /*
@@ -52,6 +53,7 @@ export function PopoverPopup({
       )}
       data-slot="popover-content"
       {...props}
+      {...useFloat(props.children)}
     />
   );
 }

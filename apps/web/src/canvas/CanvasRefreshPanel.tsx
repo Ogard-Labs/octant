@@ -14,6 +14,7 @@ import type { CanvasSkillContribution } from "@octant/contracts/canvas-skill";
 import { Ban, Check, RefreshCw, TriangleAlert } from "../ui/icons";
 import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { CanvasSkillProvenance } from "./CanvasSkillProvenance";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -204,9 +205,7 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
 
   return (
     <section className="canvas-refresh" aria-label="Canvas refresh" data-run={run.kind}>
-      <h2 className="canvas-refresh__title" id="canvas-refresh-title">
-        Refresh
-      </h2>
+      <OctantDialogHeader title="Refresh" titleId="canvas-refresh-title" />
       <p className="canvas-refresh__description" id="canvas-refresh-description">
         Re-reads {sourceCount === 1 ? "this canvas's source" : `all ${sourceCount} canvas sources`}{" "}
         and saves a new version when every source is ready.

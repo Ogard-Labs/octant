@@ -1,22 +1,16 @@
 import type { ThreadBoardPullRequestSummary } from "@octant/contracts";
-import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
+import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
+import type { WorkerPresentationState } from "@octant/theme/work-presentation";
+import { coordinatorChoiceNote, workerStanding } from "../agents/coordinatorWorkers";
 import { codeThreadActivity } from "../shell/shellModeRouting";
 import type { CodeThreadNavigationItem } from "./useCodeController";
 
 /**
- * Where a worker stands, in the words the Workers panel and a transcript card
- * use (docs/design/workspace.md#coordinators). It is read from the same host
- * facts the sidebar status uses, never from agent text.
+ * Where a worker stands (docs/design/workspace.md#coordinators). It is read
+ * from the same host facts the sidebar status uses, never from agent text, and
+ * its mark and word are the shared state table's (`WORKER_STATE_PRESENTATION`).
  */
-export type CoordinatorWorkerState = "needs-you" | "working" | "idle" | "in-review" | "settled";
-
-export const COORDINATOR_WORKER_STATE_WORDS: Readonly<Record<CoordinatorWorkerState, string>> = {
-  "needs-you": "Needs you",
-  working: "Working",
-  idle: "Idle",
-  "in-review": "In review",
-  settled: "Settled",
-};
+export type CoordinatorWorkerState = WorkerPresentationState;
 
 /** The thread facts the panel reads; the window's Code thread list carries them. */
 export type CoordinatorWorkerSource = Pick<
@@ -33,6 +27,8 @@ export type CoordinatorWorkerSource = Pick<
   | "awaitingInput"
   | "followUp"
   | "unread"
+  | "latestTurnFailed"
+  | "limited"
   | "pullRequestSummaries"
   | "modelId"
   | "coordinatorChoice"
@@ -58,17 +54,17 @@ export interface CoordinatorWorkerRow {
   readonly createdAt?: string;
 }
 
-/** An open PR can be under review. Only the host can settle its thread. */
+/**
+ * A Code worker's standing, as every list of workers reads it. A turn that
+ * failed or met a usage limit is not Finished, however unread it is.
+ */
 export function coordinatorWorkerState(thread: CoordinatorWorkerSource): CoordinatorWorkerState {
   const activity = codeThreadActivity(thread);
-  if (activity === "attention") return "needs-you";
-  if (activity === "working") return "working";
-  if (thread.completedAt !== undefined || thread.markedDone === true) return "settled";
-  return thread.pullRequestSummaries?.items.some(
-    (pullRequest) => pullRequest.state !== "merged" && pullRequest.state !== "closed",
-  )
-    ? "in-review"
-    : "idle";
+  return workerStanding({
+    activity: activity === "unread" && hasTurnStop(thread) ? "idle" : activity,
+    settled: thread.completedAt !== undefined || thread.markedDone === true,
+    pullRequests: thread.pullRequestSummaries?.items,
+  });
 }
 
 /**
@@ -108,21 +104,12 @@ export function coordinatorWorkerRows(
     .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
 }
 
-export interface CoordinatorWorkerSections {
-  readonly needsYou: ReadonlyArray<CoordinatorWorkerRow>;
-  /** Working and idle workers that still belong on the active list. */
-  readonly working: ReadonlyArray<CoordinatorWorkerRow>;
-  readonly inReview: ReadonlyArray<CoordinatorWorkerRow>;
-  readonly settled: ReadonlyArray<CoordinatorWorkerRow>;
-}
-
-export function coordinatorWorkerSections(
-  rows: ReadonlyArray<CoordinatorWorkerRow>,
-): CoordinatorWorkerSections {
-  return {
-    needsYou: rows.filter((row) => row.state === "needs-you"),
-    working: rows.filter((row) => row.state === "working" || row.state === "idle"),
-    inReview: rows.filter((row) => row.state === "in-review"),
-    settled: rows.filter((row) => row.state === "settled"),
-  };
-}
+/** The panel's sections, in order; the last one is folded. */
+export const COORDINATOR_WORKER_SECTION_ORDER = [
+  "needs-you",
+  "working",
+  "finished",
+  "idle",
+  "in-review",
+  "settled",
+] as const satisfies ReadonlyArray<CoordinatorWorkerState>;

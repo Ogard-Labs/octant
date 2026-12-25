@@ -6,6 +6,7 @@ import type {
   WorkBoardQuery,
   WorkBoardView,
 } from "@octant/contracts";
+import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
 import type { ThreadBoardGroupableCard } from "./threadBoardGrouping";
 
 /**
@@ -17,6 +18,14 @@ export interface BoardEntry extends ThreadBoardGroupableCard {
   readonly threadId: string;
   readonly executing: boolean;
   readonly card: CodeBoardCard | WorkBoardCard;
+}
+
+/** The Board's own reads, for a page that lists some of the Board's threads. */
+export interface ThreadBoardSource {
+  readonly loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>;
+  /** Absent while the window's Work threads are off. */
+  readonly loadWork?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
+  readonly coordinators?: CodeBoardCoordinators | undefined;
 }
 
 export interface BoardRead {
@@ -31,6 +40,7 @@ function slot(card: BoardEntry["card"], combined: boolean): BoardEntry {
     threadId: combined ? `${mode}:${String(card.threadId)}` : String(card.threadId),
     projectId: card.projectId,
     status: card.status,
+    statusReason: card.statusReason,
     lastMeaningfulActivityAt: card.lastMeaningfulActivityAt,
     executing: card.executing,
     card,
@@ -62,6 +72,31 @@ function matchesPullRequest(card: WorkBoardCard, query: CodeBoardQuery): boolean
         pullRequest === "linked" ||
         item.state === pullRequest) &&
       (checks === undefined || checks === "any" || item.checks === checks),
+  );
+}
+
+/**
+ * Whether the window lists a thread the host answered with. A coordinator is
+ * read on its own pages and never Finished, so it is never listed
+ * (docs/design/workspace.md#coordinators): the host leaves it out, and an
+ * older host that does not is held to the same rule here. A worker shows only
+ * where Show workers asks for it. The Board and the Inbox both ask this, so
+ * they cannot count different finished threads.
+ */
+export function boardListsEntry(
+  entry: Pick<BoardEntry, "card">,
+  window: {
+    /** Whether the window's Work threads are on. */
+    readonly work: boolean;
+    readonly coordinators: CodeBoardCoordinators | undefined;
+  },
+): boolean {
+  const { card } = entry;
+  if ("binding" in card) return window.work;
+  if (window.coordinators?.titleByCoordinator.has(String(card.threadId)) === true) return false;
+  return (
+    card.coordinatorThreadId === undefined ||
+    window.coordinators?.workersOnBoard?.(String(card.projectId)) !== false
   );
 }
 

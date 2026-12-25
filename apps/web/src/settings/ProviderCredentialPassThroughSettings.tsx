@@ -9,8 +9,8 @@ import {
   SettingRow,
   SettingsAddField,
   SettingsCompactRow,
+  SettingsEmptyRow,
   SettingsSection,
-  SettingsState,
 } from "./primitives";
 
 export type ProviderCredentialPassThrough = Readonly<Record<string, ReadonlyArray<string>>>;
@@ -38,7 +38,7 @@ const LABEL: ReadonlyMap<string, string> = new Map(PROVIDERS.map(({ id, label })
 
 /** What the section says the list does, in the person's words. */
 export const PROVIDER_CREDENTIAL_PASS_THROUGH_FACT =
-  "Outside Strict, a provider already gets your environment. Under Strict it gets a short fixed list. Name a variable here, such as GH_TOKEN, to add it to that list for one provider. A model provider's key can never be added. Applies from the next turn. A provider terminal also runs your shell's startup files, which may set credentials again.";
+  "Under Strict a provider gets only a short, fixed part of your environment. Name a variable, such as GH_TOKEN, to add it for one provider. A model provider's key can never be added.";
 
 /**
  * Settings › Providers & Models › Let through under Strict. Empty until the
@@ -89,14 +89,8 @@ export function ProviderCredentialPassThroughSettings(
       description={PROVIDER_CREDENTIAL_PASS_THROUGH_FACT}
       title="Let through under Strict"
     >
-      {/* A quiet sentence on the page ground, not a row inside the card
-          (DESIGN.md "Depth and material"); the card holds only the add row. */}
-      {entries.length === 0 ? (
-        <SettingsState kind="empty">
-          Nothing is added. Under Strict, each provider gets only its fixed list.
-        </SettingsState>
-      ) : null}
       <div className="setgroup">
+        {entries.length === 0 ? <SettingsEmptyRow>None added.</SettingsEmptyRow> : null}
         {entries.map((entry, index) => {
           const label = LABEL.get(entry.id) ?? entry.id;
           return (
@@ -126,7 +120,8 @@ export function ProviderCredentialPassThroughSettings(
           );
         })}
         <SettingRow
-          description="Its name as your environment has it."
+          description="Its name as your environment has it, passed on from the next turn."
+          more="A provider terminal also runs your shell's startup files, which may set credentials again."
           focused={addFocused}
           htmlFor={`${ids}-name`}
           label="Let a credential through"
@@ -171,7 +166,12 @@ export function ProviderCredentialPassThroughSettings(
               options={PROVIDERS}
               value={provider}
             />
-            <OctantButton disabled={draft.trim() === ""} onClick={add} type="button">
+            <OctantButton
+              disabled={draft.trim() === ""}
+              onClick={add}
+              type="button"
+              variant="secondary"
+            >
               Let through
             </OctantButton>
           </SettingsAddField>

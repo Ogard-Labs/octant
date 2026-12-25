@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { decisionWakeTimes, windowWaitingThreads } from "../decisions/decisionAccess";
-import type { OtherComputerAsk } from "../home/board/reads/sources";
+import type { OtherComputerAsk } from "../home/sections/reads/sources";
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { useSnoozeClock } from "../polling/useSnoozeClock";
 import {
@@ -109,6 +109,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     attentionNotifications,
     waitingCount: attentionNotifications.badgeCount,
     pairedWaiting: waiting.pairedWaiting,
+    unlistedWaiting: waiting.unlistedWaiting,
     nextWaiting:
       nextWaiting && waitingThreadKey(nextWaiting) === visibleKey ? undefined : nextWaiting,
     snoozeClockNow,

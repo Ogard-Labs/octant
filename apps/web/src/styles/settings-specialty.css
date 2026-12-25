@@ -8,7 +8,7 @@
 .settings-view #settings-navigator-assistant,
 .settings-view #settings-computer-use,
 .settings-view .agent-run-settings-panel,
-.settings-view #settings-harness,
+.settings-view #settings-orchestration,
 .settings-view .extensions-settings,
 .settings-view .host-settings,
 .settings-view #settings-usage,
@@ -34,7 +34,6 @@
 .settings-view .image-generation-settings > .settings-state,
 .settings-view .agent-run-settings-panel__message,
 .settings-view .native-harness-panel__message,
-.settings-view .native-harness-panel__empty,
 .settings-view .extensions-settings__state,
 .settings-view .host-settings__note,
 .settings-view .linear-settings__note {
@@ -49,7 +48,6 @@
 .settings-view .provider-settings__field-guidance,
 .settings-view .agent-run-settings-panel__message,
 .settings-view .native-harness-panel__message,
-.settings-view .native-harness-panel__empty,
 .settings-view .extensions-settings__state {
   margin: 0;
 }
@@ -208,24 +206,14 @@
   line-height: 1.45;
 }
 
-/* Agent policy */
-.settings-view .agent-run-settings-panel__error {
-  margin: 0;
-  padding: var(--oct-space-3) 12px;
-  border: 1px solid color-mix(in oklab, var(--oct-danger) 45%, transparent);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-danger) 9%, transparent);
-  color: var(--octant-danger-text);
-}
-
 /* Harness routes and jobs are lists; each route gets a line instead of a
    nested tile so the model role stays easy to scan. */
-.settings-view #settings-harness .native-harness-panel {
+.settings-view #settings-orchestration .native-harness-panel {
   display: grid;
   gap: 0;
 }
 
-.settings-view #settings-harness .native-harness-panel > .settings-card-section {
+.settings-view #settings-orchestration .native-harness-panel > .settings-card-section {
   gap: 0;
 }
 
@@ -369,7 +357,7 @@
   min-height: 52px;
   align-items: center;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .settings-view .integration-card__text {
@@ -425,12 +413,8 @@
 }
 
 /* A Settings form in a dialog: its fields on one column, at the dialog's
-   width, so no field sits wherever a row's control happened to fall. */
-.settings-form-dialog {
-  width: min(440px, calc(100vw - 2 * var(--oct-space-6)));
-}
-
-/* The fields start where the shared title block ends, 8px under it. */
+   width, so no field sits wherever a row's control happened to fall. They
+   start where the shared title block ends, 8px under it. */
 .settings-form-dialog__fields {
   gap: var(--oct-space-3);
 }
@@ -449,18 +433,67 @@
   margin-top: var(--oct-space-3);
 }
 
+/* Connecting a cloud account is a review of what the service grants, and its
+   IDs are long: at the question's width the acting answer dropped under
+   Cancel. */
+.settings-form-dialog:has(.cloud-document-access) {
+  --octant-dialog-width: var(--oct-dialog-md);
+}
+
 /* Keybindings: the search leads the list it filters. */
 .settings-view .keybinding-settings__search {
   width: 100%;
 }
 
-/* Sidebar destinations: a handle to drag a row by. The arrows beside each row
-   stay as the keyboard way to move it. */
+/* Sidebar destinations: the three places as three short lists, one under the
+   other as they stand in the sidebar. A row has a handle to drag it by; the
+   arrows and the menu beside it are the keyboard way to move it. */
+.settings-view .sidebar-destinations {
+  display: grid;
+  gap: var(--oct-space-4);
+  width: 100%;
+}
+
+.settings-view .sidebar-destinations > button {
+  justify-self: end;
+}
+
+.settings-view .sidebar-destinations h4 {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  font-weight: 500;
+}
+
+.settings-view .sidebar-destinations ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-view .sidebar-destinations li {
+  display: flex;
+  gap: var(--oct-space-2);
+  align-items: center;
+  min-height: 36px;
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.settings-view .sidebar-destinations li:last-child {
+  border-bottom: 0;
+}
+
+.settings-view .sidebar-destinations__empty {
+  margin: 0;
+  padding-block: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+
 .settings-view .sidebar-destinations__grip {
   display: inline-flex;
-  margin-inline-end: var(--oct-space-2);
+  flex: none;
   color: var(--oct-meta);
-  vertical-align: -3px;
   cursor: grab;
 }
 
@@ -468,12 +501,21 @@
   cursor: grabbing;
 }
 
-/* Inbox's "Always shown" stands in a select's place, its words where the
-   selects' values start, in the row sentence's ink. */
+.settings-view .sidebar-destinations__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-view .sidebar-destinations__move {
+  display: flex;
+  flex: none;
+  gap: var(--oct-space-1);
+}
+
+/* Inbox's "Always shown" stands in the menu's place, in the row sentence's ink. */
 .settings-view .sidebar-destinations__fixed {
   flex: none;
-  width: var(--oct-settings-control);
-  padding-inline: var(--oct-space-2);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
 }
@@ -482,7 +524,8 @@
   opacity: 0.5;
 }
 
-.settings-view .sidebar-destinations li[data-drop-target="true"] {
+.settings-view .sidebar-destinations li[data-drop-target="true"],
+.settings-view .sidebar-destinations__zone[data-drop-target="true"] {
   box-shadow: inset 0 2px 0 var(--oct-fg-2);
 }
 
@@ -560,15 +603,12 @@
    ended at its own x (196, 280). Its value starts at the left, as a
    select's does; spread across the trigger it sat in the middle. */
 .settings-view .setrow[data-setting-id^="automatic-model-"] .settings-view__select,
-.settings-view :is(.setrow-control, .model-role) .composer-model-picker,
-.settings-view .model-role > [data-slot="select-trigger"],
-.settings-view .model-role > .contents > [data-slot="select-trigger"],
-.settings-view .model-role [data-slot="select-trigger"].model-role__held {
+.settings-view .setrow-control .composer-model-picker {
   width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
 
-.settings-view :is(.setrow-control, .model-role) .composer-model-picker__trigger-label {
+.settings-view .setrow-control .composer-model-picker__trigger-label {
   flex: 1 1 auto;
   min-width: 0;
   text-align: start;
@@ -606,7 +646,7 @@
 /* A long notice row keeps its icon beside the sentence: with the body's own
    width as its basis it wrapped under the icon on Permissions. */
 .settings-view
-  :is(#settings-permissions, #settings-computer-use)
+  :is(#settings-permissions, #settings-computer-use, #settings-remote-access)
   .setgroup
   > .callout--row
   > .callout__body {
@@ -632,13 +672,6 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-}
-
-/* Monthly cap: a short amount field with Set cap beside it. The field took the
-   control column's whole width and pushed Set cap under it. */
-.settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions {
-  flex-wrap: nowrap;
-  align-items: center;
 }
 
 /* A long form (an agent grant) scrolls inside the dialog; its answers stay at

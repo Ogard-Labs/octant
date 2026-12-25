@@ -4,21 +4,28 @@ import type {
   ScriptedWorkflowTriggerControl,
 } from "@octant/contracts/scripted-workflow-triggers";
 import { WorkflowTriggerFields } from "./WorkflowTriggerFields";
-import {
-  SCRIPTED_WORKFLOW_LEVELS,
-  type ScriptedWorkflowLevel,
-} from "@octant/contracts/scripted-workflows";
+import { SCRIPTED_WORKFLOW_LEVELS } from "@octant/contracts/scripted-workflows";
 import type {
   ScriptedWorkflowRouteChoices,
   ScriptedWorkflowRouteDefinitionAnswer,
   ScriptedWorkflowRouteRefusal,
 } from "@octant/contracts/scripted-workflow-routes";
-import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { accessLevelName } from "@octant/domain/access-level-names";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import "../../styles/workflow-sheets.css";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
+import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { OctantSheet } from "../../ui/base/OctantSheet";
 import type {
   WorkflowCommandOutcome,
@@ -66,13 +73,6 @@ export interface WorkflowReviewSheetProps {
   ) => Promise<WorkflowCommandOutcome>;
   readonly onClose: () => void;
 }
-
-export const LEVEL_LABELS: Readonly<Record<ScriptedWorkflowLevel, string>> = {
-  "ask-first": "Ask first",
-  "auto-accept-edits": "Auto-accept edits",
-  auto: "Auto",
-  "full-access": "Full access",
-};
 
 const NOT_DESCRIBED_WORDS = {
   "workflows-off": "Workflows is off, so the file was not described. Turn it on in Settings first.",
@@ -170,6 +170,7 @@ export function WorkflowSheetFrame(props: {
   /** Where focus lands when the sheet opens. Without it, the first control in the sheet. */
   readonly initialFocus?: RefObject<HTMLElement | null>;
 }) {
+  const titleId = useId();
   return (
     <OctantSheet
       className="workflow-sheet"
@@ -178,14 +179,14 @@ export function WorkflowSheetFrame(props: {
       onClose={props.onClose}
       open={props.open}
     >
-      <header className="workflow-sheet__head">
-        <h2 className="workflow-sheet__title">{props.title}</h2>
-        {props.subtitle === undefined ? null : (
-          <p className="workflow-sheet__subtitle">{props.subtitle}</p>
-        )}
-      </header>
+      <OctantDialogHeader
+        className="workflow-sheet__head"
+        description={props.subtitle}
+        title={props.title}
+        titleId={titleId}
+      />
       <div className="workflow-sheet__body">{props.children}</div>
-      <footer className="workflow-sheet__foot">{props.foot}</footer>
+      <OctantDialogFooter className="workflow-sheet__foot">{props.foot}</OctantDialogFooter>
     </OctantSheet>
   );
 }
@@ -609,7 +610,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             />
           )}
           <section className="workflow-sheet__section">
-            <h3>Level and models</h3>
+            <h3>Access and models</h3>
             {showsCommands ? (
               <p className="workflow-sheet__note">
                 {shown?.level === "auto"
@@ -627,8 +628,8 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             {triggerRevision !== undefined ? (
               <dl className="workflow-sheet__pairs">
                 <div className="workflow-sheet__pair">
-                  <dt>Level</dt>
-                  <dd>{LEVEL_LABELS[triggerRevision.snapshot.level]}</dd>
+                  <dt>Access</dt>
+                  <dd>{accessLevelName(triggerRevision.snapshot.level)}</dd>
                 </div>
                 <div className="workflow-sheet__pair">
                   <dt>Default model</dt>
@@ -644,16 +645,16 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             ) : shown === undefined ? null : (
               <div className="workflow-sheet__pickers">
                 <label className="workflow-sheet__picker">
-                  <span>Level</span>
+                  <span>Access</span>
                   <OctantSelectField
-                    aria-label="Level"
+                    aria-label="Access"
                     onValueChange={(level) => {
                       const next = SCRIPTED_WORKFLOW_LEVELS.find((value) => value === level);
                       if (next !== undefined) change({ level: next });
                     }}
                     options={SCRIPTED_WORKFLOW_LEVELS.map((level) => ({
                       id: level,
-                      label: LEVEL_LABELS[level],
+                      label: accessLevelName(level),
                     }))}
                     value={shown.level}
                   />

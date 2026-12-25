@@ -1,11 +1,11 @@
 import { type ClaudeAccountAccent, type ProviderInstance } from "@octant/contracts";
 import { useState } from "react";
-import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { SettingRow } from "../../settings/primitives";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
 import { CodexAccountSettingsFields } from "./ClaudeAccountFields";
 import { parseClaudeAccountAccent } from "./claudeAccountValues";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 interface CodexConfigurationFormProps {
   readonly instance: Extract<ProviderInstance, { driverKind: "codex" }>;
@@ -74,14 +74,10 @@ export function CodexConfigurationForm(props: CodexConfigurationFormProps) {
           : { storedDirectory: props.instance.configuration.codexHome })}
       />
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Codex settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Codex settings for ${props.instance.displayName}`}
+        />
       </div>
     </form>
   );

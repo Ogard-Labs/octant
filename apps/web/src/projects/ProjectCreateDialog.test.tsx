@@ -58,32 +58,39 @@ describe("ProjectCreateDialog renderer flows", () => {
       />,
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Create Project" });
-    const heading = screen.getByRole("heading", { name: "Create Project" });
+    const dialog = screen.getByRole("dialog", { name: "Add Project" });
+    const heading = screen.getByRole("heading", { name: "Add Project" });
     expect(dialog).toHaveAttribute("aria-labelledby", heading.id);
     expect(heading).toBeVisible();
     await user.type(screen.getByLabelText("Project name"), "Research");
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
 
     expect(bridge.selectProjectRoot).not.toHaveBeenCalled();
     expect(onCreate).toHaveBeenCalledWith("chat", "Research", undefined);
     expect(onCreated).toHaveBeenCalledWith(projectId, "chat", "Research");
   });
 
-  it("says why Create Project waits and what is wrong with the name under its field", async () => {
+  it("leads with Choose folder, then Add Project, and says under the field what is wrong with the name", async () => {
     const user = userEvent.setup();
+    const bridge = hostBridge(selectsDocuments());
     render(
       <ProjectCreateDialog
-        hostBridge={hostBridge(selectsDocuments())}
+        hostBridge={bridge}
         mode="code"
         onClose={vi.fn()}
         onCreate={vi.fn()}
         onCreated={vi.fn()}
       />,
     );
-    const create = screen.getByRole("button", { name: "Create Project" });
-    expect(create).toBeDisabled();
-    expect(create).toHaveAccessibleDescription("Add a name and a folder.");
+    // One filled button, the next thing to do, and never a held one with a
+    // sentence explaining it.
+    expect(screen.queryByRole("button", { name: "Add Project" })).toBeNull();
+    const lead = screen.getByRole("button", { name: "Choose folder…" });
+    expect(lead).toBeEnabled();
+    expect(lead).toHaveAttribute("data-variant", "default");
+    expect(
+      screen.getByText("Agents in this Project read and change files in this folder."),
+    ).toBeVisible();
 
     const name = screen.getByLabelText("Project name");
     await user.click(name);
@@ -100,12 +107,17 @@ describe("ProjectCreateDialog renderer flows", () => {
     await user.clear(name);
     await user.type(name, "Fieldwork");
     expect(name).not.toHaveAttribute("aria-invalid");
-    expect(create).toHaveAccessibleDescription("Choose a folder first.");
 
-    await user.click(screen.getByRole("button", { name: "Choose a folder" }));
+    // Return presses the filled button from the name field too.
+    await user.keyboard("{Enter}");
+    expect(bridge.selectProjectRoot).toHaveBeenCalledOnce();
     await screen.findByRole("button", { name: /Documents/ });
-    expect(screen.getByRole("button", { name: "Create Project" })).toBeEnabled();
-    expect(screen.queryByText("Choose a folder first.")).toBeNull();
+    const create = screen.getByRole("button", { name: "Add Project" });
+    expect(create).toBe(lead);
+    expect(create).toBeEnabled();
+    await user.clear(name);
+    expect(create).toBeDisabled();
+    expect(create).toHaveAccessibleDescription("Add a name first.");
   });
 
   it("waits for the person to ask before opening the folder chooser", () => {
@@ -122,7 +134,7 @@ describe("ProjectCreateDialog renderer flows", () => {
 
     expect(bridge.selectProjectRoot).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Choose a folder" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Create Project" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Choose folder…" })).toBeEnabled();
   });
 
   it("creates Work with only the native opaque receipt", async () => {
@@ -142,7 +154,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await waitFor(() => expect(bridge.selectProjectRoot).toHaveBeenCalledWith("work"));
     expect(screen.getByLabelText("Project name")).toHaveValue("Documents");
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
 
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith("work", "Documents", bindingReceipt));
     expect(JSON.stringify(onCreate.mock.calls)).not.toContain("canonicalRoot");
@@ -167,7 +179,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     await screen.findByRole("button", { name: /Documents/ });
     expect(screen.getByLabelText("Project name")).toHaveValue("Ledger");
 
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
     await waitFor(() =>
       expect(onCreate).toHaveBeenCalledWith("code", "Ledger", bindingReceipt, true),
     );
@@ -193,7 +205,7 @@ describe("ProjectCreateDialog renderer flows", () => {
 
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await waitFor(() =>
-      expect(screen.getByText("Project creation could not be completed.")).toBeVisible(),
+      expect(screen.getByText("Couldn't open the folder chooser. Try again.")).toBeVisible(),
     );
     expect(document.body).not.toHaveTextContent("/private/secret/path");
     expect(document.body).not.toHaveTextContent("desktop-token");
@@ -247,7 +259,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await waitFor(() => expect(bridge.selectProjectRoot).toHaveBeenCalledWith("code"));
     expect(screen.getByRole("checkbox", { name: /Initialize as a Git repository/i })).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
 
     await waitFor(() =>
       expect(onCreate).toHaveBeenCalledWith("code", "Documents", bindingReceipt, true),
@@ -271,7 +283,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await screen.findByRole("checkbox", { name: /Initialize as a Git repository/i });
     await user.click(screen.getByRole("checkbox", { name: /Initialize as a Git repository/i }));
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
 
     await waitFor(() =>
       expect(onCreate).toHaveBeenCalledWith("code", "Documents", bindingReceipt, false),
@@ -371,7 +383,6 @@ describe("ProjectCreateDialog renderer flows", () => {
     await user.click(screen.getByRole("button", { name: "Choose folders…" }));
     expect(await screen.findByText("Adding api…")).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Close add folders" })).toBeDisabled();
 
     await act(async () => adding.resolve([{ status: "added", displayName: "api", projectId }]));
     expect(await screen.findByText("1 Code Project added.")).toBeVisible();
@@ -395,7 +406,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     );
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await screen.findByRole("button", { name: /Documents/ });
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
 
     const cancel = screen.getByRole("button", { name: "Cancel" });
     expect(cancel).toBeEnabled();
@@ -515,7 +526,7 @@ describe("ProjectCreateDialog GitHub source", () => {
     expect(screen.getByRole("group", { name: "Project source" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await screen.findByRole("button", { name: /Documents/ });
-    await user.click(screen.getByRole("button", { name: "Create Project" }));
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
 
     await waitFor(() =>
       expect(onCreate).toHaveBeenCalledWith("code", "Documents", bindingReceipt, true),
@@ -640,7 +651,7 @@ describe("ProjectCreateDialog GitHub source", () => {
     fireEvent.click(await screen.findByText("octant/repo-1", undefined, { timeout: 5_000 }));
 
     await user.click(await screen.findByRole("button", { name: "Choose a folder" }));
-    expect(await screen.findByText("Project creation could not be completed.")).toBeVisible();
+    expect(await screen.findByText("Couldn't open the folder chooser. Try again.")).toBeVisible();
     expect(document.body).not.toHaveTextContent("/private/secret/path");
     expect(commands.filter((command) => command.kind === "request-clone")).toHaveLength(0);
     // The destination step stays idle and offers the chooser again.
@@ -650,7 +661,7 @@ describe("ProjectCreateDialog GitHub source", () => {
     await user.click(screen.getByRole("button", { name: "Choose a folder" }));
     await waitFor(() =>
       expect(
-        screen.queryByText("Project creation could not be completed."),
+        screen.queryByText("Couldn't open the folder chooser. Try again."),
       ).not.toBeInTheDocument(),
     );
   });
@@ -755,8 +766,8 @@ describe("ProjectCreateDialog GitHub source on a headless host", () => {
     );
 
     expect(screen.getByRole("group", { name: "Project source" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Choose a folder" }));
-    expect(await screen.findByText("Add Code folder")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    expect(await screen.findByRole("dialog", { name: "Choose folder" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Select" }));
 
     await waitFor(() =>

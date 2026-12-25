@@ -311,7 +311,7 @@ export class WorktreePreparationService {
     if (context.commandAccess === false)
       return "This task does not authorize setup commands. Skip preparation before starting it.";
     if (context.executionPolicy === "plan")
-      return "Plan cannot run setup. Choose Skip or change task access before Retry.";
+      return "Plan access cannot run setup. Choose Skip or change task access before Retry.";
     if (!context.recipeCurrent())
       return "The reviewed setup recipe changed. Skip this preparation or restore the reviewed recipe.";
     return undefined;

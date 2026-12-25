@@ -23,7 +23,7 @@ function size(entry: XcodeBuildData): string | undefined {
 }
 
 /**
- * Settings › Code › Xcode build data, on a Mac only: elsewhere the host has no
+ * Settings › Data & storage › Xcode build data, on a Mac only: elsewhere the host has no
  * DerivedData and the section is left out. Remove asks first, and the host
  * reads each folder again and keeps one Xcode has opened since.
  */
@@ -99,7 +99,7 @@ export function XcodeBuildDataSettings(props: XcodeBuildDataSettingsProps) {
                 type="button"
                 variant="secondary"
               >
-                Remove {String(orphaned.length)} whose project is gone
+                Remove {String(orphaned.length)} whose project is gone…
               </OctantButton>
             )}
           </SettingRow>
@@ -137,7 +137,7 @@ export function XcodeBuildDataSettings(props: XcodeBuildDataSettingsProps) {
                 type="button"
                 variant="secondary"
               >
-                Remove
+                Remove…
               </OctantButton>
             </SettingRow>
           ))}
@@ -155,7 +155,7 @@ export function XcodeBuildDataSettings(props: XcodeBuildDataSettingsProps) {
       {body}
       {confirming === undefined ? null : (
         <OctantConfirmDialog
-          confirmLabel="Remove build data"
+          confirmLabel={confirming.length === 1 ? "Remove build folder" : "Remove build folders"}
           destructive
           onCancel={() => setConfirming(undefined)}
           onConfirm={() => {

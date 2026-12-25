@@ -162,7 +162,7 @@ export interface AgentRunDelegationRouting {
   /**
    * Whether model roles route this thread's helper that names no model: the
    * thread reads as a coordinator, a coordinator started it, or the person
-   * chose Use model roles for the threads they start. Otherwise the helper
+   * chose Model roles for the threads they start. Otherwise the helper
    * takes the thread's own provider, model and options. The host answers at
    * each helper start; no tool input or client value reaches it.
    */

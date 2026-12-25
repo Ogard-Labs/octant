@@ -14,8 +14,8 @@ export function HideAccountIdentitiesSettings(props: { readonly focused: boolean
   const hiding = useHideAccountIdentities();
   return (
     <SettingRow
-      description="When on, this window draws a placeholder for account emails, usernames and signed-in names until you click one."
-      more="Only what this window draws changes. Stored accounts, what agents see, and other computers stay as they are. Kept on this device only. A hidden value is not in the page until you reveal it, so copying or a screen reader cannot read it while it is masked."
+      description="Draws a placeholder, for signed-in names too, until you click one."
+      more="Only what this window draws changes: stored accounts, what agents see and other computers stay as they are. Copying or a screen reader cannot read a hidden value."
       focused={props.focused}
       label="Hide account emails and usernames"
       scope="app"

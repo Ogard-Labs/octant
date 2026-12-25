@@ -125,6 +125,11 @@ it("names skips under the reviewed layer only, and keeps them out of rebases and
     "loads page 1 for ••••",
   );
   expect(confirmation).not.toHaveTextContent("loads page 2");
+  // It is the notice every panel uses, and the place names its line whole.
+  const [first] = within(confirmation).getAllByRole("note");
+  expect(first).toHaveClass("callout--row");
+  expect(first).toHaveAttribute("data-tone", "warning");
+  expect(within(confirmation).getAllByText(/^:1$/)).toHaveLength(2);
   expect(within(confirmation).getByText("3333333").parentElement).toHaveTextContent(
     /partial diff.*loads page 3/,
   );
@@ -159,7 +164,7 @@ it("uses matching cached handoff evidence only while that confirmation is open",
   expect(queryProjectPullRequestDetail).not.toHaveBeenCalled();
   const open = screen.getByRole("button", { name: "Merge octant/app#1" });
   await user.click(open);
-  expect(screen.getByRole("button", { name: "Confirm merge" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Merge #1" })).toBeEnabled();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await user.click(open);
   await act(async () => pending.resolve(view(row)));
@@ -210,7 +215,7 @@ it.each(["stale snapshot", "stale detail", "ambiguous detail", "failed read"])(
     render(<RowWatchHandoff row={row} client={client} onUpdated={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Merge octant/app#1" }));
     expect(screen.queryByRole("note")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge #1" }));
     expect(client.mergeProjectPullRequest).toHaveBeenCalledExactlyOnceWith({
       ...targetFor(row),
       headSha: row.babysit?.readyHeadSha,
@@ -243,7 +248,7 @@ it("previews only the offer's cached diff and still reads the head when turning 
   expect(await screen.findByRole("note")).toHaveTextContent("loads page 1");
   expect(screen.getByRole("dialog")).toHaveTextContent("The cached diff is for 1111111.");
   expect(client.setProjectPullRequestMergeWhenReady).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Turn on" }));
+  await user.click(screen.getByRole("button", { name: "Merge when ready" }));
   expect(client.setProjectPullRequestMergeWhenReady).toHaveBeenCalledExactlyOnceWith({
     kind: "enable",
     target,

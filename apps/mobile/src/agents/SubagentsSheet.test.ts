@@ -146,7 +146,7 @@ describe("a thread's subagents on the phone", () => {
           onPress: () => undefined,
         }),
       ).textContent,
-    ).toBe("1 running · 1 failed · 1 done · 1 background task");
+    ).toBe("1 working · 1 failed · 1 finished · 1 background task");
     expect(
       show(createElement(SubagentsPill, { subagents: [], liveTasks: [], onPress: () => undefined }))
         .textContent,
@@ -165,7 +165,7 @@ describe("a thread's subagents on the phone", () => {
         }),
       ).textContent ?? "";
     expect(text.indexOf("Find every caller")).toBeLessThan(text.indexOf("Condense group A"));
-    expect(text).toContain("Condense group A areas8m 42sCompleted · Claude · Opus 5.5 · Medium");
+    expect(text).toContain("Condense group A areas8m 42sFinished · Claude · Opus 5.5 · Medium");
     expect(text).toContain("Group A is done.");
   });
 

@@ -40,6 +40,14 @@ describe("OctantKbd", () => {
     expect(screen.getByText("⌘K")).toHaveAttribute("data-form", "bare");
   });
 
+  it("carries the strong tone only where a page is read for its keys", () => {
+    const { rerender } = render(<OctantKbd>⌘K</OctantKbd>);
+    expect(screen.getByText("⌘K")).not.toHaveAttribute("data-tone");
+
+    rerender(<OctantKbd tone="strong">⌘K</OctantKbd>);
+    expect(screen.getByText("⌘K")).toHaveAttribute("data-tone", "strong");
+  });
+
   it("is hidden from a screen reader where the control already says the chord", () => {
     render(
       <OctantKbd decorative form="bare">

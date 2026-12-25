@@ -76,7 +76,7 @@ function foundRun(
           form: "read",
           name: "read the files",
           attempts: 1,
-          outcome: "succeeded",
+          outcome: "done",
           requestedAt: STARTED_AT,
           settledAt: "2026-12-14T10:01:00.000Z",
         },
@@ -88,22 +88,24 @@ function foundRun(
   };
 }
 
+/** Each pause's own sentence, as the host's run driver writes it. */
 const PAUSE_MESSAGES: Readonly<Record<ScriptedWorkflowPauseReason, string>> = {
-  "step-failed": "The step failed.",
-  "unknown-outcome": "The step may have run.",
-  "cut-off": "The turn was cut off.",
-  "usage-limited": "The plan's usage limit was reached.",
-  diverged: "The run's history diverged.",
-  "authority-changed": "The Project's authority changed.",
-  "thread-changed": "The thread changed.",
-  "plan-mode": "The thread is in plan mode.",
-  "spend-ceiling": "The spend ceiling was reached.",
-  limit: "A limit was reached.",
-  "harness-paused": "The harness is paused.",
-  "turn-refused": "The turn was refused.",
-  "checkout-pending": "A checkout is pending.",
-  "continuation-superseded": "The continuation was superseded.",
-  "worker-failed": "The worker failed.",
+  "step-failed": 'Step "draft the reply" failed.',
+  "unknown-outcome": "The step's launch may have run; its outcome is unknown.",
+  "cut-off": "A host restart cut off the step's turn; it may have done part of its work.",
+  "usage-limited": "The step's turn stopped at a usage limit.",
+  diverged: "The script finished before replaying every journaled step.",
+  "authority-changed": "A fact the workflow was approved with no longer holds.",
+  "thread-changed": "The step's thread changed since the workflow was approved.",
+  "plan-mode": "The step's thread has Plan access.",
+  "spend-ceiling": "The step's turn was refused.",
+  limit: "The run reached its agent-turn limit.",
+  "harness-paused": "The step's turn was refused.",
+  "turn-refused": "The step's turn was refused.",
+  "checkout-pending":
+    "A checkout the step's thread creation made could not be removed. Continue tries again.",
+  "continuation-superseded": "Another turn ran on the thread after the stopped one.",
+  "worker-failed": "The worker exited.",
 };
 
 /**

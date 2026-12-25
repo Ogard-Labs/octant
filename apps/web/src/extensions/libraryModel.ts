@@ -168,7 +168,7 @@ const CAPABILITY_FACTS: Readonly<Record<Capability, CapabilityFact>> = {
   },
   shell: {
     ability: "Runs commands",
-    cost: "Runs commands on this computer under the thread's mode",
+    cost: "Runs commands on this computer under the thread's access",
     level: "high",
   },
   network: {
@@ -208,7 +208,7 @@ const CAPABILITY_FACTS: Readonly<Record<Capability, CapabilityFact>> = {
   },
   agents: {
     ability: "Adds agents",
-    cost: "Starts agents that run under the same mode",
+    cost: "Starts agents that run under the same access",
     level: "medium",
   },
   "apple-development": {

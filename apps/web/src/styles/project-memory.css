@@ -44,18 +44,6 @@
   box-shadow: none;
 }
 
-.project-memory-inspector__project {
-  grid-area: project;
-  margin: 0;
-  padding: var(--oct-space-3) 12px;
-  overflow: hidden;
-  color: var(--octant-text-muted);
-  border-bottom: 1px solid var(--octant-border);
-  font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .project-memory-inspector__header {
   display: flex;
   align-items: flex-start;
@@ -122,6 +110,18 @@
   border-bottom: 1px solid var(--octant-border);
 }
 
+.project-memory-inspector__blank {
+  min-width: 0;
+  margin: 0;
+  color: var(--octant-text-muted);
+  font-size: var(--oct-text-sm);
+}
+
+.project-memory-inspector__toolbar > button {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .project-memory-inspector__toolbar select {
   min-height: 30px;
   padding: 0 var(--oct-space-6) 0 var(--oct-space-2);
@@ -151,16 +151,6 @@
 
 .project-memory-inspector__error {
   margin: 12px;
-  padding: 12px;
-  color: var(--octant-warning-text);
-  background: var(--octant-warning-surface);
-  border: 1px solid var(--octant-warning-border);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-}
-
-.project-memory-inspector__error p {
-  margin: 0 0 var(--oct-space-2);
 }
 
 .project-memory-scroll {

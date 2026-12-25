@@ -2,6 +2,7 @@ import "../styles/preview.css";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { Pencil } from "../ui/icons";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { PaneBar } from "./PaneBar";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
@@ -118,7 +119,9 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
     return <OctantEmpty state="loading" title="Loading document" />;
   }
   if (load.kind === "unavailable") {
-    return <OctantEmpty message={load.message} state="neutral" title="Document is unavailable" />;
+    return (
+      <ToolUnavailable reason={load.message} title={toolCannotOpen("document")} tool="document" />
+    );
   }
   return (
     <article aria-label={path} className="dock-document-tool">

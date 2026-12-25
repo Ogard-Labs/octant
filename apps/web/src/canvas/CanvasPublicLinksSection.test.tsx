@@ -191,7 +191,7 @@ describe("CanvasPublicLinksSection", () => {
     );
 
     expect(await screen.findByTestId("canvas-public-links-off")).toHaveTextContent(
-      "Settings › Data & privacy › Public links",
+      "Settings › Computers & devices › Public links",
     );
   });
 });

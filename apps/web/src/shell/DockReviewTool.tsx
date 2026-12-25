@@ -1,4 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable } from "./ToolUnavailable";
 import {
   CodeLocalReview,
   ReviewStatusChips,
@@ -53,7 +54,7 @@ export interface DockReviewToolProps {
   readonly client?: CodeClient;
   /** The thread as its own controller last read it. */
   readonly view?: CodeThreadView;
-  /** Settings › Code's diff layout, the default while the thread has no stored choice. */
+  /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
   readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly threadId: CodeThreadId;
   readonly checkoutId?: CodeCheckoutId;
@@ -168,14 +169,14 @@ function CheckoutReview(
     !isReachable(props.requestedCodeReviewFile.checkoutId)
   )
     return (
-      <OctantEmpty
-        state="warning"
+      <ToolUnavailable
+        reason="Open that checkout to review it. Its files cannot be moved here."
         title={
           props.requestedCodeReviewFile.receiptOperationId === undefined
-            ? "Checkout unavailable"
-            : "Receipt checkout unavailable"
+            ? "This belongs to an earlier checkout"
+            : "This receipt belongs to an earlier checkout"
         }
-        message="This belongs to an earlier checkout. Open that checkout to review it. Its files cannot be moved here."
+        tool="review"
       />
     );
   if (props.requestedCodeReviewFile?.turnCapture !== undefined)

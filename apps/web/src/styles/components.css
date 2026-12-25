@@ -62,10 +62,11 @@ html[data-octant-increased-contrast="true"] .octant-card {
 }
 
 /* The one status chip (OctantStatusChip): 20px tall, the small corner, a
-   quiet fill and no edge, the word at the meta size. Only a positive or a
-   negative state colours its ink; held, in progress and neutral are the
-   neutral ink, so a chip that says Running or Waiting never reads as an
-   alarm. Amber belongs to the mark of a wait on the person, never to a chip.
+   quiet fill and no edge, the word at the meta size. A chip with a glyph
+   carries its colour there and keeps the word in the neutral ink, so a chip
+   that says Running or Waiting never reads as an alarm; one without a glyph
+   colours the word itself when the state passed or failed. Amber belongs to
+   the mark of a wait on the person, never to a chip.
    The round badge is for a count or a tag; it is not drawn here. */
 .octant-status-chip {
   display: inline-flex;
@@ -94,6 +95,26 @@ html[data-octant-increased-contrast="true"] .octant-card {
 
 .octant-status-chip > svg {
   flex: 0 0 auto;
+}
+
+.octant-status-chip[data-tone]:has(> svg) {
+  color: var(--oct-fg-2);
+}
+
+.octant-status-chip[data-tone="positive"] > svg {
+  color: var(--oct-success-fg);
+}
+
+.octant-status-chip[data-tone="negative"] > svg {
+  color: var(--oct-danger-fg);
+}
+
+.octant-status-chip[data-tone="held"] > svg {
+  color: var(--octant-warning-text);
+}
+
+.octant-status-chip[data-tone="progress"] > svg {
+  color: var(--oct-in-progress);
 }
 
 /* ── Floating surfaces ─────────────────────────────────────────────── */
@@ -274,6 +295,30 @@ html[data-octant-increased-contrast="true"]
   -webkit-backdrop-filter: none;
 }
 
+/* A float opened from inside another float (a tooltip over a picker, a select
+   in a dialog, a submenu) stands in front of it: the lighter fill, always
+   opaque, and the strong hairline. Its controls step up from that fill. A
+   typeahead is opaque for another reason: the composer it hangs from already
+   has a backdrop filter, so its own blur sees nothing and the transcript's
+   words read through the command names. */
+[data-over-float][data-over-float] {
+  --octant-float: var(--octant-float-over);
+  --octant-float-glass: var(--octant-float-over);
+  --octant-float-blur: none;
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--octant-text-strong));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--octant-text-strong));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--octant-text-strong));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--octant-text-strong));
+  border-color: var(--oct-hairline-strong);
+  outline-color: var(--oct-hairline-strong);
+}
+
+.chat-composer__command-typeahead,
+.thread-mention__typeahead {
+  --octant-float-glass: var(--octant-float);
+  --octant-float-blur: none;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   :is(
     .octant-dialog__popup,
@@ -339,12 +384,6 @@ html[data-octant-increased-contrast="true"] .ask-card:not(.canvas-choice *) {
   outline-color: var(--octant-border-strong);
 }
 
-/* On a dark page the faint outline all but vanishes, so the family keeps the
-   standard hairline there, as the composer's box does. */
-:root[data-octant-theme-mode="dark"] :is(.callout.composer-notice, .thread-column > .callout) {
-  outline-color: var(--oct-hairline);
-}
-
 /* Under Glass with no ground the family is slightly see-through (maintainer
    decision, 2026-11-29): the composer box's step of ink mixed into the
    workspace colour, at half strength over the window's sheet, with no blur, so
@@ -385,16 +424,13 @@ html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
 }
 
 /* A person's message is a fill alone, as a quiet bubble; the cards around it
-   keep the hairline. Forced colours and increased contrast draw their own
+   keep the hairline. With no edge the fill is all that sets it apart, so it is
+   a step past a card's. Forced colours and increased contrast draw their own
    borders below. */
 .turn-user .bubble {
+  --turn-bubble: color-mix(in srgb, var(--octant-text-strong) 6%, var(--octant-workspace));
+  background: var(--turn-bubble);
   outline: 0;
-}
-
-/* In light the card is the page's own white, so the bubble had no edge and no
-   fill and the message floated as bare text: it takes a step of ink instead. */
-html[data-octant-theme-mode="light"] .turn-user .bubble {
-  background: color-mix(in srgb, var(--octant-text-strong) 4%, var(--octant-workspace));
 }
 
 /* A chip is a raised control; the suggestion chip (a button variant) stays quiet
@@ -438,7 +474,7 @@ html[data-octant-theme-mode="light"] {
   background: var(--octant-well);
 }
 .ask-card .oct-field:hover {
-  border-color: var(--octant-border-strong);
+  border-color: var(--octant-ask-theme-border-strong, var(--octant-border-strong));
   background: var(--octant-well);
 }
 .ask-card .oct-field:focus {
@@ -1082,6 +1118,7 @@ html[data-octant-reduced-motion="true"]
         .surface__inner,
         .artifact-library,
         .automation-center__list-pane,
+        .workflows__start,
         .code-project-pull-requests
       )
       > .surface-empty
@@ -1198,6 +1235,25 @@ html[data-octant-increased-contrast="true"] .folder-picker {
   pointer-events: none;
 }
 
+/* The corner is a header's, and a reply has one only while something is unusual
+   about its turn. Without it the first line of text runs into the corner, so
+   More stands in the space under the reply, or on the line that says it runs. */
+:where(
+    .turn-agent > .turn-action-menu:not(:has(> .turn-header:not(.turn-live-line))),
+    .turn-action-menu:has(> .turn-agent):not(
+      :has(> .turn-agent > .turn-header:not(.turn-live-line))
+    )
+  )
+  > .turn-action-menu__more {
+  top: auto;
+  bottom: calc(var(--oct-space-5) * -1);
+}
+
+:where(.turn-action-menu:has(> .turn-live-line, > .turn-agent > .turn-live-line))
+  > .turn-action-menu__more {
+  bottom: calc(var(--oct-space-1) * -1.5);
+}
+
 .turn-action-menu:hover .turn-action-menu__more,
 .turn-action-menu:focus-within .turn-action-menu__more,
 .turn-action-menu__more:has([aria-expanded="true"]),
@@ -1225,9 +1281,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* ── Turn header ───────────────────────────────────────────────────────────
-   Active and exceptional outcomes stay above the reply; successful metadata
-   follows the reply without a redundant success announcement.
-   Provider/model provenance is available in the header's hover details.
+   Active and exceptional outcomes stand above the reply. A completed turn has
+   no header: who answered, when and for how long is the reply's foot line.
    Status colour is the only colour; the interface face, not the code face,
    because "Failed" is a sentence to the person, not an identifier. */
 .turn-header {
@@ -1251,8 +1306,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* The running line ("Working · 12s · Read") closes a running turn, under its
-   reply and task list, drawn as a header line so it reads like one; the task
-   card's own bottom margin spaces it, so it adds no rule here. It shrinks its
+   reply and task list. Its mark and word are the in-progress blue every other
+   running thing has; the clock and the step stay quiet. It stands clear of the
+   reply above, so it reads as the turn's state and not as its last line. It shrinks its
    step to an ellipsis instead of wrapping, and the clock keeps tabular digits
    so a tick never moves the words beside it; the step moves only when the
    clock gains a place (10s, 1m 00s). A fixed 8ch width for the longest form
@@ -1260,6 +1316,14 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-header__status--live {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+.turn-live-line {
+  margin-block-start: var(--oct-space-3);
+}
+
+.turn-header__live-word {
+  color: var(--oct-in-progress);
 }
 
 .turn-header__elapsed {
@@ -1282,21 +1346,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-weight: var(--oct-weight-medium);
 }
 
-.turn-header[data-outcome="waiting"] .turn-header__status {
+.turn-header__status[data-tone="held"] {
   color: var(--octant-warning-text);
-}
-
-.turn-agent:has(> .turn-header[data-outcome="completed"]),
-.turn-agent > .turn-action-menu:has(> .turn-header[data-outcome="completed"]) {
-  display: flex;
-  flex-direction: column;
-}
-
-/* An empty one (its details only in the tooltip) adds no space. */
-.turn-agent > .turn-header[data-outcome="completed"]:not(:empty),
-.turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"]:not(:empty) {
-  order: 1;
-  margin: var(--oct-space-2) 0 0;
 }
 
 /* The reason is a sentence to read, in the primary ink a reply is read in:
@@ -1551,6 +1602,10 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__disclosure[data-state="failed"] .turn-activity__outcome,
 .turn-activity__disclosure[data-state="failed"] .turn-activity__status-icon {
   color: var(--oct-danger-fg);
+}
+
+.turn-activity__disclosure[data-state="waiting"] .turn-activity__status-icon {
+  color: var(--octant-warning-text);
 }
 
 /* The journaled summary, expanded: detail-size mono on a surface set into
@@ -1849,10 +1904,18 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .octant-checkbox:checked::after {
   opacity: 1;
 }
+/* Some but not all: the tick's stroke laid flat as a dash. */
+.octant-checkbox:indeterminate::after {
+  inline-size: 8px;
+  block-size: 0;
+  border-width: 0 0 2px;
+  transform: none;
+  opacity: 1;
+}
 /* Behind another window the accent steps down to the control hover, which in
    dark is a dialog's own ground: a ticked box drew its tick alone beside
    outlined empty ones. It keeps the empty box's edge. */
-html[data-octant-window-inactive="true"] .octant-checkbox:checked {
+html[data-octant-window-inactive="true"] .octant-checkbox:is(:checked, :indeterminate) {
   border-color: var(--octant-divider-strong);
 }
 
@@ -1915,7 +1978,7 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
     border: 1px solid ButtonText;
     background: Field;
   }
-  .octant-checkbox:checked {
+  .octant-checkbox:is(:checked, :indeterminate) {
     border-color: Highlight;
     background: Highlight;
   }
@@ -1974,23 +2037,21 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
 }
 
 /* A row that shows only on hover stands in the space between two rows, not on
-   top of it. Added to the transcript's 20px, the two reserved rows put 56px
-   between a message and its reply and 68px between turns, and a short thread
-   read as scattered lines. Only a row that ends its turn gives the space up, so
-   nothing that follows it is ever covered. An older reply's row gives up 20 of
-   its 28px, as a message's row does, in every mode: given up whole, the row it
-   shows on hover ended 8px inside the next message's box. Where the row stands
-   in a turn's menu, the menu gives the space up, so More, at the menu's foot,
-   stays on the row's line in every turn kind: given up by the row, it passed
-   through a stopped turn's menu and left More 20px under the row. */
+   top of it. Added to the transcript's 20px, the reserved row put 56px between
+   a message and its reply, and a short thread read as scattered lines. Only a
+   row that ends its turn gives the space up, so nothing that follows it is
+   ever covered. */
 .turn-user > .turn-message-meta:last-child,
-.turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,
-.turn-agent > .turn-actions:last-child:not([data-latest="true"]),
-.turn-agent
-  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty))):has(
-    > .turn-actions:not([data-latest="true"])
-  ) {
+.turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child {
   margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+/* An older reply's foot line is always read, so it gives up only what its 28px
+   row holds over its words. Where the line stands in a turn's menu the menu
+   gives it up, so More, at the menu's foot, stays on the line. */
+.turn-agent > .turn-actions:last-child:not([data-latest="true"]),
+.turn-agent > .turn-action-menu:has(> .turn-actions:not([data-latest="true"])) {
+  margin-bottom: calc(var(--oct-space-2) * -1);
 }
 
 @media (hover: none) {
@@ -2005,48 +2066,110 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
   pointer-events: auto;
 }
 
-/* The action row that ends a finished agent reply. It always holds its 28px so
-   showing it moves nothing: the thread's last reply keeps it visible, older
-   replies fade up gently on hover or focus, and touch and increased contrast
-   always show it. */
+/* The foot line that ends a finished agent reply: who answered, when and how
+   long, then the reply's actions at its end. The words always show. The buttons
+   keep their 28px whether they show or not, so showing them moves nothing: the
+   thread's last reply keeps them visible, older replies fade them up on hover
+   or focus, and touch and increased contrast always show them. */
 .turn-actions {
   display: flex;
+  min-width: 0;
   min-height: 28px;
   align-items: center;
+  gap: var(--oct-space-3);
+  margin-block-start: var(--oct-space-1);
+  container: turn-foot / inline-size;
+}
+
+/* More actions stands on this line, at its end. */
+.turn-action-menu .turn-actions {
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-1));
+}
+
+.turn-actions__facts {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.turn-actions__facts > * {
+  flex: none;
+}
+
+.turn-actions__facts > * + *::before {
+  content: "·";
+  margin-inline: var(--oct-space-2);
+}
+
+/* The model's name is the one part that may shorten. */
+.turn-actions__facts > .turn-actions__model {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
   gap: var(--oct-space-1);
+}
+
+.turn-actions__model > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turn-actions__worked-for {
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a phone's width the time and the duration would squeeze the name to a
+   letter; the duration is the part a finished turn can do without. */
+@container turn-foot (width < 380px) {
+  .turn-actions__model ~ .turn-actions__worked-for {
+    display: none;
+  }
+}
+
+.turn-actions__buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin-inline-start: auto;
   color: var(--oct-meta);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
-.turn-actions[data-latest="true"],
-.turn-agent:hover .turn-actions,
-.turn-agent:focus-within .turn-actions,
-.turn-actions:focus-within {
+.turn-actions[data-latest="true"] .turn-actions__buttons,
+.turn-agent:hover .turn-actions__buttons,
+.turn-agent:focus-within .turn-actions__buttons,
+.turn-actions__buttons:focus-within,
+.turn-action-menu:has(.turn-actions[data-latest="true"]) > .turn-action-menu__more {
   opacity: 1;
   pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .turn-message-meta,
-  .turn-actions {
+  .turn-actions__buttons {
     transition: none;
   }
 }
 
-html[data-octant-reduced-motion="true"] :is(.turn-message-meta, .turn-actions) {
+html[data-octant-reduced-motion="true"] :is(.turn-message-meta, .turn-actions__buttons) {
   transition: none;
 }
 
 @media (hover: none) {
-  .turn-actions {
+  .turn-actions__buttons {
     opacity: 1;
     pointer-events: auto;
   }
 }
 
-html[data-octant-increased-contrast="true"] .turn-actions {
+html[data-octant-increased-contrast="true"] .turn-actions__buttons {
   opacity: 1;
   pointer-events: auto;
 }

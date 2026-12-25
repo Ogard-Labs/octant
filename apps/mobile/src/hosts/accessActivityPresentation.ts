@@ -1,10 +1,10 @@
-import { MOBILE_THREAD_LEVEL_LABELS } from "@octant/client-runtime";
 import type {
   AccessActivityEntry,
   AccessChangeActor,
   ChangeNotice,
 } from "@octant/contracts/access-activity";
 import { DEVICE_ACCESS_LEVEL_LABELS } from "@octant/contracts/remote-access";
+import { accessLevelName } from "@octant/domain/access-level-names";
 
 /**
  * The words the phone uses for access activity and change notices
@@ -57,7 +57,7 @@ export function describeChangeNotice(notice: ChangeNotice): string {
   const who = notice.actor.kind === "agent" ? `The agent ${notice.actor.name}` : notice.actor.label;
   if (notice.kind === "thread-level-raised") {
     const thread = notice.threadTitle === undefined ? "a thread" : `“${notice.threadTitle}”`;
-    return `${who} raised ${thread} from ${MOBILE_THREAD_LEVEL_LABELS[notice.from]} to ${MOBILE_THREAD_LEVEL_LABELS[notice.to]}`;
+    return `${who} raised ${thread} from ${accessLevelName(notice.from)} to ${accessLevelName(notice.to)}`;
   }
   const provider = notice.providerName ?? "a provider";
   return notice.kind === "provider-key-added"

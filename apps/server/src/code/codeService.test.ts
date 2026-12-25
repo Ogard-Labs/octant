@@ -6640,7 +6640,7 @@ describe("CodeService replay and files", () => {
     }).rejects.toMatchObject({ failure: { category: "stale" } });
   });
 
-  it("lowering a session Full access thread to Ask for approvals revokes only this window's grant without confirmation", async () => {
+  it("lowering a session Full access thread to Ask first revokes only this window's grant without confirmation", async () => {
     const persisted = thread({
       executionPolicy: "approval-gated",
       permissionPersistence: "current-session",
@@ -7576,7 +7576,7 @@ describe("CodeService managed thread creation", () => {
     await expect(
       fixture.service.execute(ids.window, { ...managedCommand, executionPolicy: "plan" }),
     ).rejects.toMatchObject({
-      failure: { message: expect.stringContaining("Plan changes nothing") },
+      failure: { message: expect.stringContaining("Plan access changes nothing") },
     });
     expect(port.commit).not.toHaveBeenCalled();
   });

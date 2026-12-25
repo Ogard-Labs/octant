@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import {
   decodeAppBackground,
   type AppBackground,
   DEFAULT_APP_BACKGROUND,
+  DEFAULT_THEME_SETTINGS,
+  decodeThemeSettings,
   type SidebarBackgroundMetadata,
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
@@ -52,7 +55,39 @@ function library(overrides: Partial<BackgroundImageLibrary> = {}): BackgroundIma
   };
 }
 
+/** One of the six grounds, as its tile. */
+function source(name: string): HTMLElement {
+  return within(screen.getByRole("radiogroup", { name: "Application background" })).getByRole(
+    "radio",
+    { name },
+  );
+}
+
+/** Opens the fold that holds where the ground shows and how it is drawn. */
+async function openAdjust(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByText("Adjust"));
+}
+
 describe("AppBackgroundSettings", () => {
+  it("offers every ground as a tile the renderer draws, None as the plain page", () => {
+    render(
+      <AppBackgroundSettings
+        background={DEFAULT_APP_BACKGROUND}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    const drawn = ["None", "Pictures", "Your photo", "Pixels", "ASCII", "Flowing"].map((name) =>
+      source(name).querySelector(".app-backdrop")?.getAttribute("data-octant-app-backdrop"),
+    );
+    // Your photo has none to draw until one is chosen.
+    expect(drawn).toEqual([undefined, "builtin", undefined, "pixels", "characters", "flowing"]);
+    for (const backdrop of source("Pixels").querySelectorAll(".app-backdrop > *")) {
+      expect(backdrop).toHaveAttribute("data-animated", "false");
+    }
+    expect(source("Pixels")).toBeChecked();
+  });
+
   it("saves the plain page as soon as it is chosen, keeping the dials", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -64,10 +99,15 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Application background" }));
-    await user.click(await screen.findByRole("option", { name: "None" }));
+    await user.click(source("None"));
 
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "none", patternSpeed: 80 });
+    // It says which ground it replaced, so choosing that source brings it back.
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...dials,
+      kind: "none",
+      previous: { kind: "pixels" },
+      patternSpeed: 80,
+    });
     expect(screen.queryByRole("button", { name: "Upload photo" })).not.toBeInTheDocument();
   });
 
@@ -83,8 +123,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Application background" }));
-    await user.click(await screen.findByRole("option", { name: "Your photo" }));
+    await user.click(source("Your photo"));
 
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole("img", { name: "No photo chosen" })).toBeInTheDocument();
@@ -94,11 +133,12 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "photo", backgroundId: PHOTO_ID });
   });
 
-  it("shows Zen built-in previews and saves the selected one as the workspace ground", async () => {
+  it("draws the picture its tile shows at once, and opens the catalog for another", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const preset = ZEN_BUILTIN_BACKGROUNDS[0];
-    render(
+    const other = ZEN_BUILTIN_BACKGROUNDS[5];
+    const { rerender } = render(
       <AppBackgroundSettings
         background={DEFAULT_APP_BACKGROUND}
         library={library()}
@@ -106,39 +146,53 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Application background" }));
-    await user.click(await screen.findByRole("option", { name: "Built-in picture" }));
-
-    expect(screen.getByRole("radio", { name: preset.title })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: `${preset.title} preview` })).toHaveAttribute(
-      "src",
-      preset.src,
-    );
-    await user.click(screen.getByRole("radio", { name: preset.title }));
-
+    await user.click(source("Pictures"));
     expect(onChange).toHaveBeenLastCalledWith({
       ...dials,
       kind: "builtin",
       presetId: preset.id,
     });
+
+    rerender(
+      <AppBackgroundSettings
+        background={{ ...DEFAULT_APP_BACKGROUND, kind: "builtin", presetId: preset.id }}
+        library={library()}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByText("All pictures").closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("img", { name: `${preset.title} preview` })).toHaveAttribute(
+      "src",
+      preset.src,
+    );
+    await user.click(screen.getByRole("radio", { name: other.title }));
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...dials,
+      kind: "builtin",
+      presetId: other.id,
+    });
   });
 
-  it("hides the pixel ground's Scene once Built-in picture is chosen, before a picture is picked", async () => {
+  it("offers a Scene only while the pixel ground is the source", async () => {
     const user = userEvent.setup();
-    render(
+    const { rerender } = render(
       <AppBackgroundSettings
         background={{ ...DEFAULT_APP_BACKGROUND, kind: "pixels", scene: "ridges" }}
         library={library()}
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByRole("combobox", { name: "Pixel ground scene" })).toBeInTheDocument();
+    await openAdjust(user);
+    expect(screen.getByRole("radiogroup", { name: "Pixel ground scene" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("combobox", { name: "Application background" }));
-    await user.click(await screen.findByRole("option", { name: "Built-in picture" }));
-
-    expect(screen.queryByRole("combobox", { name: "Pixel ground scene" })).toBeNull();
-    expect(screen.getByText("Built-in backgrounds")).toBeInTheDocument();
+    rerender(
+      <AppBackgroundSettings
+        background={{ ...DEFAULT_APP_BACKGROUND, kind: "flowing" }}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("radiogroup", { name: "Pixel ground scene" })).toBeNull();
   });
 
   it("saves the pixel ground in one choice, then picks its scene, sizes, shades, and stills it", async () => {
@@ -152,8 +206,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Application background" }));
-    await user.click(await screen.findByRole("option", { name: "Pixel ground" }));
+    await user.click(source("Pixels"));
     // It opens on Ridges at the four shades the scenes are drawn for.
     expect(onChange).toHaveBeenLastCalledWith({
       ...dials,
@@ -165,6 +218,7 @@ describe("AppBackgroundSettings", () => {
     const { scene: _scene, ...withoutScene } = DEFAULT_APP_BACKGROUND;
     const field = { ...withoutScene, kind: "pixels" as const };
     rerender(<AppBackgroundSettings background={field} library={library()} onChange={onChange} />);
+    await openAdjust(user);
     // The field is always printed: no "Off", and it dithers until told otherwise.
     const effect = screen.getByRole("group", { name: "Background effect" });
     expect(within(effect).queryByRole("button", { name: "Off" })).toBeNull();
@@ -175,11 +229,10 @@ describe("AppBackgroundSettings", () => {
     expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
     expect(screen.getByRole("slider", { name: "Colors" })).toBeInTheDocument();
     // A row saved before scenes existed shows Drift; the picker offers all four.
-    const scene = screen.getByRole("combobox", { name: "Pixel ground scene" });
-    expect(scene).toHaveTextContent("Drift");
-    await user.click(scene);
-    expect(await screen.findAllByRole("option")).toHaveLength(4);
-    await user.click(screen.getByRole("option", { name: "Burst" }));
+    const scene = within(screen.getByRole("radiogroup", { name: "Pixel ground scene" }));
+    expect(scene.getByRole("radio", { name: "Drift" })).toBeChecked();
+    expect(scene.getAllByRole("radio")).toHaveLength(4);
+    await user.click(scene.getByRole("radio", { name: "Burst" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "pixels", scene: "burst" }),
     );
@@ -221,8 +274,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Application background" }));
-    await user.click(await screen.findByRole("option", { name: "ASCII field" }));
+    await user.click(source("ASCII"));
 
     expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "characters" });
   });
@@ -238,8 +290,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Application background" }));
-    await user.click(await screen.findByRole("option", { name: "Flowing" }));
+    await user.click(source("Flowing"));
     expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "flowing" });
 
     const field = { ...DEFAULT_APP_BACKGROUND, kind: "flowing" as const };
@@ -361,7 +412,9 @@ describe("AppBackgroundSettings", () => {
     expect(
       within(tile).getByRole("img", { name: `${selected.title} preview` }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("radio")).toHaveLength(ZEN_BUILTIN_BACKGROUNDS.length);
+    expect(document.querySelectorAll(".settings-app-background__preset")).toHaveLength(
+      ZEN_BUILTIN_BACKGROUNDS.length,
+    );
 
     // The caption carries the motion, so the visible name drops the "animated"
     // the title ends with; the literal keeps this able to fail if it does not.
@@ -456,7 +509,7 @@ describe("AppBackgroundSettings", () => {
         onChange={onChange}
       />,
     );
-    expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Character size" })).toBeInTheDocument();
     expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
   });
@@ -509,13 +562,13 @@ describe("AppBackgroundSettings", () => {
         onChange={vi.fn()}
       />,
     );
-    // The catalog is the first group's fold, so it stands in the card with
-    // the Source row and names the picture in use on its closed row.
+    // The catalog is a fold under the tiles that names the picture in use on
+    // its closed row.
     const catalog = document.querySelector(".setgroup > details.settings-app-background__catalog");
-    expect(catalog?.querySelector("summary")).toHaveTextContent("Built-in backgrounds");
+    expect(catalog?.querySelector("summary")).toHaveTextContent("All pictures");
     expect(catalog?.querySelector("summary")).toHaveTextContent("Warm walnut");
     expect(catalog).not.toHaveAttribute("open");
-    await user.click(screen.getByText("Built-in backgrounds"));
+    await user.click(screen.getByText("All pictures"));
     expect(catalog).toHaveAttribute("open");
     expect(screen.getByRole("radio", { name: "Warm walnut" })).toBeChecked();
   });
@@ -552,11 +605,11 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    expect(screen.getByRole("combobox", { name: "Application background" })).toHaveTextContent(
-      "Pixel ground",
-    );
-    expect(screen.getByRole("combobox", { name: "Pixel ground scene" })).toHaveTextContent(
-      "Ridges",
+    expect(source("Pixels")).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Ridges", hidden: true })).toBeChecked();
+    // The closed fold says how it is drawn and where it shows.
+    expect(screen.getByText("Adjust").closest("summary")).toHaveTextContent(
+      "Ridges · Dither · Start screens",
     );
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -570,11 +623,8 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    expect(screen.getByRole("combobox", { name: "Application background" })).toHaveTextContent(
-      "None",
-    );
-    expect(screen.queryByRole("group", { name: "Background effect" })).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "Where the background shows" })).toBeNull();
+    expect(source("None")).toBeChecked();
+    expect(screen.queryByText("Adjust")).toBeNull();
   });
 
   it("has no separate sidebar switch when the ground is behind everything", async () => {
@@ -591,8 +641,15 @@ describe("AppBackgroundSettings", () => {
     expect(screen.queryByRole("switch", { name: "Cover the sidebar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("slider", { name: "Photo strength" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("combobox", { name: "Where the background shows" }));
-    await user.click(await screen.findByRole("option", { name: "Everything" }));
+    await openAdjust(user);
+    await user.click(
+      within(screen.getByRole("group", { name: "Where the background shows" })).getByRole(
+        "button",
+        {
+          name: "Everything",
+        },
+      ),
+    );
     expect(onChange).toHaveBeenLastCalledWith({ ...walnut, scope: "everywhere" });
 
     rerender(
@@ -774,31 +831,28 @@ describe("AppBackgroundSettings", () => {
   describe("character field customization", () => {
     const characters = { ...DEFAULT_APP_BACKGROUND, kind: "characters" as const };
 
-    async function openCustomize(user: ReturnType<typeof userEvent.setup>) {
-      await user.click(screen.getByText("Customize"));
-    }
-
-    it("offers Customize only while the character field is the ground", () => {
+    it("offers its characters only while the character field is the ground", async () => {
+      const user = userEvent.setup();
       const { rerender } = render(
         <AppBackgroundSettings
           background={{ ...DEFAULT_APP_BACKGROUND, kind: "none" }}
           onChange={vi.fn()}
         />,
       );
-      expect(screen.queryByText("Customize")).toBeNull();
+      expect(screen.queryByText("Adjust")).toBeNull();
       rerender(<AppBackgroundSettings background={characters} onChange={vi.fn()} />);
-      expect(screen.getByText("Customize")).toBeInTheDocument();
+      await openAdjust(user);
+      expect(screen.getByRole("textbox", { name: "Characters" })).toBeInTheDocument();
     });
 
     it("updates the ground as a person types their own characters", async () => {
       const user = userEvent.setup();
       const onChange = vi.fn();
       render(<AppBackgroundSettings background={characters} onChange={onChange} />);
-      await openCustomize(user);
+      await openAdjust(user);
       const field = screen.getByRole("textbox", { name: "Characters" });
       await user.clear(field);
       await user.type(field, "01");
-      expect(screen.getByRole("img", { name: "Character preview" })).toHaveTextContent("01");
       expect(onChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ kind: "characters", characterSet: "01" }),
       );
@@ -813,7 +867,7 @@ describe("AppBackgroundSettings", () => {
           onChange={onChange}
         />,
       );
-      await openCustomize(user);
+      await openAdjust(user);
       const field = screen.getByRole("textbox", { name: "Characters" });
       await user.type(field, "😀");
       expect(onChange).not.toHaveBeenCalled();
@@ -824,7 +878,7 @@ describe("AppBackgroundSettings", () => {
       const user = userEvent.setup();
       const onChange = vi.fn();
       render(<AppBackgroundSettings background={characters} onChange={onChange} />);
-      await openCustomize(user);
+      await openAdjust(user);
       fireEvent.change(screen.getByRole("slider", { name: "Density" }), {
         target: { value: "80" },
       });
@@ -848,7 +902,7 @@ describe("AppBackgroundSettings", () => {
           onChange={onChange}
         />,
       );
-      await openCustomize(user);
+      await openAdjust(user);
       await user.click(screen.getByRole("button", { name: "Reset" }));
       const next = onChange.mock.calls.at(-1)?.[0];
       expect(next).toMatchObject({ kind: "characters" });
@@ -865,7 +919,7 @@ describe("AppBackgroundSettings", () => {
       render(
         <AppBackgroundSettings background={characters} onChange={onChange} onPreview={onPreview} />,
       );
-      await openCustomize(user);
+      await openAdjust(user);
       const pattern = screen.getByRole("combobox", { name: "Character pattern" });
       expect(pattern).toHaveTextContent("All in turn");
       await user.click(pattern);
@@ -898,14 +952,14 @@ describe("AppBackgroundSettings", () => {
       it("lists a plugin's grounds under From plugins, and no group when there are none", async () => {
         const user = userEvent.setup();
         const first = renderWith([]);
-        await openCustomize(user);
+        await openAdjust(user);
         await user.click(screen.getByRole("combobox", { name: "Starter character set" }));
         expect(await screen.findByRole("option", { name: "Binary" })).toBeInTheDocument();
         expect(screen.queryByText("From plugins")).toBeNull();
         first.unmount();
 
         renderWith([nightDots]);
-        await openCustomize(user);
+        await openAdjust(user);
         await user.click(screen.getByRole("combobox", { name: "Starter character set" }));
         expect(await screen.findByText("From plugins")).toBeInTheDocument();
         expect(
@@ -917,7 +971,7 @@ describe("AppBackgroundSettings", () => {
         const user = userEvent.setup();
         const onChange = vi.fn();
         renderWith([nightDots], { ...characters, characterSpeed: 10 }, onChange);
-        await openCustomize(user);
+        await openAdjust(user);
         await user.click(screen.getByRole("combobox", { name: "Starter character set" }));
         await user.click(await screen.findByRole("option", { name: "Night dots (Night pack)" }));
         expect(onChange).toHaveBeenCalledTimes(1);
@@ -937,7 +991,7 @@ describe("AppBackgroundSettings", () => {
         const user = userEvent.setup();
         const copy = { ...characters, characterSet: "AB", characterDensity: 60 };
         const { rerender } = renderWith([nightDots], copy);
-        await openCustomize(user);
+        await openAdjust(user);
         rerender(
           <PluginGroundsContext.Provider value={[]}>
             <AppBackgroundSettings background={copy} onChange={vi.fn()} />
@@ -957,7 +1011,7 @@ describe("AppBackgroundSettings", () => {
       render(
         <AppBackgroundSettings background={characters} onChange={onChange} onPreview={onPreview} />,
       );
-      await openCustomize(user);
+      await openAdjust(user);
       const density = screen.getByRole("slider", { name: "Density" });
       fireEvent.change(density, { target: { value: "60" } });
       fireEvent.change(density, { target: { value: "70" } });
@@ -978,7 +1032,7 @@ describe("AppBackgroundSettings", () => {
     it("clears the typed text and the note when Reset is pressed", async () => {
       const user = userEvent.setup();
       render(<AppBackgroundSettings background={characters} onChange={vi.fn()} />);
-      await openCustomize(user);
+      await openAdjust(user);
       const field = screen.getByRole("textbox", { name: "Characters" });
       await user.type(field, "😀");
       expect(screen.getByText(/Emoji and spaces are left out/)).toBeInTheDocument();
@@ -986,5 +1040,149 @@ describe("AppBackgroundSettings", () => {
       expect(screen.queryByText(/Emoji and spaces are left out/)).toBeNull();
       expect(field).toHaveValue(DEFAULT_CHARACTER_SET);
     });
+  });
+
+  describe("bringing back what None put aside", () => {
+    /** The rows over a background they can really change, as the window holds it. */
+    function openBackground(
+      background: Parameters<typeof decodeAppBackground>[0],
+      overrides: Partial<BackgroundImageLibrary> = {},
+    ) {
+      const saved: Array<AppBackground> = [];
+      const photos = library(overrides);
+      function Rows() {
+        const [current, setCurrent] = useState(decodeAppBackground(background));
+        return (
+          <AppBackgroundSettings
+            background={current}
+            library={photos}
+            onChange={(next) => {
+              // The host and its journal hand back what the contract reads, so a
+              // choice the contract would drop is lost here as after a restart.
+              const stored = decodeThemeSettings(
+                JSON.parse(JSON.stringify({ ...DEFAULT_THEME_SETTINGS, appBackground: next })),
+              ).appBackground;
+              saved.push(stored);
+              setCurrent(stored);
+            }}
+          />
+        );
+      }
+      const user = userEvent.setup();
+      const { unmount } = render(<Rows />);
+      return {
+        leave: unmount,
+        saved,
+        choose: async (name: string) => {
+          await user.click(source(name));
+        },
+      };
+    }
+
+    it.each([
+      [
+        "Your photo",
+        {
+          kind: "photo",
+          backgroundId: PHOTO_ID,
+          effect: "dither",
+          effectCell: 6,
+          effectTones: 5,
+          photoOpacity: 71,
+          motion: "wave",
+          scope: "everywhere",
+          coversSidebar: true,
+        },
+      ],
+      [
+        "ASCII",
+        {
+          kind: "characters",
+          characterSet: "01",
+          characterDensity: 80,
+          characterSpeed: 10,
+          characterPattern: "rings",
+          scope: "everywhere",
+        },
+      ],
+      ["Pictures", { kind: "builtin", presetId: "soft-glow", photoOpacity: 30 }],
+      ["Pixels", { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID, effectTones: 6 }],
+      ["Flowing", { kind: "flowing", motion: "still" }],
+    ])("brings %s back with its tuning after None", async (name, background) => {
+      const view = openBackground(background);
+
+      await view.choose("None");
+      const plain = view.saved.at(-1);
+      expect(plain).toMatchObject({ kind: "none" });
+      // The page is plain in every way but what it remembers.
+      expect(plain).not.toHaveProperty("backgroundId");
+      expect(plain).not.toHaveProperty("presetId");
+
+      await view.choose(name);
+      await waitFor(() => expect(view.saved).toHaveLength(2));
+      expect(view.saved.at(-1)).toEqual(decodeAppBackground(background));
+    });
+
+    it("starts another source from its own defaults, not from what None put aside", async () => {
+      const view = openBackground({ kind: "builtin", presetId: "soft-glow" });
+
+      await view.choose("None");
+      await view.choose("Pixels");
+
+      expect(view.saved.at(-1)).toMatchObject({ kind: "pixels", scene: "ridges" });
+      expect(view.saved.at(-1)).not.toHaveProperty("presetId");
+    });
+
+    it("asks for a photo again when the remembered one has left the library", async () => {
+      const list = vi.fn(async () => []);
+      const view = openBackground({ kind: "photo", backgroundId: PHOTO_ID }, { list });
+
+      await view.choose("None");
+      await view.choose("Your photo");
+
+      expect(await screen.findByRole("img", { name: "No photo chosen" })).toBeVisible();
+      await waitFor(() => expect(list).toHaveBeenCalled());
+      expect(view.saved).toHaveLength(1);
+      expect(view.saved.at(-1)).toMatchObject({ kind: "none" });
+    });
+
+    it("keeps the remembered photo when the library cannot be read", async () => {
+      const view = openBackground(
+        { kind: "photo", backgroundId: PHOTO_ID },
+        { list: vi.fn(async () => Promise.reject(new Error("offline"))) },
+      );
+
+      await view.choose("None");
+      await view.choose("Your photo");
+
+      await waitFor(() =>
+        expect(view.saved.at(-1)).toMatchObject({ kind: "photo", backgroundId: PHOTO_ID }),
+      );
+    });
+
+    it.each(["a later choice", "leaving the page"])(
+      "lets %s stand over a photo the library answers for afterwards",
+      async (what) => {
+        const answers: Array<(photos: ReadonlyArray<SidebarBackgroundMetadata>) => void> = [];
+        const view = openBackground(
+          { kind: "photo", backgroundId: PHOTO_ID },
+          { list: () => new Promise((resolve) => answers.push(resolve)) },
+        );
+
+        await view.choose("None");
+        await view.choose("Your photo");
+        if (what === "a later choice") await view.choose("Flowing");
+        else view.leave();
+        const before = view.saved.length;
+        await act(async () => {
+          for (const answer of answers) answer([photo(PHOTO_ID, "harbour.png")]);
+        });
+
+        expect(view.saved).toHaveLength(before);
+        expect(view.saved.at(-1)).toMatchObject({
+          kind: what === "a later choice" ? "flowing" : "none",
+        });
+      },
+    );
   });
 });

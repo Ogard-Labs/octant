@@ -4,7 +4,7 @@ import { decodeProviderInstance, decodeProviderModelId } from "@octant/contracts
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import type { PickerGroup } from "@octant/domain";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { act, useState } from "react";
+import { act, useState, type ComponentProps } from "react";
 import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -575,7 +575,7 @@ describe("CodeComposerAdapter", () => {
 
     async function openPreview(user: ReturnType<typeof userEvent.setup>) {
       await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Preview comparison" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Preview comparison…" }));
       return within(await screen.findByRole("dialog", { name: "Preview comparison" }));
     }
 
@@ -732,6 +732,52 @@ describe("CodeComposerAdapter", () => {
       }
     });
 
+    it("starts in the first model and says what is wrong under the model at fault", async () => {
+      const user = userEvent.setup();
+      render(<CodeComposerAdapter {...setup()} />);
+      const dialog = await openPreview(user);
+      const first = dialog.getByRole("combobox", { name: "Model 1" });
+      await waitFor(() => expect(first).toHaveFocus());
+      const third = dialog.getByRole("combobox", { name: "Model 3" });
+      await user.click(third);
+      await user.click(await screen.findByRole("option", { name: "Local Codex — Model One" }));
+      const problem = dialog.getByRole("alert");
+      expect(third).toHaveAttribute("aria-invalid", "true");
+      expect(third).toHaveAccessibleDescription(/selected twice/);
+      expect(first).not.toHaveAttribute("aria-invalid");
+      const fourth = dialog.getByRole("combobox", { name: "Model 4" });
+      expect(third.compareDocumentPosition(problem)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(problem.compareDocumentPosition(fourth)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("offers a way to set up a provider in place of a form that cannot be filled in", async () => {
+      const user = userEvent.setup();
+      const onOpenSettings = vi.fn();
+      const props = { ...setup(), onOpenSettings };
+      const group = twoModelGroup();
+      const oneModel = {
+        ...group,
+        sections: group.sections.map((section) => ({
+          ...section,
+          models: section.models.slice(0, 1),
+        })),
+      };
+      const view = render(<CodeComposerAdapter {...props} providerGroups={[oneModel]} />);
+      const dialog = await openPreview(user);
+      expect(
+        dialog.getByText("A comparison needs two ready models. My Repo has one."),
+      ).toBeVisible();
+      expect(dialog.queryByRole("combobox")).toBeNull();
+      expect(dialog.queryByRole("textbox")).toBeNull();
+      // The form comes as soon as there is something to compare.
+      view.rerender(<CodeComposerAdapter {...props} providerGroups={[group]} />);
+      expect(dialog.getAllByRole("combobox")).toHaveLength(4);
+      view.rerender(<CodeComposerAdapter {...props} providerGroups={[oneModel]} />);
+      await user.click(dialog.getByRole("button", { name: "Set up a provider" }));
+      expect(onOpenSettings).toHaveBeenCalledOnce();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
     it("withdraws the preview when the Project no longer has a repository", async () => {
       const user = userEvent.setup();
       const props = setup();
@@ -743,7 +789,7 @@ describe("CodeComposerAdapter", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
       expect(await screen.findByRole("menuitem", { name: "Choose file…" })).toBeVisible();
-      expect(screen.queryByRole("menuitem", { name: "Preview comparison" })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: "Preview comparison…" })).toBeNull();
     });
   });
 
@@ -1335,7 +1381,7 @@ describe("CodeComposerAdapter", () => {
         onCreateThread={onCreateThread}
       />,
     );
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Auto");
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName("Access: Auto");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Ship it");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
@@ -1346,8 +1392,10 @@ describe("CodeComposerAdapter", () => {
     rendered.unmount();
 
     render(<CodeComposerAdapter {...defaultProps} defaultPermissionMode="auto" />);
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Ask first");
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Ask first",
+    );
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     expect(await screen.findByRole("menuitemradio", { name: "Auto" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -2022,7 +2070,7 @@ describe("CodeComposerAdapter", () => {
   it("renders the mode picker at the default mode", () => {
     const html = renderToStaticMarkup(<CodeComposerAdapter {...defaultProps} />);
     expect(html).toContain("Ask first");
-    expect(html).toContain('aria-label="Mode: Ask first"');
+    expect(html).toContain('aria-label="Access: Ask first"');
   });
 
   it("renders disabled send button when empty", () => {
@@ -2190,7 +2238,7 @@ describe("CodeComposerAdapter interactions", () => {
     );
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Plan this change");
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
@@ -2203,26 +2251,65 @@ describe("CodeComposerAdapter interactions", () => {
     });
   });
 
-  it("keeps the chosen approval mode when the draft switches Project", async () => {
+  it("follows the Project's access until the person picks one, then keeps the pick across Projects", async () => {
     const user = userEvent.setup();
-    const onPermissionModeChange = vi.fn();
-    const rendered = render(
-      <CodeComposerAdapter {...defaultProps} onPermissionModeChange={onPermissionModeChange} />,
+    const onCreateThread = vi.fn();
+    const drafts = createNewTaskDrafts();
+    const otherProject = "00000000-0000-0000-0000-000000000002" as ProjectId;
+    const composer = (props: Partial<ComponentProps<typeof CodeComposerAdapter>>) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+          <CodeComposerAdapter {...defaultProps} onCreateThread={onCreateThread} {...props} />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
     );
+    const access = () => screen.getByRole("button", { name: /^Access:/ });
+    const rendered = render(composer({ defaultPermissionMode: "full-access" }));
+    expect(access()).toHaveAccessibleName("Access: Full access");
 
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
-    expect(onPermissionModeChange).toHaveBeenCalledWith("plan");
+    // Another Project, or the first one's settings read late, moves it.
+    rendered.rerender(composer({ projectId: otherProject, defaultPermissionMode: "plan" }));
+    expect(access()).toHaveAccessibleName("Access: Plan");
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+    expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({ executionPolicy: "plan" });
 
+    // A default the person never touched is not remembered as their pick.
     rendered.unmount();
-    render(
+    const reopened = render(composer({ defaultPermissionMode: "ask-first" }));
+    expect(access()).toHaveAccessibleName("Access: Ask first");
+
+    await user.click(access());
+    await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
+    reopened.rerender(composer({ projectId: otherProject, defaultPermissionMode: "full-access" }));
+    expect(access()).toHaveAccessibleName("Access: Plan");
+    reopened.unmount();
+    render(composer({ defaultPermissionMode: "full-access" }));
+    expect(access()).toHaveAccessibleName("Access: Plan");
+  });
+
+  it("names no access and sends none while the default has not been read", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    const { defaultPermissionMode: _unread, ...props } = defaultProps;
+    const rendered = render(
       <CodeComposerAdapter
-        {...defaultProps}
-        defaultPermissionMode="plan"
-        onPermissionModeChange={onPermissionModeChange}
+        {...props}
+        defaultPermissionMode={undefined}
+        onCreateThread={onCreateThread}
       />,
     );
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Plan");
+    expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+    expect(onCreateThread.mock.calls[0]?.[0]).not.toHaveProperty("executionPolicy");
+
+    rendered.rerender(
+      <CodeComposerAdapter {...props} defaultPermissionMode="plan" onCreateThread={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: "Access: Plan" })).toBeVisible();
   });
 
   it("submits on Enter and cancels on Escape", async () => {
@@ -2756,14 +2843,14 @@ describe("CodeComposerAdapter interactions", () => {
       </NewTaskDraftsContext.Provider>
     );
     const rendered = render(view);
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Plan");
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName("Access: Plan");
 
     rendered.unmount();
     render(view);
 
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Plan");
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName("Access: Plan");
   });
 
   describe("in a Project on a server", () => {
@@ -2859,10 +2946,10 @@ describe("CodeComposerAdapter interactions", () => {
       // A habit remembered on this host does not choose a worktree on a server.
       expect(whereChip()).not.toHaveTextContent("New worktree");
       await waitFor(() => expect(whereChip()).toHaveTextContent("main"));
-      expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
-        "Mode: Full access",
+      expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+        "Access: Full access",
       );
-      await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+      await user.click(screen.getByRole("button", { name: /^Access:/ }));
       const levels = (await screen.findAllByRole("menuitemradio")).map((item) => item.textContent);
       expect(levels.length).toBeGreaterThan(2);
       await user.keyboard("{Escape}");

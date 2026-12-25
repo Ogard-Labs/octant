@@ -14,7 +14,7 @@ import { FolderPlus } from "../ui/icons";
 import { SettingRow } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { FirstRunHandoffProject, FirstRunTaskMode } from "./firstRunHandoffModel";
 
@@ -356,7 +356,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
     <div className="first-run__step">
       <p className="first-run__intro">
         {props.allowNoProject
-          ? "With No project, Octant creates a private folder when you send your first message."
+          ? "With No Project, Octant creates a private folder when you send your first message."
           : "Choose a folder for your first thread. Your access settings stay the same."}
       </p>
 
@@ -373,7 +373,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
               type="button"
               variant="outline"
             >
-              {props.selectedProjectId === undefined ? "No project" : "Use No project"}
+              {props.selectedProjectId === undefined ? "No Project" : "Use No Project"}
             </OctantButton>
           ) : null}
           <div className="setgroup">
@@ -383,26 +383,21 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
               scope="app"
               settingId="first-run-task-project"
             >
-              <OctantRadioGroup
-                appearance="segmented"
+              <OctantSelectField
                 aria-label="First thread folder"
                 disabled={importing}
                 onValueChange={(next) => {
                   const selected = props.projects.find((project) => String(project.id) === next);
                   if (selected !== undefined) props.onSelectProject(selected.id);
                 }}
+                options={props.projects.map((project) => ({
+                  id: String(project.id),
+                  label: project.name,
+                }))}
+                placeholder="Choose a folder"
+                popupAlign="start"
                 value={props.selectedProjectId === undefined ? "" : String(props.selectedProjectId)}
-              >
-                {props.projects.map((project) => (
-                  <OctantRadioGroupItem
-                    appearance="segmented"
-                    key={String(project.id)}
-                    value={String(project.id)}
-                  >
-                    {project.name}
-                  </OctantRadioGroupItem>
-                ))}
-              </OctantRadioGroup>
+              />
             </SettingRow>
           </div>
         </section>

@@ -166,10 +166,11 @@ describe("TurnActivityRows", () => {
         }}
         liveCommand={{ id: "ls", turnStartedAt: new Date(Date.now() - 6_000).toISOString() }}
         running
-        waitingOnPerson
+        heldOn="approval"
       />,
     );
-    expect(screen.getByRole("button", { name: "bash, needs you" })).toBeInTheDocument();
+    const call = screen.getByRole("button", { name: "bash, needs you: permission" });
+    expect(call.closest("details")).toHaveAttribute("data-state", "waiting");
     expect(container.querySelector(".octant-spinner")).toBeNull();
     expect(container.querySelector(".turn-activity__duration")).toBeNull();
   });
@@ -506,7 +507,6 @@ describe("TurnActivityRows", () => {
       <TurnActivityRows
         running={false}
         settled
-        workedFor="Worked for 5s"
         activity={{
           reasoning: "",
           rows: [
@@ -546,7 +546,6 @@ describe("TurnActivityRows", () => {
     expect(failure.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("File unavailable")).toBeVisible();
     expect(last).toHaveAccessibleDescription("button.ts");
-    expect(screen.getAllByText("Worked for 5s")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: /2 tool calls/ }));
     await user.click(screen.getByRole("button", { name: "Edit, done" }));
     expect(screen.getByText("Updated the page")).toBeVisible();
@@ -1089,15 +1088,10 @@ describe("a run of reads and searches", () => {
     expect(disclosure("Read 2 files, searched 1 time, done").open).toBe(true);
   });
 
-  it("states the duration once in the settled fold's summary", () => {
-    render(
-      <TurnActivityRows activity={looks} running={false} settled workedFor="Worked for 1m 5s" />,
-    );
-    expect(screen.getAllByText(/Worked for/)).toHaveLength(1);
+  it("counts what the settled turn did in the fold's summary", () => {
+    render(<TurnActivityRows activity={looks} running={false} settled />);
     expect(
-      screen.getByRole("button", {
-        name: "Worked for 1m 5s · 4 tool calls: 2 reads, 1 search, 1 edit",
-      }),
+      screen.getByRole("button", { name: "4 tool calls: 2 reads, 1 search, 1 edit" }),
     ).toBeVisible();
   });
 });
@@ -1462,22 +1456,6 @@ describe("the quiet Reply detail levels", () => {
       "aria-expanded",
       "false",
     );
-  });
-
-  it("keeps a settled turn's duration, which Low's fold carries, at both quiet levels", async () => {
-    const user = userEvent.setup();
-    for (const level of ["failures", "answers"] as const) {
-      const view = render(
-        atLevel(
-          level,
-          <TurnActivityRows activity={turn} running={false} settled workedFor="Worked for 1m 5s" />,
-        ),
-      );
-      expect(screen.getByText("Worked for 1m 5s")).toBeVisible();
-      await user.click(screen.getByRole("button", { name: /steps hidden/ }));
-      expect(screen.getByText("Worked for 1m 5s")).toBeVisible();
-      view.unmount();
-    }
   });
 
   it("Answers only keeps a waiting subagent of a turn with no tool rows and hides a finished one", async () => {

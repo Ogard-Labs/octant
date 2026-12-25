@@ -4,20 +4,33 @@ import {
   decodeCanvasActor,
   decodeCanvasDefinition,
   decodeCanvasId,
+  decodeCanvasVersionId,
   type CanvasDesignSystem,
 } from "@octant/contracts/canvas";
 import { decodeCanvasLibraryResult } from "@octant/contracts/canvas-library";
-import { decodeCanvasChoiceAnswersOutcome, decodeProjectId } from "@octant/contracts";
+import {
+  decodeCanvasChoiceAnswersOutcome,
+  decodeProjectId,
+  decodeUtcTimestamp,
+} from "@octant/contracts";
 import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { canvasContributedLookSource } from "@octant/domain/canvas-library-policy";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { Schema } from "effect";
-import { ArtifactLibraryHeader } from "../artifacts/ArtifactLibraryView";
+import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
+import { ArtifactLibraryHeader, ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
+import { ArtifactTemplateDialog } from "../artifacts/ArtifactTemplateDialog";
+import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { CanvasDesignSystemPanel } from "../canvas/CanvasDesignSystemPanel";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasGeneratorDialog } from "../canvas/CanvasGeneratorDialog";
+import { CanvasPowerPointDownloadDialog } from "../canvas/CanvasPowerPointDownloadDialog";
+import { CanvasSpreadsheetDownloadDialog } from "../canvas/CanvasSpreadsheetDownloadDialog";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { modelPickerGroups, VISUAL_NOW } from "./fixtures";
+import { Surface } from "../surface/SurfaceHeader";
+import { ARTIFACT_PREVIEWS } from "./artifactPreviewFixtures";
+import { CANVAS_RECIPES } from "./canvasRecipeFixtures";
+import { ARTIFACT_LISTING, modelPickerGroups, VISUAL_NOW } from "./fixtures";
 
 const noop = (): void => undefined;
 
@@ -46,6 +59,34 @@ const PICTURES = Schema.decodeUnknownSync(Schema.Array(ArtifactLibraryImageEntry
   picture(3, "image/png", {}),
 ]);
 
+/** The bytes of each: a drawn stand-in, in the colours its request names. */
+async function pictureBytes(entry: ArtifactLibraryImageEntry): Promise<Blob> {
+  const at = PICTURES.findIndex((candidate) => candidate.attachmentId === entry.attachmentId);
+  const [ground, shape] = PICTURE_COLOURS[at] ?? PICTURE_COLOURS[2];
+  const canvas = document.createElement("canvas");
+  canvas.width = 240;
+  canvas.height = 240;
+  const pen = canvas.getContext("2d");
+  if (pen !== null) {
+    pen.fillStyle = ground;
+    pen.fillRect(0, 0, 240, 240);
+    pen.fillStyle = shape;
+    pen.beginPath();
+    pen.arc(150, 100, 56, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillRect(0, 176, 240, 64);
+  }
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob ?? new Blob()), entry.mime);
+  });
+}
+
+const PICTURE_COLOURS = [
+  ["linen", "midnightblue"],
+  ["wheat", "sienna"],
+  ["beige", "darkolivegreen"],
+] as const;
+
 function GeneratorScene() {
   const groups = modelPickerGroups();
   return (
@@ -54,7 +95,7 @@ function GeneratorScene() {
       initialKind="look"
       onClose={noop}
       onStart={async () => undefined}
-      pictures={{ list: async () => PICTURES, read: async () => new Blob() }}
+      pictures={{ list: async () => PICTURES, read: pictureBytes }}
       project={{
         mode: "code",
         projectId: decodeProjectId("00000000-0000-4000-8000-000000000101"),
@@ -221,30 +262,172 @@ function ChoiceKeepScene() {
   );
 }
 
+const STARTS = {
+  onStart: noop,
+  onOpenImageStudio: noop,
+  onFromTemplate: noop,
+  onNewLook: noop,
+};
+
+const NOTHING_MADE: ArtifactLibraryListing = {
+  ...ARTIFACT_LISTING,
+  entries: [],
+  projects: [],
+  tags: [],
+  matchCount: 0,
+};
+
+/** Pictures for the first cards; a card the host drew nothing for shows its kind. */
+const GALLERY: ArtifactLibraryListing = {
+  ...ARTIFACT_LISTING,
+  entries: ARTIFACT_LISTING.entries.map((entry) => {
+    const markup =
+      entry.title === "Launch plan"
+        ? ARTIFACT_PREVIEWS.chart
+        : entry.title === "Q3 report"
+          ? ARTIFACT_PREVIEWS.document
+          : entry.title === "Build times by week"
+            ? ARTIFACT_PREVIEWS.dark
+            : undefined;
+    return markup === undefined ? entry : { ...entry, preview: { format: "svg", markup } };
+  }),
+};
+
+function ArtifactsScene(props: { readonly listing: ArtifactLibraryListing }) {
+  return (
+    <Surface ariaLabel="Artifact library" header={<ArtifactLibraryHeader {...STARTS} />}>
+      <ArtifactLibraryView
+        {...STARTS}
+        busy={false}
+        filters={{ ...INITIAL_ARTIFACT_FILTERS, tab: "all" }}
+        listing={props.listing}
+        observedAt={VISUAL_NOW}
+        onFiltersChange={noop}
+        onOpen={noop}
+        onViewChange={noop}
+        pageHeader="shell"
+        view="gallery"
+      />
+    </Surface>
+  );
+}
+
+function TemplatesScene() {
+  return (
+    <ArtifactTemplateDialog
+      client={{ recipes: async () => ({ recipes: [...CANVAS_RECIPES] }) }}
+      onClose={noop}
+      onNewTemplate={noop}
+      onStart={noop}
+    />
+  );
+}
+
+const VERSION_ID = decodeCanvasVersionId("00000000-0000-4000-8000-000000000740");
+const base = { schemaVersion: CANVAS_SCHEMA_VERSION } as const;
+
+/** A workbook of two sheets and a deck of two slides, as one version holds them. */
+const DOWNLOADS = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Quarterly sales",
+  sourceManifest: [],
+  provenance: chatProvenance,
+  blocks: [
+    {
+      ...base,
+      kind: "spreadsheet",
+      blockId: "sales",
+      title: "Quarterly sales",
+      sheets: [
+        ["regions", "By region", 9],
+        ["forecast", "Forecast", 2],
+      ].map(([sheetId, name, rows]) => ({
+        sheetId,
+        name,
+        columns: [
+          { id: "region", label: "Region", type: "text" },
+          { id: "units", label: "Units sold this quarter", type: "number" },
+          { id: "revenue", label: "Revenue", type: "number" },
+          { id: "owner", label: "Owner", type: "text" },
+        ],
+        rows: Array.from({ length: Number(rows) }, (_, at) => ({
+          id: `row-${String(at)}`,
+          cells: [
+            ["North", "South and islands", "West"][at % 3],
+            120 + at * 13,
+            1839.5 * (at + 1),
+            "Ada",
+          ],
+        })),
+      })),
+    },
+    {
+      ...base,
+      kind: "rich-text",
+      blockId: "results",
+      text: "The storefront opened in three regions.\n- North\n- South and islands",
+    },
+    { ...base, kind: "metric", blockId: "retention", label: "Retention", value: 87, unit: "%" },
+    {
+      ...base,
+      kind: "deck",
+      blockId: "review",
+      title: "Launch review",
+      header: "Freight review",
+      footer: "Q3",
+      slides: [
+        {
+          slideId: "results",
+          blockId: "results",
+          title: "Results",
+          takeaway: "Every region grew this quarter",
+        },
+        { slideId: "retention", blockId: "retention", title: "Retention" },
+      ],
+    },
+  ],
+});
+
+function SaveSpreadsheetScene(props: { readonly format: "csv" | "xlsx" }) {
+  const workbooks = DOWNLOADS.blocks.filter((block) => block.kind === "spreadsheet");
+  return (
+    <CanvasSpreadsheetDownloadDialog
+      format={props.format}
+      headVersionId={VERSION_ID}
+      onClose={noop}
+      onDownload={noop}
+      source={{ versionId: VERSION_ID, sequence: 3, definition: DOWNLOADS, workbooks }}
+    />
+  );
+}
+
+function SavePowerPointScene() {
+  const decks = DOWNLOADS.blocks.filter((block) => block.kind === "deck");
+  return (
+    <CanvasPowerPointDownloadDialog
+      headVersionId={VERSION_ID}
+      onClose={noop}
+      onDownload={noop}
+      source={{
+        versionId: VERSION_ID,
+        sequence: 3,
+        definition: DOWNLOADS,
+        createdAt: decodeUtcTimestamp(VISUAL_NOW),
+        decks,
+      }}
+    />
+  );
+}
+
 export const CANVAS_MAKING_RENDERERS = [
   { id: "canvas-generator-references", render: () => <GeneratorScene /> },
   { id: "canvas-look-skills", render: () => <LookSkillsScene /> },
   { id: "canvas-choice-keep", render: () => <ChoiceKeepScene /> },
-  {
-    id: "artifacts-header-generator",
-    render: () => (
-      <div className="visual-check__pane visual-check__pane--padded">
-        <ArtifactLibraryHeader
-          onCreate={noop}
-          onNewDesign={noop}
-          onNewLook={noop}
-          onNewTemplate={noop}
-          onOpenImageStudio={noop}
-        />
-      </div>
-    ),
-  },
-  {
-    id: "artifacts-header-quick-start",
-    render: () => (
-      <div className="visual-check__pane visual-check__pane--padded">
-        <ArtifactLibraryHeader onCreate={noop} onNewDesign={noop} onQuickStart={noop} />
-      </div>
-    ),
-  },
+  { id: "artifacts-header-generator", render: () => <ArtifactsScene listing={NOTHING_MADE} /> },
+  { id: "artifacts-header-quick-start", render: () => <ArtifactsScene listing={GALLERY} /> },
+  { id: "artifacts-gallery", render: () => <ArtifactsScene listing={GALLERY} /> },
+  { id: "artifacts-templates", render: () => <TemplatesScene /> },
+  { id: "canvas-save-excel", render: () => <SaveSpreadsheetScene format="xlsx" /> },
+  { id: "canvas-save-csv", render: () => <SaveSpreadsheetScene format="csv" /> },
+  { id: "canvas-save-powerpoint", render: () => <SavePowerPointScene /> },
 ];

@@ -391,6 +391,18 @@ function Fields() {
             children: <OctantCheckbox aria-label="Checked" defaultChecked />,
           },
           {
+            state: "mixed",
+            note: "indeterminate: some but not all; pressing it asks for the rest",
+            children: (
+              <OctantCheckbox
+                aria-label="Mixed"
+                checked={false}
+                indeterminate
+                onChange={() => undefined}
+              />
+            ),
+          },
+          {
             state: "hover",
             note: HOVER_PRESSED_NOTE,
             children: <OctantCheckbox aria-label="Hover" />,

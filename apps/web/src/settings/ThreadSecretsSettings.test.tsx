@@ -29,6 +29,7 @@ const full: ThreadSecretsHostView = {
 
 function setup(status: "accepted" | "refused" | "throws" = "accepted") {
   let view = full;
+  const user = userEvent.setup();
   const sent: ThreadSecretAction[] = [];
   const client: ThreadSecretsClient = {
     read: vi.fn(),
@@ -43,19 +44,37 @@ function setup(status: "accepted" | "refused" | "throws" = "accepted") {
     },
   };
   render(<ThreadSecretsSettings client={client} />);
-  return { sent };
+  return { sent, user };
 }
 
+const revokeButton = () =>
+  screen.findByRole("button", { name: "Revoke Deploy token, DEPLOY_TOKEN" });
+
 describe("secrets in Settings", () => {
-  it("names each active secret with its thread and time, and revokes one", async () => {
-    const { sent } = setup();
+  it("names each active secret with its thread and time, and revokes one once I confirm", async () => {
+    const { sent, user } = setup();
     expect(
       await screen.findByText("Until archived · Entered · Publish the preview · DEPLOY_TOKEN"),
     ).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Revoke Deploy token, DEPLOY_TOKEN" }),
+    // One list: a remembered secret stands under the active ones, and says so.
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Thread secrets",
+    ]);
+    expect(
+      screen.getByText("Remembered · In this computer's credential store"),
+    ).toBeInTheDocument();
+    await user.click(await revokeButton());
+    const dialog = await screen.findByRole("dialog", { name: "Revoke Deploy token?" });
+    expect(dialog).toHaveTextContent("deleted from this computer");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(sent).toEqual([]);
+    await user.click(await revokeButton());
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke secret" }),
     );
-    expect(await screen.findByText("No thread has an active secret.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No thread has a secret, and none is remembered."),
+    ).toBeInTheDocument();
     expect(sent).toEqual([{ kind: "revoke", threadId: "thread", secretId: ACTIVE }]);
   });
 
@@ -67,18 +86,21 @@ describe("secrets in Settings", () => {
     expect(sent).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Forget NPM_TOKEN" }));
     await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Forget" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Forget secret" }),
     );
-    expect(await screen.findByText("Octant remembers no secret.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No thread has a secret, and none is remembered."),
+    ).toBeInTheDocument();
     expect(sent).toEqual([{ kind: "forget", id: REMEMBERED }]);
   });
 
   it.each(["refused", "throws"] as const)(
     "keeps the row and says so when it %s",
     async (status) => {
-      setup(status);
-      await userEvent.click(
-        await screen.findByRole("button", { name: "Revoke Deploy token, DEPLOY_TOKEN" }),
+      const { user } = setup(status);
+      await user.click(await revokeButton());
+      await user.click(
+        within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke secret" }),
       );
       expect(await screen.findByText(/Deploy token could not be revoked/)).toBeInTheDocument();
       await waitFor(() => expect(screen.getByText("Deploy token")).toBeInTheDocument());

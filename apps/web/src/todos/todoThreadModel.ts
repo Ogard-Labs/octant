@@ -27,9 +27,9 @@ export function todoThreadKey(link: {
 export function todoThreadState(row: ChatThreadNavigationItem): TodoThreadState {
   const title = row.title;
   if (row.activity === "attention" || row.awaitingKind !== undefined) {
-    return { phase: "waiting", label: "Waiting on you", title };
+    return { phase: "waiting", label: "Needs you", title };
   }
-  if (row.activity === "working") return { phase: "running", label: "Running", title };
+  if (row.activity === "working") return { phase: "running", label: "Working", title };
   if (row.completedAt !== undefined || row.markedDone === true || row.workDone === true) {
     return { phase: "done", label: "Settled", title };
   }

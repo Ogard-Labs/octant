@@ -299,7 +299,10 @@ export function createCodeDebugAgentTools(
     });
     if (decision.kind === "deny") {
       return decision.reason === "plan-mode-denied"
-        ? refusedCall("plan-read-only", "Plan is read-only, so it runs and debugs no program.")
+        ? refusedCall(
+            "plan-read-only",
+            "Plan access is read-only, so it runs and debugs no program.",
+          )
         : refusedCall(
             "tool-refused",
             decision.reason.startsWith("Profile ")
@@ -982,7 +985,7 @@ const REFUSAL_MESSAGES: Readonly<Record<CodeDebugRefusalReason, string>> = {
   "no-debug-adapter": "No debug adapter that is installed and switched on runs this configuration.",
   "unsupported-platform": "This operation cannot run inside the Windows sandbox yet.",
   "mode-prohibited": "Only a Code thread debugs a program.",
-  "plan-read-only": "Plan is read-only, so it runs and debugs no program.",
+  "plan-read-only": "Plan access is read-only, so it runs and debugs no program.",
   "local-host-required": "Only this host's own windows and this thread's agent debug a program.",
   "approval-required":
     "The person has neither confirmed this configuration as it stands nor answered for this session.",

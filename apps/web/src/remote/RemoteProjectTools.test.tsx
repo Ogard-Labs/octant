@@ -205,7 +205,7 @@ describe("a paired browser's Project tools", () => {
 
     await user.click(await screen.findByRole("button", { name: "Vitals" }));
     expect(
-      await screen.findByText("This server does not report load. Vitals needs a Linux server."),
+      await screen.findByText("This server does not report its load. Vitals needs a Linux server."),
     ).toBeVisible();
     unmount();
 

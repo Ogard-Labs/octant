@@ -133,6 +133,7 @@ import {
 } from "../supportBundleRoutes";
 import { readEventLoopLagCounters } from "../eventLoopLag";
 import { slowStatementTally } from "../persistence/slowStatementLog";
+import { newestStoreBackup } from "../persistence/storeBackup";
 import type { DatabaseStatus } from "../persistence/recovery";
 import { desktopCredentialStore } from "../hostDataMap";
 import { appleSpeechOffered } from "../speech/appleSpeechEngine";
@@ -3676,6 +3677,7 @@ export function wireRemote(deps: RemoteDependencies) {
     diagnostics: composeHostDiagnostics,
     memory: () => hostMemoryGuard.report(),
     restartRecovery: deps.restartRecovery,
+    lastBackup: () => newestStoreBackup(persistence.dataDirectory),
     memoryLimits: hostMemoryLimits,
     webSearch: deps.webSearchSettings,
     threadRetention,

@@ -379,9 +379,9 @@ describe("TranscriptHandoff", () => {
     );
 
     const separator = screen.getByRole("separator", {
-      name: "Context handoff from Local — default to Gateway — Kimi K2",
+      name: "Context handoff from Local — Default to Gateway — Kimi K2",
     });
-    expect(separator).toHaveTextContent("Local · default");
+    expect(separator).toHaveTextContent("Local · Default");
     expect(separator).toHaveTextContent("Gateway · Kimi K2");
   });
 
@@ -398,8 +398,9 @@ describe("TranscriptHandoff", () => {
     // The picker no longer lists the account: the computer's own list names
     // it, and another account of its provider names the model.
     expect(handoffEndpointLabel(offered, [signedOut], end)).toBe("Claude Personal — Sonnet 4");
-    // An account nobody knows any more keeps its id, as before.
-    expect(handoffEndpointLabel(offered, [], end)).toBe(`${claudeId} — claude-sonnet-4`);
+    // An account nobody knows any more keeps its id. Its model reads as the
+    // composer reads a model nobody named.
+    expect(handoffEndpointLabel(offered, [], end)).toBe(`${claudeId} — Claude Sonnet 4`);
   });
 
   it("draws a branch that has not run yet as branched context, with a route only onto another model", () => {

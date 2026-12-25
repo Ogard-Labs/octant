@@ -1,7 +1,7 @@
 import type { AccessActivityClient } from "@octant/client-runtime/access-activity-client";
 import type { ChangeNotice, ChangeNoticeList } from "@octant/contracts/access-activity";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { useCallback, useEffect, useState } from "react";
-import { PERMISSION_MODE_LABEL } from "../code/PermissionModePicker";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 
 /**
@@ -75,7 +75,7 @@ export function describeNotice(
 ): string {
   if (notice.kind === "thread-level-raised") {
     const thread = notice.threadTitle === undefined ? "a thread" : `“${notice.threadTitle}”`;
-    return `${who} raised ${thread} from ${PERMISSION_MODE_LABEL[notice.from]} to ${PERMISSION_MODE_LABEL[notice.to]}`;
+    return `${who} raised ${thread} from ${accessLevelName(notice.from)} to ${accessLevelName(notice.to)}`;
   }
   const provider = notice.providerName ?? "a provider";
   return notice.kind === "provider-key-added"

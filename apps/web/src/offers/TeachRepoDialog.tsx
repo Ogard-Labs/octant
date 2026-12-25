@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
 export function TeachRepoDialog(
@@ -57,9 +58,7 @@ export function TeachRepoDialog(
           void propose();
         }}
       >
-        <h2 id={titleId} className="octant-dialog__title">
-          Teach the repo
-        </h2>
+        <OctantDialogHeader title="Teach the repo" titleId={titleId} />
         <label>
           What should the agent do differently next time?
           <OctantTextarea
@@ -71,14 +70,14 @@ export function TeachRepoDialog(
           />
         </label>
         {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
-        <div className="octant-dialog__actions">
+        <OctantDialogFooter>
           <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
             Cancel
           </OctantButton>
           <OctantButton type="submit" disabled={busy || correction.trim() === ""}>
             {busy ? "Proposing…" : "Propose rule"}
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

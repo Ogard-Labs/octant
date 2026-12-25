@@ -28,10 +28,15 @@ describe("Computer use Settings", () => {
         bridge={{ getComputerUseStatus: async () => status, requestComputerUsePermissions }}
       />,
     );
-    expect(await screen.findByText("CuaDriver 0.24.0")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Set up permissions" }));
+    expect(await screen.findByText("CuaDriver 0.24.0")).toBeInTheDocument();
+    // The steps stand open while something is left to do, and count down.
+    expect(screen.getByRole("heading", { name: "Set up" })).toBeVisible();
+    expect(screen.getByText("Needs 3 steps")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Set up Computer use" }));
     await waitFor(() => expect(requestComputerUsePermissions).toHaveBeenCalledOnce());
     expect(await screen.findAllByText("Allowed")).toHaveLength(2);
+    expect(screen.getByText("Needs 1 step")).toBeVisible();
+    fireEvent.click(screen.getByText("Tool updates"));
     fireEvent.click(screen.getByRole("switch", { name: "Automatically update Computer use" }));
     // The recorded choice is what keeps updates off after the default turned on.
     expect(onSettingsChange).toHaveBeenCalledWith({
@@ -47,7 +52,8 @@ describe("Computer use Settings", () => {
         bridge={{ getComputerUseStatus: async () => ({ ...status, permissionsUnavailable: true }) }}
       />,
     );
-    expect(await screen.findAllByText("Couldn’t check")).toHaveLength(2);
+    // Once for the page and once for each permission macOS did not answer for.
+    expect(await screen.findAllByText("Couldn’t check")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Test Computer use" })).toBeDisabled();
   });
 
@@ -59,8 +65,73 @@ describe("Computer use Settings", () => {
         bridge={{}}
       />,
     );
-    expect(await screen.findByText(/requires the Octant desktop app/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Set up permissions" })).toBeDisabled();
+    expect(
+      await screen.findByText("Runs in the Octant desktop app on an Apple Silicon Mac."),
+    ).toBeVisible();
+    expect(screen.getByText("Not on this computer")).toBeVisible();
+    // Nothing here can be set up, so no step, driver or permission row is drawn.
+    expect(screen.queryByRole("heading", { name: "Set up" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Set up Computer use" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Installed driver")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["computer-use-remembered-apps", "Remembered applications"],
+    ["computer-use-remembered-desktop-files", "Remembered desktop files"],
+  ])("opens the fold a link to %s names while it holds nothing", async (setting, title) => {
+    render(
+      <ComputerUseSettingsView
+        settings={{ enabled: true, automaticUpdates: true }}
+        onSettingsChange={() => {}}
+        bridge={{}}
+        focusedSetting={setting}
+      />,
+    );
+    const fold = (await screen.findByText(title)).closest("details");
+    expect(fold).toHaveAttribute("data-setting-id", setting);
+    expect(fold).toHaveAttribute("open");
+  });
+
+  it.each(["failed", "unavailable"] as const)(
+    "counts no steps while its driver is %s, and says why",
+    async (driver) => {
+      render(
+        <ComputerUseSettingsView
+          settings={{ enabled: true, automaticUpdates: true }}
+          onSettingsChange={() => {}}
+          bridge={{
+            getComputerUseStatus: async () => ({
+              ...status,
+              driver,
+              message: "The bundled driver could not start.",
+            }),
+          }}
+        />,
+      );
+      expect(await screen.findByText("Driver not working")).toBeVisible();
+      expect(screen.getByText("The bundled driver could not start.")).toBeVisible();
+      expect(screen.queryByText(/Needs \d steps?/)).not.toBeInTheDocument();
+    },
+  );
+
+  it("folds the steps away once Computer use works, and says so in one word", async () => {
+    render(
+      <ComputerUseSettingsView
+        settings={{ enabled: true, automaticUpdates: true }}
+        onSettingsChange={() => {}}
+        bridge={{
+          getComputerUseStatus: async () => ({
+            ...status,
+            driver: "ready",
+            permissions: { accessibility: true, screenRecording: true },
+            verification: "passed",
+          }),
+        }}
+      />,
+    );
+    expect(await screen.findByText("Ready")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Set up" })).not.toBeInTheDocument();
+    expect(screen.getByText("Permissions and test").closest("details")).not.toHaveAttribute("open");
   });
 });
 
@@ -88,22 +159,19 @@ describe.each(HOSTS)("Computer use Settings on a $hostPlatform host", (host) => 
         <ComputerUseSettingsView
           settings={{ enabled: true, automaticUpdates: true }}
           onSettingsChange={() => {}}
-          bridge={{}}
+          bridge={{ getComputerUseStatus: async () => status }}
         />
       </HostPlatformContext.Provider>,
     );
 
     expect(
       screen.getByText(
-        `While on, agents on a supported provider can use apps on ${host.computer}. Under Strict, each app asks you first.`,
+        `Agents on a supported provider can use apps on ${host.computer}. Under Strict, each app asks you first.`,
       ),
     ).toBeVisible();
-    expect(
-      screen.getByText(`Allow threads to request access to applications on ${host.computer}.`),
-    ).toBeVisible();
-    // Computer use runs only on macOS, so its permission section keeps naming macOS.
-    expect(screen.getByText("macOS permissions")).toBeVisible();
-    expect(await screen.findByText(/requires the Octant desktop app/)).toBeVisible();
+    expect(screen.getByRole("heading", { name: `On ${host.computer}` })).toBeVisible();
+    // Computer use runs only on macOS, so its set-up keeps naming macOS.
+    expect(await screen.findByText(/macOS asks for each permission/)).toBeVisible();
   });
 });
 
@@ -141,7 +209,9 @@ it("opens each privacy pane explicitly and requires a successful test before cla
     expect(openComputerUsePermissionSettings).toHaveBeenCalledWith("screenRecording"),
   );
   fireEvent.click(screen.getByRole("button", { name: "Test Computer use" }));
-  expect(await screen.findByText("Verified working")).toBeVisible();
+  // Working, the steps fold away under the page's one word.
+  expect(await screen.findByText("Ready")).toBeVisible();
+  expect(screen.getByText("Verified working")).toBeInTheDocument();
   expect(testComputerUse).toHaveBeenCalledOnce();
   current = {
     ...current,
@@ -227,7 +297,7 @@ it("lists Projects remembered for desktop files and forgets one through settings
     />,
   );
 
-  expect(screen.getByText("2 Projects remembered")).toBeVisible();
+  expect(screen.getByText("2 Projects")).toBeVisible();
   const forgetButtons = screen.getAllByRole("button", { name: "Forget" });
   expect(forgetButtons).toHaveLength(2);
   fireEvent.click(forgetButtons[0]!);

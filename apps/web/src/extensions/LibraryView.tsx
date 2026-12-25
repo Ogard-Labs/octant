@@ -511,14 +511,12 @@ export function LibraryView(props: LibraryViewProps) {
               <section aria-label={FEATURED} className="library__group library__group--lead">
                 <SettingsFold
                   onOpenChange={(nextOpen) => setGroupOpen("featured", nextOpen)}
-                  open={groupOpenOverrides["featured"] ?? filtering}
+                  open={groupOpenOverrides["featured"] ?? true}
                   state={lead.length}
                   title={FEATURED}
                   titleAs="h3"
                 >
-                  <p className="library__note">
-                    Picked for everyday agent work; the list ships with Octant.
-                  </p>
+                  <p className="library__note">Picked for everyday agent work.</p>
                   {renderList("featured", lead, FEATURED)}
                 </SettingsFold>
               </section>
@@ -1235,7 +1233,9 @@ function LibraryDetail(props: LibraryDetailProps) {
       <header className="library-detail__head">
         <LibraryMark item={item} large />
         <div className="library-detail__title">
-          <h3 id={titleId}>{item.name}</h3>
+          <h2 className="octant-dialog__title" id={titleId}>
+            {item.name}
+          </h2>
           <p className="library-detail__meta">
             {item.source}
             {item.provider === "Every provider" ? "" : ` · ${item.provider}`}

@@ -34,12 +34,13 @@ import { defaultReviewFlow, findReviewFlow } from "@octant/domain/review-flows-p
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelRoleEditor } from "../harness/ModelRoleEditor";
 import { rolePresentationIn } from "../harness/modelRoles";
+import { SettingsSkeletonRows } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import "../harness/native-harness.css";
+import "../ui/base/octant-form-dialog.css";
 import "./coordinator-model-routing.css";
 
 const USE_PROJECT = "project";
@@ -492,7 +493,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
 
   return (
     <OctantDialog
-      className="coordinator-model-routing"
+      className="octant-form-dialog coordinator-model-routing"
       describedBy={descriptionId}
       initialFocus={done}
       label="Model routing"
@@ -511,13 +512,15 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
         title="Model routing"
         titleId={titleId}
       />
-      <div className="coordinator-model-routing__body">
+      <div className="octant-form-dialog__body coordinator-model-routing__body">
         {message === undefined || status === "error" ? null : (
           <p className="oct-meta coordinator-model-routing__message" role="status">
             {message}
           </p>
         )}
-        {status === "loading" ? <p role="status">Loading model roles…</p> : null}
+        {status === "loading" ? (
+          <SettingsSkeletonRows label="Loading model roles…" rows={5} />
+        ) : null}
         {status === "error" ? (
           <OctantAlert tone="danger">{message ?? "Model roles are unavailable."}</OctantAlert>
         ) : null}

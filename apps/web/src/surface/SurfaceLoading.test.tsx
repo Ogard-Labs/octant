@@ -19,8 +19,8 @@ describe("SurfaceLoading", () => {
     expect(frame?.querySelectorAll(".surface-loading__row")).toHaveLength(5);
   });
 
-  it("keeps the reading measure for a page that reads in a column", () => {
-    render(<SurfaceLoading label="Opening usage" measure="reading" />);
+  it("keeps the list measure for a page that ends on it", () => {
+    render(<SurfaceLoading label="Opening usage" measure="list" />);
 
     expect(screen.getByRole("status", { name: "Opening usage" })).not.toHaveClass("surface--wide");
   });

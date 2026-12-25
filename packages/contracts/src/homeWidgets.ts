@@ -3,13 +3,15 @@ import { CanvasBlockId, CanvasId } from "./canvasIdentity";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /**
- * A Home widget's size on the board: Small is one column by one row, Wide two
- * columns by one row, and Large two columns by two rows.
+ * The size a widget had on the Home board before Home became sections. A
+ * section takes the height of what it holds, so Home reads no size; a stored
+ * board, a saved personal widget and a plugin's declaration still carry one,
+ * and a client built before sections still draws it.
  *
  * The three sizes are fixed for this wire version. A client refuses a known
  * settings field whose value is out of range, and with it the whole settings
  * answer, so a fourth size written here would leave every client built before
- * it without its settings. A new size needs a new field beside `size`.
+ * it without its settings.
  */
 export const HomeWidgetSize = Schema.Literals(["small", "wide", "large"]);
 export type HomeWidgetSize = typeof HomeWidgetSize.Type;
@@ -120,6 +122,7 @@ export const HOME_WIDGET_READS = [
   "branches-to-push",
   "routines-due-today",
   "pinned-threads",
+  "finished-threads",
 ] as const;
 
 /**
@@ -150,7 +153,7 @@ export const HOME_WIDGET_READ_DESCRIPTIONS: {
     summary: "Approvals, questions, and decisions waiting on you",
   },
   "working-threads": {
-    label: "Working now",
+    label: "Working",
     summary: "Threads and agents currently running",
   },
   "plan-usage": {
@@ -216,6 +219,10 @@ export const HOME_WIDGET_READ_DESCRIPTIONS: {
   "pinned-threads": {
     label: "Pinned threads",
     summary: "Active threads pinned to the sidebar",
+  },
+  "finished-threads": {
+    label: "Finished since you looked",
+    summary: "Threads whose turn ended and that you have not opened since",
   },
 };
 
@@ -320,6 +327,7 @@ export const HOME_WIDGET_READ_SHAPES: { readonly [Read in HomeWidgetRead]: HomeW
   "branches-to-push": list(WIDE_OR_LARGE),
   "routines-due-today": list(EVERY_SIZE),
   "pinned-threads": list(EVERY_SIZE),
+  "finished-threads": list(WIDE_OR_LARGE),
 };
 
 /**

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
@@ -65,9 +65,7 @@ export function RoutineComposer(props: RoutineComposerProps) {
       onClose={close}
       open
     >
-      <h2 className="octant-dialog__title" id="routine-composer-title">
-        Describe an automation
-      </h2>
+      <OctantDialogHeader title="Describe an automation" titleId="routine-composer-title" />
       <OctantFieldLabel htmlFor="routine-composer-request">
         What do you want automated?
       </OctantFieldLabel>

@@ -10,6 +10,7 @@ import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import type { OutsideContentThread } from "./OutsideContentNotice";
 import { outsideContentSourceIcon } from "./outsideContentSourceIcon";
 import "./outside-content-dialog.css";
@@ -89,11 +90,7 @@ export function ReviewOutsideContentDialog(
       open
       restoreFocus={props.restoreFocus}
     >
-      <div className="outside-content-dialog__header">
-        <h2 className="octant-confirmation__title" id={titleId}>
-          Outside content in this thread
-        </h2>
-      </div>
+      <OctantDialogHeader title="Outside content in this thread" titleId={titleId} />
       <div className="outside-content-review">
         <div className="outside-content-dialog__section">
           <p aria-hidden="true" className="outside-content-dialog__section-label">
@@ -158,7 +155,7 @@ export function ReviewOutsideContentDialog(
           </OctantAlert>
         )}
       </div>
-      <div className="octant-dialog__actions outside-content-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton
           className="outside-content-dialog__action"
           disabled={pending}
@@ -180,7 +177,7 @@ export function ReviewOutsideContentDialog(
         >
           Clear mark
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

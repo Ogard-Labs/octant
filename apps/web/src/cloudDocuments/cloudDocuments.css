@@ -10,10 +10,59 @@
   overflow: auto;
   overflow-wrap: anywhere;
   padding: var(--oct-space-3);
+  --octant-dialog-part-margin: 0px;
 }
 
-.cloud-document-body .cloud-document-row {
+/* The pane's own 12px is the one inset: a notice row and the loading line
+   added theirs to it and stood 12px further in than the words over them. */
+.cloud-document-body .callout--row {
+  padding-inline: 0;
+}
+
+.dock-document-tool.cloud-document .cloud-document-body .shell-state[data-state="loading"] {
+  padding: 0;
+}
+
+/* What a held answer waits for has a line of its own: beside it, a side
+   panel's two answers stood on two rows. */
+.cloud-document-body .octant-dialog__reason {
+  flex-basis: 100%;
+}
+
+/* Rows one under the other. Their wash reaches 8px past the text on both
+   sides, so each glyph stands on the pane's edge. */
+.cloud-document-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 calc(-1 * var(--oct-space-2));
+  padding: 0;
+  list-style: none;
+}
+
+.cloud-document-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A hidden account name takes the width of the real one, so it stands on its
+   own line under the row's words; beside them, a long one left them no room. */
+.cloud-document-list > li > .masked-identity {
+  justify-self: start;
+  max-width: calc(100% - var(--oct-space-8) - var(--oct-space-2));
+  margin: 0 0 var(--oct-space-2) var(--oct-space-8);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.cloud-document-list > li > .masked-identity[data-revealed="true"] {
+  white-space: normal;
+}
+
+.cloud-document-list .cloud-document-row {
+  display: flex;
   height: auto;
+  min-width: 0;
+  align-items: center;
   justify-content: flex-start;
   gap: var(--oct-space-2);
   padding: var(--oct-space-2);
@@ -37,4 +86,10 @@
 .cloud-document-text {
   white-space: pre-wrap;
   user-select: text;
+}
+
+/* A range keeps its own lines and scrolls sideways: wrapped, a date broke in
+   two and a row no longer read as one. */
+pre.cloud-document-text {
+  white-space: pre;
 }

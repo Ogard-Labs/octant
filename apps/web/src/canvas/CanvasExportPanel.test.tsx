@@ -50,7 +50,7 @@ function offerFor(targetId: string, format: string) {
 }
 
 describe("CanvasExportPanel", () => {
-  it("names each choice, lists each destination on its own row and offers Cancel", async () => {
+  it("names each choice, says once why a destination cannot be used, and offers Cancel", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(
@@ -72,6 +72,8 @@ describe("CanvasExportPanel", () => {
     expect(row?.querySelector(".canvas-export__destination-reason")).toHaveTextContent(
       "This destination is not connected.",
     );
+    // The ready ones are named in the menu alone.
+    expect(row?.parentElement?.children).toHaveLength(1);
     // The answers stand together: the way out first, the one that acts last.
     const answers = screen.getByRole("button", { name: "Review export" }).parentElement;
     expect(answers).toHaveClass("octant-dialog__actions");

@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 
 export interface MoveToAccountChoice {
   readonly id: ProviderInstanceId;
@@ -79,9 +80,7 @@ export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
       open
       popupId="move-to-account-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={titleId}>Move to account</h1>
-      </div>
+      <OctantDialogHeader title="Move to account" titleId={titleId} />
       <p id={descriptionId}>
         {holder !== undefined && props.accounts.length === 1
           ? `Your next message continues on ${holder.name}, in the session this conversation already has there. Nothing is handed over.`
@@ -109,11 +108,11 @@ export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
           </li>
         ))}
       </ul>
-      <div className="project-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton disabled={busy} onClick={requestClose} type="button" variant="outline">
           Cancel
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
       {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
     </OctantDialog>
   );

@@ -4,7 +4,6 @@ import {
   agentRunCenterThreadTarget,
   agentRunCommandFailureMessage,
   agentRunAuthoritySummary,
-  agentRunLifecycleLabel,
   agentRunModeLabel,
   filterAgentsCenterRows,
 } from "./agentsCenterModel";
@@ -52,14 +51,13 @@ describe("agentsCenterModel", () => {
     );
     expect(
       agentRunAuthoritySummary({ ...summary.authority, executionPolicy: "auto-accept-edits" }),
-    ).toMatch(/^Auto-accept edits · /);
+    ).toMatch(/^Accept edits · /);
     expect(
       agentRunAuthoritySummary({ ...summary.authority, executionPolicy: "approval-gated" }),
-    ).toMatch(/^Ask for approvals · /);
+    ).toMatch(/^Ask first · /);
   });
 
-  it("names lifecycle and mode in plain text", () => {
-    expect(agentRunLifecycleLabel("running")).toBe("Running");
+  it("names the mode in plain text", () => {
     expect(agentRunModeLabel("work")).toBe("Work");
   });
 

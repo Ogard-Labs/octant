@@ -4,7 +4,7 @@ import {
   MERGE_WHEN_READY_OFFER,
   PULL_REQUEST_HANDOFF_HEADING,
 } from "@octant/domain/code-pull-request-switch-policy";
-import { ThreadWatchHandoff } from "../code/PullRequestHandoff";
+import { RowWatchHandoff, ThreadWatchHandoff } from "../code/PullRequestHandoff";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
@@ -29,8 +29,9 @@ import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
 import type { CodeRelativePath } from "@octant/contracts/code";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
-import type { HomeBoardPlacements } from "@octant/contracts/shell";
-import { homeBoardOf } from "@octant/domain/home-board";
+import { decodeCodeBoardCard } from "@octant/contracts/code-operations";
+import type { HomeSections } from "@octant/contracts/shell";
+import { homeSectionsOf } from "@octant/domain/home-sections";
 import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import {
   decodeActivityView,
@@ -38,7 +39,10 @@ import {
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
 import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
+import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
+import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { BrowserPagesContext, type BrowserPages } from "../shell/browserPages";
@@ -48,6 +52,7 @@ import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
+import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
@@ -57,12 +62,16 @@ import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { PermissionModePicker } from "../code/PermissionModePicker";
-import { HomeBoard, homeWidgetName } from "../home/board/HomeBoard";
-import { HomeWidgetGallery } from "../home/board/HomeWidgetGallery";
-import type { HomeBoardSources } from "../home/board/reads/sources";
+import { ComposerOnHomeContext, useHomeComposerSlot } from "../home/homeComposerSlot";
+import { HomeSectionsView } from "../home/sections/HomeSectionsView";
+import { HomeWidgetGallery } from "../home/sections/HomeWidgetGallery";
+import type { HomeReadSources } from "../home/sections/reads/sources";
 import { HomePage } from "../home/HomePage";
 import { PluginHomeWidgetsContext } from "../theme/pluginGrounds";
 import type { WorkingNowThread } from "../home/workingNow";
+import type { DecisionAccess } from "../decisions/decisionAccess";
+import { InboxView } from "../inbox/InboxView";
+import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -77,6 +86,7 @@ import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { ConnectorAppTurn } from "../transcript/ConnectorAppView";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { TurnActions } from "../transcript/TurnActions";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
@@ -90,7 +100,14 @@ import {
 } from "../threadReferences/ThreadReferences";
 import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
 import type { TrackerReferenceResolvePorts } from "../tracker/trackerReferenceResolve";
-import { planUsageClient, RAIL_ACCOUNTS, VISUAL_NOW } from "./fixtures";
+import {
+  CODE_PROJECT,
+  modelPickerGroups,
+  planUsageClient,
+  RAIL_ACCOUNTS,
+  VISUAL_NOW,
+} from "./fixtures";
+import { scriptLiteral } from "./runningPageStub";
 import {
   BROWSER_CAPTURES,
   BROWSER_TAB,
@@ -270,23 +287,24 @@ function CodeTranscriptScene() {
             aria-label="Assistant message"
             className="code-thread-workspace__message turn-agent"
           >
-            <TurnHeader at={beforeNow(60)} outcome="completed" provider="Octant Code" />
-            <TurnActivityRows
-              activity={SETTLED_ACTIVITY}
-              running={false}
-              settled
-              workedFor="Worked for 1m 52s"
-            />
+            <TurnActivityRows activity={SETTLED_ACTIVITY} running={false} settled />
             <AssistantMessageBody body={REPLY} />
             <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} proof={FINISHED_RECEIPT} />
-            <TurnActions at={beforeNow(60)} copyValue={REPLY} latest={false} outcome="completed" />
+            <TurnActions
+              answeredBy={{ modelId: "Octant Code", providerInstanceId: undefined }}
+              at={beforeNow(60)}
+              copyValue={REPLY}
+              latest={false}
+              outcome="completed"
+              workedFor="Worked for 1m 52s"
+            />
           </article>
           <UserTurn at={beforeNow(20)} text="Run the whole suite as well." />
           <article
             aria-label="Assistant message"
             className="code-thread-workspace__message turn-agent"
           >
-            <TurnHeader outcome="running" provider="Octant Code" startedAt={startedAt} />
+            <TurnHeader outcome="running" startedAt={startedAt} />
             <TurnActivityRows activity={RUNNING_ACTIVITY} running liveCommand={liveCommand} />
             <TurnLiveLine
               outcome="running"
@@ -318,7 +336,7 @@ function CodeTranscriptScene() {
   );
 }
 
-const REFERENCES_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000101");
+const REFERENCES_PROJECT_ID = CODE_PROJECT.id;
 
 /** A thread the window lists, named in the person's message. */
 const REFERENCED_THREAD_LISTS: ThreadReferenceLists = {
@@ -537,12 +555,7 @@ function MessageQueueScene() {
             aria-label="Assistant message"
             className="code-thread-workspace__message turn-agent"
           >
-            <TurnHeader
-              at={beforeNow(120)}
-              outcome="interrupted"
-              provider="Octant Code"
-              reason="The provider stopped before it replied."
-            />
+            <TurnHeader outcome="interrupted" reason="The provider stopped before it replied." />
           </article>
         </div>
       </div>
@@ -568,7 +581,7 @@ function MessageQueueScene() {
   );
 }
 
-const CI_PROJECT = decodeProjectId("00000000-0000-4000-8000-000000000101");
+const CI_PROJECT = CODE_PROJECT.id;
 
 /** Two open pull requests with failing checks, one of them failing twice. */
 const CI_FAILURES_VIEW = decodeCodeProjectPullRequestView({
@@ -758,7 +771,91 @@ const HOME_APPROVAL = {
 
 const HOME_PROJECT_NAMES = new Map([[String(CI_PROJECT), "Octant"]]);
 
-function homeBoardSources(): HomeBoardSources {
+/** Finished threads as the host's board lists them: with a pull request, with files, with neither. */
+const HOME_FINISHED = [
+  {
+    tail: "01",
+    title: "Tidy the settings pages",
+    minutesAgo: 12,
+    files: 9,
+    pullRequest: 3040,
+  },
+  { tail: "02", title: "Draw the tools as one tray", minutesAgo: 95, files: 4 },
+  { tail: "03", title: "Search threads in place from the sidebar", minutesAgo: 240, files: 0 },
+].map(({ tail, title, minutesAgo, files, pullRequest }) => {
+  const checkoutId = "11111111-1111-4111-8111-1111111111c1";
+  const card = decodeCodeBoardCard({
+    threadId: `22222222-2222-4222-8222-2222222223${tail}`,
+    projectId: CI_PROJECT,
+    checkoutId,
+    checkoutKind: "managed-worktree",
+    title,
+    status: "waiting",
+    statusReason: "delivery-waiting",
+    outcomeKind: "opened-pr",
+    deliverySatisfaction: "waiting",
+    providerInstanceId: "66000000-0000-4000-8000-000000000001",
+    modelId: "model-fast",
+    executing: false,
+    worktree: { kind: "unavailable", checkoutId },
+    changedFiles:
+      files === 0
+        ? { kind: "unavailable" }
+        : {
+            kind: "observed",
+            freshness: "fresh",
+            changedPathCount: files,
+            stagedCount: 0,
+            committedAhead: 1,
+            workingTreeClean: true,
+            insertions: files * 12,
+            deletions: files * 3,
+          },
+    linkedPullRequest: { kind: "none", freshness: "fresh" },
+    pullRequestSummaries: {
+      items:
+        pullRequest === undefined
+          ? []
+          : [
+              {
+                identity: {
+                  projectId: CI_PROJECT,
+                  repositoryOwner: "octant",
+                  repositoryName: "octant",
+                  number: pullRequest,
+                },
+                title,
+                state: "open",
+                checks: "passing",
+                review: "approved",
+                mergeability: "mergeable",
+                freshness: "fresh",
+                readyToMerge: false,
+              },
+            ],
+      hiddenCount: 0,
+    },
+    checks: { freshness: "fresh", state: "unknown" },
+    reviewState: { freshness: "fresh", state: "unknown" },
+    childAgents: { active: 0, completed: 0, failed: 0, unacknowledgedResults: 0 },
+    planProgress: { kind: "none" },
+    recovery: { kind: "ok" },
+    githubFreshness: "fresh",
+    followUp: false,
+    lastMeaningfulActivityAt: beforeNow(minutesAgo * 60),
+  });
+  return {
+    threadId: String(card.threadId),
+    projectId: card.projectId,
+    status: card.status,
+    statusReason: card.statusReason,
+    lastMeaningfulActivityAt: card.lastMeaningfulActivityAt,
+    executing: card.executing,
+    card,
+  };
+});
+
+function homeSources(): HomeReadSources {
   const now = Date.parse(VISUAL_NOW);
   const pullRequests = {
     availability: { status: "available" },
@@ -797,13 +894,29 @@ function homeBoardSources(): HomeBoardSources {
       providers: new Map(),
       boardFacts: new Map(),
     },
+    board: { status: "ready", entries: HOME_FINISHED, reread: noop, onOpenEntry: noop },
+    finished: {
+      threads: HOME_FINISHED.map(({ card }) => ({
+        mode: "code",
+        thread: {
+          threadId: String(card.threadId),
+          title: card.title,
+          activity: "unread",
+          projectId: String(card.projectId),
+          updatedAt: card.lastMeaningfulActivityAt ?? VISUAL_NOW,
+        },
+      })),
+      projectNames: HOME_PROJECT_NAMES,
+      onOpenThread: noop,
+      onReview: noop,
+      onOpenAll: noop,
+    },
     pullRequests,
     recentWork: {
       threads: HOME_THREADS,
       projectNames: HOME_PROJECT_NAMES,
-      onOpenCard: noop,
       onOpenThread: noop,
-      onOpenList: noop,
+      listedInSidebar: true,
     },
     issues: {
       loadOpenLinearIssues: async () => ({ rows: HOME_LINEAR_ISSUES as never }),
@@ -849,7 +962,6 @@ function homeBoardSources(): HomeBoardSources {
       threads: [],
       projectNames: HOME_PROJECT_NAMES,
       onOpenThread: noop,
-      onOpenList: noop,
     },
     turns: { client: { diagnostics: homeTurnsRead } },
     activity: {
@@ -862,23 +974,62 @@ function homeBoardSources(): HomeBoardSources {
   };
 }
 
+/** New thread's composer in the place Home gives it, as the workspace lends it. */
+function LentHomeComposer() {
+  const slot = useHomeComposerSlot();
+  const groups = modelPickerGroups();
+  const chosen = groups[0];
+  const model = chosen?.sections[0]?.models[0]?.model.id;
+  if (slot === null) return null;
+  return createPortal(
+    <ComposerOnHomeContext.Provider value>
+      <DraftThreadWorkspace
+        branchName="feature/settings-setup-guides"
+        mode="code"
+        onCancel={noop}
+        onCreateThread={noop}
+        onSelectProvider={noop}
+        projectId={CODE_PROJECT.id}
+        projectName="Octant"
+        projects={[CODE_PROJECT]}
+        providerGroups={groups}
+        {...(chosen === undefined ? {} : { selectedProviderInstanceId: chosen.instance.id })}
+        {...(model === undefined ? {} : { selectedModelId: model })}
+      />
+    </ComposerOnHomeContext.Provider>,
+    slot,
+  );
+}
+
+/** Matches once a busy Home's sections have read their rows and its composer stands whole. */
+export const BUSY_HOME_READY =
+  '.home-page:has(.home-composer [aria-label="Saved drafts"]):has([data-widget="pull-requests"][data-state="ready"]):has([data-widget="needs-you"][data-state="ready"]):has([data-widget="activity"][data-state="ready"])';
+
 /**
- * The default Home overview with work lists, plan usage and activity for
- * the selected period.
+ * Home with work on it: the question and its counts, the composer, what needs
+ * the person, what works and what finished, then pull requests, with the
+ * plan's limits and the week's numbers beside them. The ground scenes draw it
+ * too, to show its rows on the page's veil over each ground.
  */
+export function BusyHome() {
+  return (
+    <>
+      <HomePage
+        counts={{ needYou: 1, working: 2, finished: 3 }}
+        customization={{ order: [], visibility: [] }}
+        onCustomizationChange={noop}
+        sources={homeSources()}
+      />
+      <LentHomeComposer />
+    </>
+  );
+}
+
 function HomePageScene() {
   return (
     <div className="visual-check__pane">
       <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
-        <HomePage
-          counts={{ needYou: 1, working: 2 }}
-          customization={{ order: [], visibility: [] }}
-          onClose={noop}
-          onCustomizationChange={noop}
-          onNewThread={noop}
-          pullRequestsPart
-          sources={homeBoardSources()}
-        />
+        <BusyHome />
       </PlanUsageProvider>
     </div>
   );
@@ -889,8 +1040,8 @@ function HomePageScene() {
  * waits, nothing works, no pull request or issue is open, no turn ran today
  * and This week counted none.
  */
-function homeEmptySources(): HomeBoardSources {
-  const full = homeBoardSources();
+function homeEmptySources(): HomeReadSources {
+  const full = homeSources();
   const empty = { ...CI_FAILURES_VIEW, rows: [] };
   return {
     ...full,
@@ -899,6 +1050,8 @@ function homeEmptySources(): HomeBoardSources {
       pendingRequestClient: { list: async () => ({ requests: [], truncated: false }) },
     } as never,
     workingNow: { ...full.workingNow, threads: [] },
+    board: { ...full.board, entries: [] },
+    finished: { ...full.finished, threads: [] },
     pullRequests: {
       ...full.pullRequests,
       load: async () => decodeCodeProjectPullRequestView(empty),
@@ -934,47 +1087,47 @@ function homeEmptySources(): HomeBoardSources {
   };
 }
 
-/**
- * Home after every read returned an empty result. Working now collapses.
- */
+/** Home when nothing waits, works or has finished, with whatever limits the window reads. */
+export function QuietHome() {
+  return (
+    <>
+      <HomePage
+        counts={{ needYou: 0, working: 0, finished: 0 }}
+        customization={{ order: [], visibility: [] }}
+        onCustomizationChange={noop}
+        sources={homeEmptySources()}
+      />
+      <LentHomeComposer />
+    </>
+  );
+}
+
+/** A quiet Home with no plan limit either: the question, the composer and nothing else. */
 function HomeEmptyScene() {
   return (
     <div className="visual-check__pane">
       <PlanUsageProvider client={planUsageClient()} instances={[]}>
-        <HomePage
-          counts={{ needYou: 0, working: 0 }}
-          customization={{ order: [], visibility: [] }}
-          onClose={noop}
-          onCustomizationChange={noop}
-          onNewThread={noop}
-          pullRequestsPart
-          sources={homeEmptySources()}
-        />
+        <QuietHome />
       </PlanUsageProvider>
     </div>
   );
 }
 
 /**
- * The widget gallery as it floats over Home while the board is arranged:
- * Octant's widgets with those already on the board said to be on Home, and a
- * plugin's widget named with its plugin.
+ * The widget gallery as it floats over Home while the person arranges it: the
+ * widgets Home does not show first, each with a line saying what it shows, and
+ * a plugin's widget named with its plugin.
  */
 function HomeWidgetGalleryScene() {
-  const placed = new Map(
-    homeBoardOf({ order: [], visibility: [] }).map(({ id, size }) => [id, size]),
-  );
-  const sources = homeBoardSources();
   return (
     <div className="visual-check__pane visual-check__pane--float">
       <PluginHomeWidgetsContext.Provider
         value={{ status: "read", widgets: [GALLERY_PLUGIN_WIDGET] }}
       >
         <HomeWidgetGallery
-          nameOf={(widget) => homeWidgetName(widget, sources)}
           onAdd={noop}
           onClose={noop}
-          placed={placed}
+          placed={new Set(homeSectionsOf({ order: [], visibility: [] }).map(({ id }) => id))}
         />
       </PluginHomeWidgetsContext.Provider>
     </div>
@@ -996,61 +1149,59 @@ const GALLERY_PLUGIN_WIDGET: HomeWidget = {
 };
 
 /**
- * Home while its page's code loads: the same header, status line and tiles
- * as the page, outlined with placeholder bars in the default overview.
+ * Home while its page's code loads: the same header and the composer's box,
+ * with a place held only for what the window already counts.
  */
-function HomeBoardOutlineScene() {
+function HomeOutlineScene() {
   return (
     <div className="visual-check__pane">
       <SurfaceLoading
-        counts={{ needYou: 1, working: 2 }}
-        overview
-        placements={homeBoardOf({ order: [], visibility: [] })}
-        pullRequests
-        timeframe
-        variant="board"
+        counts={{ needYou: 1, working: 2, finished: 3 }}
+        requests={1}
+        sections={[
+          { id: "needs-you", rows: 1 },
+          { id: "working-now", rows: 2 },
+          { id: "finished", rows: 3 },
+        ]}
+        variant="home"
       />
     </div>
   );
 }
 
-/**
- * The widgets a person adds from the gallery beyond the default board, each
- * read from the same fixtures as Home's page.
- */
-const GALLERY_PLACEMENTS: HomeBoardPlacements = [
-  { id: "ci-failures", size: "wide" },
-  { id: "computers", size: "wide" },
-  { id: "open-issues", size: "wide" },
-  { id: "running-services", size: "wide" },
-  { id: "automations", size: "wide" },
+/** Widgets a person adds from the gallery, each read from the same fixtures as Home's page. */
+const GALLERY_SECTIONS: HomeSections = [
+  { id: "ci-failures", column: "main" },
+  { id: "computers", column: "main" },
+  { id: "open-issues", column: "main" },
+  { id: "running-services", column: "main" },
+  { id: "automations", column: "main" },
 ];
 
 /**
- * Home's board holding the gallery's widgets: CI failures with its rows, and
- * the others answered or saying in one sentence why they cannot read here.
- * The ground scenes draw it too, to show a tile flat on the sheet with its
- * hairline over each ground.
+ * Home's sections from the gallery: CI failures and Open issues with their
+ * rows. Computers has none to list here, and a section with nothing in it is
+ * not drawn; the two this window cannot read are left out as well.
  */
-export function HomeGalleryBoard() {
+function HomeGallerySections() {
   return (
-    <div className="visual-check__pane">
-      <HomeBoard
-        counts={{ needYou: 1, working: 2 }}
+    <div className="visual-check__pane visual-check__pane--padded">
+      <HomeSectionsView
+        counts={{ needYou: 1, working: 2, finished: 0 }}
         generation={0}
-        placements={GALLERY_PLACEMENTS}
-        pullRequestsPart
-        sources={homeBoardSources()}
+        onRefresh={noop}
+        sections={GALLERY_SECTIONS}
+        sources={homeSources()}
       />
     </div>
   );
 }
 
-const MORE_WIDGET_PLACEMENTS: HomeBoardPlacements = [
-  { id: "your-repositories", size: "wide" },
-  { id: "branches-to-push", size: "wide" },
-  { id: "routines-due-today", size: "small" },
-  { id: "pinned-threads", size: "small" },
+const MORE_SECTIONS: HomeSections = [
+  { id: "your-repositories", column: "main" },
+  { id: "branches-to-push", column: "main" },
+  { id: "routines-due-today", column: "main" },
+  { id: "pinned-threads", column: "main" },
 ];
 
 const HOME_REPOSITORIES: ReadonlyArray<GithubRepositoryRow> = [
@@ -1151,13 +1302,10 @@ const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
   }),
 ];
 
-/**
- * Home's board holding the four additional gallery widgets: Your repositories,
- * Branches with work to push, Routines due today, and Pinned threads.
- */
+/** Four more of the gallery's widgets: Your repositories, Branches with work to push, Routines due today and Pinned threads. */
 function HomeMoreWidgetsScene() {
-  const base = homeBoardSources();
-  const sources: HomeBoardSources = {
+  const base = homeSources();
+  const sources: HomeReadSources = {
     ...base,
     repositories: {
       availability: { status: "available" },
@@ -1213,16 +1361,15 @@ function HomeMoreWidgetsScene() {
       ],
       projectNames: HOME_PROJECT_NAMES,
       onOpenThread: noop,
-      onOpenList: noop,
     },
   };
   return (
-    <div className="visual-check__pane">
-      <HomeBoard
-        counts={{ needYou: 1, working: 2 }}
+    <div className="visual-check__pane visual-check__pane--padded">
+      <HomeSectionsView
+        counts={{ needYou: 1, working: 2, finished: 0 }}
         generation={0}
-        placements={MORE_WIDGET_PLACEMENTS}
-        pullRequestsPart
+        onRefresh={noop}
+        sections={MORE_SECTIONS}
         sources={sources}
       />
     </div>
@@ -1407,26 +1554,28 @@ function ThreadAutoFixOfferScene() {
   }));
   return (
     <section className="code-thread-workspace" aria-label="Code thread">
-      <ThreadWatchHandoff
-        client={client}
-        projectId={CI_PROJECT}
-        threadId={SURFACE_IDS.thread}
-        mayStartAutoFix
-        onDismissLine={async () => true}
-        followUp={{
-          state: "open",
-          origin: "automatic",
-          threadId: SURFACE_IDS.thread,
-          createdAt: decodeUtcTimestamp(VISUAL_NOW),
-          triggerSequence: 1,
-          acknowledgedThroughSequence: 0,
-          reason:
-            PULL_REQUEST_HANDOFF_HEADING +
-            [AUTO_FIX_OFFER, MERGE_WHEN_READY_OFFER]
-              .map((offer) => `octant/app#42 ${offer}`)
-              .join("\n"),
-        }}
-      />
+      <div className="thread-column">
+        <ThreadWatchHandoff
+          client={client}
+          projectId={CI_PROJECT}
+          threadId={SURFACE_IDS.thread}
+          mayStartAutoFix
+          onDismissLine={async () => true}
+          followUp={{
+            state: "open",
+            origin: "automatic",
+            threadId: SURFACE_IDS.thread,
+            createdAt: decodeUtcTimestamp(VISUAL_NOW),
+            triggerSequence: 1,
+            acknowledgedThroughSequence: 0,
+            reason:
+              PULL_REQUEST_HANDOFF_HEADING +
+              [AUTO_FIX_OFFER, MERGE_WHEN_READY_OFFER]
+                .map((offer) => `octant/app#42 ${offer}`)
+                .join("\n"),
+          }}
+        />
+      </div>
     </section>
   );
 }
@@ -1514,33 +1663,181 @@ function PullRequestMenuScene() {
   );
 }
 
+/** The pull request with three tests newly skipped, one of them far down the tree. */
+const TEST_SKIPS_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
+  ...SCENE_PULL_REQUEST_DETAIL_VIEW,
+  detail: {
+    ...SCENE_PULL_REQUEST_DETAIL_VIEW.detail,
+    diff: [
+      ["apps/web/src/environment/CodeThreadEnvironment.test.tsx", 118, "keeps the order"],
+      [
+        "apps/web/src/environment/CodeThreadEnvironment.test.tsx",
+        204,
+        "opens a pull request beside the thread when its number is pressed in the overview",
+      ],
+      ["packages/domain/src/workOrder.test.ts", 9, "sorts"],
+    ]
+      .map(([path, line, title]) =>
+        [
+          `diff --git a/${String(path)} b/${String(path)}`,
+          `--- a/${String(path)}`,
+          `+++ b/${String(path)}`,
+          `@@ -${String(line)},0 +${String(line)},1 @@`,
+          `+  it.skip("${String(title)}", () => {});`,
+          "",
+        ].join("\n"),
+      )
+      .join(""),
+  },
+});
+
+/** The same pull request as a watch declared it ready, with the merge its row offers. */
+function TestSkipsMergeScene() {
+  const { detail, query } = TEST_SKIPS_DETAIL_VIEW;
+  const row = CI_FAILURES_VIEW.rows[0];
+  if (detail.state !== "observed" || row === undefined) return null;
+  return (
+    <div className="visual-check__pane">
+      <RowWatchHandoff
+        client={{
+          queryProjectPullRequestDetail: async () => TEST_SKIPS_DETAIL_VIEW,
+          mergeProjectPullRequest: async () => ({ status: "refused", reason: "not-open" }),
+        }}
+        onUpdated={noop}
+        row={{
+          ...row,
+          ...query,
+          title: detail.title,
+          babysit: {
+            threadId: SURFACE_IDS.thread,
+            status: "ready",
+            readyHeadSha: detail.headSha,
+          },
+        }}
+      />
+    </div>
+  );
+}
+
+function TestSkipsScene() {
+  const { detail, freshness, linkedThreads, query } = TEST_SKIPS_DETAIL_VIEW;
+  if (detail.state !== "observed") return null;
+  return (
+    <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
+      <div className="visual-check__pane">
+        <ProjectPullRequestReviewPane
+          detail={detail}
+          freshness={freshness}
+          layout="page"
+          linkedThreads={linkedThreads}
+          onMerge={async () => ({ status: "refused", reason: "not-open" })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          pullRequestTarget={query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </div>
+    </PullRequestActionsContext.Provider>
+  );
+}
+
+/** The app's page: its own words in its own look, and the height it asks for. */
+const CONNECTOR_APP_PAGE = `data:text/html,${encodeURIComponent(
+  `<body style="font:14px sans-serif;color:gray;margin:16px"><h3 style="margin:0">Oslo</h3><p>Rain from noon, 6 degrees.</p><p>Sleet by evening, 1 degree.</p><script>parent.postMessage(${scriptLiteral(
+    { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 128 },
+  )}, "*");</script>`,
+)}`;
+
+const CONNECTOR_APP: Extract<ConnectorAppRunOutcome, { readonly kind: "ready" }> = {
+  kind: "ready",
+  serverName: "Weather",
+  resourceUri: "ui://weather/forecast",
+  pageBytes: 1_024,
+  leftOut: [],
+  strict: false,
+  permissions: [],
+  hosts: [],
+  frameOrigins: [],
+};
+
+const CONNECTOR_APP_TURN: ConnectorAppTurn = {
+  client: {
+    runConnectorApp: async (request) =>
+      request.run ? { ...CONNECTOR_APP, page: CONNECTOR_APP_PAGE } : CONNECTOR_APP,
+  },
+  mode: "work",
+  threadId: String(SURFACE_IDS.thread),
+  turnId: "request-1",
+};
+
+/** A step whose connector answered with an app, running in the thread's own column. */
+function ConnectorAppScene() {
+  return (
+    <section aria-label="Work thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <UserTurn at={beforeNow(180)} text="What is the weather in Oslo today?" />
+          <article
+            aria-label="Assistant message"
+            className="code-thread-workspace__message turn-agent"
+          >
+            <TurnActivityRows
+              activity={{
+                reasoning: "",
+                rows: [
+                  {
+                    kind: "tool",
+                    id: "call-forecast",
+                    toolName: "mcp__weather__forecast",
+                    state: "completed",
+                    summary: "Forecast for Oslo.",
+                    connectorApp: { pageDigest: "a".repeat(64) },
+                  },
+                ],
+              }}
+              connectorApps={CONNECTOR_APP_TURN}
+              running={false}
+            />
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const ENTERPRISE_HOST = "github.acme.example";
 
+const ENTERPRISE_PULL_REQUEST_ACTIONS: PullRequestActions = {
+  ...SCENE_PULL_REQUEST_ACTIONS,
+  addressOf: (identity) => githubPullRequestUrl(identity, ENTERPRISE_HOST),
+};
+
 /**
- * A pull request on the Project's Enterprise host, as its page shows it where
- * no window actions are bound: Open on GitHub is in the bar's "…" menu, which
- * the picture shows open. That the item opens the Enterprise host is a test of
- * the page (`ProjectPullRequestPage.test.tsx`), since a menu item has no
- * address to read.
+ * A pull request on the Project's Enterprise host: the bar's "…" menu, which
+ * the picture shows open, offers its browser and link entries as for one on
+ * github.com. That they lead to the Enterprise host is a test of the address
+ * (`githubPullRequestUrl.test.ts`), since a menu item has no address to read.
  */
 function EnterprisePullRequestScene() {
   const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
   if (detail.state !== "observed") return null;
   return (
-    <div className="visual-check__pane">
-      <ProjectPullRequestReviewPane
-        detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
-        freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
-        layout="page"
-        linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
-        onMerge={async () => ({ status: "refused", reason: "not-open" })}
-        onOpenLinkedThread={noop}
-        onRefresh={noop}
-        onUnlinkFromThread={async () => ({ status: "ok" })}
-        pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
-        updatedAt="2026-08-18T08:52:00.000Z"
-      />
-    </div>
+    <PullRequestActionsContext.Provider value={ENTERPRISE_PULL_REQUEST_ACTIONS}>
+      <div className="visual-check__pane">
+        <ProjectPullRequestReviewPane
+          detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
+          freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+          layout="page"
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+          onMerge={async () => ({ status: "refused", reason: "not-open" })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          onUnlinkFromThread={async () => ({ status: "ok" })}
+          pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </div>
+    </PullRequestActionsContext.Provider>
   );
 }
 
@@ -1787,9 +2084,9 @@ const gitlabSwitches = (
 
 /**
  * A GitLab merge request's page: its pipeline and review decision, Merge with
- * the two methods its project allows, Merge when ready off, the line that says
- * the reviewer and the Guide are not here, Open on GitLab, and the menu that
- * closes it. The person's comment and review forms read one open discussion;
+ * the two methods its project allows, Merge when ready off, the Guide tab that
+ * says the reviewer and the Guide are not here, and the menu with Open on GitLab
+ * and Close. The person's comment and review forms read one open discussion;
  * the tool strips every other write before the page sees it.
  */
 function GitlabPullRequestDetailScene() {
@@ -1936,6 +2233,70 @@ function BrowserCapturesScene() {
   );
 }
 
+/** Nothing waits here, one computer cannot be asked, and threads there still wait. */
+const INBOX_OTHER_COMPUTERS: DecisionAccess = {
+  decisions: {
+    pendingRequestClient: { list: async () => ({ requests: [], truncated: false }) },
+    // Every row here is answered on its own computer, so no client is called.
+    answerClients: {} as PendingRequestAnswerClients,
+    shared: {
+      read: {
+        status: "ready",
+        read: 1,
+        requests: [],
+        workflowQuestions: [],
+        asks: [],
+        lostOfferModes: new Set(),
+      },
+      refresh: noop,
+    },
+    feedRevision: 0,
+    settings: undefined,
+    workspace: undefined,
+    modes: ["code"],
+    now: Date.parse(VISUAL_NOW),
+    projectNames: new Map(),
+    onOpenThread: noop,
+  },
+  paired: {
+    asks: [],
+    failures: [{ hostId: "studio", computer: "Studio Mac" }],
+    retry: noop,
+    waiting: [
+      {
+        hostId: "studio",
+        computer: "Studio Mac",
+        threadId: "00000000-0000-4000-8000-000000000641",
+        title: "Publish the release notes",
+        awaitingKind: "approval",
+      },
+      {
+        hostId: "studio",
+        computer: "Studio Mac",
+        threadId: "00000000-0000-4000-8000-000000000642",
+        title: "Choose the export format",
+        awaitingKind: "user-input",
+      },
+      {
+        hostId: "studio",
+        computer: "Studio Mac",
+        threadId: "00000000-0000-4000-8000-000000000643",
+        title: "Rename the parser module",
+      },
+    ],
+    onOpen: noop,
+  },
+  onOpenSource: noop,
+};
+
+function InboxOtherComputersScene() {
+  return (
+    <div className="visual-check__pane">
+      <InboxView attentionItems={[]} decisionAccess={INBOX_OTHER_COMPUTERS} onOpenThread={noop} />
+    </div>
+  );
+}
+
 /** Resolves once `selector` is drawn, or rejects after ten seconds. */
 export function drawn(selector: string): () => Promise<void> {
   return async () => {
@@ -1969,33 +2330,34 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "control-recipes", render: () => <ControlRecipesScene /> },
   {
     id: "home-cards",
-    render: () => <HomeGalleryBoard />,
-    settled: drawn('.home-tile[data-widget="ci-failures"][data-state="ready"]'),
+    render: () => <HomeGallerySections />,
+    settled: drawn('.home-section[data-widget="ci-failures"][data-state="ready"]'),
   },
   {
     id: "home-more-widgets",
     render: () => <HomeMoreWidgetsScene />,
     settled: drawn(
-      '.home-board:has(.home-tile[data-widget="your-repositories"][data-state="ready"]):has(.home-tile[data-widget="branches-to-push"][data-state="ready"]):has(.home-tile[data-widget="routines-due-today"][data-state="ready"])',
+      '.home-columns:has(.home-section[data-widget="your-repositories"][data-state="ready"]):has(.home-section[data-widget="branches-to-push"][data-state="ready"]):has(.home-section[data-widget="routines-due-today"][data-state="ready"])',
     ),
   },
   {
     id: "home-page",
     render: () => <HomePageScene />,
-    settled: drawn('.home-tile[data-widget="pull-requests"][data-state="ready"]'),
+    settled: drawn(BUSY_HOME_READY),
   },
-  { id: "home-board-outline", render: () => <HomeBoardOutlineScene /> },
+  { id: "home-board-outline", render: () => <HomeOutlineScene /> },
   {
     id: "home-empty",
     render: () => <HomeEmptyScene />,
-    settled: drawn(".home-overview__empty"),
+    settled: drawn(".home-columns[data-quiet]"),
   },
   {
     id: "home-customize",
     render: () => <HomePageScene />,
-    settled: drawn('.home-tile[data-widget="pull-requests"][data-state="ready"]'),
+    settled: drawn(BUSY_HOME_READY),
   },
   { id: "home-widget-gallery", render: () => <HomeWidgetGalleryScene /> },
+  { id: "inbox-other-computers", render: () => <InboxOtherComputersScene /> },
   {
     id: "terminal-pane",
     render: () => <TerminalScene />,
@@ -2026,6 +2388,22 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "pull-request-menu",
     render: () => <PullRequestMenuScene />,
     settled: drawn(".pr-detail__prose table"),
+  },
+  {
+    id: "pull-request-test-skips",
+    render: () => <TestSkipsScene />,
+    settled: drawn(".new-test-skips"),
+  },
+  { id: "pull-request-test-skips-merge", render: () => <TestSkipsMergeScene /> },
+  {
+    id: "connector-app",
+    render: () => <ConnectorAppScene />,
+    settled: drawn(".connector-app__frame"),
+  },
+  {
+    id: "connector-app-full-screen",
+    render: () => <ConnectorAppScene />,
+    settled: drawn(".connector-app__frame"),
   },
   {
     id: "pull-request-enterprise",

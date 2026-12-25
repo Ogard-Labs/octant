@@ -1,6 +1,7 @@
 import "../styles/code-thread.css";
 import { FolderOpen, GitBranch, GitPullRequest, HostTower } from "../ui/icons";
-import { useCodeCheckout } from "../environment/CodeCheckoutContext";
+import type { ReactNode } from "react";
+import { useCodeCheckout, type CodeCheckoutFacts } from "../environment/CodeCheckoutContext";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**
@@ -70,10 +71,7 @@ export function CodeCheckoutBar(props: {
     checkout.branch.kind === "named"
       ? checkout.branch.name
       : `Detached ${checkout.branch.oid.slice(0, 7)}`;
-  const insertions = checkout.insertions;
-  const deletions = checkout.deletions;
-  const measured =
-    checkout.changes === "dirty" && insertions !== undefined && deletions !== undefined;
+  const size = changeSize(checkout);
 
   return (
     <div aria-label="Checkout" className="code-checkout-bar">
@@ -112,38 +110,58 @@ export function CodeCheckoutBar(props: {
           {branch}
         </span>
       </span>
-      {measured ? (
-        props.onOpenReview === undefined ? (
-          <span className="code-checkout-bar__diffstat">
-            <span className="code-checkout-bar__insertions">{`+${insertions.toLocaleString("en")}`}</span>
-            <span className="code-checkout-bar__deletions">{`−${deletions.toLocaleString("en")}`}</span>
-          </span>
-        ) : (
-          // The size of the diff is the way into it. As plain text it named
-          // the changes and left the person to find the Review tool in the dock.
-          <OctantButton
-            aria-label={`Review changes: ${insertions.toLocaleString("en")} added, ${deletions.toLocaleString("en")} removed`}
-            // Not the strip's action class: at phone width that one hides a
-            // button's words to leave its icon, and this button is its words.
-            className="code-checkout-bar__review window-no-drag"
-            onClick={props.onOpenReview}
-            size="sm"
-            title="Review changes"
-            type="button"
-            variant="ghost"
-          >
-            <span className="code-checkout-bar__diffstat">
-              <span className="code-checkout-bar__insertions">{`+${insertions.toLocaleString("en")}`}</span>
-              <span className="code-checkout-bar__deletions">{`−${deletions.toLocaleString("en")}`}</span>
-            </span>
-          </OctantButton>
-        )
-      ) : null}
+      {size === undefined ? null : props.onOpenReview === undefined ? (
+        <span className="code-checkout-bar__diffstat">{size.shown}</span>
+      ) : (
+        // The size of the diff is the way into it. As plain text it named
+        // the changes and left the person to find the Review tool in the dock.
+        <OctantButton
+          aria-label={`Review changes: ${size.said}`}
+          // Not the strip's action class: at phone width that one hides a
+          // button's words to leave its icon, and this button is its words.
+          className="code-checkout-bar__review window-no-drag"
+          onClick={props.onOpenReview}
+          size="sm"
+          title="Review changes"
+          type="button"
+          variant="ghost"
+        >
+          <span className="code-checkout-bar__diffstat">{size.shown}</span>
+        </OctantButton>
+      )}
       {props.onCreatePullRequest === undefined ? null : (
         <CreatePullRequestAction onCreatePullRequest={props.onCreatePullRequest} />
       )}
     </div>
   );
+}
+
+/**
+ * How much the checkout has changed, drawn and said. New files and binaries
+ * have no counted lines, so a tree with only those is measured in files.
+ */
+function changeSize(
+  checkout: CodeCheckoutFacts,
+): { readonly shown: ReactNode; readonly said: string } | undefined {
+  const { insertions, deletions, changedFileCount: files } = checkout;
+  if (checkout.changes !== "dirty" || insertions === undefined || deletions === undefined)
+    return undefined;
+  if (insertions === 0 && deletions === 0) {
+    if (files === undefined || files === 0) return undefined;
+    const said = `${files.toLocaleString("en")} ${files === 1 ? "file" : "files"}`;
+    return { shown: said, said };
+  }
+  const added = insertions.toLocaleString("en");
+  const removed = deletions.toLocaleString("en");
+  return {
+    shown: (
+      <>
+        <span className="code-checkout-bar__insertions">{`+${added}`}</span>
+        <span className="code-checkout-bar__deletions">{`−${removed}`}</span>
+      </>
+    ),
+    said: `${added} added, ${removed} removed`,
+  };
 }
 
 function CreatePullRequestAction(props: { readonly onCreatePullRequest: () => void }) {

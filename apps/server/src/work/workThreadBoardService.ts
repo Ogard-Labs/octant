@@ -38,6 +38,8 @@ export interface WorkBoardThread {
   readonly projectProjectionPresent: boolean;
   readonly bindingRevisionCurrent: boolean;
   readonly followUp: boolean;
+  /** A coordinator only hands work out, so a turn that ended never leaves it Finished. */
+  readonly withoutDelivery?: boolean;
 }
 
 export interface WorkBoardThreadSource {
@@ -58,6 +60,12 @@ export interface WorkBoardRuntimeActivity {
   readonly blockingReason?: string;
   /** The latest finished turn closed by asking the person to decide; absent means none. */
   readonly decisionPending?: boolean;
+  /**
+   * The thread's own latest turn ran to its end. Absent when no turn ran here
+   * (a fork's copied turns are its source's), when the turn failed, and when it
+   * was stopped or cut off.
+   */
+  readonly latestTurnEnded?: true;
 }
 
 export interface WorkBoardRuntimeSource {
@@ -92,6 +100,7 @@ export function boardRuntimeActivityFromTurnsAndSignals(input: {
     readonly status: WorkTurnState["status"];
     readonly failure?: WorkTurnState["failure"];
     readonly transcript: WorkTurnState["transcript"];
+    readonly carriedFrom?: WorkTurnState["carriedFrom"];
   }>;
   readonly pendingRequest: boolean;
   readonly pendingRequestKind?: "approval" | "user-input";
@@ -134,14 +143,24 @@ export function boardRuntimeActivityFromTurnsAndSignals(input: {
   const turnWaiting = latest !== undefined && latest.status === "waiting" && !interrupted;
   const executing = turnExecuting || input.childActive > 0;
   const awaitingInput = pendingRequest || turnWaiting || input.childWaiting > 0;
+  const latestTurnEnded =
+    latest !== undefined &&
+    latest.status === "completed" &&
+    latest.carriedFrom === undefined &&
+    !interrupted;
   const waiting = awaitingInput || interrupted;
-  // Most rows have no wait details. Keep this hot path to the three
-  // required fields without constructing optional records.
-  if (!waiting) return { executing, awaitingInput, interrupted };
+  // Most rows have no wait details. Keep this hot path to its few fields
+  // without constructing optional records.
+  if (!waiting) {
+    return latestTurnEnded
+      ? { executing, awaitingInput, interrupted, latestTurnEnded }
+      : { executing, awaitingInput, interrupted };
+  }
   return {
     executing,
     awaitingInput,
     interrupted,
+    ...(latestTurnEnded ? { latestTurnEnded } : {}),
     ...(turnWaiting && !pendingRequest && input.childWaiting === 0
       ? { waitsOnTurnAlone: true as const }
       : {}),
@@ -260,6 +279,7 @@ function buildCard(
   const recovery = recoveryFrom(entry);
   const deliverySatisfaction = evaluateWorkDeliverySatisfaction({
     completionConfirmed: entry.thread.completionConfirmed === true,
+    latestTurnEnded: entry.withoutDelivery !== true && activity.latestTurnEnded === true,
   });
   const derivation = deriveThreadBoardStatus({
     deliverySatisfaction,
@@ -332,10 +352,6 @@ function waitingReasonLabel(reason: WorkBoardCard["statusReason"]): string | und
       return "Asked you to decide how to continue.";
     case "interrupted":
       return "The last agent turn was interrupted.";
-    case "delivery-waiting":
-      // A state, not progress: nothing is running here. "Checking whether it is
-      // finished" stayed on a stopped thread's card for hours and read as live.
-      return "Not confirmed finished yet.";
     default:
       return undefined;
   }

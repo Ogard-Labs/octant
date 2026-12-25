@@ -448,6 +448,14 @@ preference, reveals, clipboard actions, host commands or saved data.
   still identify the same computer. Actions use the original IDs.
   Display projected drafts as read-only and retain the underlying draft
   so blurring a field cannot save its placeholder.
+- In [Computers & devices](../../apps/web/src/host/ComputersSettings.tsx),
+  number paired devices, paired computers, Octant Connect entries, pairing
+  requests and found computers apart from each other and from the computers
+  on the connections map, since they stand on one page. A computer that is
+  both paired and on Octant Connect has one row and one number, which its
+  buttons, questions and results use too. Routes keep their numbers when
+  their order changes. Mask addresses, the account's email address and the
+  drafts that hold them.
 - In [cloud document settings](../../apps/web/src/settings/CloudDocumentSettings.tsx),
   mask accounts and library IDs in connection rows and dialogs. Project the
   client, tenant and library drafts as read-only. Keep the public setup

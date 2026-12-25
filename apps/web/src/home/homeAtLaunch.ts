@@ -13,7 +13,7 @@ export interface HomeAtLaunchInput {
 /**
  * What a window opens on when it starts: Home when it has no thread to put
  * back and the host has threads, New thread when the host has none, since
- * Home would be a board of empty widgets. A restored thread or page, and
+ * Home would then have nothing under its composer. A restored thread or page, and
  * first-run setup, stay as they are. It waits while a list that could hold
  * the first thread is still loading, rather than opening Home and then
  * taking it away again.

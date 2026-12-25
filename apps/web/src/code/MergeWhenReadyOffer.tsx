@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { CodeClient } from "@octant/client-runtime";
 import type { CodeProjectPullRequestSwitchTarget } from "@octant/contracts";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { useMergeConfirmationSkips } from "./mergeConfirmationSkips";
 import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
@@ -27,7 +27,6 @@ export function MergeWhenReadyOffer(props: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [done, setDone] = useState(false);
-  const cancel = useRef<HTMLButtonElement>(null);
   const { readCached, evidence, clear } = useMergeConfirmationSkips(props.target);
   const turnOn = props.client.setProjectPullRequestMergeWhenReady;
   if (turnOn === undefined) return null;
@@ -91,47 +90,25 @@ export function MergeWhenReadyOffer(props: {
       </OctantButton>
       {message === undefined ? null : <p role="status">{message}</p>}
       {open ? (
-        <OctantDialog
-          className="octant-confirmation"
-          initialFocus={cancel}
-          label={`Merge ${ref} when ready`}
-          onClose={() => {
-            if (!busy) close();
-          }}
-          open
+        <OctantConfirmDialog
+          confirmLabel="Merge when ready"
+          details={
+            evidence && <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />
+          }
+          onCancel={close}
+          onConfirm={() => void confirm()}
+          pending={busy}
+          title={`Merge ${ref} when ready?`}
         >
-          <h2 className="octant-confirmation__title">Merge {ref} when ready?</h2>
-          <p className="octant-confirmation__description">
-            GitHub merges the pull request at its current head once its required checks and reviews
-            pass. You can turn it off from the pull request.
-            {evidence && (
-              <>
-                {" "}
-                The cached diff is for <code>{evidence.headSha.slice(0, 7)}</code>.
-              </>
-            )}
-          </p>
-          {evidence && <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />}
-          <div className="octant-dialog__actions">
-            <OctantButton
-              disabled={busy}
-              onClick={close}
-              ref={cancel}
-              type="button"
-              variant="outline"
-            >
-              Cancel
-            </OctantButton>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void confirm()}
-              type="button"
-              variant="solid"
-            >
-              Turn on
-            </OctantButton>
-          </div>
-        </OctantDialog>
+          GitHub merges the pull request at its current head once its required checks and reviews
+          pass. You can turn it off from the pull request.
+          {evidence && (
+            <>
+              {" "}
+              The cached diff is for <code>{evidence.headSha.slice(0, 7)}</code>.
+            </>
+          )}
+        </OctantConfirmDialog>
       ) : null}
     </>
   );

@@ -222,7 +222,7 @@ stay read-only.
 
 On desktop, open **Environment → Thread folders and repositories** in an
 active Code thread with an available plain-folder checkout, including one
-started with **No project**. The control requires the desktop folder picker
+started with **No Project**. The control requires the desktop folder picker
 and disappears once the thread is settled or marked Done. The owner chooses
 **Attach folder** for one real directory outside Git or **Attach repository**
 for one local Git root. Repeat for another selection. Cancelling the picker
@@ -695,11 +695,11 @@ A worktree holding an initialized submodule is never force-removed by archive,
 cleanup, or Settings Remove: non-erase removal refuses and names the submodule
 so unpushed submodule commits survive, whereas confirmed erase deletes it after
 warning explicitly that initialized submodule commits will also be deleted.
-Multi-repository worktree sets are listed in Settings › Code › Worktrees
+Multi-repository worktree sets are listed in Settings › Worktrees
 alongside single-repository worktrees and follow all-or-nothing archive and
 Remove checks across every member (locking receipts in receipt order);
 restorable/automatic cleanup refuses worktree sets.
-Settings › Code › Worktrees lists the managed worktrees archived threads still
+Settings › Worktrees lists the managed worktrees archived threads still
 keep, largest first, with the Project, branch, folder, and a bounded size
 (200,000 entries, then "more than"). Remove asks once and runs the same
 cleanup as a confirmed local-user request: it refuses uncommitted changes, an
@@ -711,7 +711,7 @@ both, because the list names folders on this
 computer and removal deletes from its disk). The receipt's
 `cleanup-pending` and `removed` states record each removal, as they do for the
 other cleanup callers. Cleanup on archive is on unless a person turns it off in
-Settings › Code › Worktrees.
+Settings › Worktrees.
 
 _Restorable cleanup (maintainer decision, 2026-11-25, extended 2026-11-29)._ A managed worktree folder can also be removed so that it can be brought back
 (`ManagedWorktreeReclaimService`). It runs for a person's global or per-Project choices in
@@ -887,7 +887,7 @@ reads again without it and remembers that for the host, while a 400 the plain
 read shares is shown as it is) makes the thread view show "This thread's worktree was cleaned up…" with
 **Restore worktree** and hold sending, and the host's refusal of a turn, a
 queued message or a wake-up that fires names the same sentence. **Restore
-worktree** (the thread's notice and Settings › Code › Worktrees › Cleaned-up
+worktree** (the thread's notice and Settings › Worktrees › Cleaned-up
 worktrees) recreates the folder with `git worktree add` on the recorded branch
 and makes the receipt `ready` only after the new folder reports that branch and
 commit and its own index exists, no `index.lock` is left and status is clean;
@@ -941,7 +941,7 @@ and the thread takes no turn rather than running in a folder that is gone.
 
 _Branch naming (maintainer decision, 2026-11-25)._ A new managed worktree's
 delivery branch is a configurable prefix (`octant/` unless changed in Settings ›
-Code › Worktrees) and either a short id, the default, or words from the person's
+Worktrees) and either a short id, the default, or words from the person's
 own prompt (`deriveDeliveryBranch` in the domain, derived on this computer). The
 words are conservative, because a branch name is pushed: after a word that says
 a secret follows (password, passwd, pass, secret, token, key, credential,
@@ -1027,7 +1027,7 @@ hooks during the final removal, including Git's own check in the linked
 checkout. This applies with Strict off because permission to reclaim a folder
 does not authorize programs chosen by that folder.
 
-Settings › Code › Worktrees on this computer lists the Git worktrees other
+Settings › Worktrees › Worktrees on this computer lists the Git worktrees other
 tools and agents made, found without an index: a bounded walk of the home
 folder (400,000 entries, 20 seconds, depth 10) reads names only and follows
 each linked worktree's `.git` file to its repository's common folder, and
@@ -1059,7 +1059,7 @@ first, as removing one does. Paths are compared as the host compares them:
 on Windows without regard to letter case or slash direction, because Git for
 Windows records a worktree as `c:/Users/…` beside the `C:\Users\…` the
 person or another tool used, and an exact comparison would report a present
-worktree as not found or list one Octant owns. Settings › Code › Xcode builds, on a Mac, lists the build
+worktree as not found or list one Octant owns. Settings › Data & storage › Xcode builds, on a Mac, lists the build
 folders in `~/Library/Developer/Xcode/DerivedData` whose `info.plist`
 workspace is gone (orphaned) or that Xcode has not opened for 30 days
 (unused); a workspace on an unmounted volume is neither. Removing one reads
@@ -1348,7 +1348,7 @@ incomplete status cannot establish which work a preview covers.
 [Board conflict warnings](workspace.md#boards-and-integrations) use this
 same authority through a separate read. A pass takes up to six distinct
 visible idle branches in one Project, with one repository and binding.
-Use the matching local base named by their delivery targets. Compare
+Use the matching local base named by their Git bindings. Compare
 each clean source with its merge base by path only, skipping incomplete
 lists and those over 512 paths or 64 KiB. Check up to three overlapping
 pairs in sequence, with one automatic pass at a time on the host and a

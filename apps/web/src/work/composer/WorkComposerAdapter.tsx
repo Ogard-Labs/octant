@@ -53,7 +53,8 @@ import {
   type ModelPickerSelection,
   type PickerGroup,
 } from "@octant/domain";
-import { Folder, TriangleAlert, X } from "../../ui/icons";
+import { TriangleAlert, X } from "../../ui/icons";
+import { ProjectMark } from "../../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import {
@@ -360,7 +361,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       // thread to open an artifact from yet.
       const sent = artifactRequest(trimmed);
       // A Work thread belongs to a Project. Unless the host supports making a
-      // scratch folder for No project, refuse here with a visible reason so the
+      // scratch folder for No Project, refuse here with a visible reason so the
       // Project control reads as a requirement rather than a suggestion.
       if (!hasFolder && props.allowNoProject !== true) {
         setProjectRequired(true);
@@ -576,7 +577,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       props.folderControl
     ) : hasFolder && props.projectName !== undefined ? (
       <span className="composer-tray__item" title={props.projectRoot}>
-        <Folder aria-hidden="true" size={16} />
+        <ProjectMark name={props.projectName} projectId={String(props.projectId)} />
         <span>{props.projectName}</span>
       </span>
     ) : (

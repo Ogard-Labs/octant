@@ -162,7 +162,7 @@ describe("what a mail says", () => {
     const { text } = signedInMail({ ...about, platform: "macOS" });
     expect(text).toContain("It opens none of your computers until you accept it on one of them.");
     expect(text).toContain(
-      "choose Not mine if a computer asks, or sign it out in Octant under Settings › Octant Connect.",
+      "choose Not mine if a computer asks, or sign it out in Octant under Settings › Computers & devices.",
     );
   });
 

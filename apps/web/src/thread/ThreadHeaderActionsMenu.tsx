@@ -8,8 +8,8 @@ import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
 import { ShareAsLinkSteps } from "../chat/ShareAsLinkSteps";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
-import { Ellipsis, Forward, Share2, Upload } from "../ui/icons";
+import { OctantMenu } from "../ui/base/OctantMenu";
+import { Download, Ellipsis, Forward, Share2 } from "../ui/icons";
 import { ThreadHandOffDialog } from "./ThreadHandOffDialog";
 import {
   exportThreadBundle,
@@ -18,14 +18,14 @@ import {
 } from "./threadExport";
 import { resolveThreadHandOffClient, threadHandOffMessage } from "./threadHandOff";
 import { ThreadVideoArchiveConfirmation } from "./ThreadVideoArchiveConfirmation";
+import { afterRestItems, useThreadRestMenu } from "./useThreadRestMenu";
 
 /**
  * The **…** Thread actions button a Code thread keeps in its pane's header
  * (or in a row of its own where no header is drawn), as a Chat thread keeps
- * its own: Share as link, Export and Hand off, each through the same dialog
- * and receipt the Chat menu and the row menu use. A Code header once offered
- * none of them, so the three were reached from the row's More in Code and
- * from the header in Chat.
+ * its own: the row's Pin, Settle, Snooze and Archive, then Share as link,
+ * Export and Hand off, each through the same dialog and receipt the Chat menu
+ * and the row menu use.
  */
 export function ThreadHeaderActionsMenu(props: {
   readonly mode: OctantMode;
@@ -64,7 +64,8 @@ export function ThreadHeaderActionsMenu(props: {
     setRefusal(undefined);
   };
 
-  const items: ReadonlyArray<OctantMenuItem> = [
+  const rest = useThreadRestMenu(props.mode, props.threadId);
+  const items = afterRestItems(rest.items, [
     ...(shareSnapshot === undefined || props.onOpenCanvas === undefined
       ? []
       : [
@@ -78,7 +79,7 @@ export function ThreadHeaderActionsMenu(props: {
       ? []
       : [
           {
-            icon: <Upload aria-hidden="true" size={16} />,
+            icon: <Download aria-hidden="true" size={16} />,
             label: exporting ? "Exporting…" : "Export…",
             value: "export-thread",
           },
@@ -92,8 +93,8 @@ export function ThreadHeaderActionsMenu(props: {
             value: "hand-off",
           },
         ]),
-  ];
-  if (items.length === 0) return null;
+  ]);
+  if (items.length === 0 && rest.archive.length === 0) return null;
 
   const exportThread = () => {
     if (exportClient === undefined || exporting) return;
@@ -105,8 +106,8 @@ export function ThreadHeaderActionsMenu(props: {
       title: props.title,
     })
       .then((result) => {
-        if (typeof result === "string") setStatus(result);
-        else setArchive(result);
+        if (result.kind === "archive-ready") setArchive(result);
+        else setStatus(result.message);
       })
       .finally(() => setExporting(false));
   };
@@ -128,8 +129,10 @@ export function ThreadHeaderActionsMenu(props: {
 
   const menu = (
     <OctantMenu
+      actions={rest.archive}
       items={items}
       onValueChange={(value) => {
+        if (rest.run(value)) return;
         if (value === "share-thread") setConfirming("share");
         else if (value === "export-thread") exportThread();
         else if (value === "hand-off") setConfirming("hand-off");
@@ -152,7 +155,7 @@ export function ThreadHeaderActionsMenu(props: {
           : createPortal(menu, props.triggerPlace)}
       {confirming === "share" ? (
         <OctantConfirmDialog
-          title="Share as link"
+          title="Make a private copy to share?"
           confirmLabel="Make a private copy"
           pending={preparing}
           details={

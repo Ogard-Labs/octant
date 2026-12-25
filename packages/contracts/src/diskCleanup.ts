@@ -7,7 +7,7 @@ const CommitHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40,64}$/));
 
 /**
  * A Git worktree on this computer that Octant did not make: one row in
- * Settings › Code › Worktrees on this computer. `delivered` says its commit is
+ * Settings › Worktrees › Worktrees on this computer. `delivered` says its commit is
  * on a remote-tracking branch or another local branch, and is absent when Git
  * could not tell. A size is a bounded walk; `sizeComplete` is false when the
  * real size is larger.

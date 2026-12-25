@@ -6,7 +6,7 @@ type Props = Pick<ThreadUtilityDockContentProps, "shipClient" | "subject">;
 
 export default function DeliveryModule(props: Props) {
   if (props.shipClient === undefined) {
-    return unavailable("Delivery", "This thread has no delivery yet.");
+    return unavailable("delivery", "This window can't read the thread's delivery.");
   }
   return <ShipPanel client={props.shipClient} threadId={props.subject.threadId} />;
 }

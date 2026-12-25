@@ -404,8 +404,8 @@ low), or a quarter (a half) of a machine smaller than 8 GiB. Custom replaces
 the pair with two sizes in GB of 1024³ bytes, the same unit as the default
 (0.5 to 64, very low above low) that apply as
 given on any machine, without the small-machine scaling: the person chose them
-knowing what else the machine runs. The limits are a host setting in Settings >
-Host, changed by a local window or a device the host's own person paired
+knowing what else the machine runs. The limits are a host setting in Settings ›
+This computer, changed by a local window or a device the host's own person paired
 (maintainer decision, 2026-11-12): `POST /api/host-control/memory-limits`
 sits on the host-control surface, behind the `host.service.memory-limits`
 action, which a hub-introduced device and an agent grant are denied. The
@@ -432,14 +432,18 @@ host-control status carries a `memory` report (level, the host's size in
 megabytes, the limits in force as set and as resolved for this machine, the last
 relief as counts, and any unclean stop) and nothing named:
 no provider, thread, or path. The renderer shows it as one dismissible, quiet
-notice and as rows in Settings > Host, only when the host stopped something, when
-memory was very low, or after an unclean stop. The Memory limits control sits in its own Memory section on
-the same page whenever the host reports memory: a select at the row's end
+notice, only when the host stopped something, when
+memory was very low, or after an unclean stop, and on Settings › Diagnostics in
+the Health line and among the readings for support. The Memory limits control sits in its own Memory section on
+Settings › This computer whenever the host reports memory: a select at the row's end
 whose Automatic applies as it is chosen, and whose Custom opens two rows, Low
 at and Very low at (the shared number field in GB), with an Apply custom
 limits row holding Save, since a pair is saved together (a Save after the
 select pushed it off the content edge). Dismissal is local to the
-renderer. Nothing leaves the machine.
+renderer. Nothing leaves the machine. The same status carries `lastBackup`, the
+newest finished backup's time and size, read from the data directory when the
+status is asked for and absent while there is none, with no name and no path, so
+Settings › Data & storage can say how old the last copy is.
 
 The host keeps `host-memory.json` in its data directory (owner-only: the last
 pressure level, size, and time seen). Only a clean shutdown marks it clean, so
@@ -683,7 +687,7 @@ row, has no such request.
   copy, so a host that starts and stops again during it goes unnoticed; what
   they write stays in the old folder.
 - **The old folder** stays where it was. Settings lists it as **Previous data
-  folder** with **Move to Trash**, after a confirmation and refused while a host
+  folder** with **Move to Trash…**, after a confirmation and refused while a host
   owns it. Only the recorded folder is ever moved there, never the one in use.
 - **A missing folder.** A chosen folder is never made at start-up. When its
   disk is not connected the start is refused with its path and "connect that
@@ -707,7 +711,7 @@ disable` must be set again after a move.
 
 The host makes one folder tree of its own outside its data directory:
 `~/.octant/scratch`, the [scratch folders](workspace.md#scratch-folders) of
-threads started with No project, while the data directory is the platform's
+threads started with No Project, while the data directory is the platform's
 usual one; a host with another data directory keeps them in
 `<data directory>/scratch-folders`. `@octant/host-runtime/paths` resolves it
 (`resolveScratchRoot`) and checks it before each use (`prepareScratchRoot`):
@@ -757,8 +761,8 @@ after five seconds, and does not poll in the background.
 
 ## Local work resource limits
 
-Settings > Host > Computer resources controls admission of new local work
-on this host. It is separate from the host-process Memory limits relief setting.
+Settings › This computer › Computer resources controls admission of new local work
+on this host, and Settings › Limits holds how many agents run at once. It is separate from the host-process Memory limits relief setting.
 Automatic is the default; Manual uses the person's ceilings without load-based
 adjustment; Pause holds new managed commands and helper agents. Running processes
 are not suspended or killed. Existing per-operation Stop controls remain available.
@@ -850,8 +854,8 @@ polkit, sudoers change, UAC elevation or Windows service.
   (see below).
 - **Setting and authority:** The choice (`Always` default, `While on power`,
   `Never`) lives in the host resource policy inside the journaled
-  `agent-run-settings` aggregate (`Settings > Host > Computer resources >
-Keep the computer awake while agents work`). Changes are journaled with who,
+  `agent-run-settings` aggregate (Settings › This computer › Computer resources ›
+  **Keep the computer awake while agents work**). Changes are journaled with who,
   when, and the old and new values, and are admitted only from a local window or
   a device the host's own person paired (`actsAsHostPerson`); a hub-introduced
   or restricted device is refused. Journals without a choice read `Always`; a

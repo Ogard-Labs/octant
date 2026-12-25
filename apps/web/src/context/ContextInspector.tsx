@@ -18,6 +18,7 @@ import type { CompactionOffer } from "./sessionCompactionPresentation";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantCard } from "../ui/base/OctantCard";
 import { readableModelId } from "../providers/providerModelLabel";
 import "./context.css";
@@ -62,8 +63,11 @@ export function ContextInspector(props: ContextInspectorProps) {
     <aside aria-label="Context inspector" className="context-inspector">
       <header className="context-inspector__header">
         <div>
-          <span className="context-inspector__eyebrow">{snapshot.displayLabel}</span>
-          <h2>Context inspector</h2>
+          <OctantDialogHeader
+            description={snapshot.displayLabel}
+            title="Context inspector"
+            titleId="context-inspector-title"
+          />
           {props.compaction?.status}
           {props.compaction === undefined ? null : (
             <CompactionNotOffered

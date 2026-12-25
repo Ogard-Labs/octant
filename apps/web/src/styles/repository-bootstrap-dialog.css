@@ -1,28 +1,9 @@
 .repo-bootstrap-dialog {
-  --octant-dialog-width: 560px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-4);
-}
-
-.repo-bootstrap-dialog__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-}
-
-.repo-bootstrap-dialog__title {
-  margin: 0;
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  color: var(--oct-fg-strong);
-}
-
-.repo-bootstrap-dialog__subtitle {
-  margin: 2px 0 0;
-  font-size: var(--oct-text-sm);
-  color: var(--octant-text-secondary);
 }
 
 .repo-bootstrap-dialog__flow {
@@ -234,12 +215,4 @@
 
 .repo-bootstrap-dialog__failed-list code {
   font-family: var(--oct-font-mono);
-}
-
-.repo-bootstrap-dialog__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-  padding-top: var(--oct-space-1);
 }

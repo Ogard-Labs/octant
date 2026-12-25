@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -128,6 +128,21 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".sidebar-navigation__thread-spacer")).toMatch(/flex:\s*1 1 0/);
   });
 
+  it("keeps a linked issue's ticket on the list's row when its key no longer fits", () => {
+    // The room kept before the provider's mark is the line's own gap. A wider
+    // one left the fullest row a pixel short at the default width, and the
+    // whole ticket wrapped out of sight.
+    expect(shell).toMatch(
+      /padding-inline-end:\s*calc\(\s*var\(--thread-provider-slot, var\(--thread-provider-mark\)\) \+ var\(--feed-gap, var\(--oct-space-2\)\)/,
+    );
+    const fold = shell.match(
+      /\.project-nav\[data-activity-feed\]\s*:is\([^{]*\[data-count="issue-key"\]\s*\)\s*\{([^}]*)/,
+    )?.[1];
+    expect(fold).toMatch(/flex-wrap:\s*wrap/);
+    expect(fold).toMatch(/min-width:\s*var\(--oct-icon-md\)/);
+    expect(fold).toMatch(/max-height:\s*var\(--thread-line-context\)/);
+  });
+
   it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {
     expect(root).toMatch(/\.workspace-pane__actions > :empty,[^{]*\{[^}]*display:\s*none/);
   });
@@ -216,18 +231,23 @@ describe("the shell's edges and gaps", () => {
     }
   });
 
-  it("stands a dock card's title and every row's name on one edge", () => {
-    expect(rule(dock, ".dock-card__head")).toMatch(/border:\s*0;/);
-    // 4 + 6 + 4 is the 14px an icon takes, so icon and dot rows share a column.
-    expect(rule(octant, '.octant-status-dot[data-size="sm"]')).toMatch(/width:\s*6px/);
-    expect(rule(dock, ".dock-card__dot")).toMatch(/margin-inline:\s*var\(--oct-space-1\)/);
-  });
-
-  it("draws a Settings card's edge inside its box so its rows keep an exact 16px inset", () => {
-    const card = settings.slice(
+  it("stands a Settings section's rows on the heading's own edge, with no edge of its own", () => {
+    const group = settings.slice(
       settings.indexOf(".settings-card-section--open\n  > :is(.setgroup"),
     );
-    const body = card.slice(0, card.indexOf("}"));
+    const body = group.slice(0, group.indexOf("}"));
+    expect(body).toMatch(/background:\s*none;/);
+    expect(body).toMatch(/border-top:\s*1px solid var\(--oct-hairline\);/);
+    expect(body).not.toMatch(/outline/);
+    expect(rule(settings, ".settings-view")).toContain("--oct-settings-row-inset: 0px;");
+  });
+
+  it("draws a boxed Settings section's edge inside its box so its rows keep an exact 16px inset", () => {
+    const box = settings.slice(settings.indexOf(':is(.settings-view [data-boxed="true"]'));
+    const body = box.slice(0, box.indexOf("}"));
+    expect(
+      rule(settings, '.settings-view .settings-card-section--open[data-boxed="true"]'),
+    ).toContain("--oct-settings-row-inset: 16px;");
     expect(body).toMatch(/border:\s*0;/);
     expect(body).toMatch(/outline:\s*1px solid var\(--oct-hairline\);/);
     expect(body).toMatch(/outline-offset:\s*-1px;/);
@@ -265,10 +285,18 @@ describe("the shell's edges and gaps", () => {
     expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-3);");
   });
 
-  it("gives the Move to Project list one icon box, whether the Project has a picture or not", () => {
-    const mark = rule(projectThreads, ".move-thread__title > :is(svg, .project-icon)");
-    expect(mark).toContain("width: var(--oct-icon-md)");
-    expect(mark).toContain("height: var(--oct-icon-md)");
+  it("gives a Project's mark one box, whether it is the letters or the Project's picture", () => {
+    const mark = rule(shell, ".project-mark,\n.project-icon");
+    expect(mark).toContain("width: calc(var(--project-mark-size, 16) * 1px)");
+    expect(mark).toContain("height: calc(var(--project-mark-size, 16) * 1px)");
+    // The mark's own recipe is the one place it is sized: a list sets its size
+    // by the property, never by a rule for the letters or for the picture.
+    for (const sheet of readdirSync(resolve(import.meta.dirname, "../styles"))) {
+      if (!sheet.endsWith(".css") || sheet === "shell.css") continue;
+      expect(read(sheet), sheet).not.toMatch(
+        /\.project-(?:mark|icon)\b[^{};]*\{[^}]*\b(?:width|height):/,
+      );
+    }
   });
 
   it("ends the account row's chevron on the navigation inset a thread's status mark ends on", () => {
@@ -468,36 +496,45 @@ describe("the shell's edges and gaps", () => {
     expect(shell).not.toContain(".sidebar-rail__modes");
   });
 
-  it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {
-    // The head and every slot share one inset, so the head's glyph stands over
-    // the rows' 16px glyph column and its count and See all end where the
-    // rows' chips and answers end.
-    const inset = "padding: 0 var(--oct-space-3);";
-    expect(rule(surface, ".home-tile__head")).toContain(inset);
-    const slot = rule(surface, ".home-tile__slot");
-    expect(slot).toContain(inset);
-    expect(slot).toContain("grid-template-columns: 16px minmax(0, 1fr) auto;");
+  it("stands a Home section's heading, its rows' marks and the composer on the page's one left edge", () => {
+    // The heading has no inset, and a row's room past its words is taken back
+    // by the list's margin, so the marks stand under the heading's first
+    // letter and the chips and buttons end where the composer ends.
+    expect(rule(surface, ".home-section__head")).not.toMatch(/padding|margin/);
+    const rows = rule(surface, ".home-section__rows");
+    expect(rows).toContain("margin: 0 calc(var(--oct-space-2) * -1);");
+    const row = rule(surface, ".home-section__row");
+    expect(row).toContain("padding: var(--oct-space-1) var(--oct-space-2);");
+    expect(row).toContain("grid-template-columns: 20px minmax(0, 1fr) auto;");
     // A row that opens is a bare button, and the button's own inline padding
-    // stood its glyph 8px inside the head's.
-    expect(rule(source("home/board/home-board.css"), ".home-tile__face")).toContain("padding: 0;");
+    // stood its mark 8px inside the heading's edge.
+    const face = rule(
+      source("home/sections/home-sections.css"),
+      ".home-section__face.home-section__face",
+    );
+    expect(face).toContain("padding: 0;");
   });
 
   it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {
-    // A row inside a turn's menu gives its space through the menu, so More,
-    // at the menu's foot, keeps to the row's line in a stopped turn too.
     const hoverRows = rule(
       components,
       [
         ".turn-user > .turn-message-meta:last-child,",
-        ".turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,",
-        '.turn-agent > .turn-actions:last-child:not([data-latest="true"]),',
-        ".turn-agent",
-        '  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty))):has(',
-        '    > .turn-actions:not([data-latest="true"])',
-        "  )",
+        ".turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child",
       ].join("\n"),
     );
     expect(hoverRows).toContain("margin-bottom: calc(var(--oct-space-5) * -1);");
+    // A reply's foot line is read at rest, so it gives up only the room its row
+    // holds over its words. A line inside a turn's menu gives it through the
+    // menu, so More, at the menu's foot, keeps to the line.
+    const footLines = rule(
+      components,
+      [
+        '.turn-agent > .turn-actions:last-child:not([data-latest="true"]),',
+        '.turn-agent > .turn-action-menu:has(> .turn-actions:not([data-latest="true"]))',
+      ].join("\n"),
+    );
+    expect(footLines).toContain("margin-bottom: calc(var(--oct-space-2) * -1);");
   });
 
   it("ends the list with its own rows, with no footer strip under them", () => {
@@ -506,6 +543,19 @@ describe("the shell's edges and gaps", () => {
     expect(shell).not.toContain(".sidebar__primary > .sidebar__application-identity");
     expect(shell).not.toContain(".sidebar__footer-button");
     expect(rule(shell, ".sidebar-rail__column")).toContain("padding: 0 0 var(--oct-space-2);");
+    // With no foot the list scrolls to the window's edge; ending 8px above it,
+    // it cut its last row in two over an empty strip.
+    const last =
+      ".sidebar__browse:last-child > .sidebar-navigation:has(.project-nav__list:last-child)";
+    expect(rule(shell, last)).toContain("margin-bottom: calc(-1 * var(--oct-space-2));");
+    expect(rule(shell, last)).toMatch(
+      /\.project-nav__list \{\s*padding-bottom: var\(--oct-space-2\);/,
+    );
+    // The same over a foot: the list runs to the foot's line.
+    expect(rule(projectThreads, ".project-nav__list:not(:last-child)")).toContain(
+      "padding-bottom: var(--oct-space-2);",
+    );
+    expect(rule(projectThreads, ".sidebar-live-dock")).not.toContain("margin-top");
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {
@@ -541,7 +591,7 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("stands New thread's question and composer at one height from the sheet's top, so nothing under them moves them", () => {
+  it("stands New thread's question and composer at one height from the stage's top, so nothing under them moves them", () => {
     // The question keeps its own height rather than taking the free height,
     // and the column starts at a fixed distance from the top: what comes or
     // goes under the composer (a notice, a Project setup, the foot's counts)
@@ -551,11 +601,11 @@ describe("the shell's edges and gaps", () => {
     expect(surface).not.toContain(".home-start");
   });
 
-  it("counts the sheet's top row once in the start column's distance, so Chat's welcome and New thread stand the question at one height", () => {
-    // A start pane with no header keeps the sheet's top row clear, and that
-    // row is part of the column's distance from the sheet's top. Counted
+  it("counts the stage's top row once in the start column's distance, so Chat's welcome and New thread stand the question at one height", () => {
+    // A start pane with no header keeps the stage's top row clear, and that
+    // row is part of the column's distance from the stage's top. Counted
     // twice, Chat's welcome stood the question 42px lower than a New thread
-    // draft, whose tools row lies over the sheet's first row.
+    // draft, whose tools row lies over the stage's first row.
     expect(shell.replace(/\s+/g, "")).toContain(
       '.workspace-pane:is([data-surface-kind="welcome"],[data-surface-kind="draft-thread"]):not(:has(>.workspace-pane__header)).welcome{padding-top:calc(var(--oct-welcome-top)-var(--oct-pane-header-h));}',
     );
@@ -585,12 +635,13 @@ describe("the shell's edges and gaps", () => {
     expect(home).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(home).toMatch(/flex:\s*none/);
   });
-  it("stands an Inbox card's rows, group heads and notes on 16px, and its filters under the tabs", () => {
-    // The card's body takes 8px and each row 8px more; a row at 12px put its
-    // glyph and text 4px right of the label above it. The filter chips are the
-    // tabs' kind of choice and start on the tabs' edge: 16px in, they stood
-    // off the line the tabs above them start on.
-    expect(rule(inbox, ".inbox-card__body")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
+  it("stands the Inbox's rows, group heads and filters on the page's left edge, under the title and the tabs", () => {
+    // Each row is inset 8px and the body reaches 8px past the column, so a
+    // row's fill has room and its words still start where the title does. The
+    // filter chips are the tabs' kind of choice and start on the tabs' edge.
+    expect(rule(inbox, ".inbox-card__body")).toMatch(
+      /margin-inline:\s*calc\(-1 \* var\(--oct-space-2\)\)/,
+    );
     expect(rule(inbox, ".inbox-card__head")).toMatch(
       /padding:\s*0 var\(--oct-space-4\) var\(--oct-space-2\) 0;/,
     );
@@ -599,6 +650,24 @@ describe("the shell's edges and gaps", () => {
       /padding:\s*var\(--oct-space-2\);/,
     );
     expect(rule(inbox, ".inbox-group__head")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
+  });
+
+  it("starts a page table's heads and names on the page's left edge, and keeps a dock table inside its tool", () => {
+    // The table's rows are inset 12px for their wash, and the table reaches
+    // back as far, so its words start under the title and the search field.
+    const table = read("surface-table.css");
+    expect(table).toMatch(
+      /\.surface-table__head,\s*\.surface-table__rows \{\s*margin-inline: calc\(-1 \* var\(--oct-space-3\)\);/,
+    );
+    expect(table).toMatch(
+      /\.surface-table__head,\s*\.surface-table__row \{[^}]*padding-inline: var\(--oct-space-3\);/,
+    );
+    expect(
+      rule(
+        read("artifacts.css"),
+        ".artifact-table--dock > :is(.surface-table__head, .surface-table__rows)",
+      ),
+    ).toMatch(/margin-inline:\s*0;/);
   });
 
   it("starts the open automation card's name where the suggested cards' names start", () => {
@@ -614,13 +683,20 @@ describe("the shell's edges and gaps", () => {
     expect(open).toMatch(/padding:\s*calc\(var\(--oct-space-3\) - 1px\);/);
   });
 
-  it("ends the To-dos card on the edge the Inbox's cards end on, at every window width", () => {
-    const measure = (sheet: string, selector: string) =>
-      [
-        ...sheet.matchAll(new RegExp(`${selector} \\{\\s*--oct-surface-measure:\\s*(\\d+)px`, "g")),
-      ].map((match) => match[1]);
-    expect(measure(todos, "\\.todos-page")).toEqual(measure(inbox, "\\.inbox-page"));
-    expect(measure(inbox, "\\.inbox-page")).toEqual(["980", "1240"]);
+  it("ends every list page on one edge: one measure, named once, that no page sets for itself", () => {
+    const styles = resolve(import.meta.dirname, "../styles");
+    const set = readdirSync(styles)
+      .filter((file) => file.endsWith(".css"))
+      .flatMap((file) =>
+        [...read(file).matchAll(/--oct-surface-measure:\s*([^;]+);/g)].map(
+          (match) => `${file} ${match[1] ?? ""}`,
+        ),
+      );
+    expect(set).toEqual(["surface.css 1080px"]);
+    // Nor by its own column: only the shell gives a page's column a width.
+    for (const page of [inbox, todos, read("agents-center.css"), read("automation.css")]) {
+      expect(page).not.toMatch(/> \.surface__inner \{[^}]*(?:width|margin-inline):/);
+    }
   });
 
   it("keeps a Review tile's findings blocks 12px apart, as the list keeps its own blocks", () => {

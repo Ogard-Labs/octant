@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { asQuestion, OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { OctantHostBridge } from "./hostBridge";
 import type { WindowNotice } from "./windowNotice";
@@ -189,7 +189,7 @@ export function WindowAskHost(props: {
       {asked === undefined || container === null ? null : (
         <OctantConfirmDialog
           portalContainer={container}
-          title={asked.title}
+          title={asQuestion(asked.title)}
           details={asked.detail}
           confirmLabel={asked.buttons[confirm] ?? ""}
           cancelLabel={asked.buttons[asked.cancelId] ?? "Cancel"}

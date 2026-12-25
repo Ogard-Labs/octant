@@ -1,23 +1,27 @@
-/* Active work: list rows under the Board's status headings. One row recipe at
+/* Active work: list rows under the Board's group headings. One row recipe at
    every width; the facts wrap when a narrow window cannot hold them. */
 
 .active-work {
   display: grid;
   gap: var(--oct-space-5);
+  /* A row's inset and edge hang outside the column, so its mark stands under
+     the page title and only the hover wash reaches past it. */
+  margin-inline: calc(-1 * (var(--oct-space-2) + 1px));
 }
 
-/* The count stands beside the word it counts, as a Home tile's does: at the
+/* The count stands beside the word it counts, as a Home section's does: at the
    far edge of a wide page it stood 1,000px from its heading. */
 .active-work__head {
   display: flex;
+  align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-2) var(--oct-space-1);
+  /* The mark stands over the rows' own mark column. */
+  padding: 0 calc(var(--oct-space-2) + 1px) var(--oct-space-1);
 }
 
 .active-work__head > h2 {
   margin: 0;
-  color: inherit;
-  font: inherit;
+  margin-inline-start: var(--oct-space-1);
 }
 
 .active-work__rows,
@@ -51,6 +55,48 @@
 
 button.active-work__row:hover {
   background: var(--oct-wash-hover);
+}
+
+/* A finished row and its Settle are two targets on one line. Under a pointer
+   the action takes the age's place, as on a Board card, so every group's ages
+   stand in one column; the row's words end before it, so it never covers them. */
+.active-work__finished {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.active-work__finished > .active-work__row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The row's own inset, so its end stands under the ages of every other row. */
+.active-work__finished > .settle-thread {
+  margin-inline-end: calc(var(--oct-space-2) + 1px);
+}
+
+@media (hover: hover) {
+  .active-work__finished > .settle-thread {
+    position: absolute;
+    inset-inline-end: 0;
+  }
+
+  .active-work__finished:has(> .settle-thread) .active-work__title {
+    padding-inline-end: 6rem;
+  }
+
+  .active-work__finished:has(> .settle-thread) time {
+    min-width: 5.5rem;
+    text-align: end;
+  }
+
+  .settle-thread-row:is(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
+    > .active-work__finished:has(> .settle-thread)
+    time {
+    visibility: hidden;
+  }
 }
 
 .active-work__title {
@@ -105,7 +151,7 @@ button.active-work__row:hover {
   font: inherit;
 }
 
-/* On Zen's desk a waiting row also offers to pin its thread there, beside the
+/* On Zen's desk a row that needs you also offers to pin its thread there, beside the
    row rather than inside it, so opening and pinning stay two targets. */
 .active-work-digest li:has(> .active-work-digest__pin) {
   display: flex;

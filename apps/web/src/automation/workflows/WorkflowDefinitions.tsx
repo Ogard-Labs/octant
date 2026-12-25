@@ -1,17 +1,29 @@
 import "../../styles/surface-table.css";
 import "../../styles/workflow-runs.css";
 import type { ScriptedWorkflowRouteDefinitionsAnswer } from "@octant/contracts/scripted-workflow-routes";
+import {
+  ASK_PRESENTATION,
+  CHECK_PRESENTATION,
+  type StatusPresentation,
+} from "@octant/theme/status-presentation";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { useState } from "react";
+import { AgeCell, EmptyCell, StateCell } from "../../surface/SurfaceTableCells";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
-import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
+import type { WorkflowsRunPage } from "./useWorkflowsController";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
 import { workflowRefusalWords } from "./workflowPresentation";
 
 export interface WorkflowDefinitionsProps {
   readonly answer: ScriptedWorkflowRouteDefinitionsAnswer;
+  readonly now: number;
+  /** Lists only the workflows whose name holds these words. */
+  readonly query?: string;
+  /** The Project's newest runs, unfiltered, which say when each workflow last ran. */
+  readonly recentRuns: WorkflowsRunPage;
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
   /** True from a Show more until the read it started settles. */
@@ -31,19 +43,23 @@ type DefinitionItem = Extract<
   { status: "page" }
 >["items"][number];
 
-const STATE_WORDS: Readonly<Record<string, string>> = {
-  "needs-review": "Needs review",
-  enabled: "Enabled",
-  "changed-since-review": "Changed since review",
-  disabled: "Disabled",
+const NEEDS_REVIEW: StatusPresentation = { ...ASK_PRESENTATION.approval, label: "Needs review" };
+
+const DEFINITION_STATE: Readonly<Record<string, StatusPresentation>> = {
+  "needs-review": NEEDS_REVIEW,
+  enabled: { ...CHECK_PRESENTATION.passing, label: "Enabled" },
+  "changed-since-review": { ...ASK_PRESENTATION.approval, label: "Changed since review" },
+  disabled: { ...RUN_STATUS_PRESENTATION.stopped, label: "Disabled" },
 };
 
+const INVALID: StatusPresentation = { ...RUN_STATUS_PRESENTATION.failed, label: "Invalid" };
+
 const INVALID_WORDS = {
-  missing: "file missing",
-  link: "file is a link",
-  "too-large": "file too large",
-  unreadable: "file unreadable",
-  "invalid-text": "file is not text",
+  missing: "File missing",
+  link: "File is a link",
+  "too-large": "File too large",
+  unreadable: "File unreadable",
+  "invalid-text": "File is not text",
 } as const;
 
 const FOLDER_WORDS = {
@@ -54,18 +70,16 @@ const FOLDER_WORDS = {
   "folder-unreadable": "The workflows folder cannot be read.",
 } as const;
 
-function statusOf(item: DefinitionItem): {
-  readonly words: string;
-  readonly tone: "success" | "warning" | "danger" | "neutral";
+/** What the person can do with the file, and in the note what stands in its way. */
+function definitionState(item: DefinitionItem): {
+  readonly state: StatusPresentation;
+  readonly note?: string;
 } {
   if (item.file.status !== "present") {
-    return { words: `Invalid: ${INVALID_WORDS[item.file.status]}`, tone: "danger" };
+    return { state: INVALID, note: INVALID_WORDS[item.file.status] };
   }
-  const words = STATE_WORDS[item.state ?? ""] ?? "Needs review";
-  return {
-    words,
-    tone: item.state === "enabled" ? "success" : item.state === "disabled" ? "neutral" : "warning",
-  };
+  const state = DEFINITION_STATE[item.state ?? ""] ?? NEEDS_REVIEW;
+  return item.triggersIncomplete ? { state, note: "Triggers incomplete" } : { state };
 }
 
 /** The workflow files of one Project, each with the action its state allows. */
@@ -87,11 +101,38 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
     return <OctantEmpty detail={FOLDER_WORDS[answer.status]} layout="line" title="No workflows" />;
   }
 
+  const query = props.query?.trim().toLowerCase() ?? "";
+  const items = answer.items.filter((item) => item.name.toLowerCase().includes(query));
+  // The host lists runs newest first, so the first of a name is its last run.
+  const lastRun = new Map<string, string>();
+  for (const run of props.recentRuns.items) {
+    if (!lastRun.has(run.workflow)) lastRun.set(run.workflow, run.startedAt);
+  }
+
   return (
     <div className="workflow-definitions">
+      {items.length > 0 ? (
+        <div aria-hidden="true" className="surface-table__head">
+          <span>Workflow</span>
+          <span>State</span>
+          <span>Last run</span>
+          <span />
+        </div>
+      ) : query === "" ? null : (
+        <OctantEmpty
+          layout="line"
+          title="No matching workflows"
+          detail={
+            props.hasMore
+              ? "Only the workflows loaded so far were searched. Show more to look further."
+              : "Try other words."
+          }
+        />
+      )}
       <ul aria-label="Workflow files" className="surface-table__rows workflow-definitions__rows">
-        {answer.items.map((item) => {
-          const status = statusOf(item);
+        {items.map((item) => {
+          const { state, note } = definitionState(item);
+          const lastRunAt = lastRun.get(item.name);
           return (
             <li
               aria-label={item.name}
@@ -99,11 +140,21 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
               key={item.name}
             >
               <span className="oct-row-label surface-table__label">{item.name}</span>
-              <span className="workflow-runs__status">
-                <OctantStatusDot small tone={status.tone} />
-                <span>{status.words}</span>
-                {item.triggersIncomplete ? <span>Triggers incomplete</span> : null}
-              </span>
+              <StateCell note={note} state={state} />
+              {lastRunAt === undefined ? (
+                <span className="surface-table__figure workflow-definitions__last-run">
+                  <EmptyCell
+                    spoken={props.recentRuns.next === undefined ? "No runs yet" : "No recent runs"}
+                  />
+                </span>
+              ) : (
+                <AgeCell
+                  at={lastRunAt}
+                  className="workflow-definitions__last-run"
+                  now={props.now}
+                  spoken="Last run"
+                />
+              )}
               <span className="workflow-definitions__actions">
                 {item.state === "enabled" ? (
                   <OctantButton onClick={() => props.onStart(item.name)} size="sm" type="button">
@@ -162,6 +213,9 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         })}
       </ul>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
+      <p className="oct-meta workflow-definitions__folder">
+        Workflow files live in .octant/workflows in the Project's folder.
+      </p>
       {props.leftOut === undefined ? null : <OctantAlert>{props.leftOut}</OctantAlert>}
       {props.loadMoreFailure === undefined ? null : (
         <OctantAlert tone="warning">{props.loadMoreFailure}</OctantAlert>
@@ -179,7 +233,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
       ) : null}
       {disabling === undefined ? null : (
         <OctantConfirmDialog
-          confirmLabel="Disable"
+          confirmLabel="Disable workflow"
           destructive
           onCancel={() => setDisabling(undefined)}
           onConfirm={() => {

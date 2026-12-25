@@ -732,7 +732,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                   testID="mobile-pr-merge-confirm"
                 >
                   <Text style={styles.link}>
-                    {mergeStep.mode === "merge" ? "Confirm merge" : "Confirm Merge when ready"}
+                    {mergeStep.mode === "merge" ? `Merge #${review.number}` : "Merge when ready"}
                   </Text>
                 </Pressable>
               </View>

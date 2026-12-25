@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import {
   backupPathFor,
   createStoreBackup,
+  newestStoreBackup,
   restoreStoreBackup,
   verifyStoreBackup,
 } from "./storeBackup";
@@ -44,6 +45,40 @@ afterEach(() => {
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+describe("newestStoreBackup", () => {
+  function file(directory: string, name: string, bytes: number, at: string): void {
+    const path = join(directory, name);
+    writeFileSync(path, "x".repeat(bytes));
+    utimesSync(path, new Date(at), new Date(at));
+  }
+
+  it("says when the newest finished backup was written and how large it is, and nothing else", () => {
+    const { directory } = temporaryStore();
+    file(directory, "octant.sqlite3.backup-manual", 12, "2026-07-01T10:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-before-move", 34, "2026-07-10T10:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-tmp-4321", 56, "2026-07-11T10:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-tmp2-4321", 56, "2026-07-11T10:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-pre-migration", 78, "2026-07-12T10:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-manual-wal", 0, "2026-07-12T11:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-manual-shm", 91, "2026-07-12T11:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-pre-migration-wal", 0, "2026-07-12T11:00:00.000Z");
+    file(directory, "octant.sqlite3", 90, now);
+    file(directory, "notes.backup-manual", 90, now);
+    mkdirSync(join(directory, "octant.sqlite3.backup-folder"));
+
+    expect(newestStoreBackup(directory)).toEqual({
+      at: "2026-07-10T10:00:00.000Z",
+      byteLength: 34,
+    });
+  });
+
+  it("has nothing to say when there is no backup or no folder to read", () => {
+    const { directory } = temporaryStore();
+    expect(newestStoreBackup(directory)).toBeUndefined();
+    expect(newestStoreBackup(join(directory, "missing"))).toBeUndefined();
+  });
 });
 
 describe("createStoreBackup", () => {

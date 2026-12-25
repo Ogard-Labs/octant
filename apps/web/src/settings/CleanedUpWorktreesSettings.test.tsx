@@ -43,7 +43,7 @@ describe("CleanedUpWorktreesSettings", () => {
     );
     expect(await screen.findByText("Fix the sidebar")).toBeVisible();
     expect(screen.getByText("octant/fix-sidebar")).toBeVisible();
-    expect(screen.getByText(/takes no new turn until its worktree is restored/u)).toBeVisible();
+    expect(screen.getByText(/takes no new turn until you restore its worktree/u)).toBeVisible();
   });
 
   it("restores a worktree and drops the row once the host has put it back", async () => {

@@ -5,7 +5,6 @@ import {
   GitPullRequest,
   Images,
   Inbox,
-  CircleHelp,
   Issue,
   Layers,
   Puzzle,
@@ -124,11 +123,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
       >
         <Icon aria-hidden="true" className="icon" size={16} />
         <span className="sidebar-label">{descriptor.label}</span>
-        {count <= 0 ? null : descriptor.id === "inbox" ? (
-          // The rail's dot, so the Inbox says it holds something new one way at
-          // every width; the number stays in the row's name.
-          <span aria-hidden="true" className="sidebar-rail__badge sidebar-item__dot" />
-        ) : (
+        {count <= 0 ? null : (
           <span aria-hidden="true" className="count">
             {count}
           </span>
@@ -166,8 +161,6 @@ export function navigationIcon(
       return Puzzle;
     case "inbox":
       return Inbox;
-    case "decisions":
-      return CircleHelp;
     case "todos":
       // A checked box, so it does not read as the ticked circle of a finished state.
       return SquareCheck;

@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import type { AutomationCenterController } from "./useAutomationCenterController";
@@ -192,9 +193,7 @@ export function AutomationFileSourceStatus(props: {
             restoreFocus={reviewRef}
             className="automation-file-source"
           >
-            <h2 className="octant-dialog__title" id={titleId}>
-              Review file input
-            </h2>
+            <OctantDialogHeader title="Review file input" titleId={titleId} />
             <p>
               {review?.automation.displayName}:{" "}
               <code>
@@ -221,7 +220,7 @@ export function AutomationFileSourceStatus(props: {
                   </dd>
                 </div>
                 <div>
-                  <dt>Level ceiling</dt>
+                  <dt>Access ceiling</dt>
                   <dd>
                     {
                       AUTOMATION_RUN_LEVEL_OPTIONS.find(
@@ -279,7 +278,7 @@ export function AutomationFileSourceStatus(props: {
                 thread.
               </p>
             ) : null}
-            <div className="octant-dialog__actions">
+            <OctantDialogFooter>
               <OctantButton ref={closeRef} type="button" variant="outline" onClick={close}>
                 Close review
               </OctantButton>
@@ -310,7 +309,7 @@ export function AutomationFileSourceStatus(props: {
                   </OctantButton>
                 </>
               )}
-            </div>
+            </OctantDialogFooter>
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

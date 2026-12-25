@@ -14,6 +14,7 @@ import {
 } from "@octant/contracts/shell";
 import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
 import { decodeCodeBoardView } from "@octant/contracts";
+import { useEffect, useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WindowNoticeStackContext } from "./windowNotice";
@@ -32,7 +33,10 @@ import type { ThreadBrowserPages } from "./threadBrowserPages";
 import "../threadActivity/ThreadBrowserCards";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
+import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
+import { setHomeComposerSlot } from "../home/homeComposerSlot";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
+import { useCoordinatorWorkersPanel } from "../code/coordinatorWorkersPanelStore";
 import { runningProgramOf } from "../code/terminalRunningPrograms";
 import { publishRunningProgram } from "../code/terminalShellPrograms";
 import { writeTerminalSplits } from "../code/terminalSplits";
@@ -75,13 +79,13 @@ const codeTabs: ReadonlyArray<
 > = [
   ["code-overview", "Overview", undefined, { role: "region", name: "Thread conversation" }],
   ["code-terminal", "Terminal", "xterm", { role: "heading", name: "No terminal attached" }],
-  ["code-test", "Tests", undefined, { role: "text", name: "Repository test approval unavailable" }],
-  ["code-git", "Git", undefined, { role: "text", name: "Git mutation approval unavailable" }],
+  ["code-test", "Tests", undefined, { role: "heading", name: "Tests can't open here" }],
+  ["code-git", "Git", undefined, { role: "heading", name: "Git can't open here" }],
   [
     "code-pr",
     "Pull request",
     undefined,
-    { role: "text", name: "Pull request approval unavailable" },
+    { role: "heading", name: "This pull request can't open here" },
   ],
   [
     "code-local-review",
@@ -585,6 +589,143 @@ describe("WorkspaceView New thread", () => {
   });
 });
 
+describe("WorkspaceView's composer on Home", () => {
+  /** Home over the workspace, giving the composer its place while it is open. */
+  function OverHome(props: { readonly view: WorkspaceViewProps; readonly home: boolean }) {
+    return (
+      <>
+        <WorkspaceView {...props.view} />
+        {props.home ? <div data-testid="home-place" ref={setHomeComposerSlot} /> : null}
+      </>
+    );
+  }
+  const newThread = {
+    kind: "draft-thread",
+    id: decodeWorkspaceTabId(ids.tab),
+    mode: "code",
+    title: "New Code thread",
+  } as WorkspaceTab;
+
+  it("is New thread's own one, so a draft typed on either is there on the other", async () => {
+    const user = userEvent.setup();
+    const drafts = createNewTaskDrafts();
+    const view = propsFor(newThread);
+    const page = (home: boolean) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <OverHome home={home} view={view} />
+      </NewTaskDraftsContext.Provider>
+    );
+    const { rerender } = render(page(false));
+    await user.type(await screen.findByRole("textbox", { name: "First message" }), "Fix the ");
+
+    rerender(page(true));
+    const place = screen.getByTestId("home-place");
+    const onHome = await within(place).findByRole("textbox", { name: "First message" });
+    expect(onHome).toHaveValue("Fix the ");
+    // The pane under the page gives its composer up, so two never write one draft.
+    expect(screen.getAllByRole("textbox", { name: "First message" })).toHaveLength(1);
+    // Home's title asks the question and its sections say the rest.
+    expect(within(place).queryByText(WELCOME_QUESTION)).toBeNull();
+    expect(within(place).queryByRole("group", { name: "Suggested prompts" })).toBeNull();
+    await user.type(onHome, "build");
+
+    rerender(page(false));
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Fix the build",
+    );
+  });
+
+  it("leaves the work a row hands over to New thread, which opens as Home closes", async () => {
+    const issue = {
+      owner: "octant",
+      name: "octant",
+      number: 42,
+      title: "Fix the flaky login test",
+    } as NonNullable<NonNullable<WorkspaceViewProps["codeHome"]>["pendingIssue"]>;
+    function Window(props: { readonly home: boolean }) {
+      const [pendingIssue, setPendingIssue] = useState<typeof issue>();
+      const [opened, setOpened] = useState(props.home);
+      return (
+        <>
+          <OverHome
+            home={opened}
+            view={{
+              ...propsFor(newThread),
+              codeHome: {
+                ...(pendingIssue === undefined ? {} : { pendingIssue }),
+                onPendingIssueConsumed: () => setPendingIssue(undefined),
+              },
+            }}
+          />
+          <button
+            onClick={() => {
+              setOpened(false);
+              setPendingIssue(issue);
+            }}
+            type="button"
+          >
+            Start from the issue
+          </button>
+        </>
+      );
+    }
+    render(
+      <NewTaskDraftsContext.Provider value={createNewTaskDrafts()}>
+        <Window home />
+      </NewTaskDraftsContext.Provider>,
+    );
+    await within(screen.getByTestId("home-place")).findByRole("textbox", { name: "First message" });
+    await userEvent.click(screen.getByRole("button", { name: "Start from the issue" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+        "Work on octant/octant#42: Fix the flaky login test",
+      ),
+    );
+  });
+
+  it("stands on Home over a pane with something else in it, and Escape leaves that pane open", async () => {
+    const user = userEvent.setup();
+    const onClosePane = vi.fn();
+    render(
+      <NewTaskDraftsContext.Provider value={createNewTaskDrafts()}>
+        <OverHome
+          home
+          view={{ ...propsFor(codeTab("code-overview", "Open thread")), onClosePane }}
+        />
+      </NewTaskDraftsContext.Provider>,
+    );
+    const place = screen.getByTestId("home-place");
+    await user.type(
+      await within(place).findByRole("textbox", { name: "First message" }),
+      "Plan it",
+    );
+    await user.keyboard("{Escape}");
+    expect(onClosePane).not.toHaveBeenCalled();
+    expect(within(place).getByRole("textbox", { name: "First message" })).toHaveValue("Plan it");
+  });
+
+  it("says where new Code threads start when that is a paired computer, with the way there", async () => {
+    const user = userEvent.setup();
+    const onOpenNewThread = vi.fn();
+    render(
+      <OverHome
+        home
+        view={{
+          ...propsFor(newThread),
+          hosts: [{ hostId: "devbox", displayName: "Devbox" }] as never,
+          onOpenNewThread,
+          renderPairedComputerCodeStart: () => <p>Devbox's own start</p>,
+          selectedCreateHostId: "devbox" as never,
+        }}
+      />,
+    );
+    const place = screen.getByTestId("home-place");
+    expect(await within(place).findByText("New Code threads start on Devbox.")).toBeVisible();
+    await user.click(within(place).getByRole("button", { name: "New thread" }));
+    expect(onOpenNewThread).toHaveBeenCalledOnce();
+  });
+});
+
 describe("WorkspaceView Code tab registration", () => {
   it("gives an unsplit conversation one title row of its own instead of a window strip", async () => {
     render(<WorkspaceView {...propsFor(codeTab("code-overview", "Planning"))} />);
@@ -604,12 +745,8 @@ describe("WorkspaceView Code tab registration", () => {
       // the surface appears only after the deferred chunk resolves. Keep a
       // generous wait budget for loaded CI runners; the assertion itself is
       // unchanged — the exact surface must render and be visible.
-      // A state drawn as the panes' one empty state (a mark and two lines) is a
-      // status with no heading, so it is found by its words.
       expect(
-        await (expected.role === "text"
-          ? screen.findByText(expected.name, undefined, { timeout: 5_000 })
-          : screen.findByRole(expected.role, { name: expected.name }, { timeout: 5_000 })),
+        await screen.findByRole(expected.role, { name: expected.name }, { timeout: 5_000 }),
       ).toBeVisible();
       expect(
         screen.queryByRole("heading", { name: "No Code Project open" }),
@@ -628,7 +765,7 @@ describe("WorkspaceView Code tab registration", () => {
     render(<WorkspaceView {...propsFor(codeTab("code-git", "Git"))} />);
 
     expect(
-      await screen.findByText("Git mutation approval unavailable", undefined, { timeout: 5_000 }),
+      await screen.findByText("Git can't open here", undefined, { timeout: 5_000 }),
     ).toBeVisible();
     expect(
       await screen.findByRole("region", { name: "Environment details" }, { timeout: 5_000 }),
@@ -2016,6 +2153,64 @@ function expectAskAboveComposer(card: HTMLElement) {
 }
 
 describe("WorkspaceView coordinator composer", () => {
+  it("opens the Workers panel beside a Project's conversation", async () => {
+    const workerId = "40000000-0000-4000-8000-0000000000ab";
+    const base = propsFor(codeTab("code-overview", "Octant"));
+    const controller = base.codeController as unknown as {
+      readonly bootstrap?: Record<string, unknown>;
+    };
+    function OpenWorkers() {
+      const [, setOpen] = useCoordinatorWorkersPanel(String(codeIds.thread));
+      useEffect(() => {
+        setOpen(true);
+        return () => setOpen(false);
+      }, [setOpen]);
+      return null;
+    }
+    render(
+      <>
+        <OpenWorkers />
+        <WorkspaceView
+          {...base}
+          projects={[codeProject("active")]}
+          codeController={
+            {
+              ...controller,
+              bootstrap: {
+                projects: [],
+                checkouts: [],
+                threads: [],
+                ...controller.bootstrap,
+                projectConversationIds: [codeIds.thread],
+              },
+              navigation: [
+                {
+                  threadId: codeIds.thread,
+                  projectId: ids.project,
+                  title: "Octant",
+                  coordinator: true,
+                },
+                {
+                  threadId: workerId,
+                  projectId: ids.project,
+                  title: "Fix the parser",
+                  coordinatorThreadId: codeIds.thread,
+                },
+              ],
+            } as never
+          }
+        />
+      </>,
+    );
+    const panel = await screen.findByRole(
+      "complementary",
+      { name: /^Workers of / },
+      { timeout: 10_000 },
+    );
+    expect(panel.closest(".project-conversation")).not.toBeNull();
+    expect(panel).toHaveTextContent("Fix the parser");
+  });
+
   it("lists a worker's approval above its coordinator's composer and opens that worker", async () => {
     const user = userEvent.setup();
     const workerId = "40000000-0000-4000-8000-0000000000aa";
@@ -2420,7 +2615,7 @@ describe("WorkspaceView Code draft integrations", () => {
     // GitHub lives inside the Project menu as a way to make a new Project.
     fireEvent.click(await screen.findByRole("button", { name: "Project: Choose a Project" }));
     expect(
-      await screen.findByRole("option", { name: "New Project from GitHub repository…" }),
+      await screen.findByRole("option", { name: "Add Project from GitHub repository…" }),
     ).toBeVisible();
   });
 });
@@ -4059,7 +4254,7 @@ describe("WorkspaceView Chat thread Environment", () => {
     );
 
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
-    expect(screen.getByText(/Planning · Virtual Project/)).toBeVisible();
+    expect(screen.getByText(/Planning · No folder/)).toBeVisible();
     // The Chat's own facts: a count only when there is something to count (this
     // thread has no attachment or source), and no memory row while memory is
     // Project-scoped, which is the constant case.

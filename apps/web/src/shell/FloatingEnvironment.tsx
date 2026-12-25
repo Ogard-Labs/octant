@@ -21,7 +21,8 @@ import { holdEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { environmentWidths } from "./rightUtilityDockModel";
-import { useComposerClearance } from "./useComposerClearance";
+import { THREAD_FOOT, useComposerClearance } from "./useComposerClearance";
+import { useSidebarDrawerViewport } from "./useShellPresentation";
 
 /** Where this device remembers that Environment is pinned to the thread. */
 const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
@@ -98,11 +99,20 @@ function usePaneFits(host: HTMLElement | null, minimum: number) {
   return fits;
 }
 
+/**
+ * How Environment stands to the side panel: apart from it, in its empty column
+ * while the thread's pane has room of its own ("lent"), or in place of the
+ * tools because the pane has none ("covering").
+ */
+export type EnvironmentStand = "apart" | "lent" | "covering";
+
 export interface FloatingEnvironmentProps {
   /** What the card holds: Environment's panel. */
   readonly children: ReactNode;
   /** An open side column can lend its space without closing any tool. */
   readonly tools?: "empty" | "busy" | undefined;
+  /** Tells the panel when Environment takes its column, and when it leaves it. */
+  readonly onStand?: (stand: EnvironmentStand) => void;
   /** Closes Environment: its Close button, and Escape while focus is inside the card. */
   readonly onClose: () => void;
 }
@@ -137,12 +147,20 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     (host?.classList.contains("workspace-layer") ||
       (canPin && ((props.tools === "empty" && openedBesidePicker) || !fits)));
   const placement = useTools ? "tools" : fits ? "column" : "thread";
+  const stand: EnvironmentStand = !useTools ? "apart" : canPin && fits ? "lent" : "covering";
+  const { onStand } = props;
+  useLayoutEffect(() => {
+    onStand?.(stand);
+    return () => onStand?.("apart");
+  }, [stand, onStand]);
   // Where the thread cannot spare a column, Environment is the narrow side
-  // panel's sheet: docked to the pane's right edge, ending above the composer.
+  // panel's sheet: docked to the pane's right edge, ending above the composer
+  // and above a card that asks over it, so an open ask can still be answered.
   const sheet =
     placement === "thread" && host?.classList.contains("workspace-pane__environment") === true;
+  const phone = useSidebarDrawerViewport();
   const cardRef = useRef<HTMLElement | null>(null);
-  const clearance = useComposerClearance(cardRef, sheet, paneOf);
+  const clearance = useComposerClearance(cardRef, sheet, paneOf, THREAD_FOOT);
   const back = useRef<HTMLButtonElement>(null);
   const [returnsTo, setReturnsTo] = useState("thread");
   useLayoutEffect(() => {
@@ -172,7 +190,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       current instanceof HTMLElement && current !== document.body ? current : null;
   }, [host]);
   useLayoutEffect(() => {
-    // The sheet has no Back row: its Close takes focus.
+    // Only the view that takes the thread's place has a Back row. Elsewhere
+    // Close takes focus.
     if (!maximized && placement !== "column")
       (back.current ?? closeButton.current)?.focus({ preventScroll: true });
     // A resize can remove Back while it holds focus. Keep Escape available.
@@ -243,13 +262,15 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
           />
         </OctantTooltip>
       ) : null}
-      <IconButton
-        className="floating-environment__control text-muted-foreground"
-        icon={X}
-        label="Close Environment"
-        ref={closeButton}
-        onClick={close}
-      />
+      {sheet && phone ? null : (
+        <IconButton
+          className="floating-environment__control text-muted-foreground"
+          icon={X}
+          label="Close Environment"
+          ref={closeButton}
+          onClick={close}
+        />
+      )}
     </>
   );
   const element = (
@@ -292,17 +313,17 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         </h2>
         {controls}
       </header>
-      {/* The sheet leaves the thread in view beside it, and its header's Close
-          is the way back: a Back to thread row there was a second way out. */}
-      {placement === "column" || sheet ? null : (
+      {/* The sheet leaves the thread in view beside it, except on a phone,
+          where it is as wide as the window and Back stands in for the header's
+          Close. The side panel keeps its tabs over Environment. There the
+          header's Close is the way back, and a Back row would be a second one. */}
+      {placement !== "thread" || (sheet && !phone) ? null : (
         <div className="floating-environment__return">
           <OctantButton onClick={close} ref={back} size="sm" variant="ghost">
             <ChevronLeft aria-hidden="true" size={16} />
-            {placement === "thread" ? `Back to ${returnsTo}` : "Back to tools"}
+            Back to {returnsTo}
           </OctantButton>
-          {placement === "thread" ? (
-            <span role="status">{pending > 0 ? `${String(pending)} pending` : null}</span>
-          ) : null}
+          <span role="status">{pending > 0 ? `${String(pending)} pending` : null}</span>
         </div>
       )}
       <div className="floating-environment__body">{props.children}</div>

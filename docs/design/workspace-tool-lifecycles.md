@@ -16,10 +16,10 @@ confirmation does not bypass ordinary approvals. Plan may inspect these
 comparisons but cannot mutate. Unsupported binary, rename, conflict or
 unavailable bytes are explicit. After applying, Review rereads the index and
 working tree. Stale selections require a new comparison; captured run and Git
-History views do not offer mutations. When a Code thread is in Plan mode, its
-read-only Git, Pull request, Terminal, and Tests panes offer a **Change mode**
-button beside the Plan-mode notice that opens the composer's mode menu so the
-person can choose a mode themselves; nothing switches automatically. The
+History views do not offer mutations. When a Code thread has Plan access, its
+read-only Git, Pull request, Terminal, and Tests panes offer a **Change access**
+button beside the Plan access notice that opens the composer's Access menu so the
+person can choose a level themselves; nothing switches automatically. The
 authority, native preflight and writer
 rules are in [Architecture: Code](../architecture.md#modes-chat-work-and-code).
 
@@ -47,8 +47,9 @@ tab.
 Under the tab bar each tool on screen is a flat pane that shares its edges
 with its neighbour and with the stage: no gap, no corner of its own and no
 shadow, one 1px line between two panes
-([DESIGN.md](../../DESIGN.md#depth) owns the material). A pane
-has one bar (32px, or 44px for Browser navigation) for its controls, since
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame) owns the material). A pane
+has one 42px bar for its controls, the Browser's address row included
+([One pane bar](../../DESIGN.md#one-pane-bar)), since
 its tab names it (navigation as words, actions as icons, status as text; when
 they do not fit, each view switch folds into one control naming the current
 view, then every named control — word buttons, view switches, icon actions and
@@ -320,7 +321,8 @@ and, on Summary, the merge target and action. A conflict-free result alone
 does not establish readiness. Checks read in words, with a stale note when
 they could not be refreshed. Open the checks summary to see the full list.
 Failures and unfinished checks stay visible first, with View all for longer
-lists. The comment count ("2 comments") opens Timeline and is its own label.
+lists. The comment count ("2 comments") opens Timeline and is its own label; with
+no comments, and nothing unread about them, the section is not drawn.
 Linked threads and compact Automatic actions switches with accessible
 explanations follow; the switches stand under a hairline with 16px above
 their heading, since they are settings and not another fact. Merge status,
@@ -336,8 +338,17 @@ is no Request reviewers action because the host offers no such command.
 The **Merge** label and the 42px method menu share one 28px-high button
 with a straight 1px seam and rounded outer corners, the height of the page's
 other buttons, so Merge is not the tallest control on the page. The chevron offers Squash
-and merge (the default), Merge commit and Rebase and merge. Merge still
+and merge (the default), Create merge commit and Rebase and merge, each a verb. Merge still
 requires inline confirmation naming the reviewed head.
+
+Merge is the page's filled button only when everything is green. While a check has
+failed, still runs or has no result, while changes are requested or a review is
+missing, and while the request merges by itself (Merge when ready, a queue or a
+train), it is a secondary button and the reason stands beside it: "1 check failing,
+changes requested." or "GitHub merges it by itself when it is ready." It keeps its
+name and stays pressable wherever the host would accept it: the forge decides what
+is required, and a request that joins a train is not merged past anything, so the
+button never says that it is. The Review pane follows the same rule.
 
 The Summary tab opens with a Description disclosure, expanded by default.
 Markdown headings step down through four sizes, paragraphs use a 1.7 line
@@ -404,18 +415,18 @@ its own thread's mode (a Chat thread beside a Code thread has no Environment and
 no bottom panel toggle). A pane at rest reads both panels as hidden, because the
 panels on screen hold the focused thread's tools, and a press there focuses that
 pane and only ever shows, never hides. A start screen has no title, so its
-header is its controls alone, laid over the sheet's top row: a draft's header
+header is its controls alone, laid over the stage's top row: a draft's header
 ends with Environment and holds nothing else, the same button a thread's ends
 with, and any other start screen's holds none (above).
 
-A row of tool buttons stood at the sheet's top-right corner until 2026-12-05,
+A row of tool buttons stood at the stage's top-right corner until 2026-12-05,
 one tray of segments for Terminal, Review, Browser and Files with **More tools**
 for the rest, and a window 960px wide or narrower folded it into **More window
 actions**. It named five tools beside a side panel that already listed every
 open one as a tab, so the tools open from the panel's + alone and the header
 holds only the controls above (maintainer decision, 2026-12-05). Nothing stands
 at the corner now, so the pane headers and the side panel's tab bar run to the
-sheet's edge. At 960px and under the side panel is a sheet over an inert window
+window's edge. At 960px and under the side panel is a sheet over an inert window
 that shows one tab at a time, with the same tab bar and +. Escape returns
 focus to the toggle. Environment keeps its own button and uses the thread
 pane for inspection. The bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat, Browser, Files,
@@ -801,7 +812,7 @@ turn in this thread at this thread's level when it runs.
 In Automation Center the editor offers **Each run** for every routine:
 "Starts a new thread" or "Continues in a thread", with a picker of the
 Project's open threads of the routine's mode, and for a routine in a thread
-**Start a fresh session each run**. Its **Mode for each run** offers **Follow
+**Start a fresh session each run**. Its **Access for each run** offers **Follow
 the thread** (the default for a routine in a thread, storing no level) beside
 the levels, Full access included, since a routine runs at the level it was
 given.
@@ -843,7 +854,7 @@ a follow-up) does it as the person; **Keep** leaves the routine
 as it was and the agent is told so. In Automation Center's run
 history, a run whose agent reported a result shows "Agent reported:" with the
 outcome and summary beside the run's own status, in the warning ink for
-Needs attention and the danger ink for Did not succeed; the latest-run line carries the outcome.
+Needs you and the danger ink for Did not succeed; the latest-run line carries the outcome.
 
 ## Subagents
 

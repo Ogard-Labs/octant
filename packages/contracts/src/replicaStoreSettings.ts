@@ -244,7 +244,7 @@ export const ReplicaStoreChoiceView = Schema.Union([
 export type ReplicaStoreChoiceView = typeof ReplicaStoreChoiceView.Type;
 
 /**
- * What Settings › Sync reads. `hostId` and `mode` are what the folder browser
+ * What Settings › Computers & devices › Sync reads. `hostId` and `mode` are what the folder browser
  * lists candidates under; the renderer echoes them rather than inventing them.
  * `credentialStore` says whether this host can save a bucket's key pair at all.
  */
@@ -266,7 +266,7 @@ export const ReplicaStoreSettingsView = Schema.Struct({
 export type ReplicaStoreSettingsView = typeof ReplicaStoreSettingsView.Type;
 
 /**
- * One change a person makes in Settings › Sync, or the Test connection probe.
+ * One change a person makes in Settings › Computers & devices › Sync, or the Test connection probe.
  *
  * `expectedVersion` is the settings version the client read, so two windows
  * cannot quietly overwrite each other's choice. Choosing or changing the store

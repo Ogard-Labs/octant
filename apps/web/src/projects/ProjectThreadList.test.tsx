@@ -311,8 +311,7 @@ describe("ProjectThreadRows", () => {
           state.activity === "attention" ? "Needs you: permission" : state.word,
         ),
       );
-      // A thread that waits on the person shows its glyph alone.
-      expect(words[0]).toHaveTextContent(state.activity === "attention" ? "" : state.word);
+      expect(words[0]).toHaveTextContent(state.word);
     },
   );
 
@@ -650,6 +649,53 @@ describe("ProjectThreadRows", () => {
       expect(document.querySelector(".thread-row-context-menu")).toBeInTheDocument(),
     );
     await waitFor(() => expect(preview).not.toBeInTheDocument());
+  });
+
+  it("shows one thread's details at a time when focus is on one row and the pointer on another", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectThreadRows
+        onSelectThread={vi.fn()}
+        threads={[thread, { threadId: "thread-two", title: "Release notes" }]}
+      />,
+    );
+    await user.tab();
+    expect(screen.getByRole("button", { name: /Controller foundation/ })).toHaveFocus();
+    expect(await findThreadDetails()).toHaveTextContent("Controller foundation");
+
+    await user.hover(screen.getByRole("button", { name: /Release notes/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Thread details" })).toHaveTextContent(
+        "Release notes",
+      ),
+    );
+  });
+
+  it("opens no details card for the focus a closed row menu hands back, and opens it when the keyboard returns", async () => {
+    const user = userEvent.setup();
+    render(
+      <ProjectThreadRows
+        actions={{ onPinThread: vi.fn() }}
+        onSelectThread={vi.fn()}
+        threads={[thread]}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    await user.tab();
+    expect(row).toHaveFocus();
+    expect(await findThreadDetails()).toBeVisible();
+    fireEvent.contextMenu(row);
+    await waitFor(() => expect(screen.getByRole("menu")).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(row).toHaveFocus());
+    // Well past the card's 400ms delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(screen.queryByRole("group", { name: "Thread details" })).toBeNull();
+
+    await user.tab();
+    await user.tab({ shift: true });
+    expect(row).toHaveFocus();
+    expect(await findThreadDetails()).toBeVisible();
   });
 
   it("steps the card aside when the window crosses the narrow line while it is open", async () => {
@@ -1444,7 +1490,7 @@ describe("ProjectThreadRows", () => {
     expect(onArchiveThread).toHaveBeenCalledWith("thread-one");
   });
 
-  it("marks a forked thread with a fork glyph next to the status dot", () => {
+  it("marks a forked thread with a fork glyph before the row's actions", () => {
     const origin = { threadId: "thread-origin", title: "Original direction" };
     const forked = {
       threadId: "thread-fork",
@@ -1465,10 +1511,12 @@ describe("ProjectThreadRows", () => {
         .getByRole("button", { name: /Controller foundation/ })
         .closest(".sidebar-navigation__thread-row"),
     ).not.toHaveAttribute("data-has-lineage");
-    const forkMark = lineage.find((mark) => mark.parentElement === forkRow.parentElement);
-    expect(forkMark).toBeDefined();
+    // It stands among the actions, so the row keeps no room of its own for it.
+    const forkMark = lineage.find((mark) => forkRow.parentElement?.contains(mark));
+    expect(forkMark?.parentElement).toHaveClass("sidebar-navigation__thread-actions");
+    expect(forkMark?.parentElement?.firstElementChild).toBe(forkMark);
     expect(forkMark === undefined ? 0 : forkRow.compareDocumentPosition(forkMark)).toBe(
-      Node.DOCUMENT_POSITION_PRECEDING,
+      Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(
       screen
@@ -1495,10 +1543,10 @@ describe("ProjectThreadRows", () => {
     const originRow = screen.getByRole("button", { name: /Original direction/ });
     const forkMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === forkRow.parentElement);
+      .find((mark) => forkRow.parentElement?.contains(mark) === true);
     const originMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === originRow.parentElement);
+      .find((mark) => originRow.parentElement?.contains(mark) === true);
     expect(forkMark).toBeDefined();
     expect(originMark).toBeDefined();
     if (forkMark === undefined || originMark === undefined) return;
@@ -1532,7 +1580,7 @@ describe("ProjectThreadRows", () => {
     const forkRow = screen.getByRole("button", { name: /Second direction/ });
     const forkMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === forkRow.parentElement);
+      .find((mark) => forkRow.parentElement?.contains(mark) === true);
     expect(forkMark).toBeDefined();
     if (forkMark === undefined) return;
     await userEvent.click(forkMark);
@@ -1582,7 +1630,7 @@ describe("ProjectThreadRows", () => {
     const originRow = screen.getByRole("button", { name: /Original direction/ });
     const originMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === originRow.parentElement);
+      .find((mark) => originRow.parentElement?.contains(mark) === true);
     expect(originMark).toBeDefined();
     expect(originRow.parentElement).toContainElement(originMark ?? originRow);
   });
@@ -1633,7 +1681,7 @@ describe("ProjectThreadRows", () => {
     const forkRow = screen.getByRole("button", { name: /Second direction/ });
     const mark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((candidate) => candidate.parentElement === forkRow.parentElement);
+      .find((candidate) => forkRow.parentElement?.contains(candidate) === true);
     expect(mark).toBeInstanceOf(HTMLElement);
     if (!(mark instanceof HTMLElement)) return;
     mark.focus();

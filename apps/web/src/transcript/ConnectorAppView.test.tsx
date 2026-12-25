@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -97,6 +97,10 @@ describe("a connector call's app in the thread", () => {
     expect(row.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row.contains(region)).toBe(false);
     expect(region).toHaveTextContent("App from Weather · outside content");
+    // A long name is cut on its own; the words that say whose it is are not in it.
+    const name = within(region).getByText("App from Weather");
+    expect(name).toHaveClass("connector-app__name");
+    expect(within(region).getByText("· outside content")).not.toBe(name);
 
     expect(frame.getAttribute("src")).toBe(PAGE);
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");

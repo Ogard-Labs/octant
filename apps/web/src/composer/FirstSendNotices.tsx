@@ -120,7 +120,7 @@ function FirstSendNotice({
     <>
       <OctantToast
         lasting
-        title={`${label} · ${threadId.slice(0, 8)}`}
+        title={`First ${label} message · ${threadId.slice(0, 8)}`}
         detail={
           error ??
           (unknown

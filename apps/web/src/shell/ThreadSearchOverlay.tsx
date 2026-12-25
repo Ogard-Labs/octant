@@ -10,6 +10,7 @@ import {
   TriangleAlert,
 } from "../ui/icons";
 import { WorkerMark } from "../projects/coordinatorMarks";
+import { ProjectNamed } from "../projects/ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import {
@@ -273,7 +274,9 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
                       {hit.field === "tool" ? "Tool output" : "Canvas"}
                     </span>
                   ) : null}
-                  <span className="thread-search__result-label">{hit.folderLabel}</span>
+                  <span className="thread-search__result-label">
+                    <ProjectNamed name={hit.folderLabel} projectId={hit.projectId} />
+                  </span>
                   {hit.archived ? (
                     <span className="thread-search__result-state">Archived</span>
                   ) : null}
@@ -307,7 +310,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
               variant="ghost"
             >
               <FolderPlus aria-hidden="true" size={16} />
-              <span>New Project</span>
+              <span>Add Project</span>
             </OctantButton>
           )}
           {props.onOpenSettings === undefined ? null : (

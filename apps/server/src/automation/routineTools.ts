@@ -1030,7 +1030,7 @@ export function createRoutineTools(input: {
         case "run-now": {
           const op = fields.get("operation") as "resume" | "update" | "delete" | "run-now";
           if (input.readPosture?.() === "plan") {
-            return refused("plan-mode-read-only", `Plan mode cannot ${op} a routine.`);
+            return refused("plan-mode-read-only", `Plan access cannot ${op} a routine.`);
           }
           if (input.isAutomationOrigin) {
             return refused("automation-recursion", `A host-started turn cannot ${op} a routine.`);
@@ -1286,7 +1286,7 @@ export function createRoutineTools(input: {
               return refused("tool-interrupted", "The turn was cancelled.");
             }
             if (input.readPosture?.() === "plan") {
-              return refused("plan-mode-read-only", `Plan mode cannot ${op} a routine.`);
+              return refused("plan-mode-read-only", `Plan access cannot ${op} a routine.`);
             }
           }
           if (op === "resume") {

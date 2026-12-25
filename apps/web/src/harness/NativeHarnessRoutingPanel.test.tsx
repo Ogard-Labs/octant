@@ -201,6 +201,25 @@ const savedAs = (next: NativeHarnessRoutingSettings) =>
   vi.fn(async () => ({ kind: "routing-settings" as const, settings: next }));
 const offerName = "Choose a Builder to start";
 
+describe("NativeHarnessRoutingPanel before its roles are read", () => {
+  it.each([
+    ["roles", "Model roles"],
+    ["advisor", "Advisor"],
+  ] as const)(
+    "keeps the heading of the %s part over loading and over a failure",
+    async (part, title) => {
+      const read = Promise.withResolvers<NativeHarnessRoutingSettings>();
+      renderPanel({ part, routing: () => read.promise });
+      expect(screen.getByRole("heading", { name: title })).toBeVisible();
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      read.reject(new NativeHarnessClientFailure("Model roles are out of reach.", 503));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Model roles are out of reach.");
+      expect(screen.getByRole("heading", { name: title })).toBeVisible();
+    },
+  );
+});
+
 describe("NativeHarnessRoutingPanel without endpoints", () => {
   it("explains how to add an endpoint instead of showing empty roles", async () => {
     const user = userEvent.setup();
@@ -211,7 +230,9 @@ describe("NativeHarnessRoutingPanel without endpoints", () => {
       onOpenModelEndpoints,
     });
 
-    expect(await screen.findByText("No model endpoint yet")).toBeVisible();
+    expect(
+      await screen.findByText("Roles need a model endpoint, whose models then do each job."),
+    ).toBeVisible();
     expect(screen.getByRole("heading", { name: "Model roles" })).toBeVisible();
     expect(screen.queryByText(/Which job uses which role/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
@@ -228,7 +249,7 @@ describe("NativeHarnessRoutingPanel without endpoints", () => {
     });
 
     expect(await screen.findByText("missing-model")).toBeVisible();
-    expect(screen.queryByText("No model endpoint yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
     expect(screen.getByText("Not offered by a ready provider")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add a model endpoint" }));
     expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
@@ -242,7 +263,7 @@ describe("NativeHarnessRoutingPanel without endpoints", () => {
     });
 
     expect(await screen.findByText("No models from Azure yet.")).toBeVisible();
-    expect(screen.queryByText("No model endpoint yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open Model endpoints" })).toBeVisible();
   });
 });
@@ -294,6 +315,14 @@ describe("NativeHarnessRoutingPanel roles", () => {
     expect(await screen.findByRole("button", { name: "Advisor model" })).toHaveTextContent("Off");
     expect(screen.getByRole("heading", { name: "Advisor" })).toBeVisible();
     expect(screen.getByText(/For threads that run on a model endpoint/)).toBeVisible();
+    // One role is one row under its section's heading, not a table that says
+    // the name twice more. The row's own label is kept for a screen reader.
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("columnheader")).toBeNull();
+    expect(screen.getByText("Advisor", { selector: ".setrow-label" })).toHaveAttribute(
+      "data-labelled-by-section",
+      "true",
+    );
     expect(screen.queryByRole("button", { name: "Builder model" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Suggest all" })).toBeNull();
     expect(screen.queryByText("Which job uses which role")).toBeNull();
@@ -847,7 +876,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
   it("shows the roles when only a provider that runs its own models is connected", async () => {
     renderPanel({ routing: async () => settings(), fixtures: [claude] });
     expect(await screen.findByRole("button", { name: "Builder model" })).toBeVisible();
-    expect(screen.queryByText("No model endpoint yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
   });
 
   it("previews a suggestion for every role and saves nothing until Use these", async () => {
@@ -869,7 +898,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     });
 
     await user.click(await screen.findByRole("button", { name: "Suggest all" }));
-    const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
+    const dialog = await screen.findByRole("dialog", { name: "Use these suggested models?" });
     const lines = within(dialog).getByRole("list", { name: "Suggested models" });
     expect(lines).toHaveTextContent(/Builder → Sonnet 5.5 \(Claude\)/);
     expect(lines).toHaveTextContent(/Hard problems → Opus 5.5 \(Claude\)/);
@@ -880,7 +909,9 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     expect(updateRouting).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog", { name: "Suggested models" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Use these suggested models?" }),
+    ).not.toBeInTheDocument();
     expect(updateRouting).not.toHaveBeenCalled();
   });
 
@@ -906,7 +937,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     renderPanel({ routing: async () => saved, updateRouting, fixtures: [claude, local] });
 
     await user.click(await screen.findByRole("button", { name: "Suggest all" }));
-    await user.click(await screen.findByRole("button", { name: "Use these" }));
+    await user.click(await screen.findByRole("button", { name: "Use these models" }));
 
     await waitFor(() => expect(updateRouting).toHaveBeenCalledOnce());
     const sent = updateRouting.mock.calls[0] as unknown as readonly [
@@ -953,7 +984,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     renderPanel({ routing: async () => settings(), fixtures: [local] });
 
     await user.click(await screen.findByRole("button", { name: "Suggest all" }));
-    const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
+    const dialog = await screen.findByRole("dialog", { name: "Use these suggested models?" });
     expect(dialog).toHaveTextContent(/Sees images stays as it is/);
   });
 });
@@ -976,12 +1007,12 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
 
     const row = await screen.findByRole("group", { name: `${name} setting` });
     expect(row).toHaveAttribute("data-setting-id", "helpers-of-started-threads");
-    expect(within(row).getByRole("combobox", { name })).toHaveTextContent("Use the thread's model");
+    expect(within(row).getByRole("combobox", { name })).toHaveTextContent("Thread's model");
     expect(row).toHaveTextContent(
       "An agent runs on its thread's model unless you choose model roles, and a model tagged in a message always wins.",
     );
     // The default is named beside the select only once the choice differs.
-    expect(within(row).getByText("Default Use the thread's model")).toHaveAttribute(
+    expect(within(row).getByText("Default Thread's model")).toHaveAttribute(
       "data-at-default",
       "true",
     );
@@ -995,10 +1026,10 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
 
     await user.click(await screen.findByRole("combobox", { name }));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
-      "Use the thread's model",
-      "Use model roles",
+      "Thread's model",
+      "Model roles",
     ]);
-    await user.click(screen.getByRole("option", { name: "Use model roles" }));
+    await user.click(screen.getByRole("option", { name: "Model roles" }));
 
     expect(updateRouting).toHaveBeenCalledOnce();
     expect(updateRouting).toHaveBeenCalledWith({
@@ -1007,11 +1038,8 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
       expectedVersion: 1,
     });
     await waitFor(() => expect(select()).toBeEnabled());
-    expect(select()).toHaveTextContent("Use model roles");
-    expect(screen.getByText("Default Use the thread's model")).toHaveAttribute(
-      "data-at-default",
-      "false",
-    );
+    expect(select()).toHaveTextContent("Model roles");
+    expect(screen.getByText("Default Thread's model")).toHaveAttribute("data-at-default", "false");
   });
 
   it("reads a saved choice and leaves it out of a change to a role", async () => {
@@ -1024,7 +1052,7 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
       fixtures: [local, router],
     });
 
-    expect(await screen.findByRole("combobox", { name })).toHaveTextContent("Use model roles");
+    expect(await screen.findByRole("combobox", { name })).toHaveTextContent("Model roles");
     await user.click(screen.getByRole("button", { name: "Scout model" }));
     await user.click(await screen.findByRole("option", { name: "Router Text" }));
 
@@ -1033,7 +1061,7 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
       expectedVersion: 1,
     });
     await waitFor(() => expect(select()).toBeEnabled());
-    expect(select()).toHaveTextContent("Use model roles");
+    expect(select()).toHaveTextContent("Model roles");
   });
 
   it("is read-only while a change is being saved, as the roles are, and shows the choice being saved", async () => {
@@ -1050,15 +1078,15 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
     await chooseSelectFieldOption(
       user,
       await screen.findByRole("combobox", { name }),
-      "Use model roles",
+      "Model roles",
     );
 
     expect(select()).toBeDisabled();
-    expect(select()).toHaveTextContent("Use model roles");
+    expect(select()).toHaveTextContent("Model roles");
     expect(screen.getByRole("button", { name: "Scout model" })).toBeDisabled();
     finish(chosen("model-roles", settings(), 2));
     await waitFor(() => expect(select()).toBeEnabled());
-    expect(select()).toHaveTextContent("Use model roles");
+    expect(select()).toHaveTextContent("Model roles");
     expect(updateRouting).toHaveBeenCalledOnce();
   });
 
@@ -1072,11 +1100,11 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
     await chooseSelectFieldOption(
       user,
       await screen.findByRole("combobox", { name }),
-      "Use model roles",
+      "Model roles",
     );
 
     expect(await screen.findByText("This device cannot manage these model roles.")).toBeVisible();
-    expect(select()).toHaveTextContent("Use the thread's model");
+    expect(select()).toHaveTextContent("Thread's model");
     expect(select()).toBeEnabled();
   });
 
@@ -1097,14 +1125,14 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
     await chooseSelectFieldOption(
       user,
       await screen.findByRole("combobox", { name }),
-      "Use model roles",
+      "Model roles",
     );
 
     expect(
       await screen.findByText("Changed elsewhere. Reloaded; make your change again."),
     ).toBeVisible();
     expect(routing).toHaveBeenCalledTimes(2);
-    expect(select()).toHaveTextContent("Use the thread's model");
+    expect(select()).toHaveTextContent("Thread's model");
     expect(updateRouting).toHaveBeenCalledOnce();
   });
 

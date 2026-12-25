@@ -115,7 +115,7 @@ func isListBoxOptionNamed(
 
 // Electron 45 no longer lists AXPress among a web button's actions for this
 // reader: every click receipt in CI run 46182809449 lists only AXShowMenu and
-// AXScrollToVisible, where Electron 43 listed AXPress first. Create Project is
+// AXScrollToVisible, where Electron 43 listed AXPress first. Add Project is
 // clicked with a posted mouse event, never AXPress, so the button must be
 // enabled and its action names readable, not offer AXPress.
 func fixedFolderButtonActionable(enabled: Bool, actionNames: [String]?) -> Bool {
@@ -603,7 +603,7 @@ if mode == "picker-create-owned-project" {
         return status == .success ? raw as? String : nil
     }
     // No picker or general named-control reader is used here. Only roles are
-    // walked until the fixed Create Project dialog is proved inside this app.
+    // walked until the fixed Add Project dialog is proved inside this app.
     var targets: [AXUIElement] = [], folderTargets: [AXUIElement] = [], dialogs: [AXUIElement] = []
     var selectedFolders = 0, complete = true
     var queue = (ownerCurrent() && windowResult == .success ? (windows as? [AXUIElement] ?? []) : []).map { (node: $0, depth: 0, dialog: false) }
@@ -619,13 +619,13 @@ if mode == "picker-create-owned-project" {
         let subrole = fixedText(entry.node, kAXSubroleAttribute as CFString) ?? ""
         if role == "AXSheet" { complete = false; break }
         if role == "AXSecureTextField" || subrole == "AXSecureTextField" { continue }
-        let isCreateDialog = subrole == "AXApplicationDialog" && fixedText(entry.node, kAXTitleAttribute as CFString) == "Create Project"
+        let isCreateDialog = subrole == "AXApplicationDialog" && fixedText(entry.node, kAXTitleAttribute as CFString) == "Add Project"
         if isCreateDialog { dialogs.append(entry.node) }
         let inDialog = entry.dialog || isCreateDialog
         if inDialog, role == "AXButton" {
             let text = fixedText(entry.node, kAXTitleAttribute as CFString)
             if text == "owned-browser-project" || text == "owned-browser-project Change" { selectedFolders += 1; folderTargets.append(entry.node) }
-            if text == "Create Project" {
+            if text == "Add Project" {
                 var enabled: CFTypeRef?
                 let enabledStatus = AXUIElementCopyAttributeValue(entry.node, kAXEnabledAttribute as CFString, &enabled)
                 if enabledStatus == .success, let enabled, CFGetTypeID(enabled) == CFBooleanGetTypeID(), CFEqual(enabled, kCFBooleanTrue) {
@@ -665,13 +665,13 @@ if mode == "picker-create-owned-project" {
        dialogs.count == 1, let dialog = dialogs.first, let folder = folderTargets.first,
        targets.count == 1, let target = targets.first,
        ownerCurrent(), stillInsideDialog(target, dialog), stillInsideDialog(folder, dialog),
-       fixedText(dialog, kAXTitleAttribute as CFString) == "Create Project",
-       fixedText(target, kAXTitleAttribute as CFString) == "Create Project", fixedFolderButtonEnabled(target),
+       fixedText(dialog, kAXTitleAttribute as CFString) == "Add Project",
+       fixedText(target, kAXTitleAttribute as CFString) == "Add Project", fixedFolderButtonEnabled(target),
        let point = fixedFolderInputPoint(target, deadline, admit),
        let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
        let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left),
        ownerCurrent(), stillInsideDialog(target, dialog), stillInsideDialog(folder, dialog),
-       fixedText(target, kAXTitleAttribute as CFString) == "Create Project", fixedFolderButtonEnabled(target),
+       fixedText(target, kAXTitleAttribute as CFString) == "Add Project", fixedFolderButtonEnabled(target),
        ["owned-browser-project", "owned-browser-project Change"].contains(fixedText(folder, kAXTitleAttribute as CFString) ?? ""),
        errors.isEmpty, fixedFolderInputPoint(target, deadline, admit) == point {
         down.post(tap: .cghidEventTap); up.post(tap: .cghidEventTap)
@@ -1414,7 +1414,7 @@ if mode == "picker-metadata" || mode == "picker-location-prompt" || (fixesOwnedF
 // Read named controls, never text-field values or static page text. The owned
 // process has already been identified above; this is not a system-wide tree.
 let controlRoles = Set(["AXButton", "AXCheckBox", "AXSwitch", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTextField", "AXTextArea", "AXDisclosureTriangle", "AXComboBox", "AXMenuItem"])
-let workFolderOption = "New Project from folder…"
+let workFolderOption = "Add Project from folder…"
 var pending = (treeIdentityMatched ? (windows as? [AXUIElement] ?? []) : []).map { ($0, 0, false, false, false, false) }
 var visited = Set<CFHashCode>()
 var controls: [[String: Any]] = []

@@ -5,7 +5,7 @@
 }
 
 .board-branch-preview {
-  --octant-dialog-width: 560px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: 760px;
   overflow-wrap: anywhere;
   display: flex;

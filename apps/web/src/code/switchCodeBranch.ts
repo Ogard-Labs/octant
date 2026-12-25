@@ -123,7 +123,7 @@ export async function switchCodeBranch(
   };
   if (authority !== undefined) {
     if (authority.executionPolicy === "plan") {
-      return { status: "refused", message: "Plan mode is read-only; switching is unavailable." };
+      return { status: "refused", message: "Plan access is read-only; switching is unavailable." };
     }
     if (decidesCodeEffectsByApproval(authority.executionPolicy)) {
       let approvalId: CodeApprovalId | undefined;

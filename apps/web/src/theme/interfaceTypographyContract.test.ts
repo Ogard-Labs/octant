@@ -21,10 +21,6 @@ const technicalMonoSelectors = new Set([
   // A path the host observed changing is an identifier, not prose: mono is
   // what keeps `research/notes.txt` legible and its segments distinguishable.
   ".work-thread-workspace__file",
-  // The dock overview's checkout chip carries a branch name, and its diffstat
-  // the added and removed line counts a diff reports: both are code values.
-  ".dock-overview__chip",
-  ".dock-overview__diffstat",
   // A suggested server is named by its host and port, which the Browser opens
   // verbatim: an address, set in mono like the paths and branches above.
   // An archived thread's worktree row names its branch and its folder on

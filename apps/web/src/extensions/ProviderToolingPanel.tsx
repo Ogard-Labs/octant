@@ -543,6 +543,7 @@ function EntryRow(props: {
           onClick={() => props.onReviewCommand({ kind: "mcp-login", name: entry.name })}
           size="sm"
           type="button"
+          variant="secondary"
         >
           Sign in
         </OctantButton>
@@ -862,7 +863,7 @@ function AddMcpForm(props: {
       )}
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="endpoint-flow__actions">
-        <OctantButton disabled={props.busy} size="sm" type="submit">
+        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
           Review command
         </OctantButton>
       </div>
@@ -907,7 +908,7 @@ function AddMarketplaceForm(props: {
       </div>
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="endpoint-flow__actions">
-        <OctantButton disabled={props.busy} size="sm" type="submit">
+        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
           Review command
         </OctantButton>
       </div>
@@ -965,7 +966,7 @@ function InstallPluginForm(props: {
       </div>
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="endpoint-flow__actions">
-        <OctantButton disabled={props.busy} size="sm" type="submit">
+        <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
           Review command
         </OctantButton>
       </div>

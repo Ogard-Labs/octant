@@ -520,7 +520,7 @@ function refused(
 /**
  * Where this computer downloads builds from: the feed base the desktop
  * updater resolves (`OCTANT_UPDATE_FEED_BASE_URL`, else Octant's), and the
- * ring the person chose in Settings › Updates, else the ring this build
+ * ring the person chose in Settings › General › Updates, else the ring this build
  * belongs to. An unusable override turns downloads off rather than falling
  * back to Octant's feed, as the updater refuses it; the person then places a
  * build by hand.

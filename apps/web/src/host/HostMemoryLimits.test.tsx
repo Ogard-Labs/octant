@@ -32,7 +32,7 @@ describe("HostMemoryLimits", () => {
   it("says which limits apply on this Mac while the setting is automatic", () => {
     setup(automatic);
     expect(
-      screen.getByText("Automatic. On this Mac Octant treats 1 GB as low and 2 GB as very low."),
+      screen.getByText("Automatic. Low once Octant itself uses 1 GB, very low at 2 GB."),
     ).toBeVisible();
     expect(screen.queryByLabelText("Low at")).toBeNull();
     // Automatic applies as it is chosen, so there is nothing to save.

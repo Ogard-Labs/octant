@@ -1,23 +1,3 @@
-/* Inbox keeps the shared page grid with To-dos and ends on its right edge.
-   A 790px cap of its own stopped it at x=1140 in a 1440 window where To-dos
-   ran to 1412; the question and its choices keep their own reading measure. */
-.inbox-page {
-  --oct-surface-measure: 980px;
-}
-
-@media (min-width: 1200px) {
-  .inbox-page {
-    --oct-surface-measure: 1240px;
-  }
-}
-
-/* The Inbox starts on the page gutter, as Issues, Linear and Pull requests do,
-   rather than centred: centred, its title stood 136px right of theirs at
-   1440px. */
-.inbox-page > :is(.surface__head, .surface__body) > .surface__inner {
-  margin-inline: var(--oct-surface-gutter) auto;
-}
-
 .inbox-page > .surface__body > .surface__inner {
   container: inbox-cards / inline-size;
 }
@@ -45,7 +25,7 @@
 }
 
 /* A tab keeps the recipe's 24px: at 30px it stood taller than the 28px
-   Filter and Refresh on its own row. */
+   Filter on its own row. */
 .inbox-page__toolbar [role="tab"] {
   gap: var(--oct-space-2);
   font-size: var(--octant-ui-font-size);
@@ -60,16 +40,10 @@
   pointer-events: none;
 }
 
-.inbox-page__actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
 /* Filter is named, as on Artifacts; its dot marks a filter in use. */
 .inbox-page__filter {
   position: relative;
+  flex: none;
   gap: var(--oct-space-1);
 }
 
@@ -90,10 +64,17 @@
   border-bottom: 1px solid var(--oct-border-faint);
 }
 
+/* A row's fill reaches 8px past the content on both sides, so its words start
+   on the page's left edge, under the title and the tabs, and its controls end
+   on the right one. */
 .inbox-card__body {
   display: grid;
   min-width: 0;
-  padding: 0 var(--oct-space-2);
+  margin-inline: calc(-1 * var(--oct-space-2));
+}
+
+.inbox-card__body > :is(.decisions-view, .callout) {
+  margin-inline: var(--oct-space-2);
 }
 
 /* The filters are quiet chips: no track behind them, the chosen one takes the
@@ -114,8 +95,7 @@
   font-size: var(--oct-text-xs);
 }
 
-.inbox-card__note,
-.inbox-card__empty {
+.inbox-card__note {
   margin: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
 }
@@ -136,26 +116,39 @@
   border-radius: var(--oct-radius-sm);
 }
 
-.inbox-card__empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.inbox-card__empty > p {
-  margin: 0;
-}
-
-/* Rows have no rule between them: the row under the pointer takes the quiet
-   fill with the row radius. A row that holds its own controls (a decision) is
-   padded here; a plain row pads its link or button so the whole row opens. */
+/* Rows are divided by a hairline as wide as their words, and the row under the
+   pointer takes the quiet fill with the row radius. A row that holds its own
+   controls (a decision) is padded here; a plain row pads its link or button so
+   the whole row opens. */
 .inbox-card .inbox-row {
+  position: relative;
   display: block;
   padding: 0;
   border-bottom: 0;
   border-radius: var(--oct-radius-sm);
+}
+
+.inbox-card .inbox-row + .inbox-row:not([data-open])::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--oct-space-2) auto;
+  border-top: 1px solid var(--oct-border-faint);
+}
+
+/* The open question is one bounded card: its words, its choices and Reply under
+   them, within reach of each other however wide the page is. */
+.inbox-card .inbox-row.inbox-row[data-open] {
+  max-width: 680px;
+  margin: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card-surface);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.inbox-card .inbox-row[data-open] + .inbox-row::before {
+  content: none;
 }
 
 .inbox-card .inbox-row:has(> :not(.inbox-view__row)) {
@@ -224,6 +217,56 @@
   font: inherit;
 }
 
+/* What the thread asks: the state's mark on the words' line. */
+.inbox-view__reason {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* The finished threads under what needs an answer: a list of its own, headed
+   as its Board lane is. A row opens its thread; Settle stands beside it. */
+.inbox-finished {
+  margin-top: var(--oct-space-4);
+}
+
+.inbox-finished__head {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-2) var(--oct-space-1);
+}
+
+.inbox-finished__head > h2 {
+  margin: 0;
+}
+
+.inbox-card .inbox-row.inbox-finished__item {
+  padding: 0;
+}
+
+.inbox-finished__row {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-inline-end: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+}
+
+.inbox-finished__row > .inbox-view__row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inbox-finished__row:hover {
+  background: var(--oct-wash-hover);
+}
+
+/* The Inbox is where a finished thread is dealt with, so its action shows. */
+.inbox-finished__row > .settle-thread {
+  opacity: 1;
+}
+
 /* An assigned-work row is the Issues and Pull requests row (work-list.css):
    the state glyph, the title over one meta line, the number at the trailing
    edge, and a fixed slot for the unseen dot on the title line, so reading an
@@ -272,8 +315,8 @@
   content: none;
 }
 
-/* The active question has the whole reading column. Scope every choice rule
-   to the Inbox so other places that answer a request keep their own layout. */
+/* The open question fills its card. Every choice rule is scoped to the Inbox,
+   so other places that answer a request keep their own layout. */
 .inbox-card .pending-request[data-confirm-choice] {
   gap: var(--oct-space-3);
   padding: var(--oct-space-2) 0;
@@ -399,10 +442,4 @@
   .inbox-card [data-confirm-choice] .pending-request__actions {
     column-gap: 2px;
   }
-}
-
-/* An outline button rests on the in-page card's fill, a step lighter than the
-   page in dark; on the page's card token it stood darker, a hole in the page. */
-.inbox-page {
-  --octant-outline-rest: var(--octant-card-surface);
 }

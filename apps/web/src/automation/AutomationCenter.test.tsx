@@ -49,7 +49,7 @@ function catalog(): AutomationEditorCatalog {
       },
     ],
     executionProfiles: [{ label: "Work default", receipt: workDraft.executionProfile }],
-    authorityProfiles: [{ label: "Ask for approvals Work", receipt: workDraft.authorityProfile }],
+    authorityProfiles: [{ label: "Ask first Work", receipt: workDraft.authorityProfile }],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
   };
 }
@@ -145,11 +145,11 @@ describe("AutomationCenter default surface", () => {
 
     const codeRow = within(rows).getByRole("listitem", { name: "Nightly build check" });
     expect(screen.getByText("State")).toBeVisible();
-    expect(within(codeRow).getByText("Unavailable")).toBeVisible();
     expect(
       within(codeRow).getByRole("button", { name: "Nightly build check" }),
-    ).toHaveAccessibleDescription(/Run history unavailable.*No scheduled time.*Paused/);
-    expect(within(codeRow).getByText("Paused")).toBeVisible();
+    ).toHaveAccessibleDescription(/Run history unavailable.*No scheduled time.*Failed/);
+    // On and off are the switch's to say.
+    expect(within(codeRow).queryByText("Paused")).not.toBeInTheDocument();
     expect(within(codeRow).getByRole("switch", { name: "Nightly build check on" })).toHaveAttribute(
       "aria-checked",
       "false",
@@ -270,7 +270,9 @@ describe("AutomationCenter row actions", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Actions for Weekly summary" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
     const archiveDialog = await screen.findByRole("dialog", { name: "Archive Weekly summary?" });
-    await userEvent.click(within(archiveDialog).getByRole("button", { name: "Archive" }));
+    await userEvent.click(
+      within(archiveDialog).getByRole("button", { name: "Archive automation" }),
+    );
     await waitFor(() =>
       expect(client.execute).toHaveBeenLastCalledWith({
         kind: "archive-automation",
@@ -328,7 +330,7 @@ describe("AutomationCenter detail disclosure", () => {
     ).toBeVisible();
 
     const authoritySummary = within(detail).getByText(
-      "Ask for approvals · filesystem, shell, git, tools · this session only",
+      "Ask first · filesystem, shell, git, tools · this session only",
     );
     expect(authoritySummary).not.toBeVisible();
     await userEvent.click(within(detail).getByText("Advanced"));
@@ -391,9 +393,9 @@ describe("AutomationCenter detail disclosure", () => {
 
     await userEvent.click(within(detail).getByText("Run history"));
     const historyList = await within(detail).findByRole("list", { name: "Run history" });
-    expect(within(historyList).getByText("Completed")).toBeVisible();
+    expect(within(historyList).getByText("Finished")).toBeVisible();
     expect(
-      within(historyList).getByText("Agent reported: Needs attention. Two invoices lack a total."),
+      within(historyList).getByText("Agent reported: Needs you. Two invoices lack a total."),
     ).toBeVisible();
   });
 
@@ -406,7 +408,7 @@ describe("AutomationCenter detail disclosure", () => {
     const historyList = await within(detail).findByRole("list", { name: "Run history" });
     const entries = within(historyList).getAllByRole("listitem");
 
-    const completedEntry = entries.find((entry) => within(entry).queryByText("Completed"))!;
+    const completedEntry = entries.find((entry) => within(entry).queryByText("Finished"))!;
     await userEvent.click(within(completedEntry).getByRole("button", { name: "Open thread" }));
     expect(onOpenThread).toHaveBeenCalledWith({
       mode: "work",
@@ -828,7 +830,7 @@ describe("AutomationCenter creation and editing", () => {
     await userEvent.click(within(form).getByLabelText("Execution profile"));
     await userEvent.click(await screen.findByRole("option", { name: "Work default" }));
     await userEvent.click(within(form).getByLabelText("Authority profile"));
-    await userEvent.click(await screen.findByRole("option", { name: "Ask for approvals Work" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Ask first Work" }));
     fireEvent.change(within(form).getByLabelText("Run at"), {
       target: { value: "2026-09-01T09:00" },
     });
@@ -1034,7 +1036,7 @@ describe("AutomationCenter arranging", () => {
     renderWithRemote();
     await screen.findByRole("list", { name: "Automations" });
 
-    await chooseFilter("Status", "Needs attention");
+    await chooseFilter("Status", "Needs you");
 
     const rows = screen.getByRole("list", { name: "Automations" });
     expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
@@ -1073,7 +1075,7 @@ describe("AutomationCenter arranging", () => {
     });
     await screen.findByRole("list", { name: "Automations" });
 
-    await chooseFilter("Status", "Needs attention");
+    await chooseFilter("Status", "Needs you");
 
     expect(screen.queryByRole("list", { name: /Automations/ })).toBeNull();
     const empty = screen.getByRole("status");
@@ -1134,7 +1136,7 @@ describe("AutomationCenter arranging", () => {
     expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
   });
 
-  it("includes an enabled routine awaiting confirmation under the Needs attention filter", async () => {
+  it("includes an enabled routine awaiting confirmation under the Needs you filter", async () => {
     const waitingSummary = automationSummaryFixture({
       id: "aa000000-0000-4000-8000-000000000099" as never,
       displayName: "Needs confirm",
@@ -1150,7 +1152,7 @@ describe("AutomationCenter arranging", () => {
     });
     await screen.findByRole("list", { name: "Automations" });
 
-    await chooseFilter("Status", "Needs attention");
+    await chooseFilter("Status", "Needs you");
 
     const rows = screen.getByRole("list", { name: "Automations" });
     expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
@@ -1204,7 +1206,10 @@ describe("AutomationCenter arranging", () => {
       <AutomationCenter {...center} workflows={{ ...workflows, focusRun: { projectId, runId } }} />,
     );
     const detail = await screen.findByRole("article");
-    await userEvent.click(within(detail).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(detail).getByRole("button", { name: "Stop run…" }));
+    const confirm = await screen.findByRole("dialog", { name: "Stop run?" });
+    expect(workflows.client.command).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Stop run" }));
     await waitFor(() =>
       expect(workflows.client.command).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "cancel", runId }),

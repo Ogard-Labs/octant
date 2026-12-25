@@ -48,22 +48,6 @@ const workContext: CanvasCreationContext = {
   },
 };
 
-const codeContext: CanvasCreationContext = {
-  ...chatContext,
-  mode: "code",
-  workspace: {
-    kind: "code-worktree",
-    projectId: projectId as import("@octant/contracts/projects").ProjectId,
-    repositoryId:
-      "repo_12345678901234567890123456789012" as import("@octant/contracts/code").CodeRepositoryId,
-    bindingRevisionId:
-      "44444444-4444-4444-8444-444444444444" as import("@octant/contracts/projects").BindingRevisionId,
-    checkoutId:
-      "55555555-5555-4555-8555-555555555555" as import("@octant/contracts/code").CodeCheckoutId,
-    verified: true,
-  },
-};
-
 function referenceCardFixture(overrides: Record<string, unknown> = {}) {
   return {
     schemaVersion: 1 as const,
@@ -199,6 +183,8 @@ describe("CanvasThreadReferenceCard", () => {
 });
 
 describe("CreateCanvasDraft", () => {
+  const noSources = { recipes: [], libraryTemplates: [], skillTemplates: [] };
+
   function receiptFixture() {
     return {
       schemaVersion: 1,
@@ -233,10 +219,9 @@ describe("CreateCanvasDraft", () => {
   it("passes context fields through unchanged", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn().mockResolvedValue(receiptFixture());
-    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} />);
+    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} sources={noSources} />);
 
     await user.type(screen.getByTestId("title-input"), "My canvas");
-    await user.type(screen.getByTestId("prompt-input"), "Build a plan");
     await user.click(screen.getByTestId("create-button"));
 
     await waitFor(() => {
@@ -255,10 +240,9 @@ describe("CreateCanvasDraft", () => {
   it("shows the success screen after create", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn().mockResolvedValue(receiptFixture());
-    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} />);
+    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} sources={noSources} />);
 
     await user.type(screen.getByTestId("title-input"), "My canvas");
-    await user.type(screen.getByTestId("prompt-input"), "Build a plan");
     await user.click(screen.getByTestId("create-button"));
 
     await waitFor(() => {
@@ -270,7 +254,7 @@ describe("CreateCanvasDraft", () => {
   it("keeps the form visible when onCreate returns null", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn().mockResolvedValue(null);
-    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} />);
+    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} sources={noSources} />);
 
     await user.click(screen.getByTestId("create-button"));
 
@@ -281,42 +265,33 @@ describe("CreateCanvasDraft", () => {
     expect(screen.getByTestId("canvas-create-form")).toBeInTheDocument();
   });
 
-  it("sets intent to prompt when prompt is provided", async () => {
+  it("starts an empty document when nothing else is chosen, in the thread's own mode", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn().mockResolvedValue(receiptFixture());
-    render(<CreateCanvasDraft context={codeContext} onCreate={onCreate} />);
+    render(<CreateCanvasDraft context={workContext} onCreate={onCreate} sources={noSources} />);
 
-    await user.type(screen.getByTestId("prompt-input"), "Build a plan");
-    await user.click(screen.getByTestId("create-button"));
-
-    await waitFor(() => {
-      expect(onCreate).toHaveBeenCalled();
-    });
-    const request = (onCreate.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
-    expect(request.intent).toBe("prompt");
-    expect(request.mode).toBe("code");
-  });
-
-  it("sets intent to blank when no prompt is provided", async () => {
-    const user = userEvent.setup();
-    const onCreate = vi.fn().mockResolvedValue(receiptFixture());
-    render(<CreateCanvasDraft context={workContext} onCreate={onCreate} />);
-
+    expect(screen.getByRole("radio", { name: "New document" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await user.type(screen.getByTestId("title-input"), "Code canvas");
     await user.click(screen.getByTestId("create-button"));
 
     await waitFor(() => {
       expect(onCreate).toHaveBeenCalled();
     });
-    const request = (onCreate.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
-    expect(request.intent).toBe("blank");
-    expect(request.mode).toBe("work");
+    expect(onCreate.mock.calls[0]?.[0]).toMatchObject({
+      intent: "template",
+      templateId: "quick-start-document",
+      mode: "work",
+      title: "Code canvas",
+    });
   });
 
   it("does not fabricate any provenance fields", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn().mockResolvedValue(receiptFixture());
-    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} />);
+    render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} sources={noSources} />);
 
     await user.click(screen.getByTestId("create-button"));
 
@@ -394,9 +369,14 @@ describe("Start a Canvas from a recipe", () => {
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
     ).toEqual(["Documents", "Engineering", "Slides and data", "From skills"]);
-    const blank = screen.getByRole("radio", { name: "Blank" });
+    const blank = screen.getByRole("radio", { name: "New document" });
     expect(blank).toHaveAttribute("aria-checked", "true");
-    expect(blank).toHaveAccessibleDescription("An empty Canvas with its title.");
+    expect(blank).toHaveAccessibleDescription(
+      "A blank page to write in, with headings, lists, and tables.",
+    );
+    // A tile draws what it opens with, and there is one empty page to choose.
+    expect(blank.querySelector("svg.miniature")).not.toBeNull();
+    expect(screen.queryByRole("radio", { name: "Blank" })).toBeNull();
     // Only the open group's options can be reached.
     expect(screen.queryByRole("radio", { name: "Implementation plan" })).toBeNull();
 
@@ -412,7 +392,7 @@ describe("Start a Canvas from a recipe", () => {
       "Goal, phased tasks with status, risks, and what done means.",
     );
     expect(plan.tabIndex).toBe(0);
-    expect(screen.queryByRole("radio", { name: "Blank" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "New document" })).toBeNull();
 
     await user.click(screen.getByRole("tab", { name: "From skills" }));
     // A contributed recipe without a summary still says when it fits.
@@ -441,9 +421,8 @@ describe("Start a Canvas from a recipe", () => {
     expect(screen.getByRole("radio", { name: "New sheet" })).toHaveAccessibleDescription(
       "An empty grid for numbers and formulas.",
     );
-    expect(screen.queryByTestId("prompt-input")).toBeNull();
     expect(screen.getByTestId("title-input")).toHaveAttribute("placeholder", "Untitled sheet");
-    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
     const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
@@ -466,8 +445,7 @@ describe("Start a Canvas from a recipe", () => {
       "true",
     );
     expect(screen.queryByRole("checkbox", { name: /fill it in/i })).toBeNull();
-    expect(screen.queryByTestId("prompt-input")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
     const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
@@ -539,7 +517,7 @@ describe("Start a Canvas from a recipe", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Ask this thread's agent to fill it in" }),
     );
-    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
     expect(onAskAgentToFill).not.toHaveBeenCalled();
   });
@@ -582,7 +560,7 @@ describe("Start a Canvas from a recipe", () => {
     expect(screen.getByText(/A note marks each picture/)).toBeInTheDocument();
     // A template brings its own content; nobody is asked to fill it.
     expect(screen.queryByRole("checkbox", { name: /fill it in/i })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
     const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(request).toMatchObject({
@@ -625,7 +603,7 @@ describe("Start a Canvas from a recipe", () => {
     ).toBeInTheDocument();
     // Nothing to take out: the template leaves with its skill.
     expect(screen.queryByRole("button", { name: /Remove from your templates/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
     const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(request).toMatchObject({
@@ -666,7 +644,10 @@ describe("Start a Canvas from a recipe", () => {
       templateId: template.templateId,
     });
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Your templates" })).toBeNull());
-    expect(screen.getByRole("radio", { name: "Blank" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "New document" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 });
 

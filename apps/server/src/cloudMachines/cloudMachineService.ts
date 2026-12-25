@@ -93,7 +93,7 @@ const DESTROY_CONFIRMATION_MS = 5 * 60_000;
 
 /** The named refusal every call to a suspended machine's server, and every turn there, gets. */
 export const CLOUD_MACHINE_SUSPENDED_MESSAGE =
-  "This machine is suspended; resume it first in Settings › Permissions › Servers. Nothing ran.";
+  "This machine is suspended; resume it first in Settings › Computers & devices › Your servers. Nothing ran.";
 
 export type CloudMachinePrincipal =
   | "local-window"

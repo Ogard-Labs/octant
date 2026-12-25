@@ -1,6 +1,6 @@
 import type { WaitingAsk } from "@octant/contracts/pending-requests";
 import { CirclePause } from "../ui/icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { elapsedLabel } from "../lib/relativeTime";
 import { modeIcons } from "../shell/ModeSwitcher";
@@ -24,8 +24,10 @@ export interface WaitingAskRowProps {
     | undefined;
   /** Opens the ask's thread, where its own card shows and answers all of it. */
   readonly onOpenThread: (ask: WaitingAsk) => void;
-  /** Drawn in one 48px slot of a Home tile, as a waiting request's row is there. */
+  /** Drawn as one row of Home, as a waiting request's row is there. */
   readonly presentation?: "slot";
+  /** What a slot draws as the thread's mark: its Project's, on Home. */
+  readonly slotMark?: ReactNode;
   /** The host no longer lists this ask; a slot keeps the row and offers no answer. */
   readonly settled?: boolean;
 }
@@ -148,7 +150,11 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
           [props.projectName, ask.text].filter((part) => part !== undefined).join(" · ")
         }
         lineIsStatus={notice !== undefined || settledLine !== undefined}
-        mark={<ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />}
+        mark={
+          props.slotMark ?? (
+            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+          )
+        }
         onOpenThread={() => props.onOpenThread(ask)}
         title={threadLabel}
       />

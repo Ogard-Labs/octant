@@ -74,6 +74,7 @@ describe("the coordinator's Workers panel", () => {
   const rows = [
     row("ask", "needs-you"),
     row("run", "working"),
+    row("end", "finished"),
     row("quiet", "idle"),
     row("pr", "in-review", {
       pullRequest: { identity: { number: 12 }, state: "open", checks: "passing" },
@@ -99,8 +100,18 @@ describe("the coordinator's Workers panel", () => {
       within(panel)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Needs you · 1", "Working · 2", "In review · 1", "Settled · 2"]);
-    expect(within(panel).getByRole("button", { name: /Worker quiet/ })).toHaveTextContent("Idle");
+    ).toEqual([
+      "Needs you · 1",
+      "Working · 1",
+      "Finished · 1",
+      "Idle · 1",
+      "In review · 1",
+      "Settled · 2",
+    ]);
+    // The heading is the only place a state is named.
+    expect(within(panel).getByRole("button", { name: /Worker quiet/ })).not.toHaveTextContent(
+      "Idle",
+    );
     const askRow = within(panel).getByRole("button", { name: /Worker ask/ });
     expect(askRow).not.toHaveTextContent("Needs you");
     expect(askRow).toHaveAccessibleDescription("Needs you · 1");
@@ -245,7 +256,7 @@ describe("the coordinator's Workers panel", () => {
     ).toBeNull();
   });
 
-  it("offers Watches (Done when) beside Model routing on a Project conversation when allowWatches is set", async () => {
+  it("offers Limits and Done when beside Model routing on a Project conversation when allowWatches is set", async () => {
     const user = userEvent.setup();
     const onEditCoordinatorBounds = vi.fn();
     render(
@@ -264,8 +275,8 @@ describe("the coordinator's Workers panel", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Watches (Done when) (2)…", "Model routing…"]);
-    await user.click(within(menu).getByRole("menuitem", { name: "Watches (Done when) (2)…" }));
+    ).toEqual(["Limits and Done when (2)…", "Model routing…"]);
+    await user.click(within(menu).getByRole("menuitem", { name: "Limits and Done when (2)…" }));
     expect(onEditCoordinatorBounds).toHaveBeenCalledWith("c");
   });
 
@@ -300,7 +311,7 @@ describe("the coordinator's Workers panel", () => {
     // The dialog loads on first open; on a loaded Mac that import took longer
     // than findByRole's default second (2026-12-14).
     const dialog = await screen.findByRole("dialog", { name: "Playbooks" }, { timeout: 10_000 });
-    await user.click(within(dialog).getByRole("button", { name: "Close playbooks" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog", { name: "Playbooks" })).toBeNull();
     await waitFor(() => expect(trigger).toHaveFocus());
     vi.unstubAllGlobals();
@@ -487,7 +498,7 @@ describe("branch combination preview from Workers panel", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Preview branch combination" }));
+    await user.click(screen.getByRole("button", { name: "Preview branches" }));
     const dialog = await screen.findByRole("dialog", { name: "Preview branches" });
     await user.type(
       within(dialog).getByLabelText("Acceptance criteria"),
@@ -500,7 +511,11 @@ describe("branch combination preview from Workers panel", () => {
     });
     // First attempt returns operation-failed: dialog stays open and shows the failure.
     await user.click(sendPlan);
-    expect(await within(dialog).findByText("Coordinator turn refused.")).toBeVisible();
+    expect(
+      await within(dialog).findByText(
+        "Couldn't send the integration plan to the coordinator. Coordinator turn refused.",
+      ),
+    ).toBeVisible();
     expect(screen.getByRole("dialog", { name: "Preview branches" })).toBeVisible();
 
     // Second attempt succeeds: dialog closes and generated prompt omits typedByPerson.

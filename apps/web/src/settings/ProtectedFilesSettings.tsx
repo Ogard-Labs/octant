@@ -256,6 +256,8 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
             {/* No form element: the add line has to be the control slot's
                 own child to keep its one line at the row's end. */}
             <SettingsAddField
+              addDisabled={busy || draft.trim() === ""}
+              onAdd={addPath}
               error={
                 problem?.field === true ? (
                   <OctantFieldError id={`${inputId}-error`}>{problem.text}</OctantFieldError>
@@ -282,9 +284,6 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
                 type="text"
                 value={draft}
               />
-              <OctantButton disabled={busy || draft.trim() === ""} onClick={addPath} type="button">
-                Add
-              </OctantButton>
             </SettingsAddField>
           </SettingRow>
         </div>
@@ -306,7 +305,7 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
       <OctantDialogPresence>
         {confirming === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel="Remove protection"
+            confirmLabel="Stop protecting"
             destructive
             onCancel={() => setConfirming(undefined)}
             onConfirm={() => {

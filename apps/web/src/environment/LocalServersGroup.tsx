@@ -396,15 +396,15 @@ function LocalServerRow(props: {
       <OctantDialogPresence>
         {props.confirming && needsConfirmation ? (
           <OctantConfirmDialog
-            cancelLabel="Keep it running"
-            confirmLabel="Stop this server"
+            confirmLabel="Stop server"
             destructive
             onCancel={props.onCancelConfirm}
             onConfirm={() => void props.onStop()}
-            title="Confirm stop"
+            title={`Stop ${listener.processName} on port ${String(listener.port)}?`}
           >
-            Stop {listener.processName} on port {listener.port}
-            {listener.workingDirectory === undefined ? "" : ` in ${listener.workingDirectory}`}?
+            {listener.workingDirectory === undefined
+              ? ""
+              : `It runs in ${listener.workingDirectory}. `}
             Octant cannot verify that it still owns this server.
           </OctantConfirmDialog>
         ) : null}

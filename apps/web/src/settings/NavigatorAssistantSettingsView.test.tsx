@@ -1,6 +1,6 @@
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { ShellSettings } from "@octant/contracts/shell";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NavigatorAssistantSettingsView } from "./NavigatorAssistantSettingsView";
@@ -29,7 +29,7 @@ describe("NavigatorAssistantSettingsView", () => {
     );
 
     expect(
-      screen.getByText("Navigator is unavailable until a default model is chosen."),
+      screen.getByText("Navigator never picks one for you, so it stays off until you do."),
     ).toBeVisible();
 
     expect(screen.queryByRole("option", { name: /Model A/ })).not.toBeInTheDocument();
@@ -79,13 +79,21 @@ describe("NavigatorAssistantSettingsView", () => {
   });
 
   it("states honestly that no providers are available instead of rendering an empty picker", () => {
-    render(<NavigatorAssistantSettingsView onSettingsChange={vi.fn()} settings={{}} />);
+    const onOpenProviders = vi.fn();
+    render(
+      <NavigatorAssistantSettingsView
+        onOpenProviders={onOpenProviders}
+        onSettingsChange={vi.fn()}
+        settings={{}}
+      />,
+    );
 
+    // The one way on stands where the choice would be.
     expect(
-      screen.getByText(
-        "No provider is ready. Connect one in Providers & Models to set up Navigator.",
-      ),
-    ).toBeVisible();
+      screen.queryByRole("button", { name: "Navigator default model" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set up a provider" }));
+    expect(onOpenProviders).toHaveBeenCalledOnce();
     expect(
       screen.queryByText("No image reviewer is set.", { exact: false }),
     ).not.toBeInTheDocument();

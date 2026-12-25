@@ -1,0 +1,25 @@
+/* The mark of one state: a 16px glyph in its tone's ink. Amber waits on the
+   person, blue is under way, green passed or finished, red failed. */
+.status-mark {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--oct-muted);
+}
+
+.status-mark[data-tone="held"] {
+  color: var(--octant-warning-text);
+}
+
+.status-mark[data-tone="progress"] {
+  color: var(--oct-in-progress);
+}
+
+.status-mark[data-tone="positive"] {
+  color: var(--oct-success-fg);
+}
+
+.status-mark[data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}

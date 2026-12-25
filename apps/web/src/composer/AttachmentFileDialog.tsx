@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { PreviewMarkdownBody, PreviewTextBody } from "../preview/previewViewers";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import type { AttachmentOpenKind } from "./attachmentOpenKind";
 import "./attachment-file-dialog.css";
 
@@ -138,9 +138,7 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
       open
       {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
     >
-      <h2 className="octant-confirmation__title attachment-file-dialog__title" id={titleId}>
-        {props.name}
-      </h2>
+      <OctantDialogHeader title={props.name} titleId={titleId} />
       {unavailable !== undefined || reading.status === "failed" ? (
         <p className="octant-confirmation__description" role="status">
           {cannotRead}

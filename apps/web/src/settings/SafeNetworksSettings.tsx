@@ -18,7 +18,6 @@ import {
   SettingRow,
   SettingsEmptyRow,
   SettingsFold,
-  SettingsPanel,
   SettingsSection,
   SettingsState,
   revealSettingsWithin,
@@ -32,18 +31,14 @@ export interface SafeNetworksSettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 
-export const SAFE_NETWORKS_INTRO =
-  "With Network limits on, sandboxed provider runtimes and Claude's commands reach only their provider's own endpoints, the Project's network rules, and the places listed here. Anything else is refused and shows under Recently refused.";
-
+/** What the switch does now, as the row's own sentence. */
 export const NETWORK_LIMITS_ON_NOTE =
-  "Network limits are on. Sandboxed runtimes launched from now on reach only their provider, the Project's rules, and the places below. Full access without the sandbox keeps open network.";
-export const NETWORK_LIMITS_OFF_NOTE =
-  "Network limits are off, the default. Runtimes have open network, and the places below are saved but not applied.";
+  "On. Sandboxed runtimes and Claude's commands reach only their provider, the Project's network rules and the places below; the rest is refused.";
+export const NETWORK_LIMITS_OFF_NOTE = "Off, as it starts. Runtimes have open network.";
 export const NETWORK_LIMITS_TIMING_NOTE =
-  "A change applies to the next runtime you start. Runtimes already running keep the network they began with.";
-
+  "A change applies to the next runtime you start. Runtimes already running keep the network they were launched with. Full access without the sandbox always has open network.";
 const NOT_ENFORCED_NOTE =
-  "Runtimes on this computer do not run through these rules yet, so the lists below are saved but not applied.";
+  "Runtimes on this computer do not run through these rules yet, so the places are saved but not applied.";
 
 type PlaceKind = SafeNetworkPlace["kind"];
 
@@ -358,11 +353,12 @@ function PlaceList(props: PlaceListProps) {
 }
 
 /**
- * Settings › Permissions › Safe networks: the places provider runtimes may reach
- * beyond their own endpoints, for every Project and for one Project that
- * keeps its own list, with the hosts they were recently refused so a person
- * can trust one in a click. Only a local window changes places; the host
- * canonicalizes a list or refuses it with a message shown as it arrived.
+ * Settings › Permissions › Network limits: the switch, the places provider
+ * runtimes may reach beyond their own endpoints while it is on, for every
+ * Project and for one Project that keeps its own list, and the hosts they were
+ * recently refused so a person can trust one in a click. Only a local window
+ * changes places; the host canonicalizes a list or refuses it with a message
+ * shown as it arrived.
  */
 export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
   const { client } = props;
@@ -386,11 +382,15 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const [limitsProblem, setLimitsProblem] = useState<string | undefined>(undefined);
+  const [placesOpen, setPlacesOpen] = useState(false);
 
   const focused = props.focusedSetting === "safe-networks";
+  // The panel is drawn once the places are read, so a link lands then.
+  const drawn = client !== undefined && view !== undefined;
   useEffect(() => {
     const panel = root.current;
     if (!focused || panel === null) return;
+    setPlacesOpen(true);
     const land = () => {
       panel.focus();
       panel.scrollIntoView?.({ block: "center" });
@@ -401,7 +401,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
     }
     const frame = requestAnimationFrame(land);
     return () => cancelAnimationFrame(frame);
-  }, [focused]);
+  }, [drawn, focused]);
 
   const apply = useCallback(
     (next: SafeNetworksView, scopes: ReadonlyArray<"account" | "project">) => {
@@ -560,20 +560,17 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
     }
   }
 
-  if (client === undefined) {
+  if (client === undefined || view === undefined) {
     return (
-      <SettingsState kind="empty">
-        Safe networks are set up on the computer running Octant.
-      </SettingsState>
-    );
-  }
-  if (view === undefined) {
-    return (
-      <SettingsState kind={loadFailed ? "error" : "loading"}>
-        {loadFailed
-          ? "Safe networks could not be read from this computer."
-          : "Reading safe networks…"}
-      </SettingsState>
+      <SettingsSection title="Network limits">
+        <SettingsState kind={client === undefined ? "empty" : loadFailed ? "error" : "loading"}>
+          {client === undefined
+            ? "Network limits are set on the computer running Octant."
+            : loadFailed
+              ? "Safe networks could not be read from this computer."
+              : "Reading safe networks…"}
+        </SettingsState>
+      </SettingsSection>
     );
   }
 
@@ -583,6 +580,142 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
   const problemFor = (scope: "account" | "project") =>
     problem?.scope === scope ? problem : undefined;
 
+  // The places a runtime may reach are the switch's own list: on view while
+  // it is on, and one fold that says what is saved while it is not.
+  const places = (
+    <>
+      <PlaceList
+        busy={busy}
+        label="Every Project"
+        onChange={(next) => {
+          setAccountDraft(next);
+          setProblem(undefined);
+        }}
+        onSave={() => void saveAccount(accountDraft)}
+        places={accountDraft}
+        problem={problemFor("account")}
+        saveLabel="Save every-Project list"
+        saved={view.account}
+      />
+      <SettingRow
+        description="A Project follows the every-Project list unless you give it a list of its own."
+        htmlFor={pickerId}
+        label="Project"
+        scope="host"
+        settingId="safe-networks-project"
+      >
+        <OctantSelectField
+          id={pickerId}
+          aria-label="Project"
+          onValueChange={chooseProject}
+          options={projectOptions}
+          value={projectId}
+        />
+      </SettingRow>
+      {projectId !== "" && readingProject ? (
+        <SettingsState kind="loading">Reading this Project's list…</SettingsState>
+      ) : null}
+      {projectView === undefined ? null : (
+        <>
+          <div className="safe-networks__status">
+            <p>
+              {ownList
+                ? `${projectName} has its own list.`
+                : `${projectName} follows the every-Project list.`}
+            </p>
+            {ownList ? (
+              <OctantButton
+                disabled={busy}
+                onClick={followEveryProject}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Follow every-Project list
+              </OctantButton>
+            ) : (
+              <OctantButton
+                disabled={busy}
+                onClick={() => setProjectDraft(accountDraft)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Use its own list
+              </OctantButton>
+            )}
+          </div>
+          {projectDraft === null ? null : (
+            <PlaceList
+              busy={busy}
+              label={projectName}
+              onChange={(next) => {
+                setProjectDraft(next);
+                setProblem(undefined);
+              }}
+              onSave={() => void saveProject(projectDraft)}
+              places={projectDraft}
+              problem={problemFor("project")}
+              saveLabel="Save Project list"
+              saved={projectView.override ?? []}
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+  // A refusal waits for a decision, so it is never folded away or left out.
+  const refusals =
+    !view.limitsOn && view.refused.length === 0 ? null : (
+      <SettingsFold
+        // A refusal is waiting for a decision, so it is never folded away.
+        defaultOpen={view.refused.length > 0}
+        state={
+          view.refused.length === 0
+            ? "Nothing has been refused lately"
+            : `${view.refused.length} refused, waiting for a decision`
+        }
+        title="Recently refused"
+      >
+        <p className="oct-meta">
+          {projectView !== undefined
+            ? `Trusting a host adds it to ${projectName}'s own list.`
+            : "Trusting a host adds it to the every-Project list."}
+        </p>
+        {readingProject ? (
+          <SettingsState kind="loading">Reading recent refusals…</SettingsState>
+        ) : view.refused.length === 0 ? (
+          <SettingsState kind="empty">Nothing has been refused lately.</SettingsState>
+        ) : (
+          <ul className="safe-networks__refusals">
+            {view.refused.map((refusal) => {
+              const target = refusal.port >= 1 ? `${refusal.host}:${refusal.port}` : refusal.host;
+              return (
+                <li className="safe-networks__refusal" key={`${refusal.runtime}:${target}`}>
+                  <span className="safe-networks__value">{target}</span>
+                  <span className="safe-networks__detail">
+                    {RUNTIME_LABELS[refusal.runtime]} ·{" "}
+                    {refusal.requests === 1 ? "1 request" : `${refusal.requests} requests`} ·{" "}
+                    {relativeTimeLabel(refusal.lastRefusedAt)}
+                  </span>
+                  <OctantButton
+                    aria-label={`Trust ${target}`}
+                    disabled={busy}
+                    onClick={() => trust(refusal)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Trust
+                  </OctantButton>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SettingsFold>
+    );
+
   return (
     <div
       className="safe-networks"
@@ -591,175 +724,45 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
       ref={root}
       tabIndex={-1}
     >
-      {view.enforced ? null : <SettingsState kind="empty">{NOT_ENFORCED_NOTE}</SettingsState>}
-      <SettingsPanel
-        description={view.limitsOn ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE}
+      <SettingsSection
+        {...(view.enforced ? {} : { description: NOT_ENFORCED_NOTE })}
         title="Network limits"
       >
-        <SettingRow
-          description={NETWORK_LIMITS_TIMING_NOTE}
-          label="Limit runtime network"
-          scope="host"
-          settingId="network-limits"
-        >
-          <OctantSwitch
-            checked={view.limitsOn}
-            disabled={busy || !view.enforced}
-            label="Limit runtime network"
-            onCheckedChange={(checked) => void setLimits(checked)}
-          />
-        </SettingRow>
-        {limitsProblem === undefined ? null : (
-          <SettingsState kind="error">{limitsProblem}</SettingsState>
-        )}
-      </SettingsPanel>
-      {/* The every-Project list, then one group of fold rows: a Project's
-          own list and what was refused, each closed line saying what it holds. */}
-      <SettingsSection
-        className="settings-panel"
-        description={SAFE_NETWORKS_INTRO}
-        title="Safe networks"
-      >
-        <div className="settings-panel__body">
-          <PlaceList
-            busy={busy}
-            label="Every Project"
-            onChange={(places) => {
-              setAccountDraft(places);
-              setProblem(undefined);
-            }}
-            onSave={() => void saveAccount(accountDraft)}
-            places={accountDraft}
-            problem={problemFor("account")}
-            saveLabel="Save every-Project list"
-            saved={view.account}
-          />
-        </div>
         <div className="setgroup">
-          <SettingsFold
-            defaultOpen={ownList}
-            state="Choose a Project to see or give it a list of its own"
-            title="Project"
+          <SettingRow
+            description={view.limitsOn ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE}
+            label="Limit runtime network"
+            more={NETWORK_LIMITS_TIMING_NOTE}
+            scope="host"
+            settingId="network-limits"
           >
-            {/* The picker is a row like every Settings control: its label and
-                the fold's sentence at the start, the 180px select at the
-                row's end, never a label above a field. */}
-            <div className="safe-networks__picker">
-              <SettingRow
-                description="A Project follows the every-Project list unless you give it a list of its own."
-                htmlFor={pickerId}
-                label="Project"
-                scope="host"
-                settingId="safe-networks-project"
-              >
-                <OctantSelectField
-                  id={pickerId}
-                  aria-label="Project"
-                  onValueChange={chooseProject}
-                  options={projectOptions}
-                  value={projectId}
-                />
-              </SettingRow>
-            </div>
-            {projectId !== "" && readingProject ? (
-              <SettingsState kind="loading">Reading this Project's list…</SettingsState>
-            ) : null}
-            {projectView === undefined ? null : (
-              <>
-                <div className="safe-networks__status">
-                  <p>
-                    {ownList
-                      ? `${projectName} has its own list.`
-                      : `${projectName} follows the every-Project list.`}
-                  </p>
-                  {ownList ? (
-                    <OctantButton
-                      disabled={busy}
-                      onClick={followEveryProject}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Follow every-Project list
-                    </OctantButton>
-                  ) : (
-                    <OctantButton
-                      disabled={busy}
-                      onClick={() => setProjectDraft(accountDraft)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Use its own list
-                    </OctantButton>
-                  )}
-                </div>
-                {projectDraft === null ? null : (
-                  <PlaceList
-                    busy={busy}
-                    label={projectName}
-                    onChange={(places) => {
-                      setProjectDraft(places);
-                      setProblem(undefined);
-                    }}
-                    onSave={() => void saveProject(projectDraft)}
-                    places={projectDraft}
-                    problem={problemFor("project")}
-                    saveLabel="Save Project list"
-                    saved={projectView.override ?? []}
-                  />
-                )}
-              </>
-            )}
-          </SettingsFold>
-          <SettingsFold
-            // A refusal is waiting for a decision, so it is never folded away.
-            defaultOpen={view.refused.length > 0}
-            state={
-              view.refused.length === 0
-                ? "Nothing has been refused lately"
-                : `${view.refused.length} refused, waiting for a decision`
-            }
-            title="Recently refused"
-          >
-            <p className="oct-meta">
-              {projectView !== undefined
-                ? `Trusting a host adds it to ${projectName}'s own list.`
-                : "Trusting a host adds it to the every-Project list."}
-            </p>
-            {readingProject ? (
-              <SettingsState kind="loading">Reading recent refusals…</SettingsState>
-            ) : view.refused.length === 0 ? (
-              <SettingsState kind="empty">Nothing has been refused lately.</SettingsState>
-            ) : (
-              <ul className="safe-networks__refusals">
-                {view.refused.map((refusal) => {
-                  const target =
-                    refusal.port >= 1 ? `${refusal.host}:${refusal.port}` : refusal.host;
-                  return (
-                    <li className="safe-networks__refusal" key={`${refusal.runtime}:${target}`}>
-                      <span className="safe-networks__value">{target}</span>
-                      <span className="safe-networks__detail">
-                        {RUNTIME_LABELS[refusal.runtime]} ·{" "}
-                        {refusal.requests === 1 ? "1 request" : `${refusal.requests} requests`} ·{" "}
-                        {relativeTimeLabel(refusal.lastRefusedAt)}
-                      </span>
-                      <OctantButton
-                        aria-label={`Trust ${target}`}
-                        disabled={busy}
-                        onClick={() => trust(refusal)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Trust
-                      </OctantButton>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </SettingsFold>
+            <OctantSwitch
+              checked={view.limitsOn}
+              disabled={busy || !view.enforced}
+              label="Limit runtime network"
+              onCheckedChange={(checked) => void setLimits(checked)}
+            />
+          </SettingRow>
+          {limitsProblem === undefined ? null : (
+            <SettingsState kind="error">{limitsProblem}</SettingsState>
+          )}
+          {view.limitsOn ? (
+            places
+          ) : (
+            <SettingsFold
+              onOpenChange={setPlacesOpen}
+              open={placesOpen}
+              state={
+                view.account.length === 0
+                  ? "None saved"
+                  : `${view.account.length === 1 ? "1 place" : `${String(view.account.length)} places`} saved, not used while limits are off`
+              }
+              title="Safe networks"
+            >
+              <div className="setgroup">{places}</div>
+            </SettingsFold>
+          )}
+          {refusals}
         </div>
       </SettingsSection>
     </div>

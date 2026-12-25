@@ -640,7 +640,7 @@ locale variables, `TMPDIR`, `DEVELOPER_DIR`, and the Android SDK and `adb`
 variables), never provider keys, tokens, broker credentials, or other `OCTANT_*`
 values. The same updater state machine as the driver checks
 `registry.npmjs.org` daily only when the person turns automatic updates on in
-Settings › Computer use › Device tool updates; it is off by default, a saved choice is kept, and a
+Settings › Computer use › Tool updates; it is off by default, a saved choice is kept, and a
 manual check or Update still works. A newer release stages with its dependency closure resolved
 in-app (no npm or Bun is available inside the packaged app), each package
 integrity-verified, and activates only while idle and after its entrypoint
@@ -707,7 +707,7 @@ Simulator.app, `serve-sim`, or `serve-avd`.
 ### Boot from the Android pane
 
 Snapshot boot is a setting, off by default (maintainer request, 2026-11-12):
-**Android snapshot boot** in Settings > Code > Devices, stored as
+**Android snapshot boot** in Settings > Computer use > Devices, stored as
 `androidEmulatorSnapshotBoot` in the journaled Code settings and read at each
 boot, so a change needs no restart. With it off,
 Octant starts the emulator as `emulator -avd <name> -no-window -no-audio
@@ -1046,7 +1046,7 @@ allowlisted environment, never provider keys, tokens, broker credentials, or
 other `OCTANT_*` values. The desktop applies the device-scoped sandbox described
 [above](#managed-device-tools) before launching either streaming tool.
 Automatic updates check the npm registry only when the person turns them on in
-Settings › Computer use › Device tool updates (off by default), and never run an upstream installer
+Settings › Computer use › Tool updates (off by default), and never run an upstream installer
 or lifecycle script. OpenCode's managed copy rides the same channel. Packaging,
 signing, staging, resolution, and the streaming attach and fallbacks are
 specified in [Device workbench](#managed-device-tools).

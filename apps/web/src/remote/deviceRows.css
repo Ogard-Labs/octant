@@ -96,14 +96,38 @@ html[data-octant-increased-contrast="true"] .device-rows {
   min-height: round(2rem, 2px);
 }
 
+/* In a Settings row the level is the width of the other selects there, on one
+   line with the row's two buttons, so each stands under the one above it. */
+.setrow-control .device-row__level {
+  flex: none;
+  width: 180px;
+}
+
+/* On a narrow Settings page they go under the name, as every wide control in
+   a narrow row does: beside them the name had a column of one word. */
+@container settings-content (max-width: 560px) {
+  .setrow:has(> .setrow-control .device-row__level) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setrow > .setrow-control:has(.device-row__level) {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: var(--oct-space-3);
+  }
+}
+
 .device-row__level .truncate {
   overflow-wrap: anywhere;
   white-space: normal;
   text-align: start;
 }
 
+/* A level, or three controls, stand under the words: beside them the words had
+   a narrow column of short lines. */
 @container (max-width: 52rem) {
-  .device-row:has(.device-row__level) .device-row__text {
+  .device-row:has(.device-row__level, .device-row__controls > :nth-child(3)) .device-row__text {
     flex-basis: 100%;
   }
 }
@@ -124,16 +148,6 @@ html[data-octant-increased-contrast="true"] .device-rows {
   min-height: 52px;
   padding: var(--oct-space-3) var(--oct-space-4);
   border-top: 0;
-}
-
-/* The section's groups (alerts, pause, devices, Revoke all) stand 12px apart,
-   as a note does from its card. */
-.settings-card-section.remote-devices-section {
-  gap: var(--oct-space-3);
-}
-
-.settings-card-section.remote-devices-section > :is(h2, .settings-section-note) {
-  padding-bottom: 0;
 }
 
 /* A paired browser's device list: its groups 12px apart. */

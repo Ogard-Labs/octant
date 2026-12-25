@@ -10,7 +10,8 @@ import {
   type TodoThreadLink,
 } from "@octant/contracts/todos";
 import type { OctantMode } from "@octant/contracts";
-import { Check, Ellipsis, Folder, Hash, SquareCheck } from "../ui/icons";
+import { ProjectMark } from "../projects/ProjectMark";
+import { Check, Ellipsis, Hash, SquareCheck } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { FilterMenu } from "../surface/FilterMenu";
@@ -29,7 +30,9 @@ import {
 } from "../ui/base/OctantMenu";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import { TodoQuickAdd } from "./TodoQuickAdd";
+import { TodoSuggestions, useTodoSuggestions } from "./TodoSuggestions";
 import {
   newestTodoThread,
   todoThreadKey,
@@ -90,7 +93,6 @@ export interface TodosPageProps {
   readonly list: TodoList;
   /** This host's active Projects; an archived or deleted one reads "Project removed". */
   readonly projects: ReadonlyArray<TodoProjectSource>;
-  readonly onClose: () => void;
   readonly start?: TodoStartProps;
   /** This host's own id, which names its Projects and threads; defaults to the list's host. */
   readonly thisHostId?: StableHostId;
@@ -101,6 +103,8 @@ export interface TodosPageProps {
   readonly readOnly?: boolean;
   /** Names the list host; unsent drafts are kept per list host, never shared. */
   readonly listKey?: string;
+  /** Where an empty list finds something to suggest; absent, it suggests nothing. */
+  readonly boards?: ThreadBoardSource;
 }
 
 const STATE_FILTERS: ReadonlyArray<{ readonly id: TodoStateFilter; readonly label: string }> = [
@@ -203,6 +207,26 @@ export function TodosView(props: TodosPageProps) {
   // the first read is still out, so no toolbar shows only to leave again.
   const pageIsEmpty = view !== undefined && todos.length === 0;
   const hasTodos = view !== undefined && todos.length > 0;
+  // Offered from the moment the page is seen empty until it is left, so adding
+  // one suggestion does not take the others away.
+  const [offered, setOffered] = useState(false);
+  if (pageIsEmpty && !readOnly && !offered) setOffered(true);
+  const found = useTodoSuggestions(props.boards, offered);
+  const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
+  const suggested = readOnly ? [] : found.filter((suggestion) => !taken.has(suggestion.key));
+  const suggestions =
+    suggested.length === 0 ? null : (
+      <TodoSuggestions
+        onAdd={send}
+        onAdded={(key) => {
+          setTaken((current) => new Set(current).add(key));
+          // The pressed Add is gone, so the focus goes where the next to-do is typed.
+          quickAddField.current?.focus();
+        }}
+        projects={choices}
+        suggestions={suggested}
+      />
+    );
   const stateSentence = hasTodos ? todoStateSentence(counts) : undefined;
   // State is the visible switch, so only the menu's own choices count.
   const filterCount = filter.projects.size + filter.tags.size + (filter.showDropped ? 1 : 0);
@@ -221,7 +245,6 @@ export function TodosView(props: TodosPageProps) {
       className="todos-page"
       header={
         <SurfaceHeader
-          onBack={props.onClose}
           title="To-dos"
           {...(stateSentence === undefined ? {} : { detail: stateSentence })}
         />
@@ -385,6 +408,7 @@ export function TodosView(props: TodosPageProps) {
               layout="line"
               title="No to-dos yet"
             />
+            {suggestions}
           </div>
         ) : shown.length === 0 ? (
           <p className="oct-row-detail todos-page__note" role="status">
@@ -434,10 +458,11 @@ export function TodosView(props: TodosPageProps) {
             ))}
           </ul>
         )}
+        {pageIsEmpty ? null : suggestions}
       </>
       {deleting === undefined ? null : (
         <OctantConfirmDialog
-          confirmLabel="Delete"
+          confirmLabel="Delete to-do"
           destructive
           onCancel={() => setDeleting(undefined)}
           onConfirm={() => {
@@ -570,7 +595,7 @@ function TodoRow(props: TodoRowProps) {
               ) : null}
               {todo.projects.map((link) => (
                 <span className="todo-chip" key={projectKey(link)}>
-                  <Folder aria-hidden="true" size={16} />
+                  <ProjectMark name={link.name} projectId={String(link.projectId)} />
                   {projectLabel(link, props.hostId, props.projects)}
                 </span>
               ))}

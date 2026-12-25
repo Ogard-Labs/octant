@@ -790,7 +790,7 @@ export async function createAgentThread(
     if (input.access !== undefined) {
       return {
         kind: "refused",
-        message: "Chat threads have no access mode; --access applies to Work and Code threads.",
+        message: "Chat threads have no access level; --access applies to Work and Code threads.",
       };
     }
     const models = input.model === undefined ? [] : await listAgentModels(session, "chat");

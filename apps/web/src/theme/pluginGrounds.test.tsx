@@ -124,7 +124,12 @@ describe("what plugins contribute, read from the host's extension snapshot", () 
     rerender({ revision: 1 });
 
     await waitFor(() =>
-      expect(result.current.homeWidgets).toEqual({ status: "read", widgets: [] }),
+      expect(result.current.homeWidgets).toEqual({
+        status: "read",
+        widgets: [],
+        // Still installed, so a place it holds on Home can say it is off.
+        off: [expect.objectContaining({ displayName: "Stand-up" })],
+      }),
     );
     expect(snapshot).toHaveBeenCalledTimes(2);
     expect(result.current.grounds).toBe(grounds);

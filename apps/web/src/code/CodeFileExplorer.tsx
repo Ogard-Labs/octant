@@ -18,6 +18,7 @@ import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { FileName, pathBasename, pathParent } from "../lib/fileName";
+import { FileChangeMark } from "./FileChangeMark";
 import { fileTreeKindOf } from "./fileTreeKinds";
 
 export const MAX_CODE_FILE_EXPLORER_ENTRIES = 1_000;
@@ -439,8 +440,8 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
             <small className="code-file-explorer__detail">{availability}</small>
           )}
           {change === undefined ? null : (
-            <span aria-hidden="true" className="code-file-explorer__mark" data-change={change}>
-              {change === "added" ? "A" : "M"}
+            <span className="code-file-explorer__mark">
+              <FileChangeMark change={change === "added" ? "created" : "modified"} />
             </span>
           )}
         </OctantButton>

@@ -51,7 +51,7 @@ describe("exporting a thread", () => {
       );
 
       expect(exportThread).toHaveBeenCalledWith({ mode: "chat", threadId });
-      expect(message).toBe("Saved launch-plan.octant-thread.json.");
+      expect(message).toEqual({ kind: "saved", message: "Saved launch-plan.octant-thread.json." });
       expect(click).toHaveBeenCalled();
     } finally {
       click.mockRestore();
@@ -69,7 +69,7 @@ describe("exporting a thread", () => {
     }));
     await expect(
       exportThreadBundle({ exportThread }, { mode: "work", threadId, title: "Brief" }),
-    ).resolves.toBe("This thread could not be exported.");
+    ).resolves.toEqual({ kind: "not-saved", message: "This thread could not be exported." });
   });
 
   it("keeps the JSON export available when an older host has no archive route", async () => {

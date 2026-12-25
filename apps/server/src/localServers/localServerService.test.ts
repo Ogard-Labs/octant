@@ -420,7 +420,7 @@ describe("LocalServerService list", () => {
     if (result.kind !== "local-servers-listed") return;
     expect(result.snapshot.currentCheckout[0]?.stop).toEqual({
       status: "unavailable",
-      reason: "Plan threads can list and open local servers but never stop them.",
+      reason: "A thread with Plan access can list and open local servers but never stops them.",
     });
   });
 });

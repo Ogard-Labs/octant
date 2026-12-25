@@ -17,23 +17,21 @@ describe("accent swatches", () => {
   it("keeps the chosen hue readable on active tools without recolouring status or data", () => {
     for (const swatch of ACCENT_SWATCHES) {
       if (swatch.id === "mono" || swatch.id === "theme") continue;
-      for (const [mode, selected] of [
-        ["dark", "#383838"],
-        ["light", "#e0e0e0"],
-      ] as const) {
+      for (const mode of ["dark", "light"] as const) {
         const settings = { ...DEFAULT_THEME_SETTINGS, mode };
         const preset = resolveEffectiveTokens(settings, false).tokens;
-        const { tokens } = resolveEffectiveTokens(
+        const { tokens, painted, surfaces } = resolveEffectiveTokens(
           {
             ...settings,
             semanticOverrides: overridesForAccent([], swatch.id),
           },
           false,
         );
-        const ink = tokens["accent-text"] ?? "";
+        // The window draws the painted ink, on the theme's own selected fill.
+        const ink = painted["accent-text"] ?? "";
         const fill = hexToOklch(swatch[mode].fill);
         const detail = hexToOklch(ink);
-        expect(contrastRatio(ink, selected), swatch.label).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(ink, surfaces.selected), swatch.label).toBeGreaterThanOrEqual(4.5);
         if (fill.c < 0.01) expect(detail.c).toBeLessThan(0.01);
         else
           expect(Math.abs(((detail.h - fill.h + 540) % 360) - 180), swatch.label).toBeLessThan(3);

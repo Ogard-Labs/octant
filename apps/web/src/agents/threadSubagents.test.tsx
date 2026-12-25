@@ -73,7 +73,7 @@ describe("TurnSubagentRows", () => {
     const rows = within(list).getAllByRole("button");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveAccessibleName(
-      "Judge batch one, 55555555-5555-4555-8555-555555555555 Sonnet 5.5 High, Done, 5m 21s",
+      "Judge batch one, 55555555-5555-4555-8555-555555555555 Sonnet 5.5 High, Finished, 5m 21s",
     );
     expect(rows[0]).toHaveTextContent("Judged 1 of 1; skipped none");
     // A provider's own subagent reports its progress; with no model reported it shows none.
@@ -144,7 +144,7 @@ describe("TurnSubagentRows", () => {
       </ThreadSubagentsProvider>,
     );
     await screen.findByRole("list", { name: "Agents" });
-    expect(await screen.findByRole("list", { name: "Running agents" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Working agents" })).toBeVisible();
     expect(pane.parentSummary).toHaveBeenCalled();
     expect(environmentOwn.parentSummary).not.toHaveBeenCalled();
   });
@@ -161,7 +161,7 @@ describe("TurnSubagentRows", () => {
         <TurnSubagentRows window={{ from: "2026-11-17T09:59:00.000Z" }} />
       </ThreadSubagentsProvider>,
     );
-    const managed = await screen.findByRole("button", { name: /^Judge batch one, .*Done/ });
+    const managed = await screen.findByRole("button", { name: /^Judge batch one, .*Finished/ });
     await user.click(managed);
     expect(onOpenSubagent).toHaveBeenLastCalledWith("90000000-0000-4000-8000-000000000001");
 
@@ -194,6 +194,8 @@ describe("TurnSubagentRows", () => {
     });
     // The clock runs on, so the label is about five seconds later than it was.
     expect(working).toHaveAccessibleName(/Working, (3[5-9]|4\d)s$/);
-    expect(screen.getByRole("button", { name: /^Finished one, .*Done, 5m 21s$/ })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /^Finished one, .*Finished, 5m 21s$/ }),
+    ).toBeVisible();
   });
 });

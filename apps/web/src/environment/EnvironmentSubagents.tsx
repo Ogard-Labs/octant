@@ -139,7 +139,7 @@ function EnvironmentSubagentsBody(
         {...(props.onOpenAgents === undefined ? {} : { onClick: () => props.onOpenAgents?.() })}
       />
       {running.length === 0 ? null : (
-        <ul aria-label="Running agents" className="environment-subagents__list">
+        <ul aria-label="Working agents" className="environment-subagents__list">
           {running.map((row) => (
             <AgentRow
               busy={controller.busy || stale || stoppingObservedId === row.id}

@@ -2,6 +2,7 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { ComponentProps } from "react";
 import { fieldHint, fieldPaint } from "./field-paint";
 import { menuRow } from "./menu-row";
+import { useFloat } from "./float";
 import { cn } from "./utils";
 
 export const Combobox = ComboboxPrimitive.Root;
@@ -86,6 +87,7 @@ export function ComboboxPopup({
       )}
       data-slot="combobox-content"
       {...props}
+      {...useFloat(props.children)}
     />
   );
 }

@@ -186,24 +186,24 @@ describe("ProviderToolingPanel", () => {
       ]),
     });
     const mark = await screen.findByRole("switch", {
-      name: "docs-search: Read-only — allowed in Plan",
+      name: "docs-search: Read-only — allowed with Plan access",
     });
     await user.click(mark);
     expect(setPlanReadOnly).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "claude", serverName: "docs-search", readOnly: true }),
     );
     expect(
-      await within(screen.getByRole("list", { name: "Servers allowed in Plan" })).findByText(
-        "docs-search",
-      ),
+      await within(
+        screen.getByRole("list", { name: "Servers allowed with Plan access" }),
+      ).findByText("docs-search"),
     ).toBeTruthy();
   });
 
   it("offers the Plan marks on a paired device, where the provider commands are not offered", async () => {
     const { user, setPlanReadOnly, list } = setup({ localHost: false });
-    await screen.findByText(/No server is allowed in Plan/);
+    await screen.findByText(/No server is allowed with Plan access/);
     await user.type(screen.getByLabelText(/Server name/), "notes");
-    await user.click(screen.getByRole("button", { name: "Allow in Plan" }));
+    await user.click(screen.getByRole("button", { name: "Allow with Plan access" }));
     expect(setPlanReadOnly).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "opencode", serverName: "notes", readOnly: true }),
     );
@@ -219,7 +219,7 @@ describe("ProviderToolingPanel", () => {
   it("still offers Plan's server marks with no Claude Code or Codex account", async () => {
     const { user, setPlanReadOnly } = setup({ accounts: [] });
     await user.type(await screen.findByLabelText(/Server name/), "notes");
-    await user.click(screen.getByRole("button", { name: "Allow in Plan" }));
+    await user.click(screen.getByRole("button", { name: "Allow with Plan access" }));
     expect(setPlanReadOnly).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "opencode", serverName: "notes" }),
     );

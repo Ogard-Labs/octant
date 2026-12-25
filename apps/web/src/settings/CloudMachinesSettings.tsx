@@ -65,7 +65,7 @@ function seen(at: string): string {
 }
 
 /**
- * Settings › Permissions › Your servers: machines in the person's own cloud
+ * Settings › Computers & devices › Your servers: machines in the person's own cloud
  * account. Keep live machines and their controls available even when new
  * machines cannot be created. The host decides whether each act is allowed.
  */
@@ -328,7 +328,7 @@ export function CloudMachinesSettings(props: {
                       type="button"
                       variant="ghost"
                     >
-                      Destroy
+                      Destroy…
                     </OctantButton>
                   ) : null}
                 </span>

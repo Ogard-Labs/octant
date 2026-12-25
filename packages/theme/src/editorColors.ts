@@ -1,3 +1,4 @@
+import { paintedRoles, workspaceSurfaces } from "./contrast";
 import type { ResolvedTheme } from "./fallback";
 import { DEFAULT_DARK_TOKENS, getDefaultToken } from "./tokens";
 
@@ -48,10 +49,12 @@ export const INCREASED_CONTRAST_TEXT: Readonly<
 };
 
 export function resolveEditorColorProjection(
-  resolved: Pick<ResolvedTheme, "mode" | "tokens">,
+  resolved: Pick<ResolvedTheme, "mode" | "tokens"> & Partial<Pick<ResolvedTheme, "painted">>,
   options: { readonly increasedContrast?: boolean } = {},
 ): EditorColorProjection {
-  const role = (id: string): string => resolved.tokens[id] ?? getDefaultToken(id, resolved.mode);
+  // The editor stands on the page, so it takes the colours the page is painted in.
+  const colors = resolved.painted ?? resolved.tokens;
+  const role = (id: string): string => colors[id] ?? getDefaultToken(id, resolved.mode);
   const ink =
     options.increasedContrast === true
       ? INCREASED_CONTRAST_TEXT[resolved.mode]
@@ -75,8 +78,16 @@ export function resolveEditorColorProjection(
   };
 }
 
+/** The default dark roles as the window paints them, for the first frame. */
+export const DEFAULT_DARK_PAINT = paintedRoles(
+  DEFAULT_DARK_TOKENS,
+  workspaceSurfaces(DEFAULT_DARK_TOKENS, "dark"),
+  "dark",
+);
+
 /** What the renderer stylesheet paints before any theme is applied: dark. */
 export const DEFAULT_EDITOR_COLORS: EditorColorProjection = resolveEditorColorProjection({
   mode: "dark",
   tokens: DEFAULT_DARK_TOKENS,
+  painted: DEFAULT_DARK_PAINT,
 });

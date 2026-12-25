@@ -638,7 +638,7 @@ function CreatePullRequest(
     };
     const notAuthorized = (answer: "declined" | "plan" | "unavailable", nothing: string) =>
       answer === "plan"
-        ? stopped(`Plan mode is read-only. ${nothing}`)
+        ? stopped(`Plan access is read-only. ${nothing}`)
         : answer === "unavailable"
           ? stopped(`Approval is unavailable here, so ${nothing.toLowerCase()}`)
           : done.length === 0
@@ -857,10 +857,10 @@ function CreatePullRequest(
       ) : null}
       {props.executionPolicy === "plan" ? (
         <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
-          <p>Plan mode is read-only. Pull request creation is unavailable.</p>
+          <p>Plan access is read-only. Pull request creation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
             <OctantButton onClick={props.onOpenModeMenu} size="sm" type="button" variant="outline">
-              Change mode
+              Change access
             </OctantButton>
           )}
         </div>

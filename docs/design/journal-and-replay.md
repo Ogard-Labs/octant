@@ -848,7 +848,7 @@ or .zip>` write the same files, built by one host command
   resumes the provider session from the journaled `resumeCursor`. Its
   operation id is derived from the cut-off turn's, so a repeated recovery lands
   on the record the first one wrote. A thread waits for its person instead,
-  with the reason in the restart notice, when: Settings › Code › Continue after
+  with the reason in the restart notice, when: Settings › Threads › Continue after
   restart is off; the thread's own switch is off (`restartContinuationOff`);
   any of its runtime work is `ambiguous` (a push or pull request step whose
   outcome the restart left unknown); the cut-off turn started a tool call
@@ -1137,7 +1137,7 @@ ls-remote` against the thread's remote and the GitHub reads they already
   harness session continues when the session decision allows it, and a
   host-owned conversation is rebuilt from the transcript, which keeps the
   interrupted reply. The thread waits for its person, with the reason in the
-  restart notice, when Settings › Chat & Work › Continue after
+  restart notice, when Settings › Threads › Continue after
   restart is off; the thread's own switch is off (`restartContinuationOff` on
   the Chat or Work thread, set only at a local window); its own continuations
   were cut off twice (the same per-thread crash-loop store as Code, keyed by
@@ -1230,7 +1230,7 @@ ls-remote` against the thread's remote and the GitHub reads they already
   already has a turn (a person's or its own restart continuation), so its wake
   is dropped rather than run beside it. A wake is held (journaled `held`, so no
   later start runs it, and the thread's next turn is a person's) when Settings
-  › Code › Continue after restart or the thread's switch is off, a person quit
+  › Threads › Continue after restart or the thread's switch is off, a person quit
   Octant, Code is turned off (wakes only start Code turns, and that path does
   not read the mode switch), Code restart recovery held the same thread, or
   its own start was cut

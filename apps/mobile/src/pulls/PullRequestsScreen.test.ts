@@ -351,6 +351,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     expect(seen("mobile-pr-merge-confirm")).toBeUndefined();
     await press("mobile-pr-merge-open");
     expect(seen("mobile-pr-merge")?.textContent).toContain("Merge #812 now?");
+    expect(seen("mobile-pr-merge-confirm")?.textContent).toBe("Merge #812");
     await press("mobile-pr-merge-confirm");
     expect(seen("mobile-pr-merge")).toBeUndefined();
     expect(seen("mobile-pr-detail")?.textContent).toContain("Merged");

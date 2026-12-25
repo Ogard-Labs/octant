@@ -26,7 +26,7 @@ export async function saveGeneratedCodeImage(
 ): Promise<ImageGenerationSaveResult> {
   const { thread, checkout } = input.view;
   if (thread.executionPolicy === "plan") {
-    return { status: "refused", reason: "Plan mode cannot save images." };
+    return { status: "refused", reason: "Plan access cannot save images." };
   }
   let relativePath;
   try {

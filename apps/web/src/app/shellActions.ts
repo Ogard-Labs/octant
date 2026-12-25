@@ -1,9 +1,11 @@
-import type { CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
+import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type {
+  CodeBoardQuery,
+  CodeBoardView,
   CodeCheckoutIdentity,
   CodeProjectPullRequestDetailObserved,
   CodeTerminalId,
@@ -28,8 +30,6 @@ import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type {
-  PermissionPersistence,
-  PermissionMode,
   ProviderInstanceId,
   ProviderModelId,
   ProviderModelOptionValues,
@@ -48,8 +48,7 @@ import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ArchivedThreadEntry } from "../shell/ArchiveView";
-import type { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
-import type { LocalDocument, WrittenDocument } from "../shell/writtenDocuments";
+import type { LocalDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import type { ThreadPanel } from "../shell/PaneDockTools";
 import type { ThreadUtilityDockKey } from "../shell/rightUtilityDockSelection";
@@ -150,8 +149,6 @@ export type ShellActions = {
     tabIds?: ReadonlyArray<string>,
   ) => void;
   readonly closePane: ShellController["closePane"];
-  /** Back from Home, with focus back where it was in the workspace. */
-  readonly closeHome: () => void;
   readonly closeWorkspaceReaders: () => void;
   readonly commitSplitResize: ShellController["commitSplitResize"];
   readonly completeChatThread: ChatController["completeThread"];
@@ -178,7 +175,7 @@ export type ShellActions = {
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
   readonly setCoordinatorFilter: (active: boolean) => void;
   readonly startNewCoordinator: () => void;
-  readonly loadCodeBoard: NonNullable<Parameters<typeof DockThreadOverviewContent>[0]["loadBoard"]>;
+  readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   readonly markChatThreadRead: ChatController["markThreadRead"];
   readonly markCodeFollowUp: CodeController["markFollowUp"];
   readonly markCodeThreadRead: CodeController["markThreadRead"];
@@ -211,9 +208,8 @@ export type ShellActions = {
   /** Opens a thread named by a record row — live navigation first, archive second. */
   readonly openThreadRecord: (entry: ArchivedThreadEntry) => void;
   readonly openArtifactLibrary: () => void;
-  readonly openDesignStudio: () => Promise<void>;
-  /** Opens a blank document, sheet, or presentation beside a new thread. */
-  readonly openQuickStart: (start: CanvasQuickStart) => Promise<void>;
+  /** Opens a blank or templated artifact beside a new thread. */
+  readonly startArtifact: (start: CanvasStart) => Promise<void>;
   readonly openAutomationCenter: () => void;
   /** Opens the Automation Center with one routine selected. */
   readonly openRoutine: (automationId: string) => void;
@@ -311,7 +307,6 @@ export type ShellActions = {
   readonly openWorkThread: ShellController["openWorkThread"];
   readonly openLocalDocument: (scope: string, document: LocalDocument) => void;
   /** Opens one of the dock thread's outputs in the tool that shows it. */
-  readonly openWrittenDocument: (document: WrittenDocument) => void;
   readonly persistBottomPanelPresentation: ThreadUtilityPresentation["persistBottomPanelPresentation"];
   readonly pinChatThreadInPane: (threadId: string) => void;
   readonly pinCodeThread: (threadId: string, pinned: boolean) => void;
@@ -346,8 +341,10 @@ export type ShellActions = {
   readonly retryProjects: () => void;
   readonly retryWork: () => void;
   readonly revealBrowserActivity: ShellController["revealBrowserActivity"];
+  /** `act` names the change in the notice a refusal shows: "Couldn't wake the thread". */
   readonly runWorkRestCommand: (
     threadId: string,
+    act: string,
     command: (expectedVersion: WorkThread["version"]) => WorkThreadCommand,
   ) => Promise<void>;
   readonly searchEveryThread: (query: string) => void;
@@ -367,7 +364,6 @@ export type ShellActions = {
   readonly resizeDockSplit: (share: number) => void;
   /** A tool chosen from the + at the end of the side panel's tab bar. */
   readonly chooseDockTool: (surface: RightUtilityDockSurfaceId) => void;
-  readonly selectMode: (mode: OctantMode) => void;
   readonly selectProjectPullRequest: (row: CodeProjectPullRequestRow) => void;
   readonly selectProjectPullRequestIdentity: (
     identity: ThreadBoardPullRequestIdentity,
@@ -379,7 +375,6 @@ export type ShellActions = {
   readonly sendBackCodeTurn: CodeController["sendBackTurn"];
   readonly sendPullRequestLineNotes: CodeController["sendPullRequestLineNotes"];
   readonly setAgentsCenterOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setArchiveOpen: Dispatch<SetStateAction<boolean>>;
   readonly setArtifactLibraryOpen: Dispatch<SetStateAction<boolean>>;
   readonly setAutomationCenterOpen: Dispatch<SetStateAction<boolean>>;
   readonly setThreadBoardOpen: Dispatch<SetStateAction<boolean>>;
@@ -395,12 +390,8 @@ export type ShellActions = {
   >;
   readonly setDockStatesByThread: ThreadUtilityPresentation["setDockStatesByThread"];
   readonly setDraftError: Dispatch<SetStateAction<string | undefined>>;
-  readonly setDraftPermissionMode: Dispatch<SetStateAction<PermissionMode | undefined>>;
   readonly setDraftModelId: Dispatch<SetStateAction<ProviderModelId | undefined>>;
   readonly setDraftPendingMessage: Dispatch<SetStateAction<string | undefined>>;
-  readonly setDraftPermissionPersistence: Dispatch<
-    SetStateAction<PermissionPersistence | undefined>
-  >;
   readonly setDraftProjectSelection: Dispatch<
     SetStateAction<Partial<Readonly<Record<OctantMode, ProjectId>>>>
   >;
@@ -440,7 +431,6 @@ export type ShellActions = {
   readonly setProjectWorkStatusFile: ProjectController["setWorkStatusFile"];
   readonly setProjectOwnToolchain: ProjectController["setCodeOwnToolchain"];
   readonly setProjectWorkDeveloperTools: ProjectController["setWorkDeveloperTools"];
-  readonly setProjectsListOpen: Dispatch<SetStateAction<boolean>>;
   readonly setRailPlaceholder: Dispatch<
     SetStateAction<{ readonly title: string; readonly message: string } | undefined>
   >;

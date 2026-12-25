@@ -52,6 +52,7 @@ export function providerCommandEntries(
     .map((command) => ({
       id: `provider-command:${command.name}`,
       title: `/${command.name}`,
+      rankedTitle: command.name,
       group: "Provider commands",
       detail: [`${provider.label}'s own`, command.argumentHint, command.description]
         .filter((part) => part !== undefined && part.length > 0)
@@ -59,6 +60,45 @@ export function providerCommandEntries(
       keywords: [command.name, provider.label],
       action: { kind: "address", reference: `/${command.name} ` },
     }));
+}
+
+/** The window's commands that act on the thread in front, by id. */
+const THIS_THREAD = /^thread:(?:front:|reply-detail)/;
+/**
+ * The ones a bare `/` leaves to a query: one row per snooze time or reply
+ * level pushed everything else out of the list.
+ */
+const THREAD_DETAIL = /^thread:(?:front:(?:snooze|auto-settle)|reply-detail:)/;
+
+/**
+ * What the `/` list offers. The thread's own commands stand first, then
+ * Octant's artifact commands and the provider's own; a bare `/` shows those
+ * alone, because a list of every page and thread buried them. What goes
+ * somewhere else (pages, threads, Projects, Settings, tools) joins once the
+ * query names it. Where a composer has none of the first three, a bare `/`
+ * lists what there is.
+ */
+export function slashCommandRows(
+  sources: {
+    readonly thread: ReadonlyArray<OctantCommand>;
+    readonly window: ReadonlyArray<OctantCommand>;
+    readonly artifacts: ReadonlyArray<OctantCommand>;
+    readonly provider: ReadonlyArray<OctantCommand>;
+  },
+  query: string,
+): ReturnType<typeof groupOctantCommands> {
+  const window = sources.window.filter((command) => command.action.kind === "run");
+  const thread = [...sources.thread, ...window.filter(({ id }) => THIS_THREAD.test(id))].map(
+    (command): OctantCommand => ({ ...command, group: "This thread" }),
+  );
+  const own = [...sources.artifacts, ...sources.provider];
+  const elsewhere = window.filter(({ id }) => !THIS_THREAD.test(id));
+  const atRest = [...thread.filter(({ id }) => !THREAD_DETAIL.test(id)), ...own];
+  return groupOctantCommands(
+    query === "" && atRest.length > 0
+      ? atRest
+      : filterOctantCommands([...thread, ...own, ...elsewhere], query),
+  );
 }
 
 /**
@@ -82,29 +122,28 @@ export function useComposerSlashCommands(input: {
   const listId = useId();
   const octantCommands = useOctantCommands();
   const artifactCommands = useComposerArtifactCommands();
-  const commands = useMemo(
-    () => [
-      ...(input.threadCommands ?? []),
-      ...octantCommands.filter((command) => command.action.kind === "run"),
-      ...artifactCommands,
-      ...providerCommandEntries(input.provider),
-    ],
+  const sources = useMemo(
+    () => ({
+      thread: input.threadCommands ?? [],
+      window: octantCommands,
+      artifacts: artifactCommands,
+      provider: providerCommandEntries(input.provider),
+    }),
     [input.threadCommands, octantCommands, artifactCommands, input.provider],
   );
+  const offered = useMemo(() => slashCommandRows(sources, "").length > 0, [sources]);
   const [token, setToken] = useState<ReturnType<typeof parseSlashCommandToken>>();
   const [activeIndex, setActiveIndex] = useState(0);
   // Rows stand under their group's label, each group once, in the order its
   // best match ranked; the arrow keys walk the rows in that same order.
   const groups = useMemo(
-    () =>
-      token === undefined ? [] : groupOctantCommands(filterOctantCommands(commands, token.query)),
-    [commands, token],
+    () => (token === undefined ? [] : slashCommandRows(sources, token.query)),
+    [sources, token],
   );
   const matches = useMemo(() => groups.flatMap((group) => group.commands), [groups]);
-  const commandIds = useMemo(() => commands.map((command) => command.id), [commands]);
   const tokenIsCurrent =
     token !== undefined && input.draft.slice(token.start, token.end) === `/${token.query}`;
-  const open = tokenIsCurrent && commands.length > 0;
+  const open = tokenIsCurrent && offered;
   const sync = (draft: string, caret: number | null) => {
     const next = parseSlashCommandToken(draft, caret);
     if (next?.start === token?.start && next?.end === token?.end && next?.query === token?.query) {
@@ -151,12 +190,13 @@ export function useComposerSlashCommands(input: {
   return {
     active,
     activeIndex: listbox.activeIndex,
-    commandIds,
     choose,
     groups,
     handleKeyDown,
     listId,
     matches,
+    /** Whether `/` lists anything in this composer. */
+    offered,
     open,
     sync,
   };

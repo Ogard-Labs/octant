@@ -69,6 +69,7 @@ export function ProviderUsageHistoryChart(props: {
   const known = series.flatMap((row) => row.values.filter((value) => typeof value === "number"));
   const ticks = roundTicks(Math.max(0, ...known));
   const top = ticks[ticks.length - 1] ?? 1;
+  const gaps = missingRuns(days, reported);
   const band = (plotEnd - PLOT_START) / Math.max(days.length, 1);
   const pointSize = Math.min(8, Math.max(2, band * 0.85));
   const x = (index: number) => PLOT_START + (index + 0.5) * band;
@@ -166,6 +167,19 @@ export function ProviderUsageHistoryChart(props: {
                   {axisValue(tick, props.metric)}
                 </text>
               </g>
+            ))}
+            {/* A gap is a dotted stretch of the baseline: filled to the plot's
+                height it was the heaviest shape in the chart. */}
+            {gaps.map((gap) => (
+              <line
+                key={gap.from}
+                aria-hidden="true"
+                className="provider-history__gap"
+                x1={PLOT_START + gap.from * band}
+                x2={PLOT_START + (gap.to + 1) * band}
+                y1={BASELINE}
+                y2={BASELINE}
+              />
             ))}
             {series.map((row) => (
               <g
@@ -281,6 +295,21 @@ export function ProviderUsageHistoryChart(props: {
       )}
     </figure>
   );
+}
+
+/** Each unbroken stretch of days with no report, as first and last index. */
+function missingRuns(
+  days: ReadonlyArray<string>,
+  reported: ReadonlySet<string>,
+): ReadonlyArray<{ readonly from: number; readonly to: number }> {
+  const runs: Array<{ from: number; to: number }> = [];
+  days.forEach((day, index) => {
+    if (reported.has(day)) return;
+    const last = runs[runs.length - 1];
+    if (last !== undefined && last.to === index - 1) last.to = index;
+    else runs.push({ from: index, to: index });
+  });
+  return runs;
 }
 
 function seriesStyle(providerKey: string): CSSProperties | undefined {

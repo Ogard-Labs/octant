@@ -2820,7 +2820,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       accessory="none"
                       label={
                         merge.step.mode === "merge"
-                          ? MOBILE_COPY.pullRequestMergeConfirm
+                          ? MOBILE_COPY.pullRequestMergeConfirm(numberLabel)
                           : MOBILE_COPY.pullRequestMergeWhenReadyConfirm
                       }
                       labelTone={colors.accent}

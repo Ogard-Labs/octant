@@ -1,11 +1,25 @@
 import type { PickerGroup } from "@octant/domain";
+import { readableModelId } from "@octant/domain/readable-model-id";
 
-export { readableModelId } from "@octant/domain/readable-model-id";
+export { readableModelId };
 
 /**
- * "Provider — Model" as the picker names them, falling back to the raw ids
- * when the picker has never described the pair. Shared by every transcript
- * header so a turn is attributed the same way in Chat, Work, and Code.
+ * What a model is called wherever a person meets it: the name its provider
+ * gives it, and for a model nobody named (or one that carries its own id as
+ * its name) that id as words. One rule, so the line under a reply and the
+ * composer never call one model two things.
+ */
+export function modelName(id: unknown, displayName: string | undefined): string {
+  return displayName === undefined || displayName === String(id)
+    ? readableModelId(String(id))
+    : displayName;
+}
+
+/**
+ * "Provider — Model" as the picker names them, falling back to the provider's
+ * raw id when the picker has never described the pair. Shared by every
+ * transcript header so a turn is attributed the same way in Chat, Work, and
+ * Code.
  */
 export function providerModelLabel(
   groups: ReadonlyArray<PickerGroup>,
@@ -27,5 +41,5 @@ export function modelDisplayName(
     .find((candidate) => String(candidate.instance.id) === String(turn.providerInstanceId))
     ?.sections.flatMap((section) => section.models)
     .find((candidate) => String(candidate.model.id) === String(turn.modelId));
-  return model?.model.displayName ?? String(turn.modelId);
+  return modelName(turn.modelId, model?.model.displayName);
 }

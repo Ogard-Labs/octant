@@ -47,15 +47,20 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it.each(["show Board", "hide To-dos", "Decisions sidebar"])(
-    "finds the placement setting for %s",
-    (query) => {
-      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-      expect(searchSettings(sections, capabilities, query)).toContainEqual(
-        expect.objectContaining({ settingId: "sidebar-destinations" }),
-      );
-    },
-  );
+  it.each(["show Board", "hide To-dos"])("finds the placement setting for %s", (query) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, query)).toContainEqual(
+      expect.objectContaining({ settingId: "sidebar-destinations" }),
+    );
+  });
+
+  // Decisions is a tool of the thread's side panel, so its list has no such row.
+  it("does not offer the sidebar's list for a place it does not have", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, "decisions")).not.toContainEqual(
+      expect.objectContaining({ settingId: "sidebar-destinations" }),
+    );
+  });
 
   it("finds the pane reset by its target without offering to reset the sidebar or dock", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
@@ -186,32 +191,30 @@ describe("octantSettingsRegistry", () => {
       "general",
       "notifications",
       "appearance",
-      "background",
       "text",
       "sidebar",
       "keybindings",
-      "chat-work",
-      "code",
-      "worktrees",
       "providers",
-      "orchestration",
       "navigator",
-      "compaction",
       "voice",
+      "usage",
+      "code",
+      "chat-work",
+      "orchestration",
+      "compaction",
+      "worktrees",
+      "editor",
       "skills",
-      "computer-use",
       "integrations",
+      "browser",
+      "computer-use",
       "permissions",
       "limits",
-      "memory",
       "secret-stores",
-      "data",
-      "browser",
-      "sync",
+      "memory",
       "remote-access",
-      "octant-connect",
       "host",
-      "usage",
+      "data",
       "diagnostics",
       "experimental",
     ]);
@@ -241,20 +244,72 @@ describe("octantSettingsRegistry", () => {
 
   // Permissions had grown to fifty settings, Appearance to forty and General
   // to thirty-eight, while GitHub, Linear, Web search, Device tools and To-dos
-  // held one to three each (counted 2026-11-25).
+  // held one to three each (counted 2026-11-25). A row drawn only as part of
+  // another setting's form or fold is not a row a person passes on the page.
   it("keeps a page between four and thirty settings, but for the pages that are one tool", () => {
-    const ONE_TOOL = new Set(["keybindings", "usage"]);
+    const ONE_TOOL = new Set(["keybindings", "usage", "chat-work"]);
     const outside = octantSettingsRegistry.sections
       .filter((section) => !ONE_TOOL.has(section.id))
-      .filter((section) => section.settings.length < 4 || section.settings.length > 30)
-      .map((section) => `${section.label}: ${section.settings.length}`);
+      .map((section) => ({
+        label: section.label,
+        standing: section.settings.filter((setting) => setting.partOf === undefined).length,
+      }))
+      .filter(({ standing }) => standing < 4 || standing > 30)
+      .map(({ label, standing }) => `${label}: ${standing}`);
     expect(outside).toEqual([]);
   });
 
-  it("splits what Appearance held into the look, what is drawn behind it, and how text is set", () => {
+  it("counts a row as part of another only on two pages, and only of a row that stands there", () => {
+    const withParts = octantSettingsRegistry.sections.filter((section) =>
+      section.settings.some((setting) => setting.partOf !== undefined),
+    );
+    expect(withParts.map((section) => section.id)).toEqual(["orchestration", "remote-access"]);
+    const wholes = new Set<string>();
+    for (const section of withParts) {
+      const standing = new Set(
+        section.settings.filter((setting) => setting.partOf === undefined).map(({ id }) => id),
+      );
+      for (const setting of section.settings) {
+        if (setting.partOf === undefined) continue;
+        wholes.add(setting.partOf);
+        expect(standing, `${setting.id} is part of ${setting.partOf}`).toContain(setting.partOf);
+      }
+    }
+    expect([...wholes]).toEqual([
+      "review-flows-limits",
+      "remote-setup-checks",
+      "paired-computers-code",
+      "connect-address",
+      "public-links",
+      "sync-store",
+      "placement-enabled",
+      "hub-role",
+    ]);
+  });
+
+  it("still finds and opens a row that is part of another", () => {
+    const available = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(available, capabilities, "push sender")[0]).toMatchObject({
+      kind: "setting",
+      sectionId: "remote-access",
+      settingId: "hub-push-sender",
+    });
+    for (const page of octantSettingsRegistry.sections) {
+      for (const setting of page.settings) {
+        if (setting.partOf === undefined) continue;
+        const link = { section: page.id, setting: setting.id };
+        expect(
+          resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId,
+          setting.id,
+        ).toBe(setting.id);
+      }
+    }
+  });
+
+  it("keeps the look and what is drawn behind it on Appearance, and how text is set on Text", () => {
     const ids = (id: string) =>
       octantSettingsRegistry.sections.find((s) => s.id === id)?.settings.map((s) => String(s.id));
-    expect(ids("appearance")).toEqual([
+    expect(ids("appearance")?.filter((id) => !id.startsWith("app-background"))).toEqual([
       "sidebar-material",
       "glass-tint",
       "appearance.scheme.mode",
@@ -269,21 +324,15 @@ describe("octantSettingsRegistry", () => {
       "appearance.theme-import-export",
       "reset-appearance",
       "appearance.scheme.accent",
-      "appearance.scheme.backdrop",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
-      "appearance.fonts",
     ]);
-    expect(ids("background")?.every((id) => id.startsWith("app-background"))).toBe(true);
-    expect(ids("background")).toHaveLength(13);
+    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(13);
     expect(ids("text")?.filter((id) => !id.startsWith("appearance.typography."))).toEqual([
       "transcript-text-size",
       "transcript-width",
-      "reply-detail",
-      "terminal-scrollback",
-      "terminal-confirm-stop",
     ]);
-    expect(ids("text")).toHaveLength(16);
+    expect(ids("text")).toHaveLength(13);
   });
 
   it("registers Integrations as a host-scoped page of web search and the rows each plugin contributes", () => {
@@ -355,26 +404,27 @@ describe("octantSettingsRegistry", () => {
       "resource-limits",
       "resource-maxCommands",
       "resource-maxWorkers",
-      "resource-maxAgents",
       "resource-cpuTargetPercent",
       "resource-memoryReservePercent",
       "resource-save",
       "resource-pause",
       "resource-keepAwake",
       "resource-refresh",
+      "host-automatic-startup",
+      "host-lifecycle",
+      "host-memory-limits",
       "reset-layout",
       "reset-window-bounds",
-      "host-automatic-startup",
-      "host-memory-limits",
-      "host-lifecycle",
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
     expect(ids("diagnostics")).toEqual([
-      "data-map",
+      "host-health",
       "troubleshoot-octant",
       "save-diagnostics",
       "export-diagnostics",
+      "copy-support-details",
       "journal-growth",
+      "data-map",
     ]);
     expect(ids("general")?.slice(-2)).toEqual(["user-profile", "hide-account-identities"]);
     expect(ids("notifications")).toEqual([
@@ -384,7 +434,19 @@ describe("octantSettingsRegistry", () => {
       "host-automation-notifications",
     ]);
     expect(section("permissions")?.label).toBe("Permissions");
+    // What was allowed leads, and what no policy uses yet closes the page.
     expect(ids("permissions")).toEqual([
+      "browser-site-approvals",
+      "tool-approvals",
+      "protected-files",
+      "protected-files-add",
+      "blocked-tools",
+      "blocked-tools-add",
+      "network-limits",
+      "safe-networks",
+      "server-profiles",
+      "shield-servers-ssh-discovery",
+      "sandbox-strict",
       "sandbox-restrictions",
       "sandbox-policy-summary",
       "sandbox-policy-folders",
@@ -396,26 +458,13 @@ describe("octantSettingsRegistry", () => {
       "sandbox-policy-credentials",
       "sandbox-policy-denials",
       "sandbox-policy-save",
-      "protected-files",
-      "protected-files-add",
-      "blocked-tools",
-      "blocked-tools-add",
-      "public-links",
-      "public-link-service",
-      "public-link-setup",
-      "browser-site-approvals",
-      "tool-call-records",
-      "tool-approvals",
-      "network-limits",
-      "safe-networks",
-      "shield-servers-list",
-      "shield-servers-add",
-      "shield-servers-ssh-discovery",
-      "server-projects",
     ]);
     expect(section("limits")?.label).toBe("Limits");
     expect(section("limits")?.scope).toBe("host");
     expect(ids("limits")).toEqual([
+      "limits-changed",
+      "resource-maxAgents",
+      "limits-spend-ceiling",
       "tool-steps-per-turn",
       "tool-steps-per-turn-full-access",
       "runtime-turns-per-turn",
@@ -426,32 +475,26 @@ describe("octantSettingsRegistry", () => {
       "thread-messages-per-turn",
       "sibling-thread-reads-per-turn",
       "sibling-thread-waits-per-turn",
-      "coordinators-per-project",
       "pull-request-watch-wakes",
       "pull-request-watch-days",
       "auto-fix-attempts",
       "browser-wait-limit",
-      "browser-recording-frame-rate",
-      "browser-recording-size-limit",
-      "pick-component-property-reads",
-      "pick-component-depth",
-      "child-run-wait-limit",
-      "sibling-thread-wait-limit",
       "shield-denials-in-a-row",
       "shield-denials-per-thread",
       "follow-up-lateness-limit",
+      "workflow-runs-active",
       "workflow-steps-per-run",
       "workflow-agent-turns-per-run",
       "workflow-script-seconds",
       "tooling-command-confirm",
-      "agent-routines-start-active",
-      "agent-in-thread-routines-card",
     ]);
     expect(section("secret-stores")?.label).toBe("Secret stores");
     expect(section("secret-stores")?.scope).toBe("host");
     expect(ids("secret-stores")).toEqual([
       "secret-store-link",
       "secret-store-check",
+      "thread-secrets-active",
+      "thread-secrets-remembered",
       "secret-store-aws-cli",
       "secret-store-aws-cli-key-id",
       "secret-store-aws-cli-secret",
@@ -460,9 +503,10 @@ describe("octantSettingsRegistry", () => {
       "secret-store-google-cli-reference",
       "secret-store-google-cli-scopes",
       "credential-commands",
-      "thread-secrets-active",
-      "thread-secrets-remembered",
     ]);
+    // The notes lead Memory, and erasing them ends it.
+    expect(ids("memory")?.at(0)).toBe("person-memory-entry");
+    expect(ids("memory")?.at(-1)).toBe("person-memory-forget");
     expect(section("data")?.label).toBe("Data & storage");
     expect(section("data")?.scope).toBe("host");
     expect(ids("data")).toEqual([
@@ -471,8 +515,11 @@ describe("octantSettingsRegistry", () => {
       "host-backup",
       "host-restore",
       "host-export",
-      "thread-retention",
+      "tool-call-records",
+      "xcode-build-data",
       "todo-list-host",
+      "thread-retention",
+      "thread-retention-purge",
     ]);
     expect(ids("browser")).toEqual([
       "browser-extensions",
@@ -488,18 +535,46 @@ describe("octantSettingsRegistry", () => {
       "browser-captures-per-thread",
       "persistent-browser-owner",
       "browser-flows",
+      "browser-recording-frame-rate",
+      "browser-recording-size-limit",
+      "pick-component-property-reads",
+      "pick-component-depth",
     ]);
     expect(section("data")?.keywords).toMatch(/backup/);
     expect(section("data")?.keywords).toMatch(/retention/);
   });
 
-  it("keeps both sets of earlier defaults under Instructions & replies", () => {
+  it("keeps only what agents always follow under Instructions", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "chat-work");
-    expect(page?.label).toBe("Instructions & replies");
+    expect(page?.label).toBe("Instructions");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
       ["your-instructions", "host"],
       ["orchestration-instructions", "host"],
+    ]);
+  });
+
+  it("holds how a thread starts, answers and ends on Threads, with both sets of earlier defaults last", () => {
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "code");
+    expect(page?.label).toBe("Threads");
+    expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
+      ["threads-computer", "app"],
+      ["code-default-access", "app"],
+      ["code-auto-reviewer", "app"],
+      ["code-strict", "app"],
+      ["code-default-model", "host"],
+      ["code-require-git", "mode"],
+      ["code-restart-continuation", "mode"],
+      ["next-message-suggestions", "app"],
+      ["next-message-suggestions-code", "app"],
+      ["while-turn-runs", "app"],
       ["stream-replies", "app"],
+      ["reply-detail", "app"],
+      ["put-away-when-done", "host"],
+      ["completed-thread-archive", "host"],
+      ["enable-chat", "app"],
+      ["enable-work", "app"],
+      ["next-message-suggestions-chat", "app"],
+      ["next-message-suggestions-work", "app"],
       ["chat-default-model", "app"],
       ["chat-fallback-model", "app"],
       ["chat-personality", "app"],
@@ -514,9 +589,78 @@ describe("octantSettingsRegistry", () => {
     ]);
   });
 
+  it("gathers coordinators, model roles, review flows and what bounds agents on Orchestration", () => {
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "orchestration");
+    expect(page?.label).toBe("Orchestration");
+    expect(page?.settings.map((setting) => setting.id)).toEqual([
+      "orchestration-computer",
+      "code-coordinator-starting",
+      "code-coordinator-auto-review",
+      "code-coordinator-show-workers",
+      "code-coordinator-open-workers",
+      "coordinators-per-project",
+      "model-roles",
+      "helpers-of-started-threads",
+      "agent-models-per-thread",
+      "review-flows",
+      "review-flows-use-in",
+      "review-flows-limits",
+      "review-flows-limit-flows",
+      "review-flows-limit-steps",
+      "review-flows-limit-stages",
+      "review-flows-limit-other-checks",
+      "review-flows-limit-size",
+      "review-flows-limit-fixes",
+      "subagent-creation-posture",
+      "subagent-concurrency-per-thread",
+      "subagent-concurrency-on-host",
+      "subagent-working-minutes",
+      "subagent-no-limit-full-access",
+      "subagent-provider-wait-minutes",
+      "child-run-wait-limit",
+      "sibling-thread-wait-limit",
+      "playbook-steps",
+      "playbook-count",
+      "playbook-result-bytes",
+      "stalled-turn-limit",
+      "full-access-stalled-turn-limit",
+      "provider-tool-call-pause-limit",
+      "background-session-idle-limit",
+      "agent-routines-start-active",
+      "agent-in-thread-routines-card",
+    ]);
+    expect(page?.keywords).toMatch(/posture/);
+  });
+
+  it("keeps the editor, the diff layout and the terminal on Editor & terminal", () => {
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "editor");
+    expect(page?.label).toBe("Editor & terminal");
+    expect(page?.settings.map((setting) => setting.id)).toEqual([
+      "code-language-services",
+      "code-editor-executable",
+      "code-editor-arguments",
+      "open-in-applications",
+      "code-default-diff-layout",
+      "code-terminal-shell",
+      "terminal-scrollback",
+      "terminal-confirm-stop",
+    ]);
+  });
+
+  it("starts Computers & devices with the list, then how others reach this computer, then sync, activity and agents", () => {
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "remote-access");
+    expect(page?.label).toBe("Computers & devices");
+    const ids = page?.settings.map((setting) => String(setting.id)) ?? [];
+    expect(ids[0]).toBe("computers-list");
+    const order = ["remote-listener", "connect-address", "public-links", "sync-store"];
+    const places = [...order, "access-activity", "agent-access"].map((id) => ids.indexOf(id));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+
   it.each([
     ["Chat model", "chat-default-model", "Default model for text conversations"],
-    ["Work access", "work-default-access", "Access for older folder threads"],
+    ["Work access", "work-default-access", "Access for folder threads"],
     ["Code git", "code-require-git", "Require a Git repository"],
   ])("finds the current preference by its earlier wording, %s", (query, settingId, label) => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
@@ -533,11 +677,12 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("keeps Device tools' two rows on Computer use, found by the tools' own words", () => {
+  it("keeps Device tools' rows on Computer use, the emulator's own among them, found by the tools' own words", () => {
     const computerUse = octantSettingsRegistry.sections.find((s) => s.id === "computer-use");
-    expect(computerUse?.settings.slice(-2).map((setting) => setting.id)).toEqual([
+    expect(computerUse?.settings.slice(-3).map((setting) => setting.id)).toEqual([
       "managed-tools-automatic-updates",
       "managed-tools-update-check",
+      "code-android-snapshot-boot",
     ]);
     const results = searchSettings(
       listAvailableSections(octantSettingsRegistry, capabilities),
@@ -633,7 +778,7 @@ describe("octantSettingsRegistry", () => {
     expect(material?.nativeRequired).toBeUndefined();
   });
 
-  it("registers the spend ceiling switch and the two usage-limit defaults in Usage, and the provider and Code setup destinations", () => {
+  it("registers the spend ceiling switch and the two usage-limit defaults in Usage, and the provider and worktree setup destinations", () => {
     const usage = octantSettingsRegistry.sections.find((s) => s.id === "usage");
     expect(usage?.settings.map((setting) => setting.id)).toEqual([
       "spend-ceiling-shown",
@@ -645,10 +790,7 @@ describe("octantSettingsRegistry", () => {
       "providers-computer",
       "model-endpoints",
       "advisor",
-      "stalled-turn-limit",
-      "full-access-stalled-turn-limit",
-      "provider-tool-call-pause-limit",
-      "background-session-idle-limit",
+      "provider-permission-persistence",
       "claude-in-chrome",
       "provider-own-telemetry",
       "provider-self-update",
@@ -669,24 +811,6 @@ describe("octantSettingsRegistry", () => {
       "provider-web-tools",
       "provider-native-setup",
       "provider-own-memory",
-    ]);
-    const code = octantSettingsRegistry.sections.find((section) => section.id === "code");
-    expect(code?.settings.map((setting) => setting.id)).toEqual([
-      "code-default-model",
-      "code-require-git",
-      "code-default-diff-layout",
-      "code-restart-continuation",
-      "code-language-services",
-      "code-android-snapshot-boot",
-      "project-view-switcher",
-      "code-default-access",
-      "code-auto-reviewer",
-      "code-strict",
-      "code-terminal-shell",
-      "code-editor-executable",
-      "code-editor-arguments",
-      "xcode-build-data",
-      "open-in-applications",
     ]);
     const worktrees = octantSettingsRegistry.sections.find((section) => section.id === "worktrees");
     expect(worktrees?.settings.map((setting) => setting.id)).toEqual([
@@ -763,37 +887,8 @@ describe("octantSettingsRegistry", () => {
     const ids = octantSettingsRegistry.sections.map((section) => String(section.id));
     expect(ids).not.toContain("agents");
     expect(ids).not.toContain("harness");
-    const orchestration = octantSettingsRegistry.sections.find((s) => s.id === "orchestration");
-    expect(orchestration?.settings.map((setting) => setting.id)).toEqual([
-      "orchestration-computer",
-      "code-coordinator-starting",
-      "code-coordinator-auto-review",
-      "code-coordinator-show-workers",
-      "code-coordinator-open-workers",
-      "model-roles",
-      "helpers-of-started-threads",
-      "agent-models-per-thread",
-      "review-flows",
-      "review-flows-use-in",
-      "review-flows-limits",
-      "review-flows-limit-flows",
-      "review-flows-limit-steps",
-      "review-flows-limit-stages",
-      "review-flows-limit-other-checks",
-      "review-flows-limit-size",
-      "review-flows-limit-fixes",
-      "subagent-creation-posture",
-      "subagent-concurrency-on-host",
-      "subagent-concurrency-per-thread",
-      "subagent-working-minutes",
-      "subagent-no-limit-full-access",
-      "subagent-provider-wait-minutes",
-      "playbook-steps",
-      "playbook-count",
-      "playbook-result-bytes",
-    ]);
-    expect(orchestration?.keywords).toMatch(/posture/);
     const navigator = octantSettingsRegistry.sections.find((s) => s.id === "navigator");
+    expect(navigator?.label).toBe("Navigator & background tasks");
     expect(navigator?.settings.map((setting) => setting.id)).toEqual([
       "navigator-computer",
       "default-model",
@@ -878,10 +973,6 @@ describe("octantSettingsRegistry", () => {
         }),
       );
     }
-    // The page stays within what one page holds.
-    const orchestration = octantSettingsRegistry.sections.find((s) => s.id === "orchestration");
-    expect(orchestration?.settings).toHaveLength(26);
-    expect(orchestration?.settings.length).toBeLessThanOrEqual(30);
   });
 
   it("finds Review flows by flow, review, check, stage and the name of an example flow", () => {
@@ -949,11 +1040,12 @@ describe("octantSettingsRegistry", () => {
   it("holds no more than thirty settings on a page that took settings in", () => {
     for (const id of ["orchestration", "navigator", "providers"]) {
       const page = octantSettingsRegistry.sections.find((section) => section.id === id);
-      expect(page?.settings.length, id).toBeLessThanOrEqual(30);
+      const standing = page?.settings.filter((setting) => setting.partOf === undefined);
+      expect(standing?.length, id).toBeLessThanOrEqual(30);
     }
   });
 
-  it("finds API model endpoints on Providers & Models and on no other AI page", () => {
+  it("finds API model endpoints on Providers & Models and on no other page of models", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     for (const query of [
       "openai-compatible",
@@ -972,7 +1064,7 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("finds the OpenAI image profile on Voice & images first", () => {
+  it("finds the OpenAI image profile on Voice, images & video first", () => {
     const results = searchSettings(
       listAvailableSections(octantSettingsRegistry, capabilities),
       capabilities,
@@ -981,7 +1073,7 @@ describe("octantSettingsRegistry", () => {
     expect(results[0]?.sectionId).toBe("voice");
   });
 
-  it("lands an old Octant Harness link to the model endpoints on Providers & Models", () => {
+  it("lands an old link to the model endpoints on Providers & Models", () => {
     for (const setting of ["model-endpoints", "provider-cloud-sessions"]) {
       const resolved = resolveDeepLink(
         octantSettingsRegistry,
@@ -1006,7 +1098,7 @@ describe("octantSettingsRegistry", () => {
     expect(first("dark mode")).toBe("appearance/appearance.scheme.dark-preset");
     expect(first("password")).not.toBe("keybindings/keybindings");
     expect(first("password")).toBeDefined();
-    expect(first("delete my data")).toBe("data/thread-retention");
+    expect(first("delete my data")).toBe("data/thread-retention-purge");
     // "telemetry" also reaches Safe networks through its "network" synonym.
     const telemetry = searchSettings(available, capabilities, "telemetry").map((result) =>
       result.kind === "setting" ? `${result.sectionId}/${result.settingId}` : result.sectionId,
@@ -1027,7 +1119,7 @@ describe("octantSettingsRegistry", () => {
     expect(first("display name")).toBe("providers/provider-display-name");
   });
 
-  it("finds the settle rules by the words of their own labels", () => {
+  it("finds the settle rules by the words of their own labels and the switch's earlier one", () => {
     const available = listAvailableSections(octantSettingsRegistry, capabilities);
     const found = (query: string) =>
       searchSettings(available, capabilities, query).map((result) =>
@@ -1038,6 +1130,7 @@ describe("octantSettingsRegistry", () => {
       "closes without merging",
       "no activity",
       "keep threads with open pull request",
+      "settle threads when they're done",
     ]) {
       expect(found(query), query).toContain("put-away-when-done");
     }
@@ -1063,7 +1156,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "thread-retention-scope",
   "thread-retention-mode",
   "thread-retention-window",
-  "thread-retention-purge",
   // The remote listener's fields: search lands on the Remote listener row
   // under them, and its link on the first of them.
   "remote-listener-hostname",
@@ -1090,7 +1182,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "remote-setup-connect",
   "first-run-task-mode",
   "first-run-task-project",
-  "managed-tools-empty",
   "opencode-managed-available",
   "opencode-managed-update-action",
   "paired-computers-claim",
@@ -1120,7 +1211,7 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-memory-limits-low",
   "host-memory-limits-very-low",
   "host-memory-limits-save",
-  // Remote access's way into the shut-down dialog, which the command palette
+  // Computers & devices' way into the shut-down dialog, which the command palette
   // also offers by name.
   "prepare-shutdown",
   // Sub-controls inside Phone notifications (indexed under host-phone-notifications).
@@ -1141,6 +1232,16 @@ const UNLISTED_SETTING_ROWS = new Set([
   // lands on the lists they choose between.
   "safe-networks-project",
   "shield-servers-project",
+  // Permissions' way to the servers it governs, and Computers & devices' way
+  // to the public entrance's switch: search lands on the list and the switch.
+  "servers-set-up",
+  "public-entrance-set-up",
+  // Permissions' ways to what Computer use and Browser remember: search lands
+  // on those pages' own lists.
+  "allowed-computer-use",
+  "allowed-browser",
+  // The button over the paired devices, found through the list they are in.
+  "paired-devices-revoke-all",
 ]);
 
 /**
@@ -1158,8 +1259,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "agent-eligible-*": "agent-eligible-models",
   "sync-bucket-*": "sync-bucket",
   "connect-accept-*": "connect-accept",
-  "connect-entry-*": "connect-devices",
-  "connect-left-*": "connect-devices",
+  "connect-entry-*": "computers-list",
+  "connect-left-*": "computers-list",
   "connect-link-*": "connect-provider",
   "connect-passkey-*": "connect-passkey",
   "account-compaction-*-*": "account-compaction",
@@ -1209,7 +1310,9 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "harness-slot-*": "model-roles",
   "open-in-*": "open-in-applications",
   "managed-tool-*": "managed-tools-automatic-updates",
-  "paired-computer-*": "paired-computers-code",
+  "paired-computer-*": "computers-list",
+  "paired-device-*": "computers-list",
+  "shield-server-*": "shield-servers-list",
   "found-computer-*": "paired-computers-find",
   "placement-*": "placement-enabled",
   "placement-link-*": "placement-project",

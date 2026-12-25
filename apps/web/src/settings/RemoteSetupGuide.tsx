@@ -60,10 +60,10 @@ export function RemoteSetupGuide(props: {
   const chosen = CHOICES.find((choice) => choice.intent === intent);
   const summary =
     intent === "control-host"
-      ? "Files, providers and the journal stay on that computer."
+      ? "Files, providers and thread history stay on that computer."
       : intent === "server-command"
-        ? "The thread and journal stay on this computer; the named SSH command runs on the server."
-        : "Only files and commands run on the server. Inference, approvals and the journal stay on this computer.";
+        ? "The thread and its history stay on this computer; the named SSH command runs on the server."
+        : "Only files and commands run on the server. Inference, approvals and thread history stay on this computer.";
   // One group: the choice and what it keeps where, how it works behind a fold,
   // the read-only checks and the next step as rows, then the two network
   // guides as folds. The steps and their notes stood open as a page of text,
@@ -122,8 +122,8 @@ export function RemoteSetupGuide(props: {
               <div className="remote-setup__details">
                 <ol className="remote-setup__steps">
                   <li>
-                    Register the server's SSH alias and login user under Permissions › Your servers.
-                    Registration does not test a connection.
+                    Register the server's SSH alias and login user under Your servers. Registration
+                    does not test a connection.
                   </li>
                   <li>
                     Verify its identity with your own first SSH connection. Octant refuses unknown
@@ -150,9 +150,9 @@ export function RemoteSetupGuide(props: {
                 {intent !== "server-folder" ? null : (
                   <p>
                     Saved actions, extra folders, Project-level guardrail/reviewer settings and some
-                    panes for older folder threads are unavailable for server Projects. Thread and
-                    account levels still apply. Other provider runtimes act on this computer and
-                    cannot run a server Project's thread.
+                    panes for folder threads are unavailable for server Projects. Thread and account
+                    levels still apply. Other provider runtimes act on this computer and cannot run
+                    a server Project's thread.
                   </p>
                 )}
                 <p>
@@ -174,7 +174,7 @@ export function RemoteSetupGuide(props: {
           )}
           {chosen === undefined ? null : intent === "control-host" && !props.canConfigureHost ? (
             <SettingRow
-              description="Open Settings › Remote access in the Octant desktop app on that computer."
+              description="Open Settings › Computers & devices in the Octant desktop app on that computer."
               more="Listener and pairing controls are unavailable in this client."
               label="Next step"
               scope="host"
@@ -212,7 +212,7 @@ export function RemoteSetupGuide(props: {
                 type="button"
                 variant="secondary"
               >
-                Open Octant Connect
+                Go to Octant Connect
               </OctantButton>
             </SettingRow>
           )}
@@ -281,7 +281,7 @@ export function RemoteSetupGuide(props: {
                 address from that device, then continue to server registration. For an Octant
                 computer,
                 {props.canConfigureHost
-                  ? " enable its HTTPS listener on the routed private address and pair through Remote access."
+                  ? " enable its HTTPS listener on the routed private address and pair under Pair a device."
                   : " enable its HTTPS listener on the routed private address in Settings on that computer, then pair this device."}{" "}
                 Browser pairing needs a certificate trusted for that address.
               </li>

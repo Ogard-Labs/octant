@@ -26,6 +26,7 @@ import {
 import { DockToolIcon } from "./dockToolIcons";
 import { groupDockTools } from "./dockToolGroups";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
+import type { DockToolStates } from "./useDockToolStates";
 
 export const ADD_KEYS: Readonly<Partial<Record<RightUtilityDockSurfaceId, string>>> = {
   browser: "B",
@@ -57,6 +58,8 @@ export interface DockUtilityLauncherProps {
   readonly onOpen: (surface: RightUtilityDockSurfaceId) => void;
   readonly surfaces: ReadonlyArray<DockUtilityLauncherSurface>;
   readonly references?: ReadonlyArray<DockUtilityLauncherReference> | undefined;
+  /** What is going on in a tool now ("3 open", "running"), said in its row. */
+  readonly states?: DockToolStates;
   readonly trigger?: ReactElement;
   /** The side panel's tabs' tools, first to last: they lead the menu in that order. */
   readonly stripOrder?: ReadonlyArray<RightUtilityDockSurfaceId>;
@@ -143,6 +146,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
 
   function toolItem(tool: DockUtilityLauncherSurface) {
     const key = ADD_KEYS[tool.id];
+    const state = props.states?.[tool.id];
     return (
       <OctantMenuItem
         aria-description={tool.disabledReason ?? (tool.open || tool.pressed ? "Open" : undefined)}
@@ -156,6 +160,13 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
       >
         <DockToolIcon surface={tool.id} />
         <span className="side-panel-add__label">{tool.label}</span>
+        {/* The space keeps the two apart in the row's spoken name. */}
+        {state === undefined ? null : (
+          <>
+            {" "}
+            <span className="oct-meta">{state}</span>
+          </>
+        )}
         {/* A check, not the word: with every tool open each row said "Open". The
             row's description still says so to a screen reader. Its slot is kept
             on every row, so the checks line up. */}

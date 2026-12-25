@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import {
   buildFederatedReadItem,
@@ -18,6 +18,7 @@ function thread(input: {
   readonly threadId: string;
   readonly title: string;
   readonly state: PairedComputerThreadPayload["state"];
+  readonly awaitingKind?: "approval" | "user-input";
   readonly freshness?: FederatedHostReadFreshness;
 }) {
   return buildFederatedReadItem<PairedComputerThreadPayload>({
@@ -33,6 +34,7 @@ function thread(input: {
       threadId: input.threadId,
       projectId: "20000000-0000-4000-8000-000000000001",
       state: input.state,
+      ...(input.awaitingKind === undefined ? {} : { awaitingKind: input.awaitingKind }),
       updatedAt: "2026-11-20T10:00:00.000Z",
     },
   });
@@ -57,6 +59,8 @@ const threads = [
 ];
 
 describe("PairedComputersSidebarGroup", () => {
+  beforeEach(() => localStorage.clear());
+
   it("lists each computer's threads under its name and opens one on that computer", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
@@ -76,6 +80,52 @@ describe("PairedComputersSidebarGroup", () => {
     expect(onOpenThread).toHaveBeenCalledWith(studio, "10000000-0000-4000-8000-000000000001");
   });
 
+  it.each([
+    ["approval", "Permission"],
+    ["user-input", "Input"],
+  ] as const)("says what a waiting thread asks for: %s", (awaitingKind, word) => {
+    render(
+      <PairedComputersSidebarGroup
+        onOpenThread={vi.fn()}
+        selection={ALL_ENVIRONMENTS}
+        threads={[
+          thread({
+            hostId: studio,
+            computer: "Studio",
+            threadId: "10000000-0000-4000-8000-000000000001",
+            title: "Fix the login flow",
+            state: "needs-you",
+            awaitingKind,
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Fix the login flow on Studio" })).toHaveTextContent(
+      word,
+    );
+  });
+
+  it("folds a computer's threads, keeps its count and what waits there, and stays folded on the next start", async () => {
+    const user = userEvent.setup();
+    const group = () => (
+      <PairedComputersSidebarGroup
+        onOpenThread={vi.fn()}
+        selection={ALL_ENVIRONMENTS}
+        threads={threads}
+      />
+    );
+    const { unmount } = render(group());
+    await user.click(screen.getByRole("button", { name: "Collapse Studio" }));
+    expect(screen.queryByRole("list", { name: "Threads on Studio" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Expand Studio" })).toHaveTextContent("1");
+    expect(screen.getByRole("img", { name: "Studio: Needs you" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Threads on Laptop" })).toBeVisible();
+
+    unmount();
+    render(group());
+    expect(screen.getByRole("button", { name: "Expand Studio" })).toBeVisible();
+  });
+
   it("keeps a computer that stopped answering in the list, marked and not openable", () => {
     render(
       <PairedComputersSidebarGroup
@@ -89,7 +139,7 @@ describe("PairedComputersSidebarGroup", () => {
     expect(screen.getByRole("button", { name: "Tidy the release notes on Laptop" })).toBeDisabled();
   });
 
-  it("shows only the computers the Environments filter selects", () => {
+  it("shows only the computers the Computer filter selects", () => {
     render(
       <PairedComputersSidebarGroup
         onOpenThread={vi.fn()}

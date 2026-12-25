@@ -1,72 +1,11 @@
-/* The header stays above the two independent scroll areas. In a narrow page
-   it stays with the reader when the list steps aside. */
-.github-issue-browser .pr-page__frame {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.github-issue-browser .github-issue-browser__bar.pr-page__list-head {
-  grid-column: 1 / -1;
-  width: 100%;
-  flex-wrap: nowrap;
-  /* On the page gutter, as the list under it and every other destination. */
-  padding-inline: var(--oct-surface-gutter) var(--oct-space-4);
-}
-
-.github-issue-browser__bar .pr-page__list-title.oct-page-title {
-  flex: none;
-}
-
-.github-issue-browser__bar .github-issue-browser__back {
-  display: none;
-}
-
-.github-issue-browser__bar .work-list__repository-trigger {
+/* The repository beside the title gives way before it does. */
+.github-issue-browser .surface-header .work-list__repository-trigger {
   flex: 0 1 auto;
   width: auto;
-  max-width: 48%;
+  max-width: 100%;
   min-width: 0;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
-}
-
-.github-issue-browser__freshness {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-.github-issue-browser .pr-page__list {
-  padding-top: var(--oct-space-2);
-}
-
-@container pr-page (max-width: 759px) {
-  .github-issue-browser[data-detail="open"] .pr-page__list-back {
-    display: none;
-  }
-
-  /* It takes Back to workspace's place, glyph on the left edge, so the title
-     stays where it stood: without the pull it moved 6px right. */
-  .github-issue-browser__bar .github-issue-browser__back {
-    display: inline-flex;
-    flex: 0 0 auto;
-    margin-inline-start: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
-  }
-}
-
-@container pr-page (max-width: max(520px, 37rem)) {
-  .github-issue-browser .github-issue-browser__bar.pr-page__list-head {
-    gap: var(--oct-space-1);
-    padding-inline: var(--oct-space-2);
-  }
-
-  .github-issue-browser__freshness {
-    display: none;
-  }
-
-  .github-issue-browser__bar .work-list__repository-trigger {
-    flex: 1;
-    max-width: none;
-    justify-content: start;
-  }
 }
 
 .github-issue-browser__search input[type="search"] {
@@ -105,6 +44,7 @@
   margin-inline: auto;
   padding: var(--oct-space-4) clamp(var(--oct-space-4), 4cqi, 28px) var(--oct-space-8);
   mask-image: none;
+  scrollbar-gutter: stable;
 }
 
 .github-issue-browser__detail :is(.pr-detail__head, .pr-detail__content) {
@@ -154,11 +94,6 @@
 .github-issue-browser__detail .pr-detail__timeline {
   border: 0;
   padding: 0;
-}
-
-/* A page with no repository yet: its one line, centred by the page. */
-.github-issue-browser__empty {
-  display: grid;
 }
 
 .github-issue-browser__list-body {

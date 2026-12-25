@@ -1,3 +1,4 @@
+import "../styles/surface-table.css";
 import "../styles/archive-view.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
@@ -8,10 +9,15 @@ import type {
 } from "@octant/contracts";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
-import { Archive } from "../ui/icons";
+import { Archive, Search } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMinuteTick } from "../polling/useMinuteTick";
+import { ProjectNamed } from "../projects/ProjectMark";
+import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { Age } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
 export interface ArchivedThreadEntry {
@@ -34,7 +40,6 @@ export interface ArchiveViewProps {
   readonly chatClient?: ArchiveReader<ChatArchivedThreads["threads"][number]>;
   readonly codeClient?: ArchiveReader<CodeArchivedThreads["threads"][number]>;
   readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
-  readonly onClose: () => void;
   readonly onOpenThread: (entry: ArchivedThreadEntry) => void;
   /**
    * Restore, with Undo; true once the host accepted it, and the row then
@@ -168,8 +173,24 @@ function loadedHorizon(sources: ReadonlyArray<ArchivePages>): ArchiveRow | undef
   return horizon;
 }
 
+/** A thread matches by its title or its Project's name. */
+function matchesSearch(
+  entry: ArchiveRow,
+  projectNames: ReadonlyMap<string, string>,
+  search: string,
+): boolean {
+  const query = search.trim().toLowerCase();
+  return (
+    query === "" ||
+    entry.title.toLowerCase().includes(query) ||
+    (projectNames.get(entry.projectId ?? "") ?? "").toLowerCase().includes(query)
+  );
+}
+
 export function ArchiveView(props: ArchiveViewProps) {
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
+  const [search, setSearch] = useState("");
+  const now = useMinuteTick().getTime();
   const chat = useArchivePages(props.chatClient, (thread) => ({
     mode: "chat",
     threadId: String(thread.id),
@@ -224,6 +245,11 @@ export function ArchiveView(props: ArchiveViewProps) {
       });
   };
 
+  const projectNames = useMemo(
+    () => new Map(props.projects.map((project) => [project.id, project.name])),
+    [props.projects],
+  );
+
   const horizon = loadedHorizon([code.pages, work.pages, chat.pages]);
   const entries = useMemo(() => {
     const combined = [...code.pages.entries, ...work.pages.entries, ...chat.pages.entries];
@@ -231,6 +257,7 @@ export function ArchiveView(props: ArchiveViewProps) {
       .filter((entry) => {
         if (restored.has(`${entry.mode}:${entry.threadId}`)) return false;
         if (horizon !== undefined && compareArchiveRows(entry, horizon) > 0) return false;
+        if (!matchesSearch(entry, projectNames, search)) return false;
         if (projectFilter === ALL_PROJECTS) return true;
         if (projectFilter === UNFILED) return entry.projectId === undefined;
         return entry.projectId === projectFilter;
@@ -241,7 +268,9 @@ export function ArchiveView(props: ArchiveViewProps) {
     code.pages.entries,
     horizon,
     projectFilter,
+    projectNames,
     restored,
+    search,
     work.pages.entries,
   ]);
 
@@ -252,7 +281,8 @@ export function ArchiveView(props: ArchiveViewProps) {
     code.pages.status === "loading" ||
     work.pages.status === "loading";
   // Once a filter is chosen it stays, as the way out of its result.
-  const nothingArchived = !firstLoad && projectFilter === ALL_PROJECTS && entries.length === 0;
+  const narrowed = projectFilter !== ALL_PROJECTS || search.trim() !== "";
+  const nothingArchived = !firstLoad && !narrowed && entries.length === 0;
   const olderArchived =
     code.pages.nextCursor !== undefined ||
     work.pages.nextCursor !== undefined ||
@@ -273,6 +303,7 @@ export function ArchiveView(props: ArchiveViewProps) {
     }
   };
 
+  const searching = search.trim() !== "";
   const showOlder = olderArchived ? (
     <OctantButton
       disabled={code.pages.loadingMore || work.pages.loadingMore || chat.pages.loadingMore}
@@ -285,26 +316,27 @@ export function ArchiveView(props: ArchiveViewProps) {
     </OctantButton>
   ) : null;
 
-  const projectNames = useMemo(
-    () => new Map(props.projects.map((project) => [project.id, project.name])),
-    [props.projects],
-  );
-
   return (
-    <Surface
-      ariaLabel="Archive"
-      measure="wide"
-      header={<SurfaceHeader onBack={props.onClose} title="Archive" />}
-    >
+    <Surface ariaLabel="Archive" header={<SurfaceHeader title="Archive" />}>
       {nothingArchived || firstLoad ? null : (
-        <div className="surface-toolbar">
+        <div className="surface-toolbar surface-toolbar--table">
+          <label className="surface-toolbar__search">
+            <span className="sr-only">Search archived threads</span>
+            <Search aria-hidden="true" size={16} />
+            <OctantInput
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search archived threads"
+              type="search"
+              value={search}
+            />
+          </label>
           <OctantSelectField
             aria-label="Filter archive by Project"
             className="w-auto min-w-[12rem]"
             onValueChange={(value) => setProjectFilter(value)}
             options={[
               { id: ALL_PROJECTS, label: "All Projects" },
-              { id: UNFILED, label: "No Project" },
+              { id: UNFILED, label: SCRATCH_PROJECT_GROUP_LABEL },
               ...props.projects.map((project) => ({
                 id: project.id,
                 label: project.name,
@@ -330,16 +362,20 @@ export function ArchiveView(props: ArchiveViewProps) {
           detail={
             archiveUnreadable
               ? "Some of the archive could not be read for now."
-              : projectFilter === ALL_PROJECTS
-                ? "Archived threads will appear here."
-                : olderArchived
-                  ? "None of the archived threads shown so far belong to this Project."
-                  : "No archived threads belong to this Project."
+              : !narrowed
+                ? "Threads you archive are kept here, and so are settled threads once the time set in Settings has passed. Restore brings one back."
+                : searching
+                  ? olderArchived
+                    ? "None of the archived threads shown so far match the search."
+                    : "No archived threads match the search."
+                  : olderArchived
+                    ? "None of the archived threads shown so far belong to this Project."
+                    : "No archived threads belong to this Project."
           }
           title={
             archiveUnreadable
               ? "Archive unavailable"
-              : projectFilter === ALL_PROJECTS
+              : !narrowed
                 ? "Nothing archived"
                 : olderArchived
                   ? "No match so far"
@@ -360,7 +396,12 @@ export function ArchiveView(props: ArchiveViewProps) {
                 <span className="surface-row__copy">
                   <span className="oct-row-label">{entry.title}</span>
                   <span className="oct-meta">
-                    {projectNames.get(entry.projectId ?? "") ?? "No Project"}
+                    <ProjectNamed
+                      name={projectNames.get(entry.projectId ?? "") ?? SCRATCH_PROJECT_GROUP_LABEL}
+                      projectId={entry.projectId}
+                    />
+                    {" · Archived "}
+                    <Age at={threadActivityTime(entry)} now={now} />
                   </span>
                 </span>
               </OctantButton>

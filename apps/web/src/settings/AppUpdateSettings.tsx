@@ -41,7 +41,7 @@ import { FleetUpdateDialog } from "./FleetUpdateDialog";
 import type { FleetUpdateSources } from "./fleetUpdateEngine";
 import { HostUpdateManagementPanel } from "./HostUpdateManagementPanel";
 import { NightlyOctantImportRow } from "./NightlyOctantImportRow";
-import { SettingRow, SettingsDisclosure, SettingsFold } from "./primitives";
+import { SettingRow, SettingsDisclosure, SettingsFold, SettingsStateWord } from "./primitives";
 import { acknowledgeWhatsNewOnce } from "./whatsNewAcknowledgement";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import "./app-update-settings.css";
@@ -263,12 +263,7 @@ export function AppUpdateSettings(
     <>
       <SettingRow
         description={
-          <>
-            {state === undefined
-              ? productName
-              : `${productName} ${display.text(state.currentVersion)}`}
-            {status === "up-to-date" ? " · Up to date" : null}
-          </>
+          state === undefined ? productName : `${productName} ${display.text(state.currentVersion)}`
         }
         focused={props?.focused ?? false}
         label="Version"
@@ -276,6 +271,9 @@ export function AppUpdateSettings(
         settingId="app-updates"
       >
         <div className="app-update__actions">
+          {status === "up-to-date" ? (
+            <SettingsStateWord tone="ok">Up to date</SettingsStateWord>
+          ) : null}
           {readWhatsNew === undefined ? null : (
             <OctantButton onClick={openWhatsNew} size="sm" type="button" variant="secondary">
               What's new
@@ -363,12 +361,12 @@ export function AppUpdateSettings(
         <SettingRow
           description={
             allowedRings === undefined || allowedRings.includes("candidate")
-              ? "Stable is the released build; Preview tests the next, and going back waits for a newer stable release."
-              : "Stable is the released build; switching takes effect at the next check."
+              ? "Preview tests the next release. Going back to Stable waits for a newer stable one."
+              : "Takes effect at the next check."
           }
           more={
             props && (allowedRings === undefined || allowedRings.includes("candidate"))
-              ? "Nightly adds Octant Nightly, a separate app with what is being built now. Switching takes effect at the next check, and going back to Stable waits for a stable release newer than this one."
+              ? "Nightly adds Octant Nightly, a separate app with what is being built now. Switching takes effect at the next check."
               : undefined
           }
           label="Update channel"
@@ -412,7 +410,7 @@ export function AppUpdateSettings(
       <NightlyOctantImportRow bridge={bridge} />
 
       <SettingRow
-        description={`Turning this off stops ${productName} contacting the update service; you can still check by hand.`}
+        description={`Off, ${productName} asks the update service only when you check by hand.`}
         label="Automatic checks"
         scope="app"
         settingId="app-update-automatic-checks"
@@ -446,7 +444,7 @@ export function AppUpdateSettings(
               <li key={item}>{item}</li>
             ))}
           </ul>
-          <p>Nothing else travels with it — no account, no Project, no thread, no usage.</p>
+          <p>Nothing else travels with it: no account, no Project, no thread, no usage.</p>
           <p>
             What's new for the build you are running is a file inside the app; opening it does not
             contact the update service.
@@ -579,13 +577,8 @@ function NightlyInstallRow(props: {
       <SettingRow
         description={
           installed
-            ? "Installed beside Octant and sharing its data."
-            : "A second app with builds of what has been merged, beside Octant and sharing its data."
-        }
-        more={
-          installed
-            ? "Removing it moves the app to the Trash and leaves that data alone."
-            : "It is checked against Octant's own signature before it is placed."
+            ? "Shares Octant's data. Removing it moves the app to the Trash and leaves the data alone."
+            : "A second app beside Octant, sharing its data, with builds of what has been merged."
         }
         label="Octant Nightly"
         scope="app"
@@ -705,8 +698,7 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
   return (
     <>
       <SettingRow
-        description="Whether Octant Nightly works on its own data or on Octant's data."
-        more="Nightly's own data runs Nightly's own background service, so it works without Octant installed and never changes Octant's data. Octant's data uses Octant's background service and needs a compatible Octant running. A change applies when Octant Nightly relaunches."
+        description="Its own data never changes Octant's, while Octant's data needs a compatible Octant running."
         label="Data"
         scope="app"
         settingId="app-nightly-data"
@@ -811,12 +803,7 @@ function ConnectedHeadlessHostsUpdates(props: {
   const optionId = (id: string) => pairedAlias(id) ?? id;
   return (
     <SettingsDisclosure title={`Paired computers (${remoteHosts.length})`}>
-      <SettingRow
-        description="Inspect or change automatic update settings for one paired computer."
-        label="Computer"
-        scope="host"
-        settingId="paired-host-updates-select"
-      >
+      <SettingRow label="Computer" scope="host" settingId="paired-host-updates-select">
         <OctantSelectField
           aria-label="Paired computer for updates"
           onValueChange={(value) =>
@@ -836,7 +823,7 @@ function ConnectedHeadlessHostsUpdates(props: {
       </SettingRow>
       {selected?.state === "incompatible" &&
       fleet?.hostFederationTransports?.remoteTransportFor(selected.hostId) === undefined ? (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           {display.enabled && selected.failedConnection === undefined
             ? maskedHostUpdateGuidance(incompatibleHostGuidance(selected))
             : incompatibleHostGuidance(selected)}

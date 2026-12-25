@@ -6,9 +6,13 @@ import {
   addedAcpAgentLimitedProfileRefusal,
 } from "@octant/plugin-host/acp-agents";
 import { useId, useState } from "react";
-import { SettingsSection } from "../settings/primitives";
+import {
+  SettingsAddRow,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsStateWord,
+} from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -61,25 +65,35 @@ function argumentsOf(text: string): ReadonlyArray<string> {
 export function AddedAcpAgentsSection(props: AddedAcpAgentsSectionProps) {
   const agents = props.instances.filter(isAddedAgent);
   const [adding, setAdding] = useState(false);
+  const addButton = (
+    <OctantButton
+      className="window-no-drag"
+      disabled={props.busy}
+      onClick={() => setAdding(true)}
+      size="sm"
+      type="button"
+      variant="secondary"
+    >
+      Add ACP agent
+    </OctantButton>
+  );
   return (
     <SettingsSection
-      title="Any ACP agent"
-      description="Add an agent from the public ACP registry, or your own local command. Octant has reviewed none of these: each is installed, trusted and turned on in its own step, and until you trust it, it runs in Octant's sandbox and nothing about it is remembered."
-      actions={
-        adding ? null : (
-          <OctantButton
-            className="window-no-drag"
-            disabled={props.busy}
-            onClick={() => setAdding(true)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Add ACP agent
-          </OctantButton>
-        )
-      }
+      title="ACP agents"
+      description="Agents from the public ACP registry, or your own command. Octant has reviewed none of them: until you trust one, it runs in Octant's sandbox and nothing about it is remembered."
     >
+      {agents.length === 0 ? null : (
+        <ul className="added-acp-agents" aria-label="Added ACP agents">
+          {agents.map((agent) => (
+            <AddedAcpAgentRow
+              agent={agent}
+              busy={props.busy}
+              key={agent.id}
+              onStep={props.onStep}
+            />
+          ))}
+        </ul>
+      )}
       {adding ? (
         <AddAcpAgentForm
           busy={props.busy}
@@ -88,15 +102,11 @@ export function AddedAcpAgentsSection(props: AddedAcpAgentsSectionProps) {
             if (await props.onStep({ kind: "add", source })) setAdding(false);
           }}
         />
-      ) : null}
-      {agents.length === 0 && !adding ? (
-        <p className="settings-section-line">No agent added yet.</p>
-      ) : null}
-      <ul className="added-acp-agents" aria-label="Added ACP agents">
-        {agents.map((agent) => (
-          <AddedAcpAgentRow agent={agent} busy={props.busy} key={agent.id} onStep={props.onStep} />
-        ))}
-      </ul>
+      ) : agents.length === 0 ? (
+        <SettingsEmptyRow action={addButton}>None added.</SettingsEmptyRow>
+      ) : (
+        <SettingsAddRow>{addButton}</SettingsAddRow>
+      )}
     </SettingsSection>
   );
 }
@@ -242,6 +252,7 @@ function AddAcpAgentForm(props: {
           }
           size="sm"
           type="submit"
+          variant="secondary"
         >
           Add
         </OctantButton>
@@ -265,20 +276,20 @@ function AddedAcpAgentRow(props: {
     void props.onStep({ kind, instanceId: agent.id });
   const integrity = integritySentence(agent);
   const unverified = agent.configuration.install?.integrity === "unverified-download";
-  const state = !installed
-    ? "Added, not installed"
+  const state: { readonly tone: "ok" | "attention" | "off"; readonly label: string } = !installed
+    ? { tone: "attention", label: "Not installed" }
     : !trusted
       ? agent.enabled
-        ? "On, not trusted: runs in Octant's sandbox"
-        : "Installed, not trusted"
+        ? { tone: "attention", label: "On in Octant's sandbox, not trusted" }
+        : { tone: "attention", label: "Installed, not trusted" }
       : agent.enabled
-        ? "Trusted and on"
-        : "Trusted, off";
+        ? { tone: "ok", label: "Trusted and on" }
+        : { tone: "off", label: "Trusted, off" };
   return (
     <li className="added-acp-agents__agent" aria-label={agent.displayName}>
       <div className="added-acp-agents__heading">
         <strong>{agent.displayName}</strong>
-        <OctantStatusChip tone="neutral">{state}</OctantStatusChip>
+        <SettingsStateWord tone={state.tone}>{state.label}</SettingsStateWord>
       </div>
       {installed && !trusted ? (
         <div className="added-acp-agents__trust" role="group" aria-label="Trust step">
@@ -298,17 +309,32 @@ function AddedAcpAgentRow(props: {
       )}
       <div className="added-acp-agents__actions">
         {!installed ? (
-          <OctantButton disabled={props.busy} onClick={() => step("install")} size="sm">
+          <OctantButton
+            disabled={props.busy}
+            onClick={() => step("install")}
+            size="sm"
+            variant="secondary"
+          >
             Install
           </OctantButton>
         ) : null}
         {installed && !trusted ? (
-          <OctantButton disabled={props.busy} onClick={() => step("trust")} size="sm">
+          <OctantButton
+            disabled={props.busy}
+            onClick={() => step("trust")}
+            size="sm"
+            variant="secondary"
+          >
             Trust
           </OctantButton>
         ) : null}
         {installed && trusted && !agent.enabled ? (
-          <OctantButton disabled={props.busy} onClick={() => step("enable")} size="sm">
+          <OctantButton
+            disabled={props.busy}
+            onClick={() => step("enable")}
+            size="sm"
+            variant="secondary"
+          >
             Turn on
           </OctantButton>
         ) : null}

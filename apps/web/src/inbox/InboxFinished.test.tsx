@@ -1,0 +1,169 @@
+import type { CodeBoardCard } from "@octant/contracts/code-operations";
+import type { WorkBoardCard } from "@octant/contracts/work-board";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import {
+  boardFixtureId as id,
+  boardSource,
+  codeBoardCard as code,
+  workBoardCard as work,
+} from "../threadBoard/boardCards.test-fixtures";
+import { InboxView, type InboxViewProps } from "./InboxView";
+
+function finished(codeCards: readonly CodeBoardCard[], workCards: readonly WorkBoardCard[] = []) {
+  return boardSource(codeCards, workCards);
+}
+
+function inbox(source: ReturnType<typeof finished>, props: Partial<InboxViewProps> = {}) {
+  const onOpenThread = vi.fn();
+  render(
+    <InboxView attentionItems={[]} finished={source} onOpenThread={onOpenThread} {...props} />,
+  );
+  return { onOpenThread };
+}
+
+describe("the Inbox's finished threads", () => {
+  it("lists what the Board calls Finished below Needs you, with its own count and never in the page's", async () => {
+    inbox(
+      finished(
+        [
+          code("01", "Fix the parser"),
+          // One status holds several groups: an ask is not a finished thread.
+          code("02", "Asks a question", { statusReason: "awaiting-input" }),
+        ],
+        [work("03", "Quarterly brief")],
+      ),
+    );
+
+    const list = await screen.findByRole("region", { name: "Finished (2)" });
+    expect(within(list).getByText("Fix the parser")).toBeVisible();
+    expect(within(list).getByText("Quarterly brief")).toBeVisible();
+    expect(screen.queryByText("Asks a question")).toBeNull();
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("0");
+    expect(screen.queryByText(/waiting on you/)).toBeNull();
+    // The heading names the group and why its threads are there, as the Board's lane does.
+    expect(within(list).getByRole("heading", { name: "Finished" })).toBeVisible();
+    expect(within(list).getByText("Not settled yet")).toBeVisible();
+    // It wears the state's own mark; the rows under it do not repeat it.
+    expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(1);
+  });
+
+  it("gives a thread the age its sidebar row and Board card give it", async () => {
+    const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    inbox(finished([code("01", "Fix the parser", { lastMeaningfulActivityAt: twoWeeksAgo })]));
+    const list = await screen.findByRole("region", { name: "Finished (1)" });
+    expect(within(list).getByText("2w")).toBeVisible();
+  });
+
+  it("says nothing needs an answer and how many finished threads there are to look at", async () => {
+    inbox(finished([code("01", "Fix the parser")]), { onStartThread: vi.fn() });
+    const status = await screen.findByText("1 finished thread to look at.");
+    expect(status.closest('[role="status"]')).toHaveTextContent("Nothing needs an answer");
+    // The list below is the next step, so the page offers no other one.
+    expect(screen.queryByRole("button", { name: "Start a thread" })).toBeNull();
+  });
+
+  it("opens a finished thread, and offers nothing else where the window cannot settle it", async () => {
+    const user = userEvent.setup();
+    const { onOpenThread } = inbox(finished([code("02", "Write the docs")]));
+
+    const list = await screen.findByRole("region", { name: "Finished (1)" });
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+    await user.click(within(list).getByRole("button", { name: /^Write the docs/ }));
+    expect(onOpenThread).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: id("02"), source: "code", title: "Write the docs" }),
+    );
+  });
+
+  it("settles a finished thread, which leaves the list and its count, and Undo brings it back", async () => {
+    const user = userEvent.setup();
+    const parser = code("01", "Fix the parser");
+    const brief = work("03", "Quarterly brief");
+    const source = finished([parser], [brief]);
+    const all = await source.loadCode({ version: 1 });
+    const undo: Array<() => void> = [];
+    const settleListed = vi.fn(({ mode }: { readonly mode: "code" | "work" }) =>
+      mode === "work"
+        ? undefined
+        : async (onUndone: () => void) => {
+            source.loadCode.mockResolvedValue({ ...all, cards: [] });
+            undo.push(onUndone);
+            return true;
+          },
+    );
+    inbox(source, { settleListed });
+
+    const list = await screen.findByRole("region", { name: "Finished (2)" });
+    expect(settleListed).toHaveBeenCalledWith({ mode: "code", threadId: id("01") });
+    expect(within(list).getAllByRole("button", { name: /^Settle/ })).toHaveLength(1);
+    await user.click(within(list).getByRole("button", { name: "Settle: Fix the parser" }));
+
+    await screen.findByRole("region", { name: "Finished (1)" });
+    expect(screen.queryByText("Fix the parser")).toBeNull();
+    expect(screen.getByText("1 finished thread to look at.")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Quarterly brief/ })).toHaveFocus(),
+    );
+
+    source.loadCode.mockResolvedValue(all);
+    act(() => undo[0]?.());
+    expect(await screen.findByRole("button", { name: "Settle: Fix the parser" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Finished (2)" })).toBeVisible();
+  });
+
+  it("moves the focus to the page's title when the last finished thread is settled", async () => {
+    const source = finished([code("01", "Fix the parser")]);
+    const all = await source.loadCode({ version: 1 });
+    inbox(source, {
+      settleListed: () => async () => {
+        source.loadCode.mockResolvedValue({ ...all, cards: [] });
+        return true;
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Settle: Fix the parser" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Inbox" })).toHaveFocus());
+    expect(screen.queryByRole("region", { name: /^Finished/ })).toBeNull();
+  });
+
+  it("draws the rest on Show all and moves the focus to the first of them", async () => {
+    const user = userEvent.setup();
+    inbox(
+      finished(Array.from({ length: 27 }, (_, at) => code(String(at + 10), `Thread ${at + 1}`))),
+    );
+    const list = await screen.findByRole("region", { name: "Finished (27)" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(25);
+
+    within(list).getByRole("button", { name: "Show all 27" }).focus();
+    await user.keyboard("{Enter}");
+
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(27);
+    expect(document.activeElement?.closest("li")).toBe(rows[25]);
+  });
+
+  it("shows only the finished threads under the Finished filter, with their count on the chip", async () => {
+    const user = userEvent.setup();
+    inbox(finished([code("01", "Fix the parser")]), {
+      attentionItems: [
+        {
+          signal: {
+            threadId: id("09"),
+            reason: "approval-required",
+            source: "code",
+            title: "Run the migration",
+          },
+        },
+      ],
+    });
+    await screen.findByRole("region", { name: "Finished (1)" });
+    expect(screen.getByRole("button", { name: /Run the migration.*Permission/ })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    const chip = screen.getByRole("button", { name: /^Finished/ });
+    expect(chip).toHaveTextContent("1");
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("1");
+    await user.click(chip);
+    expect(screen.queryByText("Run the migration")).toBeNull();
+    expect(screen.getByText("Fix the parser")).toBeVisible();
+  });
+});

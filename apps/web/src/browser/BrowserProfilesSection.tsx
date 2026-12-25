@@ -8,9 +8,17 @@ import type {
   StoredBrowserProfile,
 } from "@octant/contracts/browser-profiles";
 import { useCallback, useEffect, useState } from "react";
-import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
+import {
+  SettingAnchor,
+  SettingRow,
+  SettingsAddRow,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsState,
+} from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
 import { formatProfileSize } from "./browserProfileCopy";
@@ -33,7 +41,7 @@ type Loaded =
   | { readonly kind: "unavailable"; readonly message: string };
 
 /**
- * Settings › Data & privacy › Browser profiles: the sign-ins this Mac keeps for
+ * Settings › Browser › Browser profiles: the sign-ins this Mac keeps for
  * Browser pages, each with its size and a way to sign out. Nothing here reads a
  * cookie; a profile is known by its name and the space it occupies.
  */
@@ -127,47 +135,53 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
     }
   }
 
+  const newProfile = (
+    <OctantButton
+      onClick={() => {
+        setNewName("");
+        setCreateError(undefined);
+      }}
+      size="sm"
+      type="button"
+      variant="secondary"
+    >
+      New account profile…
+    </OctantButton>
+  );
+
   return (
     <>
       <SettingsSection
         description="Sign-ins that Browser pages keep on this Mac. Private pages keep none."
         title="Profiles"
       >
-        <div className="setgroup">
-          <SettingRow
-            focused={props.focusedSetting === "browser-accounts"}
-            label="Named account profiles"
-            description="Separate sign-ins on this computer, used in a Project only when you choose one."
-            more="Creating a profile grants no site or thread access."
-            scope="host"
-            settingId="browser-accounts"
-          >
-            {loaded.kind !== "ready" ? null : (
-              <OctantButton
-                onClick={() => {
-                  setNewName("");
-                  setCreateError(undefined);
-                }}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                New account profile…
-              </OctantButton>
-            )}
-          </SettingRow>
+        <SettingAnchor
+          className="setgroup"
+          // With no profile to land on, a link to them lands on the list.
+          focused={
+            props.focusedSetting === "browser-accounts" ||
+            (props.focusedSetting === "browser-profiles" &&
+              (loaded.kind !== "ready" || loaded.profiles.length === 0))
+          }
+          settingId="browser-accounts"
+        >
           {loaded.kind === "loading" ? (
             <SettingsState kind="loading">Loading…</SettingsState>
           ) : null}
           {loaded.kind === "unavailable" ? (
-            <SettingsState kind="empty">{loaded.message}</SettingsState>
+            <SettingsEmptyRow>{loaded.message}</SettingsEmptyRow>
+          ) : null}
+          {loaded.kind === "ready" && loaded.profiles.length === 0 ? (
+            <SettingsEmptyRow action={newProfile}>
+              None yet. A Project uses a named profile only when you choose it.
+            </SettingsEmptyRow>
           ) : null}
           {loaded.kind === "ready"
             ? loaded.profiles.map((summary, index) => (
                 <SettingRow
                   description={
                     summary.profile.kind !== "project"
-                      ? "Shared by every Project that chooses it."
+                      ? "A named profile, for every Project that chooses it."
                       : "Shared by every page of this Project."
                   }
                   focused={props.focusedSetting === "browser-profiles" && index === 0}
@@ -208,10 +222,13 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
                 </SettingRow>
               ))
             : null}
-        </div>
+          {loaded.kind === "ready" && loaded.profiles.length > 0 ? (
+            <SettingsAddRow>{newProfile}</SettingsAddRow>
+          ) : null}
+        </SettingAnchor>
         <OctantDialogPresence>
           {newName === undefined ? null : (
-            <OctantConfirmDialog
+            <OctantFormDialog
               title="New account profile"
               confirmLabel="Create profile"
               confirmDisabled={newName.trim().length === 0 || newName.trim().length > 80}
@@ -237,7 +254,7 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
             >
               This profile keeps its own sign-ins on this computer. It is not exported or synced.
               Select it explicitly before using it in a thread.
-            </OctantConfirmDialog>
+            </OctantFormDialog>
           )}
         </OctantDialogPresence>
         {notice === undefined ? null : <SettingsState kind="empty">{notice}</SettingsState>}

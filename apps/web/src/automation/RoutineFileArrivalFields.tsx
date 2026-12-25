@@ -90,7 +90,7 @@ export function RoutineFileArrivalFields(props: {
         />
       </div>
       <div className="automation-editor__field">
-        <label htmlFor={ids.limit}>Automatic runs per arm</label>
+        <label htmlFor={ids.limit}>Stop after this many runs</label>
         <OctantInput
           className="input"
           id={ids.limit}
@@ -130,8 +130,8 @@ export function RoutineFileArrivalFields(props: {
         <ul>
           <li>The first scan only sets a baseline. Existing files do not start a run.</li>
           <li>
-            At most {trigger.automaticStartLimit || "8"} automatic runs per arm, then review and
-            re-arm; quiet time and restarting do not reset the limit.
+            Stops after {trigger.automaticStartLimit || "8"} runs until you review and re-arm it;
+            quiet time and restarting do not reset the count.
           </li>
           <li>
             Matching changes while the automation or known Project activity is busy are held for

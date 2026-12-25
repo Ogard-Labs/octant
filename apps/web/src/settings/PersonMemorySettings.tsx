@@ -54,16 +54,25 @@ type SyncChange = Extract<PersonMemoryCommand, { kind: "configure-person-memory-
 type Change = DistributiveOmit<PersonMemoryCommand, "expectedVersion">;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
+/** The part of the page a refused change is said beside. */
+type Place = "notes" | "choices" | "forget";
+
+function placeOf(kind: PersonMemoryCommand["kind"]): Place {
+  if (kind === "edit-person-memory-entry" || kind === "delete-person-memory-entry") return "notes";
+  return kind === "forget-person-memory" ? "forget" : "choices";
+}
+
 /**
- * Settings › Memory: the switches, the Projects and threads kept out, and
- * every entry with where it came from, each editable and deletable.
+ * Settings › Memory: first every note with where it came from, each editable
+ * and deletable, then the switches, the shared copy and what is kept out, and
+ * last the one action that erases it all.
  */
 export function PersonMemorySettings(props: PersonMemorySettingsProps) {
   const { client } = props;
   const [view, setView] = useState<PersonMemoryView>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<{ readonly place: Place; readonly text: string }>();
   const [editing, setEditing] = useState<Editing>();
   const [confirmingForget, setConfirmingForget] = useState(false);
   const [projectToExclude, setProjectToExclude] = useState("");
@@ -106,6 +115,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
 
   async function send(change: Change): Promise<boolean> {
     if (client === undefined || view === undefined) return false;
+    const refuse = (text: string) => setProblem({ place: placeOf(change.kind), text });
     let command: PersonMemoryCommand;
     try {
       command = decodePersonMemoryCommand(
@@ -114,9 +124,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
           : change,
       );
     } catch {
-      setProblem(
-        `A memory is one line of at most ${PERSON_MEMORY_ENTRY_MAX_CHARACTERS} characters.`,
-      );
+      refuse(`A memory is one line of at most ${PERSON_MEMORY_ENTRY_MAX_CHARACTERS} characters.`);
       return false;
     }
     latestRequest.current += 1;
@@ -128,11 +136,11 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
         acceptView(result);
         return true;
       }
-      setProblem(result.message);
+      refuse(result.message);
       if (result.reason === "stale-version" || result.reason === "not-found") await load();
       return false;
     } catch {
-      setProblem("Memory could not be changed.");
+      refuse("Memory could not be changed.");
       return false;
     } finally {
       setBusy(false);
@@ -146,7 +154,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
 
   if (client === undefined) {
     return (
-      <SettingsSection description={PERSON_MEMORY_FACT} title="Across threads">
+      <SettingsSection description={PERSON_MEMORY_FACT} title="What Octant remembers">
         <SettingsState kind="empty">
           Memory is shown on the computer running Octant only.
         </SettingsState>
@@ -155,7 +163,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
   }
   if (view === undefined) {
     return (
-      <SettingsSection description={PERSON_MEMORY_FACT} title="Across threads">
+      <SettingsSection description={PERSON_MEMORY_FACT} title="What Octant remembers">
         <SettingsState kind={loadFailed ? "error" : "loading"}>
           {loadFailed ? "Memory could not be read from this computer." : "Reading memory…"}
         </SettingsState>
@@ -166,6 +174,14 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
   const { settings, sync } = view;
   const entries = displayedEntries(view);
   const syncing = sync !== undefined && sync.role !== "off";
+  const nothingToForget = !syncing && view.entries.length === 0 && view.rememberedThreads === 0;
+  const problemLine = (place: Place) => (
+    <div className="settings-feedback-slot" aria-live="polite">
+      {problem?.place === place ? (
+        <OctantFieldError className="settings-section-line">{problem.text}</OctantFieldError>
+      ) : null}
+    </div>
+  );
   const excluded = new Set(settings.excludedProjectIds.map(String));
   const projectOptions = [...props.projectNames.entries()]
     .filter(([id]) => !excluded.has(id))
@@ -174,7 +190,132 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
 
   return (
     <>
-      <SettingsSection description={PERSON_MEMORY_FACT} title="Across threads">
+      <SettingsSection
+        description={
+          entries.length === 0
+            ? PERSON_MEMORY_FACT
+            : syncing
+              ? `${PERSON_MEMORY_FACT} ${entries.length} ${entries.length === 1 ? "shared entry" : "shared entries"}.`
+              : `${PERSON_MEMORY_FACT} ${entries.length} ${entries.length === 1 ? "entry" : "entries"} from ${view.rememberedThreads} ${view.rememberedThreads === 1 ? "thread" : "threads"}.`
+        }
+        title="What Octant remembers"
+      >
+        {/* The note is the row's own words: named by its kind, every row of
+            the list read "Preference". */}
+        <div className="setgroup">
+          {entries.length === 0 ? (
+            <SettingsEmptyRow>
+              {settings.enabled
+                ? "Nothing is remembered yet."
+                : "Memory is off, so nothing is learned from your threads."}
+            </SettingsEmptyRow>
+          ) : (
+            entries.map((entry) => {
+              const revision = "revision" in entry ? entry.revision : undefined;
+              const conflicted = editing?.id === entry.id && editing.revision !== revision;
+              return editing?.id === String(entry.id) ? (
+                <SettingRow
+                  description={
+                    conflicted ? `The shared entry now says “${entry.content}”` : undefined
+                  }
+                  htmlFor={editId}
+                  key={String(entry.id)}
+                  label={KIND_LABEL[entry.kind]}
+                  scope="host"
+                  settingId="person-memory-entry"
+                >
+                  <form
+                    className="protected-files__add"
+                    noValidate
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void send({
+                        kind: "edit-person-memory-entry",
+                        entryId: entry.id,
+                        content: editing.text.trim(),
+                        ...(revision === undefined ? {} : { syncRevision: revision }),
+                      }).then((saved) => {
+                        if (saved) setEditing(undefined);
+                      });
+                    }}
+                  >
+                    <OctantInput
+                      aria-label="Memory text"
+                      className="settings-view__text-input"
+                      disabled={busy}
+                      id={editId}
+                      maxLength={PERSON_MEMORY_ENTRY_MAX_CHARACTERS}
+                      onChange={(event) =>
+                        setEditing({ ...editing, text: event.currentTarget.value })
+                      }
+                      type="text"
+                      value={editing.text}
+                    />
+                    <OctantButton
+                      disabled={busy || editing.text.trim() === ""}
+                      size="sm"
+                      type="submit"
+                    >
+                      {conflicted ? "Save over current" : "Save"}
+                    </OctantButton>
+                    <OctantButton
+                      onClick={() => setEditing(undefined)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Cancel
+                    </OctantButton>
+                  </form>
+                </SettingRow>
+              ) : (
+                <SettingRow
+                  description={`${KIND_LABEL[entry.kind]}. ${
+                    "computers" in entry
+                      ? `Learned on ${entry.computers.join(", ")}.`
+                      : sourceLine(entry, props.projectNames)
+                  }`}
+                  key={String(entry.id)}
+                  label={entry.content}
+                  scope="host"
+                  settingId="person-memory-entry"
+                >
+                  <div className="protected-files__add">
+                    <OctantButton
+                      disabled={busy}
+                      onClick={() =>
+                        setEditing({
+                          id: String(entry.id),
+                          text: entry.content,
+                          ...(revision === undefined ? {} : { revision }),
+                        })
+                      }
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Edit
+                    </OctantButton>
+                    <OctantButton
+                      disabled={busy}
+                      onClick={() =>
+                        void send({ kind: "delete-person-memory-entry", entryId: entry.id })
+                      }
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Delete
+                    </OctantButton>
+                  </div>
+                </SettingRow>
+              );
+            })
+          )}
+        </div>
+        {problemLine("notes")}
+      </SettingsSection>
+      <SettingsSection title="Across threads">
         <div className="setgroup">
           <SettingRow
             description={PERSON_MEMORY_PROVIDER_NOTE}
@@ -191,8 +332,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Agents can look up what earlier threads in other Projects did."
-            more="They see short excerpts, never files or whole conversations."
+            description="Agents can look up short excerpts of earlier threads in other Projects, never files or whole conversations."
             focused={props.focusedSetting === "past-thread-search"}
             label="Search past threads"
             scope="host"
@@ -278,17 +418,14 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                 }}
                 size="sm"
                 type="button"
+                variant="secondary"
               >
                 Keep out
               </OctantButton>
             </SettingsAddField>
           </SettingRow>
         </div>
-        <div className="settings-feedback-slot" aria-live="polite">
-          {problem === undefined ? null : (
-            <OctantFieldError className="settings-section-line">{problem}</OctantFieldError>
-          )}
-        </div>
+        {problemLine("choices")}
       </SettingsSection>
       {view.untracedThreads.length === 0 ? null : (
         <SettingsSection
@@ -325,136 +462,15 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
           </div>
         </SettingsSection>
       )}
-      <SettingsSection
-        {...(entries.length === 0
-          ? {}
-          : {
-              description: syncing
-                ? `${entries.length} ${entries.length === 1 ? "shared entry" : "shared entries"}.`
-                : `${entries.length} ${entries.length === 1 ? "entry" : "entries"} from ${view.rememberedThreads} ${view.rememberedThreads === 1 ? "thread" : "threads"}.`,
-            })}
-        title="What Octant remembers"
-      >
-        {/* An empty list is one grey line as the first row of the group that
-            follows, Forget everything's: as a group of its own it stood as a
-            second box under one heading. */}
-        {entries.length === 0 ? null : (
-          <div className="setgroup">
-            {entries.map((entry) => {
-              const revision = "revision" in entry ? entry.revision : undefined;
-              const conflicted = editing?.id === entry.id && editing.revision !== revision;
-              return editing?.id === String(entry.id) ? (
-                <SettingRow
-                  description={
-                    conflicted ? `The shared entry now says “${entry.content}”` : undefined
-                  }
-                  htmlFor={editId}
-                  key={String(entry.id)}
-                  label={KIND_LABEL[entry.kind]}
-                  scope="host"
-                  settingId="person-memory-entry"
-                >
-                  <form
-                    className="protected-files__add"
-                    noValidate
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void send({
-                        kind: "edit-person-memory-entry",
-                        entryId: entry.id,
-                        content: editing.text.trim(),
-                        ...(revision === undefined ? {} : { syncRevision: revision }),
-                      }).then((saved) => {
-                        if (saved) setEditing(undefined);
-                      });
-                    }}
-                  >
-                    <OctantInput
-                      aria-label="Memory text"
-                      className="settings-view__text-input"
-                      disabled={busy}
-                      id={editId}
-                      maxLength={PERSON_MEMORY_ENTRY_MAX_CHARACTERS}
-                      onChange={(event) =>
-                        setEditing({ ...editing, text: event.currentTarget.value })
-                      }
-                      type="text"
-                      value={editing.text}
-                    />
-                    <OctantButton
-                      disabled={busy || editing.text.trim() === ""}
-                      size="sm"
-                      type="submit"
-                    >
-                      {conflicted ? "Save over current" : "Save"}
-                    </OctantButton>
-                    <OctantButton
-                      onClick={() => setEditing(undefined)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Cancel
-                    </OctantButton>
-                  </form>
-                </SettingRow>
-              ) : (
-                <SettingRow
-                  description={
-                    <>
-                      <span className="protected-files__paths">{entry.content}</span>{" "}
-                      {"computers" in entry
-                        ? `Learned on ${entry.computers.join(", ")}.`
-                        : sourceLine(entry, props.projectNames)}
-                    </>
-                  }
-                  key={String(entry.id)}
-                  label={KIND_LABEL[entry.kind]}
-                  scope="host"
-                  settingId="person-memory-entry"
-                >
-                  <div className="protected-files__add">
-                    <OctantButton
-                      disabled={busy}
-                      onClick={() =>
-                        setEditing({
-                          id: String(entry.id),
-                          text: entry.content,
-                          ...(revision === undefined ? {} : { revision }),
-                        })
-                      }
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Edit
-                    </OctantButton>
-                    <OctantButton
-                      disabled={busy}
-                      onClick={() =>
-                        void send({ kind: "delete-person-memory-entry", entryId: entry.id })
-                      }
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Delete
-                    </OctantButton>
-                  </div>
-                </SettingRow>
-              );
-            })}
-          </div>
-        )}
+      <SettingsSection title="Erase memory" tone="danger">
         <div className="setgroup">
-          {entries.length === 0 ? (
-            <SettingsEmptyRow>Nothing is remembered yet.</SettingsEmptyRow>
-          ) : null}
           <SettingRow
             description={
               syncing
                 ? "Erases memory on your enrolled computers as they reconnect."
-                : "Erases every memory entry and remembered thread on this computer."
+                : nothingToForget
+                  ? "There is nothing to erase on this computer."
+                  : "Erases every memory entry and remembered thread on this computer."
             }
             focused={props.focusedSetting === "person-memory-forget"}
             label="Forget everything"
@@ -462,18 +478,17 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             settingId="person-memory-forget"
           >
             <OctantButton
-              disabled={
-                busy || (!syncing && view.entries.length === 0 && view.rememberedThreads === 0)
-              }
+              disabled={busy || nothingToForget}
               onClick={() => setConfirmingForget(true)}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="destructive"
             >
               Forget everything
             </OctantButton>
           </SettingRow>
         </div>
+        {problemLine("forget")}
         <OctantDialogPresence>
           {confirmingForget ? (
             <OctantConfirmDialog
@@ -573,7 +588,7 @@ function PersonMemorySyncSettings({
               onClick={() => setConfirmingOff(true)}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="destructive"
             >
               Turn off sync
             </OctantButton>
@@ -636,6 +651,7 @@ function PersonMemorySyncSettings({
                 onClick={applySelection}
                 size="sm"
                 type="button"
+                variant="secondary"
               >
                 {primary ? "Allow sync" : "Enable sync"}
               </OctantButton>

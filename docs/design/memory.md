@@ -95,7 +95,7 @@ authoritative.
   is archived, or the raising window goes away (built). The
   pending-requests read (Needs you) lists it to that window as a waiting ask,
   answerable from the list when the row holds the whole change (maintainer
-  decision, 2026-11-13). Plan mode refuses every write before asking; a turn
+  decision, 2026-11-13). Plan access refuses every write before asking; a turn
   the host starts with no person behind it (a routine's run, a resumed turn) is
   refused a write that needs a card, because no card can reach the person. A
   host-person-paired Full device's turn is offered the card on that device
@@ -392,10 +392,11 @@ default and can be shared among the person's own computers.
   thread transcript, no file, and no other Project's folder, and it grants no
   file, shell, or Project authority: what it returns is what memory already
   holds. Each call shows in the thread as a tool step.
-- **Controls (Settings › Memory).** The page opens on **Across threads**,
-  since a section named Memory under the Memory title said nothing new; with
-  nothing stored, What Octant remembers is one grey line, **Nothing is
-  remembered yet.** One switch for all of it, on by default:
+- **Controls (Settings › Memory).** The page opens on **What Octant
+  remembers**, every note with its kind and where it came from, since what is
+  kept is what a person comes to see, change or delete; with
+  nothing stored it is one grey line, **Nothing is
+  remembered yet.** Then **Across threads**: one switch for all of it, on by default:
   off stops writing, the block, and the tool, and keeps what is stored until
   the person forgets it. A second switch for searching past threads. Per
   Project, Keep a Project out: that Project's threads are not distilled,
@@ -404,6 +405,10 @@ default and can be shared among the person's own computers.
   Per thread, Leave no trace (from the thread's menu, listed in Settings
   where it can be undone): the thread is not distilled, gets no block and no
   tool, and what was already remembered from it is erased when it is marked.
+  **Erase memory**, last on the page and in a destructive group of its own,
+  holds **Forget everything**, which asks first and is held while there is
+  nothing to erase. A change that was refused is said beside the part of the
+  page it was made in.
   Its Claude [runtime scratch](runtime-claude.md#runtime-scratch) lasts only as
   long as each launch, and the scratch the thread kept is erased when it is
   marked, and again as each runtime that still held it exits (maintainer

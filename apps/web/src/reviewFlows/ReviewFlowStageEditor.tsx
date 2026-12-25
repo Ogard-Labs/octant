@@ -39,8 +39,6 @@ import {
   type RoleUse,
   type StageDoneBy,
 } from "./reviewFlowEdits";
-// The role's models are Model roles' own list, drawn with its styles.
-import "../harness/native-harness.css";
 
 const LEAD_CHOICE = "review-flow:lead";
 const NEW_ROLE_CHOICE = "review-flow:new-role";

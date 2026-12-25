@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, hexToOklch, oklchToHex, parseHexColor, relativeLuminance } from "./color";
+import {
+  contrastRatio,
+  hexToOklch,
+  moveWithGround,
+  oklchToHex,
+  parseHexColor,
+  relativeLuminance,
+} from "./color";
 
 describe("theme color primitives", () => {
   it("parses six-digit hex colors into rgb channels", () => {
@@ -24,6 +31,24 @@ describe("theme color primitives", () => {
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 0);
     expect(contrastRatio("#ffffff", "#000000")).toBeCloseTo(21, 0);
     expect(contrastRatio("#000000", "#000000")).toBeCloseTo(1, 5);
+  });
+});
+
+describe("moving a colour with its ground", () => {
+  it("leaves a colour where it is when the ground stays", () => {
+    expect(moveWithGround("#242429", "#121214", "#121214")).toBe("#242429");
+  });
+
+  it("turns the old ground into the new one and keeps a fill's step off it", () => {
+    expect(moveWithGround("#121214", "#121214", "#232322")).toBe("#232322");
+    const step = hexToOklch("#242429").l - hexToOklch("#121214").l;
+    const moved = moveWithGround("#242429", "#121214", "#232322");
+    expect(hexToOklch(moved).l - hexToOklch("#232322").l).toBeCloseTo(step, 2);
+  });
+
+  it("stops at black and white instead of leaving the screen's range", () => {
+    expect(moveWithGround("#000000", "#121214", "#020405")).toBe("#000000");
+    expect(moveWithGround("#ffffff", "#f0f0f0", "#fcfcfb")).toBe("#ffffff");
   });
 });
 

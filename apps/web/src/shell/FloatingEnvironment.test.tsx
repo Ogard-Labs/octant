@@ -24,6 +24,41 @@ afterEach(() => {
 });
 
 describe("the floating Environment card", () => {
+  it("leads its sheet with Back to thread on a phone, where nothing is left beside it", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 680px)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 390, 844));
+    act(() => setEnvironmentCardHost(host));
+    const onClose = vi.fn();
+    try {
+      render(
+        <FloatingEnvironment onClose={onClose}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(host).getByRole("region", { name: "Environment" });
+      expect(card).toHaveAttribute("data-placement", "thread");
+      const back = within(card).getByRole("button", { name: "Back to thread" });
+      expect(back).toHaveFocus();
+      expect(within(card).queryByRole("button", { name: "Close Environment" })).toBeNull();
+      await userEvent.click(back);
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      pane.remove();
+    }
+  });
+
   it("keeps Pin and Close beside a visible title, named and reached by Tab", async () => {
     const user = userEvent.setup();
     const host = document.createElement("div");

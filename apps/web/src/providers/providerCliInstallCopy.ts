@@ -9,7 +9,8 @@ export function installableDriverKind(
     : undefined;
 }
 
-const INSTALLER_SITE: Record<ProviderCliInstallDriverKind, string> = {
+/** Where each runtime's own installer comes from. */
+export const INSTALLER_SITE: Record<ProviderCliInstallDriverKind, string> = {
   claude: "claude.ai",
   codex: "chatgpt.com",
   antigravity: "antigravity.google",

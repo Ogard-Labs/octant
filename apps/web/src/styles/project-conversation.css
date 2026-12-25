@@ -1,21 +1,41 @@
 .workspace-pane__panel:has(> .project-conversation) {
   grid-template-rows: minmax(0, 1fr);
-  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  /* Only the block padding: on a phone the pane's side margin is the text's. */
+  padding-block: 0;
   overflow: hidden;
 }
 .project-conversation > [data-code-tab-kind] {
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex: 1 1 0;
 }
+/* The conversation, and the Workers panel beside it while its button has it
+   open. */
 .project-conversation {
+  position: relative;
   display: flex;
   height: 100%;
+  min-width: 0;
   min-height: 0;
-  flex-direction: column;
+  container: project-conversation / inline-size;
 }
-/* The switch between a Code Project's Conversation and Overview, in the pane's
-   header where a thread's title stands: two 20px segments in a 24px well, so
+/* Beside an open tool the pane is too narrow for both, however wide the window
+   is: there the panel lies over the conversation, as it does in a narrow
+   window. */
+@container project-conversation (max-width: 720px) {
+  .project-conversation > .coordinator-workers-panel {
+    position: absolute;
+    z-index: 5;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(100%, 360px);
+    flex-basis: auto;
+  }
+}
+/* The switch between a Project's Conversation and Overview, in the pane's
+   header where a thread's title stands: two 24px segments in a 28px well, so
    the header keeps the height a thread's has. Its press chooses a view, so it
    takes the plain pointer inside the header's drag handle. */
 .project-destinations {
@@ -27,6 +47,21 @@
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fill-4);
   cursor: default;
+}
+/* The chosen view wears a tray's chosen wash, not a button's own fill, which
+   stands hardly off the well. */
+.project-destinations > [aria-current="page"] {
+  background: var(--oct-fill-2);
+}
+/* In a narrow pane the switch offers only the view that is not open. With both
+   drawn, the handle cut "Conversation" off and left no way to Overview. */
+@container pane-header (max-width: 440px) {
+  .project-destinations > [aria-current="page"] {
+    display: none;
+  }
+  .workspace-pane__header[data-named-by-project="true"] .workspace-pane__window-drag-space {
+    min-width: 0;
+  }
 }
 .project-conversation
   .code-thread-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero)) {
@@ -61,11 +96,58 @@
 }
 .coordinator-worker-card-actions {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
 }
+.coordinator-worker-card-actions > .coordinator-worker-card {
+  flex: 0 1 auto;
+}
+/* On a phone the title keeps the room the model's name took. */
+@container project-conversation (max-width: 440px) {
+  .coordinator-worker-card__model {
+    display: none;
+  }
+}
 .project-work {
+  min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
+}
+/* A long worker title ends in an ellipsis; "Open beside" next to it stays
+   whole. */
+.project-work article header > button:first-child,
+.project-work__worker > button:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.project-work__workers {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* One worker to a row: its title and the way to open it beside, then a quiet
+   line with where it stands and whose it is. */
+.project-work__worker {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, auto) auto 1fr;
+  align-items: center;
+  padding-block: var(--oct-space-1);
+}
+.project-work__worker-state {
+  display: flex;
+  min-width: 0;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-2);
+}
+.project-work__worker-state > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .project-work__intro,
 .project-work__report-head {
@@ -75,12 +157,6 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2);
 }
-.project-work__filters {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-}
 .project-work h3 {
   margin: 0;
   font-size: var(--oct-text-sm);
@@ -89,40 +165,85 @@
 .project-work article {
   margin-block-start: var(--oct-space-3);
 }
+.project-work > details {
+  margin-block-start: var(--oct-space-2);
+}
 .project-work article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
   border-inline-start: 2px solid var(--oct-border);
   padding-inline-start: var(--oct-space-3);
 }
-.project-work article header {
+/* A report reads top to bottom: whose result it is, what came of it, what the
+   worker says, then what can be done about it. */
+.project-work article header,
+.project-work__facts,
+.project-work__actions,
+.project-work__follow-up {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--oct-space-2);
 }
+.project-work article header,
+.project-work__facts,
+.project-work__actions {
+  flex-wrap: wrap;
+}
+/* Button words start on the line of the text above and below them: the row
+   steps out by the button's own padding, and a plain fact in it steps back. */
+.project-work article header,
+.project-work__actions {
+  gap: var(--oct-space-1);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+.project-work article header > span:not(:has(> button)) {
+  padding-inline-start: var(--oct-space-2);
+}
+.project-work__intro > button {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
 .project-work__outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-leading-meta);
+}
+.project-work__diff {
+  font-variant-numeric: tabular-nums;
 }
 .project-work article p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.project-work__brief-block {
-  margin-block-start: var(--oct-space-2);
+/* The brief's facts: the name in the muted ink, what it holds beside it, on
+   the line of the brief's own words, past the 16px chevron and its gap. */
+.project-work__brief > :not(summary) {
+  margin-inline-start: var(--oct-space-6);
 }
-.project-work__brief-block strong {
-  display: block;
-  font-size: var(--oct-text-xs);
+.project-work__brief > button {
+  margin-inline-start: var(--oct-space-4);
+}
+.project-work__brief-facts {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-4);
+  margin-block: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+}
+.project-work__brief-facts:empty {
+  display: none;
+}
+.project-work__brief-facts > dt {
+  grid-column: 1;
   color: var(--oct-muted);
 }
-.project-work__diff {
-  font-variant-numeric: tabular-nums;
-}
-.project-work__follow-up {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-block-start: var(--oct-space-2);
+.project-work__brief-facts > dd {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .project-rail-unread {

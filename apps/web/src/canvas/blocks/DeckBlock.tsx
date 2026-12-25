@@ -1,6 +1,6 @@
 import type { CanvasBlock, CanvasDeckBlock } from "@octant/contracts/canvas";
-import { useContext, useState, type CSSProperties } from "react";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { Fragment, useContext, useState, type CSSProperties } from "react";
+import { OctantIconButton } from "../../ui/base/OctantButton";
 import { MessageSquare } from "../../ui/icons";
 import { CanvasSelectionAskContext } from "../selectionAsk/canvasSelectionAsk";
 import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
@@ -14,13 +14,13 @@ import { DeckSlideView, type DeckSlideEntry } from "./DeckSlide";
  * A deck presents the document's own blocks as one ordered set of slides,
  * each drawn at 1920 by 1080 in the Canvas's look: a design's frame, or a
  * typed block in its layout with a title and a takeaway. The document shows
- * them as thumbnails in order; Present walks them across blocks with their
+ * them as a grid of pictures in order; Present walks them across blocks with their
  * builds and transitions, and a presenter view puts the audience's slide on
  * another display. A plain design block keeps its own Present unchanged.
  */
 
-/** A thumbnail's width in the document's list of slides, in CSS pixels. */
-const THUMBNAIL_WIDTH = 160;
+/** A slide's width in the document's grid, in CSS pixels: large enough to judge its headings. */
+const THUMBNAIL_WIDTH = 280;
 
 export function DeckBlock(props: {
   readonly block: CanvasDeckBlock;
@@ -56,6 +56,7 @@ export function DeckBlock(props: {
         <h3 className="canvas-deck__title">{props.block.title}</h3>
         <span className="canvas-deck__meta">{`${String(slides.length)} slides`}</span>
         <DeckPresent
+          primary
           block={props.block}
           blocks={props.blocks}
           {...(props.presentTitle === undefined ? {} : { presentTitle: props.presentTitle })}
@@ -71,75 +72,84 @@ export function DeckBlock(props: {
         />
       </header>
       <ol className="canvas-deck__list">
-        {slides.map((entry, index) => (
-          <li className="canvas-deck__slide" key={String(entry.slide.slideId)}>
-            {/* A picture of the slide: Present is where it is read, so the
-                thumbnail holds no focus and names nothing twice. The preview
-                measures a design slide's frame through its host. */}
-            <span
-              aria-hidden="true"
-              className="canvas-deck__thumb"
-              data-canvas-design={entry.block.kind === "design" ? entry.block.blockId : undefined}
-              inert
-            >
-              <DeckSlideView
-                count={slides.length}
-                deck={props.block}
-                entry={entry}
-                position={index + 1}
-                width={THUMBNAIL_WIDTH}
-                {...(props.designAssetRuntime === undefined
-                  ? {}
-                  : { designAssetRuntime: props.designAssetRuntime })}
-              />
-            </span>
-            <span className="canvas-deck__index">{String(index + 1)}</span>
-            <span className="canvas-deck__text">
-              <span className="canvas-deck__label">{slideLabel(entry)}</span>
-              {entry.slide.notes === undefined ? null : (
-                <span className="canvas-deck__notes">{entry.slide.notes}</span>
-              )}
-            </span>
-            {slidePicture === undefined ? null : (
-              <span className="canvas-deck__copy">
-                <CopyDrawnPictureButton
-                  context={`slide ${String(index + 1)}, ${slideLabel(entry)}`}
-                  picture={() => slidePicture(props.block.blockId, entry.slide.slideId)}
-                />
-              </span>
-            )}
-            {asks ? (
-              <OctantButton
-                aria-expanded={asking === String(entry.slide.slideId)}
-                aria-label={`Ask the agent about slide ${String(index + 1)}`}
-                className="canvas-deck__ask"
-                onClick={() =>
-                  setAsking((current) =>
-                    current === String(entry.slide.slideId)
-                      ? undefined
-                      : String(entry.slide.slideId),
-                  )
-                }
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <MessageSquare aria-hidden="true" size={16} />
-              </OctantButton>
-            ) : null}
-            {asks && asking === String(entry.slide.slideId) ? (
-              <SelectionAskBar
-                part={{
-                  kind: "slide",
-                  blockId: props.block.blockId,
-                  slideBlockId: entry.block.blockId,
-                  position: index + 1,
-                  title: slideLabel(entry),
-                }}
-              />
-            ) : null}
-          </li>
-        ))}
+        {slides.map((entry, index) => {
+          const slideId = String(entry.slide.slideId);
+          return (
+            <Fragment key={slideId}>
+              <li className="canvas-deck__slide">
+                {/* A picture of the slide: Present is where it is read, so the
+                    thumbnail holds no focus and names nothing twice. The preview
+                    measures a design slide's frame through its host. */}
+                <span
+                  aria-hidden="true"
+                  className="canvas-deck__thumb"
+                  data-canvas-design={
+                    entry.block.kind === "design" ? entry.block.blockId : undefined
+                  }
+                  inert
+                >
+                  <DeckSlideView
+                    count={slides.length}
+                    deck={props.block}
+                    entry={entry}
+                    position={index + 1}
+                    width={THUMBNAIL_WIDTH}
+                    {...(props.designAssetRuntime === undefined
+                      ? {}
+                      : { designAssetRuntime: props.designAssetRuntime })}
+                  />
+                </span>
+                <span className="canvas-deck__text">
+                  <span className="canvas-deck__index">{String(index + 1)}</span>
+                  <span className="canvas-deck__label" title={slideLabel(entry)}>
+                    {slideLabel(entry)}
+                  </span>
+                  {entry.slide.notes === undefined ? null : (
+                    <span className="canvas-deck__notes">{entry.slide.notes}</span>
+                  )}
+                </span>
+                {slidePicture === undefined && !asks ? null : (
+                  <span className="canvas-deck__tools">
+                    {slidePicture === undefined ? null : (
+                      <CopyDrawnPictureButton
+                        context={`slide ${String(index + 1)}, ${slideLabel(entry)}`}
+                        picture={() => slidePicture(props.block.blockId, entry.slide.slideId)}
+                      />
+                    )}
+                    {asks ? (
+                      <OctantIconButton
+                        aria-expanded={asking === slideId}
+                        label={`Ask the agent about slide ${String(index + 1)}`}
+                        onClick={() =>
+                          setAsking((current) => (current === slideId ? undefined : slideId))
+                        }
+                        size="icon-sm"
+                        type="button"
+                      >
+                        <MessageSquare aria-hidden="true" size={16} />
+                      </OctantIconButton>
+                    ) : null}
+                  </span>
+                )}
+              </li>
+              {/* The question stands on a row of its own under the row its slide
+                  is in; the slides after it keep their places. */}
+              {asks && asking === slideId ? (
+                <li className="canvas-deck__asking">
+                  <SelectionAskBar
+                    part={{
+                      kind: "slide",
+                      blockId: props.block.blockId,
+                      slideBlockId: entry.block.blockId,
+                      position: index + 1,
+                      title: slideLabel(entry),
+                    }}
+                  />
+                </li>
+              ) : null}
+            </Fragment>
+          );
+        })}
       </ol>
     </section>
   );

@@ -830,7 +830,7 @@ in Add provider:
   refusals stay plain failures.
   As with [other separate ACP accounts](#separate-acp-account-sign-in),
   the account sets `sessionsFollowHome: true`. **Add account** remains
-  available across ACP agent and OpenCode cards in Settings › Providers.
+  available across ACP agent and OpenCode rows in Settings › Providers & Models.
 - **Gemini API key** (`api-key`). The key is stored like every provider key
   (the host credential broker, the macOS Keychain on desktop), is resolved
   only when a process starts, and reaches `agy acp` as `GEMINI_API_KEY` in

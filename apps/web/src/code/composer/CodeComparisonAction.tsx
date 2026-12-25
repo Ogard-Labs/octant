@@ -12,10 +12,11 @@ export function CodeComparisonAction(props: {
   readonly project: Extract<ProjectSummary, { readonly type: "code" }>;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly models: ReadonlyArray<ModelPickerSelection>;
+  readonly onOpenSettings?: (() => void) | undefined;
 }) {
   const [initial, setInitial] = useState<ReadonlyArray<CodeComparisonChoice>>();
   useRegisterComposerMenuAction("preview-comparison", {
-    label: "Preview comparison",
+    label: "Preview comparison…",
     icon: <Layers aria-hidden="true" size={16} />,
     onSelect: () =>
       setInitial(
@@ -36,6 +37,7 @@ export function CodeComparisonAction(props: {
             project={props.project}
             groups={props.groups}
             initial={initial}
+            onOpenSettings={props.onOpenSettings}
             onClose={() => setInitial(undefined)}
           />
         </Suspense>

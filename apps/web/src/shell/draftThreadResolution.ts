@@ -61,9 +61,17 @@ export function resolveWorkDraftProject<
     : { kind: "server", project: onServer };
 }
 
-/** Shown when a draft's explicitly chosen Project no longer resolves. */
-export const UNRESOLVED_DRAFT_PROJECT_MESSAGE =
-  "The folder this draft was started in is no longer available. Choose another folder before starting the thread.";
+/**
+ * What to say when a draft's explicitly chosen Project does not resolve: it is
+ * gone, unless the Project list is still being read and may yet hold it.
+ */
+export function unresolvedDraftProjectMessage(
+  projects: "loading" | "ready" | "disconnected" | "conflict-reload",
+): string {
+  return projects === "loading"
+    ? codeUnavailableMessage({ status: projects })
+    : "The folder this draft was started in is no longer available. Choose another folder before starting the thread.";
+}
 
 /**
  * Any directory can be bound as a Code Project, but a Code thread still needs a

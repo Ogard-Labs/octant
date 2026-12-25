@@ -91,7 +91,7 @@ function terminalCountWords(count: number): string {
 }
 
 function subagentCountWords(count: number): string {
-  return `${String(count)} running ${count === 1 ? "agent" : "agents"}`;
+  return `${String(count)} working ${count === 1 ? "agent" : "agents"}`;
 }
 
 /**
@@ -137,25 +137,20 @@ export interface SidebarThreadRowState {
   readonly glyph: StatusGlyphName;
 }
 
-/** Where a thread executes, when shown by the Environment field. */
+/** Where a thread executes, when shown by the Computer field. */
 export interface SidebarThreadRowEnvironment {
   readonly label: string;
   readonly kind: "local" | "remote";
 }
 
 /**
- * Whether a row hands its computer to the layout's Environment field. A row in
- * Status or Activity always does, this computer's included, whatever else the
- * list holds: a row whose last line came and went with its neighbours did not
- * match its own preview (maintainer decision, 2026-12-20). A Project tree row
- * names only a server Project's server, since its heading already says where
- * the rest run.
+ * Whether a row hands its computer to the layout's Computer field: only when
+ * the thread runs on another one. "This computer" on every row told the
+ * reader nothing and held a third line open for it (maintainer decision,
+ * 2026-12-23).
  */
-export function sidebarRowShowsComputer(
-  feed: boolean,
-  environment: SidebarThreadRowEnvironment,
-): boolean {
-  return feed || environment.kind === "remote";
+export function sidebarRowShowsComputer(environment: SidebarThreadRowEnvironment): boolean {
+  return environment.kind === "remote";
 }
 
 /**
@@ -166,7 +161,7 @@ export function sidebarRowShowsComputer(
 export function sidebarThreadRowLabel(input: {
   readonly title: string;
   readonly projectName?: string | undefined;
-  /** Where the thread runs when Environment is shown on the row. */
+  /** Where the thread runs when the row names its computer. */
   readonly environment?: string | undefined;
   /** The server a server Project's thread runs on. */
   readonly host?: string | undefined;
@@ -217,6 +212,15 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
   middle: "sidebar-navigation__thread-context",
   bottom: "sidebar-navigation__thread-detail",
 };
+
+function holdsOnlyProvider(items: ReadonlyArray<SidebarRowSlotItem>): boolean {
+  const fields = items.filter((item) => item.kind === "field");
+  return fields.length === 1 && fields[0]?.field === "provider";
+}
+
+function holdsTitle(items: ReadonlyArray<SidebarRowSlotItem>): boolean {
+  return items.some((item) => item.kind === "field" && item.field === "title");
+}
 
 /** The words a title starts with, as two look-alikes share them. A title of
  * one or two words has no ending past its start to keep. */
@@ -534,10 +538,6 @@ export function SidebarThreadRowContent(props: {
     const { status } = props.state;
     const shortLabel =
       props.layout?.activityFeed && (status === "attention" || status === "unread");
-    // The state names itself ("Finished", not "Done": Done is the Board's
-    // word for a thread the person confirmed, and the same thread sat under
-    // the Board's Waiting).
-    const word = props.state.word;
     const time = wakes || shortLabel ? undefined : props.age?.label;
     return (
       <>
@@ -555,16 +555,8 @@ export function SidebarThreadRowContent(props: {
             data-glyph={props.state.glyph}
             data-tone={props.state.tone}
           >
-            {props.state.status === "attention" ? (
-              <span aria-label={props.state.text} role="img">
-                {stateGlyph}
-              </span>
-            ) : (
-              <>
-                {stateGlyph}
-                <span>{word}</span>
-              </>
-            )}
+            {stateGlyph}
+            <span>{props.state.word}</span>
           </span>
           {time === undefined ? null : (
             <>
@@ -600,16 +592,8 @@ export function SidebarThreadRowContent(props: {
         data-tone={props.state.tone}
         title={props.state.text}
       >
-        {props.state.status === "attention" ? (
-          <span aria-label={props.state.text} role="img">
-            {stateGlyph}
-          </span>
-        ) : (
-          <>
-            {stateGlyph}
-            {props.state.word}
-          </>
-        )}
+        {stateGlyph}
+        {props.state.word}
       </span>
     );
 
@@ -639,6 +623,11 @@ export function SidebarThreadRowContent(props: {
         />
       </span>
     );
+
+  const drawsProvider =
+    props.coordinator === true ||
+    props.workerOf !== undefined ||
+    (props.provider !== undefined && hasProviderLogo(props.provider.driverKind));
 
   const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string =>
     checks === undefined || checks === "unknown" ? "" : ` · ${CHECKS_WORDS[checks]}`;
@@ -731,16 +720,12 @@ export function SidebarThreadRowContent(props: {
         {props.issueKey === undefined ? (
           <span aria-hidden="true">{String(issueCount)}</span>
         ) : (
-          <>
-            <span aria-hidden="true" className="sidebar-navigation__thread-issue-key">
-              {props.issueKey.reference}
-            </span>
+          <span aria-hidden="true" className="sidebar-navigation__thread-issue">
+            <span className="sidebar-navigation__thread-issue-key">{props.issueKey.reference}</span>
             {issueCount <= 0 ? null : (
-              <span aria-hidden="true" className="sidebar-navigation__thread-issue-more">
-                +{String(issueCount)}
-              </span>
+              <span className="sidebar-navigation__thread-issue-more">+{String(issueCount)}</span>
             )}
-          </>
+          </span>
         )}
       </span>
     );
@@ -1016,15 +1001,17 @@ export function SidebarThreadRowContent(props: {
     const prunedMiddle = pruneRenderedLineItems(layout.lines.middle, isPopulated);
     const prunedBottom = pruneRenderedLineItems(layout.lines.bottom, isPopulated);
 
-    // In fit mode, if middle carries only the provider icon and nothing else
-    // for this thread, keep the row compact by folding the provider onto the
-    // end of the top line instead of opening a second line for one glyph.
-    const middlePopulatedFields = prunedMiddle.filter((item) => item.kind === "field");
-    const foldProviderOntoTop =
-      layout.rowHeight === "fit" &&
-      middlePopulatedFields.length === 1 &&
-      middlePopulatedFields[0]?.field === "provider" &&
-      prunedTop.some((item) => item.kind === "field" && item.field === "title");
+    // In fit mode a line that would hold nothing but the provider's mark is
+    // not opened for it: the mark ends the title's line above.
+    const foldProviderFrom: SidebarRowLineKey | undefined =
+      layout.rowHeight !== "fit"
+        ? undefined
+        : holdsOnlyProvider(prunedMiddle) && holdsTitle(prunedTop)
+          ? "middle"
+          : holdsOnlyProvider(prunedBottom) && holdsTitle(prunedMiddle)
+            ? "bottom"
+            : undefined;
+    const foldProviderOntoTop = foldProviderFrom === "middle";
     // The state's word ends the second line only where that line is drawn
     // without it, and the first otherwise. It never opens or keeps a line, so
     // a thread that starts or stops being in a state does not change its row's
@@ -1067,7 +1054,11 @@ export function SidebarThreadRowContent(props: {
         configured: layout.lines.middle,
         items: foldProviderOntoTop ? [] : prunedMiddle,
       },
-      { key: "bottom", configured: layout.lines.bottom, items: prunedBottom },
+      {
+        key: "bottom",
+        configured: layout.lines.bottom,
+        items: foldProviderFrom === "bottom" ? [] : prunedBottom,
+      },
     ];
 
     return (
@@ -1082,9 +1073,15 @@ export function SidebarThreadRowContent(props: {
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
           const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
-          // The state's word stands in for the provider's folded mark.
+          // The state's word stands in for the provider's folded mark. On the
+          // top line the mark keeps its place even when it is empty, so every
+          // row's time ends at one edge; the title's own line keeps no room
+          // for a mark that is not drawn.
           const hasFoldedProvider =
-            key === "top" && foldProviderOntoTop && provider !== null && wordOn !== "top";
+            wordOn !== key &&
+            (key === "top"
+              ? foldProviderFrom === "middle"
+              : key === "middle" && foldProviderFrom === "bottom" && drawsProvider);
           const hasWord = key === wordOn;
           const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider && !hasWord;
           if (isEmpty && (layout.rowHeight === "fit" || !hasConfiguredFields)) {

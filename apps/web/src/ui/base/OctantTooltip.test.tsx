@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { OctantTooltip } from "./OctantTooltip";
 import { OctantButton } from "./OctantButton";
+import { OctantDialog } from "./OctantDialog";
 
 describe("OctantTooltip", () => {
   it("describes an icon control on hover and closes when the control is used", async () => {
@@ -33,6 +34,31 @@ describe("OctantTooltip", () => {
     const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("New thread⌘N");
     expect(tooltip.querySelector("kbd")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("marks itself as over another float when its control stands inside one", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <OctantTooltip label="On the page">
+          <OctantButton aria-label="Page control" type="button" />
+        </OctantTooltip>
+        <OctantDialog label="Details" onClose={() => undefined} open>
+          <OctantTooltip label="In the dialog">
+            <OctantButton aria-label="Dialog control" type="button" />
+          </OctantTooltip>
+        </OctantDialog>
+      </>,
+    );
+    await user.hover(await screen.findByRole("button", { name: "Dialog control" }));
+    expect(await screen.findByRole("tooltip")).toHaveAttribute("data-over-float");
+    await user.unhover(screen.getByRole("button", { name: "Dialog control" }));
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Page control", hidden: true }));
+    fireEvent.mouseMove(screen.getByRole("button", { name: "Page control", hidden: true }));
+    expect(await screen.findByRole("tooltip", { hidden: true })).not.toHaveAttribute(
+      "data-over-float",
+    );
   });
 
   it("does not open for focus that a click or a returning sheet caused", async () => {

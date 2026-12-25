@@ -789,6 +789,22 @@ describe("shell bootstrap contracts", () => {
     ).toThrow();
   });
 
+  it("keeps Home's sections in their columns, tells hidden from never arranged, and refuses one placed twice", () => {
+    const withSections = (sections: unknown) =>
+      decodeShellSettings({ ...settings, homeCards: { order: [], visibility: [], sections } })
+        .homeCards.sections;
+    const sections = [
+      { id: "finished", column: "main" },
+      { id: "plugin:00000000-0000-4000-8000-000000000081:standup-notes", column: "side" },
+    ];
+    expect(decodeShellSettings(settings).homeCards.sections).toBeUndefined();
+    expect(withSections(sections)).toEqual(sections);
+    expect(withSections(null)).toBeNull();
+    expect(withSections([])).toEqual([]);
+    expect(() => withSections([sections[0], sections[0]])).toThrow();
+    expect(() => withSections([{ id: "finished", column: "middle" }])).toThrow();
+  });
+
   it("decodes a store written before the board to no board, and a null board as the default board", () => {
     expect(decodeShellSettings(settings).homeCards.board).toBeUndefined();
     expect(

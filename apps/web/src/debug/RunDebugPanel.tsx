@@ -20,6 +20,7 @@ import { InfoTip } from "../shell/PaneBar";
 import { useDockBarControls } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { CheckoutUnreadable } from "../code/CheckoutUnreadable";
+import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { codeEditorRevealKey, requestCodeEditorReveal } from "../code/codeEditorReveal";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -584,12 +585,9 @@ function EndedLine(props: { readonly text: string }) {
   );
 }
 
-/**
- * Why the pane has nothing to run: the one centred state every pane uses (a
- * line, then the reason), not a card of its own.
- */
+/** Why the pane has nothing to run. */
 function Refusal(props: { readonly title: string; readonly text: string }) {
-  return <OctantEmpty message={props.text} state="neutral" title={props.title} />;
+  return <ToolUnavailable reason={props.text} title={props.title} tool="debug" />;
 }
 
 function Configurations(props: {
@@ -617,14 +615,12 @@ function Configurations(props: {
     case "loading":
       return <p className="run-debug__empty">Reading this thread's debug configurations…</p>;
     case "unreachable":
-      return (
-        <Refusal text="This computer could not be reached." title="Run and debug is unavailable" />
-      );
+      return <Refusal text="This computer could not be reached." title={toolCannotOpen("debug")} />;
     case "refused":
       // A checkout out of reach is said as every checkout tool says it, with
       // Try again; the other refusals are this tool's own.
       return listing.reason === "checkout-unavailable" ? (
-        <CheckoutUnreadable onRetry={props.onRefresh} reason={listing.text} />
+        <CheckoutUnreadable onRetry={props.onRefresh} reason={listing.text} tool="debug" />
       ) : (
         <Refusal text={listing.text} title="This thread cannot debug a program" />
       );
@@ -1132,8 +1128,8 @@ function ConfirmationCard(props: {
       </h3>
       <p className="run-debug__card-lede">
         Confirming lets you start this program from this panel. It runs confined to this checkout,
-        reaching only the hosts this thread's network rules allow, and never in Plan, for a paired
-        device, or for an agent.
+        reaching only the hosts this thread's network rules allow, and never with Plan access, for a
+        paired device, or for an agent.
       </p>
       <dl className="run-debug__facts">
         <dt>Adapter</dt>

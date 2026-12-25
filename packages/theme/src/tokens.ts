@@ -32,16 +32,15 @@ export interface ThemeTokenRoleDefinition {
 const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
   // The default palette is a neutral graphite workspace: a near-black page
   // with a slightly lighter reading surface in dark, a white reading surface
-  // on a near-white ground in light, and one scarce accent. In light the
-  // sidebar shares the page's ground and a hairline separates it from the
-  // workspace; a grey sidebar beside a white pane read as a heavy panel, and
-  // the native host paints the sidebar at partial alpha over window
-  // vibrancy, so the token has to sit a hair below white to render white. Every step of the
-  // ladder is a deliberate, visible move: the earlier defaults sat two or
-  // three hex points apart and the sidebar, page, cards, and hairlines read
+  // beside a light grey sidebar in light, and one scarce accent. These are the
+  // colours as written. An opaque window paints its page, sidebar, fills and
+  // lines a step off them (`paintedRoles`), and window glass tints its two
+  // grounds with the workspace and sidebar colours (`glassGrounds`). Every step
+  // of the ladder is a deliberate, visible move: the earlier defaults sat two
+  // or three hex points apart and the sidebar, page, cards, and hairlines read
   // as one flat plate in both modes. The renderer fallback in
-  // apps/web/src/styles.css mirrors these values exactly so the first paint
-  // and the applied theme are the same picture.
+  // apps/web/src/styles.css holds the painted values, so the first paint and
+  // the applied theme are the same picture.
   {
     // The application background is the well every other surface sits in. It
     // has to be a visible step below the workspace, or panels, cards, and the
@@ -67,7 +66,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "foundation",
     contrastTarget: "app-background",
     contrastLevel: "ui",
-    defaultLight: "#f8f8f7",
+    defaultLight: "#f2f2f0",
     defaultDark: "#0b0b0c",
   },
   {

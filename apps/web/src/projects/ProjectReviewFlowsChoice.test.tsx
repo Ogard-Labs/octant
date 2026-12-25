@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -30,14 +30,16 @@ describe("a Code Project's Review flows choice", () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
-  it("says so in the help line's place when the host refuses the choice", async () => {
+  it("says so as an error under the choice when the host refuses it", async () => {
     render(<ProjectReviewFlowsChoice off={false} onChange={vi.fn(async () => false)} />);
 
     await chooseSelectFieldOption(userEvent.setup(), choice(), "Off");
 
     const row = screen.getByRole("group", { name: "Review flows" });
-    expect(await screen.findByText("This choice could not be saved.")).toBeVisible();
-    expect(row).not.toHaveTextContent("Off sends this Project's threads no review flows.");
+    expect(await within(row).findByRole("alert")).toHaveTextContent(
+      "This choice could not be saved.",
+    );
+    expect(row).toHaveTextContent("Off sends this Project's threads no review flows.");
     expect(choice()).toBeEnabled();
   });
 

@@ -30,7 +30,7 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     id: "new-thread",
     topic: "New thread",
     title: "Start work in a new thread",
-    body: "Choose a Project or start with No project. Pick the agent and model before you send.",
+    body: "Choose a Project or start with No Project. Pick the agent and model before you send.",
     targets: ['button[aria-label="New thread"]'],
     // The button ends the sidebar's top row: below it the card covered the
     // thread rows it introduces, so it stands beside the sidebar instead.

@@ -75,6 +75,7 @@ export function useRegisterComposerMenuAction(
   onSelect.current = action?.onSelect;
   const label = action?.label;
   const disabled = action?.disabled;
+  const about = action?.about;
   const icon = useRef(action?.icon);
   icon.current = action?.icon;
   const offered = label !== undefined;
@@ -87,12 +88,13 @@ export function useRegisterComposerMenuAction(
         ? undefined
         : {
             label,
+            about,
             ...(disabled === undefined ? {} : { disabled }),
             ...(icon.current === undefined ? {} : { icon: icon.current }),
             onSelect: stable,
           },
     );
     return () => register(key, undefined);
-  }, [register, key, label, disabled, stable]);
+  }, [register, key, label, about, disabled, stable]);
   return register !== undefined && offered;
 }

@@ -53,7 +53,7 @@ export interface ShellDialogHostProps {
   readonly createInitialSource?: "folder" | "github";
   readonly createInitialGithubMode?: "single" | "bulk";
   readonly createInitialGithubRepository?: GithubRepositoryRow;
-  /** Opens Create Project on adding several folders at once. */
+  /** Opens Add Project on adding several folders at once. */
   readonly createInitialSeveralFolders?: boolean;
   readonly folderBrowseClient: FolderBrowseClient;
   readonly github?: ProjectCreateGithubSource;

@@ -16,7 +16,7 @@ export interface SettingsNativeCapabilities {
   readonly nativeBoundsAvailable: boolean;
   readonly sidebarVibrancySupported: boolean;
   /**
-   * The Worktrees lists in Settings › Code (kept after archiving, cleaned up)
+   * The lists in Settings › Worktrees (kept after archiving, cleaned up)
    * are drawn only where the host lists them; a window without that has no
    * such section, so search does not offer it. Absent counts as not available.
    */
@@ -36,6 +36,13 @@ export interface SettingsSettingEntry {
   readonly scope: SettingsScope;
   readonly keywords: string;
   readonly nativeRequired?: SettingsNativeCapabilityKey;
+  /**
+   * The setting on the same page this row belongs to: a field of that
+   * setting's form, or a row that shows only once that setting is on. Search
+   * and links reach it as any other row; the cap on settings per page counts
+   * it with the setting it belongs to.
+   */
+  readonly partOf?: SettingsSettingId;
   /**
    * The Settings section a plugin contributes that this row belongs to, by the
    * id the plugin declares. The row is absent while that plugin is off.
@@ -322,7 +329,7 @@ function matchRank(
         ? 2
         : 3;
   // The page's name counts as context: "delete data" prefers a row on Data &
-  // privacy over one that only mentions data in passing.
+  // storage over one that only mentions data in passing.
   const own = `${name} ${normalizeSettingsQuery(keywords)} ${normalizeSettingsQuery(pageLabel)}`;
   const typedInName = literal.filter((term) => matchesTerms(name, [term])).length;
   const typedAnywhere = literal.filter((term) => matchesTerms(own, [term])).length;

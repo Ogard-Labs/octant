@@ -74,8 +74,8 @@ export function ThreadMoveRequestCards(props: {
         <Text style={text}>
           {link.joined.length === 0
             ? link.memberName
-              ? "Review and save this computer’s link in Settings › Remote access on the requesting computer."
-              : "On the requesting computer, pair the computer and review its link in Settings › Remote access. Then confirm it here."
+              ? "Review and save this computer’s link in Settings › Computers & devices on the requesting computer."
+              : "On the requesting computer, pair the computer and review its link in Settings › Computers & devices. Then confirm it here."
             : "Say which computer you linked."}
         </Text>
         {note === undefined ? null : <Text style={text}>{note}</Text>}

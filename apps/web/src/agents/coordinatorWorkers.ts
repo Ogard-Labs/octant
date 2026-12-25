@@ -1,5 +1,10 @@
-import type { CoordinatorWorkerChoice } from "@octant/contracts";
-import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { CoordinatorWorkerChoice, ThreadBoardPullRequestSummary } from "@octant/contracts";
+import type { WorkerPresentationState } from "@octant/theme/work-presentation";
+import {
+  threadRowActivity,
+  type ChatThreadNavigationItem,
+  type ThreadRowActivity,
+} from "../shell/navigationModel";
 import type { SubagentWorkerThread } from "./AgentHierarchyPanel";
 
 /**
@@ -22,6 +27,39 @@ export function coordinatorChoiceNote(
 }
 
 /**
+ * Where a coordinator's worker stands, the one reading every list of workers
+ * shares, so the Agents tool, the Workers panel and a Project's page never give
+ * one worker two states. Needs you outranks everything, so a request is never
+ * filed under another word, and running work comes next. A worker is Settled only
+ * once the host settled it, or by an older Done mark: a pull request that merged
+ * or closed is not proof of that. One with a pull request still open is In review.
+ */
+export function workerStanding(worker: {
+  readonly activity: ThreadRowActivity;
+  readonly settled: boolean;
+  readonly pullRequests?: ReadonlyArray<ThreadBoardPullRequestSummary> | undefined;
+}): WorkerPresentationState {
+  if (worker.activity === "attention") return "needs-you";
+  if (worker.activity === "working") return "working";
+  if (worker.settled) return "settled";
+  const inReview = worker.pullRequests?.some(
+    (pullRequest) => pullRequest.state !== "merged" && pullRequest.state !== "closed",
+  );
+  if (inReview === true) return "in-review";
+  return worker.activity === "unread" ? "finished" : "idle";
+}
+
+/** A listed worker's standing, for the Agents tool and a Work coordinator's panel. */
+export function listedWorkerStanding(thread: ChatThreadNavigationItem): WorkerPresentationState {
+  return workerStanding({
+    activity: threadRowActivity(thread),
+    settled:
+      thread.completedAt !== undefined || thread.markedDone === true || thread.workDone === true,
+    pullRequests: thread.pullRequests?.items,
+  });
+}
+
+/**
  * The workers a coordinator started, from the thread list a window already
  * holds, in that list's order. `undefined` for a thread that is not a
  * coordinator or has no listed workers, so the Agents tool shows no Workers
@@ -41,7 +79,6 @@ export function coordinatorWorkersOf(
   const workers = threads
     .filter((thread) => thread.coordinatorThreadId === coordinatorThreadId)
     .map((thread): SubagentWorkerThread => {
-      const activity = threadRowActivity(thread);
       const note = coordinatorChoiceNote(thread.coordinatorChoice);
       // Only a worker whose model the roles chose names it; the rest run on
       // the coordinator's own model, as before roles existed.
@@ -58,12 +95,7 @@ export function coordinatorWorkersOf(
         ...(thread.provider === undefined ? {} : { provider: thread.provider }),
         ...(model === undefined ? {} : { model }),
         ...(note === undefined ? {} : { choiceNote: note }),
-        state:
-          activity === "working" || activity === "attention"
-            ? activity
-            : thread.completedAt === undefined
-              ? "idle"
-              : "done",
+        state: listedWorkerStanding(thread),
       };
     });
   return workers.length === 0 ? undefined : workers;

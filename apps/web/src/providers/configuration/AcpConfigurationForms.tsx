@@ -9,7 +9,6 @@ import {
 } from "@octant/contracts";
 import { formatAntigravitySignInCommand, formatIsolatedAcpSignInCommand } from "@octant/domain";
 import { useRef, useState, type RefObject } from "react";
-import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -17,6 +16,7 @@ import { SettingRow } from "../../settings/primitives";
 import { emptyTransientCredential, transientCredential } from "../ProviderSettingsCredentials";
 import { separateAcpBrowserSignIn } from "../providerSettingsPresentation";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 /** The postures Settings lets a person choose for an ACP agent, in profile order. */
 export function offeredAcpAuthentication(
@@ -445,14 +445,10 @@ export function AcpAgentConfigurationForm(props: {
         </SettingRow>
       ) : null}
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save ${profile.name} settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save ${profile.name} settings for ${props.instance.displayName}`}
+        />
       </div>
     </form>
   );
@@ -493,14 +489,10 @@ export function OllamaConfigurationForm(props: {
         />
       </SettingRow>
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Ollama settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Ollama settings for ${props.instance.displayName}`}
+        />
       </div>
     </form>
   );

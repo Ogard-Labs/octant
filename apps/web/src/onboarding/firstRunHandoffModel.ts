@@ -171,7 +171,7 @@ function projectFact(
     id: "project",
     label: "Project",
     ready: project !== undefined || allowNoProject,
-    detail: project?.name ?? (allowNoProject ? "No project" : "No folder selected yet."),
+    detail: project?.name ?? (allowNoProject ? "No Project" : "No folder selected yet."),
   };
 }
 

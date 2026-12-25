@@ -9,9 +9,12 @@ import {
 } from "react";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewManifest, PreviewTextReply } from "@octant/contracts/previews";
+import { useFileDisplay } from "../privacy/displayMask";
+import { OctantAlert, type OctantAlertProps } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
@@ -20,10 +23,19 @@ import {
   selectionLabel,
   type OfficeSelection,
 } from "./officeSelection";
+import "../ui/base/octant-form-dialog.css";
 
 type Edit = { readonly manifest: PreviewManifest; readonly selection: OfficeSelection };
 type Source = Extract<PreviewTextReply, { kind: "ready" | "saved" }>;
 type Read = NonNullable<PreviewClient["text"]>;
+interface Notice {
+  readonly tone: NonNullable<OctantAlertProps["tone"]>;
+  readonly text: string;
+}
+const warning = (text: string): Notice => ({ tone: "warning", text });
+const unconfirmed = warning(
+  "Couldn't confirm the save. Copy your change and check the file before trying again.",
+);
 const EditContext = createContext<((edit: Edit) => void) | undefined>(undefined);
 const extensions = { document: /\.docx$/i, workbook: /\.xlsx$/i, slides: /\.pptx$/i };
 
@@ -53,8 +65,10 @@ export function OfficeEditorScope(props: {
   readonly children: ReactNode;
 }) {
   const [edit, setEdit] = useState<Edit>();
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<Notice>();
+  const display = useFileDisplay();
   const { text, manifest, refresh, reconnecting } = props;
+  const titleId = useId();
   const operation = useRef(0);
   const activeRefresh = useRef(refresh);
   useLayoutEffect(() => {
@@ -63,7 +77,7 @@ export function OfficeEditorScope(props: {
   const [source, setSource] = useState<Source>();
   useLayoutEffect(() => {
     setSource(undefined);
-    setNotice("");
+    setNotice(undefined);
     setEdit(undefined);
     return () => {
       operation.current++;
@@ -72,33 +86,35 @@ export function OfficeEditorScope(props: {
   const close = () => {
     operation.current++;
     setEdit(undefined);
-    setNotice("");
+    setNotice(undefined);
     setSource(undefined);
   };
   const open = async (entry: Edit) => {
     if (!text || reconnecting || edit) return;
     const request = ++operation.current;
     setEdit(entry);
-    setNotice("Opening file…");
+    setNotice(undefined);
     try {
       const reply = await text({ target: entry.manifest.target });
       if (request !== operation.current) return;
       if (reply.kind !== "ready") {
         setNotice(
-          reply.kind === "unauthorized"
-            ? "Editing requires an active local Work or Code thread outside Plan."
-            : "Octant can’t safely edit this file. Open it in its original app.",
+          warning(
+            reply.kind === "unauthorized"
+              ? "Editing requires an active local Work or Code thread outside Plan."
+              : "Octant can't safely edit this file. Open it in its original app.",
+          ),
         );
         return;
       }
       if (reply.fileKey !== entry.manifest.sourceVersion.contentSha256) {
-        setNotice("The file changed. Refresh the preview before editing.");
+        setNotice(warning("The file changed. Refresh the preview before editing."));
         return;
       }
       setSource(reply);
-      setNotice("");
     } catch {
-      if (request === operation.current) setNotice("Couldn’t open the file for editing.");
+      if (request === operation.current)
+        setNotice({ tone: "danger", text: "Couldn't open the file for editing." });
     }
   };
   return (
@@ -124,16 +140,54 @@ export function OfficeEditorScope(props: {
             }}
           />
         ) : (
-          <OctantDialog label={"Edit " + selectionLabel(edit.selection)} open onClose={close}>
-            <p role="status">{notice}</p>
+          <OctantDialog
+            className="octant-form-dialog"
+            label={"Edit " + selectionLabel(edit.selection)}
+            labelledBy={titleId}
+            open
+            onClose={close}
+          >
+            <OctantDialogHeader
+              title={"Edit " + selectionLabel(edit.selection)}
+              titleId={titleId}
+              description={display.text(edit.manifest.target.displayName)}
+            />
+            <div className="octant-form-dialog__body">
+              {notice === undefined ? (
+                <p className="oct-meta" role="status">
+                  Opening file…
+                </p>
+              ) : (
+                <OctantAlert layout="row" tone={notice.tone}>
+                  {notice.text}
+                </OctantAlert>
+              )}
+            </div>
             <OctantDialogFooter>
-              <OctantButton type="button" variant="secondary" onClick={close}>
+              <OctantButton type="button" variant="outline" onClick={close}>
                 Cancel
               </OctantButton>
             </OctantDialogFooter>
           </OctantDialog>
         ))}
     </EditContext>
+  );
+}
+
+/** The words of the file as they stand, in the well a document's text has. */
+function FileText(props: { readonly label: string; readonly text: string }) {
+  return (
+    <OctantField>
+      <p className="oct-meta">{props.label}</p>
+      <p
+        aria-label={props.label}
+        className="document-text-well max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere"
+        role="region"
+        tabIndex={0}
+      >
+        {props.text || "Empty"}
+      </p>
+    </OctantField>
   );
 }
 
@@ -159,12 +213,15 @@ function ReviewOfficeEdit({
   readonly saved: () => void;
 }) {
   const titleId = useId();
+  const fieldId = useId();
+  const partId = useId();
+  const display = useFileDisplay();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [fields] = useState(() => officeFields(source.text, selection));
   const [index, setIndex] = useState(0);
   const field = fields[index];
   const [draft, setDraft] = useState(field?.value ?? "");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<Notice>();
   const [conflict, setConflict] = useState(false);
   const [latest, setLatest] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -188,12 +245,12 @@ function ReviewOfficeEdit({
   const dismiss = () => {
     if (saving) return;
     if (!dirty) close();
-    else setNotice("Choose Cancel to discard your proposed change.");
+    else setNotice(warning("Choose Cancel to discard your proposed change."));
   };
   const save = async () => {
     if (!field || blocked) return;
     setSaving(true);
-    setNotice("");
+    setNotice(undefined);
     const target = manifest.target;
     try {
       const change = {
@@ -214,76 +271,94 @@ function ReviewOfficeEdit({
             officeFields(current.text, selection).find((item) => item.label === field.label)?.value,
           );
       } else if (answer.kind === "unsupported") {
-        setNotice(
-          "Octant can’t preserve the file with this change. Try a smaller edit or use the original app.",
-        );
+        setNotice({
+          tone: "danger",
+          text: "Octant can't preserve the file with this change. Try a smaller edit or use the original app.",
+        });
       } else if (answer.kind === "too-large") {
-        setNotice("The edit exceeds the file size limit.");
+        setNotice({ tone: "danger", text: "The edit exceeds the file size limit." });
       } else {
         setConflict(true);
-        setNotice(
-          "Couldn’t confirm the save. Copy your change and check the file before trying again.",
-        );
+        setNotice(unconfirmed);
       }
     } catch {
       if (live.current) {
         setConflict(true);
-        setNotice(
-          "Couldn’t confirm the save. Copy your change and check the file before trying again.",
-        );
+        setNotice(unconfirmed);
       }
     } finally {
       if (live.current) setSaving(false);
     }
   };
+  const standing =
+    notice ??
+    (reconnecting
+      ? warning("Reconnecting to the thread. Save is unavailable.")
+      : waiting && !conflict
+        ? warning(
+            retry
+              ? "The preview couldn't load. Retry to check the file before saving."
+              : "Save is unavailable until the preview is ready.",
+          )
+        : changed || conflict
+          ? warning("The file changed. Copy your proposal, then cancel and refresh the preview.")
+          : blankLine
+            ? warning("Remove blank lines from speaker notes.")
+            : multiline
+              ? warning("Keep the text on one line.")
+              : undefined);
   return (
-    <OctantDialog label={title} labelledBy={titleId} open onClose={dismiss} initialFocus={fieldRef}>
+    <OctantDialog
+      className="octant-form-dialog"
+      label={title}
+      labelledBy={titleId}
+      open
+      onClose={dismiss}
+      initialFocus={fieldRef}
+    >
       <OctantDialogHeader
         title={title}
         titleId={titleId}
-        description={manifest.target.displayName}
+        description={display.text(manifest.target.displayName)}
       />
-      <div className="grid min-w-0 gap-3 overflow-auto">
+      <div className="octant-form-dialog__body">
         {!matches ? (
-          <p role="status">The selected text can’t be matched to an editable part of the file.</p>
+          <OctantAlert layout="row" tone="warning">
+            The selected text can't be matched to an editable part of the file.
+          </OctantAlert>
         ) : (
           <>
             {selection.kind === "slides" && (
-              <OctantSelectField
-                aria-label="Slide text"
-                value={String(index)}
-                disabled={dirty || saving || changed || conflict}
-                options={fields.map((entry, i) => ({ label: entry.label, id: String(i) }))}
-                onValueChange={(value) => {
-                  setIndex(Number(value));
-                  setDraft(fields[Number(value)]?.value ?? "");
-                }}
-              />
+              <OctantField>
+                <OctantFieldLabel htmlFor={partId}>Slide text</OctantFieldLabel>
+                <OctantSelectField
+                  id={partId}
+                  value={String(index)}
+                  disabled={dirty || saving || changed || conflict}
+                  options={fields.map((entry, i) => ({ label: entry.label, id: String(i) }))}
+                  onValueChange={(value) => {
+                    setIndex(Number(value));
+                    setDraft(fields[Number(value)]?.value ?? "");
+                  }}
+                />
+              </OctantField>
             )}
-            <div>
-              <p className="oct-meta">Original</p>
-              <p className="max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere">
-                {field.value || "Empty"}
-              </p>
-            </div>
-            {latest !== undefined && (
-              <div>
-                <p className="oct-meta">Current file</p>
-                <p className="max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere">
-                  {latest || "Empty"}
-                </p>
-              </div>
-            )}
-            <label className="grid min-w-0 gap-1">
-              Proposed change
+            <FileText label="Original" text={field.value} />
+            {latest !== undefined && <FileText label="Current file" text={latest} />}
+            <OctantField>
+              <OctantFieldLabel htmlFor={fieldId}>Proposed change</OctantFieldLabel>
               <OctantTextarea
+                {...(selection.kind === "workbook"
+                  ? { "aria-describedby": `${fieldId}-note` }
+                  : {})}
+                id={fieldId}
                 ref={fieldRef}
                 rows={4}
                 readOnly={saving}
                 value={draft}
                 onChange={(event) => {
                   setDraft(event.target.value);
-                  if (!conflict) setNotice("");
+                  if (!conflict) setNotice(undefined);
                 }}
                 onKeyDown={(event) => {
                   if (
@@ -296,28 +371,17 @@ function ReviewOfficeEdit({
                   }
                 }}
               />
-            </label>
-            {selection.kind === "workbook" && (
-              <p className="oct-meta">
-                Keep the cell’s type. Saving clears cached formula results on all sheets. Reopen in
-                Excel to recalculate.
-              </p>
-            )}
-            {(notice || reconnecting || changed || conflict || multiline || blankLine) && (
-              <p role="status">
-                {notice ||
-                  (reconnecting
-                    ? "Reconnecting to the thread. Save is unavailable."
-                    : waiting && !conflict
-                      ? retry
-                        ? "The preview couldn’t load. Retry to check the file before saving."
-                        : "Save is unavailable until the preview is ready."
-                      : changed || conflict
-                        ? "The file changed. Copy your proposal, then cancel and refresh the preview."
-                        : blankLine
-                          ? "Remove blank lines from speaker notes."
-                          : "Keep the text on one line.")}
-              </p>
+              {selection.kind === "workbook" && (
+                <OctantFieldDescription id={`${fieldId}-note`}>
+                  Keep the cell's type. Saving clears cached formula results on all sheets. Reopen
+                  in Excel to recalculate.
+                </OctantFieldDescription>
+              )}
+            </OctantField>
+            {standing === undefined ? null : (
+              <OctantAlert layout="row" tone={standing.tone}>
+                {standing.text}
+              </OctantAlert>
             )}
           </>
         )}
@@ -328,7 +392,7 @@ function ReviewOfficeEdit({
             Retry preview
           </OctantButton>
         )}
-        <OctantButton type="button" variant="secondary" disabled={saving} onClick={close}>
+        <OctantButton type="button" variant="outline" disabled={saving} onClick={close}>
           Cancel
         </OctantButton>
         <OctantButton type="button" disabled={blocked} onClick={() => void save()}>

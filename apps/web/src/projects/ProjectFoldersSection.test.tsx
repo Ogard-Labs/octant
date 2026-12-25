@@ -94,7 +94,7 @@ describe("Project folders", () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(onAdd).toHaveBeenLastCalledWith(RECEIPT);
 
-    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add home folder" }));
     await waitFor(() => expect(onAdd).toHaveBeenLastCalledWith(fresh, true));
     expect(await screen.findByText("Folder added.")).toBeVisible();
   });

@@ -1044,6 +1044,25 @@ describe("ComposerModelPicker", () => {
     expect(screen.queryByText("No provider ready")).not.toBeInTheDocument();
   });
 
+  it("fills Set up a provider in a composer and draws it quietly where a page holds several", () => {
+    const { rerender } = render(
+      <ComposerModelPicker groups={[]} onOpenSettings={vi.fn()} onSelect={vi.fn()} />,
+    );
+    const setup = () => screen.getByRole("button", { name: "Set up a provider" });
+    expect(setup()).toHaveAttribute("data-variant", "default");
+
+    rerender(
+      <ComposerModelPicker
+        groups={[]}
+        onOpenSettings={vi.fn()}
+        onSelect={vi.fn()}
+        setupVariant="secondary"
+      />,
+    );
+    expect(setup()).toHaveAttribute("data-variant", "secondary");
+    expect(setup()).toHaveTextContent("Set up a provider");
+  });
+
   it("keeps Set up a provider locked while the composer is busy", () => {
     render(
       <ComposerModelPicker disabled groups={[]} onOpenSettings={vi.fn()} onSelect={vi.fn()} />,

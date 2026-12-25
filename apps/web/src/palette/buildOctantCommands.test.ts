@@ -350,12 +350,7 @@ describe("the destination, sidebar and dock commands", () => {
     );
     const titles = commands.map((command) => command.title);
     expect(titles).toEqual(
-      expect.arrayContaining([
-        "Go to Inbox",
-        "Appearance",
-        "Show or hide the sidebar",
-        "Open Files",
-      ]),
+      expect.arrayContaining(["Inbox", "Appearance", "Show or hide the sidebar", "Open Files"]),
     );
     // A Settings page is named once under its group, not "Settings: Appearance".
     expect(commands.find((command) => command.title === "Appearance")?.group).toBe("Settings");
@@ -378,7 +373,7 @@ describe("the destination, sidebar and dock commands", () => {
           alsoFoundAs: page.alsoFoundAs,
           onOpen: vi.fn(),
         })),
-        onOpenTodos: vi.fn(),
+        destinations: [{ id: "todos", label: "To-dos", onOpen: vi.fn() }],
       }),
     );
     const found = (query: string) =>
@@ -387,21 +382,29 @@ describe("the destination, sidebar and dock commands", () => {
     expect(found("settings: linear")[0]).toBe("Integrations");
     expect(found("settings: web search")[0]).toBe("Integrations");
     expect(found("web search")[0]).toBe("Integrations");
-    expect(found("settings: work")[0]).toBe("Instructions & replies");
-    expect(found("settings: chat")[0]).toBe("Instructions & replies");
-    expect(found("settings: code")[0]).toBe("Threads & files");
+    expect(found("settings: work")[0]).toBe("Threads");
+    expect(found("settings: chat")[0]).toBe("Threads");
+    expect(found("settings: code")[0]).toBe("Threads");
+    expect(found("settings: background")[0]).toBe("Appearance");
+    expect(found("settings: octant harness")[0]).toBe("Orchestration");
+    expect(found("settings: model jobs")[0]).toBe("Orchestration");
+    expect(found("settings: agents & coordinators")[0]).toBe("Orchestration");
+    expect(found("settings: navigator")[0]).toBe("Navigator & background tasks");
+    expect(found("settings: remote access")[0]).toBe("Computers & devices");
+    expect(found("settings: sync")[0]).toBe("Computers & devices");
+    expect(found("settings: octant connect")[0]).toBe("Computers & devices");
     expect(found("settings: device tools")[0]).toBe("Computer use");
     expect(found("settings: to-dos")[0]).toBe("Data & storage");
     expect(found("github")[0]).toBe("Integrations");
     expect(found("limits")[0]).toBe("Limits");
-    expect(found("work")).toContain("Instructions & replies");
+    expect(found("work")).toContain("Threads");
     for (const name of ["chat", "work", "code"]) {
       expect(found(name)).not.toContainEqual(expect.stringMatching(/^Switch to /));
     }
     // The old page's name ranks as a title, so it is not pushed behind every
     // command that merely mentions the word: beside the To-dos page's own
     // command, the Settings page is still among the title matches.
-    expect(found("to-dos").slice(0, 2).toSorted()).toEqual(["Data & storage", "Open To-dos"]);
+    expect(found("to-dos").slice(0, 2).toSorted()).toEqual(["Data & storage", "To-dos"]);
   });
 
   it("offers no Settings page for an integration that is switched off", () => {

@@ -26,12 +26,15 @@ describe("the Canvas's dialogs", () => {
     },
   );
 
-  it("draws Refresh, Share and Export's own titles in the dialog title role", () => {
-    const styles = readFileSync(new URL("../styles/canvas.css", import.meta.url), "utf8");
-    const rule = styles.match(
-      /\.canvas-refresh__title,\s*\.canvas-share__title,\s*\.canvas-export__title\s*\{([^}]*)\}/,
-    );
-    expect(rule?.[1]).toContain("font-size: var(--oct-text-lg)");
-    expect(rule?.[1]).toContain("font-weight: var(--oct-weight-strong)");
+  it.each([
+    ["CanvasRefreshPanel.tsx", "canvas-refresh-title"],
+    ["CanvasSharePanel.tsx", "canvas-share-title"],
+    ["CanvasExportPanel.tsx", "canvas-export-title"],
+    ["CanvasSaveCopyPanel.tsx", "canvas-export-title"],
+    ["CanvasExportHistoryView.tsx", "canvas-export-title"],
+  ])("draws %s's own title with the shared dialog header", (file, titleId) => {
+    const source = read(file);
+    expect(source).toMatch(new RegExp(`<OctantDialogHeader[^>]*titleId="${titleId}"`));
+    expect(source).not.toMatch(/<h2\b/);
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
@@ -8,14 +8,21 @@ import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { PullRequestChip } from "../code/PullRequestChip";
+import { modelRoleNamesFor } from "@octant/domain/model-role-names";
 import {
-  COORDINATOR_WORKER_STATE_WORDS,
-  coordinatorWorkerState,
-} from "../code/coordinatorWorkerPanel";
+  RUN_STATUS_PRESENTATION,
+  WORKER_STATE_PRESENTATION,
+} from "@octant/theme/work-presentation";
+import { coordinatorWorkerState } from "../code/coordinatorWorkerPanel";
+import { PullRequestChip } from "../code/PullRequestChip";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import { DiffStat } from "../ui/DiffStat";
+import { StatusMark } from "../ui/StatusMark";
 
 const BRIEF_SNIPPET_LIMIT = 240;
 
@@ -32,6 +39,7 @@ async function readProjectBriefDetails(input: {
   readonly octantInstructionsClient?: OctantInstructionsClient;
   readonly projectClient?: ProjectClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
+  readonly modelName?: ProjectWorkModelName;
 }): Promise<ProjectCoordinatorBriefDetails> {
   const [globalInst, projectInst, memoryView, routing] = await Promise.all([
     input.octantInstructionsClient?.read().catch(() => undefined),
@@ -49,14 +57,20 @@ async function readProjectBriefDetails(input: {
     .slice(0, 5)
     .map((entry) => trimSnippet(entry.content))
     .filter((entry): entry is string => entry !== undefined);
+  const roleName = routing === undefined ? undefined : modelRoleNamesFor(routing.configuration);
   const modelRoles = routing?.configuration.slots
     .filter((slot) => slot.candidates.length > 0)
     .slice(0, 6)
-    .map((slot) => ({
-      role: slot.label ?? String(slot.id),
-      model: String(slot.candidates[0]?.modelId ?? ""),
-    }))
-    .filter((entry) => entry.model.length > 0);
+    .flatMap((slot) => {
+      const primary = slot.candidates[0];
+      if (primary === undefined) return [];
+      return [
+        {
+          role: roleName?.(slot.id) ?? String(slot.id),
+          model: input.modelName?.(primary) ?? String(primary.modelId),
+        },
+      ];
+    });
   return {
     ...(orchestrationInstructions === undefined ? {} : { orchestrationInstructions }),
     ...(projectInstructions === undefined ? {} : { projectInstructions }),
@@ -83,17 +97,36 @@ async function dispatchCodeTurnPrompt(
     prompt: reference,
   });
   if (outcome.kind === "operation-failed") {
-    throw new Error(outcome.failure.message || "Could not send message.");
+    throw new Error(outcome.failure.message || "The message was refused.");
   }
   if (outcome.kind !== "provider-turn-state" || outcome.state !== "running") {
     throw new Error(
       (outcome.kind === "provider-turn-state" ? outcome.failure?.message : undefined) ||
-        "Could not start the turn.",
+        "The turn did not start.",
     );
   }
 }
 
-type ProjectReportFilter = "all" | "needs-you" | "mine" | "other";
+/** The name a person knows a model by, from the providers this window has read. */
+export type ProjectWorkModelName = (model: {
+  readonly providerInstanceId: unknown;
+  readonly modelId: unknown;
+}) => string;
+
+const REPORT_FILTERS = [
+  { id: "all", label: "All" },
+  { id: "needs-you", label: WORKER_STATE_PRESENTATION["needs-you"].label },
+  { id: "mine", label: "This conversation" },
+  { id: "other", label: "Other coordinators" },
+] as const;
+
+type ProjectReportFilter = (typeof REPORT_FILTERS)[number]["id"];
+
+/** "Couldn't <act>." and then the reason, when the failure carries one. */
+function couldNotSentence(act: string, error: unknown): string {
+  const reason = error instanceof Error ? error.message.trim() : "";
+  return reason.length === 0 ? `Couldn't ${act}.` : `Couldn't ${act}. ${reason}`;
+}
 
 export interface ProjectCoordinatorBriefDetails {
   readonly orchestrationInstructions?: string;
@@ -107,7 +140,7 @@ export interface ProjectCoordinatorBrief {
   readonly startingLabel: string;
   readonly autoReviewLabel: string;
   readonly onOpenSettings?: () => void;
-  /** Lazily loads Project instructions, memory, and active model roles when the drawer opens. */
+  /** Loads the Project's instructions, memory and model roles the first time the brief opens. */
   readonly loadDetails?: () => Promise<ProjectCoordinatorBriefDetails>;
 }
 
@@ -130,6 +163,7 @@ export function CodeProjectWork(props: {
   readonly octantInstructionsClient?: OctantInstructionsClient;
   readonly projectClient?: ProjectClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
+  readonly modelName?: ProjectWorkModelName;
   readonly onNewCoordinator?: () => void;
   readonly brief?: ProjectCoordinatorBrief;
 }) {
@@ -145,10 +179,11 @@ export function CodeProjectWork(props: {
   const [followUpTarget, setFollowUpTarget] = useState<string>();
   const [followUpText, setFollowUpText] = useState("");
   const [sendingFollowUp, setSendingFollowUp] = useState(false);
-  const [actionError, setActionError] = useState<string>();
-  const [briefDetails, setBriefDetails] = useState<ProjectCoordinatorBriefDetails>();
-  const [briefLoading, setBriefLoading] = useState(false);
-  const briefLoadedRef = useRef(false);
+  // A refused action says so under the report it was asked from.
+  const [actionError, setActionError] = useState<{
+    readonly reportId: string;
+    readonly message: string;
+  }>();
   const request = useRef<AbortController>(null);
 
   const loaded = useRef({ projectId, sequence: reportSequence, pages: 1 });
@@ -300,6 +335,7 @@ export function CodeProjectWork(props: {
             ...(props.nativeHarnessClient === undefined
               ? {}
               : { nativeHarnessClient: props.nativeHarnessClient }),
+            ...(props.modelName === undefined ? {} : { modelName: props.modelName }),
           })
       : undefined);
   const sendFollowUp =
@@ -351,8 +387,8 @@ export function CodeProjectWork(props: {
       : undefined);
   const links = (id: CodeThreadId, title: string) => (
     <>
-      <OctantButton variant="ghost" size="sm" onClick={() => props.onOpen(id, title)}>
-        {title}
+      <OctantButton onClick={() => props.onOpen(id, title)} size="sm" title={title} variant="ghost">
+        <span className="truncate">{title}</span>
       </OctantButton>
       <OctantButton
         variant="ghost"
@@ -373,135 +409,80 @@ export function CodeProjectWork(props: {
         </p>
         {props.onNewCoordinator === undefined ? null : (
           <OctantButton size="sm" variant="ghost" onClick={props.onNewCoordinator}>
-            New focused coordinator
+            New coordinator
           </OctantButton>
         )}
       </div>
       {props.brief === undefined ? null : (
-        <details
-          className="project-work__brief"
-          onToggle={(event) => {
-            if (
-              !event.currentTarget.open ||
-              briefLoadedRef.current ||
-              loadBriefDetails === undefined
-            )
-              return;
-            briefLoadedRef.current = true;
-            setBriefLoading(true);
-            void loadBriefDetails()
-              .then((details) => setBriefDetails(details))
-              .catch(() => {
-                briefLoadedRef.current = false;
-              })
-              .finally(() => setBriefLoading(false));
-          }}
-        >
-          <summary>Project brief &amp; orchestration rules</summary>
-          <p className="oct-row-detail">
-            Starting workers: {props.brief.startingLabel} · Automatic review:{" "}
-            {props.brief.autoReviewLabel}
-          </p>
-          {briefLoading ? <p className="oct-meta">Loading brief details…</p> : null}
-          {briefDetails?.modelRoles !== undefined && briefDetails.modelRoles.length > 0 ? (
-            <div className="project-work__brief-block">
-              <strong>Model roles</strong>
-              <p className="oct-row-detail">
-                {briefDetails.modelRoles
-                  .map((entry) => `${entry.role}: ${entry.model}`)
-                  .join(" · ")}
-              </p>
-            </div>
-          ) : null}
-          {briefDetails?.projectInstructions ? (
-            <div className="project-work__brief-block">
-              <strong>Project instructions</strong>
-              <p className="oct-row-detail">{briefDetails.projectInstructions}</p>
-            </div>
-          ) : null}
-          {briefDetails?.orchestrationInstructions ? (
-            <div className="project-work__brief-block">
-              <strong>Orchestration instructions</strong>
-              <p className="oct-row-detail">{briefDetails.orchestrationInstructions}</p>
-            </div>
-          ) : null}
-          {briefDetails?.memoryItems !== undefined && briefDetails.memoryItems.length > 0 ? (
-            <div className="project-work__brief-block">
-              <strong>
-                Project memory (
-                {String(briefDetails.memoryCount ?? briefDetails.memoryItems.length)})
-              </strong>
-              <ul>
-                {briefDetails.memoryItems.map((entry, idx) => (
-                  <li key={idx} className="oct-row-detail">
-                    {entry}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {props.brief.onOpenSettings === undefined ? null : (
-            <OctantButton size="sm" variant="ghost" onClick={props.brief.onOpenSettings}>
-              Edit Orchestration settings
-            </OctantButton>
-          )}
-        </details>
+        <ProjectBrief
+          brief={props.brief}
+          {...(loadBriefDetails === undefined ? {} : { load: loadBriefDetails })}
+        />
       )}
       {workers.length > 0 && (
-        <details>
-          <summary>
-            {workers.length} {workers.length === 1 ? "worker" : "workers"} · {working} working ·{" "}
-            Needs you ({needsYou})
-          </summary>
-          <ul>
-            {workers.map((worker) => (
-              <li key={worker.threadId}>
-                {links(worker.threadId, worker.title)}
-                <span>
-                  {COORDINATOR_WORKER_STATE_WORDS[coordinatorWorkerState(worker)]} ·{" "}
-                  {coordinatorFor(worker.threadId, "roster")}
-                </span>
-              </li>
-            ))}
+        <OctantCollapsible
+          summary={
+            <span>
+              {workers.length} {workers.length === 1 ? "worker" : "workers"} · {working} working ·{" "}
+              Needs you ({needsYou})
+            </span>
+          }
+          summaryClassName="oct-row-detail"
+        >
+          <ul className="project-work__workers">
+            {workers.map((worker) => {
+              const standing = WORKER_STATE_PRESENTATION[coordinatorWorkerState(worker)];
+              return (
+                <li className="project-work__worker" key={worker.threadId}>
+                  {links(worker.threadId, worker.title)}
+                  <span className="project-work__worker-state oct-meta">
+                    <StatusMark state={standing} />
+                    <span>
+                      {standing.label} · {coordinatorFor(worker.threadId, "roster")}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
-        </details>
+        </OctantCollapsible>
       )}
       {reports.length > 0 && (
         <section aria-label="Project report">
           <div className="project-work__report-head">
             <h3>Project report</h3>
             {reports.length > 1 ? (
-              <div
+              <OctantToggleGroup<ProjectReportFilter>
                 aria-label="Filter Project reports"
-                className="project-work__filters"
-                role="group"
+                className="flex-wrap"
+                onValueChange={(value) => {
+                  if (value[0] !== undefined) setReportFilter(value[0]);
+                }}
+                value={[reportFilter]}
               >
-                {(
-                  [
-                    ["all", "All"],
-                    ["needs-you", "Needs you"],
-                    ["mine", "This conversation"],
-                    ["other", "Other coordinators"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <OctantButton
-                    aria-pressed={reportFilter === id}
-                    key={id}
-                    onClick={() => setReportFilter(id)}
-                    size="sm"
-                    type="button"
-                    variant={reportFilter === id ? "secondary" : "ghost"}
-                  >
-                    {label}
-                  </OctantButton>
+                {REPORT_FILTERS.map((filter) => (
+                  <OctantToggleGroupItem key={filter.id} value={filter.id}>
+                    {filter.label}
+                  </OctantToggleGroupItem>
                 ))}
-              </div>
+              </OctantToggleGroup>
             ) : null}
           </div>
           {filteredReports.length === 0 ? (
-            <p className="oct-meta">No reports match this filter.</p>
+            <p className="oct-row-detail project-work__no-match">
+              No reports match this filter.{" "}
+              <OctantButton
+                onClick={() => setReportFilter("all")}
+                size="sm"
+                type="button"
+                variant="link"
+              >
+                Show all
+              </OctantButton>
+            </p>
           ) : (
             filteredReports.map((report, index) => {
+              const reportId = String(report.operationId);
               const worker = byId.get(report.workerId);
               const pr = worker?.pullRequestSummaries?.items[0];
               const canSettle =
@@ -522,23 +503,7 @@ export function CodeProjectWork(props: {
                 (props.onRequestReview !== undefined
                   ? hasActiveOwnerCoordinator(report.workerId)
                   : reviewCoordinatorFor(report.workerId) !== undefined);
-              const diffParts: string[] = [];
-              if (report.evidence?.changedFiles !== undefined && report.evidence.changedFiles > 0) {
-                diffParts.push(
-                  `${String(report.evidence.changedFiles)} ${
-                    report.evidence.changedFiles === 1 ? "file" : "files"
-                  }`,
-                );
-              }
-              if (
-                report.evidence?.insertions !== undefined ||
-                report.evidence?.deletions !== undefined
-              ) {
-                diffParts.push(
-                  `+${String(report.evidence.insertions ?? 0)} −${String(report.evidence.deletions ?? 0)}`,
-                );
-              }
-              const followUpOpen = followUpTarget === String(report.operationId);
+              const followUpOpen = followUpTarget === reportId;
               return (
                 <article key={report.operationId} ref={index === 0 ? latestResult : undefined}>
                   <header>
@@ -546,9 +511,20 @@ export function CodeProjectWork(props: {
                     <span className="oct-meta min-w-0 max-w-full">
                       {coordinatorFor(report.workerId, "report")}
                     </span>
-                    {diffParts.length > 0 ? (
-                      <span className="oct-meta project-work__diff">{diffParts.join(" · ")}</span>
-                    ) : null}
+                  </header>
+                  <div className="project-work__facts">
+                    <span className="project-work__outcome">
+                      {report.state === "ambiguous" ? null : (
+                        <StatusMark state={RUN_STATUS_PRESENTATION[report.state]} />
+                      )}
+                      {report.state === "ambiguous"
+                        ? "Outcome unknown"
+                        : RUN_STATUS_PRESENTATION[report.state].label}
+                      {worker?.awaitingInput === true
+                        ? ` · ${WORKER_STATE_PRESENTATION["needs-you"].label}`
+                        : ""}
+                    </span>
+                    <ReportChanges evidence={report.evidence} />
                     {pr === undefined ? null : (
                       <PullRequestChip
                         checks={pr.checks}
@@ -559,77 +535,70 @@ export function CodeProjectWork(props: {
                           : { onOpen: () => props.onSelectPullRequest?.(pr.identity) })}
                       />
                     )}
-                    {canFollowUp ? (
-                      <OctantButton
-                        onClick={() => {
-                          if (followUpOpen) {
-                            setFollowUpTarget(undefined);
-                            setFollowUpText("");
-                          } else {
-                            setFollowUpTarget(String(report.operationId));
-                            setFollowUpText("");
-                          }
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Follow up
-                      </OctantButton>
-                    ) : null}
-                    {canRequestReview ? (
-                      <OctantButton
-                        disabled={reviewingId === String(report.workerId)}
-                        onClick={() => {
-                          setReviewingId(String(report.workerId));
-                          setActionError(undefined);
-                          void Promise.resolve(requestReview?.(report.workerId, report.title))
-                            .catch((error: unknown) => {
-                              setActionError(
-                                error instanceof Error && error.message.length > 0
-                                  ? error.message
-                                  : "Could not request review.",
-                              );
-                            })
-                            .finally(() => setReviewingId(undefined));
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Request review
-                      </OctantButton>
-                    ) : null}
-                    {canSettle ? (
-                      <OctantButton
-                        disabled={settlingId === String(report.workerId)}
-                        onClick={() => {
-                          setSettlingId(String(report.workerId));
-                          void Promise.resolve(props.onSettleWorker?.(report.workerId)).finally(
-                            () => setSettlingId(undefined),
-                          );
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Settle
-                      </OctantButton>
-                    ) : null}
-                  </header>
-                  <span className="project-work__outcome">
-                    {
-                      {
-                        completed: "Completed",
-                        waiting: "Waiting",
-                        failed: "Failed",
-                        interrupted: "Interrupted",
-                        ambiguous: "Outcome unknown",
-                      }[report.state]
-                    }
-                    {worker?.awaitingInput === true ? " · Needs you" : ""}
-                  </span>
+                  </div>
                   {report.summary && <p>{report.summary}</p>}
+                  {canFollowUp || canRequestReview || canSettle ? (
+                    <div className="project-work__actions">
+                      {canFollowUp ? (
+                        <OctantButton
+                          aria-expanded={followUpOpen}
+                          onClick={() => {
+                            setFollowUpTarget(followUpOpen ? undefined : reportId);
+                            setFollowUpText("");
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Follow up
+                        </OctantButton>
+                      ) : null}
+                      {canRequestReview ? (
+                        <OctantButton
+                          disabled={reviewingId === String(report.workerId)}
+                          onClick={() => {
+                            setReviewingId(String(report.workerId));
+                            setActionError(undefined);
+                            void Promise.resolve(requestReview?.(report.workerId, report.title))
+                              .catch((error: unknown) =>
+                                setActionError({
+                                  reportId,
+                                  message: couldNotSentence("request the review", error),
+                                }),
+                              )
+                              .finally(() => setReviewingId(undefined));
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Request review
+                        </OctantButton>
+                      ) : null}
+                      {canSettle ? (
+                        <OctantButton
+                          disabled={settlingId === String(report.workerId)}
+                          onClick={() => {
+                            setSettlingId(String(report.workerId));
+                            setActionError(undefined);
+                            void Promise.resolve(props.onSettleWorker?.(report.workerId))
+                              .catch((error: unknown) =>
+                                setActionError({
+                                  reportId,
+                                  message: couldNotSentence("settle the worker", error),
+                                }),
+                              )
+                              .finally(() => setSettlingId(undefined));
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Settle
+                        </OctantButton>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {followUpOpen ? (
                     <form
                       className="project-work__follow-up"
@@ -645,21 +614,20 @@ export function CodeProjectWork(props: {
                             setFollowUpTarget(undefined);
                             setFollowUpText("");
                           })
-                          .catch((error: unknown) => {
-                            setActionError(
-                              error instanceof Error && error.message.length > 0
-                                ? error.message
-                                : "Could not send follow-up.",
-                            );
-                          })
+                          .catch((error: unknown) =>
+                            setActionError({
+                              reportId,
+                              message: couldNotSentence("send the follow-up", error),
+                            }),
+                          )
                           .finally(() => setSendingFollowUp(false));
                       }}
                     >
                       <OctantInput
                         aria-label={`Follow-up for ${report.title}`}
-                        placeholder={`Send follow-up to ${report.title}…`}
-                        value={followUpText}
                         onChange={(event) => setFollowUpText(event.target.value)}
+                        placeholder={`Send a follow-up to ${report.title}`}
+                        value={followUpText}
                       />
                       <OctantButton
                         disabled={sendingFollowUp || followUpText.trim().length === 0}
@@ -682,6 +650,11 @@ export function CodeProjectWork(props: {
                       </OctantButton>
                     </form>
                   ) : null}
+                  {actionError?.reportId === reportId ? (
+                    <OctantAlert layout="row" tone="danger">
+                      {actionError.message}
+                    </OctantAlert>
+                  ) : null}
                 </article>
               );
             })
@@ -693,7 +666,6 @@ export function CodeProjectWork(props: {
           )}
         </section>
       )}
-      {actionError && <p role="status">{actionError}</p>}
       {failure && (
         <p role="status">
           {failure}{" "}
@@ -710,5 +682,100 @@ export function CodeProjectWork(props: {
         </p>
       )}
     </section>
+  );
+}
+
+/** Files and lines the worker's result changed, or nothing when the report does not say. */
+function ReportChanges({
+  evidence,
+}: Pick<CodeProjectReportPage["reports"][number], "evidence">): ReactNode {
+  const files = evidence?.changedFiles ?? 0;
+  const lines = evidence?.insertions !== undefined || evidence?.deletions !== undefined;
+  if (files === 0 && !lines) return null;
+  return (
+    <span className="oct-meta project-work__diff">
+      {files === 0 ? null : `${files.toLocaleString("en")} ${files === 1 ? "file" : "files"}`}
+      {files > 0 && lines ? " · " : null}
+      {lines ? (
+        <DiffStat additions={evidence?.insertions ?? 0} deletions={evidence?.deletions ?? 0} />
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * What the Project's coordinators work by: how workers start, whether results
+ * are reviewed on their own, and the roles, instructions and memory they read.
+ */
+function ProjectBrief(props: {
+  readonly brief: ProjectCoordinatorBrief;
+  readonly load?: () => Promise<ProjectCoordinatorBriefDetails>;
+}) {
+  const { brief, load } = props;
+  const [details, setDetails] = useState<ProjectCoordinatorBriefDetails>();
+  const [loading, setLoading] = useState(false);
+  const loaded = useRef(false);
+  return (
+    <OctantCollapsible
+      className="project-work__brief"
+      onToggle={(event) => {
+        if (!event.currentTarget.open || loaded.current || load === undefined) return;
+        loaded.current = true;
+        setLoading(true);
+        void load()
+          .then(setDetails)
+          .catch(() => {
+            loaded.current = false;
+          })
+          .finally(() => setLoading(false));
+      }}
+      summary={
+        <span>
+          Project brief{" "}
+          <span className="oct-meta">
+            Starting workers: {brief.startingLabel} · Automatic worker review:{" "}
+            {brief.autoReviewLabel}
+          </span>
+        </span>
+      }
+      summaryClassName="oct-row-detail"
+    >
+      {loading ? <p className="oct-meta">Loading the brief</p> : null}
+      <dl className="project-work__brief-facts">
+        {details?.modelRoles === undefined || details.modelRoles.length === 0 ? null : (
+          <>
+            <dt>Model roles</dt>
+            <dd>
+              {details.modelRoles.map((entry) => `${entry.role}: ${entry.model}`).join(" · ")}
+            </dd>
+          </>
+        )}
+        {details?.projectInstructions ? (
+          <>
+            <dt>Project instructions</dt>
+            <dd>{details.projectInstructions}</dd>
+          </>
+        ) : null}
+        {details?.orchestrationInstructions ? (
+          <>
+            <dt>Orchestration instructions</dt>
+            <dd>{details.orchestrationInstructions}</dd>
+          </>
+        ) : null}
+        {details?.memoryItems === undefined || details.memoryItems.length === 0 ? null : (
+          <>
+            <dt>Project memory ({details.memoryCount ?? details.memoryItems.length})</dt>
+            {details.memoryItems.map((entry, index) => (
+              <dd key={index}>{entry}</dd>
+            ))}
+          </>
+        )}
+      </dl>
+      {brief.onOpenSettings === undefined ? null : (
+        <OctantButton onClick={brief.onOpenSettings} size="sm" type="button" variant="ghost">
+          Edit in Settings
+        </OctantButton>
+      )}
+    </OctantCollapsible>
   );
 }

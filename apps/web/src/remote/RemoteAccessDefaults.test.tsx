@@ -132,7 +132,7 @@ describe("default modes on a browser the host's own person paired", () => {
     await screen.findByText("Notes");
     await chooseSelectFieldOption(
       user,
-      screen.getByRole("combobox", { name: "Default mode for this Project" }),
+      screen.getByRole("combobox", { name: "Default access for this Project" }),
       "Full access",
     );
     await screen.findByRole("dialog", { name: "Use Full access?" });

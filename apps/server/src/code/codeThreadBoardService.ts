@@ -67,6 +67,11 @@ export interface CodeBoardRuntimeActivity {
   readonly unconfirmedPullRequestSteps?: CodeBoardCard["unconfirmedPullRequestSteps"];
   /** The latest finished turn closed by asking the person to decide; absent means none. */
   readonly decisionPending?: boolean;
+  /**
+   * The thread's own latest turn ran to its end, so its card is Finished until
+   * the thread is settled. It never says that the work is complete.
+   */
+  readonly latestTurnEnded?: true;
 }
 
 export interface CodeBoardRuntimeSource {
@@ -111,15 +116,16 @@ export interface CodeBoardMetadataSource {
   ): CodeThreadOperationalMetadataView | Promise<CodeThreadOperationalMetadataView>;
 }
 
-export function boardRuntimeActivityFromWorks(
+/**
+ * The latest turn is the one that started last, read from the durable
+ * chronology the projection assigns each record. `updatedAt` cannot answer
+ * this: two turns can share a millisecond, and a record keeps the time it
+ * last moved rather than the time it began, so an older turn that a restart
+ * rewrote would otherwise outrank the turn that ran after it.
+ */
+function latestProviderTurn(
   works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
-  live: { readonly turnParkedOnPerson?: boolean } = {},
-): CodeBoardRuntimeActivity {
-  // The latest turn is the one that started last, read from the durable
-  // chronology the projection assigns each record. `updatedAt` cannot answer
-  // this: two turns can share a millisecond, and a record keeps the time it
-  // last moved rather than the time it began, so an older turn that a restart
-  // rewrote would otherwise outrank the turn that ran after it.
+): CodeBoardRuntimeWorkRecord | undefined {
   let latestTurn: CodeBoardRuntimeWorkRecord | undefined;
   for (const entry of works) {
     if (entry.work.kind !== "provider-turn") continue;
@@ -127,6 +133,34 @@ export function boardRuntimeActivityFromWorks(
       latestTurn = entry;
     }
   }
+  return latestTurn;
+}
+
+/**
+ * Whether the thread's own latest turn ran to its end: not failed, stopped or
+ * cut off. A turn the person rewound is no longer the thread's. It is looked up
+ * only where a turn completed, so a board of other threads asks nothing.
+ */
+export function latestCodeTurnEnded(
+  works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
+  rewoundTurnIds?: () => ReadonlySet<string>,
+): boolean {
+  if (!works.some(({ work }) => work.kind === "provider-turn" && work.state === "completed")) {
+    return false;
+  }
+  const removed = rewoundTurnIds?.();
+  const kept =
+    removed === undefined || removed.size === 0
+      ? works
+      : works.filter(({ work }) => !removed.has(String(work.id)));
+  return latestProviderTurn(kept)?.work.state === "completed";
+}
+
+export function boardRuntimeActivityFromWorks(
+  works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
+  live: { readonly turnParkedOnPerson?: boolean } = {},
+): CodeBoardRuntimeActivity {
+  const latestTurn = latestProviderTurn(works);
   const contributing = works.filter(
     (entry) => entry.work.kind !== "provider-turn" || entry === latestTurn,
   );
@@ -429,9 +463,14 @@ function buildCard(
   outsideContent: CodeBoardCard["outsideContent"],
   finishedReceipt?: ThreadBoardFinishedMark,
 ): CodeBoardCard {
+  const { deliverySatisfaction } = metadata;
   const derivation = deriveThreadBoardStatus({
     deliverySatisfaction:
-      entry.withoutDelivery === true ? "pending" : metadata.deliverySatisfaction,
+      entry.withoutDelivery === true
+        ? "pending"
+        : deliverySatisfaction === "pending" && activity.latestTurnEnded === true
+          ? "waiting"
+          : deliverySatisfaction,
     executing: activity.executing,
     awaitingInput: activity.awaitingInput,
     interrupted: activity.interrupted,
@@ -447,7 +486,7 @@ function buildCard(
     status: derivation.status,
     statusReason: derivation.reason,
     outcomeKind: metadata.outcomeKind,
-    deliverySatisfaction: metadata.deliverySatisfaction,
+    deliverySatisfaction,
     providerInstanceId: entry.thread.providerInstanceId,
     modelId: entry.thread.modelId,
     executing: activity.executing,

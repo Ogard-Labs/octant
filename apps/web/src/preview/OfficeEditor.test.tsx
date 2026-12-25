@@ -5,6 +5,7 @@ import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewChunk, PreviewManifest, PreviewTextReply } from "@octant/contracts/previews";
 import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import DocumentModule from "../dockModules/DocumentModule";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { useRef, type ReactNode } from "react";
 import {
   decodeCodeCheckoutId,
@@ -20,6 +21,7 @@ import {
   DocumentPaneActive,
   useDocumentComposer,
 } from "./documentComposer";
+import { OfficeEditButton, OfficeEditorScope } from "./OfficeEditor";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 
 const ready = {
@@ -192,13 +194,50 @@ it("retains the proposal beside current text after a conflict and never overwrit
     .mockResolvedValueOnce({ kind: "conflict" })
     .mockResolvedValueOnce({ ...ready, fileKey: "9".repeat(64), text: "Changed elsewhere\nNotes" });
   await user.click(button("Save"));
-  expect(await screen.findByText("Changed elsewhere")).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Current file" })).toHaveTextContent(
+    "Changed elsewhere",
+  );
+  expect(screen.getByText(/Copy your proposal/).closest(".callout")).toHaveAttribute(
+    "data-tone",
+    "warning",
+  );
   expect(await edit()).toHaveValue("Draft proposal");
   expect(button("Save")).toBeDisabled();
   await user.keyboard("{Escape}");
   expect(await edit()).toHaveValue("Draft proposal");
   await user.click(button("Cancel"));
   expect(text).toHaveBeenCalledTimes(3);
+});
+
+it("masks a sensitive file name in the dialog, while the file opens and once it is read", async () => {
+  const user = userEvent.setup();
+  const manifest = buildManifest({ kind: "document", displayName: "Ada@example.com.docx" });
+  const reply = Promise.withResolvers<PreviewTextReply>();
+  render(
+    <FileDisplayMaskContext value={{ enabled: true }}>
+      <OfficeEditorScope
+        canRetry={false}
+        manifest={manifest}
+        reconnecting={false}
+        refresh={undefined}
+        scope="primary"
+        text={() => reply.promise}
+      >
+        <OfficeEditButton
+          manifest={manifest}
+          selection={{ kind: "document", index: 0, text: "Draft" }}
+        />
+      </OfficeEditorScope>
+    </FileDisplayMaskContext>,
+  );
+  await user.click(button("Edit paragraph 1"));
+  expect(screen.getByRole("status")).toHaveTextContent("Opening file…");
+  expect(screen.getByRole("dialog")).toHaveTextContent("••••");
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("Ada");
+  await act(async () => reply.resolve({ ...ready, fileKey: manifest.sourceVersion.contentSha256 }));
+  await edit();
+  expect(screen.getByRole("dialog")).toHaveTextContent("••••");
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("Ada");
 });
 
 it("never uses an old selection against a newer package or after the active thread changes", async () => {
@@ -829,7 +868,7 @@ it("refuses a notes source that does not match the selected slide’s preview", 
   await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
   await user.click(await screen.findByRole("combobox", { name: "Slide text" }));
   await user.click(await screen.findByRole("option", { name: "Speaker notes" }));
-  expect(await screen.findByText(/can’t be matched/)).toBeVisible();
+  expect(await screen.findByText(/can't be matched/)).toBeVisible();
   expect(button("Save")).toBeDisabled();
   expect(text).toHaveBeenCalledTimes(1);
 });

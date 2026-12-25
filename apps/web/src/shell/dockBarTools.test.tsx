@@ -5,7 +5,8 @@ import { SidePanelPanes, type SidePanelPaneContent } from "./SidePanelPanes";
 import { AgentHierarchyPanel } from "../agents/AgentHierarchyPanel";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { SideChatPanel } from "../chat/SideChatPanel";
-import { decodeDesktopLease } from "@octant/contracts";
+import type { ThreadMentionClient } from "@octant/client-runtime";
+import { decodeDesktopLease, type MentionableThreadId } from "@octant/contracts";
 import { DesktopToolbar } from "../desktop/DesktopPane";
 import { DeviceToolbar } from "../device/DeviceToolbar";
 import { DockBarTestHost } from "./dockBarHost.test-support";
@@ -21,6 +22,25 @@ function hosted(placement: DockBarPlacement, node: React.ReactNode) {
     </DockBarContext.Provider>,
   );
   return () => handed.filter((items) => items !== undefined).at(-1) ?? [];
+}
+
+/** A Side Chat the computer is still opening, which already says what it is about. */
+function OpeningSideChat() {
+  const client: ThreadMentionClient = {
+    search: vi.fn(),
+    searchThread: vi.fn(),
+    resolve: vi.fn(),
+    openSideChat: () => new Promise(() => {}),
+    execute: vi.fn(),
+  };
+  return (
+    <SideChatPanel
+      client={client}
+      renderSidecar={() => null}
+      sourceThreadId={"00000000-0000-4000-8000-000000000101" as MentionableThreadId}
+      sourceTitle="Fix the build"
+    />
+  );
 }
 
 const entry: AgentHierarchyInputEntry = {
@@ -140,7 +160,7 @@ describe.each(placements)("a converted tool placed %s", (placement) => {
   });
 
   it("keeps the Side Chat's own row for what it is about", () => {
-    hosted(placement, <SideChatPanel renderSidecar={() => null} sourceTitle="Fix the build" />);
+    hosted(placement, <OpeningSideChat />);
     expect(screen.getByText("About Fix the build")).toBeInTheDocument();
     expect(screen.queryByText(/Side Chat about/)).toBeNull();
   });
@@ -157,7 +177,7 @@ describe("a converted tool placed where nothing hosts it", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Agents" })).toBeInTheDocument();
-    render(<SideChatPanel renderSidecar={() => null} sourceTitle="Fix the build" />);
+    render(<OpeningSideChat />);
     expect(screen.getByText("Side Chat about Fix the build")).toBeInTheDocument();
   });
 });

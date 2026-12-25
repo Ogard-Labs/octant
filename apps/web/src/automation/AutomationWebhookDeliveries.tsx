@@ -7,6 +7,7 @@ import type {
 } from "@octant/contracts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
 export type LoadWebhookDeliveries = (
@@ -115,9 +116,7 @@ export function AutomationWebhookDeliveries(props: {
             labelledBy={titleId}
             className="automation-webhook-delivery"
           >
-            <h2 className="octant-dialog__title" id={titleId}>
-              Webhook delivery
-            </h2>
+            <OctantDialogHeader title="Webhook delivery" titleId={titleId} />
             <p>
               {opened.request.method ?? "POST"}
               {opened.request.contentType === undefined ? "" : ` · ${opened.request.contentType}`}
@@ -160,11 +159,11 @@ export function AutomationWebhookDeliveries(props: {
               </pre>
             )}
             {opened.promptCut === true ? <p>The prompt is cut at 64 KiB.</p> : null}
-            <div className="octant-dialog__actions">
+            <OctantDialogFooter>
               <OctantButton type="button" variant="outline" onClick={() => setOpened(undefined)}>
                 Close
               </OctantButton>
-            </div>
+            </OctantDialogFooter>
           </OctantDialog>
         )}
       </OctantDialogPresence>

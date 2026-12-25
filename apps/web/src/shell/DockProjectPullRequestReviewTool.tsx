@@ -1,5 +1,6 @@
 import { pullRequestRowStateMark } from "../code/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { GitPullRequest } from "../ui/icons";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
@@ -664,40 +665,30 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       return quiet(workspace.status === "error" ? workspace.message : "Detail is unavailable.");
     }
     return (
-      <OctantEmpty
-        message={workspace.status === "error" ? workspace.message : "Detail is unavailable."}
-        state="neutral"
-        title="Review is unavailable"
+      <ToolUnavailable
+        reason={workspace.status === "error" ? workspace.message : "Its detail could not be read."}
+        title={toolCannotOpen("review")}
+        tool="review"
       />
     );
   }
 
   if (view.detail.state === "empty") {
-    const nothingCached = gitlab
-      ? "No detail is read for this merge request yet."
-      : "No authorized detail is cached for this pull request yet.";
+    const empty = {
+      title: gitlab
+        ? "Nothing read yet for this merge request"
+        : "Nothing read yet for this pull request",
+      detail: gitlab
+        ? "Its description, changes and checks show here once GitLab has sent them."
+        : "Its description, changes and checks show here once GitHub has sent them.",
+    };
     // On the page the reading pane has nothing else in it, so this is the
     // pane's one empty state, centred, in words a person reads: a bare
     // sentence at its top left read as a fault.
     if (page) {
-      return (
-        <OctantEmpty
-          detail={
-            gitlab
-              ? "Its description, changes and checks show here once GitLab has sent them."
-              : "Its description, changes and checks show here once GitHub has sent them."
-          }
-          icon={<GitPullRequest size={20} />}
-          layout="line"
-          title={
-            gitlab
-              ? "Nothing read yet for this merge request"
-              : "Nothing read yet for this pull request"
-          }
-        />
-      );
+      return <OctantEmpty {...empty} icon={<GitPullRequest size={20} />} layout="line" />;
     }
-    return <OctantEmpty message={nothingCached} state="neutral" title="Review" />;
+    return <OctantEmpty message={empty.detail} state="neutral" title={empty.title} />;
   }
 
   if (view.detail.state === "unavailable") {
@@ -705,7 +696,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       ? "GitLab could not return detail for this merge request."
       : "GitHub could not return detail for this pull request.";
     if (page) return quiet(unavailable);
-    return <OctantEmpty message={unavailable} state="neutral" title="Review is unavailable" />;
+    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} tool="review" />;
   }
 
   // A snapshot that includes GitLab also carries GitHub rows.

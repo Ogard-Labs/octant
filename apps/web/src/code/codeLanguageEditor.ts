@@ -28,7 +28,7 @@ export type CodeLanguageEditorState =
   | { readonly kind: "inactive" }
   | { readonly kind: "starting" }
   | { readonly kind: "ready"; readonly problems: number; readonly truncated: boolean }
-  /** The person turned the server off in Settings › Threads & files. */
+  /** The person turned the server off in Settings › Editor & terminal. */
   | { readonly kind: "off" }
   | { readonly kind: "unsupported-platform" }
   | { readonly kind: "refused"; readonly reason: CodeLanguageRefusalReason }
@@ -115,11 +115,11 @@ const REFUSAL_TEXT: Readonly<Record<CodeLanguageRefusalReason, string>> = {
   "path-outside-checkout": "the file resolves outside the checkout",
   "sandbox-read-denied": "sandbox restrictions block this file read on this computer",
   "no-reach": "this window cannot reach the thread",
-  "turned-off": "they are off in Settings › Threads & files",
+  "turned-off": "they are off in Settings › Editor & terminal",
   "no-language-server": "no language server reads this file",
   "confinement-unavailable": "this computer cannot confine a language server",
   "unsupported-platform": "this computer's platform is not supported",
-  "plan-read-only": "Plan threads are read-only",
+  "plan-read-only": "Plan access is read-only",
   "local-host-required": "only windows on this computer can start this server",
   "approval-required": "this server needs an approval first",
 };
@@ -159,7 +159,7 @@ export function languageStatusText(state: CodeLanguageEditorState): string | und
         state.truncated ? " (first 1,000 shown)" : ""
       }`;
     case "off":
-      return "Language services are off. Turn them on in Settings › Threads & files.";
+      return "Language services are off. Turn them on in Settings › Editor & terminal.";
     case "unsupported-platform":
       return "Language services are not available here: they run on macOS and Linux, and on Windows outside Strict.";
     case "refused":

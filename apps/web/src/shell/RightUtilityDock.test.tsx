@@ -215,7 +215,7 @@ describe("RightUtilityDock", () => {
     );
     expect(screen.queryByText("Live Browser")).toBeNull();
     expect(screen.getByRole("complementary", { name: "Side panel" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Browser is unavailable" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Browser can't open here" })).toBeVisible();
   });
 
   it("tears the dock down entirely only when the sidebar toggle closes", () => {
@@ -464,9 +464,12 @@ describe("RightUtilityDock beside the Environment card", () => {
       width.mockReturnValue(new DOMRect(0, 0, 560, 640));
       rerender(view(true, true));
       expect(dock.contains(inspector())).toBe(true);
-      const back = within(inspector()).getByRole("button", { name: "Back to tools" });
-      expect(back).toHaveFocus();
-      await user.click(back);
+      // The panel's own tabs stay over it, so there is no second way back.
+      expect(within(inspector()).queryByRole("button", { name: "Back to tools" })).toBeNull();
+      expect(screen.getByRole("tab", { name: "Browser" })).toBeVisible();
+      const close = within(inspector()).getByRole("button", { name: "Close Environment" });
+      expect(close).toHaveFocus();
+      await user.click(close);
       expect(onCloseTab).toHaveBeenCalledWith("environment");
       rerender(view(true, false));
       expect(screen.getByLabelText("Running page")).toBe(page);

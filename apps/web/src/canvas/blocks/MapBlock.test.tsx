@@ -4,7 +4,7 @@ import {
   CANVAS_MAP_TILE_ATTRIBUTION,
   CANVAS_MAP_TILE_MAX_CONCURRENT,
 } from "@octant/domain/canvas-map-tile-policy";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MapBlock, type CanvasMapTileRuntime } from "./MapBlock";
@@ -69,14 +69,20 @@ describe("MapBlock", () => {
     expect(loadTile).not.toHaveBeenCalled();
     expect(screen.queryByTestId("canvas-map-attribution")).not.toBeInTheDocument();
 
-    const initialZoomText = screen.getByTestId("canvas-map-zoom").textContent ?? "";
-    const initialZoom = Number(initialZoomText.replace(/^z/, ""));
+    // The zoom is a tile level, so it is said in the map's own name and never
+    // drawn beside the control.
+    const map = screen.getByRole("region", { name: /zoom \d+\. Arrow keys pan/ });
+    const zoomOf = () => Number(/zoom (\d+)/.exec(map.getAttribute("aria-label") ?? "")?.[1]);
+    const initialZoom = zoomOf();
+    const zoom = screen.getByRole("group", { name: "Map zoom" });
+    expect(zoom).not.toHaveTextContent(/\d/);
 
-    await user.click(screen.getByTestId("canvas-map-zoom-in"));
-    expect(screen.getByTestId("canvas-map-zoom")).toHaveTextContent(`z${String(initialZoom + 1)}`);
+    await user.click(within(zoom).getByRole("button", { name: "Zoom in" }));
+    expect(zoomOf()).toBe(initialZoom + 1);
 
-    await user.click(screen.getByTestId("canvas-map-zoom-out"));
-    expect(screen.getByTestId("canvas-map-zoom")).toHaveTextContent(`z${String(initialZoom)}`);
+    await user.click(within(zoom).getByRole("button", { name: "Zoom out" }));
+    expect(zoomOf()).toBe(initialZoom);
+    expect(within(zoom).getByRole("button", { name: "Fit map to stops" })).toHaveTextContent("Fit");
 
     // Clicking a numbered stop selects its marker and displays the callout card with note & coordinates.
     await user.click(screen.getByTestId("canvas-map-stop-fushimi"));
@@ -271,5 +277,29 @@ describe("MapBlock", () => {
       const renderedTiles = document.querySelectorAll("img.canvas-map__tile");
       expect(renderedTiles.length).toBeGreaterThanOrEqual(initialEntries.length);
     });
+  });
+
+  it("leaves out a coordinate's label where the scale stands over it, and keeps its line", () => {
+    const depots = decodeCanvasBlock({
+      blockId: "depots",
+      schemaVersion: 34,
+      kind: "map",
+      height: 180,
+      markers: [
+        { markerId: "north", label: "North depot", lat: 59.95, lng: 10.75 },
+        { markerId: "south", label: "South depot", lat: 58.15, lng: 8 },
+      ],
+    }) as CanvasMapBlock;
+    const { container } = render(<MapBlock block={depots} />);
+
+    const lines = [...container.querySelectorAll(".canvas-map__grid-line")];
+    const upright = lines.filter((line) => line.getAttribute("y1") === "0");
+    const labels = [...container.querySelectorAll(".canvas-map__grid-label")];
+    const along = labels.filter((label) => label.getAttribute("y") === "174");
+    expect(along).toHaveLength(upright.length - 1);
+    const scale = container.querySelector<HTMLElement>(".canvas-map__scale-bar");
+    for (const label of along) {
+      expect(Number(label.getAttribute("x"))).toBeGreaterThan(Number.parseInt(scale!.style.width));
+    }
   });
 });

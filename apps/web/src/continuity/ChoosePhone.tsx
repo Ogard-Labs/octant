@@ -10,6 +10,7 @@ import type { AccessActivityPort } from "@octant/client-runtime/access-activity-
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import type { PhoneLocation } from "./PhoneContinuation";
 import "../styles/conversation-inputs.css";
 
@@ -112,9 +113,7 @@ export default function ChoosePhone({
       onClose={onClose}
       className="continuation-dialog"
     >
-      <h2 className="octant-dialog__title" id={title}>
-        Continue on phone
-      </h2>
+      <OctantDialogHeader title="Continue on phone" titleId={title} />
       {notice ? (
         <p role="status">{notice}</p>
       ) : (
@@ -216,11 +215,11 @@ export default function ChoosePhone({
           )}
         </>
       )}
-      <div className="octant-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton variant="outline" onClick={onClose}>
           Close
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

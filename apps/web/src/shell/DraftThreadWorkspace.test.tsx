@@ -33,6 +33,7 @@ import type {
   GithubCloneCommandResponse,
   GithubCloneOperation,
 } from "@octant/contracts";
+import type { CodeSettings } from "@octant/contracts/code";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 
 const codeProjectId = "00000000-0000-4000-8000-000000000111" as ProjectId;
@@ -78,6 +79,11 @@ const projects = [
     binding: { canonicalRoot: "" },
   },
 ] as unknown as ReadonlyArray<ProjectSummary>;
+
+const codeSettings = {
+  defaultExecutionPolicy: "approval-gated",
+  defaultPermissionPersistence: "current-session",
+} as CodeSettings;
 
 const baseProps = {
   mode: "chat" as const,
@@ -361,7 +367,7 @@ describe("DraftThreadWorkspace", () => {
       );
       render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
       expect(
-        await screen.findByText(/Worker models vary by role.*Builder prefers standard.*Settings/),
+        await screen.findByText(/Worker models vary by role.*Builder prefers Standard.*Settings/),
       ).toBeVisible();
       expect(screen.queryByText(/Project overrides/)).toBeNull();
     });
@@ -378,7 +384,7 @@ describe("DraftThreadWorkspace", () => {
       );
       modelRouting.client.routing.mockResolvedValue(settings(slot("default", "updated")));
       rerender(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
-      expect(await screen.findByText(/Builder prefers updated/)).toBeVisible();
+      expect(await screen.findByText(/Builder prefers Updated/)).toBeVisible();
     });
 
     it("shows the Project's preferred Builder and points to Models for its overrides", async () => {
@@ -389,7 +395,7 @@ describe("DraftThreadWorkspace", () => {
       render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
       expect(
         await screen.findByText(
-          /Builder prefers local.*Project overrides Settings for Builder, Reviewer/,
+          /Builder prefers Local.*Project overrides Settings for Builder, Reviewer/,
         ),
       ).toBeVisible();
       await userEvent.click(screen.getByRole("button", { name: /Project overview.*Models/ }));
@@ -467,8 +473,8 @@ describe("DraftThreadWorkspace", () => {
     );
 
     expect(screen.queryByText("Audit Chat")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Project: No project" }));
-    await user.click(screen.getByRole("option", { name: /No project/ }));
+    await user.click(screen.getByRole("button", { name: "Project: No Project" }));
+    await user.click(screen.getByRole("option", { name: /No Project/ }));
     expect(onSelectUnfiled).toHaveBeenCalledOnce();
   });
 
@@ -893,6 +899,7 @@ describe("DraftThreadWorkspace", () => {
         {...baseProps}
         mode="code"
         projectId={codeProjectId}
+        projects={[{ ...projects[0], id: codeProjectId, name: "my-repo" } as ProjectSummary]}
         projectName="my-repo"
         branchName="feature/test"
         approvalLabel="Approval gated"
@@ -904,7 +911,9 @@ describe("DraftThreadWorkspace", () => {
     await user.click(screen.getByRole("button", { name: /^Where this thread works/ }));
     expect(screen.getByRole("button", { name: /^Start from/ })).toHaveTextContent("feature/test");
     await user.keyboard("{Escape}");
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Ask first");
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Ask first",
+    );
   });
 
   it("forwards the access posture the code composer submitted with", async () => {
@@ -921,7 +930,7 @@ describe("DraftThreadWorkspace", () => {
     );
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Plan this change");
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
@@ -1243,7 +1252,7 @@ describe("DraftThreadWorkspace", () => {
     ["code", "Octant", "Knowledge"],
     ["work", "Knowledge", "Octant"],
   ] as const)(
-    "lists only compatible saved Projects and New Project from folder for %s",
+    "lists only compatible saved Projects and Add Project from folder for %s",
     async (mode, compatible, incompatible) => {
       const user = userEvent.setup();
       render(<DraftThreadWorkspace {...baseProps} mode={mode} projects={projects} />);
@@ -1251,7 +1260,7 @@ describe("DraftThreadWorkspace", () => {
       await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
       expect(screen.getByRole("option", { name: new RegExp(compatible) })).toBeVisible();
       expect(screen.queryByRole("option", { name: new RegExp(incompatible) })).toBeNull();
-      expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
+      expect(screen.getByRole("option", { name: "Add Project from folder…" })).toBeVisible();
       expect(screen.queryByRole("option", { name: "No folder" })).toBeNull();
     },
   );
@@ -1302,10 +1311,10 @@ describe("DraftThreadWorkspace", () => {
     expect(selector).toHaveAttribute("data-variant", "outline");
     await user.click(selector);
     expect(screen.getByText(/A Git repository is required/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Open Threads & files settings" }));
+    await user.click(screen.getByRole("button", { name: "Open Threads settings" }));
     expect(onOpenCodeSettings).toHaveBeenCalledOnce();
     await user.click(selector);
-    await user.click(screen.getByRole("option", { name: "New Project from folder…" }));
+    await user.click(screen.getByRole("option", { name: "Add Project from folder…" }));
     expect(onAttachFolder).toHaveBeenCalledOnce();
 
     view.rerender(<DraftThreadWorkspace {...props} projects={projects} providerGroups={groups} />);
@@ -1334,11 +1343,53 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByText(/A Git repository is required/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    const row = screen.getByRole("option", { name: /^No project/ });
+    const row = screen.getByRole("option", { name: /^No Project/ });
     expect(row).not.toHaveAttribute("aria-disabled", "true");
     expect(row).toHaveTextContent("~/Octant/Code");
     await user.click(row);
     expect(onEnsureDefaultProject).toHaveBeenCalledWith("code");
+  });
+
+  it("starts at the access of the Project the draft names, and at none until it is known", () => {
+    const [octant] = projects;
+    const named = (id: string, own: object) =>
+      ({ ...octant, id: id as ProjectId, name: id, ...own }) as ProjectSummary;
+    const choices = [
+      named("plain", {}),
+      named("careful", { defaultPermissionMode: "plan" }),
+      named("open", { defaultPermissionMode: "full-access" }),
+    ];
+    const draft = (
+      projectId: string | undefined,
+      settings: CodeSettings | null,
+      listed = choices,
+    ) => (
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="code"
+        codeSettings={settings}
+        projects={listed}
+        {...(projectId === undefined ? {} : { projectId: projectId as ProjectId })}
+        onCreateCodeThread={vi.fn()}
+        onSelectProject={vi.fn()}
+      />
+    );
+    const shown = () =>
+      screen.queryByRole("button", { name: /^Access:/ })?.getAttribute("aria-label");
+    const { rerender } = render(draft("careful", null));
+    expect(shown()).toBeUndefined();
+    rerender(draft("careful", codeSettings, []));
+    expect(shown()).toBeUndefined();
+    for (const [project, access] of [
+      ["careful", "Access: Plan"],
+      ["open", "Access: Full access"],
+      ["plain", "Access: Ask first"],
+      ["careful", "Access: Plan"],
+      [undefined, "Access: Ask first"],
+    ] as const) {
+      rerender(draft(project, codeSettings));
+      expect(shown()).toBe(access);
+    }
   });
 
   it("keeps the draft and creates a private folder only on Send after clearing a Code Project", async () => {
@@ -1357,7 +1408,7 @@ describe("DraftThreadWorkspace", () => {
         providerGroups={modelPickerGroups()}
         selectedProviderInstanceId={provider}
         selectedModelId={decodeProviderModelId("claude-sonnet-4")}
-        defaultPermissionPersistence="project-default"
+        codeSettings={{ ...codeSettings, defaultPermissionPersistence: "project-default" }}
         defaultFolder="/Users/ada/Octant"
         codeDefaultFolderThreads
         codeScratchFolders
@@ -1368,15 +1419,15 @@ describe("DraftThreadWorkspace", () => {
     );
     const prompt = screen.getByRole("textbox", { name: "First message" });
     await user.type(prompt, "Plan a search tool");
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
     expect(screen.getByRole("button", { name: /^Where this thread works/ })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project: Octant" }));
-    const row = screen.getByRole("option", { name: /^No project/ });
+    const row = screen.getByRole("option", { name: /^No Project/ });
     expect(row).toHaveTextContent("Start in a new folder for this thread");
     await user.click(row);
 
-    expect(screen.getByRole("button", { name: "Project: No project" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Project: No Project" })).toHaveAttribute(
       "data-variant",
       "ghost",
     );
@@ -1384,7 +1435,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByText(/Choose a Project before sending/)).toBeNull();
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(prompt);
     expect(prompt).toHaveValue("Plan a search tool");
-    expect(screen.getByRole("button", { name: "Mode: Plan" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Access: Plan" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Provider and model" })).toHaveTextContent(
       "Claude Sonnet 4",
     );
@@ -1408,7 +1459,7 @@ describe("DraftThreadWorkspace", () => {
     expect(onEnsureDefaultProject).not.toHaveBeenCalled();
   });
 
-  it("keeps No project unavailable for coordinators and when Git is required", async () => {
+  it("keeps No Project unavailable for coordinators and when Git is required", async () => {
     const user = userEvent.setup();
     const props = {
       ...baseProps,
@@ -1428,12 +1479,12 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Project: Octant" }));
-    expect(screen.queryByRole("option", { name: /^No project/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /^No Project/ })).toBeNull();
     await user.keyboard("{Escape}");
 
     rerender(<DraftThreadWorkspace {...props} codeDefaultFolderThreads={false} />);
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    expect(screen.getByRole("option", { name: "No project" })).toHaveAttribute(
+    expect(screen.getByRole("option", { name: "No Project" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -1455,12 +1506,12 @@ describe("DraftThreadWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    const row = screen.getByRole("option", { name: /^No project/ });
+    const row = screen.getByRole("option", { name: /^No Project/ });
     expect(row).toHaveTextContent("~/Octant/Work");
     expect(row.textContent ?? "").not.toContain("//Work");
   });
 
-  it("hides scratch Projects from the Work Project selector and submits No project without calling ensure-default-project", async () => {
+  it("hides scratch Projects from the Work Project selector and submits No Project without calling ensure-default-project", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     const onEnsureDefaultProject = vi.fn();
@@ -1486,11 +1537,11 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
 
-    const selector = screen.getByRole("button", { name: "Project: No project" });
+    const selector = screen.getByRole("button", { name: "Project: No Project" });
     await user.click(selector);
     expect(screen.getByRole("option", { name: /Knowledge/ })).toBeVisible();
     expect(screen.queryByRole("option", { name: /Hidden Scratch Thread/ })).toBeNull();
-    const noProjectOption = screen.getByRole("option", { name: /No project/ });
+    const noProjectOption = screen.getByRole("option", { name: /No Project/ });
     expect(noProjectOption).toHaveTextContent("Start in a new folder for this thread");
     await user.click(noProjectOption);
     expect(onEnsureDefaultProject).not.toHaveBeenCalled();
@@ -1652,7 +1703,7 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Project: No project" }));
+    await user.click(screen.getByRole("button", { name: "Project: No Project" }));
     await user.click(screen.getByRole("option", { name: /Octant/ }));
     const workspace = screen.getByRole("button", { name: /^Where this thread works/ });
     expect(workspace).toHaveTextContent("New worktree");
@@ -1900,20 +1951,20 @@ describe("DraftThreadWorkspace", () => {
 
     const prompt = screen.getByRole("textbox", { name: "First message" });
     await user.type(prompt, "Keep this exact prompt");
-    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(screen.getByRole("button", { name: /^Access:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: /Full access/ }));
     await user.click(await screen.findByRole("button", { name: "Use Full access" }));
 
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(screen.getByRole("option", { name: "New Project from folder…" }));
+    await user.click(screen.getByRole("option", { name: "Add Project from folder…" }));
     await user.click(await screen.findByRole("button", { name: "Select" }));
 
     expect(onCreateProject).toHaveBeenCalledWith("code", "new-repository", "R".repeat(43), true);
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
       "Keep this exact prompt",
     );
-    expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
-      "Mode: Full access",
+    expect(screen.getByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Full access",
     );
     expect(screen.getByRole("button", { name: "Project: new-repository" })).toBeVisible();
   });
@@ -2027,9 +2078,9 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByTestId("host-selector")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "GitHub repository" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Add Project from folder…" })).toBeVisible();
     expect(
-      screen.getByRole("option", { name: "New Project from GitHub repository…" }),
+      screen.getByRole("option", { name: "Add Project from GitHub repository…" }),
     ).toBeVisible();
   });
 
@@ -2052,21 +2103,21 @@ describe("DraftThreadWorkspace", () => {
     expect(project.closest(".composer-tray")).not.toBeNull();
 
     await user.click(project);
-    await user.click(screen.getByRole("option", { name: "New Project from folder…" }));
-    expect(screen.getByRole("dialog", { name: "Create Project" })).toBeVisible();
+    await user.click(screen.getByRole("option", { name: "Add Project from folder…" }));
+    expect(screen.getByRole("dialog", { name: "Add Project" })).toBeVisible();
   });
 
-  it("omits New Project from GitHub when the GitHub clients are unavailable", async () => {
+  it("omits Add Project from GitHub when the GitHub clients are unavailable", async () => {
     const user = userEvent.setup();
     render(<DraftThreadWorkspace {...baseProps} mode="code" projects={projects} />);
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Add Project from folder…" })).toBeVisible();
     expect(
-      screen.queryByRole("option", { name: "New Project from GitHub repository…" }),
+      screen.queryByRole("option", { name: "Add Project from GitHub repository…" }),
     ).toBeNull();
   });
 
-  it("omits New Project from GitHub when the GitHub plugin is not effective", async () => {
+  it("omits Add Project from GitHub when the GitHub plugin is not effective", async () => {
     const user = userEvent.setup();
     // The clients are present, so only the plugin gate can keep the managed
     // clone flow out of the menu.
@@ -2083,9 +2134,9 @@ describe("DraftThreadWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Add Project from folder…" })).toBeVisible();
     expect(
-      screen.queryByRole("option", { name: "New Project from GitHub repository…" }),
+      screen.queryByRole("option", { name: "Add Project from GitHub repository…" }),
     ).toBeNull();
   });
 
@@ -2106,7 +2157,7 @@ describe("DraftThreadWorkspace", () => {
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep this draft");
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(screen.getByRole("option", { name: "New Project from GitHub repository…" }));
+    await user.click(screen.getByRole("option", { name: "Add Project from GitHub repository…" }));
     // The catalogue loads lazily, which passed the 1 s default in a full run.
     await user.click(await screen.findByText("octant/atlas-docs", {}, { timeout: 5_000 }));
     await user.click(await screen.findByRole("button", { name: "Clone repository" }));

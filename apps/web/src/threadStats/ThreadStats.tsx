@@ -30,7 +30,22 @@ export function ThreadStatsBlock() {
     () => (scope.summary === undefined ? [] : threadStats(threadStatsInputOf(scope.summary))),
     [scope.summary],
   );
-  if (!meter.visible || stats.length === 0) return null;
+  if (!meter.visible || scope.summary === undefined) return null;
+  const details = (
+    <OctantButton
+      className="thread-stats__details"
+      onClick={scope.openDetail}
+      size="sm"
+      type="button"
+      variant="ghost"
+    >
+      <span>Turn details</span>
+      <ChevronRight aria-hidden="true" size={16} />
+    </OctantButton>
+  );
+  // Turns with no figure to add up still have a time and an outcome each. The
+  // context ring is not there without a figure, so this row is the way to them.
+  if (stats.length === 0) return details;
   const summary = stats.filter((stat) => stat.key === "turns" || stat.key === "cost");
   const readings = [
     { label: "Speed", stat: stats.find((stat) => stat.key === "speed") },
@@ -75,16 +90,7 @@ export function ThreadStatsBlock() {
           ))}
         </div>
       )}
-      <OctantButton
-        className="thread-stats__details"
-        onClick={scope.openDetail}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        <span>Turn details</span>
-        <ChevronRight aria-hidden="true" size={16} />
-      </OctantButton>
+      {details}
     </div>
   );
 }

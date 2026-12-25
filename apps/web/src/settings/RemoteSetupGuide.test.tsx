@@ -10,7 +10,7 @@ describe("remote setup", () => {
     render(<RemoteSetupGuide canConfigureHost={true} onContinue={open} />);
     const guide = screen.getByRole("region", { name: "What do you want to do remotely?" });
     expect(within(guide).getByRole("radio", { name: "Control an Octant computer" })).toBeChecked();
-    expect(guide).toHaveTextContent("Files, providers and the journal stay on that computer.");
+    expect(guide).toHaveTextContent("Files, providers and thread history stay on that computer.");
     expect(open).not.toHaveBeenCalled();
     await user.click(within(guide).getByRole("button", { name: "Continue to pairing" }));
     expect(open).toHaveBeenLastCalledWith("control-host");
@@ -74,7 +74,9 @@ describe("remote setup", () => {
     await user.click(screen.getByRole("radio", { name: "Control an Octant computer" }));
 
     expect(
-      screen.getByText(/Open Settings › Remote access in the Octant desktop app on that computer/),
+      screen.getByText(
+        /Open Settings › Computers & devices in the Octant desktop app on that computer/,
+      ),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Continue to pairing" })).toBeNull();
     expect(open).not.toHaveBeenCalled();

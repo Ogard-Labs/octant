@@ -105,7 +105,7 @@ export function ChildWorktreeSourceSection(props: {
         <p role="status">Saving the agent's source. This can take up to 30 seconds.</p>
       ) : null}
       {failure === undefined ? null : <OctantAlert tone="danger">{failure}</OctantAlert>}
-      <div className="project-dialog__actions">
+      <div className="octant-dialog__actions">
         <OctantButton
           disabled={busy}
           onClick={() => setRefresh((value) => value + 1)}

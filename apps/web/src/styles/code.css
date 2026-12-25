@@ -55,11 +55,11 @@
 .code-delivery-pane__toolbar {
   display: flex;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--oct-pane-header-h);
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
   background: var(--oct-surface);
 }
@@ -597,10 +597,15 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-project-views {
   display: grid;
   min-height: var(--oct-nav-row-h);
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 4px;
   margin: 0;
+}
+
+/* The filter keeps the row's end where nothing can be folded. */
+.code-project-views > .code-project-views__filter {
+  grid-column: 3;
 }
 
 /* Quiet Projects header shown in the scope slot when no custom views exist and
@@ -795,21 +800,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-height: 0;
 }
 
-.code-project-views__editor .project-dialog__actions {
-  flex-wrap: wrap;
+.code-project-views__editor .octant-dialog__actions {
   flex-shrink: 0;
-}
-
-/* Reserve room for the fields even when a validation message takes several
-   lines. The dialog still names the full action and its object. */
-@container (width < 12rem) {
-  .code-project-views__editor .project-dialog__header span {
-    display: none;
-  }
-
-  .code-project-views__editor .project-dialog__header h1 {
-    font-size: var(--oct-text-sm);
-  }
 }
 
 /* The heading already identifies the view. Keep the verb and Cancel together
@@ -820,7 +812,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   }
 }
 
-.code-project-views__editor .project-dialog__actions button {
+.code-project-views__editor .octant-dialog__actions button {
   max-width: 100%;
   min-height: round(2rem, 2px);
   height: auto;
@@ -1416,23 +1408,16 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* The small dialogs a row opens: a title, one line of what it is for, the
    fields, and Done at the trailing edge. */
 .code-where-dialog {
-  --octant-dialog-width: 380px;
+  --octant-dialog-width: var(--oct-dialog-sm);
 }
 
-.code-where-dialog__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-}
-
-.code-where-dialog__lead {
+.code-where-dialog__note {
   margin: var(--oct-space-1) 0 var(--oct-space-3);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
 }
 
-.code-where-dialog__lead code {
+.code-where-dialog .octant-dialog__description code {
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }
@@ -1441,12 +1426,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-}
-
-.code-where-dialog__actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--oct-space-4);
 }
 
 /* The editor's own header, drawn only where no dock tile hosts its actions:
@@ -1599,7 +1578,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   color: var(--oct-success-fg);
 }
 
-.code-diff-pane__file-status[data-change="deleted"] {
+.code-diff-pane__file-status:is([data-change="deleted"], [data-change="conflict"]) {
   color: var(--oct-danger-fg);
 }
 

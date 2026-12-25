@@ -304,7 +304,7 @@ const RESTORE_POINTS_UNREADABLE =
 const REWIND_FILES_UNAVAILABLE: Readonly<Record<CodeRewindFilesUnavailableReason, string>> = {
   "server-project":
     "A thread in a Project on a server takes no checkpoints, so only its conversation can be rewound. Git on the server is the way back for files.",
-  plan: "This thread is in Plan, which changes no files, so only its conversation can be rewound.",
+  plan: "This thread has Plan access, which changes no files, so only its conversation can be rewound.",
   unrecorded:
     "A turn after this point changed files without a recorded checkpoint, so the files cannot be put back. Rewind the conversation only.",
   unreadable: "The checkout could not be read, so the files cannot be put back. Try again.",
@@ -4882,14 +4882,14 @@ export class CodeOperationService {
     }
     const { thread, checkout } = scope;
     if (thread.executionPolicy === "plan")
-      return unavailable("Plan cannot capture the current checkout for this comparison.");
+      return unavailable("Plan access cannot capture the current checkout for this comparison.");
     const readSource = () => this.#options.events.reviewSource?.(thread.id, query.turnOperationId);
     const source = readSource();
     if (source?.checkoutId !== undefined && source.checkoutId !== checkout.id)
       return unavailable(changedCheckout);
     if (source?.checkoutId === undefined || source.checkpoint === undefined)
       return unavailable(
-        "This message has no readable starting checkpoint. Plan turns do not capture one.",
+        "This message has no readable starting checkpoint. Turns with Plan access do not capture one.",
       );
     const compare = this.#options.git.changesSince;
     if (checkout.kind === "remote-root" || checkout.kind === "plain-folder" || !compare)
@@ -8799,7 +8799,7 @@ export class CodeOperationService {
           operationId,
           "unauthorized",
           outcome.reason === "plan"
-            ? "Plan changes nothing on GitLab."
+            ? "Plan access changes nothing on GitLab."
             : outcome.reason === "comments-not-allowed"
               ? "This Project's choice does not cover this comment (it is off, or the thread has read outside content), so the comment needs the person's approval for this act."
               : "This Project has no GitLab project Octant could resolve. Nothing reached GitLab.",

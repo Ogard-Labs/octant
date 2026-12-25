@@ -30,7 +30,7 @@ describe("useWorkSettings", () => {
 
     await waitFor(() => expect(result.current.status).toBe("unsupported"));
     expect(result.current.message).toBe(
-      "Settings for older folder threads are unavailable on this computer.",
+      "Settings for folder threads are unavailable on this computer.",
     );
   });
 

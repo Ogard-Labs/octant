@@ -1,7 +1,7 @@
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ExtensionImportSource } from "@octant/contracts/browser-extensions";
 import { useEffect, useState } from "react";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
 export interface BrowserExtensionImportDialogProps {
@@ -109,9 +109,9 @@ export function BrowserExtensionImportDialog(props: BrowserExtensionImportDialog
   }
 
   return (
-    <OctantConfirmDialog
+    <OctantFormDialog
       confirmDisabled={picked === undefined}
-      confirmLabel="Import"
+      confirmLabel="Import extension"
       details={
         sources.kind === "ready" && all.length > 0 ? (
           <div className="host-settings__controls">
@@ -172,6 +172,6 @@ export function BrowserExtensionImportDialog(props: BrowserExtensionImportDialog
       into its own folder; it never opens that browser’s profile. The copy is off until you enable
       it in a profile, and it never runs in a Private page. Some extensions may not work here,
       because Octant’s browser supports only part of what Chrome extensions can do.
-    </OctantConfirmDialog>
+    </OctantFormDialog>
   );
 }

@@ -618,7 +618,7 @@ governed by external stacks.
   `apps/server/src/process/` so per-tool launchers cannot drift.
 - **Per-thread network egress policy.** Today's profiles grant `(allow network*)` unconditionally.
   This design replaces that with a thread-resolved egress policy: `none` (default for Work
-  document work and Plan mode), `provider-endpoints-only` (**default for Code approval-gated
+  document work and Plan access), `provider-endpoints-only` (**default for Code approval-gated
   threads** — maintainer decision 2026-08-12), or `unrestricted` (Code full-access only, or an
   explicit network approval under section 8.4). The policy resolves in the tool-call policy engine
   and materializes in the Seatbelt profile at launch. V1 OS enforcement is two-level (`none` /

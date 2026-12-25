@@ -121,7 +121,7 @@ describe("first-run handoff readiness", () => {
     } as const;
     const handoff = resolve(ready);
     expect(handoff.ready).toBe(true);
-    expect(handoff.facts[1]).toMatchObject({ ready: true, detail: "No project" });
+    expect(handoff.facts[1]).toMatchObject({ ready: true, detail: "No Project" });
     expect(handoff.primary).toEqual({
       kind: "start-thread",
       label: "Start a thread",

@@ -11,8 +11,9 @@ import { buildModelPickerGroups } from "@octant/domain";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import type { ProviderController } from "../providers/useProviderController";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable } from "../shell/ToolUnavailable";
+import { RefreshCw } from "../ui/icons";
 import { SideChatPanel } from "./SideChatPanel";
 import { useChatController, type ChatReadCursorStore } from "./useChatController";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -84,10 +85,12 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
         // thread as the restored one.
         tab.sidecarThreadId !== undefined &&
         String(tab.sidecarThreadId) !== String(sidecarThreadId) ? (
-          <OctantAlert className="side-chat__empty" tone="warning">
-            This tab&rsquo;s Side Chat conversation no longer exists. Close the tab and open Side
-            Chat again from the thread.
-          </OctantAlert>
+          <ToolUnavailable
+            reason="Close this tab and open Side Chat again from the thread."
+            failed
+            title="This conversation no longer exists"
+            tool="side-chat"
+          />
         ) : (
           <SideChatSidecarSurface
             key={String(sidecarThreadId)}
@@ -166,14 +169,13 @@ function SideChatSidecarSurface(props: {
   );
   if (controller.status === "disconnected" && controller.activeView === undefined) {
     return (
-      <div className="side-chat__empty">
-        <OctantAlert tone="warning">
-          {controller.errorMessage ?? "This Side Chat conversation could not be opened."}
-        </OctantAlert>
-        <OctantButton onClick={controller.retry} size="sm" type="button" variant="secondary">
-          Try again
-        </OctantButton>
-      </div>
+      <ToolUnavailable
+        action={{ label: "Try again", onClick: controller.retry, glyph: RefreshCw }}
+        reason={controller.errorMessage ?? "This computer did not answer."}
+        failed
+        title="This conversation can't be read"
+        tool="side-chat"
+      />
     );
   }
   return (

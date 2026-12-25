@@ -15,6 +15,11 @@ export interface ThreadAttentionSignal {
   readonly projectId?: string;
 }
 
+/** A signal that asks something of the person, which a finished turn does not. */
+export type AskingThreadSignal = ThreadAttentionSignal & {
+  readonly reason: Exclude<ThreadAttentionReason, "turn-finished">;
+};
+
 /**
  * A turn that stopped without finishing: it failed, or a provider usage limit
  * holds it. A stop is announced in place of "Turn finished" but is its own
@@ -67,10 +72,10 @@ export const EMPTY_THREAD_ATTENTION: ReadonlySet<string> = new Set<string>();
 
 /**
  * The Inbox, its count and the dock badge hold what needs the person. A
- * finished turn is announced once and listed under To review, so it never
+ * finished turn is announced once and listed under Finished, so it never
  * counts here.
  */
-export function needsThePerson(signal: ThreadAttentionSignal): boolean {
+export function needsThePerson(signal: ThreadAttentionSignal): signal is AskingThreadSignal {
   return signal.reason !== "turn-finished";
 }
 

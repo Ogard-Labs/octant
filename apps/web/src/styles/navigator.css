@@ -181,18 +181,33 @@
   background: var(--oct-fill-2);
 }
 
-.navigator-panel--workspace > .active-work-digest {
-  width: min(calc(100% - var(--oct-space-8)), 760px);
-  margin: var(--oct-space-3) auto var(--oct-space-1);
-}
-
-/* With no model chosen yet the panel is its pane's one empty state, in the
-   middle of the room under the head. */
+/* With no model chosen yet, one line says so and holds the chooser, on the
+   text edge of the card above it. */
 .navigator-panel__setup {
   display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2) var(--oct-space-4);
+  margin: var(--oct-space-2) var(--navigator-inset);
+  padding-inline: calc(var(--oct-space-3) + var(--oct-space-2));
+}
+
+.navigator-panel__setup > p {
+  display: flex;
+  flex: 1 1 32ch;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin: 0;
+  column-gap: var(--oct-space-2);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+}
+
+.navigator-panel__setup > p > strong {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 .navigator-panel__notice {
@@ -204,9 +219,26 @@
   font-size: var(--oct-text-sm);
 }
 
-.navigator-panel--workspace .navigator-panel__notice {
-  width: min(calc(100% - var(--oct-space-8)), 760px);
-  margin: var(--oct-space-4) auto;
+/* In the workspace every state stands in the one column the conversation has:
+   what is waiting first, then the setup line, a notice or the thread. */
+.navigator-panel--workspace
+  > :is(
+    .active-work-digest,
+    .navigator-panel__setup,
+    .navigator-panel__notice,
+    .navigator-panel__read-aloud
+  ) {
+  width: var(--oct-thread-column);
+  margin-inline: auto;
+}
+
+/* On a phone a thread's gutter is its pane's own, which Navigator does not
+   have: the card ran into both edges of the window. */
+@media (max-width: 680px) {
+  .navigator-panel--workspace {
+    --oct-thread-gutter: calc(var(--navigator-inset) * 2);
+    --oct-thread-column: calc(100% - var(--oct-thread-gutter));
+  }
 }
 
 .navigator-panel__notice p {
@@ -215,28 +247,25 @@
   font-size: var(--oct-text-sm);
 }
 
-/* The model chooser is the empty state's one action. Its trigger is drawn
+/* The model chooser is the setup line's one action. Its trigger is drawn
    for a composer's foot, where it is a quiet label; here it reads as the
-   outline button every other tool's empty state uses, whose edge holds in
+   outline button beside a sentence, whose edge holds in
    dark where a control fill matches the panel. The provider's 7px mark is
    left out: the model's name already says whose it is. */
-.navigator-panel__setup .composer-model-picker__trigger,
-.navigator-panel__notice .composer-model-picker__trigger {
-  min-height: 32px;
+.navigator-panel__setup .composer-model-picker__trigger {
+  min-height: 28px;
   padding-inline: var(--oct-space-3);
   border: 1px solid var(--border);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
-  background: var(--octant-outline-rest, var(--background));
+  background: var(--octant-outline-rest, transparent);
 }
 
-.navigator-panel__setup .composer-model-picker__trigger:hover,
-.navigator-panel__notice .composer-model-picker__trigger:hover {
+.navigator-panel__setup .composer-model-picker__trigger:hover {
   background: var(--oct-fill-4);
 }
 
-.navigator-panel__setup .composer-model-picker__trigger-glyph,
-.navigator-panel__notice .composer-model-picker__trigger-glyph {
+.navigator-panel__setup .composer-model-picker__trigger-glyph {
   display: none;
 }
 

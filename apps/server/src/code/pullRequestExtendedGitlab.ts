@@ -76,7 +76,7 @@ function refusal(
   }
   switch (outcome.reason) {
     case "plan":
-      return fail("plan-mode-read-only", "Plan changes nothing on GitLab.");
+      return fail("plan-mode-read-only", "Plan access changes nothing on GitLab.");
     case "comments-not-allowed":
       return fail(
         "pull-request-approval-required",
@@ -469,7 +469,7 @@ function mergeRefusal(
   const reference = number === undefined ? {} : { forge: "gitlab", reference: `!${number}` };
   switch (outcome.reason) {
     case "plan":
-      return fail("plan-mode-read-only", "Plan changes nothing on GitLab.");
+      return fail("plan-mode-read-only", "Plan access changes nothing on GitLab.");
     case "server-project":
       return fail("pull-request-unavailable", SERVER_PROJECT);
     case "not-authorized":

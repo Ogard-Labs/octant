@@ -188,7 +188,7 @@ export const CLAUDE_CODE_MODE_RELEASE = [2, 1, 330] as const;
  */
 const CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE = [2, 1, 339] as const;
 const CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE =
-  "This Claude Code Mode session cannot be resumed while Code Mode is off (in Plan, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
+  "This Claude Code Mode session cannot be resumed while Code Mode is off (with Plan access, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
 /**
  * Said when Claude Code itself refuses the resume (its result names a closed
  * `code_mode_refusal`): a session adopted from a terminal that ran in Code
@@ -196,7 +196,7 @@ const CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE =
  * fell back to ordinary tools.
  */
 const CLAUDE_CODE_MODE_RUNTIME_REFUSED_RESUME_MESSAGE =
-  "Claude Code refused to resume this session because it ran in Code Mode and Code Mode is off or cannot start here (in Plan, under Strict, with Code Mode disabled, or on an unsupported model or account). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
+  "Claude Code refused to resume this session because it ran in Code Mode and Code Mode is off or cannot start here (with Plan access, under Strict, with Code Mode disabled, or on an unsupported model or account). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
 
 /**
  * Claude Code saves hook context longer than 10,000 characters to a file and
@@ -667,7 +667,7 @@ export function claudeBlockedToolNames(
 }
 
 export const CLAUDE_PLAN_MCP_SERVER_REFUSAL =
-  'This MCP server is not allowed in Plan. Mark it "Read-only — allowed in Plan" in Settings to use it here.';
+  'This MCP server is not allowed with Plan access. Mark it "Read-only — allowed with Plan access" in Settings to use it here.';
 
 /** Plan's sentence for a call a session moved to Plan inside its turn may not make. */
 export const CLAUDE_IN_PLACE_PLAN_REFUSAL =
@@ -5011,7 +5011,7 @@ function makeConnection(
               !CLAUDE_LEVEL_CHANGE_TOOLS.has(request.toolName)) ||
             (!ownPermissions &&
               grant.outsideWorkingDirectory !== true &&
-              // Auto-accept edits covers exactly the file writes the gate above
+              // Accept edits covers exactly the file writes the gate above
               // already proved to be inside the Project. Shell, network, and
               // every other tool still ask, and so does a read or an edit
               // outside the Project's folders.

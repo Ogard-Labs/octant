@@ -382,7 +382,7 @@ function codexChatThreadConfig(
 /**
  * A Plan thread's overrides: every MCP server in the effective config at
  * `cwd` switched off by name, except the ones the person marked "Read-only —
- * allowed in Plan" (`planReadOnlyToolServers`). Plan leaves the account's
+ * allowed with Plan access" (`planReadOnlyToolServers`). Plan leaves the account's
  * tool servers off because their tools can write, and Codex has no setting
  * that switches every server off at once (see `CODEX_CHAT_CONFIG`). A Plan
  * thread whose servers cannot be listed does not start.
@@ -1551,7 +1551,7 @@ export function codexExecutionSettings(
     // class the sandbox rules keep independent and the edit waiver keeps
     // prompting under both of these postures. `untrusted` asks for every command Codex does not itself know
     // to be read-only, and for every patch: a patch edit arrives as
-    // `file-change` (auto-accept edits answers those itself) and a command as
+    // `file-change` (Accept edits answers those itself) and a command as
     // `command`, which neither posture waives. What a command may touch once
     // approved is Octant's profile: the root, and nothing else under `HOME`.
     //
@@ -3247,7 +3247,7 @@ function makeConnection(
         return Effect.fail(
           failure(
             "incompatible",
-            `Plan can't run Codex on ${serverPlacement.serverName}: Codex's read-only sandbox can't keep other providers' sign-ins there out of its reach. Use Guarded instead.`,
+            `Plan access can't run Codex on ${serverPlacement.serverName}: Codex's read-only sandbox can't keep other providers' sign-ins there out of its reach. Use Guarded instead.`,
           ),
         );
       }
@@ -3705,7 +3705,7 @@ function makeConnection(
         state.executionPolicy === "auto-accept-edits" &&
         item.approval.kind === "file-change"
       ) {
-        // Auto-accept edits waives exactly the project-confined file writes
+        // Accept edits waives exactly the project-confined file writes
         // proven above; commands and permission grants still ask.
         respondInBackground(state, item.approval.providerRequestId, () => ({
           decision: "accept",
@@ -4675,7 +4675,7 @@ function makeConnection(
           Effect.flatMap((state) => {
             if (state.executionPolicy === "plan") {
               return Effect.fail(
-                failure("unauthorized", "Plan mode cannot approve provider actions."),
+                failure("unauthorized", "Plan access cannot approve provider actions."),
               );
             }
             if (state.executionPolicy === "full-access") {

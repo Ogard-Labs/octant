@@ -44,7 +44,7 @@ function starterDraft(index: number): BriefDraft {
 export function studioExploreModelOptions(
   groups: ReadonlyArray<PickerGroup>,
 ): ReadonlyArray<OctantSelectOption> {
-  const options: OctantSelectOption[] = [{ id: ROUTING, label: "This thread's own routing" }];
+  const options: OctantSelectOption[] = [{ id: ROUTING, label: "Use this thread's model" }];
   for (const group of groups) {
     for (const section of group.sections) {
       if (section.id !== "tool-capable") continue;

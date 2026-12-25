@@ -24,7 +24,7 @@ export const McpPlanServerName = Schema.String.check(
 );
 export type McpPlanServerName = typeof McpPlanServerName.Type;
 
-/** One server the person marked "Read-only — allowed in Plan" on this host. */
+/** One server the person marked "Read-only — allowed with Plan access" on this host. */
 export const McpPlanReadOnlyServer = Schema.Struct({
   provider: McpPlanServerProvider,
   serverName: McpPlanServerName,

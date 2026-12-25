@@ -3738,7 +3738,7 @@ describe("Codex execution authority and approvals", () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
     expect(Exit.isFailure(started)).toBe(true);
     expect(String(Exit.isFailure(started) ? Cause.pretty(started.cause) : "")).toContain(
-      "Plan can't run Codex on devbox",
+      "Plan access can't run Codex on devbox",
     );
     expect(f.calls.find(({ method }) => method === "thread/start")).toBeUndefined();
   });
@@ -5384,7 +5384,7 @@ describe("Codex execution authority and approvals", () => {
     await acquired.close();
   });
 
-  it("answers project-confined file changes itself under auto-accept edits and still asks for commands", async () => {
+  it("answers project-confined file changes itself under Accept edits and still asks for commands", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()));
     await startSession(acquired.connection, sessionId, "auto-accept-edits");

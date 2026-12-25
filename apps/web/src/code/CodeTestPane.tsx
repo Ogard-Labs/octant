@@ -288,7 +288,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             <span className="code-test-pane__where">{runsIn(selected.cwd, props.folderName)}</span>
             {props.executionPolicy === "plan" ? (
               <div className="code-test-pane__plan-notice">
-                <p>Plan mode is read-only.</p>
+                <p>Plan access is read-only.</p>
                 {props.onOpenModeMenu === undefined ? null : (
                   <OctantButton
                     onClick={props.onOpenModeMenu}
@@ -296,7 +296,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                     type="button"
                     variant="outline"
                   >
-                    Change mode
+                    Change access
                   </OctantButton>
                 )}
               </div>

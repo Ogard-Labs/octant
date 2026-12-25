@@ -345,7 +345,9 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
     </>
   );
   const zoneWords = `Days and times in ${timeZone}, hours in UTC`;
-  const emptyLine = (
+  const emptyLine = props.embedded ? (
+    <EmptyLine>No turns in this range. Widen it or clear a filter.</EmptyLine>
+  ) : (
     <OctantEmpty
       layout="line"
       detail="Turns are recorded when they end. Widen the range or clear a filter."
@@ -455,11 +457,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
       </p>
 
       {state.status === "failure" ? (
-        <OctantAlert tone="warning">
+        <OctantAlert onRetry={refresh} tone="danger">
           <p>{state.message}</p>
-          <OctantButton onClick={refresh} type="button">
-            Retry
-          </OctantButton>
         </OctantAlert>
       ) : null}
 

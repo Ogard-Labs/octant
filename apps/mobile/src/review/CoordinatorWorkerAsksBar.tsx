@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { mobileWaitingAskLine, type MobileInboxRow } from "@octant/client-runtime";
+import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { useTheme } from "../../design-system/theme";
 import { radii, space, typography } from "../../design-system/tokens";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -118,13 +119,15 @@ export function CoordinatorWorkerAsksBar(props: {
         const detail =
           worker.waitingAsk !== undefined
             ? mobileWaitingAskLine(worker.waitingAsk)
-            : worker.live === "needs-input"
-              ? "Needs input"
-              : worker.live === "working"
-                ? "Working"
-                : worker.completedAt !== undefined
-                  ? "Settled"
-                  : "Idle";
+            : WORKER_STATE_PRESENTATION[
+                worker.live === "needs-input"
+                  ? "needs-you"
+                  : worker.live === "working"
+                    ? "working"
+                    : worker.completedAt !== undefined
+                      ? "settled"
+                      : "idle"
+              ].label;
         return (
           <View
             key={worker.threadId}

@@ -249,8 +249,8 @@
   white-space: nowrap;
 }
 
-/* A finished reply's More actions stands at the end of its foot row, beside
-   the time: at the turn's top corner it lay over the reply's first line. */
+/* A finished reply's More actions stands at the end of its foot line: at the
+   turn's top corner it lay over the reply's first line. */
 .turn-action-menu:has(> .turn-actions, > .turn-agent > .turn-actions:last-child)
   > .turn-action-menu__more {
   top: auto;
@@ -259,7 +259,7 @@
 
 .turn-action-menu:has(> .turn-agent > .turn-actions:last-child:not([data-latest="true"]))
   > .turn-action-menu__more {
-  bottom: calc(var(--oct-space-5) * -1);
+  bottom: calc(var(--oct-space-2) * -1);
 }
 
 /* The person's hover row gives its space up when it ends the turn, as
@@ -337,11 +337,13 @@
   line-height: var(--oct-leading-body);
 }
 
-/* Running text takes the column, which is the reading width the person chose
-   (Narrow, Medium, Wide). A second 72ch cap on prose stopped every paragraph
-   at about 635px whatever they chose: at Wide the text ended 400px short of
-   the divider, the bubble and the composer on the same page, and the setting
-   only ever moved tables. */
+/* Running text keeps the prose measure of the reading width the person chose
+   (Narrow, Medium, Wide), so the setting moves the text as well as the column
+   and a line never grows too long to read. Tables, code and receipts are not
+   running text and take the whole column. */
+.chat-rich-text > :is(p, ul, ol, blockquote, h1, h2, h3, h4) {
+  max-width: var(--oct-thread-prose);
+}
 
 .chat-rich-text h1,
 .chat-rich-text h2,
@@ -509,6 +511,34 @@
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-transcript-code);
   line-height: var(--oct-line-reading);
+}
+
+/* A line that runs past the edge fades there instead of stopping mid-letter. A
+   scroll timeline drives it, so code that fits, and code scrolled to its end,
+   draws none; without scroll timelines the fade rests at nothing. */
+@property --code-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes code-fade {
+  from {
+    --code-fade: 32px;
+  }
+}
+
+html:not([data-octant-increased-contrast="true"]) .code-block__pre {
+  mask-image: linear-gradient(to right, black calc(100% - var(--code-fade)), transparent);
+  animation: code-fade linear both;
+  animation-range: calc(100% - 32px) 100%;
+  animation-timeline: scroll(self inline);
+}
+
+@media (forced-colors: active) {
+  html .code-block__pre.code-block__pre {
+    mask-image: none;
+  }
 }
 
 .code-block__pre code {
@@ -962,19 +992,6 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   margin: 0;
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
-}
-
-.side-chat__empty {
-  display: grid;
-  justify-items: start;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-4);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-}
-
-.side-chat__empty p {
-  margin: 0;
 }
 
 /* Read-only tracker tags, drawn as a reference (ui/inline-reference.css). The

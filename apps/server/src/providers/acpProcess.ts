@@ -781,7 +781,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
           return yield* Effect.fail(
             failure(
               "incompatible",
-              `${profile.displayName} cannot run in Chat or Plan mode because its ACP entrypoint requires a child server; use Code or Work mode.`,
+              `${profile.displayName} cannot run in Chat or with Plan access because its ACP entrypoint requires a child server; use Work or Code with another access level.`,
             ),
           );
         }

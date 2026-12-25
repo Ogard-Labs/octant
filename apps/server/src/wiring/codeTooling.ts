@@ -813,7 +813,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     );
     // Language services: confined language servers started on demand for a
     // Code checkout (docs/design/language-services.md). The bundled
-    // TypeScript server is on by default, Settings › Code turns it off, and
+    // TypeScript server is on by default, Settings › Editor & terminal turns it off, and
     // it reads as unavailable on an install that has no binary for this host.
     // A server a person installed serves only once it is reviewed and switched
     // on, and after the bundled one for a language both declare.
@@ -1331,7 +1331,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           if (effective.executionPolicy === "plan") {
             return {
               kind: "checkout-submodules-failed",
-              message: "Plan mode is read-only. Switch out of Plan mode to initialize submodules.",
+              message:
+                "Plan access is read-only. Change the access level to initialize submodules.",
             };
           }
           const outcome = await initializeWorktreeSubmodules(resolved.rootPath, signal);
@@ -1786,7 +1787,7 @@ function resolveBundledTypeScriptServerBinary(): string | undefined {
  * The bundled language servers in Code, read on every request so a component
  * that stops being effective stops contributing at once. `effective` lists
  * the ones that serve; `turned-off` lists the ones that would serve but for
- * the person's Settings › Code switch, which is the component's own desired
+ * the person's Settings › Editor & terminal switch, which is the component's own desired
  * switch on the activation ladder rather than a second gate beside it.
  */
 function bundledLanguageServerComponents(

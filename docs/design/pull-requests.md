@@ -29,7 +29,9 @@ session, credentials, local paths or raw forge response crosses the link.
 ### Newly skipped tests
 
 Review and merge confirmation name possible new test skips in the available
-diff for the reviewed revision. Show the file and line alongside each name.
+diff for the reviewed revision, as one warning
+[notice row](../../DESIGN.md#octantalert) in the panel or the confirmation it
+stands in. Show the file and line alongside each name.
 Look for added, literal JavaScript and TypeScript test or suite declarations
 with `.skip` or an `x` prefix. Discount matching removals in the same file,
 including moves across hunks. Ignore stale evidence. Apply the review's
@@ -101,7 +103,7 @@ hold for every action in it:
   applies); a stacked pull
   request may only target
   the branch of the thread or linked thread it stacks on.
-- **Refusals.** Plan mode allows `read`, `list`, `list-linked`, `template`, `unwatch`
+- **Refusals.** Plan access allows `read`, `list`, `list-linked`, `template`, `unwatch`
   and `guide`, and revoked
   forge access refuses every action that reaches the forge. `guide` only reads
   a review guide the host already holds, so Plan allows it. `unwatch` stops the thread's own watch,
@@ -494,7 +496,7 @@ hold for every action in it:
     `glab` login names no repository, so a `bitbucket.org` remote is never
     offered a GitLab sign-in. A resolution is remembered for 30 seconds and
     served as last known after that, at most four at once.
-  - **When it is read.** Only Refresh all or a Project refresh reads the
+  - **When it is read.** Only Refresh pull requests or a Project refresh reads the
     list from GitLab. This includes the Pull requests page's first-visit
     refresh ([Boards and integrations](workspace.md#boards-and-integrations)).
     Detail refreshes, actions and the Merge when ready check below make
@@ -1222,7 +1224,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   A paired client must send `confirmed: true` for the head
   it reviewed, and the server then reads the repository's required checks and
   refuses unless they pass (`checks-not-passing`, or `checks-unknown` when
-  they cannot be read). The local window's Confirm merge sends the same
+  they cannot be read). The local window's confirmed merge sends the same
   confirmation. No provider, plugin, routine, hub or peer host reaches the
   routes. Merge when ready from a paired device is built, under its own rule
   below. An agent's merge on a Project setting or routine is built, under the
@@ -1376,10 +1378,14 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     that reaches the push writes two: `pushing` with the planned heads just
     before the push, then how it ended.
 - **Confirmation.** The review enables Merge only for a fresh, unambiguous,
-  open, mergeable observation. Merge opens an inline confirmation that names the reviewed head
-  and focuses Cancel; nothing merges until the person chooses Confirm merge.
-  Turning Merge when ready on asks the same way (Confirm Merge when ready);
-  turning it off is immediate.
+  open, mergeable observation. A check or a review that speaks against it makes Merge the
+  quieter button with the reason beside it and never disables it
+  ([Tool lifecycles](workspace-tool-lifecycles.md)). Merge opens an inline confirmation that names the reviewed head
+  and focuses Cancel; nothing merges until the person confirms. The confirm
+  button names the act and its request, Merge #13 (GitLab: Merge !13), in the
+  list's dialog, on the page, in the review pane and on the phone alike.
+  Turning Merge when ready on asks the same way, and its confirm button says
+  Merge when ready; turning it off is immediate.
 - **The phone.** The [phone review](mobile-maturity.md) refreshes the
   pull or merge request before confirmation. The person confirms the
   method and the reviewed commit. A change to the head requires a fresh
@@ -1587,8 +1593,11 @@ CI or reviewers should be woken, not left polling; maintainer request,
   **Not now** dismisses the offer without changing either switch. Only
   a local window or a device the host person paired at Full shows the
   buttons. There is no shortcut and Enter cannot start Auto-fix. The
-  offer alone does not count as waiting for the person. **Merge when ready**
-  can appear alongside it. A notice for the same pull request replaces both.
+  offer alone does not count as waiting for the person, so it is never a card
+  above the composer: **Pull request updates** stands at the end of the turn it
+  belongs to, in the hairline receipt frame the files a turn changed have.
+  **Merge when ready** can appear alongside it. A notice for the same pull
+  request replaces both.
 
 - **GitLab Merge when ready.** A local window or the host person's Full
   pairing can use the switch. An agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed

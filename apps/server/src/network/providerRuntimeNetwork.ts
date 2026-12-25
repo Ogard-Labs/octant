@@ -456,7 +456,7 @@ export class ProviderRuntimeNetwork implements ProviderRuntimeNetworkPort {
       authentication: input.authentication ?? "launch-token",
       refusalHint: {
         reasons: TRUSTABLE_REFUSALS,
-        text: "Octant's Network limits refused this host. To allow it, choose Trust beside it under Recently refused in Settings › Permissions › Safe networks, then start the turn again.",
+        text: "Octant's Network limits refused this host. To allow it, choose Trust beside it under Recently refused in Settings › Permissions › Network limits, then start the turn again.",
       },
       decision: {
         kind: "provider-runtime",

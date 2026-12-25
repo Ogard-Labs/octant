@@ -96,8 +96,8 @@ function setup(items: ReadonlyArray<CloudDocumentEntry> = [file]) {
 
 describe("cloud documents in the Document tool", () => {
   it.each([
-    ["paragraph", "Paragraph number", "1", "72", "Page layout and formatting aren’t shown."],
-    ["shape", "Shape ID", "title", "overview", "Slide layout and formatting aren’t shown."],
+    ["paragraph", "Paragraph number", "1", "72", "Page layout and formatting aren't shown."],
+    ["shape", "Shape ID", "title", "overview", "Slide layout and formatting aren't shown."],
   ] as const)(
     "reads only the opened %s as text and explains the missing layout",
     async (kind, label, initial, anchor, limitation) => {
@@ -200,7 +200,7 @@ describe("cloud documents in the Document tool", () => {
     render(dock(documents));
     await user.click(button(/^OneDrive/));
     await user.click(await screen.findByRole("button", { name: file.title }));
-    expect(await screen.findByText("A preview isn’t available for this file.")).toBeVisible();
+    expect(await screen.findByText("A preview isn't available for this file.")).toBeVisible();
     expect(screen.getByText("Read only · " + size)).toBeVisible();
     expect(screen.queryByRole("region", { name: "Plain text preview" })).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -336,7 +336,7 @@ describe("cloud documents in the Document tool", () => {
     expect(screen.getByRole("gridcell", { name: "D8 =E8" })).toBeVisible();
     expect(editor).toBeVisible();
     expect(button("Open selection")).toBeDisabled();
-    await user.click(button("Save a copy"));
+    await user.click(button("Save a copy…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports/ }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Costs");
@@ -370,6 +370,24 @@ describe("cloud documents in the Document tool", () => {
       { opaqueRef: "finance" },
       { opaqueRef: "finance", query: "costs" },
       { opaqueRef: "finance", query: "costs", cursor: next },
+    ]);
+  });
+
+  it("says what an empty mailbox and a search with no match hold, and clears the search", async () => {
+    const { user, dock, documents, client } = setup();
+    client.browse.mockResolvedValue({ outcome: "listed", items: [] });
+    render(dock(documents));
+    await user.click(button(/^Outlook/));
+    expect(await screen.findByText("No mail here")).toBeVisible();
+    await user.type(screen.getByRole("searchbox"), "cats{Enter}");
+    expect(await screen.findByText("No mail matches.")).toBeVisible();
+    await user.click(button("Clear search"));
+    expect(await screen.findByText("No mail here")).toBeVisible();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(client.browse.mock.calls.map(([input]) => input)).toEqual([
+      { opaqueRef: "mail" },
+      { opaqueRef: "mail", query: "cats" },
+      { opaqueRef: "mail" },
     ]);
   });
 
@@ -409,7 +427,7 @@ describe("cloud documents in the Document tool", () => {
       opaqueRef: file.opaqueRef,
       anchor: paragraph.anchor,
     });
-    await user.click(button("Save a copy"));
+    await user.click(button("Save a copy…"));
     expect(button("Create copy")).toBeDisabled();
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
@@ -446,7 +464,7 @@ describe("cloud documents in the Document tool", () => {
       await open();
       fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Keep this" } });
       await user.click(button("Save"));
-      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy…" }));
       await user.click(screen.getByRole("checkbox", { name: /copy of the current version/i }));
       await user.click(screen.getByRole("combobox", { name: "Destination" }));
       await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
@@ -455,10 +473,10 @@ describe("cloud documents in the Document tool", () => {
       if (outcome === "unconfirmed")
         await user.click(await screen.findByRole("button", { name: "Check result" }));
       expect(await screen.findByText("Changed elsewhere")).toBeVisible();
-      expect(screen.getByText(/earlier save was refused/)).toBeVisible();
+      expect(screen.getByText(/Couldn't save the earlier change/)).toBeVisible();
       expect(screen.getByDisplayValue("Keep this")).toBeVisible();
       expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-      await user.click(button("Save a copy"));
+      await user.click(button("Save a copy…"));
       expect(
         screen.getByRole("checkbox", { name: /copy of the current version/i }),
       ).not.toBeChecked();
@@ -497,7 +515,7 @@ describe("cloud documents in the Document tool", () => {
       expect(await screen.findByText(text)).toBeVisible();
       expect(screen.getByDisplayValue("My edit")).toBeVisible();
       expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-      await user.click(button("Save a copy"));
+      await user.click(button("Save a copy…"));
       const choice = screen.getByRole("checkbox", { name: /copy of the current version/i });
       expect(choice).not.toBeChecked();
       await user.click(choice);
@@ -522,10 +540,10 @@ describe("cloud documents in the Document tool", () => {
     });
     fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "My edit" } });
     await user.click(button("Save"));
-    expect(await screen.findByText("This item is unavailable")).toBeVisible();
+    expect(await screen.findByText("Couldn't open this item")).toBeVisible();
     expect(screen.queryByText("Other selection")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
-    await user.click(button("Check access"));
+    expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
+    await user.click(button("Try again"));
     expect(await screen.findByDisplayValue("My edit")).toBeVisible();
     expect(client.saveCopy).not.toHaveBeenCalled();
   });
@@ -575,15 +593,15 @@ describe("cloud documents in the Document tool", () => {
     await user.click(await screen.findByRole("button", { name: /Quarterly plan/ }));
     expect(await screen.findByText(text)).toBeVisible();
     expect(container.querySelector("a,img,iframe,script")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
     await user.click(button("Show attachments"));
     expect(await screen.findByText("Linked report")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Linked report/ })).toBeNull();
     await user.click(button(/Report.docx/));
     expect(await screen.findByText("hello")).toBeVisible();
-    expect(button("Save a copy")).toBeEnabled();
+    expect(button("Save a copy…")).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    await user.click(button("Save a copy"));
+    await user.click(button("Save a copy…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Report");
@@ -619,7 +637,7 @@ describe("cloud documents in the Document tool", () => {
     render(dock(documents));
     await user.click(button(/Outlook/));
     await user.click(await screen.findByRole("button", { name: "Large message" }));
-    expect(await screen.findByText("Message body unavailable")).toBeVisible();
+    expect(await screen.findByText(/Couldn't open the message/)).toBeVisible();
     expect(client.browse).toHaveBeenCalledTimes(1);
     await user.click(button("Show attachments"));
     await user.click(await screen.findByRole("button", { name: "Report.docx" }));
@@ -642,7 +660,7 @@ describe("cloud documents in the Document tool", () => {
     await open();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
-    await user.click(button("Save a copy"));
+    await user.click(button("Save a copy…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Budget");
@@ -663,7 +681,7 @@ describe("cloud documents in the Document tool", () => {
     const anchor = screen.getByRole("textbox", { name: "Paragraph number" });
     fireEvent.change(anchor, { target: { value: "2" } });
     expect(screen.getByDisplayValue("Draft")).toHaveAttribute("readonly");
-    expect(button("Save a copy")).toBeDisabled();
+    expect(button("Save a copy…")).toBeDisabled();
     client.open.mockResolvedValueOnce({
       ...opened,
       content: { ...paragraph, anchor: "2", text: "Second" },
@@ -681,9 +699,9 @@ describe("cloud documents in the Document tool", () => {
     client.open.mockResolvedValueOnce({ outcome: "refused" });
     fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Private edit" } });
     await user.click(button("Save"));
-    expect(await screen.findByText("This item is unavailable")).toBeVisible();
+    expect(await screen.findByText("Couldn't open this item")).toBeVisible();
     expect(screen.queryByDisplayValue("Private edit")).toBeNull();
-    await user.click(button("Check access"));
+    await user.click(button("Try again"));
     expect(await screen.findByDisplayValue("Private edit")).toBeVisible();
     expect(client.save).toHaveBeenCalledTimes(1);
   });
@@ -693,11 +711,11 @@ describe("cloud documents in the Document tool", () => {
     [{ outcome: "confirmed", operation: "copy" }, "Copy saved"],
     [
       { outcome: "write-refused", operation: "replace" },
-      "The earlier save was refused. Check your access.",
+      "Couldn't save the earlier change. Check your access.",
     ],
     [saved, "Saved"],
     [{ ...saved, opaqueRef: "new-file" }, "Copy saved"],
-    [{ outcome: "conflict" }, "Conflict. The earlier change wasn’t saved."],
+    [{ outcome: "conflict" }, "The original changed. The earlier change wasn't saved."],
   ] as const)(
     "reports %j without replay when the reopened selection has no draft",
     async (result, status) => {
@@ -718,7 +736,10 @@ describe("cloud documents in the Document tool", () => {
       await open();
       await user.click(button("Check result"));
       expect(await screen.findByDisplayValue("Current")).toBeVisible();
-      expect(screen.getByText(status)).toHaveAttribute("role", "status");
+      expect(screen.getByText(status).closest("[role]")).toHaveAttribute(
+        "role",
+        result.outcome === "conflict" || result.outcome === "write-refused" ? "alert" : "status",
+      );
       expect(screen.queryByText(/Your edits are still here/)).toBeNull();
       expect(button("Save")).toBeDisabled();
       fireEvent.change(screen.getByDisplayValue("Current"), { target: { value: "New edit" } });
@@ -766,9 +787,9 @@ describe("cloud documents in the Document tool", () => {
   it.each([
     [saved, "Earlier change saved."],
     [{ outcome: "confirmed", operation: "copy" }, "Earlier copy saved."],
-    [{ outcome: "conflict" }, "Conflict. The earlier change wasn’t saved."],
+    [{ outcome: "conflict" }, "The original changed. The earlier change wasn't saved."],
   ] as const)(
-    "keeps %j separate from another selection’s unsaved draft",
+    "keeps %j separate from another selection's unsaved draft",
     async (result, message) => {
       const { user, client, open } = setup();
       client.open
@@ -812,7 +833,7 @@ describe("cloud documents in the Document tool", () => {
     expect(await screen.findByDisplayValue("Pending edit")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     await user.click(button("Check result"));
-    expect(await screen.findByText("The save was refused. Check your access.")).toBeVisible();
+    expect(await screen.findByText("Couldn't save your changes. Check your access.")).toBeVisible();
     expect(screen.getByDisplayValue("Pending edit")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
     expect(client.save).toHaveBeenCalledTimes(1);
@@ -845,7 +866,7 @@ describe("cloud documents in the Document tool", () => {
     await user.click(await screen.findByRole("button", { name: "Check result" }));
     expect(await screen.findByDisplayValue("Newer edit")).toBeVisible();
     expect(screen.queryByDisplayValue("Older edit")).toBeNull();
-    expect(screen.getByText(/earlier save was refused/)).toBeVisible();
+    expect(screen.getByText(/Couldn't save the earlier change/)).toBeVisible();
     await user.click(button("Check result"));
     expect(client.reconcile.mock.calls[1]?.[0].operationId).toBe(next);
     expect(client.save).toHaveBeenCalledTimes(1);
@@ -865,16 +886,16 @@ describe("cloud documents in the Document tool", () => {
     client.reconcile.mockResolvedValueOnce({ outcome: "write-refused", operation: "copy" });
     await open();
     await user.click(button("Check result"));
-    expect(await screen.findByRole("button", { name: "Save a copy" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Save a copy…" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByDisplayValue("Draft")).toBeVisible();
     client.saveCopy.mockResolvedValueOnce({ outcome: "refused" });
-    await user.click(button("Save a copy"));
+    await user.click(button("Save a copy…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Proposal");
     await user.click(button("Create copy"));
-    expect(await screen.findByRole("button", { name: "Save a copy" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Save a copy…" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(client.saveCopy).toHaveBeenCalledTimes(1);
     expect(client.save).not.toHaveBeenCalled();
@@ -896,7 +917,7 @@ describe("cloud documents in the Document tool", () => {
       operationId: next,
     });
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
   });
 
   it("keeps confirmation visible even if the refreshed selection is unavailable", async () => {
@@ -908,7 +929,7 @@ describe("cloud documents in the Document tool", () => {
     fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Pending edit" } });
     await user.click(button("Save"));
     await user.click(await screen.findByRole("button", { name: "Check result" }));
-    expect(await screen.findByText("This item is unavailable")).toBeVisible();
+    expect(await screen.findByText("Couldn't open this item")).toBeVisible();
     expect(screen.getByText("Saved")).toBeVisible();
     expect(screen.queryByDisplayValue("Pending edit")).toBeNull();
     expect(client.save).toHaveBeenCalledTimes(1);
@@ -921,7 +942,7 @@ describe("cloud documents in the Document tool", () => {
       client.create.mockResolvedValueOnce(lostReply ? { outcome: "unconfirmed" } : saved);
       client.reconcile.mockResolvedValueOnce({ outcome: "confirmed", operation: "create" });
       render(dock(documents));
-      await user.click(button("New document"));
+      await user.click(button("New document…"));
       expect(button("Create document")).toBeDisabled();
       expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
       expect(screen.getByRole("textbox", { name: "Initial content" })).toBeDisabled();
@@ -936,7 +957,7 @@ describe("cloud documents in the Document tool", () => {
       if (lostReply) {
         await screen.findByRole("button", { name: "Check result" });
         await user.click(button("Back"));
-        await user.click(button("New document"));
+        await user.click(button("New document…"));
         expect(screen.queryByRole("button", { name: "Create document" })).toBeNull();
         expect(client.reconcile).not.toHaveBeenCalled();
         await user.click(await screen.findByRole("button", { name: "Check result" }));
@@ -969,7 +990,7 @@ describe("cloud documents in the Document tool", () => {
       .mockResolvedValueOnce({ outcome: "refused" })
       .mockResolvedValueOnce(saved);
     render(dock({ ...documents, destinations: [other, pending] }, "code"));
-    await user.click(button("New document"));
+    await user.click(button("New document…"));
     const choose = async (name: RegExp) => {
       await user.click(screen.getByRole("combobox", { name: "Destination" }));
       await user.click(await screen.findByRole("option", { name }));
@@ -988,7 +1009,7 @@ describe("cloud documents in the Document tool", () => {
     expect(client.reconcile).not.toHaveBeenCalled();
     await user.click(button("Check result"));
     await user.click(button("Back"));
-    await user.click(button("New document"));
+    await user.click(button("New document…"));
     await choose(/Reports/);
     await user.click(button("Check result"));
     await user.click(button("Check result"));
@@ -997,7 +1018,7 @@ describe("cloud documents in the Document tool", () => {
       Array(3).fill({ opaqueRef: destination.opaqueRef, operationId: next }),
     );
     await user.click(button("Back"));
-    await user.click(button("New document"));
+    await user.click(button("New document…"));
     await choose(/Reports/);
     expect(button("Create document")).toBeDisabled();
     expect(client.create).not.toHaveBeenCalled();
@@ -1011,12 +1032,12 @@ describe("cloud documents in the Document tool", () => {
       .mockResolvedValueOnce({ outcome: "write-refused", operation: "copy" })
       .mockResolvedValueOnce({ outcome: "write-refused", operation: "create" });
     render(dock({ ...documents, destinations: [{ ...destination, pendingCreationId: next }] }));
-    await user.click(button("New document"));
+    await user.click(button("New document…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports/ }));
     await user.click(button("Check result"));
     await user.click(button("Check result"));
-    expect(await screen.findByText(/document couldn’t be created/)).toBeVisible();
+    expect(await screen.findByText(/Couldn't create the document/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
     expect(client.create).not.toHaveBeenCalled();
   });
@@ -1029,7 +1050,7 @@ describe("cloud documents in the Document tool", () => {
       dock({ ...documents, destinations: [{ ...destination, pendingCreationId }] });
     client.reconcile.mockResolvedValueOnce({ outcome: "unconfirmed" }).mockResolvedValueOnce(saved);
     const view = render(dock(documents));
-    await user.click(button("New document"));
+    await user.click(button("New document…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /Reports/ }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Unsent");
@@ -1052,7 +1073,7 @@ describe("cloud documents in the Document tool", () => {
       const { user, client, dock, documents } = setup();
       client.create.mockRejectedValueOnce(new Error("lost reply"));
       const view = render(dock(documents));
-      await user.click(button("New document"));
+      await user.click(button("New document…"));
       await user.click(screen.getByRole("combobox", { name: "Destination" }));
       await user.click(await screen.findByRole("option", { name: /Reports/ }));
       await user.type(screen.getByRole("textbox", { name: "Name" }), "Private");
@@ -1065,7 +1086,7 @@ describe("cloud documents in the Document tool", () => {
       else if (change === "grant") view.rerender(dock({ ...documents, scopeKey: "grant-2" }));
       else view.rerender(dock({ ...documents, destinations: [] }));
       view.rerender(dock(documents));
-      await user.click(button("New document"));
+      await user.click(button("New document…"));
       expect(button("Create document")).toBeDisabled();
       await user.click(screen.getByRole("combobox", { name: "Destination" }));
       await user.click(await screen.findByRole("option", { name: /Reports/ }));
@@ -1088,7 +1109,7 @@ describe("cloud documents in the Document tool", () => {
     const view = render(dock({ ...documents, destinations }));
     await user.click(button(/^Drive/));
     await user.click(await screen.findByRole("button", { name: /Forecast/ }));
-    await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+    await user.click(await screen.findByRole("button", { name: "Save a copy…" }));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /My Drive.*Lea/ }));
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Report");
@@ -1096,9 +1117,9 @@ describe("cloud documents in the Document tool", () => {
     expect(await screen.findByText("Copy saved")).toBeVisible();
     expect(client.saveCopy.mock.calls[0]?.[0].destinationRef).toBe("allowed");
     view.rerender(dock({ ...documents, destinations: destinations.slice(0, 1) }));
-    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save a copy…" })).toBeNull();
     view.rerender(dock({ ...documents, destinations, scopeKey: "other-pane" }));
-    await user.click(button("New document"));
+    await user.click(button("New document…"));
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     expect(await screen.findAllByRole("option", { name: /My Drive.*Lea/ })).toHaveLength(2);
   });
@@ -1111,7 +1132,7 @@ describe("cloud documents in the Document tool", () => {
       expect(view.container.innerHTML).not.toContain("Lea");
       await user.click(button(/^Drive/));
       await user.click(await screen.findByRole("button", { name: /Forecast/ }));
-      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy…" }));
       await user.click(screen.getByRole("combobox", { name: "Destination" }));
       await screen.findByRole("option", { name: /Reports.*Account 1/ });
       expect(document.body.innerHTML).not.toContain("Lea");

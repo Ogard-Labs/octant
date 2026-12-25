@@ -7,10 +7,12 @@ export const CANVAS_DECK_PRESENT_SCENE = "canvas-deck-present";
 /** Present on an interactive slide after Run: its page running, Running and Stop in the bar. */
 export const CANVAS_DECK_RUNNING_SCENE = "canvas-deck-running";
 /**
- * The deck's list where the host draws slides, in the workspace theme: each
- * slide with its Copy as PNG, the first under the pointer.
+ * The deck's list where the host draws slides, in the workspace theme: the
+ * first slide's Copy as PNG in focus, on the picture it copies.
  */
 export const CANVAS_DECK_COPY_SCENE = "canvas-deck-copy";
+/** The first slide's Copy as PNG. */
+export const CANVAS_DECK_COPY_BUTTON = ".canvas-deck__slide:first-child .canvas-deck__tools button";
 /** The deck's Present, the first control in its header. */
 export const CANVAS_DECK_PRESENT_BUTTON = '[data-block-kind="deck"] .canvas-deck__header > button';
 /** Present's Run, drawn in its bar while the slides that run script stay stills. */
@@ -37,7 +39,7 @@ export const CANVAS_DECK_SCENES: ReadonlyArray<SceneMeta> = [
   },
   {
     id: CANVAS_DECK_COPY_SCENE,
-    waitFor: ".canvas-deck__copy button",
-    hover: ".canvas-deck__slide:first-child .canvas-deck__copy button",
+    waitFor: `${CANVAS_DECK_COPY_BUTTON}:focus`,
+    hover: CANVAS_DECK_COPY_BUTTON,
   },
 ];

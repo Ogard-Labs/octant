@@ -577,14 +577,14 @@ function deriveChatEnvironmentIdentity(
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
       label: input.projectName,
-      detail: "Virtual Project",
+      detail: "No folder",
       status: "available",
     });
   }
   return buildCompactIdentity({
     host: LOCAL_HOST_ID,
     label: "No Project",
-    detail: "Virtual context",
+    detail: "No folder",
     status: "available",
   });
 }
@@ -818,8 +818,9 @@ export function replaceShellSettings(
     // An older client replacing the whole document writes order and
     // visibility but no activity section; dropping the stored choices would
     // silently reset pins the person made on a newer client.
-    // The same holds for the Home board. Only an absent board keeps the
-    // stored one: Reset writes null, and a Reset read as absent would do nothing.
+    // The same holds for Home's sections, and for the board they came from.
+    // Only an absent one keeps what is stored: Reset writes null, and a Reset
+    // read as absent would do nothing.
     // A stale renderer bundle decodes without the settle rules and posts the
     // whole document back; dropping them would silently re-enable a merge
     // settle the person turned off.
@@ -839,6 +840,9 @@ export function replaceShellSettings(
       ...(replacement.homeCards.board !== undefined || current.homeCards.board === undefined
         ? {}
         : { board: current.homeCards.board }),
+      ...(replacement.homeCards.sections !== undefined || current.homeCards.sections === undefined
+        ? {}
+        : { sections: current.homeCards.sections }),
       ...(replacement.homeCards.customWidgets !== undefined ||
       current.homeCards.customWidgets === undefined
         ? {}

@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
 import { workflowRefusalWords } from "./workflowPresentation";
@@ -62,7 +63,7 @@ export function WorkflowStartDialog(props: WorkflowStartDialogProps) {
       onClose={props.onClose}
       open={props.open}
     >
-      <h2 id={titleId}>Start {props.name}</h2>
+      <OctantDialogHeader title={`Start ${props.name}`} titleId={titleId} />
       <label className="oct-meta" htmlFor={fieldId}>
         Input (JSON)
       </label>
@@ -83,14 +84,14 @@ export function WorkflowStartDialog(props: WorkflowStartDialogProps) {
           </ul>
         </OctantAlert>
       )}
-      <div className="octant-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton disabled={starting} onClick={props.onClose} type="button" variant="outline">
           Cancel
         </OctantButton>
         <OctantButton disabled={starting} onClick={() => void start()} type="button">
           Start
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

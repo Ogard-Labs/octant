@@ -21,7 +21,6 @@ import {
   type CodeThreadView,
 } from "@octant/contracts/code";
 import type {
-  CodeProjectPullRequestDetailQuery,
   PreviewTarget,
   ProjectSummary,
   ThreadBoardPullRequestIdentity,
@@ -29,10 +28,8 @@ import type {
 } from "@octant/contracts";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { SideChatSidecar } from "@octant/contracts";
 import {
@@ -45,13 +42,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useMinuteTick } from "../polling/useMinuteTick";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import { useCodeThreadController, type CodeThreadControllers } from "../code/codeThreadControllers";
-import { composerContextOccupancy } from "../context/composerContextMeterReading";
-import type { ComposerContextMeterProvider } from "../context/composerContextMeterScope";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import { modelDisplayName } from "../providers/providerModelLabel";
@@ -65,8 +59,7 @@ import {
   useBrowserTabPages,
 } from "../browser/browserTabPages";
 import type { PageIconState } from "../shell/PageFavicon";
-import { runningNowThreads } from "../shell/dockThreadOverviewModel";
-import { remoteAccessAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
+import type { OctantHostBridge } from "../shell/hostBridge";
 import { allDockToolButtons, type DockToolButtonsModel } from "../shell/dockToolButtonsModel";
 import type { DockUtilityLauncherReference } from "../shell/DockUtilityLauncher";
 import type { RightUtilityDockProps } from "../shell/RightUtilityDock";
@@ -91,14 +84,6 @@ import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { ShellNavigationModel } from "./shellNavigationModel";
-
-/** What the dock's thread overview says about the thread, selected down to the words it shows. */
-export interface DockOverviewThread {
-  readonly access: string | undefined;
-  readonly modelId: ProviderModelId;
-  readonly projectId: ProjectId;
-  readonly providerInstanceId: ProviderInstanceId;
-}
 
 export interface DockContainerProps {
   readonly decisionAccess?: import("../decisions/decisionAccess").DecisionAccess;
@@ -129,10 +114,8 @@ export interface DockContainerProps {
     | "openProject"
     | "openProjectPullRequestChat"
     | "openSettings"
-    | "openSubagent"
     | "openSubagentInAgents"
     | "persistBottomPanelPresentation"
-    | "selectChatThread"
     | "selectCodeThread"
     | "selectDockTab"
     | "selectProjectPullRequest"
@@ -149,14 +132,10 @@ export interface DockContainerProps {
     | "setRequestedAgentReview"
     | "setRequestedAgentView"
     | "setSelectedProjectPullRequest"
-    | "openWrittenDocument"
     | "openLocalDocument"
     | "updateSettings"
   >;
   readonly activeBottomSurface?: RightUtilityDockSurfaceDescriptor;
-  readonly activeCodeThreadUsageFallback: Parameters<
-    typeof ComposerContextMeterProvider
-  >[0]["fallback"];
   readonly activeMode: OctantMode;
   readonly activeProjectId?: ProjectId;
   readonly appleProjectPath?: string;
@@ -180,18 +159,17 @@ export interface DockContainerProps {
   /**
    * The active Code thread's controller, handed over only while a tool that
    * reads it is on screen. The controller is a new object on every event of a
-   * streaming turn; with the overview or nothing showing, no tool is mounted
+   * streaming turn; with the launcher or nothing showing, no tool is mounted
    * to read it, and withholding it is what lets the dock sit still.
    */
   readonly codeThreadController?: CodeController;
   /** Registry + thread id subscribed here only while a Code dock tool needs the live controller. */
   readonly codeThreadControllers?: CodeThreadControllers;
   readonly codeThreadId?: CodeThreadId;
-  /** Settings › Code's diff layout, for the Review tool's default. */
+  /** Settings › Editor & terminal's diff layout, for the Review tool's default. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   /** The active Code thread as its controller read it, only while a tool that shows it is open. */
   readonly codeThreadView?: CodeThreadView;
-  readonly contextSnapshot?: ContextInspectorSnapshot;
   readonly displayedDockState: ThreadUtilityDockState;
   /** The thread's stored tabs, dock and bottom panel; absent until its state has loaded. */
   readonly storedDockTabs?: ReadonlyArray<{ readonly id: string; readonly surface: string }>;
@@ -217,7 +195,6 @@ export interface DockContainerProps {
   };
   /** The host id of the dock's thread, resolved as workspace thread tabs carry it. */
   readonly dockThreadHostId?: string;
-  readonly dockThreadHost?: string;
   /** Whether the dock's thread runs on this computer rather than a paired one. */
   readonly dockThreadOnThisComputer: boolean;
   /** Live title of the dock's active thread, handed to thread-scoped bots. */
@@ -230,14 +207,11 @@ export interface DockContainerProps {
   /** What the panes of a split keep between them beside the dock. */
   readonly splitPrimaryMinimum?: number | undefined;
   readonly navigation: ShellNavigationModel;
-  readonly overviewThread?: DockOverviewThread;
-  readonly projectNames: ReadonlyMap<string, string>;
   /** The Project catalogue a docked Code tool resolves its thread's Project from. */
   readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly projectClient?: ProjectClient;
   /** A Work window's Terminal tool opens its Work Project's own terminal. */
   readonly projectTerminalClient?: ProjectTerminalClient;
-  readonly projectPullRequestReviewOpen: boolean;
   /** Like `codeThreadController`: only while a tool is on screen. */
   readonly providerController?: ProviderController;
   readonly onFullReview?: () => void;
@@ -258,7 +232,6 @@ export interface DockContainerProps {
     readonly threadKey: string;
     readonly view: AgentRunViewRequest;
   };
-  readonly selectedProjectPullRequest?: CodeProjectPullRequestDetailQuery;
   readonly selectedProjectPullRequestKey?: string;
   readonly serverUrl: string;
   readonly windowCapability: string;
@@ -270,7 +243,7 @@ export interface DockContainerProps {
 
 /**
  * The right utility dock and the bottom utility panel: the thread's tools,
- * its overview when no tool is chosen, and the pull-request review. Both read
+ * its launcher when no tool is chosen, and the pull-request review. Both read
  * selected facts about the dock's thread rather than the thread's controller,
  * so a streaming turn re-renders them only while a tool that shows the turn
  * is open.
@@ -295,11 +268,6 @@ function pullRequestLinkedToThread(
       item.identity.number === pullRequest.number,
   );
 }
-
-// Opening a document directly needs neither the overview nor its readers.
-const DockThreadOverviewContent = lazy(async () => ({
-  default: (await import("../shell/DockThreadOverviewContent")).DockThreadOverviewContent,
-}));
 
 const ToolPanel = lazy(async () => ({
   default: (await import("../shell/RightUtilityDock")).RightUtilityDock,
@@ -341,7 +309,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   const {
     actions,
     activeBottomSurface,
-    activeCodeThreadUsageFallback,
     activeMode,
     activeProjectId,
     appleProjectPath,
@@ -364,7 +331,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     codeThreadId,
     codeDiffLayout,
     codeThreadView,
-    contextSnapshot,
     displayedDockState,
     dockPresentationWidth,
     dockPresentedOpen,
@@ -378,7 +344,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     dockTabs,
     dockThread,
     dockThreadHostId,
-    dockThreadHost,
     dockThreadKey,
     dockThreadOnThisComputer,
     dockThreadTitle,
@@ -386,23 +351,16 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     navigatorDock,
     splitPrimaryMinimum,
     navigation,
-    overviewThread,
-    projectNames,
-    projectPullRequestReviewOpen,
     providerController,
     requestedAgentReview,
     requestedCodeReviewFile,
     requestedCitedFile,
     requestedAgentView,
-    selectedProjectPullRequest,
     selectedProjectPullRequestKey,
     serverUrl,
     windowCapability,
     writtenDocumentsByThread,
   } = props;
-  // Relative-time labels tick here, so the minute re-renders this subtree
-  // rather than the whole shell.
-  const now = useMinuteTick().getTime();
   const subscribedCodeThreadController = useCodeThreadController(
     codeThreadControllers,
     codeThreadId,
@@ -423,21 +381,17 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     shipClient,
   } = props.clients;
 
-  // The pull requests the active Code thread is already about, offered where a
-  // reader adds a tab. Read from the same catalogue the Environment panel uses,
-  // so the two never disagree.
-  // This computer's listener, administered only from the desktop app's own
-  // window; the host refuses these actions for a paired client, which never
-  // holds the bridge.
   const hostBridge = props.hostBridge;
-  const remoteAccessAdministration = useMemo(
-    () => remoteAccessAdministrationOf(hostBridge),
-    [hostBridge],
-  );
 
   // A coordinator's workers, from the thread list this window already holds:
   // the Agents tool lists them and asks the host only for their runs.
   const codeProjectThreads = navigation.codeProjectThreads;
+  const threadRows =
+    activeMode === "code"
+      ? codeProjectThreads
+      : activeMode === "work"
+        ? navigation.workProjectThreads
+        : navigation.markedChatNavigation;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
   const openCitedFileForThread = actions.openCitedFileForThread;
   // A Code thread's terminal in the dock opens a printed path in the
@@ -694,78 +648,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     return threadUtility(surface);
   }
 
-  // The overview shows only while no tool is chosen, so its facts are gathered
-  // from rows the window already holds.
-  const dockOverview = (() => {
-    if (!dockPresentedOpen || dockResolution.kind !== "closed") return undefined;
-    if (dockThread === undefined) return undefined;
-    // Chat's Agents-only dock has no Work or Code thread overview.
-    const mode = activeMode;
-    if (mode === "chat") return undefined;
-    const thread = overviewThread;
-    const projectName =
-      thread === undefined ? undefined : projectNames.get(String(thread.projectId));
-    const occupancy = composerContextOccupancy({
-      snapshot: contextSnapshot,
-      fallback: mode === "code" ? activeCodeThreadUsageFallback : undefined,
-    });
-    const codeRow =
-      mode === "code"
-        ? navigation.codeProjectThreads.find((row) => row.threadId === dockThread.threadId)
-        : undefined;
-    return (
-      <DockThreadOverviewContent
-        boardRevision={codeNavigationRevision}
-        {...(occupancy === undefined
-          ? {}
-          : { context: { label: occupancy.label, percent: occupancy.percent } })}
-        {...(codeRow?.checkoutChip === undefined
-          ? {}
-          : { branchFallback: codeRow.checkoutChip.label })}
-        {...(dockThreadHost === undefined ? {} : { host: dockThreadHost })}
-        loadBoard={actions.loadCodeBoard}
-        mode={mode}
-        onOpenEnvironment={() => actions.addDockTab("environment")}
-        onOpenReview={() => actions.addDockTab("review")}
-        onOpenRunning={(running) => {
-          if (running.mode === "chat") actions.selectChatThread(running.threadId);
-          else if (running.mode === "work") actions.selectWorkThread(running.threadId);
-          else actions.selectCodeThread(running.threadId);
-        }}
-        projectId={thread?.projectId}
-        projectName={projectName}
-        agentRunClient={agentRunClient}
-        documents={
-          dockThreadKey === undefined
-            ? undefined
-            : writtenDocumentsByThread.get(dockThreadKey)?.documents
-        }
-        onOpenDocument={actions.openWrittenDocument}
-        onOpenRemoteAccessSettings={() => void actions.openSettings({ section: "remote-access" })}
-        onOpenSubagent={actions.openSubagent}
-        {...(dockThreadOnThisComputer && remoteAccessAdministration !== undefined
-          ? { remoteAccess: remoteAccessAdministration }
-          : {})}
-        serverUrl={serverUrl}
-        windowCapability={windowCapability}
-        running={runningNowThreads({
-          rows: {
-            chat: navigation.markedChatNavigation,
-            work: navigation.workProjectThreads,
-            code: navigation.codeProjectThreads,
-          },
-          active: { mode, threadId: dockThread.threadId },
-          projectNames,
-          now,
-        })}
-        threadId={dockThread.threadId}
-        // Only a worktree Octant made is a worktree to the person: the
-        // Project's own folder also carries a chip (as an existing checkout).
-        worktree={codeRow?.checkoutChip?.checkoutKind === "managed-worktree"}
-      />
-    );
-  })();
-
   // The pages' icons for the tab row, read from what the host already holds
   // (no new picture, so next to free). A page the read does not list keeps the globe.
   const browserTabCount = displayedDockState.tabs.filter((tab) => tab.surface === "browser").length;
@@ -933,7 +815,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         onPreviewWidth={actions.setPreviewContextWidth}
         onSelectSurface={actions.selectDockTab}
         open={dockPresentedOpen}
-        overview={dockOverview && <Suspense fallback={null}>{dockOverview}</Suspense>}
         plan={
           bottomPanelOpen && activeBottomSurface?.id === "plan" ? undefined : threadUtility("plan")
         }
@@ -1037,6 +918,17 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             references: dockReferences,
             onChoose: actions.chooseDockTool,
           },
+          ...(dockThread === undefined
+            ? {}
+            : {
+                thread: {
+                  threadId: dockThread.threadId,
+                  row: threadRows.find((row) => row.threadId === dockThread.threadId),
+                  loadBoard: activeMode === "code" ? actions.loadCodeBoard : undefined,
+                  changeRevision: codeNavigationRevision,
+                  onOpenPullRequest: actions.selectProjectPullRequestIdentity,
+                },
+              }),
         }}
         width={dockPresentationWidth}
       />

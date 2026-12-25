@@ -51,6 +51,6 @@ describe("ImageLibraryView", () => {
   it("names the Settings page when there is no button to open it", () => {
     render(<ImageLibraryView client={client()} profiles={[]} />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Settings › Voice & images");
+    expect(screen.getByRole("status")).toHaveTextContent("Settings › Voice, images & video");
   });
 });

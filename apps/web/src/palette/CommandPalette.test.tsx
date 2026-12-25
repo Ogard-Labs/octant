@@ -1,4 +1,6 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { PendingRequestList } from "@octant/contracts/pending-requests";
@@ -10,6 +12,8 @@ import {
   OctantCommandProvider,
   useOctantCommands,
   type NeedsYouSource,
+  type PaletteThread,
+  type PaletteThreads,
 } from "./CommandRegistry";
 import type { OctantCommand } from "./commandModel";
 import {
@@ -22,9 +26,13 @@ import { usePendingRequests } from "./usePendingRequests";
 
 const projectNames = new Map([[pendingIds.project, "Library"]]);
 
-function harness(commands: ReadonlyArray<OctantCommand>, needsYou?: NeedsYouSource) {
+function harness(
+  commands: ReadonlyArray<OctantCommand>,
+  needsYou?: NeedsYouSource,
+  threads?: PaletteThreads,
+) {
   return render(
-    <OctantCommandProvider commands={commands}>
+    <OctantCommandProvider commands={commands} threads={threads}>
       <NeedsYouProvider projectNames={projectNames} source={needsYou}>
         <input aria-label="Opener" />
         <CommandPalette />
@@ -35,9 +43,22 @@ function harness(commands: ReadonlyArray<OctantCommand>, needsYou?: NeedsYouSour
 
 const newThread = vi.fn();
 const openSettings = vi.fn();
+const openHome = vi.fn();
 
 function hostCommands(): ReadonlyArray<OctantCommand> {
   return [
+    {
+      id: "destination:home",
+      title: "Home",
+      group: "Go to",
+      action: { kind: "run", run: openHome },
+    },
+    {
+      id: "destination:inbox",
+      title: "Inbox",
+      group: "Go to",
+      action: { kind: "run", run: vi.fn() },
+    },
     {
       id: "thread:new",
       title: "New thread",
@@ -103,7 +124,9 @@ function setPlatform(platform: string): void {
  */
 async function openPalette(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
   await user.keyboard("{Meta>}k{/Meta}");
-  const search = await screen.findByRole("combobox", { name: "Search commands" });
+  const search = await screen.findByRole("combobox", {
+    name: "Search threads, Projects and commands",
+  });
   await waitFor(() => expect(search).toHaveFocus());
   return search;
 }
@@ -131,12 +154,14 @@ describe("CommandPalette", () => {
     const option = screen.getByRole("option", { name: /Open Settings/ });
     expect(option).toHaveAttribute("aria-selected", "true");
     expect(search).toHaveAttribute("aria-activedescendant", option.id);
-    expect(screen.getByRole("status")).toHaveTextContent("1 matching command.");
+    expect(screen.getByRole("status")).toHaveTextContent("1 matching result.");
 
     await user.keyboard("{Enter}");
 
     expect(openSettings).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("combobox", { name: "Search commands" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: "Search threads, Projects and commands" }),
+    ).not.toBeInTheDocument();
     // Focus goes back on a later frame too, for the same reason it arrived on one.
     await waitFor(() => expect(opener).toHaveFocus());
   });
@@ -147,19 +172,15 @@ describe("CommandPalette", () => {
     await openPalette(user);
     await user.keyboard("{ArrowDown}");
 
-    expect(screen.getByRole("option", { name: /Open Settings/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(screen.getByRole("option", { name: /New thread/ })).toHaveAttribute(
-      "aria-selected",
-      "false",
-    );
+    expect(screen.getByRole("option", { name: /Inbox/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: /Home/ })).toHaveAttribute("aria-selected", "false");
 
     await user.keyboard("{Escape}");
 
-    expect(screen.queryByRole("combobox", { name: "Search commands" })).not.toBeInTheDocument();
-    expect(newThread).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("combobox", { name: "Search threads, Projects and commands" }),
+    ).not.toBeInTheDocument();
+    expect(openHome).not.toHaveBeenCalled();
   });
 
   it("leaves Ctrl+K to macOS text editing and opens on Ctrl+K everywhere else", async () => {
@@ -177,13 +198,17 @@ describe("CommandPalette", () => {
     });
     act(() => window.dispatchEvent(onApple));
 
-    expect(screen.queryByRole("combobox", { name: "Search commands" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: "Search threads, Projects and commands" }),
+    ).not.toBeInTheDocument();
     expect(onApple.defaultPrevented).toBe(false);
 
     setPlatform("Win32");
     await user.keyboard("{Control>}k{/Control}");
 
-    expect(screen.getByRole("combobox", { name: "Search commands" })).toBeVisible();
+    expect(
+      await screen.findByRole("combobox", { name: "Search threads, Projects and commands" }),
+    ).toBeVisible();
   });
 
   it("answers the user's own chord instead of the default once one is bound", async () => {
@@ -197,10 +222,14 @@ describe("CommandPalette", () => {
 
       // The default is no longer the palette's chord, so it must fall through.
       await user.keyboard("{Meta>}k{/Meta}");
-      expect(screen.queryByRole("combobox", { name: "Search commands" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("combobox", { name: "Search threads, Projects and commands" }),
+      ).not.toBeInTheDocument();
 
       await user.keyboard("{Meta>}{Alt>}j{/Alt}{/Meta}");
-      expect(screen.getByRole("combobox", { name: "Search commands" })).toBeVisible();
+      expect(
+        await screen.findByRole("combobox", { name: "Search threads, Projects and commands" }),
+      ).toBeVisible();
     } finally {
       window.localStorage.removeItem("octant.keybindings.v1");
     }
@@ -215,6 +244,7 @@ describe("CommandPalette", () => {
     try {
       harness(hostCommands());
       await openPalette(user);
+      await user.keyboard("new thread");
       expect(screen.getByRole("option", { name: /New thread/ })).toHaveTextContent("⌘⌥J");
       await user.keyboard("{Enter}");
       expect(newThread).toHaveBeenCalledOnce();
@@ -302,6 +332,7 @@ describe("CommandPalette", () => {
     ]);
 
     await openPalette(user);
+    await user.keyboard("zen");
 
     expect(screen.getByRole("option", { name: /Toggle Zen desk/ })).toHaveTextContent("⌘⌥E");
   });
@@ -314,13 +345,13 @@ describe("CommandPalette", () => {
     await user.keyboard("zzzz");
 
     expect(screen.queryByRole("listbox", { name: "Command results" })).not.toBeInTheDocument();
-    expect(screen.getByText(/^No commands match\./, { selector: "p:not([role])" })).toBeVisible();
+    expect(screen.getByText(/^Nothing matches\./, { selector: "p:not([role])" })).toBeVisible();
     expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Move");
 
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
-    expect(screen.getByRole("option", { name: /Open Settings/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /Inbox/ })).toBeVisible();
     expect(screen.getByRole("contentinfo")).toHaveTextContent("↑↓Move");
   });
 
@@ -337,12 +368,170 @@ describe("CommandPalette", () => {
     ]);
 
     await openPalette(user);
+    await user.keyboard("settings");
 
     const row = screen.getByRole("option", { name: /Open Settings/ });
     const detail = row.querySelector(".command-palette__result-detail");
     expect(detail).toHaveTextContent("Every preference in one place");
     expect(detail?.parentElement).toHaveClass("command-palette__result-copy");
     expect(detail?.parentElement?.firstElementChild).toHaveTextContent("Open Settings");
+    expect(detail?.querySelector(".project-mark")).toBeNull();
+  });
+
+  it("opens on what needs the person, their recent threads, the thread in front, then the places", async () => {
+    const user = userEvent.setup();
+    const onOpenThread = vi.fn();
+    const hour = 3_600_000;
+    const at = (hours: number) => new Date(Date.now() - hours * hour).toISOString();
+    const thread = (
+      threadId: string,
+      title: string,
+      hours: number,
+      extra: Partial<PaletteThread> = {},
+    ): PaletteThread => ({
+      mode: "code",
+      threadId,
+      title,
+      projectId: pendingIds.project,
+      updatedAt: at(hours),
+      ...extra,
+    });
+    const front = (act: string, title: string): OctantCommand => ({
+      id: `thread:front:${act}`,
+      title,
+      group: "Threads",
+      action: { kind: "run", run: vi.fn() },
+    });
+    harness(
+      [
+        ...hostCommands(),
+        front("pin", "Pin"),
+        front("snooze:tomorrow", "Snooze · Tomorrow"),
+        front("archive", "Archive this thread"),
+      ],
+      {
+        requests: [codeApproval()],
+        refresh: vi.fn(),
+        onOpenThread: vi.fn(),
+        onAnswerApproval: vi.fn(),
+        onAnswerDecision: vi.fn(),
+        onOpenSubagentRequest: vi.fn(),
+      },
+      {
+        read: () => [
+          thread("t-old", "Oldest", 90),
+          thread("t-1", "Round prices", 2, { activity: "working" }),
+          thread("t-2", "Import addresses", 3, { unread: true }),
+          { mode: "chat", threadId: "t-3", title: "Notes", updatedAt: at(30) },
+          thread("t-4", "Tidy the build", 5),
+          thread("t-5", "Fix the footer", 4),
+          thread("t-front", "On screen", 1),
+          thread("t-done", "Put away", 1, { shelf: "completed" }),
+          thread("t-server", "On a server", 100, { projectId: "server-project" }),
+          thread(pendingIds.codeThread, "Fix the parser", 1),
+        ],
+        frontThreadId: "t-front",
+        projectNames,
+        onOpenThread,
+      },
+    );
+
+    await openPalette(user);
+
+    const rows = (name: string) =>
+      within(screen.getByRole("group", { name }))
+        .getAllByRole("option")
+        .map((option) => option.querySelector(".command-palette__result-title")?.textContent);
+    expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
+      "Needs you",
+      "Recent threads",
+      "This thread",
+      "Go to",
+    ]);
+    // Its Approve and Deny are found by their words, not listed here.
+    expect(rows("Needs you")).toEqual(["Fix the parser"]);
+    expect(rows("Recent threads")).toEqual([
+      "Round prices",
+      "Import addresses",
+      "Fix the footer",
+      "Tidy the build",
+      "Notes",
+    ]);
+    expect(rows("This thread")).toEqual(["Pin", "Archive this thread"]);
+    expect(rows("Go to")).toEqual(["Home", "Inbox"]);
+
+    const running = screen.getByRole("option", { name: /Round prices/ });
+    expect(running.querySelector(".project-mark")).toHaveTextContent("LI");
+    expect(running).toHaveTextContent("Library · Working");
+    expect(running.querySelector(".command-palette__age")).toHaveTextContent("2h");
+    expect(screen.getByRole("option", { name: /Import addresses/ })).toHaveTextContent(
+      "Library · Finished",
+    );
+    expect(
+      screen.getByRole("option", { name: /Notes/ }).querySelector(".project-mark"),
+    ).toHaveAttribute("data-neutral", "true");
+
+    await user.keyboard("on a server");
+    expect(screen.getByRole("option", { name: /On a server/ })).not.toHaveTextContent("No Project");
+    await user.clear(screen.getByRole("combobox"));
+
+    await user.keyboard("oldest");
+    await user.click(screen.getByRole("option", { name: /Oldest/ }));
+    expect(onOpenThread).toHaveBeenCalledWith({
+      threadId: "t-old",
+      title: "Oldest",
+      mode: "code",
+      projectId: pendingIds.project,
+    });
+  });
+
+  it("takes a search typed before the list has loaded, and leaves the field behind alone", async () => {
+    const user = userEvent.setup();
+    harness(hostCommands());
+    const opener = screen.getByRole("textbox", { name: "Opener" });
+    opener.focus();
+
+    await user.keyboard("{Meta>}k{/Meta}settings");
+
+    expect(await screen.findByRole("option", { name: /Open Settings/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("combobox")).toHaveValue("settings");
+    expect(opener).toHaveValue("");
+  });
+
+  it("runs the best match of a search typed before the list has loaded, not the row it opened on", async () => {
+    const user = userEvent.setup();
+    harness([
+      {
+        id: "destination:home",
+        title: "Home",
+        group: "Go to",
+        keywords: ["settings"],
+        action: { kind: "run", run: openHome },
+      },
+      ...hostCommands().filter((command) => command.id === "settings:open"),
+    ]);
+
+    await user.keyboard("{Meta>}k{/Meta}settings");
+
+    const best = await screen.findByRole("option", { name: /Open Settings/ });
+    expect(screen.getByRole("option", { name: /Home/ })).toBeVisible();
+    expect(screen.getAllByRole("option")[0]).toBe(best);
+    await waitFor(() => expect(best).toHaveAttribute("aria-selected", "true"));
+    await user.keyboard("{Enter}");
+    expect(openSettings).toHaveBeenCalledOnce();
+    expect(openHome).not.toHaveBeenCalled();
+  });
+
+  it("drops the key caps and gives each row a control's height where a finger presses it", () => {
+    const palette = readFileSync(join(import.meta.dirname, "..", "styles", "palette.css"), "utf8");
+    const touch = palette.slice(palette.indexOf("@media (pointer: coarse), (max-width: 560px)"));
+    expect(touch).toContain("--oct-menu-row-h: var(--oct-control-height)");
+    expect(touch).toMatch(
+      /command-palette__shortcut, \.command-palette__result-hint\),\s*\.command-palette__footer \{\s*display: none;/,
+    );
   });
 
   it("shows the keys that move and close in a quiet footer, without mechanism words", async () => {
@@ -371,7 +560,9 @@ describe("CommandPalette", () => {
 
     await user.keyboard("{Meta>}k{/Meta}");
 
-    expect(screen.queryByRole("combobox", { name: "Search commands" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: "Search threads, Projects and commands" }),
+    ).not.toBeInTheDocument();
   });
 
   it("opens on the threads waiting for the person and Enter opens the first one", async () => {
@@ -391,7 +582,7 @@ describe("CommandPalette", () => {
 
     expect(refresh).toHaveBeenCalledOnce();
     const groups = screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Needs you", "Threads", "Settings"]);
+    expect(groups).toEqual(["Needs you", "Go to"]);
     const row = screen.getByRole("option", { name: /^Fix the parser/ });
     expect(row).toHaveAttribute("aria-selected", "true");
     expect(row).toHaveTextContent("Library · waiting on approval and your answer");

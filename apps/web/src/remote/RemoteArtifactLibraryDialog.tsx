@@ -5,8 +5,9 @@ import { useMemo, useState } from "react";
 import { ArtifactLibrarySurface } from "../artifacts/ArtifactLibrarySurface";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import { HomePinningContext } from "../home/homePinningContext";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { X } from "../ui/icons";
 import type { RemoteProductPort } from "./remoteProductClients";
 
 export interface RemoteArtifactLibraryDialogProps {
@@ -33,37 +34,39 @@ export function RemoteArtifactLibraryDialog(props: RemoteArtifactLibraryDialogPr
       onClose={onClose}
       open
     >
+      <div className="flex items-center gap-2">
+        {openEntry === undefined ? null : (
+          <OctantButton
+            onClick={() => setOpenEntry(undefined)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Back to artifacts
+          </OctantButton>
+        )}
+        <OctantIconButton className="ms-auto" label="Close" onClick={onClose} type="button">
+          <X aria-hidden="true" size={16} />
+        </OctantIconButton>
+      </div>
       {openEntry !== undefined && openTabId !== undefined ? (
-        <div className="flex min-w-0 flex-col gap-2">
-          <div>
-            <OctantButton
-              onClick={() => setOpenEntry(undefined)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Back to artifacts
-            </OctantButton>
-          </div>
-          <HomePinningContext.Provider value={undefined}>
-            <CanvasWorkspaceTab
-              client={canvasClient}
-              key={String(openEntry.canvasId)}
-              tab={{
-                kind: "canvas",
-                id: openTabId,
-                mode: openEntry.mode,
-                title: openEntry.title,
-                canvasId: openEntry.canvasId,
-                projectId: openEntry.projectId ?? null,
-              }}
-            />
-          </HomePinningContext.Provider>
-        </div>
+        <HomePinningContext.Provider value={undefined}>
+          <CanvasWorkspaceTab
+            client={canvasClient}
+            key={String(openEntry.canvasId)}
+            tab={{
+              kind: "canvas",
+              id: openTabId,
+              mode: openEntry.mode,
+              title: openEntry.title,
+              canvasId: openEntry.canvasId,
+              projectId: openEntry.projectId ?? null,
+            }}
+          />
+        </HomePinningContext.Provider>
       ) : (
         <ArtifactLibrarySurface
           fetch={port.fetch}
-          onClose={onClose}
           onOpen={setOpenEntry}
           serverUrl={port.baseUrl}
           windowCapability={port.windowCapability}

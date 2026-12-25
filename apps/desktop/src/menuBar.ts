@@ -61,7 +61,7 @@ function threadKey(thread: MenuBarOpenThread): string {
  * The menu bar's roster, built from the host's fleet read.
  *
  * Needs-you and working are exactly what the host's journal and live sessions
- * reported on the latest read. Done since you looked is the one thing the host
+ * reported on the latest read. Finished since you looked is the one thing the host
  * cannot say, because only this app knows when the person last opened a
  * thread: a thread that left the host's list between two reads finished, and
  * it stays done until it is opened or runs again. A cut or failed read proves
@@ -217,7 +217,7 @@ export function buildMenuBarItems(
     for (const [state, label] of [
       ["needs-you", "Needs you"],
       ["working", "Working"],
-      ["done", "Done since you looked"],
+      ["done", "Finished since you looked"],
     ] as const) {
       const group = fleet.filter((thread) => thread.state === state);
       if (group.length === 0) continue;

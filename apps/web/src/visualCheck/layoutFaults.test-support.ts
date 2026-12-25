@@ -7,7 +7,9 @@
  * Three were found by eye in one review of the app (2026-12-17) on screens
  * whose pictures all passed: a Settings page that scrolled about 2,000px
  * sideways, a permission card squeezed to its heading above a long transcript,
- * and groups whose text sat flush against their own border.
+ * and groups whose text sat flush against their own border. The fourth, a
+ * sidebar as light as its page, changes too few colour values for a picture to
+ * tell from drawing noise.
  *
  * `findLayoutFaults` runs inside the page (the check hands it to
  * `page.evaluate`), so it reads nothing from this module's scope.
@@ -227,6 +229,27 @@ export function findLayoutFaults(): ReadonlyArray<string> {
       // A part placed over its container (a count on a corner) is not held by it.
       if (style.position === "absolute" || style.position === "fixed") break;
     }
+  }
+  // 4. The sidebar's ground is a step darker than the page beside it, in light
+  // and in dark. The window paints both as one gradient (shell.css) and has no
+  // frame between them, so where the step is lost only a hairline parts them.
+  // A narrow window has a drawer in the sidebar's place, and a hidden sidebar
+  // leaves the page alone.
+  for (const shell of document.querySelectorAll(".shell-frame:not(.shell--sidebar-collapsed)")) {
+    if (!drawn(shell) || !window.matchMedia("(min-width: 681px)").matches) continue;
+    const grounds = styleOf(shell).backgroundImage.match(/(?:rgba?|color)\([^()]*\)/g) ?? [];
+    const [sidebar, stage] = grounds.map((color) => {
+      // The browser gives a plain colour in 0 to 255 and a mixed one in 0 to 1.
+      const [red = 0, green = 0, blue = 0] = (color.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(
+        Number,
+      );
+      const share = color.startsWith("rgb") ? 1 / 255 : 1;
+      return (0.2126 * red + 0.7152 * green + 0.0722 * blue) * share;
+    });
+    if (grounds.length !== 2 || sidebar === undefined || stage === undefined)
+      say(`${name(shell)} does not paint a sidebar's ground and a page's`);
+    else if (sidebar > stage - 0.005)
+      say(`the sidebar is not darker than the page beside it (${grounds.join(" and ")})`);
   }
   return faults;
 }

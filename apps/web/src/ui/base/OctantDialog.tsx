@@ -14,6 +14,7 @@ import {
   DialogTitle,
   DialogViewport,
 } from "../shadcn/dialog";
+import { InsideFloat } from "../shadcn/float";
 import { cn } from "../shadcn/utils";
 import { DialogPresenceContext } from "./OctantDialogPresence";
 import { useDocumentOverlayFlag } from "./documentOverlayAttributes";
@@ -122,6 +123,7 @@ export function OctantDialog(props: OctantDialogProps) {
             {...(props.labelledBy === undefined ? {} : { "aria-labelledby": props.labelledBy })}
             {...(props.describedBy === undefined ? {} : { "aria-describedby": props.describedBy })}
             className={cn("octant-dialog__popup window-no-drag", props.className)}
+            data-over-float={insideDialog ? "" : undefined}
             finalFocus={finalFocus}
             id={props.popupId}
             inert={!open}
@@ -131,7 +133,9 @@ export function OctantDialog(props: OctantDialogProps) {
             {props.labelledBy === undefined ? (
               <DialogTitle className="sr-only">{props.label}</DialogTitle>
             ) : null}
-            <InsideOctantDialog.Provider value>{props.children}</InsideOctantDialog.Provider>
+            <InsideOctantDialog.Provider value>
+              <InsideFloat value>{props.children}</InsideFloat>
+            </InsideOctantDialog.Provider>
           </DialogPopup>
         </DialogViewport>
       </DialogPortal>

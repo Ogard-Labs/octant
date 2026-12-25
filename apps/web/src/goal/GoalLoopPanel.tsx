@@ -284,16 +284,16 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
 function statusLabel(loop: GoalLoop): string {
   switch (loop.status) {
     case "running":
-      return "Running";
+      return "Working";
     case "paused":
       return "Paused";
     case "awaiting-approval":
-      return "Waiting for an approval";
+      return "Permission";
     case "budget-limited":
       return "Budget spent";
     case "stopped":
       return "Stopped";
     case "complete":
-      return "Complete";
+      return "Finished";
   }
 }

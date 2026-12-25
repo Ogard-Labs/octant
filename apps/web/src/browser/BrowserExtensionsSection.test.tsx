@@ -66,7 +66,7 @@ describe("BrowserExtensionsSection", () => {
     expect(within(dialog).getByText("Read and change https://example.com/*")).toBeInTheDocument();
     expect(api.manageExtensions).toHaveBeenCalledTimes(1);
 
-    await user.click(within(dialog).getByRole("button", { name: "Enable" }));
+    await user.click(within(dialog).getByRole("button", { name: "Enable extension" }));
 
     await waitFor(() =>
       expect(api.manageExtensions).toHaveBeenCalledWith({
@@ -129,7 +129,7 @@ describe("BrowserExtensionsSection", () => {
 
     await user.click(screen.getByRole("button", { name: "Remove Reading tool" }));
     expect(api.manageExtensions).toHaveBeenCalledTimes(1);
-    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: "Remove extension" }));
 
     await waitFor(() =>
       expect(api.manageExtensions).toHaveBeenCalledWith({
@@ -147,7 +147,7 @@ describe("BrowserExtensionsSection", () => {
       displayName: "reading-tool",
     }));
     render(<BrowserExtensionsSection client={api} pickExtensionFolder={pickExtensionFolder} />);
-    await screen.findByText("No extensions installed.");
+    await screen.findByText("None installed.");
 
     await user.click(screen.getByRole("button", { name: "Install extension…" }));
 
@@ -181,7 +181,7 @@ describe("BrowserExtensionsSection", () => {
         pickExtensionFolder={async () => ({ receiptId: "r", displayName: "old" })}
       />,
     );
-    await screen.findByText("No extensions installed.");
+    await screen.findByText("None installed.");
 
     await user.click(screen.getByRole("button", { name: "Install extension…" }));
 
@@ -248,7 +248,7 @@ describe("importing an extension from another browser", () => {
   it("says some extensions may not work, lists unsupported ones with the reason, and copies nothing until Import", async () => {
     const user = userEvent.setup();
     const api = importing();
-    await screen.findByText("No extensions installed.");
+    await screen.findByText("None installed.");
 
     await user.click(screen.getByRole("button", { name: "Import from another browser…" }));
 
@@ -272,12 +272,12 @@ describe("importing an extension from another browser", () => {
       updated: false,
       extension: extension({ name: "Reader view" }),
     });
-    await screen.findByText("No extensions installed.");
+    await screen.findByText("None installed.");
     await user.click(screen.getByRole("button", { name: "Import from another browser…" }));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText(/Legacy blocker/);
 
-    await user.click(within(dialog).getByRole("button", { name: "Import" }));
+    await user.click(within(dialog).getByRole("button", { name: "Import extension" }));
 
     await waitFor(() =>
       expect(api.manageExtensions).toHaveBeenCalledWith({
@@ -294,9 +294,9 @@ describe("importing an extension from another browser", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers no import in a window that cannot install", async () => {
+  it("offers no import in a window that cannot install, and says where one is added", async () => {
     render(<BrowserExtensionsSection client={client({ extensions: [] })} />);
-    await screen.findByText("No extensions installed.");
+    await screen.findByText("None installed. Add one in the Octant desktop app.");
 
     expect(
       screen.queryByRole("button", { name: "Import from another browser…" }),

@@ -1,19 +1,29 @@
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import type {
   FederatedHostLifecycleSnapshot,
   HostFederationLifecycle,
 } from "@octant/client-runtime/host-federation-lifecycle";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingsSection } from "../settings/primitives";
+import { RotateKeyConfirm } from "./deviceConfirms";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { SettingsSection, SettingsStateWord } from "../settings/primitives";
 import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
 
 /**
- * Post-preview B6: Settings surface for per-host compatibility / auth /
- * expiry / reconnect / revocation. One host failing never blocks the list or
- * actions on healthy hosts.
+ * The computers a browser is connected to, which open Computers & devices
+ * there; the desktop app lists them with everything else it is paired with.
+ * One computer failing never blocks the list or actions on healthy ones.
  */
 
 export interface FederatedHostsLifecyclePanelProps {
@@ -30,6 +40,24 @@ const STATE_LABELS: Readonly<Record<FederatedHostLifecycleSnapshot["state"], str
   unauthorized: "Not allowed",
   unavailable: "Can't be reached",
 };
+
+/** How the connection to a computer is right now, beside what its row offers. */
+export function HostStateWord(props: { readonly state: FederatedHostLifecycleSnapshot["state"] }) {
+  return (
+    <SettingsStateWord tone={STATE_TONES[props.state]}>
+      {STATE_LABELS[props.state]}
+    </SettingsStateWord>
+  );
+}
+
+const STATE_TONES = {
+  connecting: "off",
+  ready: "ok",
+  stale: "attention",
+  incompatible: "attention",
+  unauthorized: "failed",
+  unavailable: "off",
+} as const satisfies Record<FederatedHostLifecycleSnapshot["state"], string>;
 
 export function hostConnectionGuidance(
   snapshot: FederatedHostLifecycleSnapshot,
@@ -50,6 +78,21 @@ export function hostConnectionGuidance(
     return "Session ended. Reconnect renews from this browser's device key without pairing again.";
   }
   return undefined;
+}
+
+/**
+ * Whether this device's key for that computer may still open it. Remove deletes
+ * the key, so it asks first here; with a key that is already dead it only
+ * clears the entry from the list.
+ */
+function keyMayStillWork(snapshot: FederatedHostLifecycleSnapshot): boolean {
+  return (
+    snapshot.expiry?.expired !== true &&
+    snapshot.reasonCode !== "expired" &&
+    snapshot.reasonCode !== "revoked" &&
+    snapshot.reasonCode !== "lost-key" &&
+    snapshot.reasonCode !== "host-changed"
+  );
 }
 
 export function DisconnectComputer({
@@ -80,15 +123,9 @@ export function DisconnectComputer({
   );
 }
 
-/** Where the computer is, after its name; the host id is the row's key, not a word to read. */
-function identityFacts(
-  snapshot: FederatedHostLifecycleSnapshot,
-  display: ReturnType<typeof useSettingsDisplay>,
-): ReadonlyArray<string> {
+/** How the computer came to this device, where a hub introduced them. */
+export function hubFacts(snapshot: FederatedHostLifecycleSnapshot): ReadonlyArray<string> {
   const parts: string[] = [];
-  if (snapshot.origin !== undefined) {
-    parts.push(display.text(snapshot.origin, "host"));
-  }
   // The hub itself is one of the computers the hub introduced this device to,
   // and holds it to its own Act list rather than a member's Act item.
   if (snapshot.role === "hub") parts.push("hub");
@@ -98,7 +135,71 @@ function identityFacts(
   return parts;
 }
 
-function useLifecycleSnapshots(
+const THIS_COMPUTER = "This computer";
+
+type LifecycleAction = "reconnect" | "rotate" | "revoke" | "remove";
+
+/** One computer as its row names it, so a question and its result say the same name. */
+interface NamedComputer {
+  readonly hostId: string;
+  readonly displayName: string;
+}
+
+/** What an action came to, in a sentence about the computer by name. */
+type ActionResult = (name: string) => string;
+
+async function resultOf(
+  lifecycle: HostFederationLifecycle,
+  hostId: string,
+  action: LifecycleAction,
+): Promise<ActionResult> {
+  if (action === "reconnect") {
+    const result = await lifecycle.reconnect(hostId);
+    return (name) =>
+      result.ok ? `Reconnected ${name}.` : (result.reason ?? `Could not reconnect ${name}.`);
+  }
+  if (action === "rotate") {
+    const result = await lifecycle.rotateKey?.(hostId);
+    return (name) =>
+      result?.ok !== true
+        ? (result?.reason ?? `Could not rotate the device key for ${name}.`)
+        : (result.warning ?? `Rotated the device key for ${name} and reconnected.`);
+  }
+  if (action === "revoke") {
+    const result = await lifecycle.revoke(hostId);
+    return (name) =>
+      result.warning ??
+      (result.localCredentialRemoved
+        ? `Revoked this device's access to ${name}.`
+        : `Revoked this device's access to ${name}, but its saved key is still here.`);
+  }
+  const result = await lifecycle.removeLocal(hostId);
+  return (name) =>
+    result.warning ??
+    (result.localCredentialRemoved
+      ? `Removed ${name} from this browser.`
+      : `Removed ${name} from this browser, but its saved key is still here.`);
+}
+
+/**
+ * What the computer is to this browser and where it is, after its name; the
+ * host id is the row's key, not a word to read.
+ */
+function identityFacts(
+  snapshot: FederatedHostLifecycleSnapshot,
+  display: ReturnType<typeof useSettingsDisplay>,
+): ReadonlyArray<string> {
+  const here = snapshot.hostId === LOCAL_HOST_ID;
+  // Under a display mask the row is named by number, so it still has to say it is this computer.
+  const saidByName = snapshot.displayName === THIS_COMPUTER && !display.enabled;
+  return [
+    ...(here ? (saidByName ? [] : [THIS_COMPUTER]) : ["Paired"]),
+    ...(snapshot.origin === undefined ? [] : [display.text(snapshot.origin, "host")]),
+    ...hubFacts(snapshot),
+  ];
+}
+
+export function useLifecycleSnapshots(
   lifecycle: HostFederationLifecycle,
 ): ReadonlyArray<FederatedHostLifecycleSnapshot> {
   return useSyncExternalStore(
@@ -108,7 +209,12 @@ function useLifecycleSnapshots(
   );
 }
 
-export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanelProps) {
+export function FederatedHostsLifecyclePanel(
+  props: FederatedHostsLifecyclePanelProps & {
+    /** What else the page's one list holds, after the computers. */
+    readonly children?: ReactNode;
+  },
+) {
   const display = useSettingsDisplay();
   const snapshots = useLifecycleSnapshots(props.lifecycle);
   const hostName = useHostNames(
@@ -116,69 +222,44 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
     "Computer",
   );
   const [busyHostId, setBusyHostId] = useState<string>();
-  const [message, setMessage] = useState<string>();
+  const [message, setMessage] = useState<{
+    readonly computer?: NamedComputer;
+    readonly say: ActionResult;
+  }>();
+  const [asking, setAsking] = useState<
+    NamedComputer & { readonly action: Exclude<LifecycleAction, "reconnect"> }
+  >();
+  const askOpener = useRef<HTMLElement | null>(null);
+  const askingName = asking === undefined ? "" : hostName(asking.hostId, asking.displayName);
 
   useEffect(() => {
     void props.lifecycle.sync().catch((error: unknown) => {
-      setMessage(
-        error instanceof Error ? error.message : "Could not refresh connected computer status.",
-      );
+      setMessage({ say: () => errorWords(error, "Could not refresh connected computer status.") });
     });
   }, [props.lifecycle]);
 
   const runAction = useCallback(
-    async (hostId: string, action: "reconnect" | "rotate" | "revoke" | "remove") => {
-      setBusyHostId(hostId);
+    async (computer: NamedComputer, action: LifecycleAction) => {
+      setBusyHostId(computer.hostId);
       setMessage(undefined);
       try {
-        if (action === "reconnect") {
-          const result = await props.lifecycle.reconnect(hostId);
-          setMessage(
-            result.ok
-              ? result.replayCursor !== undefined
-                ? `Reconnected ${hostId}; resuming from ${result.replayCursor}.`
-                : `Reconnected ${hostId}.`
-              : (result.reason ?? `Could not reconnect ${hostId}.`),
-          );
-          return;
-        }
-        if (action === "rotate") {
-          const result = await props.lifecycle.rotateKey?.(hostId);
-          setMessage(
-            result === undefined
-              ? `Could not rotate the device key for ${hostId}.`
-              : !result.ok
-                ? (result.reason ?? `Could not rotate the device key for ${hostId}.`)
-                : (result.warning ?? `Rotated the device key for ${hostId} and reconnected.`),
-          );
-          return;
-        }
-        if (action === "revoke") {
-          const result = await props.lifecycle.revoke(hostId);
-          setMessage(
-            result.warning ??
-              (result.localCredentialRemoved
-                ? `Revoked and cleared credentials for ${hostId}.`
-                : `Revoked ${hostId}; local credential cleanup incomplete.`),
-          );
-          return;
-        }
-        const result = await props.lifecycle.removeLocal(hostId);
-        setMessage(
-          result.warning ??
-            (result.localCredentialRemoved
-              ? `Removed ${hostId} from this browser.`
-              : `Removed ${hostId}; local credential cleanup incomplete.`),
-        );
+        const say = await resultOf(props.lifecycle, computer.hostId, action);
+        setMessage({ computer, say });
       } catch (error) {
-        setMessage(
-          error instanceof Error ? error.message : `The ${action} request could not be completed.`,
-        );
+        setMessage({
+          computer,
+          say: () => errorWords(error, `The ${action} request could not be completed.`),
+        });
       } finally {
         setBusyHostId(undefined);
       }
     },
     [props.lifecycle],
+  );
+  const said = message?.say(
+    message.computer === undefined
+      ? ""
+      : hostName(message.computer.hostId, message.computer.displayName),
   );
 
   return (
@@ -186,11 +267,13 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
       className="federated-hosts-lifecycle"
       description="Each computer keeps its own connection: a problem with one never blocks the others. Only a lost, revoked or expired key needs a new pairing."
       id="settings-federated-hosts"
-      title="Connected computers"
+      title="Your computers and devices"
     >
       <ul className="setgroup federated-hosts-lifecycle__list">
         {snapshots.map((snapshot) => {
-          const guidance = hostConnectionGuidance(snapshot);
+          const note =
+            hostConnectionGuidance(snapshot) ??
+            (snapshot.reason === undefined ? undefined : display.text(snapshot.reason));
           const busy = busyHostId === snapshot.hostId;
           const isLocal = snapshot.hostId === LOCAL_HOST_ID;
           const facts = identityFacts(snapshot, display);
@@ -204,24 +287,16 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
               <span className="setrow-label">
                 {hostName(snapshot.hostId, snapshot.displayName)}
               </span>
-              <p className="setrow-hint">
-                {facts.length === 0 ? null : (
-                  <>
+              {facts.length === 0 && note === undefined ? null : (
+                <p className="setrow-hint">
+                  {facts.length === 0 ? null : (
                     <span className="federated-hosts-lifecycle__facts">{facts.join(" · ")}</span>
-                    {" · "}
-                  </>
-                )}
-                <span className="federated-hosts-lifecycle__state">
-                  {STATE_LABELS[snapshot.state]}
-                </span>
-                {guidance !== undefined ? (
-                  <span className="federated-hosts-lifecycle__guidance">{guidance}</span>
-                ) : snapshot.reason !== undefined ? (
-                  <span className="federated-hosts-lifecycle__guidance">
-                    {display.text(snapshot.reason)}
-                  </span>
-                ) : null}
-              </p>
+                  )}
+                  {note === undefined ? null : (
+                    <span className="federated-hosts-lifecycle__guidance">{note}</span>
+                  )}
+                </p>
+              )}
               {snapshot.failedConnection !== undefined &&
               (snapshot.state === "incompatible" ||
                 snapshot.state === "unauthorized" ||
@@ -231,10 +306,11 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                 </div>
               ) : null}
               <div className="setrow-control federated-hosts-lifecycle__actions">
+                <HostStateWord state={snapshot.state} />
                 {snapshot.actions.canReconnect ? (
                   <OctantButton
                     disabled={busy}
-                    onClick={() => void runAction(snapshot.hostId, "reconnect")}
+                    onClick={() => void runAction(snapshot, "reconnect")}
                     size="sm"
                     type="button"
                     variant="secondary"
@@ -245,35 +321,62 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                 {snapshot.actions.canRotateKey === true &&
                 props.lifecycle.rotateKey !== undefined ? (
                   <OctantButton
+                    aria-haspopup="dialog"
                     disabled={busy}
-                    onClick={() => void runAction(snapshot.hostId, "rotate")}
+                    onClick={(event) => {
+                      askOpener.current = event.currentTarget;
+                      setAsking({
+                        action: "rotate",
+                        hostId: snapshot.hostId,
+                        displayName: snapshot.displayName,
+                      });
+                    }}
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
-                    Rotate key
+                    Rotate key…
                   </OctantButton>
                 ) : null}
                 {snapshot.actions.canRevoke ? (
                   <OctantButton
+                    aria-haspopup="dialog"
                     disabled={busy}
-                    onClick={() => void runAction(snapshot.hostId, "revoke")}
+                    onClick={(event) => {
+                      askOpener.current = event.currentTarget;
+                      setAsking({
+                        action: "revoke",
+                        hostId: snapshot.hostId,
+                        displayName: snapshot.displayName,
+                      });
+                    }}
                     size="sm"
                     type="button"
-                    variant="secondary"
+                    variant="destructive"
                   >
-                    Revoke
+                    Revoke…
                   </OctantButton>
                 ) : null}
                 {snapshot.actions.canRemove && !isLocal ? (
                   <OctantButton
                     disabled={busy}
-                    onClick={() => void runAction(snapshot.hostId, "remove")}
+                    onClick={(event) => {
+                      if (!keyMayStillWork(snapshot)) {
+                        void runAction(snapshot, "remove");
+                        return;
+                      }
+                      askOpener.current = event.currentTarget;
+                      setAsking({
+                        action: "remove",
+                        hostId: snapshot.hostId,
+                        displayName: snapshot.displayName,
+                      });
+                    }}
                     size="sm"
                     type="button"
-                    variant="secondary"
+                    variant={keyMayStillWork(snapshot) ? "destructive" : "secondary"}
                   >
-                    Remove
+                    {keyMayStillWork(snapshot) ? "Remove…" : "Remove"}
                   </OctantButton>
                 ) : null}
               </div>
@@ -281,14 +384,51 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
           );
         })}
       </ul>
-      {message !== undefined ? (
+      {props.children}
+      <OctantDialogPresence>
+        {asking === undefined ? null : asking.action === "rotate" ? (
+          <RotateKeyConfirm
+            computer={askingName}
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              setAsking(undefined);
+              void runAction(asking, "rotate");
+            }}
+            restoreFocus={askOpener}
+          />
+        ) : (
+          <OctantConfirmDialog
+            confirmLabel={asking.action === "revoke" ? "Revoke access" : "Remove computer"}
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              setAsking(undefined);
+              void runAction(asking, asking.action);
+            }}
+            restoreFocus={askOpener}
+            title={
+              asking.action === "revoke"
+                ? `Revoke access to ${askingName}?`
+                : `Remove ${askingName}?`
+            }
+          >
+            {asking.action === "revoke"
+              ? `This device loses access to ${askingName} immediately and must pair again to return. Other devices paired with ${askingName} keep their access.`
+              : `This device forgets its key for ${askingName} and must pair again to return. ${askingName} keeps listing this device until you revoke it there.`}
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+      {said !== undefined ? (
         <p className="settings-section-line" role="status">
-          {display.text(message)}
+          {display.text(said)}
         </p>
       ) : null}
     </SettingsSection>
   );
 }
+
+const errorWords = (error: unknown, otherwise: string): string =>
+  error instanceof Error ? error.message : otherwise;
 
 /**
  * A known reason in words after the state; a code a person cannot act on is

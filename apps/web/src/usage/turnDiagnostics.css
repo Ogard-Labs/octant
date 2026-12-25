@@ -179,18 +179,13 @@
   gap: var(--oct-space-3);
 }
 
-/* In Settings every table, grid, note and fold of the page sits in a grey
-   group under its section's heading, as the tables already did: on the page
-   ground they read as loose lines between the cards. A fold (More turn
-   metrics, Turns by day, Show as a table) is the group's one row, the
-   Settings fold (`SettingsFold`): 44px, its chevron on the row's inset. */
+/* In Settings a figure strip and a fold (More turn metrics, Turns by day, Show
+   as a table) are rows of their section: under the heading's hairline, on the
+   page's own ground, on the rows' edges. */
 .settings-view .turn-diagnostics__card {
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-view .turn-diagnostics__fold.turn-diagnostics__card {
@@ -205,14 +200,10 @@
   background-image: none;
 }
 
-/* A table inside an opened fold is already on the group's ground. */
-.settings-view .turn-diagnostics__card .usage-table-scroll {
+/* A table inside an opened fold follows the fold's own line. */
+.settings-view .settings-usage-stack .turn-diagnostics__card .usage-table-scroll {
   padding: 0 0 var(--oct-space-2);
-  background: none;
-}
-
-.settings-view .turn-diagnostics__card .usage-table-scroll:not(:focus-visible) {
-  outline-color: transparent;
+  border-top: 0;
 }
 
 .settings-view .usage-workspace__totals.turn-diagnostics__card {

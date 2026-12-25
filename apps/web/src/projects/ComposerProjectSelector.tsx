@@ -34,7 +34,7 @@ import {
   useOctantListbox,
 } from "../ui/base/OctantListbox";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { ProjectIcon } from "./ProjectIcon";
+import { ProjectMark } from "./ProjectMark";
 
 const GitHubRepositoryOnboardingFlow = lazy(() =>
   import("../code/GitHubRepositoryOnboarding").then((module) => ({
@@ -79,7 +79,7 @@ export interface ComposerProjectSelection {
 }
 
 /**
- * What "New Project from GitHub repository" needs: the catalogue to pick
+ * What "Add Project from GitHub repository" needs: the catalogue to pick
  * from, the managed-clone client, and the way a binding receipt becomes a
  * Project. Absent when the host has no GitHub clients, and the row with it.
  */
@@ -112,9 +112,9 @@ type MenuEntry = ComposerProjectEntry | { readonly kind: "add-github" };
  */
 const SEARCH_PROJECT_THRESHOLD = 7;
 
-export const NEW_PROJECT_FROM_FOLDER_LABEL = "New Project from folder…";
-export const NEW_PROJECT_FROM_GITHUB_LABEL = "New Project from GitHub repository…";
-const NO_PROJECT_LABEL = "No project";
+export const NEW_PROJECT_FROM_FOLDER_LABEL = "Add Project from folder…";
+export const NEW_PROJECT_FROM_GITHUB_LABEL = "Add Project from GitHub repository…";
+const NO_PROJECT_LABEL = "No Project";
 
 /**
  * The composer's one Project menu: saved Projects (searchable once there are
@@ -149,7 +149,12 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
           // chevron. Without a chevron the Project read as a label, not a
           // control, and stood out bolder than its neighbour.
           <>
-            <Folder aria-hidden="true" size={16} />
+            <ProjectMark
+              name={selectionLabel}
+              {...(props.selection === undefined
+                ? {}
+                : { projectId: String(props.selection.projectId) })}
+            />
             <span className="composer-folder-selector__label">{selectionLabel}</span>
             <ChevronDown
               aria-hidden="true"
@@ -373,7 +378,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
               <ArrowLeft aria-hidden="true" size={16} />
             </OctantButton>
             <span className="composer-folder-selector__head-title">
-              New Project from GitHub repository
+              Add Project from GitHub repository
             </span>
           </div>
           <Suspense
@@ -451,10 +456,9 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                           title={entry.rootPath}
                           {...optionProps(index)}
                         >
-                          <ProjectIcon
-                            fallback={<FolderOpen aria-hidden="true" size={16} />}
+                          <ProjectMark
+                            name={entry.displayName}
                             projectId={String(entry.projectId)}
-                            size={16}
                           />
                           <span className="composer-folder-selector__option-copy">
                             <span className="composer-folder-selector__option-name">
@@ -621,7 +625,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
               type="button"
               variant="ghost"
             >
-              Open Threads & files settings
+              Open Threads settings
             </OctantButton>
           )}
         </>

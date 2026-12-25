@@ -1238,7 +1238,7 @@ export class ProjectTerminalService {
     const providerTask = command.program === "provider" ? command.workThreadId : undefined;
     if (providerTask !== undefined && workThread !== undefined) {
       if (workThread.executionPolicy === "plan")
-        return refused("unavailable", "Plan does not open a provider terminal.");
+        return refused("unavailable", "Plan access does not open a provider terminal.");
       const launch = this.#options.providerTerminal?.({
         workThreadId: providerTask,
         shell,
@@ -1254,7 +1254,7 @@ export class ProjectTerminalService {
       providerProgram !== undefined && workThread !== undefined
         ? workThread.executionPolicy
         : launchPolicy;
-    // On Windows an action runs in the shell Settings › Code names, written in
+    // On Windows an action runs in the shell Settings › Editor & terminal names, written in
     // that shell's own words; a shell Octant cannot write it for is refused
     // before anything is journaled.
     const actionCommand =
@@ -1266,7 +1266,7 @@ export class ProjectTerminalService {
     if (action !== undefined && actionCommand === undefined)
       return refused(
         "unavailable",
-        "This action cannot run in the terminal shell Settings › Code names. Choose Windows PowerShell, PowerShell 7 or Command Prompt.",
+        "This action cannot run in the terminal shell Settings › Editor & terminal names. Choose Windows PowerShell, PowerShell 7 or Command Prompt.",
       );
     if (action !== undefined) {
       if (device !== undefined && !this.#deviceOwnerCurrent(windowId, device.binding)) {
@@ -1549,7 +1549,7 @@ export class ProjectTerminalService {
     if (login === undefined) {
       return refused(
         "unavailable",
-        "This Project's server is not registered. Register it again in Settings › Permissions › Servers.",
+        "This Project's server is not registered. Register it again in Settings › Computers & devices › Your servers.",
       );
     }
     if ("kind" in login) return refused("unavailable", login.message);

@@ -9,6 +9,7 @@ import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { forgetWorkDockShell, knownWorkDockShell, rememberWorkDockShell } from "./workDockShells";
 import { dockTerminalTabKey, workspaceDockTabId } from "./workspaceDockTab";
 import { ZenProjectTerminalCard } from "../shell/deferredSurfaces";
+import { ToolUnavailable } from "../shell/ToolUnavailable";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 
 type Shell =
@@ -156,24 +157,24 @@ export function WorkProjectTerminal(props: {
   }
   if (shell.kind === "waiting") {
     return (
-      <OctantEmpty
+      <ToolUnavailable
         action={{ label: "Start terminal", onClick: () => setAsked(true) }}
-        message="Octant never restarts a terminal on its own."
-        state="neutral"
+        reason="Octant never restarts a terminal on its own."
         title="No terminal attached"
+        tool="terminal"
       />
     );
   }
   if (shell.kind === "refused") {
     return (
-      <OctantEmpty
+      <ToolUnavailable
         {...(shell.retry
           ? { action: { label: "Try again", onClick: () => setAttempt((count) => count + 1) } }
           : {})}
-        message={shell.message}
-        role="alert"
-        state="warning"
+        reason={shell.message}
+        failed
         title="No terminal attached"
+        tool="terminal"
       />
     );
   }

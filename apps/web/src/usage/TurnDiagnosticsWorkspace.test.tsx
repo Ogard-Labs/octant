@@ -181,7 +181,7 @@ describe("the Diagnostics page", () => {
     await userEvent.click(
       screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
     );
-    await userEvent.click(await screen.findByRole("option", { name: "Older folder threads" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 
     // One read for the span and one for the span before it, for each headline's change.
     await waitFor(() => {
@@ -290,7 +290,7 @@ describe("the Diagnostics report copy", () => {
     await userEvent.click(
       screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
     );
-    await userEvent.click(await screen.findByRole("option", { name: "Older folder threads" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 
     expect(
       await screen.findByText(/Updating… figures shown are for the previous filters/),

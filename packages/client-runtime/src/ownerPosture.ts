@@ -3,17 +3,11 @@ import {
   decodeOwnerPostureChangeRequest,
   type OwnerPostureTarget,
   type OwnerPosture,
-  type ProviderExecutionPolicy,
 } from "@octant/contracts";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { ownerActionNotice } from "./ownerAlerts";
 import type { OwnerAdministrationClient, OwnerActionResult } from "./hubOwnerClient";
 
-export const OWNER_POSTURE_LABELS: Readonly<Record<ProviderExecutionPolicy, string>> = {
-  "approval-gated": "Ask first",
-  "auto-accept-edits": "Accept folder edits",
-  "full-access": "Full access",
-  plan: "Plan (read only)",
-};
 export type OwnerPostureReading =
   | { readonly status: "read"; readonly targets: ReadonlyArray<OwnerPostureTarget> }
   | { readonly status: "problem"; readonly message: string };
@@ -78,13 +72,7 @@ export async function changeOwnerPosture(
 export function ownerPostureLabel(posture: OwnerPosture, requested = posture.posture): string {
   if (posture.subject.kind === "project")
     return requested === "full-access" ? "Remember Full access" : "Do not remember Full access";
-  if (requested === "ask-first") return "Ask first";
-  if (requested === "auto") return "Auto";
-  if ("autoApprove" in posture && posture.autoApprove === true && requested === "approval-gated")
-    return "Auto";
-  if ("autoApprove" in posture && posture.autoApprove === true && requested === "auto-accept-edits")
-    return "Auto (accept folder edits)";
-  return OWNER_POSTURE_LABELS[requested];
+  return accessLevelName(requested, "autoApprove" in posture && posture.autoApprove === true);
 }
 
 /** Work has its own Auto level, takes Plan as Code does, and has no remembered Project default. */

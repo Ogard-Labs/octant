@@ -10,6 +10,7 @@ import { artifactEditedAgo } from "@octant/domain";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
 export interface SyncedArtifactDialogProps {
@@ -66,18 +67,14 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
     >
       {detail === undefined ? (
         <>
-          <h2 className="octant-dialog__title" id="synced-artifact-title">
-            Synced artifact
-          </h2>
+          <OctantDialogHeader title="Synced artifact" titleId="synced-artifact-title" />
           <p className="oct-row-detail" id="synced-artifact-detail" role="status">
             {props.message ?? "Reading where its versions came from…"}
           </p>
         </>
       ) : (
         <>
-          <h2 className="synced-artifact__title" id="synced-artifact-title">
-            {detail.title}
-          </h2>
+          <OctantDialogHeader title={detail.title} titleId="synced-artifact-title" />
           <p className="oct-row-detail synced-artifact__detail" id="synced-artifact-detail">
             {detail.projectName} · {MODE_LABEL[detail.mode]} ·{" "}
             {detail.openHere ? "Open in a thread here" : "Not open on this computer"}
@@ -239,11 +236,11 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
           </section>
         </>
       )}
-      <div className="synced-artifact__footer">
+      <OctantDialogFooter>
         <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

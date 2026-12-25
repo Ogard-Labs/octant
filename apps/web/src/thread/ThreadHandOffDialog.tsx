@@ -6,6 +6,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { handOffThread, threadHandOffMessage } from "./threadHandOff";
 
 /**
@@ -34,7 +35,7 @@ export function ThreadHandOffDialog(props: {
   const [refusal, setRefusal] = useState<string>();
   // Chat calls a thread a conversation; Code and Work call it a thread.
   const noun = props.mode === "chat" ? "conversation" : "thread";
-  const title = `Hand off this ${noun}`;
+  const title = `Write a hand-off for this ${noun}?` as const;
   const inProject = props.inProject !== false;
   if (!inProject && props.onMoveToProject !== undefined) {
     return (
@@ -99,21 +100,19 @@ function HandOffNeedsProject(props: {
   return (
     <OctantDialog
       open
-      className="octant-confirmation"
       label={props.title}
       labelledBy={titleId}
       describedBy={descriptionId}
       initialFocus={move}
       onClose={props.onCancel}
     >
-      <h2 className="octant-confirmation__title" id={titleId}>
-        {props.title}
-      </h2>
-      <p className="octant-confirmation__description" id={descriptionId}>
-        A hand-off document is kept in the {props.noun}&apos;s Project. Move the {props.noun} into a
-        Project first.
-      </p>
-      <div className="octant-dialog__actions">
+      <OctantDialogHeader
+        description={`A hand-off document is kept in the ${props.noun}'s Project. Move the ${props.noun} into a Project first.`}
+        descriptionId={descriptionId}
+        title={props.title}
+        titleId={titleId}
+      />
+      <OctantDialogFooter>
         {/* Two looks: the way out outlined and the one step that leads on
             solid. Write hand-off cannot be taken here, and the sentence above
             says what comes first; held beside them it was a grey third look. */}
@@ -123,7 +122,7 @@ function HandOffNeedsProject(props: {
         <OctantButton ref={move} onClick={props.onMove} type="button">
           Move to Project…
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

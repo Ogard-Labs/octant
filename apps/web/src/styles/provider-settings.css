@@ -268,27 +268,6 @@
   white-space: nowrap;
 }
 
-/* What a scan found (or that it found nothing) is the section's one-line
-   group, like every other Settings empty state, not loose text under its
-   label. The slot keeps one height while scanning and after. */
-.settings-view .provider-discovery__status-slot {
-  height: auto;
-  min-height: 44px;
-  overflow: visible;
-}
-
-.settings-view .provider-discovery__status-slot > .settings-section-line {
-  margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: var(--oct-line-detail);
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
 /* The rows are the group's own, so its inset hairline divides them. */
 .endpoint-row {
   border-top: 0;
@@ -471,17 +450,11 @@
 }
 
 .endpoint-add {
-  --octant-dialog-width: 640px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: 760px;
   display: grid;
   gap: var(--oct-space-3);
-}
-
-.endpoint-add__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
 }
 
 .endpoint-add__result {
@@ -611,6 +584,14 @@
 .endpoint-flow__field > span:first-child {
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
+}
+
+/* Choices under a label keep the size they have elsewhere, and wrap on a
+   phone: the third client authentication ran past the dialog's edge. */
+.endpoint-flow__field > [data-slot="toggle-group"] {
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  font-size: var(--oct-text-detail);
 }
 
 .endpoint-flow__hint {
@@ -1610,7 +1591,7 @@
   }
 }
 
-/* Voice & images' Connect form: every field is a Settings row, its label at
+/* The Connect form on Voice, images & video: every field is a Settings row, its label at
    the start in the row label's face and its control on the content edge,
    rows parted by the hairline. Labels over fields in two columns read as a
    form of its own among the page's label and control rows. A select keeps
@@ -1672,7 +1653,7 @@
   justify-self: end;
 }
 
-/* Voice & images: Add image provider and Add video provider end on the
+/* Voice, images & video: Add image provider and Add video provider end on the
    group's control edge, where Add… and every row's action sit; at the start
    they were the page's one add action on the other side. */
 .settings-view
@@ -1683,19 +1664,15 @@
   justify-self: end;
 }
 
-/* Agent-eligible models and the Provider catalog are each a fold row in a
-   group of their own outside a card section, so they take that section's
-   group paint here: on the page ground they read as the page's only clear
-   groups. */
-.settings-view :is(.agent-eligible-models, .provider-catalog-group.setgroup) {
-  background: var(--oct-settings-card-fill);
-  outline-color: var(--oct-hairline);
+/* Advanced holds whole sections, each a section's step from the next, and the
+   catalog last, under a hairline of its own. */
+.settings-view .provider-advanced > .setfold > .setfold__body {
+  gap: var(--oct-space-6);
+  padding-block: var(--oct-space-5) 0;
 }
 
-html[data-octant-increased-contrast="true"]
-  .settings-view
-  :is(.agent-eligible-models, .provider-catalog-group.setgroup) {
-  outline-color: var(--octant-border-strong);
+.settings-view .provider-advanced .provider-catalog-group.setgroup {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 /* Agent-eligible models' rows stand where the fold's sentence does, one

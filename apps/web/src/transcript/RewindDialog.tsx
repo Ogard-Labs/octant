@@ -4,6 +4,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import "./rewind-dialog.css";
 
@@ -92,9 +93,10 @@ export function RewindDialog(props: RewindDialogProps) {
       onClose={props.onClose}
       open={props.open}
     >
-      <h2 className="rewind-dialog__title" id={titleId}>
-        {takesConversation ? "Rewind to here" : "Restore files to here"}
-      </h2>
+      <OctantDialogHeader
+        title={takesConversation ? "Rewind to here" : "Restore files to here"}
+        titleId={titleId}
+      />
       <p className="oct-row-detail rewind-dialog__detail" id={detailId}>
         {props.removedTurns === undefined
           ? "Reading what this would change…"
@@ -194,7 +196,7 @@ export function RewindDialog(props: RewindDialogProps) {
           {props.message}
         </OctantAlert>
       )}
-      <footer className="rewind-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton
           disabled={props.busy}
           onClick={props.onClose}
@@ -220,7 +222,7 @@ export function RewindDialog(props: RewindDialogProps) {
                 : "Rewind"
               : "Restore files"}
         </OctantButton>
-      </footer>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

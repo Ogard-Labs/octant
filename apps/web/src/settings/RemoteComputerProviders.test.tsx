@@ -402,7 +402,7 @@ describe("SettingsView provider computer switching", () => {
       expect(screen.getByRole("option", { name: "Computer 1 (connecting)" })).toBeVisible();
       await user.click(screen.getByRole("option", { name: "Computer 2 (offline)" }));
       expect(await screen.findByText("Computer 2 is offline")).toBeVisible();
-      expect(screen.getByTitle("Providers and model endpoints on Computer 2.")).toBeVisible();
+      expect(screen.getByText("Providers and model endpoints on Computer 2.")).toBeVisible();
       expect(screen.getByText("Viewing and changing providers on Computer 2.")).toBeVisible();
       const renamed = { ...second, displayName: "Hazel" };
       view.rerender(pane(true, [renamed, first]));
@@ -411,7 +411,7 @@ describe("SettingsView provider computer switching", () => {
       await user.click(screen.getByRole("button", { name: "Reconnect" }));
       expect(reconnect).toHaveBeenCalledTimes(1);
       view.rerender(pane(false, [renamed, first]));
-      expect(screen.getByTitle("Providers and model endpoints on Hazel.")).toBeVisible();
+      expect(screen.getByText("Providers and model endpoints on Hazel.")).toBeVisible();
       expect(screen.getByText("Hazel is offline")).toBeVisible();
     } finally {
       bridge.disconnect();
@@ -521,8 +521,8 @@ describe("SettingsView provider computer switching", () => {
       await user.click(await screen.findByRole("option", { name: "devbox01" }));
 
       expect(await screen.findByText("Devbox Claude")).toBeInTheDocument();
-      expect(await screen.findByRole("heading", { name: "Stalled turns" })).toBeInTheDocument();
-      const update = screen.getByRole("switch", { name: "Let providers update themselves" });
+      await user.click(screen.getByText("Advanced", { selector: ".setfold__title" }));
+      const update = await screen.findByRole("switch", { name: "Let providers update themselves" });
       expect(update).toBeChecked();
       await user.click(update);
       await waitFor(() => expect(remoteSettings.providerSelfUpdate).toBe(false));
@@ -534,6 +534,11 @@ describe("SettingsView provider computer switching", () => {
 
       await user.click(screen.getByRole("button", { name: "Orchestration" }));
       expect(await screen.findByText("Orchestration on devbox01.")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(sent.map((url) => url.pathname)).toEqual(
+          expect.arrayContaining(["/api/providers/discovery/scan", "/api/native-harness/routing"]),
+        ),
+      );
       // Coordinators and playbooks are set on the computer they run on.
       expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
       expect(screen.queryByRole("heading", { name: "Coordinator playbooks" })).toBeNull();
@@ -541,9 +546,10 @@ describe("SettingsView provider computer switching", () => {
       await waitFor(() =>
         expect(agentWrites).toEqual([{ creationPosture: "automatic", expectedVersion: 3 }]),
       );
-      expect(sent.map((url) => url.pathname)).toEqual(
-        expect.arrayContaining(["/api/providers/discovery/scan", "/api/native-harness/routing"]),
-      );
+      expect(await screen.findByRole("heading", { name: "Stalled turns" })).toBeInTheDocument();
+      await user.click(screen.getByRole("combobox", { name: "Stalled-turn limit" }));
+      await user.click(await screen.findByRole("option", { name: "4 hours" }));
+      await waitFor(() => expect(remoteSettings.stalledTurnLimitMinutes).toBe(240));
 
       await user.click(screen.getByRole("button", { name: "Compaction" }));
       const compact = await screen.findByRole("switch", { name: "Background compaction" });
@@ -552,7 +558,7 @@ describe("SettingsView provider computer switching", () => {
       await waitFor(() => expect(remoteSettings.backgroundCompaction).toBe(!previous));
 
       const beforeThreads = sent.length;
-      await user.click(screen.getByRole("button", { name: "General" }));
+      await user.click(screen.getByRole("button", { name: "Threads" }));
       expect(await screen.findByText("Thread rules on devbox01.")).toBeVisible();
       const mergeRule = await screen.findByRole("switch", { name: "When its pull request merges" });
       expect(mergeRule).not.toBeChecked();

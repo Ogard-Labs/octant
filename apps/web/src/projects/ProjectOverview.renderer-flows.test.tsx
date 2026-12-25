@@ -13,7 +13,9 @@ import {
   projectWindowCapability,
   styles,
 } from "../App.test-fixtures";
+import { ProjectHuesContext } from "./ProjectIcon";
 import { ProjectOverview } from "./ProjectOverview";
+import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
 
 describe("ProjectOverview renderer flows", () => {
   function hostBridge(selectProjectRoot: OctantHostBridge["selectProjectRoot"]): OctantHostBridge {
@@ -141,32 +143,31 @@ describe("ProjectOverview renderer flows", () => {
     expect(onRename).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the Project's colour tile in the header and changes the colour from it", async () => {
+  it("shows the Project's mark in its colour in the header and changes the colour from it", async () => {
     const user = userEvent.setup();
     const onColorChange = vi.fn(async () => true);
     const props = { onArchive: vi.fn(), onRelink: vi.fn(), onRename: vi.fn() };
-    const view = render(
-      <ProjectOverview {...props} onColorChange={onColorChange} project={codeProject()} />,
+    const page = (shown: ReturnType<typeof codeProject>) => (
+      <ProjectHuesContext.Provider value={projectMarkHues([shown])}>
+        <ProjectOverview {...props} onColorChange={onColorChange} project={shown} />
+      </ProjectHuesContext.Provider>
     );
+    const view = render(page(codeProject()));
 
     const trigger = screen.getByRole("button", { name: /Project colour for/ });
-    // With no colour the header draws the sidebar's mark for this Project.
-    expect(trigger.querySelector(".project-mark--tile")).not.toBeNull();
+    expect(trigger.querySelector(".project-mark")).not.toBeNull();
     trigger.focus();
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitemradio", { name: "Pink" }));
     expect(onColorChange).toHaveBeenCalledWith(projectId, "pink");
 
-    view.rerender(
-      <ProjectOverview
-        {...props}
-        onColorChange={onColorChange}
-        project={codeProject({ color: "pink" })}
-      />,
-    );
+    view.rerender(page(codeProject({ color: "pink" })));
     expect(
-      screen.getByRole("button", { name: /Project colour for/ }).querySelector(".project-tile"),
-    ).toHaveAttribute("data-view-color", "pink");
+      screen
+        .getByRole("button", { name: /Project colour for/ })
+        .querySelector<HTMLElement>(".project-mark")
+        ?.style.getPropertyValue("--project-mark-hue"),
+    ).toBe(String(PROJECT_COLOR_HUES.pink));
 
     view.rerender(
       <ProjectOverview

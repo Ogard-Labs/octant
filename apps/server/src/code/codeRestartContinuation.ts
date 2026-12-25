@@ -152,7 +152,7 @@ export interface CodeRestartContinuationPorts {
   readonly quitByPerson: boolean;
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
   readonly runtimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
-  /** Settings › Code › Continue after restart. */
+  /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
   /**
    * Why the cut-off turn must wait, when it started a tool call that may

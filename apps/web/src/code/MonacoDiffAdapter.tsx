@@ -29,6 +29,7 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
   const typography = props.typography ?? contextualTypography;
   const colors = useEditorColorProjection();
   const [runtimeUnavailable, setRuntimeUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const element = useRef<HTMLDivElement>(null);
   const latestProps = useRef(props);
   const latestTypography = useRef(typography);
@@ -88,7 +89,7 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
       session.current?.dispose();
       session.current = undefined;
     };
-  }, [loader, props.modelUriBase]);
+  }, [attempt, loader, props.modelUriBase]);
 
   useEffect(
     () => session.current?.setValues({ original: props.original, modified: props.modified }),
@@ -114,8 +115,8 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
     <>
       <section aria-label={props.ariaLabel} className="code-diff-pane__editor" ref={element} />
       {runtimeUnavailable ? (
-        <OctantAlert tone="warning">
-          The Code editor engine is unavailable. Retry this tab.
+        <OctantAlert layout="row" onRetry={() => setAttempt((count) => count + 1)} tone="danger">
+          Couldn't load the editor.
         </OctantAlert>
       ) : null}
     </>

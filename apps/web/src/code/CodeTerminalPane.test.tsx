@@ -12,7 +12,8 @@ import type { WorkspaceTab } from "@octant/contracts/shell";
 import { workspaceSurfaceTitle } from "../shell/workspaceTabLifecycle";
 import { useRunningPrograms } from "./terminalRunningPrograms";
 import { publishRunningProgram } from "./terminalShellPrograms";
-import { TerminalTextSettings } from "./TerminalTextSettings";
+import { TerminalSettings } from "./TerminalSettings";
+import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { TerminalEditorContext } from "./terminalEditor";
@@ -35,6 +36,16 @@ describe("CodeTerminalPane", () => {
       '.code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {\n  min-height: 0;\n  flex: 1;\n  padding: var(--oct-space-3)',
     );
     expect(codeStyles).toContain("overflow: hidden;");
+  });
+
+  it("gives the emulator a box its padding is not part of, so no line or row runs into it", () => {
+    // The engine fits its columns and rows to the box's computed width and
+    // height, which hold the padding when the box is sized to its border.
+    const box = codeStyles.match(
+      /\n\.code-terminal-pane > :is\(\[aria-label="Repository terminal"\][^{]*\{[^}]+\}/,
+    )?.[0];
+    expect(box).toContain("box-sizing: content-box;");
+    expect(box).toContain("flex: 1;");
   });
 
   it("puts the terminal canvas directly under the tool tabs and groups secondary actions", async () => {
@@ -415,7 +426,7 @@ describe("CodeTerminalPane", () => {
     expect(client.executeOperation).not.toHaveBeenCalled();
   });
 
-  it("offers Change mode beside the Plan-mode notice and opens the mode menu without changing mode", async () => {
+  it("offers Change access beside the Plan-mode notice and opens the Access menu without changing mode", async () => {
     const client = codeClient({ evidence: "older output" });
     const runtime = xtermRuntime();
     const onOpenModeMenu = vi.fn();
@@ -431,8 +442,8 @@ describe("CodeTerminalPane", () => {
       />,
     );
 
-    expect(await screen.findByText("Plan mode keeps terminal replay read-only.")).toBeVisible();
-    const changeMode = screen.getByRole("button", { name: "Change mode" });
+    expect(await screen.findByText("Plan access keeps terminal replay read-only.")).toBeVisible();
+    const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();
@@ -1780,8 +1791,13 @@ describe("CodeTerminalPane running program", () => {
     await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("npm"));
 
     await chooseStop();
-    const dialog = await screen.findByRole("dialog", { name: "npm is still running" });
+    const dialog = await screen.findByRole("dialog", { name: "Stop terminal while npm runs?" });
     expect(within(dialog).getByText(/This stops npm/)).toBeVisible();
+    // It names the page the switch is on, whichever page that is.
+    const page = octantSettingsRegistry.sections.find((section) =>
+      section.settings.some((setting) => String(setting.id) === "terminal-confirm-stop"),
+    );
+    expect(dialog).toHaveTextContent(`under Settings › ${String(page?.label)}.`);
     expect(stopSent(live.client)).toBe(false);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -1823,10 +1839,9 @@ describe("CodeTerminalPane running program", () => {
     fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Close split" }));
     fireEvent.click(
-      within(await screen.findByRole("dialog", { name: "vim is still running" })).getByRole(
-        "button",
-        { name: "Close and stop" },
-      ),
+      within(
+        await screen.findByRole("dialog", { name: "Close terminal while vim runs?" }),
+      ).getByRole("button", { name: "Close terminal" }),
     );
 
     await waitFor(() => expect(onCloseSplit).toHaveBeenCalledOnce());
@@ -1874,7 +1889,7 @@ describe("CodeTerminalPane running program", () => {
   });
 
   it("with the question turned off, stopping a busy terminal does not ask", async () => {
-    const settings = render(<TerminalTextSettings focusedSetting={undefined} />);
+    const settings = render(<TerminalSettings focusedSetting={undefined} />);
     const question = screen.getByRole("switch", { name: "Ask before stopping a busy terminal" });
     expect(question).toBeChecked();
     fireEvent.click(question);
@@ -1892,7 +1907,7 @@ describe("CodeTerminalPane running program", () => {
       unmount();
     } finally {
       // The setting is this client's own; put it back for the tests after.
-      const restore = render(<TerminalTextSettings focusedSetting={undefined} />);
+      const restore = render(<TerminalSettings focusedSetting={undefined} />);
       fireEvent.click(screen.getByRole("switch", { name: "Ask before stopping a busy terminal" }));
       restore.unmount();
     }

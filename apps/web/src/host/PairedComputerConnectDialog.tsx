@@ -137,8 +137,8 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
         {claiming === undefined ? (
           <>
             <p className="settings-section-line">
-              Paste the pairing code created on {hostName} (in Settings › Remote access or with{" "}
-              <code>octant pair</code>). Both computers still confirm the comparison code.
+              Paste the pairing code created on {hostName} (in Settings › Computers & devices or
+              with <code>octant pair</code>). Both computers still confirm the comparison code.
             </p>
             <OctantField>
               <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>

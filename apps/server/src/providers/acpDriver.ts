@@ -3527,7 +3527,7 @@ function makeConnection(
               ).pipe(
                 Effect.andThen(
                   Effect.fail(
-                    failure("unauthorized", "Plan mode cannot approve provider actions."),
+                    failure("unauthorized", "Plan access cannot approve provider actions."),
                   ),
                 ),
               );

@@ -440,8 +440,7 @@ describe("ShellSidebar", () => {
       expect(head?.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(projects.compareDocumentPosition(profile)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(container.querySelector(".sidebar__utility--filled")).toBeNull();
-      expect(screen.queryByRole("button", { name: "Add folder" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "New Chat Project" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Add Project" })).not.toBeInTheDocument();
 
       await user.click(profile);
       await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
@@ -578,8 +577,11 @@ describe("ShellSidebar", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Configure a default Chat provider and model before creating a conversation.",
     );
-    await user.click(screen.getByRole("button", { name: "Open Instructions & replies" }));
-    expect(onOpenSettings).toHaveBeenCalledWith({ section: "chat-work" });
+    await user.click(screen.getByRole("button", { name: "Open Threads settings" }));
+    expect(onOpenSettings).toHaveBeenCalledWith({
+      section: "code",
+      setting: "chat-default-model",
+    });
   });
 
   it("keeps Search and New thread together above the shared list controls", () => {
@@ -680,7 +682,7 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "Thread list view" })).not.toBeInTheDocument();
   });
 
-  it("draws no tiles over the list, whatever an older store says, and keeps Inbox as a row with the rail's dot", () => {
+  it("draws no tiles over the list, whatever an older store says, and keeps Inbox as a row", () => {
     // The default settings still carry the stored switch the tiles once read
     // (on), so this is the store of an install that had them.
     const actions = { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
@@ -701,9 +703,7 @@ describe("ShellSidebar", () => {
     expect(container.querySelector("[data-tile]")).toBeNull();
     const inbox = screen.getByRole("button", { name: "Inbox, 3 waiting" });
     expect(inbox).toBeVisible();
-    // The rail's dot, not a number: the number is in the row's name.
-    expect(inbox.querySelector(".sidebar-item__dot")).not.toBeNull();
-    expect(inbox.querySelector(".count")).toBeNull();
+    expect(inbox.querySelector(".count")).toHaveTextContent("3");
     expect(screen.queryByRole("button", { name: "Board" })).toBeNull();
   });
 
@@ -1137,9 +1137,9 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(screen.getByText("All environments")).toBeVisible();
+    expect(screen.getByText("All computers")).toBeVisible();
     // The filter menu starts closed; open the toggle to see the host rows.
-    await user.click(screen.getByRole("button", { name: "All environments" }));
+    await user.click(screen.getByRole("button", { name: "All computers" }));
     expect(await screen.findByRole("menuitemcheckbox", { name: /Local/ })).toBeVisible();
     expect(screen.getByRole("menuitemcheckbox", { name: /Devbox/ })).toBeVisible();
     expect(screen.getByText("unreachable")).toBeVisible();
@@ -1167,7 +1167,7 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(screen.queryByText("All environments")).not.toBeInTheDocument();
+    expect(screen.queryByText("All computers")).not.toBeInTheDocument();
   });
 
   it("honours the persisted customization: hidden Board gone, Inbox kept though stored hidden, promoted Automations a row", async () => {
@@ -1602,6 +1602,66 @@ describe("ShellSidebar", () => {
     render(<ShellSidebar {...common} rail={{ projects: [] }} />);
     const collapsed = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
     expect(within(collapsed).getByRole("button", { name: "Harbor" })).toBeInTheDocument();
+  });
+
+  it("keeps the rail's places where they are whichever kind of thread is in front", () => {
+    const actions = {
+      inbox: vi.fn(),
+      "thread-board": vi.fn(),
+      "pull-requests": vi.fn(),
+      "github-issues": vi.fn(),
+      "linear-issues": vi.fn(),
+      projects: vi.fn(),
+      agents: vi.fn(),
+      automations: vi.fn(),
+      "artifact-library": vi.fn(),
+    };
+    const settings = {
+      ...defaultShellSettings(),
+      sidebarDestinations: {
+        order: [],
+        visibility: [
+          { id: "agents" as const, visibility: "shown" as const },
+          { id: "automations" as const, visibility: "shown" as const },
+          { id: "artifact-library" as const, visibility: "shown" as const },
+        ],
+      },
+    };
+    const railIn = (mode: "chat" | "work" | "code") => {
+      const { unmount } = render(
+        <ShellSidebar
+          {...(mode === "chat" ? { chatNavigation: { actions } } : {})}
+          {...(mode === "work" ? { workNavigation: { actions } } : {})}
+          {...(mode === "code" ? { codeNavigation: { actions } } : {})}
+          githubIssuesReadAvailable
+          onAddFolder={vi.fn()}
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          projectSection={null}
+          railBeside
+          settings={settings}
+          workspace={{ ...defaultWindowWorkspace(windowId), activeMode: mode }}
+        />,
+      );
+      const places = within(screen.getByRole("complementary", { name: "Destinations" }))
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"));
+      unmount();
+      return places;
+    };
+    const onCode = railIn("code");
+    expect(onCode).toEqual(
+      expect.arrayContaining([
+        "Pull requests",
+        "Issues",
+        "Linear",
+        "Agents",
+        "Automations",
+        "Artifacts",
+      ]),
+    );
+    expect(railIn("chat")).toEqual(onCode);
+    expect(railIn("work")).toEqual(onCode);
   });
 
   it("renders the rows in the customized order", () => {

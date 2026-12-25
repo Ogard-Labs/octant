@@ -33,7 +33,7 @@ describe("A provider's own memory", () => {
     expect(toggle).toBeChecked();
     expect(rowOf(toggle)).toHaveTextContent(/On by default/);
     expect(rowOf(toggle)).toHaveTextContent(
-      /Under Strict it stays off in Plan and in Chat, because it writes its memory in the background/,
+      /Under Strict it stays off with Plan access and in Chat, because it writes its memory in the background/,
     );
     expect(rowOf(toggle)).toHaveTextContent(
       /does not change Codex’s telemetry or self-update; those follow Provider channels/,
@@ -55,7 +55,7 @@ describe("A provider's own memory", () => {
     );
     expect(
       rowOf(screen.getByRole("switch", { name: "Use Claude work’s own memory" })),
-    ).toHaveTextContent(/In Plan and in Chat it reads its memory and cannot change it/);
+    ).toHaveTextContent(/With Plan access and in Chat it reads its memory and cannot change it/);
   });
 });
 

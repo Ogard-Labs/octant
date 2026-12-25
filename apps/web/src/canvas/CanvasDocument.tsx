@@ -269,6 +269,7 @@ export function CanvasDocument({
       };
     };
     const label = canvasBlockLabel(block);
+    const tools = BLOCK_TOOLS_WORDS[block.kind];
     return (
       <CanvasBlockGrip
         blockId={blockId}
@@ -281,6 +282,16 @@ export function CanvasDocument({
         }}
         onMoveDown={step("down")}
         onMoveUp={step("up")}
+        {...(tools === undefined
+          ? {}
+          : {
+              tools: {
+                label: tools,
+                // The menu gives focus back to its grip as it closes; the tools
+                // are drawn for as long as one of them has it.
+                onOpen: () => requestAnimationFrame(() => focusBlockTools(blockId)),
+              },
+            })}
       />
     );
   };
@@ -365,6 +376,7 @@ export function CanvasDocument({
       className="canvas-block"
       data-block-id={item.dashboard.blockId}
       data-block-kind="dashboard"
+      data-title-repeats={blockTitleRepeats(item.dashboard, definition) ? "true" : undefined}
       {...(top ? reorderProps(String(item.dashboard.blockId)) : {})}
     >
       {top ? grip(item.dashboard) : null}
@@ -630,6 +642,25 @@ function readingItemBlock(item: ReadingItem): CanvasDefinition["blocks"][number]
     case "group":
       return item.group;
   }
+}
+
+/**
+ * The blocks whose data has tools of its own, drawn while the block is pointed
+ * at or holds focus, and the words that lead to them from the block's menu.
+ */
+const BLOCK_TOOLS_WORDS: Partial<Record<CanvasDefinition["blocks"][number]["kind"], string>> = {
+  chart: "Chart data",
+  spreadsheet: "Formula bar and filter",
+  table: "Filter, group and copy",
+};
+
+function focusBlockTools(blockId: string): void {
+  document
+    .getElementById(canvasBlockAnchorId(blockId))
+    ?.querySelector<HTMLElement>(
+      ".canvas-block__tools :is(input:not(:disabled), button:not(:disabled), summary)",
+    )
+    ?.focus();
 }
 
 /**

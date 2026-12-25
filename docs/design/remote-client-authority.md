@@ -177,7 +177,7 @@
     limits and Agents settings; growing an MCP grant; its own Project
     terminal, ended on revoke or a quiet minute; a Private page; agent
     grants; a coordinator's proposed worker; Canvas HTML import; Settings ›
-    Permissions › Your servers, worktree and Xcode cleanup, leftover servers,
+    Computers & devices › Your servers, worktree and Xcode cleanup, leftover servers,
     desktop spend cap, recipe machines, disposable desktop previews, routine
     notifications; Canvas controls (Allow network, answers,
     boards, comments, design systems, refresh, actions, share, export, public
@@ -195,7 +195,7 @@
     Computer settings › **Sync** (replica store, replica membership, and
     artifact mirror), **Providers** (agent runtimes plus model endpoints with
     organization PKCE and device-code sign-in), **Threads**, **Compaction**,
-    **Octant Harness**, **Permissions**, and
+    **Orchestration**, **Navigator & background tasks**, **Permissions**, and
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
     public link review, export approval, comments and design-system switch; a
     thread's outside-content mark and Review/Clear dialog across Chat, Work and
@@ -260,7 +260,7 @@
     give them no read fields (maintainer decision, 2026-12-13).
   - **A device's access level.** The person picks one of three levels when
     approving a pairing (at a window or from a Full device) and can change it
-    later in Settings › Remote access › Paired devices: **Full** (the default),
+    later in Settings › Computers & devices › Paired devices: **Full** (the default),
     **Approve and steer**, or **Read only**. The level reuses the remote action
     catalogue rather than adding a permission system of its own: Approve and
     steer is the catalogue a hub-introduced device is held to, without the
@@ -409,7 +409,7 @@
     session.
   - **Follows and reads the host's lists.** A person-paired device follows the host's Machine change feed while a list or a thread is in front (`GET /api/machine/changes`), and reads its bounded thread list with older settled and archived pages on request (`GET /api/thread-list`) (maintainer decision, 2026-12-13); a device paired below Full, a hub-introduced device and an agent grant are refused both.
   - **Private folders on a paired device.** A writable device acting as
-    the host's person can request **No project** or **Turn into project**
+    the host's person can request **No Project** or **Turn into project**
     through the [scratch folder commands](workspace.md#scratch-folders).
     The host rechecks the device and records it as the actor. A restricted
     session, a hub introduction alone or an agent grant cannot create or
@@ -469,8 +469,8 @@
     new device's request. Ship (`/api/ship/*`) stays deferred and local-window
     only for now. It never approves a request made with its own key,
     and revoking every device takes the asking one with the rest. The paired
-    browser offers these where its shell has a control: the thread mode
-    picker, Default modes (including "Ask again" for retained Project image and
+    browser offers these where its shell has a control: the thread access
+    picker, Default access (including "Ask again" for retained Project image and
     video generation choices, and Chat mode generation choices when retained),
     starting a Work or Code thread, tool prompts, Project memory confirmation
     cards, one-use credential cards and saved-command run approvals, a
@@ -478,7 +478,7 @@
     switch, Browser downloads view and direct "Let agents download files"
     toggle in the thread Browser panel, Computer settings › Extensions,
     Providers (key entry and Claude artifacts switch included), Threads,
-    Compaction, Octant Harness, Permissions
+    Compaction, Orchestration, Navigator & background tasks, Permissions
     (including Browser uploads and downloads and Recurring downloads), Agent
     access, and Paired devices; the phone offers Project memory confirmation
     cards, one-use credential cards, saved-command run approvals, and a
@@ -504,8 +504,8 @@
     logout for it to protect the shared personal login. It can
     adopt a runtime from its own latest scan for the matching driver. A paired client
     cannot author a picker receipt or select an arbitrary executable.
-    The client-only desktop offers Providers, Threads, Compaction, Octant
-    Harness, Sync and Updates. Computer-specific settings use only the selected
+    The client-only desktop offers Providers, Threads, Compaction,
+    Orchestration, Navigator & background tasks, Sync and Updates. Computer-specific settings use only the selected
     host's session and recheck access while visible. The host enforces access
     on every request. Connect profile and thread settings opt-in remain local.
   - **What stays on the host (settled 2026-12-11).** The private listener
@@ -600,13 +600,13 @@
   2026-11-14); loopback adds nothing to the grant.
   It never answers approvals or adds Projects, its threads are journaled as its
   own and marked as outside content, and revoking the grant ends its sessions.
-  Settings › Remote access › Agent access administers grants from a local
+  Settings › Computers & devices › Agent access administers grants from a local
   window or a paired device (not built yet: today a paired device may list
   them and revoke one through `/api/agent-grants`, never make or widen one)
   ([Agent access from other machines](agent-access.md)). The listener, pairing tickets, pairing
   decisions, and device inventory are administered by a local window over the
   host's loopback administration channel (the desktop bridge secret plus a
-  registered window capability, which both Settings → Remote access and the
+  registered window capability, which both Settings → Computers & devices and the
   `octant listener` / `octant pair` / `octant auth` commands use). Pairing
   tickets, pairing decisions, and the device inventory are also administered
   by a device the host's own person paired, over its own session under
@@ -696,7 +696,7 @@
     client still holds its key.
   - **How long a pairing lasts.** A paired device's registration has one
     deadline: its pairing time plus the length the person chose under
-    Settings › Remote access, Keep devices paired for: 7 days, 30 days (the
+    Settings › Computers & devices, Keep devices paired for: 7 days, 30 days (the
     default, the deadline every registration recorded before the setting
     existed), 90 days, 1 year, or Never expires (maintainer decision,
     2026-11-13). Using a device does not move the deadline. Sign-in (the
@@ -879,7 +879,7 @@
   - **Which apps pin.** The desktop app and the phone app pair with another
     computer from its app pairing code and pin it (below). The phone app's
     web build has no native module that can check a pin, so it refuses a
-    code before sending anything. Settings → Remote access starts the
+    code before sending anything. Settings → Computers & devices starts the
     listener form on **Certificate: Made by Octant**, which sends no
     PEMs, and offers **My own certificate** for pasting a certificate and
     key. Moving a listener that serves a pasted certificate starts on **My
@@ -890,8 +890,7 @@
     before any Octant page loads and cannot check a certificate the host made
     itself, so Settings offers no browser pairing link for a self-made
     listener and says why; a browser pairs only with a pasted certificate.
-  - **Pairing code.** For a self-made listener that is up, Settings → Remote
-    access and `octant pair` offer an app pairing code instead:
+  - **Pairing code.** For a self-made listener that is up, Settings → Computers & devices and `octant pair` offer an app pairing code instead:
     `octant-pair-1.` followed by the unpadded base64url of the JSON object
     `{"origin","ticketId","ticketProof","pin"}`, in that key order with no
     whitespace, holding the listener's origin, a pairing ticket's id and
@@ -1145,7 +1144,7 @@
       (non-extractable, as for any browser). It shows the comparison code, and
       on approval records the computer in its own host registry with the pinned
       trust. The federation lifecycle then connects it like any other host, so
-      it appears in the Environments filter and the start screen, and its
+      it appears in the Computer filter and the start screen, and its
       Running services card offers Open (below). There is no per-computer
       window and no session partition for one: an earlier version opened the
       other computer's own pairing page in a window of its own, which left the
@@ -1242,7 +1241,7 @@
       and `/api/browser/remote-control/stream`. The opening window pulls one
       bounded chunk at a time. Main checks the pairing before and after each read
       and cancels on viewer cancellation, window reload or destruction, a changed
-      pin or 30 seconds without progress. Settings → Remote access lists
+      pin or 30 seconds without progress. Settings → Computers & devices lists
       paired computers with a Forget action and says which are not connected in
       this window (a pin with no record here, as the earlier version left, which
       must be forgotten and paired again).
@@ -1487,10 +1486,10 @@ person's, where Tailscale already knows whose each computer is.
   ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)). An all-hosts list keeps every registered host;
   an unreachable host's cached items stay listed as stale and read-only, and
   an authority-bearing mutation is allowed only on a host whose read model is
-  ready. A host shows as an environment under the person's name for it, and
-  the window's own host is always "Local"; a row names its environment only
-  when it is not this one, filtering and ordering by environment are client
-  view state, and "All environments" includes hosts that connect later. The
+  ready. A list's filter calls each host a computer, under the person's name for it, and
+  the window's own host is always "Local"; a row names its computer only
+  when it is not this one, filtering and ordering by computer are client
+  view state, and "All computers" includes hosts that connect later. The
   hub-and-spoke design keeps this rule: a hub introduces hosts and
   devices to each other, an introduction grants only what the receiving host's
   person allowed when it joined the hub (by default full membership, which

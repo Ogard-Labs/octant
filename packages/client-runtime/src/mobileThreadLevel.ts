@@ -35,14 +35,6 @@ export type MobileThreadLevelSubject =
     }
   | { readonly mode: "work"; readonly thread: Pick<WorkThread, "id" | "version" | "access"> };
 
-export const MOBILE_THREAD_LEVEL_LABELS: Readonly<Record<PermissionMode, string>> = {
-  auto: "Auto",
-  "ask-first": "Ask first",
-  "accept-edits": "Accept edits",
-  plan: "Plan",
-  "full-access": "Full access",
-};
-
 /** Said before the first Full access pick, in the words the desktop warning uses. */
 export const MOBILE_FULL_ACCESS_WARNING =
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys. Secret values are redacted from what Octant records.";
@@ -83,7 +75,7 @@ export type MobileThreadLevelChange =
 
 const REFUSED: MobileThreadLevelChange = {
   status: "refused",
-  message: "The host did not change this thread's mode.",
+  message: "The host did not change this thread's access.",
 };
 
 /** Sends one change against the version the phone read; a refusal is never retried. */
@@ -156,7 +148,7 @@ export function mobileProjectLevel(project: MobileLevelProject): PermissionMode 
 
 const PROJECT_REFUSED: MobileThreadLevelChange = {
   status: "refused",
-  message: "The host did not change this Project's mode.",
+  message: "The host did not change this Project's access.",
 };
 
 /**
@@ -210,7 +202,7 @@ export function mobileDefaultLevel(subject: MobileDefaultLevelSubject): Permissi
 
 const DEFAULT_REFUSED: MobileThreadLevelChange = {
   status: "refused",
-  message: "The host did not change the default mode.",
+  message: "The host did not change the default access.",
 };
 
 /** Sets the level new threads start at on this host, against the settings version read. */

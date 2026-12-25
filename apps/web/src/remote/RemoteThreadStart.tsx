@@ -587,14 +587,14 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
       <div className="flex flex-wrap items-center gap-1">
         {folderBrowse === undefined ? null : (
           <OctantButton
-            aria-label="New Project from a folder on this computer"
+            aria-label="Add Project from a folder on this computer"
             disabled={!props.connected || busy}
             onClick={() => setPickingFolder(true)}
             size="sm"
             type="button"
             variant="ghost"
           >
-            New Project from a folder…
+            Add Project from a folder…
           </OctantButton>
         )}
         {folderBrowse === undefined ? null : (
@@ -1059,7 +1059,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
             disabled={busy}
             onValueChange={choose}
             options={[
-              ...(canStartPrivate ? [{ id: NO_PROJECT, label: "No project" }] : []),
+              ...(canStartPrivate ? [{ id: NO_PROJECT, label: "No Project" }] : []),
               ...projects.map((project) => ({ id: String(project.id), label: project.name })),
             ]}
             value={privateFolder ? NO_PROJECT : (destination?.id ?? "")}

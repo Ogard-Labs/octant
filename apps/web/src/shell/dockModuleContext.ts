@@ -111,7 +111,7 @@ export interface ThreadUtilityDockContentProps {
   readonly codeController?: CodeController;
   /** The Code thread as its own controller last read it. */
   readonly codeThreadView?: CodeThreadView;
-  /** Settings › Code's diff layout, the default while the thread has no stored choice. */
+  /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly codeProviderGroups?: ReadonlyArray<PickerGroup>;
   /**

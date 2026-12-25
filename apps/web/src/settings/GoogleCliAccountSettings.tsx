@@ -33,10 +33,13 @@ export function GoogleCliAccountSettings({
   client,
   linkedStore,
   focusedSetting,
+  hiddenWhileEmpty = false,
 }: {
   readonly client: SecretStoresClient;
   readonly linkedStore: SecretStoreSummary | undefined;
   readonly focusedSetting?: string | undefined;
+  /** No store is linked, so the section is drawn only to take a saved account away. */
+  readonly hiddenWhileEmpty?: boolean;
 }) {
   const display = useSettingsDisplay();
   const current = useRef(client);
@@ -188,6 +191,7 @@ export function GoogleCliAccountSettings({
     setCandidate(undefined);
   }, [client, linkedStore?.kind, linkedStore?.linked]);
   const saved = shown?.snapshot;
+  if (hiddenWhileEmpty && (saved?.reference ?? null) === null) return null;
   return (
     <SettingsSection
       title="Google Cloud command line"
@@ -344,6 +348,7 @@ export function GoogleCliAccountSettings({
             ref={review}
             type="submit"
             size="sm"
+            variant="secondary"
             disabled={
               busy ||
               linkedStore === undefined ||

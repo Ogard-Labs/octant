@@ -68,7 +68,7 @@ describe("WorkSettingsView", () => {
     const { rerender } = render(<WorkSettingsView controller={work} />);
 
     const toggle = screen.getByRole("switch", {
-      name: "Continue older folder threads after restart",
+      name: "Continue folder threads after restart",
     });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
@@ -87,17 +87,13 @@ describe("WorkSettingsView", () => {
       />,
     );
     expect(
-      screen.getByRole("switch", { name: "Continue older folder threads after restart" }),
+      screen.getByRole("switch", { name: "Continue folder threads after restart" }),
     ).not.toBeChecked();
   });
 
   it("says so while the host has not answered, instead of showing controls that cannot save", () => {
     render(<WorkSettingsView controller={controller({ settings: undefined })} />);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Loading settings for older folder threads",
-    );
-    expect(
-      screen.queryByRole("group", { name: "Default access for older folder threads" }),
-    ).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading settings for folder threads");
+    expect(screen.queryByRole("group", { name: "Default access for folder threads" })).toBeNull();
   });
 });

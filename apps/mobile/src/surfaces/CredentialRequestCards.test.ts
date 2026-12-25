@@ -266,6 +266,7 @@ describe("Saved-command credential approval card on the phone", () => {
     expect(container.textContent).toContain(
       `API_TOKEN=op://${"v".repeat(26)}/${"i".repeat(26)}/credential`,
     );
+    expect(container.textContent).toContain("Ask first: this executable stays OS-confined");
 
     await press(container, "Approve one run");
 

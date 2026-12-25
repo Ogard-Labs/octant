@@ -107,7 +107,7 @@ const populated: HostDataMap = {
     {
       kind: "thread-export",
       guidance:
-        "Export everything this host holds from Data & privacy. This map does not export or purge.",
+        "Export everything this host holds from Data & storage. This map does not export or purge.",
     },
   ],
 };
@@ -158,11 +158,10 @@ describe("HostDataMapView", () => {
     // The Keychain names wait behind a count.
     expect(screen.getByText("Keychain · 2 items")).toBeVisible();
     expect(screen.getByText("app.octant.host-identity.v1")).not.toBeVisible();
-    // The map is one section; a Project is a part of the Projects fold, not a
-    // section of its own.
-    expect(
-      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Data map"]);
+    // The map is one group among the details for support, with no heading of
+    // its own; a Project is a part of the Projects fold.
+    expect(screen.getByRole("group", { name: "Data map" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
     expect(screen.getByText("1 Project")).toBeVisible();
     expect(screen.getByRole("region", { name: "Notes" })).toBeInTheDocument();
   });

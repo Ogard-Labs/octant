@@ -1,0 +1,70 @@
+import { decodeProviderInstance, type ProviderInstance } from "@octant/contracts";
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ProviderAdvancedSettings } from "./ProviderAdvancedSettings";
+
+const endpoint: ProviderInstance = decodeProviderInstance({
+  id: "80000000-0000-4000-8000-000000000301",
+  driverKind: "ollama",
+  displayName: "Local models",
+  enabled: true,
+  environmentPolicy: "inherit-host",
+  version: 1,
+  configuration: { kind: "ollama-native-http", baseUrl: "http://127.0.0.1:11434" },
+  createdAt: "2026-07-14T12:00:00.000Z",
+  updatedAt: "2026-07-14T12:00:00.000Z",
+});
+
+function base() {
+  return {
+    busy: false,
+    defaults: { permissionPersistence: "current-session" as const, version: 0 as never },
+    instances: [] as ReadonlyArray<ProviderInstance>,
+    onChangeBinary: vi.fn(async () => true),
+    onPermissionPersistenceChange: vi.fn(async () => true),
+    showManagedOpenCodeUpdate: false,
+  };
+}
+
+function fold(): HTMLDetailsElement {
+  const details = screen.getByText("Advanced", { selector: ".setfold__title" }).closest("details");
+  if (details === null) throw new Error("Advanced is not a fold");
+  return details;
+}
+
+describe("ProviderAdvancedSettings", () => {
+  it("is one closed fold that holds the host's defaults", async () => {
+    render(<ProviderAdvancedSettings {...base()} />);
+    expect(fold().open).toBe(false);
+    fireEvent.click(screen.getByText("Advanced", { selector: ".setfold__title" }));
+    await vi.waitFor(() => expect(fold().open).toBe(true));
+    expect(screen.getByRole("combobox", { name: "Permission persistence" })).toBeVisible();
+  });
+
+  it("offers the first model endpoint only while there is none", async () => {
+    const onAddEndpoint = vi.fn();
+    const { rerender } = render(
+      <ProviderAdvancedSettings {...base()} onAddEndpoint={onAddEndpoint} />,
+    );
+    fireEvent.click(screen.getByText("Advanced", { selector: ".setfold__title" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+    expect(onAddEndpoint).toHaveBeenCalledOnce();
+
+    rerender(
+      <ProviderAdvancedSettings {...base()} instances={[endpoint]} onAddEndpoint={onAddEndpoint} />,
+    );
+    // With one, Model endpoints is a section of its own on the page.
+    expect(screen.queryByRole("button", { name: "Add endpoint" })).toBeNull();
+  });
+
+  it("shows an opened catalog entry without the rows that lead to it", () => {
+    render(
+      <ProviderAdvancedSettings {...base()} catalog={<p>Provider setup</p>} catalogEntryOpen>
+        <p>Other settings</p>
+      </ProviderAdvancedSettings>,
+    );
+    expect(screen.getByText("Other settings").closest("[hidden]")).not.toBeNull();
+    expect(screen.getByText("Provider setup").closest("[hidden]")).toBeNull();
+  });
+});

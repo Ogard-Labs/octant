@@ -1,7 +1,8 @@
 /* The Playbooks panel a coordinator's pane header opens. It loads with the panel. */
 
 .coordinator-playbooks {
-  --octant-dialog-width: 560px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: 720px;
   display: flex;
   flex-direction: column;
@@ -115,11 +116,24 @@
   font-size: var(--oct-text-sm);
 }
 
-.coordinator-playbooks__choices,
-.coordinator-playbooks__confirm {
+/* The author's answers at the start, the way out at the far end. */
+.coordinator-playbooks__answer {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--oct-space-6);
+}
+
+.coordinator-playbooks__choices {
+  display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.coordinator-playbooks__answer > [data-variant="ghost"] {
+  flex: none;
 }
 
 .coordinator-playbooks__retry {

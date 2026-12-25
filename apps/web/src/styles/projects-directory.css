@@ -1,35 +1,12 @@
 /* The Projects page. Its own sheet, loaded with the page, so the window's
    first paint does not carry it (scripts/initial-renderer-budget.json). */
 
-/* Left-aligned editorial reading measure matching Inbox, Agents, and
-   Automations, capped cleanly so the three-column Projects table fills its
-   frame without leaving an empty right band at 1280px or stretching across
-   ultrawide monitors. */
-.projects-directory {
-  --oct-surface-measure: 980px;
-}
-
-@media (min-width: 1200px) {
-  .projects-directory {
-    --oct-surface-measure: 1080px;
-  }
-}
-
-.projects-directory > :is(.surface__head, .surface__body) > .surface__inner {
-  width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
-  margin-inline: var(--oct-surface-gutter) auto;
-}
-
 /* The Projects page is the page table (surface-table.css): the Project (its
    mark, name and folder), and how many threads it holds. */
 .projects-table {
   --surface-table-columns: minmax(0, 1fr) 6rem;
 
   container-type: inline-size;
-  /* The rows' words stand on the content's edge, under the search field's,
-     and their wash reaches 12px past it as a list row's does: inset, the
-     column heads and names stood at a third left edge. */
-  margin-inline: calc(-1 * var(--oct-space-3));
 }
 
 /* The Project being read is named to assistive technology (aria-current), not
@@ -54,23 +31,6 @@
   grid-column: 1 / -1;
 }
 
-.projects-table__project {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-3);
-}
-
-.projects-table__project > :is(.project-tile, .project-mark, .project-icon) {
-  flex: none;
-}
-
-.projects-table__name {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
 .projects-table__state[data-status="Relink required"] {
   color: var(--octant-warning-text);
 }
@@ -81,8 +41,6 @@
 
 .projects-table__figure {
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 

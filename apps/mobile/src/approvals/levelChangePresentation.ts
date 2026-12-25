@@ -1,6 +1,5 @@
 import type { WorkRequest } from "@octant/contracts";
-import { MOBILE_THREAD_LEVEL_LABELS } from "@octant/client-runtime";
-import { permissionModeOfWorkAccess } from "@octant/domain";
+import { accessLevelName } from "@octant/domain/access-level-names";
 
 /**
  * What the phone shows for an agent's ask to plan first or to leave Plan with
@@ -33,7 +32,7 @@ export function levelChangePresentation(request: WorkRequest): LevelChangePresen
       keepLabel: "Keep working",
     };
   }
-  const level = MOBILE_THREAD_LEVEL_LABELS[permissionModeOfWorkAccess(change.to)];
+  const level = accessLevelName(change.to);
   return {
     entering: false,
     label: "Approve the plan",

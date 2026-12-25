@@ -4,7 +4,7 @@ import {
   searchConnectorCatalog,
   type ConnectorCategory,
 } from "@octant/domain";
-import { SettingsSection } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { Search } from "../ui/icons";
@@ -122,11 +122,7 @@ export function ConnectorsView(props: ConnectorsViewProps) {
             </section>
           );
         })}
-        {listed.length === 0 ? (
-          <p className="extensions-settings__state" role="status">
-            No connector matches.
-          </p>
-        ) : null}
+        {listed.length === 0 ? <SettingsEmptyRow>No connector matches.</SettingsEmptyRow> : null}
       </div>
     </SettingsSection>
   );

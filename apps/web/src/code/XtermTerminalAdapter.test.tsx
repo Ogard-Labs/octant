@@ -321,9 +321,7 @@ describe("XtermTerminalAdapter", () => {
       />,
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The Code terminal engine is unavailable. Retry this tab.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the terminal.");
   });
 
   it("mounts with the latest replay and interaction state when the runtime resolves late", async () => {
@@ -503,7 +501,7 @@ describe("XtermTerminalAdapter", () => {
       expect.any(HTMLElement),
       expect.objectContaining({
         colors: expect.objectContaining({
-          palette: expect.objectContaining({ background: "#ffffff", foreground: "#27272a" }),
+          palette: expect.objectContaining({ background: "#fcfcfb", foreground: "#27272a" }),
         }),
       }),
     );
@@ -516,7 +514,7 @@ describe("XtermTerminalAdapter", () => {
     expect(live.setColors).toHaveBeenLastCalledWith(
       expect.objectContaining({
         minimumContrastRatio: 4.5,
-        palette: expect.objectContaining({ background: "#121214", foreground: "#e2e2e6" }),
+        palette: expect.objectContaining({ background: "#232322", foreground: "#e2e2e6" }),
       }),
     );
 

@@ -26,7 +26,11 @@ import { OctantSelectField, type OctantSelectOption } from "../../ui/base/Octant
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { designFrameDimensions, type DesignFontRuntime } from "../blocks/designDocument";
+import { studioLayerRole } from "./studioLayerRole";
 import { STUDIO_FRAME_PRESETS, type StudioFramePreset } from "./studioTypes";
+
+/** The longer side a frame size is drawn at in its button. */
+const PRESET_OUTLINE_PX = 24;
 
 export interface DesignInspectorPanelProps {
   readonly block: CanvasDesignBlock;
@@ -546,17 +550,16 @@ export function DesignInspectorPanel({
   };
 
   return (
-    <aside
-      aria-label="Design inspector"
-      className="design-studio__panel design-studio__panel--right"
-      data-testid="design-studio-inspector"
-    >
+    <div className="design-studio__side-content" data-testid="design-studio-inspector">
       {selectedLayer !== undefined ? (
         <>
           <section className="design-studio__section">
             <header className="design-studio__section-header">
-              <span className="design-studio__section-title">
-                {`<${selectedLayer.tag}> #${selectedLayer.id}`}
+              <span className="design-studio__layer-title">
+                <span className="oct-section-label">{studioLayerRole(selectedLayer).name}</span>
+                <span className="design-studio__tag" title="Its HTML tag and id">
+                  {`${selectedLayer.tag} #${selectedLayer.id}`}
+                </span>
               </span>
               <span className="design-studio__row-actions">
                 {onAttachLayer === undefined ? null : (
@@ -619,7 +622,7 @@ export function DesignInspectorPanel({
 
           <section className="design-studio__section">
             <header className="design-studio__section-header">
-              <span className="design-studio__section-title">Layout</span>
+              <span className="oct-section-label">Layout</span>
             </header>
             <div className="design-studio__grid-2">
               <label className="design-studio__field">
@@ -703,7 +706,7 @@ export function DesignInspectorPanel({
 
           <section className="design-studio__section">
             <header className="design-studio__section-header">
-              <span className="design-studio__section-title">Typography</span>
+              <span className="oct-section-label">Typography</span>
             </header>
             <label className="design-studio__field">
               <span>Font family</span>
@@ -796,7 +799,7 @@ export function DesignInspectorPanel({
 
           <section className="design-studio__section">
             <header className="design-studio__section-header">
-              <span className="design-studio__section-title">Fill &amp; Appearance</span>
+              <span className="oct-section-label">Fill &amp; Appearance</span>
             </header>
             <div className="design-studio__swatches" role="group" aria-label="Color swatches">
               {brandSwatches.map((swatch) => (
@@ -890,7 +893,7 @@ export function DesignInspectorPanel({
       {fontRuntime !== undefined ? (
         <section className="design-studio__section" data-testid="design-studio-google-fonts">
           <header className="design-studio__section-header">
-            <span className="design-studio__section-title">Google Fonts (local cache)</span>
+            <span className="oct-section-label">Google Fonts (local cache)</span>
           </header>
           <div className="design-studio__font-row">
             <OctantInput
@@ -942,7 +945,7 @@ export function DesignInspectorPanel({
       {allowProjectFonts ? (
         <section className="design-studio__section">
           <header className="design-studio__section-header">
-            <span className="design-studio__section-title">Project .woff2 font</span>
+            <span className="oct-section-label">Project .woff2 font</span>
           </header>
           <div className="design-studio__grid-2">
             <OctantInput
@@ -984,7 +987,7 @@ export function DesignInspectorPanel({
       {(block.fonts ?? []).length === 0 ? null : (
         <section className="design-studio__section">
           <header className="design-studio__section-header">
-            <span className="design-studio__section-title">
+            <span className="oct-section-label">
               {`Declared fonts (${String((block.fonts ?? []).length)}/${String(CANVAS_MAX_DESIGN_FONTS)})`}
             </span>
           </header>
@@ -1030,7 +1033,7 @@ export function DesignInspectorPanel({
 
       <section className="design-studio__section">
         <header className="design-studio__section-header">
-          <span className="design-studio__section-title">Frame</span>
+          <span className="oct-section-label">Frame</span>
         </header>
         <label className="design-studio__field">
           <span>Title</span>
@@ -1128,24 +1131,36 @@ export function DesignInspectorPanel({
             />
           </label>
         </div>
-        <div className="design-studio__preset-row">
-          {STUDIO_FRAME_PRESETS.map((preset: StudioFramePreset) => (
-            <OctantButton
-              key={preset.id}
-              onClick={() => {
-                setFrameWidthDraft(undefined);
-                setFrameHeightDraft(undefined);
-                onUpdateFrameMeta(activeFrameId, {
-                  customSize: { width: preset.width, height: preset.height },
-                });
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {preset.label}
-            </OctantButton>
-          ))}
+        <div aria-label="Frame sizes" className="design-studio__preset-grid" role="group">
+          {STUDIO_FRAME_PRESETS.map((preset: StudioFramePreset) => {
+            const chosen = preset.width === dims.width && preset.height === dims.height;
+            const drawn = PRESET_OUTLINE_PX / Math.max(preset.width, preset.height);
+            return (
+              <OctantButton
+                aria-pressed={chosen}
+                className="design-studio__preset"
+                key={preset.id}
+                onClick={() => {
+                  setFrameWidthDraft(undefined);
+                  setFrameHeightDraft(undefined);
+                  onUpdateFrameMeta(activeFrameId, {
+                    customSize: { width: preset.width, height: preset.height },
+                  });
+                }}
+                title={`${String(preset.width)} × ${String(preset.height)}`}
+                type="button"
+                variant={chosen ? "secondary" : "ghost"}
+              >
+                <span aria-hidden="true" className="design-studio__preset-art">
+                  <span
+                    className="design-studio__preset-outline"
+                    style={{ width: preset.width * drawn, height: preset.height * drawn }}
+                  />
+                </span>
+                {preset.label}
+              </OctantButton>
+            );
+          })}
         </div>
         {onQuickExport === undefined ? null : (
           <div className="design-studio__export-row">
@@ -1168,6 +1183,6 @@ export function DesignInspectorPanel({
           </div>
         )}
       </section>
-    </aside>
+    </div>
   );
 }

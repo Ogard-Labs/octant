@@ -1,5 +1,5 @@
 /**
- * What Settings › Sync shows about this host's replica, derived from the
+ * What Settings › Computers & devices › Sync shows about this host's replica, derived from the
  * membership facts the projection holds.
  *
  * Nothing here reads the store or journals anything: the view is a pure

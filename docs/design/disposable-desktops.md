@@ -249,7 +249,7 @@ lease anyway.
   person as actor ([Lease settings](#lease-settings)).
 - **Spending** on a billed desktop is capped per month
   ([C5](disposable-desktops-cua.md#expiry-and-teardown-when-the-daemons-host-may-die)). Billed desktops
-  are off until a person sets a monthly cap in Settings › Computer use. Before
+  are off until a person sets a monthly cap in Settings › Computer use › Disposable desktops. Before
   any billed lease is journaled, the host estimates it and refuses it if the
   month's spend plus the estimate would pass the cap; reaching the cap ends no
   running lease, refuses new ones, and tells the person why. Only a person reads

@@ -6,6 +6,7 @@ import {
   resolveWorkDraftChoice,
   resolveWorkDraftProject,
   resolveWorkProviderChoice,
+  unresolvedDraftProjectMessage,
 } from "./draftThreadResolution";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000801");
@@ -109,6 +110,15 @@ describe("resolveDraftProject", () => {
         activeProject: undefined,
       }),
     ).toEqual({ kind: "project", project: undefined });
+  });
+});
+
+describe("unresolvedDraftProjectMessage", () => {
+  it("calls the folder gone only once the Projects have been read", () => {
+    expect(unresolvedDraftProjectMessage("loading")).toBe(
+      codeUnavailableMessage({ status: "loading" }),
+    );
+    expect(unresolvedDraftProjectMessage("ready")).toMatch(/no longer available/);
   });
 });
 

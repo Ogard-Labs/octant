@@ -71,7 +71,7 @@ const decodeFolder = Schema.decodeUnknownOption(ServerFolderPath);
 const REPLAY_BATCH = 500;
 const FOLDER_CHECK_TIMEOUT_MS = 20_000;
 const KEPT_KEY_UNSUPPORTED_MESSAGE =
-  "Server Projects connect through this computer's SSH agent and cannot bind a server that signs in with a key Octant keeps. Switch its sign-in method in Settings › Permissions › Servers, then bind again.";
+  "Server Projects connect through this computer's SSH agent and cannot bind a server that signs in with a key Octant keeps. Switch its sign-in method in Settings › Computers & devices › Your servers, then bind again.";
 
 export type ServerProjectPrincipal =
   | "local-window"

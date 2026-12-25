@@ -114,7 +114,8 @@ describe("LinearConnectionSettings", () => {
     render(<LinearConnectionSettings client={makeClient()} />);
     expect(await screen.findByText("ogard-labs")).toBeInTheDocument();
     await openLinear();
-    expect(screen.getByText("Connected")).toBeInTheDocument();
+    // Once on the service's own row, once in what Manage opens.
+    expect(screen.getAllByText("Connected")).toHaveLength(2);
     expect(screen.getByText("oauth")).toBeInTheDocument();
     expect(screen.queryByText(/access_token|refresh_token|lin_api_/i)).not.toBeInTheDocument();
   });
@@ -124,7 +125,7 @@ describe("LinearConnectionSettings", () => {
     writeHideAccountIdentities(true);
     const { container } = render(<LinearConnectionSettings client={makeClient()} />);
     await openLinear();
-    expect(await screen.findByText("Connected")).toBeVisible();
+    expect(await screen.findAllByText("Connected")).toHaveLength(2);
     expect(screen.queryByText("ogard-labs")).toBeNull();
     expect(container.innerHTML).not.toContain("ogard-labs");
     await user.click(await screen.findByRole("button", { name: "Reveal account" }));
@@ -208,7 +209,7 @@ describe("LinearConnectionSettings", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(executeAuthenticationCommand).not.toHaveBeenCalled();
     await user.click(opener);
-    await user.click(screen.getByRole("button", { name: "Confirm disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect Linear" }));
     expect(executeAuthenticationCommand).toHaveBeenCalledWith({ kind: "logout" });
   });
 
@@ -429,7 +430,7 @@ describe("LinearConnectionSettings", () => {
     // Disconnect Company while keeping Personal connected.
     await user.click(screen.getByRole("button", { name: "Disconnect Company" }));
     expect(screen.getByRole("dialog", { name: "Disconnect Company?" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect account" }));
     expect(executeAuthenticationCommand).toHaveBeenCalledWith({
       kind: "logout",
       accountRef: "acct-company",

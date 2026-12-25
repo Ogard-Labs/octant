@@ -59,11 +59,29 @@ export function columnShare(
   return share;
 }
 
+/**
+ * Whether the ground at `canvas` is drawn in a sample (a tile or the Appearance
+ * preview in Settings). A sample is composed for itself: the start screen and
+ * the sidebar of the window under Settings say nothing about it.
+ */
+export function isGroundSample(canvas: HTMLElement): boolean {
+  return canvas.closest("[data-octant-ground-sample]") !== null;
+}
+
+/** Where the start screen's stage begins, in window pixels; undefined with no stage to compose for. */
+export function readStageStart(canvas: HTMLElement): number | undefined {
+  if (isGroundSample(canvas)) return undefined;
+  return document
+    .querySelector("main.workspace:not([hidden]) .welcome-stage")
+    ?.getBoundingClientRect().left;
+}
+
 /** The start screen's content column, which the ground at `canvas` lies behind. */
 export function readContentColumns(
   canvas: HTMLElement,
   width: number,
 ): ReadonlyArray<ContentColumn> {
+  if (isGroundSample(canvas)) return [];
   const origin = canvas.getBoundingClientRect();
   const stage = canvas.closest(".app-backdrop")?.parentElement;
   const content = stage?.querySelector(".welcome");
@@ -80,6 +98,7 @@ export function readContentColumns(
  * keeps a fifth of its strength there whatever the scene's own floor is.
  */
 export function readSidebarColumns(canvas: HTMLElement): ReadonlyArray<ContentColumn> {
+  if (isGroundSample(canvas)) return [];
   const origin = canvas.getBoundingClientRect();
   const sidebar = document.querySelector("[data-octant-sidebar]");
   if (!(sidebar instanceof HTMLElement)) return [];

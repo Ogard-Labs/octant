@@ -3014,6 +3014,7 @@ export function startOctantServer(
       routeCodeService,
       windowAuthorityStore,
       workArtifactProjection,
+      workCoordinatorProjection,
       workCoordinatorService,
       workflowService,
       workProjectStatusReader,
@@ -3159,7 +3160,7 @@ export function startOctantServer(
         projectId: String(thread.projectId),
         writeRefusal: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
-            ? "Plan mode cannot change Project memory. Leave Plan mode to make the change."
+            ? "Plan access cannot change Project memory. Choose another access level first."
             : undefined,
         fullAccess: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "full-access",

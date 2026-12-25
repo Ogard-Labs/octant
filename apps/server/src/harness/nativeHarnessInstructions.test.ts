@@ -66,7 +66,7 @@ describe("native harness instructions", () => {
     expect(text).toContain("Keep work visible while it runs or needs input.");
     expect(text).toContain("A completed turn is not proof of delivery.");
     expect(text).not.toContain("confirmed delivery target");
-    expect(text).toContain("Plan mode is read-only");
+    expect(text).toContain("Plan access only reads");
     // Nothing that changes between turns, or the provider's cached prefix breaks.
     expect(text).not.toMatch(/\d/);
   });

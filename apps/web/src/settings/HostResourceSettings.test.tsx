@@ -144,7 +144,7 @@ describe("computer resource settings", () => {
     });
     await waitFor(() => expect(select).toBeEnabled());
     expect(select).toHaveTextContent("Always");
-    expect(screen.getByText("Idle — no agent work running.")).toBeVisible();
+    expect(screen.getByText("Idle. No agent work is running.")).toBeVisible();
 
     await user.click(select);
     expect(await screen.findByRole("option", { name: "While on power" })).toBeVisible();
@@ -166,23 +166,33 @@ describe("computer resource settings", () => {
 
     // Live updates from the desktop main process reflect battery, disabled, and unavailable states.
     act(() => publishStatus?.({ state: "idle", reason: "on-battery" }));
-    expect(screen.getByText("Idle — on battery power.")).toBeVisible();
+    expect(screen.getByText("Idle. This computer is on battery power.")).toBeVisible();
 
     act(() => publishStatus?.({ state: "idle", reason: "disabled" }));
-    expect(screen.getByText("Off — this computer may sleep while agents work.")).toBeVisible();
+    expect(screen.getByText("Off. This computer may sleep while agents work.")).toBeVisible();
 
     act(() => publishStatus?.({ state: "unavailable" }));
-    expect(
-      screen.getByText("Unavailable — this computer did not allow preventing sleep."),
-    ).toBeVisible();
+    expect(screen.getByText("This computer did not let Octant prevent sleep.")).toBeVisible();
 
-    // Saving limits keeps the saved keep-awake choice intact.
-    fireEvent.click(screen.getByRole("button", { name: "Save limits" }));
+    // Saving limits keeps the saved keep-awake choice intact, and how many
+    // agents may run at once, which is set on Limits.
+    const save = screen.getByRole("button", { name: "Save limits" });
+    expect(save).toBeDisabled();
+    expect(screen.queryByRole("spinbutton", { name: "Agents" })).toBeNull();
+    const commands = screen.getByRole("spinbutton", { name: "Concurrent commands" });
+    await user.clear(commands);
+    await user.type(commands, "3");
+    expect(save).toBeEnabled();
+    await user.click(save);
     await waitFor(() =>
       expect(update).toHaveBeenLastCalledWith(
         expect.objectContaining({
           expectedVersion: 2,
-          resourcePolicy: expect.objectContaining({ keepAwake: "on-power" }),
+          resourcePolicy: expect.objectContaining({
+            keepAwake: "on-power",
+            maxAgents: DEFAULT_HOST_RESOURCE_POLICY.maxAgents,
+            maxCommands: 3,
+          }),
         }),
       ),
     );
@@ -225,13 +235,13 @@ describe("computer resource settings", () => {
     // Refresh load reads the host's hold again.
     keepAwake = { state: "idle", reason: "no-work" };
     fireEvent.click(screen.getByRole("button", { name: "Refresh load" }));
-    expect(await screen.findByText("Idle — no agent work running.")).toBeVisible();
+    expect(await screen.findByText("Idle. No agent work is running.")).toBeVisible();
 
     // A host the desktop app owns sends no status, and the window shows no line.
     keepAwake = undefined;
     fireEvent.click(screen.getByRole("button", { name: "Refresh load" }));
     await waitFor(() =>
-      expect(screen.queryByText("Idle — no agent work running.")).not.toBeInTheDocument(),
+      expect(screen.queryByText("Idle. No agent work is running.")).not.toBeInTheDocument(),
     );
     expect(screen.queryByText("Checking sleep-prevention status…")).not.toBeInTheDocument();
     view.unmount();

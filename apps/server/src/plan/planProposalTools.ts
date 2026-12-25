@@ -306,7 +306,7 @@ export function createPlanProposalHostPort(
       if (options.readPosture() !== "plan") {
         return {
           status: "refused",
-          message: "Plan proposals are only accepted while the thread is in Plan mode.",
+          message: "Plan proposals are only accepted while the thread has Plan access.",
         };
       }
       let summary: string | undefined;

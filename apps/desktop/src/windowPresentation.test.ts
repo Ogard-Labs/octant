@@ -101,7 +101,7 @@ describe("resolveWindowPresentation", () => {
 
   it("keeps an explicit native frame without macOS-only controls on non-macOS", () => {
     expect(resolveWindowPresentation(system({ platform: "linux" })).browserWindow).toEqual({
-      backgroundColor: "#101013",
+      backgroundColor: "#232322",
       frame: true,
     });
     expect(resolveWindowPresentation(system({ platform: "linux" }))).toMatchObject({
@@ -504,7 +504,7 @@ describe("Windows 11 Mica", () => {
   it("uses Mica under Glass on Windows 11, from a framed window that starts opaque", () => {
     expect(resolveWindowPresentation(windows())).toEqual({
       interactiveTitlebarInset: 0,
-      browserWindow: { backgroundColor: "#101013", frame: true },
+      browserWindow: { backgroundColor: "#232322", frame: true },
       material: "translucent",
       windowMaterial: "mica",
       glassRefusal: null,
@@ -516,9 +516,9 @@ describe("Windows 11 Mica", () => {
     ["a contrast theme", { highContrast: true }, "increased-contrast"],
     ["a Windows before 11 22H2", { compositionSupported: false }, "unsupported-platform"],
     ["Glass Off", { sidebarVibrancyMode: "off" }, null],
-  ])("stays opaque #101013 with %s", (_name, override, refusal) => {
+  ])("stays opaque #232322 with %s", (_name, override, refusal) => {
     expect(resolveWindowPresentation(windows(override as never))).toMatchObject({
-      browserWindow: { backgroundColor: "#101013", frame: true },
+      browserWindow: { backgroundColor: "#232322", frame: true },
       material: "opaque",
       windowMaterial: null,
       glassRefusal: refusal,
@@ -550,7 +550,7 @@ describe("Linux", () => {
       ),
     ).toEqual({
       interactiveTitlebarInset: 0,
-      browserWindow: { backgroundColor: "#101013", frame: true },
+      browserWindow: { backgroundColor: "#232322", frame: true },
       material: "opaque",
       windowMaterial: null,
       glassRefusal: "unsupported-platform",

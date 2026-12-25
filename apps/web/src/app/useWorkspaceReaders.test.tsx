@@ -60,17 +60,14 @@ it("forgets a dock review on page navigation and keeps newer destinations on lat
 });
 
 it("keeps coverage, history and the selected sidebar row in agreement", () => {
-  expect(readerPresentation({ page: "review" }, "work", true, true)).toEqual({
+  expect(readerPresentation({ page: "review" }, true, true)).toEqual({
     page: "review",
     history: "review",
     sidebar: "thread-board",
   });
-  expect(readerPresentation({ page: "review" }, "work", false, true).sidebar).toBeUndefined();
-  expect(readerPresentation({ page: "thread-board" }, "code", false, true).page).toBe("workspace");
-  expect(readerPresentation({ page: "navigator" }, "code", true, false).page).toBe("workspace");
-  expect(readerPresentation({ page: "automations" }, "chat", true, true).page).toBe("workspace");
-  expect(readerPresentation({ page: "automations" }, "work", true, true).history).toBe(
-    "automations",
-  );
-  expect(readerPresentation({ page: "home" }, "chat", false, false).history).toBe("home");
+  expect(readerPresentation({ page: "review" }, false, true).sidebar).toBeUndefined();
+  expect(readerPresentation({ page: "thread-board" }, false, true).page).toBe("workspace");
+  expect(readerPresentation({ page: "navigator" }, true, false).page).toBe("workspace");
+  expect(readerPresentation({ page: "automations" }, true, true).history).toBe("automations");
+  expect(readerPresentation({ page: "home" }, false, false).history).toBe("home");
 });

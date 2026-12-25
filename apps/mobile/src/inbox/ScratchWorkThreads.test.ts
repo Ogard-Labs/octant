@@ -180,7 +180,7 @@ async function mount(children: ReactNode) {
   return { root, container };
 }
 
-describe("phone No project scratch folder start and Turn into project", () => {
+describe("phone No Project scratch folder start and Turn into project", () => {
   it("lets the offline demo send a message without requesting a private folder", async () => {
     mockSession.environment = { kind: "mock", offlineDemo: true };
     listInbox.mockResolvedValue({ rows: [], failures: [] });
@@ -271,7 +271,7 @@ describe("phone No project scratch folder start and Turn into project", () => {
     );
 
     expect(latestPage?.projects).toEqual([
-      { id: NO_PROJECT_OPTION_ID, label: "No project" },
+      { id: NO_PROJECT_OPTION_ID, label: "No Project" },
       { id: regularProjectId, label: "Atlas" },
     ]);
 
@@ -374,7 +374,7 @@ describe("phone No project scratch folder start and Turn into project", () => {
     expect(opened).toHaveBeenCalledWith(made);
   });
 
-  it("omits No project for restricted or non-host-person sessions", async () => {
+  it("omits No Project for restricted or non-host-person sessions", async () => {
     sessionStanding.value = {
       ...sessionStanding.value,
       actsAsHostPerson: false,

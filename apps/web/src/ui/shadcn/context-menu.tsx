@@ -2,6 +2,7 @@ import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu
 import { Check, ChevronRight } from "../icons";
 import type { ComponentProps } from "react";
 import { menuGroupLabel, menuRow, menuSeparator } from "./menu-row";
+import { useFloat } from "./float";
 import { cn } from "./utils";
 
 export function ContextMenu(props: ComponentProps<typeof ContextMenuPrimitive.Root>) {
@@ -34,6 +35,7 @@ export function ContextMenuContent({
             className,
           )}
           {...props}
+          {...useFloat(props.children)}
         />
       </ContextMenuPrimitive.Positioner>
     </ContextMenuPrimitive.Portal>
@@ -134,6 +136,7 @@ export function ContextMenuSubContent({
             className,
           )}
           {...props}
+          {...useFloat(props.children)}
         />
       </ContextMenuPrimitive.Positioner>
     </ContextMenuPrimitive.Portal>

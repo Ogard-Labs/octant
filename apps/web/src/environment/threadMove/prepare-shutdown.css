@@ -1,7 +1,7 @@
 /* A form with a list: the frame's 560px and its 640px cap, the list
    scrolling inside it when the computer has many threads. */
 .project-dialog.prepare-shutdown {
-  --octant-dialog-width: 560px;
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 .prepare-shutdown .move-thread__list {

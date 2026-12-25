@@ -20,6 +20,7 @@ import {
   type AgentGrantTool,
   type AgentGrantView,
 } from "@octant/contracts";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { AGENT_CLAIM_PATH } from "./agentAccessBridge";
 import { agentListenerFetch, type AgentListenerFetch } from "./agentAccessTransport";
 import type { OpenedLocalControlSession } from "./localControl";
@@ -508,7 +509,7 @@ function summary(view: AgentGrantView): string {
   const grant = view.grant;
   const state = grant.state === "active" ? "active" : "revoked";
   const keys = `${grant.keys.length} key${grant.keys.length === 1 ? "" : "s"}${view.pendingClaims.length > 0 ? `, ${view.pendingClaims.length} waiting` : ""}`;
-  return `${String(grant.grantId).slice(0, 8)}  ${grant.name}  ${state}  ${grant.scope.modes.join("/")} at most ${grant.scope.highestLevel}  ${keys}  ${view.threadsStarted} threads`;
+  return `${String(grant.grantId).slice(0, 8)}  ${grant.name}  ${state}  ${grant.scope.modes.join("/")} at most ${accessLevelName(grant.scope.highestLevel)}  ${keys}  ${view.threadsStarted} threads`;
 }
 
 function detail(view: AgentGrantView): string {
@@ -517,7 +518,7 @@ function detail(view: AgentGrantView): string {
     `${grant.name} (${String(grant.grantId)})`,
     `  state: ${grant.state}${grant.revokedAt === undefined ? "" : ` since ${grant.revokedAt}`}`,
     `  Projects: ${grant.scope.projects.length === 0 ? "none" : grant.scope.projects.join(", ")}`,
-    `  modes: ${grant.scope.modes.join(", ")}; at most ${grant.scope.highestLevel}; threads: ${grant.scope.threads}`,
+    `  modes: ${grant.scope.modes.join(", ")}; at most ${accessLevelName(grant.scope.highestLevel)}; threads: ${grant.scope.threads}`,
     `  tools: ${grant.scope.tools.join(", ")}`,
     `  limits: ${grant.scope.limits.runningTurns} running, ${grant.scope.limits.turnsPerDay} turns a day (${view.turnsToday} today), ${grant.scope.limits.requestsPerMinute} requests a minute`,
     `  ends: ${grant.expiresAt}; direct key: ${view.directKey ? "issued" : "none"}`,

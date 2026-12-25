@@ -344,8 +344,8 @@ describe("ChatTranscript", () => {
     const handoffSeparator = screen.getByRole("separator", { name: /context handoff/i });
     expect(handoffSeparator).toBeVisible();
     expect(handoffSeparator).toHaveTextContent("Context handoff");
-    expect(handoffSeparator).toHaveTextContent("model-a");
-    expect(handoffSeparator).toHaveTextContent("model-b");
+    expect(handoffSeparator).toHaveTextContent("Model A");
+    expect(handoffSeparator).toHaveTextContent("Model B");
     expect(screen.getByRole("link", { name: "Octant guide · Octant web search" })).toHaveAttribute(
       "href",
       "https://example.test/guide",
@@ -354,7 +354,7 @@ describe("ChatTranscript", () => {
     const content = screen.getByRole("list", { name: "Chat transcript" });
     expect(content.textContent).toMatch(
       // Exceptional outcomes stay visible; successful replies speak for themselves.
-      /Please summarize this\.\s*diagram\.png[\s\S]*Interrupted[\s\S]*Context handoff[\s\S]*model-a[\s\S]*model-b[\s\S]*Here is the summary\./,
+      /Please summarize this\.\s*diagram\.png[\s\S]*Interrupted[\s\S]*Context handoff[\s\S]*Model A[\s\S]*Model B[\s\S]*Here is the summary\./,
     );
   });
 
@@ -595,7 +595,7 @@ describe("ChatTranscript", () => {
         <ChatPendingQuestions onAnswerQuestion={vi.fn()} view={view} />
       </ReplyDetailContext.Provider>,
     );
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
     expect(await screen.findByLabelText("Provider question")).toHaveTextContent("Proceed?");
     expect(screen.queryByRole("button", { name: /Web search/ })).not.toBeInTheDocument();
   });
@@ -873,7 +873,7 @@ describe("ChatTranscript", () => {
       "Queued",
       // A streaming attempt counts its time from when it started.
       "Working",
-      "Needs you",
+      "Waiting",
       "Interrupted",
       "Failed",
       "You stopped this turn",
@@ -887,7 +887,7 @@ describe("ChatTranscript", () => {
     const { rerender } = render(<ChatTranscript view={view} />);
     const workedFor = screen.getByText("Worked for 1m 5s");
     expect(workedFor).toBeVisible();
-    expect(getComputedStyle(workedFor.closest("header")!).position).not.toBe("absolute");
+    expect(workedFor.closest(".turn-actions")).toHaveAttribute("data-latest", "true");
 
     rerender(
       <ChatTranscript view={viewFixture({ attemptUpdatedAt: "2026-07-20T08:00:00.999Z" })} />,
@@ -1412,7 +1412,7 @@ describe("ChatTranscript", () => {
       </>,
     );
 
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
     expect(screen.getByText("Question 1 of 2")).toBeVisible();
     const card = screen.getByLabelText("Provider question");
     expect(card).toHaveTextContent("Proceed?");
@@ -1657,7 +1657,7 @@ describe("ChatTranscript", () => {
     });
     render(<ChatTranscript readOnly view={view} />);
 
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
     expect(screen.getByText("Proceed?")).toBeVisible();
     expect(screen.queryByLabelText("Provider question")).not.toBeInTheDocument();
   });
@@ -2079,7 +2079,7 @@ describe("ChatTranscript", () => {
 
       const content = screen.getByRole("list", { name: "Chat transcript" });
       expect(content.textContent).toMatch(
-        /Please summarize this\.[\s\S]*Context handoff[\s\S]*model-a[\s\S]*model-b[\s\S]*Continue on the second provider\.[\s\S]*Taking over now\./,
+        /Please summarize this\.[\s\S]*Context handoff[\s\S]*Model A[\s\S]*Model B[\s\S]*Continue on the second provider\.[\s\S]*Taking over now\./,
       );
     });
   });

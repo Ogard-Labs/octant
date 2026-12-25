@@ -164,7 +164,7 @@ export function RemoteComputerProviderScope(
   if (slot.state.kind === "unauthorized") {
     return (
       <OctantEmpty
-        message={`This pairing with ${slot.displayName} is no longer authorized. Pair it again in Settings › Remote access.`}
+        message={`This pairing with ${slot.displayName} is no longer authorized. Pair it again in Settings › Computers & devices.`}
         role="status"
         state="warning"
         title={`Reconnect ${slot.displayName}`}
@@ -220,8 +220,8 @@ export function RemoteComputerProviderScope(
   if (!canManageSettings) {
     const message =
       standing.accessLevel === "read-only"
-        ? `This device has read-only access to ${slot.displayName}. Raise its access to Full in Settings › Remote access on ${slot.displayName} to change its settings.`
-        : `Only a device paired directly with ${slot.displayName} at Full access can manage its settings. Change its access in Settings › Remote access on ${slot.displayName}.`;
+        ? `This device has read-only access to ${slot.displayName}. Raise its access to Full in Settings › Computers & devices on ${slot.displayName} to change its settings.`
+        : `Only a device paired directly with ${slot.displayName} at Full access can manage its settings. Change its access in Settings › Computers & devices on ${slot.displayName}.`;
     return (
       <OctantEmpty
         message={message}

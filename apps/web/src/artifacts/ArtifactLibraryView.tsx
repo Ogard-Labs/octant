@@ -3,40 +3,30 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   ArtifactKind,
   ArtifactLibraryEntry,
-  ArtifactLibraryImageEntry,
   ArtifactLibraryListing,
   ArtifactLibrarySource,
   ArtifactLibraryTab,
-  ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { CANVAS_QUICK_STARTS, type CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
-import {
-  Ellipsis,
-  FileText,
-  Images,
-  Layers,
-  LayoutTemplate,
-  Palette,
-  Plus,
-  Search,
-  SquarePen,
-} from "../ui/icons";
+import { useId } from "react";
+import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
+import { ChevronDown, Layers, Plus, Search } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { ArtifactCard } from "./ArtifactCard";
+import { ArtifactCard, KIND_LABEL } from "./ArtifactCard";
 import { ArtifactTableHead, ArtifactTableRow } from "./ArtifactTableRow";
 import { ArtifactTags } from "./ArtifactTags";
+import { artifactStarts, type ArtifactStartHandlers } from "./artifactStarts";
 import { ClaudePageCard, type ClaudePageActions } from "./ClaudePageCard";
 import { SyncedArtifactCard } from "./SyncedArtifactCard";
 import type { ArtifactLibraryFilters } from "./useArtifactLibrary";
 import type { ArtifactLibraryView as LibraryViewMode } from "./artifactLibraryViewPreference";
 
-export interface ArtifactLibraryViewProps {
+export interface ArtifactLibraryViewProps extends ArtifactStartHandlers {
   readonly listing: ArtifactLibraryListing | undefined;
   readonly filters: ArtifactLibraryFilters;
   readonly busy: boolean;
@@ -48,13 +38,6 @@ export interface ArtifactLibraryViewProps {
   readonly onFiltersChange: (next: ArtifactLibraryFilters) => void;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
   readonly onExport?: (entry: ArtifactLibraryEntry) => void;
-  /**
-   * Starts a thread to make an artifact in. Absent on a host that cannot start
-   * one, which hides the action rather than offering a dead gesture.
-   */
-  readonly onCreate?: () => void;
-  /** Leaves the library for the workspace; absent when it is not a route. */
-  readonly onClose?: () => void;
   /**
    * Opens an artifact's synced versions: which computer wrote each, two
    * versions to choose between, or the threads it can be opened in here.
@@ -71,16 +54,6 @@ export interface ArtifactLibraryViewProps {
   readonly onMediaTagAdd?: (target: MediaArtifactTagTarget, tag: string) => void;
   /** Removes a tag on a generated image or video artifact. */
   readonly onMediaTagRemove?: (target: MediaArtifactTagTarget, tag: string) => void;
-  /** Opens the host-wide image generation studio from the unified Artifacts header. */
-  readonly onOpenImageStudio?: () => void;
-  /** Opens a blank Design Studio artboard beside a new thread. */
-  readonly onNewDesign?: () => void;
-  /** Opens a blank document, sheet, or presentation beside a new thread. */
-  readonly onQuickStart?: (start: CanvasQuickStart) => void;
-  /** Asks an agent to make a look; absent where the window offers no generator. */
-  readonly onNewLook?: () => void;
-  /** Asks an agent to make a template; absent where the window offers no generator. */
-  readonly onNewTemplate?: () => void;
   /** What a Claude page's card can do on this surface. */
   readonly claudePageActions?: ClaudePageActions;
   /**
@@ -136,196 +109,105 @@ const NO_PROJECT = "No Project";
 /** In the By tag arrangement, an artifact that carries no tag files under this. */
 const NO_TAG = "No tags";
 
-/** The Artifacts page's header: the way back and what can be started from here. */
-export function ArtifactLibraryHeader(
-  props: Pick<
-    ArtifactLibraryViewProps,
-    | "onClose"
-    | "onCreate"
-    | "onOpenImageStudio"
-    | "onNewDesign"
-    | "onNewLook"
-    | "onNewTemplate"
-    | "onQuickStart"
-  >,
-) {
-  const onQuickStart = props.onQuickStart;
-  // The ways to start that are not New artifact. In a header too narrow for
-  // all six buttons they fold into one menu beside New artifact; wrapped,
-  // New artifact stood alone on a second line. The quick starts fold in as
-  // their own items, so a narrow header still starts a blank one in one pick.
-  const extras: ReadonlyArray<OctantMenuItem & { readonly onSelect: () => void }> = [
-    ...(props.onNewDesign === undefined
-      ? []
-      : [
-          {
-            value: "design",
-            label: "Design Studio",
-            icon: <SquarePen size={16} />,
-            onSelect: props.onNewDesign,
-          },
-        ]),
-    ...(props.onOpenImageStudio === undefined
-      ? []
-      : [
-          {
-            value: "image",
-            label: "Image generator",
-            icon: <Images size={16} />,
-            onSelect: props.onOpenImageStudio,
-          },
-        ]),
-    ...(props.onNewLook === undefined
-      ? []
-      : [
-          {
-            value: "look",
-            label: "New look…",
-            icon: <Palette size={16} />,
-            onSelect: props.onNewLook,
-          },
-        ]),
-    ...(props.onNewTemplate === undefined
-      ? []
-      : [
-          {
-            value: "template",
-            label: "New template…",
-            icon: <LayoutTemplate size={16} />,
-            onSelect: props.onNewTemplate,
-          },
-        ]),
-    ...(onQuickStart === undefined
-      ? []
-      : CANVAS_QUICK_STARTS.map((start) => ({
-          value: `quick-start:${start.templateId}`,
-          label: start.title,
-          icon: <FileText size={16} />,
-          onSelect: () => onQuickStart(start),
-        }))),
-  ];
+/** The Artifacts page's header: its one button starts anything that can be made here. */
+export function ArtifactLibraryHeader(props: ArtifactStartHandlers) {
+  const starts = artifactStarts(props);
   return (
     <SurfaceHeader
       title="Artifacts"
-      {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-      {...(props.onCreate === undefined &&
-      props.onOpenImageStudio === undefined &&
-      props.onNewDesign === undefined &&
-      onQuickStart === undefined &&
-      props.onNewLook === undefined &&
-      props.onNewTemplate === undefined
+      {...(starts.length === 0
         ? {}
         : {
             actions: (
-              <div className="artifact-library__header-actions">
-                {props.onNewDesign === undefined ? null : (
-                  <OctantButton
-                    className="artifact-library__header-extra"
-                    data-testid="artifact-library-new-design"
-                    onClick={props.onNewDesign}
-                    title="Open a blank Design Studio artboard beside a new thread."
-                    type="button"
-                    variant="outline"
-                  >
-                    <SquarePen aria-hidden="true" size={16} />
-                    Design Studio
-                  </OctantButton>
-                )}
-                {props.onOpenImageStudio === undefined ? null : (
-                  <OctantButton
-                    className="artifact-library__header-extra"
-                    onClick={props.onOpenImageStudio}
-                    type="button"
-                    variant="outline"
-                  >
-                    <Images aria-hidden="true" size={16} />
-                    Image generator
-                  </OctantButton>
-                )}
-                {props.onNewLook === undefined ? null : (
-                  <OctantButton
-                    className="artifact-library__header-extra"
-                    onClick={props.onNewLook}
-                    title="An agent makes a look in a new thread. You save it when it is right."
-                    type="button"
-                    variant="outline"
-                  >
-                    <Palette aria-hidden="true" size={16} />
-                    New look…
-                  </OctantButton>
-                )}
-                {props.onNewTemplate === undefined ? null : (
-                  <OctantButton
-                    className="artifact-library__header-extra"
-                    onClick={props.onNewTemplate}
-                    title="An agent makes a template in a new thread. You save it when it is right."
-                    type="button"
-                    variant="outline"
-                  >
-                    <LayoutTemplate aria-hidden="true" size={16} />
-                    New template…
-                  </OctantButton>
-                )}
-                {onQuickStart === undefined ? null : (
-                  <span className="artifact-library__header-extra">
-                    <OctantMenu
-                      align="end"
-                      items={CANVAS_QUICK_STARTS.map((start) => ({
-                        value: start.templateId,
-                        label: start.title,
-                      }))}
-                      onValueChange={(value) => {
-                        const start = CANVAS_QUICK_STARTS.find(
-                          (candidate) => candidate.templateId === value,
-                        );
-                        if (start !== undefined) onQuickStart(start);
-                      }}
-                      selectionMode="action"
-                      trigger={
-                        <>
-                          <FileText aria-hidden="true" size={16} />
-                          Quick start
-                        </>
-                      }
-                      triggerClassName={octantButtonClassName({ variant: "outline" })}
-                      triggerLabel="Quick start"
-                      triggerTitle="A blank document, sheet, or presentation beside a new thread."
-                      value=""
-                    />
-                  </span>
-                )}
-                {extras.length === 0 ? null : (
-                  <span className="artifact-library__header-fold">
-                    <OctantMenu
-                      align="end"
-                      items={extras}
-                      onValueChange={(value) =>
-                        extras.find((extra) => extra.value === value)?.onSelect()
-                      }
-                      selectionMode="action"
-                      trigger={<Ellipsis aria-hidden="true" size={16} />}
-                      triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
-                      triggerLabel="More ways to start"
-                      triggerTooltip="More ways to start"
-                      value=""
-                    />
-                  </span>
-                )}
-                {props.onCreate === undefined ? null : (
-                  <OctantButton
-                    onClick={props.onCreate}
-                    title="Artifacts are made in a thread. This starts one."
-                    type="button"
-                    variant="default"
-                  >
+              <OctantMenu
+                align="end"
+                items={starts}
+                onValueChange={(value) => starts.find((start) => start.value === value)?.onSelect()}
+                selectionMode="action"
+                trigger={
+                  <>
                     <Plus aria-hidden="true" size={16} />
-                    New artifact
-                  </OctantButton>
-                )}
-              </div>
+                    New
+                    <ChevronDown aria-hidden="true" size={12} />
+                  </>
+                }
+                triggerClassName={octantButtonClassName({ variant: "default" })}
+                triggerLabel="New"
+                value=""
+              />
             ),
           })}
     />
+  );
+}
+
+/**
+ * An empty library: a drawing of each thing that can be made, and the button
+ * that makes it. A page with nothing on it has one button elsewhere; here the
+ * page is for making things, so what stands on it is the things.
+ */
+function ArtifactStartTiles(props: { readonly handlers: ArtifactStartHandlers }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="artifact-starts">
+      <h2 className="artifact-starts__title" id={headingId}>
+        No artifacts yet
+      </h2>
+      <p className="artifact-starts__line">
+        Start one here. The pages, documents and files your threads make are kept here too.
+      </p>
+      <ul className="picture-tiles">
+        {artifactStarts(props.handlers).map((start) =>
+          start.tile === undefined ? null : (
+            <li key={start.value}>
+              <OctantButton
+                className="picture-tile"
+                onClick={start.onSelect}
+                type="button"
+                variant="bare"
+              >
+                <span className="picture-tile__picture">
+                  <CanvasMiniature blocks={start.tile.blocks} />
+                </span>
+                <span className="picture-tile__words">
+                  <span className="picture-tile__name">{start.label}</span>
+                  <span className="picture-tile__line">{start.tile.line}</span>
+                </span>
+              </OctantButton>
+            </li>
+          ),
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/** Whether the search or a filter narrows the list; Reset and Clear undo it. */
+function isFiltered(filters: ArtifactLibraryFilters): boolean {
+  return (
+    filters.query.trim() !== "" ||
+    filters.kind !== undefined ||
+    filters.projectId !== undefined ||
+    filters.mode !== undefined ||
+    filters.tag !== undefined ||
+    filters.source !== undefined ||
+    filters.claudeType !== undefined ||
+    filters.account !== undefined
+  );
+}
+
+/** Whether the library holds nothing at all, rather than nothing that matches. */
+export function isLibraryEmpty(
+  listing: ArtifactLibraryListing | undefined,
+  filters: ArtifactLibraryFilters,
+): boolean {
+  return (
+    listing !== undefined &&
+    [listing.entries, listing.images, listing.videos, listing.synced, listing.claude].every(
+      (list) => (list ?? []).length === 0,
+    ) &&
+    !isFiltered(filters) &&
+    filters.tab !== "shared"
   );
 }
 
@@ -371,28 +253,12 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
     filters.source === undefined &&
     filters.claudeType === undefined &&
     filters.account === undefined;
-  const hasActiveFilters =
-    filters.query.trim() !== "" ||
-    filters.kind !== undefined ||
-    filters.projectId !== undefined ||
-    filters.mode !== undefined ||
-    filters.tag !== undefined ||
-    filters.source !== undefined ||
-    filters.claudeType !== undefined ||
-    filters.account !== undefined;
+  const hasActiveFilters = isFiltered(filters);
   // With nothing made yet there is nothing to search, sort, or arrange, and the
   // controls would frame one line of text. A filtered or Shared view keeps them,
   // because the way out of an empty result is through them.
-  const nothingMade =
-    listing !== undefined &&
-    !props.busy &&
-    entries.length === 0 &&
-    images.length === 0 &&
-    videos.length === 0 &&
-    synced.length === 0 &&
-    claudePages.length === 0 &&
-    !hasActiveFilters &&
-    filters.tab !== "shared";
+  const nothingMade = !props.busy && isLibraryEmpty(listing, filters);
+  const canStart = artifactStarts(props).some((start) => start.tile !== undefined);
   const change = (next: Partial<ArtifactLibraryFilters>) =>
     props.onFiltersChange({ ...filters, ...next });
   // Clearing a filter removes the key rather than setting it to undefined:
@@ -481,7 +347,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                   { value: ANY, label: "Any kind" },
                   ...KINDS.map((kind) => ({
                     value: kind as string,
-                    label: `${kind[0]?.toUpperCase()}${kind.slice(1)}`,
+                    label: KIND_LABEL[kind],
                   })),
                   ...(listing?.claudeTypes ?? []).map((type) => ({
                     value: `${CLAUDE_KIND_PREFIX}${type}`,
@@ -717,7 +583,9 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       images.length > 0 ||
       videos.length > 0 ||
       synced.length > 0 ||
-      claudePages.length > 0 ? null : filters.tab !== "shared" && hasActiveFilters ? (
+      claudePages.length > 0 ? null : nothingMade && canStart ? (
+        <ArtifactStartTiles handlers={props} />
+      ) : filters.tab !== "shared" && hasActiveFilters ? (
         <OctantEmpty
           action={
             <OctantButton
@@ -905,14 +773,16 @@ function MediaArtifactCard(props: {
   readonly onTagRemove?: (target: MediaArtifactTagTarget, tag: string) => void;
 }) {
   return (
-    <li className="artifact-card artifact-card--media" data-media-kind={props.kind}>
-      <div className="artifact-card__body">
-        <div className="artifact-card__header">
-          <span className="artifact-card__kind">{props.kind === "image" ? "Image" : "Video"}</span>
-          <strong className="artifact-card__title">{props.title}</strong>
-        </div>
-        <p className="oct-meta">{props.meta}</p>
-      </div>
+    <li className="artifact-card artifact-card--canvas" data-media-kind={props.kind}>
+      <span className="artifact-card__preview">
+        <CanvasMiniature blocks={KIND_BLOCKS[props.kind]} />
+      </span>
+      <span className="artifact-card__body artifact-card__body--media">
+        <strong className="artifact-card__title">{props.title}</strong>
+        <span className="artifact-card__meta">
+          {props.meta} · {props.kind === "image" ? "Image" : "Video"}
+        </span>
+      </span>
       <ArtifactTags
         {...(props.onTagAdd === undefined
           ? {}

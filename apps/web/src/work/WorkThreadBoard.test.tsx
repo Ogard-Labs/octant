@@ -98,6 +98,12 @@ function cardFor(title: string): HTMLElement {
   return article;
 }
 
+async function showAllColumns(): Promise<void> {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "View" }));
+  await user.click(await screen.findByRole("button", { name: "All columns" }));
+}
+
 function memoryStorage() {
   const map = new Map<string, string>();
   return {
@@ -136,10 +142,10 @@ describe("WorkThreadBoard", () => {
     expect(within(cardFor("Read thread")).queryByText("Unread")).toBeNull();
   });
 
-  it("renders every Status column by default, including empty ones, and opens a thread", async () => {
+  it("draws only the lanes that hold a thread, all of them on All columns, and opens a thread", async () => {
     const loadBoard = vi.fn(async () =>
       view([
-        card({ id: "01", status: "ready", title: "Ready thread" }),
+        card({ id: "01", status: "ready", title: "Paused thread" }),
         card({ id: "02", status: "done", title: "Done thread" }),
       ]),
     );
@@ -152,15 +158,24 @@ describe("WorkThreadBoard", () => {
         storage={memoryStorage()}
       />,
     );
-
-    await screen.findByRole("button", { name: "Ready thread" });
-    expect(
+    const lanes = () =>
       screen
         .getAllByRole("region", { name: /\(\d+\)$/ })
-        .map((column) => column.getAttribute("aria-label")),
-    ).toEqual(["Ready (1)", "In progress (0)", "Waiting (0)", "Settled (1)"]);
-    expect(cardFor("Ready thread").getAttribute("draggable")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Ready thread" }));
+        .map((lane) => lane.getAttribute("aria-label"));
+
+    await screen.findByRole("button", { name: "Paused thread" });
+    expect(lanes()).toEqual(["Paused (1)", "Settled (1)"]);
+    await showAllColumns();
+    expect(lanes()).toEqual([
+      "Needs you (0)",
+      "Working (0)",
+      "Finished (0)",
+      "Waiting (0)",
+      "Paused (1)",
+      "Settled (1)",
+    ]);
+    expect(cardFor("Paused thread").getAttribute("draggable")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Paused thread" }));
     expect(onOpenThread).toHaveBeenCalledWith({
       threadId: "00000000-0000-4000-8000-000000006101",
       projectId: projectA,
@@ -178,7 +193,7 @@ describe("WorkThreadBoard", () => {
     expect(within(waiting).getByText(/Project data missing/)).toBeVisible();
   });
 
-  it("keeps a specific Waiting reason visible in the narrow grouped list", async () => {
+  it("keeps what a thread asks visible in the narrow grouped list", async () => {
     const loadBoard = vi.fn(async () =>
       view([
         card({
@@ -200,13 +215,15 @@ describe("WorkThreadBoard", () => {
 
     expect(await screen.findByText("Blocked thread")).toBeVisible();
     expect(screen.getByText("Waiting for a decision or answer.")).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Ready (0)" })).toBeNull();
-    expect(screen.getByText("Ready · In progress")).toBeVisible();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Focus/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "All columns" }));
-    expect(screen.queryByText("Ready · In progress")).toBeNull();
-    expect(screen.getByRole("region", { name: "Ready (0)" })).toHaveClass("code-board__list-group");
+    expect(screen.queryByRole("region", { name: "Paused (0)" })).toBeNull();
+    expect(document.querySelector(".board-empty-summary")).toHaveTextContent(
+      "Empty Working · Finished · Waiting · Paused",
+    );
+    await showAllColumns();
+    expect(document.querySelector(".board-empty-summary")).toBeNull();
+    expect(screen.getByRole("region", { name: "Paused (0)" })).toHaveClass(
+      "code-board__list-group",
+    );
     expect(screen.getByText("Blocked thread")).toBeVisible();
   });
 
@@ -263,8 +280,10 @@ describe("WorkThreadBoard", () => {
     expect(cardFor("Silent task").querySelector(".board-card-live")).toHaveTextContent("Working…");
     expect(cardFor("Idle task").querySelector(".board-card-live")).toBeNull();
     expect(
-      screen.getByRole("region", { name: "In progress (2)" }).querySelector(".board-status-mark"),
-    ).toHaveAttribute("data-executing", "true");
+      screen
+        .getByRole("region", { name: "Working (2)" })
+        .querySelector(".status-mark svg.octant-spinner"),
+    ).not.toBeNull();
   });
 
   it("keeps the card face to what needs the person, who runs it, and when it moved; the rest waits for the list view", async () => {
@@ -352,7 +371,7 @@ describe("WorkThreadBoard", () => {
     );
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    await screen.findByRole("region", { name: "Ready (1)" });
+    await screen.findByRole("region", { name: "Paused (1)" });
     expect(loadBoard).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(await screen.findByRole("button", { name: "Project" }));
@@ -360,26 +379,7 @@ describe("WorkThreadBoard", () => {
     expect(loadBoard).toHaveBeenCalledTimes(1);
   });
 
-  it("hides empty groups from the View popover and remembers the preference", async () => {
-    const loadBoard = vi.fn(async () => view([card({ id: "01", status: "ready" })]));
-    const storage = memoryStorage();
-    const first = render(
-      <WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={storage} />,
-    );
-
-    await screen.findByText("Thread 01");
-    expect(screen.getByRole("region", { name: "Waiting (0)" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "View" }));
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Show empty groups" }));
-    expect(screen.queryByRole("region", { name: "Waiting (0)" })).not.toBeInTheDocument();
-    first.unmount();
-
-    render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={storage} />);
-    await screen.findByText("Thread 01");
-    expect(screen.queryByRole("region", { name: "Waiting (0)" })).not.toBeInTheDocument();
-  });
-
-  it("keeps focus inside Filters when resetting a search disables Reset filters", async () => {
+  it("keeps focus inside the filter bar when resetting a search disables Reset filters", async () => {
     const user = userEvent.setup();
     render(
       <WorkThreadBoard
@@ -390,14 +390,14 @@ describe("WorkThreadBoard", () => {
     );
     const search = screen.getByRole("searchbox", { name: "Search threads" });
     await user.type(search, "parser");
-    await user.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("group", { name: "Filters" });
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = await screen.findByRole("group", { name: "Filter" });
     const reset = within(panel).getByRole("button", { name: "Reset filters" });
     reset.focus();
     await user.keyboard("{Enter}");
     expect(reset).toBeDisabled();
     expect(search).toHaveValue("");
-    expect(within(panel).getByRole("checkbox", { name: "Ready" })).toHaveFocus();
+    expect(within(panel).getByRole("checkbox", { name: "Needs you" })).toHaveFocus();
   });
 
   it("returns focus to search when Clear filters leaves the board", async () => {
@@ -413,7 +413,7 @@ describe("WorkThreadBoard", () => {
     expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
   });
 
-  it("keeps every column on an empty board and says it is empty once, with a quiet line instead of a raised card", async () => {
+  it("says an empty board is empty once, with a quiet line and no lanes under it", async () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
@@ -423,11 +423,7 @@ describe("WorkThreadBoard", () => {
     expect(empty).not.toHaveAttribute("data-slot");
     expect(empty).toHaveTextContent("Create a thread to see it here.");
     expect(empty).not.toHaveTextContent("adjust the filters");
-    for (const column of ["Ready (0)", "In progress (0)", "Waiting (0)"]) {
-      const region = screen.getByRole("region", { name: column });
-      expect(region).toBeVisible();
-      expect(within(region).queryByRole("status")).toBeNull();
-    }
+    expect(screen.queryByRole("region", { name: /\(\d+\)$/ })).toBeNull();
     expect(screen.queryByText("No threads")).toBeNull();
   });
 
@@ -440,23 +436,21 @@ describe("WorkThreadBoard", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The task board is unavailable.");
   });
 
-  it("lays the four status columns out as an equal-width grid that fits the board", async () => {
-    expect(octantCss).toMatch(
-      /\.board\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)[^}]*\}/s,
+  it("shares the board's width evenly between the lanes it draws", async () => {
+    expect(boardCss).toMatch(
+      /\.code-board \.board\[data-grouping="status"\] \.board-col\s*\{[^}]*flex:\s*1 0 0;/s,
     );
-    expect(octantCss).not.toMatch(/\.board-col\s*\{[^}]*max-width:\s*\d+px/s);
-
     const loadBoard = vi.fn(async () =>
       view([
-        card({ id: "01", status: "ready", title: "Ready thread" }),
+        card({ id: "01", status: "ready", title: "Paused thread" }),
         card({ id: "02", status: "done", title: "Done thread" }),
       ]),
     );
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    await screen.findByRole("button", { name: "Ready thread" });
+    await screen.findByRole("button", { name: "Paused thread" });
     const columns = screen.getAllByRole("region", { name: /\(\d+\)$/ });
-    expect(columns).toHaveLength(4);
+    expect(columns).toHaveLength(2);
     for (const column of columns) {
       expect(column.className).toContain("board-col");
     }
@@ -466,9 +460,9 @@ describe("WorkThreadBoard", () => {
     expect(boardCss).toMatch(/\.code-board__body\s*\{[^}]*overflow-x:\s*auto[^}]*\}/s);
     expect(boardCss).not.toMatch(/\.code-board__body\s*\{[^}]*overflow-y:\s*hidden[^}]*\}/s);
     expect(octantCss).toMatch(/\.board\s*\{[^}]*overflow:\s*visible[^}]*\}/s);
-    // Under ~1100px the columns keep a readable width and the body scrolls.
-    expect(octantCss).toMatch(
-      /@media \(max-width: 1100px\)\s*\{\s*\.board\s*\{[^}]*minmax\(240px, 1fr\)/s,
+    // The lanes keep a readable width and their own row scrolls.
+    expect(boardCss).toMatch(
+      /\.code-board \.board\[data-grouping="status"\]\s*\{[^}]*overflow-x:\s*auto/s,
     );
 
     const loadBoard = vi.fn(async () =>
@@ -476,7 +470,7 @@ describe("WorkThreadBoard", () => {
     );
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    const column = await screen.findByRole("region", { name: "Ready (1)" });
+    const column = await screen.findByRole("region", { name: "Paused (1)" });
     const body = column.closest(".code-board__body");
     expect(body).not.toBeNull();
     if (body === null) throw new Error("Expected board body");
@@ -509,15 +503,16 @@ describe("WorkThreadBoard", () => {
     expect(article.querySelector(".board-card-facts")).not.toBeNull();
   });
 
-  it("keeps an empty status column in the grid with a quiet empty line inside it", async () => {
+  it("keeps an empty lane on All columns with a quiet empty line inside it", async () => {
     const loadBoard = vi.fn(async () =>
       view([card({ id: "01", status: "ready", title: "Ready thread" })]),
     );
     render(<WorkThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    const ready = await screen.findByRole("region", { name: "Ready (1)" });
+    const paused = await screen.findByRole("region", { name: "Paused (1)" });
+    await showAllColumns();
     const waiting = screen.getByRole("region", { name: "Waiting (0)" });
-    expect(ready.className).toContain("board-col");
+    expect(paused.className).toContain("board-col");
     expect(waiting.className).toContain("board-col");
     expect(waiting.getAttribute("data-empty")).toBe("true");
     expect(within(waiting).getByRole("status")).toHaveClass("surface-empty");
@@ -537,7 +532,7 @@ describe("WorkThreadBoard", () => {
     );
 
     await screen.findByText("Narrow thread");
-    const listGroup = screen.getByRole("region", { name: "Ready (1)" });
+    const listGroup = screen.getByRole("region", { name: "Paused (1)" });
     expect(listGroup).not.toHaveTextContent(/Delivery|Narrow thread · pending/);
     expect(listGroup.className).toContain("code-board__list-group");
     expect(document.querySelector(".board-col")).toBeNull();
@@ -595,7 +590,7 @@ describe("WorkThreadBoard waiting cards", () => {
       boardPendingSource(pendingReader([approval]), clients),
     );
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(await within(waiting).findByText("Delete: old-draft.md")).toBeVisible();
     expect(within(waiting).getByText("Waiting 4m")).toBeVisible();
     fireEvent.click(within(waiting).getByRole("button", { name: "Approve" }));
@@ -677,13 +672,13 @@ describe("WorkThreadBoard waiting cards", () => {
       boardPendingSource(pendingReader([approval]), clients),
     );
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     fireEvent.click(await within(waiting).findByRole("button", { name: "Approve" }));
 
     expect(await within(waiting).findByRole("status")).toHaveTextContent(
       "The answer was not delivered.",
     );
-    expect(screen.getByRole("region", { name: "Waiting (1)" })).toBe(waiting);
+    expect(screen.getByRole("region", { name: "Needs you (1)" })).toBe(waiting);
     expect(loadBoard).toHaveBeenCalledTimes(1);
   });
 
@@ -703,15 +698,15 @@ describe("WorkThreadBoard waiting cards", () => {
       },
     });
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     fireEvent.click(await within(waiting).findByRole("button", { name: "Approve" }));
 
-    expect(await screen.findByRole("region", { name: "In progress (1)" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Waiting (0)" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Working (1)" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
     expect(boardReads).toBe(2);
   });
 
-  it("lists the waiting column oldest request first, and a card with no request after them", async () => {
+  it("lists the Needs you lane oldest request first, and a card with no request after them", async () => {
     renderBoard(
       [
         card({
@@ -736,7 +731,7 @@ describe("WorkThreadBoard waiting cards", () => {
       boardPendingSource(pendingReader([approval, question])),
     );
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (3)" });
+    const waiting = await screen.findByRole("region", { name: "Needs you (3)" });
     await within(waiting).findByText("Delete: old-draft.md");
     const titles = within(waiting)
       .getAllByRole("button", { name: /^(Recent but no request|Quarterly notes|Pick a format)$/ })
@@ -751,7 +746,7 @@ describe("WorkThreadBoard waiting cards", () => {
       { isNarrow: true },
     );
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(waiting.className).toContain("code-board__list-group");
     expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeVisible();
     expect(within(waiting).getByRole("button", { name: "Deny" })).toBeVisible();
@@ -766,10 +761,10 @@ describe("WorkThreadBoard waiting cards", () => {
       boardPendingSource(pendingReader([approval])),
     );
 
-    const running = await screen.findByRole("region", { name: "In progress (1)" });
+    const running = await screen.findByRole("region", { name: "Working (1)" });
     expect(await within(running).findByRole("button", { name: "Approve" })).toBeVisible();
-    const ready = screen.getByRole("region", { name: "Ready (1)" });
-    expect(within(ready).queryByRole("group")).toBeNull();
+    const paused = screen.getByRole("region", { name: "Paused (1)" });
+    expect(within(paused).queryByRole("group")).toBeNull();
   });
 
   it("leaves a Chat or Code request off a Work card", async () => {
@@ -798,7 +793,7 @@ describe("WorkThreadBoard waiting cards", () => {
     } as unknown as WorkBoardCard;
     renderBoard([waitingCard], boardPendingSource(undefined));
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(await within(waiting).findByText("Approval: Delete old-draft.md")).toBeVisible();
     expect(within(waiting).queryByRole("button", { name: "Approve" })).toBeNull();
     expect(within(waiting).queryByRole("group")).toBeNull();
@@ -811,14 +806,15 @@ describe("WorkThreadBoard waiting cards", () => {
     } as unknown as WorkBoardCard;
     renderBoard([waitingCard], boardPendingSource(pendingReader([approval])));
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
+    const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeVisible();
     expect(within(waiting).queryByText("Approval: Delete old-draft.md")).toBeNull();
   });
 
-  it("shows a Finished mark with the proven check count on a Work board card without moving its column", async () => {
+  it("shows how many checks a finished task proved, under a lane that already says Finished", async () => {
     const finishedCard = {
       ...card({ id: "04", status: "waiting", title: "Draft policy memo" }),
+      statusReason: "delivery-waiting",
       finishedReceipt: {
         receiptId: "11111111-1111-4111-8111-111111111111",
         provenCount: 2,
@@ -828,8 +824,8 @@ describe("WorkThreadBoard waiting cards", () => {
     } as unknown as WorkBoardCard;
     renderBoard([finishedCard], boardPendingSource(undefined));
 
-    const waiting = await screen.findByRole("region", { name: "Waiting (1)" });
-    expect(within(waiting).getByRole("button", { name: "Draft policy memo" })).toBeVisible();
-    expect(within(waiting).getByText("Finished · 2 proven")).toBeVisible();
+    const lane = await screen.findByRole("region", { name: "Finished (1)" });
+    expect(within(lane).getByRole("button", { name: "Draft policy memo" })).toBeVisible();
+    expect(within(lane).getByText("2 proven")).toBeVisible();
   });
 });

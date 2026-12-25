@@ -27,40 +27,41 @@
   background: var(--octant-workspace);
   --octant-focus-ring: #388bfd;
   --octant-focus: #388bfd;
-  --octant-selection: #242429;
-  --octant-border: #28282d;
-  --octant-border-subtle: #28282d;
-  --octant-border-strong: #43434a;
-  --octant-app-background: #0e0e0f;
-  --octant-workspace: #121214;
+  --octant-selection: #363638;
+  --octant-border: #3b3b3d;
+  --octant-border-subtle: #3b3b3d;
+  --octant-border-strong: #57575b;
+  --octant-app-background: #232322;
+  --octant-workspace: #232322;
   --octant-workspace-base: #232322;
-  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97.5%, #ffffff);
+  --octant-glass-workspace: #121214;
+  --octant-glass-sidebar: #0b0b0c;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 96.5%, #ffffff);
   --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 96.5%, #ffffff);
-  --octant-surface: #121214;
-  --octant-surface-canvas: #121214;
-  --octant-chrome: #0e0e0f;
-  --octant-sidebar: #0b0b0c;
-  --octant-sidebar-opaque: #0b0b0c;
-  --octant-sidebar-translucent: rgb(11 11 12 / 88%);
-  --octant-sidebar-translucent-subtle: rgb(11 11 12 / 62%);
-  --octant-sidebar-translucent-strong: rgb(11 11 12 / 34%);
+  --octant-surface: #232322;
+  --octant-surface-canvas: #232322;
+  --octant-chrome: #232322;
+  --octant-sidebar: #1b1b19;
+  --octant-sidebar-opaque: #1b1b19;
+  --octant-sidebar-translucent: color-mix(in srgb, var(--octant-sidebar) 88.3%, transparent);
+  --octant-sidebar-translucent-subtle: rgb(11 11 12 / 74%);
+  --octant-sidebar-translucent-strong: rgb(11 11 12 / 58%);
   --octant-scrim: #000000;
-  --octant-floating: #1b1b1e;
-  --octant-control: #222226;
-  --octant-surface-muted: #222226;
-  --octant-control-hover: #2b2b30;
-  --octant-surface-hover: #2b2b30;
-  --octant-control-pressed: #333338;
-  --octant-surface-selected: #242429;
-  --octant-surface-raised: #1b1b1e;
-  --octant-surface-inset: #080809;
+  --octant-floating: #2d2d2d;
+  --octant-control: #343435;
+  --octant-surface-muted: #343435;
+  --octant-control-hover: #3e3e40;
+  --octant-surface-hover: #3e3e40;
+  --octant-control-pressed: #464648;
+  --octant-surface-selected: #363638;
+  --octant-surface-raised: #2d2d2d;
+  --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 86%, #000000);
   /* The terminal gutter and the terminal cells use the same resolved ground. */
-  --octant-instrument-well: #080808;
+  --octant-instrument-well: var(--octant-surface-inset);
   --octant-terminal-well: var(--octant-workspace);
   /* Derived roles the theme engine does not persist. A soft hairline is the
-     border mixed toward the surface it sits on; a card is the workspace in
-     light (white on the grey well) and the floating step in dark, where a
-     workspace-coloured card would vanish into the page. */
+     border mixed toward the surface it sits on; a card is one step off the page,
+     lighter in dark and darker in light, where the page is the lightest thing. */
   --octant-border-soft: color-mix(in srgb, var(--octant-border) 60%, var(--octant-workspace));
   --octant-success-border: color-mix(in srgb, var(--octant-success-text) 55%, transparent);
   /* Depth has three levels, each a step lighter than the one under it: the
@@ -70,9 +71,14 @@
      where the surface crosses something lighter. A card and a popup drew
      the theme's one floating colour, a hair off the page, and both read as
      flat outlines. */
-  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
-  /* First paint mirrors workspaceSurfaces until the active theme is applied. */
+  --octant-card: var(--octant-card-surface);
+  /* First paint mirrors workspaceSurfaces and paintedRoles until the active
+     theme is applied. */
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 96%, #ffffff);
+  /* A float opened from inside another: a step lighter, since both share one
+     fill. In light the float is already white, so there the strong hairline
+     alone parts them. */
+  --octant-float-over: color-mix(in srgb, var(--octant-float) 95%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
@@ -84,8 +90,18 @@
   --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
   --octant-float-meta: var(--octant-text-secondary);
   --octant-ask-meta: var(--octant-text-primary);
-  /* Decisions keep their original answer colours independently of popup elevation. */
-  --octant-ask-base: color-mix(in oklab, var(--octant-floating) 96%, var(--octant-text-strong));
+  /* Decisions keep their original answer colours, independently of popup
+     elevation and of the step the page takes off the theme's workspace colour. */
+  --octant-ask-theme-floating: #1b1b1e;
+  --octant-ask-theme-control: #222226;
+  --octant-ask-theme-control-hover: #2b2b30;
+  --octant-ask-theme-control-pressed: #333338;
+  --octant-ask-theme-border: #28282d;
+  --octant-ask-base: color-mix(
+    in oklab,
+    var(--octant-ask-theme-floating) 96%,
+    var(--octant-text-strong)
+  );
   --octant-ask-control: color-mix(in oklab, var(--octant-ask-base) 94%, var(--octant-text-strong));
   --octant-ask-hover: color-mix(in oklab, var(--octant-ask-base) 89%, var(--octant-text-strong));
   --octant-ask-pressed: color-mix(in oklab, var(--octant-ask-base) 84%, var(--octant-text-strong));
@@ -93,7 +109,7 @@
   --octant-text-strong: #f5f5f7;
   --octant-text-primary: #e2e2e6;
   --octant-text-secondary: #a6a6ae;
-  --octant-text-muted: #82828a;
+  --octant-text-muted: #94949b;
   --octant-text-faint: #5c5c64;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
@@ -203,10 +219,6 @@
   --octant-depth-shadow:
     inset 0 1px var(--octant-depth-rim), 0 1px 2px var(--octant-depth-contact),
     0 3px 7px -2px var(--octant-depth-ambient);
-  --octant-depth-sheet:
-    inset 0 1px var(--octant-depth-rim), inset 0 8px 12px -10px var(--octant-depth-top),
-    inset 0 -10px 18px -12px var(--octant-depth-bottom), 0 1px 2px var(--octant-depth-contact),
-    0 5px 12px -3px var(--octant-depth-ambient);
 }
 
 [data-octant-depth="raised"] {
@@ -215,16 +227,13 @@
   --octant-depth-bottom: light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 12%));
   --octant-depth-contact: light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 44%));
   --octant-depth-ambient: light-dark(rgb(0 0 0 / 15%), rgb(0 0 0 / 42%));
-  --octant-depth-sheet:
-    inset 0 1px var(--octant-depth-rim), inset 0 10px 14px -10px var(--octant-depth-top),
-    inset 0 -12px 18px -12px var(--octant-depth-bottom), 0 2px 3px var(--octant-depth-contact),
-    0 8px 23px var(--octant-depth-ambient);
 }
 
+/* Flat is the default, so a screen drawn before a theme is applied is flat too. */
+:root:not([data-octant-depth]),
 [data-octant-depth="flat"] {
   --octant-depth-sheen: none;
   --octant-depth-shadow: none;
-  --octant-depth-sheet: none;
 }
 
 @media (forced-colors: active) {
@@ -232,31 +241,32 @@
   [data-octant-depth] {
     --octant-depth-sheen: none;
     --octant-depth-shadow: none;
-    --octant-depth-sheet: none;
   }
 }
 
 html[data-octant-theme-mode="light"] {
-  --octant-app-background: #f8f8f7;
-  --octant-chrome: #f8f8f7;
-  --octant-sidebar: #f8f8f7;
-  --octant-sidebar-opaque: #f8f8f7;
-  --octant-workspace: #ffffff;
-  --octant-workspace-base: #f7f7f6;
-  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 40%, #ffffff);
+  --octant-app-background: #fcfcfb;
+  --octant-chrome: #fcfcfb;
+  --octant-sidebar: #efefec;
+  --octant-sidebar-opaque: #efefec;
+  --octant-workspace: #fcfcfb;
+  --octant-workspace-base: #fcfcfb;
+  --octant-glass-workspace: #ffffff;
+  --octant-glass-sidebar: #f2f2f0;
+  --octant-card-surface: color-mix(in srgb, var(--octant-workspace-base) 97%, #000000);
   --octant-decision-surface: color-mix(in srgb, var(--octant-workspace-base) 24%, #ffffff);
-  --octant-surface: #ffffff;
-  --octant-surface-canvas: #ffffff;
-  --octant-floating: #fcfcfb;
-  --octant-surface-raised: #fcfcfb;
-  --octant-control: #f0f0ef;
-  --octant-surface-muted: #f0f0ef;
-  --octant-control-hover: #e4e4e3;
-  --octant-surface-hover: #e4e4e3;
-  --octant-control-pressed: #d6d6d5;
-  --octant-border: #e0e0de;
-  --octant-border-subtle: #e0e0de;
-  --octant-border-strong: #bdbdbb;
+  --octant-surface: #fcfcfb;
+  --octant-surface-canvas: #fcfcfb;
+  --octant-floating: #f9f9f7;
+  --octant-surface-raised: #f9f9f7;
+  --octant-control: #ededeb;
+  --octant-surface-muted: #ededeb;
+  --octant-control-hover: #e1e1df;
+  --octant-surface-hover: #e1e1df;
+  --octant-control-pressed: #d3d3d1;
+  --octant-border: #ddddda;
+  --octant-border-subtle: #ddddda;
+  --octant-border-strong: #babab7;
   --octant-divider-strong: #6f6f6d;
   --octant-text-strong: #0d0d0f;
   --octant-text-primary: #27272a;
@@ -266,8 +276,8 @@ html[data-octant-theme-mode="light"] {
   --octant-primary-foreground: #ffffff;
   --octant-focus-ring: #0169cc;
   --octant-focus: #0169cc;
-  --octant-selection: #ebebea;
-  --octant-surface-selected: #ebebea;
+  --octant-selection: #e8e8e6;
+  --octant-surface-selected: #e8e8e6;
   --octant-accent: #0169cc;
   --octant-accent-foreground: #ffffff;
   --octant-accent-text: #0169cc;
@@ -288,19 +298,22 @@ html[data-octant-theme-mode="light"] {
   --octant-palette-blue: #1e5fae;
   --octant-palette-purple: #5b4bb0;
   --octant-palette-pink: #b3356e;
-  --octant-surface-inset: #f2f2f1;
-  --octant-instrument-well: var(--octant-surface-inset);
-  --octant-card: var(--octant-workspace);
+  --octant-surface-inset: color-mix(in oklab, var(--octant-workspace) 97%, #000000);
+  --octant-card: var(--octant-card-surface);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 25%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
+  --octant-ask-theme-control: #f0f0ef;
+  --octant-ask-theme-control-hover: #e4e4e3;
+  --octant-ask-theme-control-pressed: #d6d6d5;
+  --octant-ask-theme-border: #e0e0de;
   --octant-ask-meta: var(--octant-text-muted);
-  --octant-ask-control: var(--octant-control);
-  --octant-ask-hover: var(--octant-control-hover);
-  --octant-ask-pressed: var(--octant-control-pressed);
-  --octant-ask-line: var(--octant-border);
+  --octant-ask-control: var(--octant-ask-theme-control);
+  --octant-ask-hover: var(--octant-ask-theme-control-hover);
+  --octant-ask-pressed: var(--octant-ask-theme-control-pressed);
+  --octant-ask-line: var(--octant-ask-theme-border);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
@@ -1133,13 +1146,13 @@ strong {
 .activity-nav__group:has(> h2) + .activity-nav__group:not(:has(> h2)) {
   margin-top: var(--oct-space-1);
 }
-/* A group heading is a navigation group label (`oct-nav-group`). */
+/* A group heading is a navigation group label (`oct-nav-group`), and the whole
+   of it folds the group: the inset is the button's, so the press reaches both
+   edges. */
 .activity-nav__group > h2 {
+  min-height: 0;
   margin-bottom: 0;
-}
-
-.activity-nav__group > .sidebar-section {
-  color: var(--oct-meta);
+  padding: 0;
 }
 
 /* A group heading stands 12px clear of the rows above it: the list's gap,
@@ -1154,68 +1167,108 @@ strong {
   gap: var(--oct-space-1);
 }
 
-/* The fold is the group's own heading made pressable: label on the left,
-   count and disclosure chevron paired cleanly on the right. */
-.activity-nav__fold {
-  /* The recipe's default size still brings a control's height and side
-     padding, which set the word 10px to the right of the group labels above
-     it. */
-  height: auto;
-  min-height: 0;
-  /* Both margins take the recipe's 1px transparent border back, so the word
-     starts on the icon column and the count/chevron end on the right edge. */
-  width: calc(100% + 2px);
-  gap: var(--oct-space-1);
-  margin-inline: -1px;
-  padding: 0;
+/* A folded group with nothing open in it is its heading alone. */
+.activity-nav__group > :empty {
+  display: none;
+}
+
+/* The shelves after the list keep the list's own 12px between groups. */
+.activity-nav__group[data-shelf],
+.activity-nav__group[data-group="archived-projects"] {
+  margin-top: var(--oct-space-3);
+}
+
+/* What folds a group: its heading, or a Project's own row. The label on the
+   left, the count and one chevron on the right, always drawn. */
+.sidebar-fold {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0 var(--oct-nav-inset);
+  /* No edge of its own: its words start where the rows under it do. */
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  color: inherit;
   font: inherit;
+  letter-spacing: normal;
+  text-align: start;
+  cursor: default;
 }
 
-/* The button paints its own ink, so the heading's muted ink is set on the
-   word. */
-.activity-nav__fold > span:first-child {
-  color: var(--oct-meta);
+/* The state's ink on a dot: the heading's own words stay in the quiet ink of
+   every other heading. A border rather than a fill, so forced colours keep it. */
+.sidebar-fold__dot::before {
+  border: 4px solid;
+  border-radius: var(--oct-radius-pill);
+  margin: auto;
+  content: "";
 }
 
-.activity-nav__fold > svg {
-  width: var(--oct-icon-xs);
-  height: var(--oct-icon-xs);
-  color: var(--oct-meta);
-  opacity: 0.65;
+.sidebar-fold > .sidebar-fold__dot {
+  width: 8px;
+  margin-inline-end: var(--oct-space-2);
 }
 
-/* A caption that folds its group is a control of the app, not a link in a
-   page. The link recipe underlines on hover, which drew a line under "Idle" and
-   its count and made the list read as a web page (maintainer, 2026-12-03). It
-   answers with its ink. */
-.activity-nav__fold:hover {
-  text-decoration: none;
-}
-
-.activity-nav__fold:hover > :is(span:first-child, svg) {
-  color: var(--oct-fg);
-  opacity: 1;
-}
-
-.activity-nav__fold-count {
+.sidebar-fold__count {
   margin-inline-start: auto;
+  padding-inline-start: var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-2xs);
   font-weight: var(--oct-weight-regular);
-  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
 }
 
-.activity-nav__fold > svg {
+/* A folded heading's marks stand before its count, as a folded Project's do. */
+.sidebar-fold__label ~ .project-row__marks {
+  margin-inline-start: auto;
+  padding-inline: var(--oct-space-2) 0;
+}
+
+.project-row__marks + .sidebar-fold__count {
+  margin-inline-start: 0;
+}
+
+.sidebar-fold > .sidebar-fold__chevron {
+  flex: none;
+  width: var(--oct-icon-xs);
+  height: var(--oct-icon-xs);
+  margin-inline-start: var(--oct-space-1);
+  color: var(--oct-meta);
   transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
-.activity-nav__fold[aria-expanded="true"] > svg {
+/* With no count before it the chevron keeps the row's end. */
+.sidebar-fold > :not(.sidebar-fold__count) + .sidebar-fold__chevron {
+  margin-inline-start: auto;
+}
+
+.sidebar-fold[aria-expanded="true"] > .sidebar-fold__chevron {
   transform: rotate(90deg);
 }
 
+/* A caption that folds its group is a control of the app, not a link in a
+   page: it answers with its ink and is never underlined (maintainer,
+   2026-12-03). */
+.sidebar-fold:hover {
+  text-decoration: none;
+}
+
+.sidebar-fold:hover > :is(.sidebar-fold__label, .sidebar-fold__count, .sidebar-fold__chevron) {
+  color: var(--oct-fg);
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .sidebar-fold {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .activity-nav__fold > svg {
+  .sidebar-fold > .sidebar-fold__chevron {
     transition: none;
   }
 }
@@ -1235,18 +1288,12 @@ strong {
    half an icon), not left-aligned with them: the avatar's start is the inset
    less the two pixels it is wider than an icon on each side, which is why
    this value stays off the 4px scale. Only the start is pulled in: the
-   chevron ends on the navigation inset, the edge a thread's status mark ends
-   on above it. */
+   row ends on the navigation inset, the edge a thread's status mark ends on
+   above it. */
 .sidebar-profile .sidebar-item {
   min-height: var(--oct-nav-head-h);
   padding-inline: calc(var(--oct-nav-inset) - (20px - var(--oct-icon-md)) / 2) var(--oct-nav-inset);
   gap: 6px;
-}
-
-.sidebar-profile__chevron {
-  flex: none;
-  margin-left: auto;
-  color: var(--oct-meta);
 }
 
 .shell-icon-button {
@@ -1703,15 +1750,16 @@ strong {
   display: contents;
 }
 
-/* When the inspector takes the tool column the Browser loses its client
-   rectangle, which detaches its native view while its page keeps running. */
+/* When the inspector takes the tool column it stands under the panel's bar,
+   whose tabs, + and toggles stay. The Browser loses its client rectangle,
+   which detaches its native view while its page keeps running. */
 .right-utility-dock__surface > .floating-environment[data-placement="tools"] {
   min-width: 0;
-  grid-row: 1 / -1;
+  grid-row: 2 / -1;
 }
 
 .right-utility-dock__surface:has(> .floating-environment[data-placement="tools"])
-  > :is(.side-panel-bar, .right-utility-dock__content),
+  > .right-utility-dock__content,
 .right-utility-dock:has(.floating-environment[data-placement="tools"])
   > .right-utility-dock__resize {
   display: none;
@@ -1863,8 +1911,8 @@ html[data-octant-native-host="true"]
 }
 
 /* The Project actions, after the title and the thread's own controls. They
-   keep their width: the free run gives way first, then the
-   Project actions fold into their menu (ProjectActionButtons), then the title
+   keep their width: the free run gives way first, then the More menu drops its
+   word and the actions fold into it (ProjectActionButtons), then the title
    truncates. A place with nothing in it takes no gap. */
 .workspace-pane__actions {
   display: inline-flex;
@@ -1903,16 +1951,16 @@ html[data-octant-native-host="true"]
 
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
    rule gives it its share of the row and truncates it. It names the pane, so
-   it goes last: it keeps about ten characters with its ellipsis, less only
-   where the handle itself is narrower. With no floor it gave way to nothing
-   first, and at 760 wide the squeezed handle showed the environment mark and
-   no title at all. What follows it then overflows the handle and is hidden
+   it goes last: it keeps about 22 characters with its ellipsis (17ch, since a
+   0 is wider than the letters of a sentence), less only where the handle
+   itself is narrower. At ten, two threads about the same thing
+   read the same. What follows it then overflows the handle and is hidden
    whole (above). */
 .workspace-pane__title {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
-  min-width: min(10ch, 100%);
+  min-width: min(17ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2016,18 +2064,6 @@ html[data-octant-native-host="true"]
   }
 }
 
-@container pane-header (max-width: 165px) {
-  .workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
-    display: none;
-  }
-
-  .workspace-pane__header[data-name-folded="true"]
-    .workspace-pane__context
-    ~ .workspace-pane__title:not([data-short]) {
-    min-width: min(10ch, 100%);
-  }
-}
-
 @container pane-header (max-width: 101px) {
   .workspace-pane__header-tools,
   .workspace-pane__actions {
@@ -2035,7 +2071,7 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* The third step of a narrow header, after the free run and the Project
+/* The last step before the title truncates, after the free run and the Project
    actions: the name drops and its mark stays. The header sets the attribute
    (usePaneNameFold) only once no action stands inline, and takes it off before
    an action returns. */
@@ -2053,7 +2089,31 @@ html[data-octant-native-host="true"]
 .workspace-pane__header[data-name-folded="true"]
   .workspace-pane__context
   ~ .workspace-pane__title:not([data-short]) {
-  min-width: min(10ch, 100% - 16px - var(--oct-space-2));
+  min-width: min(17ch, 100% - 16px - var(--oct-space-2));
+}
+
+/* Without the mark the title takes its room back. After the rule above, which
+   weighs the same: before it, the title kept the room of a mark not drawn. */
+@container pane-header (max-width: 165px) {
+  .workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
+    display: none;
+  }
+
+  .workspace-pane__header[data-name-folded="true"]
+    .workspace-pane__context
+    ~ .workspace-pane__title:not([data-short]) {
+    min-width: min(17ch, 100%);
+  }
+}
+
+/* The state chip's word is the last to fold, once the title is at its floor
+   and the handle would still cut the chip (headerMarkWhole.ts): its glyph and
+   colour still say that the thread waits. The word stays in the accessible name
+   and the tooltip. */
+.workspace-pane__status[data-word-folded] {
+  width: calc(var(--oct-icon-md) + 2 * var(--oct-space-1));
+  padding-inline: var(--oct-space-1);
+  overflow: hidden;
 }
 
 /* The slash goes with the name it followed. It does not shrink, so in a
@@ -2570,7 +2630,8 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
 }
 
 .folder-picker {
-  --octant-dialog-width: 520px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: min(720px, 84vh);
 
   display: flex;
@@ -2578,7 +2639,6 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-  padding: 20px;
 }
 
 .thread-environment-dock .local-servers {
@@ -4468,8 +4528,10 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-wash-pressed);
 }
 
-/* Picked for side by side: a step between a plain tab and the open one. */
-.workspace-content-tabs .content-tab[data-selected="true"] {
+/* In view beside the open one (the other half of the side panel's split), or
+   picked to be: a step between a plain tab and the open one. */
+.workspace-content-tabs .content-tab[data-selected="true"],
+.side-panel-bar__tabs .content-tab[data-shown="true"] {
   color: var(--oct-fg);
   background: var(--oct-wash-hover);
   box-shadow: inset 0 0 0 1px var(--oct-border-faint);
@@ -4510,8 +4572,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 /* A small break between neighbouring idle tools keeps their labels distinct.
    A selected, hovered or dragged tab already has a visible edge. */
 .side-panel-bar__tabs
-  .content-tab:not(:hover, :has([aria-selected="true"]))
-  + .content-tab:not(:hover, :has([aria-selected="true"]), [data-drop])::after {
+  .content-tab:not(:hover, :has([aria-selected="true"]), [data-shown="true"])
+  + .content-tab:not(
+    :hover,
+    :has([aria-selected="true"]),
+    [data-shown="true"],
+    [data-drop]
+  )::after {
   position: absolute;
   left: -2px;
   height: var(--oct-icon-md);
@@ -4534,17 +4601,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   width: 24px;
   min-width: 24px;
 }
-/* A thread parked on the person: a small dot after the title, in the tab. */
-.workspace-content-tabs :is(.content-tab__busy, .content-tab__attention) {
+.workspace-content-tabs .content-tab__busy {
   margin-left: 0;
-}
-.content-tab__attention {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-left: var(--oct-space-1);
-  background: var(--octant-warning-text);
-  border-radius: var(--oct-radius-pill);
 }
 /* A terminal tab whose shell is running a program, which a close would stop. */
 .content-tab__busy {

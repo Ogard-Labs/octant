@@ -30,7 +30,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
 import { AskAnswer, AskCardHead, AskCardQuestion } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -149,6 +149,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   };
   const [lost, setLost] = useState<LostExport>();
   const selected = targets.find((target) => String(target.targetId) === targetId);
+  const held = targets.filter(
+    (target) => target.status !== "ready" || target.message !== undefined,
+  );
   const formats: FormatOption[] = (
     selected !== undefined && takes(selected) ? selected.formats : []
   ).filter((item) => frames === undefined || picturesOfFrames(item));
@@ -426,9 +429,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   if (props.folderOnly && savedPath !== undefined) {
     return (
       <div className="canvas-export" data-testid="canvas-export-panel">
-        <h2 className="canvas-export__title" id="canvas-export-title">
-          Save a copy
-        </h2>
+        <OctantDialogHeader title="Save a copy" titleId="canvas-export-title" />
         <p className="canvas-export__note" id="canvas-export-description" role="status">
           {message}
         </p>
@@ -446,13 +447,14 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
 
   return (
     <div className="canvas-export" data-testid="canvas-export-panel">
-      <h2 className="canvas-export__title" id="canvas-export-title">
-        {props.folderOnly ? "Save a copy" : "Export"}
-      </h2>
+      <OctantDialogHeader
+        title={props.folderOnly ? "Save a copy" : "Export"}
+        titleId="canvas-export-title"
+      />
       <p className="canvas-export__description" id="canvas-export-description">
         {props.folderOnly
           ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
-          : "Send a rendered copy to a destination. Nothing leaves until you approve the payload and the destination."}
+          : "Send a copy to a destination. You see the file and where it goes before it is sent."}
       </p>
       {props.folderOnly && props.refreshing ? (
         <p className="canvas-export__note" role="status">
@@ -562,19 +564,23 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                   value={targetId}
                 />
               </label>
-              <ul className="canvas-export__statuses canvas-export__destinations">
-                {targets.map((target) => (
-                  <li key={String(target.targetId)}>
-                    <span className="canvas-export__destination-name">{target.label}</span>
-                    <span className="canvas-export__destination-state">
-                      {STATUS_LABEL[target.status]}
-                    </span>
-                    {target.message === undefined ? null : (
-                      <span className="canvas-export__destination-reason">{target.message}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              {/* The menu names every destination; under it stand only the ones
+                  that cannot be used yet, each with why. */}
+              {held.length === 0 ? null : (
+                <ul className="canvas-export__statuses canvas-export__destinations">
+                  {held.map((target) => (
+                    <li key={String(target.targetId)}>
+                      <span className="canvas-export__destination-name">{target.label}</span>
+                      <span className="canvas-export__destination-state">
+                        {STATUS_LABEL[target.status]}
+                      </span>
+                      {target.message === undefined ? null : (
+                        <span className="canvas-export__destination-reason">{target.message}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           )}
           {formats.length === 0 ? (

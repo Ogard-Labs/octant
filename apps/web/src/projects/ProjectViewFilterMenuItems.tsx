@@ -38,7 +38,7 @@ const PROJECT_VIEW_LIFECYCLE_OPTIONS = [
 ] as const;
 const PROJECT_VIEW_GROUPING_OPTIONS = [
   { id: "project", label: "Project" },
-  { id: "environment", label: "Environment" },
+  { id: "environment", label: "Computer" },
   { id: "status", label: "Status" },
   { id: "none", label: "None" },
 ] as const;
@@ -135,7 +135,7 @@ export function ProjectViewFilterMenuItems(props: {
               value={props.filters.lifecycle}
             />
             <OctantMenuSub>
-              <OctantMenuSubTrigger>Environment</OctantMenuSubTrigger>
+              <OctantMenuSubTrigger>Computer</OctantMenuSubTrigger>
               <OctantMenuSubPopup>
                 <OctantMenuCheckboxItem
                   checked={environmentSelection.length === 0}
@@ -143,7 +143,7 @@ export function ProjectViewFilterMenuItems(props: {
                     if (checked) update({ environmentIds: [] });
                   }}
                 >
-                  All environments
+                  All computers
                 </OctantMenuCheckboxItem>
                 {props.environmentOptions.map((option) => (
                   <OctantMenuCheckboxItem
@@ -302,7 +302,7 @@ export function ProjectViewFilterMenuItems(props: {
  * Which thread statuses a saved view lists.
  *
  * Nothing ticked means no constraint rather than nothing shown, the same way
- * this menu's environment filter reads, so a reader who opens the submenu and
+ * this menu's Computer filter reads, so a reader who opens the submenu and
  * closes it again has not quietly emptied their sidebar. "Any status" is the
  * way back to that state without unticking each word.
  */
@@ -344,7 +344,7 @@ function ProjectViewStatusMenu(props: {
   );
 }
 
-/** The same two choices Settings › Code offers for the Project view switcher. */
+/** The same two choices Settings › Sidebar offers for the Project view switcher. */
 const PROJECT_VIEW_PRESENTATION_OPTIONS = [
   { id: "dropdown", label: "Dropdown" },
   { id: "inline", label: "Buttons" },

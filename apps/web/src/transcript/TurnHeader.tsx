@@ -1,16 +1,18 @@
 import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { turnDurationLabel } from "@octant/domain/turn-outcome-words";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import {
   formatClockTime,
   formatDateTime,
   type TimestampFormatPreference,
 } from "../theme/timestampFormat";
-import { Circle, CircleAlert, CircleX, Clock, Copy, GitFork, RotateCcw } from "../ui/icons";
+import { Copy, GitFork, RotateCcw } from "../ui/icons";
 
 import { OctantIconButton } from "../ui/base/OctantButton";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { StatusMark } from "../ui/StatusMark";
 import { copyText } from "./TurnActionMenu";
 import { ReplyDetailContext } from "./replyDetail";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
@@ -38,12 +40,12 @@ export type TurnHeaderOutcome =
 
 export interface TurnHeaderProps {
   readonly outcome: TurnHeaderOutcome;
-  /** Who produced the turn, as the model picker names it. */
-  readonly provider?: string;
-  /** Overrides the outcome's default word, e.g. "Waiting for your answer". */
-  readonly label?: string;
-  /** "Worked for 6s"; only a finished turn has one. */
-  readonly workedFor?: string;
+  /**
+   * What holds the turn, from the shared state table: the ask it waits on, a
+   * usage limit, or something that is not the person. It is drawn in place of
+   * the outcome's own mark and word.
+   */
+  readonly held?: StatusPresentation | undefined;
   /**
    * When the turn started, ISO 8601. With it, a running turn reads "Working ·
    * 12s · step" and counts from this moment, not from when the row mounted.
@@ -54,92 +56,60 @@ export interface TurnHeaderProps {
    * no step is running, and while the reply text streams.
    */
   readonly step?: string | undefined;
-  /** When the turn last changed, ISO 8601; the header's hover details carry it. */
-  readonly at?: string;
   /** Why the turn failed, stopped, or waits, in the sanitized words the host gives. */
   readonly reason?: string;
 }
 
-const OUTCOME_LABELS: Record<TurnHeaderOutcome, string> = {
-  queued: "Queued",
-  streaming: "Streaming",
-  running: "Working…",
-  // Keep the slot filled while paused on approval so the transcript does not
-  // jump when an elapsed indicator would otherwise drop. "Needs you" is the
-  // app's one name for a turn that waits on the person, as its row says.
-  waiting: "Needs you",
-  interrupted: "Interrupted",
-  failed: "Failed",
+/** Each outcome in the shared state table; `held` says more of a turn that waits. */
+const OUTCOME_PRESENTATION: Readonly<Record<TurnHeaderOutcome, StatusPresentation>> = {
+  queued: RUN_STATUS_PRESENTATION.queued,
+  streaming: RUN_STATUS_PRESENTATION.running,
+  running: RUN_STATUS_PRESENTATION.running,
+  // An ask names itself through `held`; what is left is a turn the host parked.
+  waiting: RUN_STATUS_PRESENTATION.waiting,
+  interrupted: RUN_STATUS_PRESENTATION.interrupted,
+  failed: RUN_STATUS_PRESENTATION.failed,
   // A stop the person asked for is one quiet line, never a failure.
-  cancelled: "You stopped this turn",
-  completed: "Completed",
+  cancelled: { ...RUN_STATUS_PRESENTATION.cancelled, label: "You stopped this turn" },
+  completed: RUN_STATUS_PRESENTATION.completed,
 };
+
+/** The word a turn's outcome reads as, for a name that includes it. */
+export function turnOutcomeWord(outcome: TurnHeaderOutcome): string {
+  return OUTCOME_PRESENTATION[outcome].label;
+}
 
 const LIVE_OUTCOMES = new Set<TurnHeaderOutcome>(["queued", "streaming", "running"]);
 
-function outcomeIcon(outcome: TurnHeaderOutcome) {
-  switch (outcome) {
-    case "queued":
-      return Circle;
-    case "streaming":
-    case "running":
-      // The header draws the spinner itself; see TurnHeader.
-      return undefined;
-    case "waiting":
-      return Clock;
-    case "interrupted":
-      return CircleAlert;
-    case "failed":
-      return CircleX;
-    case "cancelled":
-    case "completed":
-      return undefined;
-  }
-}
-
 /**
- * Shared turn metadata: active or exceptional status, and quiet completion details. The
- * provider/model stays available in the hover details with the timestamp so
- * the transcript keeps its focus on the reply itself without losing
- * provenance.
+ * What is unusual about a turn, above its reply: it waits, it failed, it was
+ * stopped. A completed turn has nothing to say here, and neither has a running
+ * one whose live line stands at its end; who answered, when and for how long is
+ * the reply's foot line (`TurnActions`).
  */
 export function TurnHeader(props: TurnHeaderProps) {
-  const timestampFormat = useTimestampFormat();
-  const Icon = outcomeIcon(props.outcome);
+  const presentation = props.held ?? OUTCOME_PRESENTATION[props.outcome];
   // A running turn's live line is drawn at the turn's end by `TurnLiveLine`,
   // so the header holds no status while it shows.
-  const liveLine = turnShowsLiveLine(props);
-  const hoverDetails = [props.provider, turnTimeTitle(props.at, timestampFormat)]
-    .filter((value): value is string => value !== undefined)
-    .join(" · ");
+  const quiet = props.outcome === "completed" || turnShowsLiveLine(props);
   return (
     <>
-      <header
-        className="turn-header"
-        data-outcome={props.outcome}
-        {...(hoverDetails.length === 0 ? {} : { title: hoverDetails })}
-      >
-        {props.outcome === "completed" || liveLine ? null : (
+      {quiet ? null : (
+        <header className="turn-header" data-outcome={props.outcome}>
           <span
             className="turn-header__status"
+            data-tone={presentation.tone}
             // Only a turn still in flight, or paused on the person, is a live
             // region; a finished outcome is static text, not an announcement.
             {...(LIVE_OUTCOMES.has(props.outcome) || props.outcome === "waiting"
               ? { "aria-live": "polite" as const, role: "status" }
               : {})}
           >
-            {props.outcome === "streaming" || props.outcome === "running" ? (
-              <OctantSpinner size={16} />
-            ) : Icon === undefined ? null : (
-              <Icon aria-hidden="true" size={16} />
-            )}
-            <span>{props.label ?? OUTCOME_LABELS[props.outcome]}</span>
+            {props.outcome === "cancelled" ? null : <StatusMark state={presentation} />}
+            <span>{presentation.label}</span>
           </span>
-        )}
-        {props.workedFor === undefined ? null : (
-          <span className="oct-activity-line turn-header__worked-for">{props.workedFor}</span>
-        )}
-      </header>
+        </header>
+      )}
       {/* Static text on purpose: the transcript window remounts historical rows
           as the visible range moves, and a live role would re-announce an old
           failure every time its row scrolled back in. */}
@@ -150,16 +120,16 @@ export function TurnHeader(props: TurnHeaderProps) {
 
 /**
  * Whether a turn reads as the live line: running or streaming, with a start
- * time to count from, and no label of its own ("Waiting for your answer").
+ * time to count from, and nothing that holds it.
  * The header and the line both ask, so exactly one of them shows the status.
  */
 export function turnShowsLiveLine(
-  props: Pick<TurnHeaderProps, "outcome" | "startedAt" | "label">,
+  props: Pick<TurnHeaderProps, "outcome" | "startedAt" | "held">,
 ): boolean {
   return (
     props.startedAt !== undefined &&
     (props.outcome === "running" || props.outcome === "streaming") &&
-    props.label === undefined
+    props.held === undefined
   );
 }
 
@@ -172,7 +142,7 @@ export function turnShowsLiveLine(
  * announced when it fills it. Draws nothing once the turn is not live.
  */
 export function TurnLiveLine(
-  props: Pick<TurnHeaderProps, "outcome" | "startedAt" | "label" | "step"> & {
+  props: Pick<TurnHeaderProps, "outcome" | "startedAt" | "held" | "step"> & {
     readonly liveCommand?: RunningCommand | undefined;
   },
 ) {
@@ -182,12 +152,12 @@ export function TurnLiveLine(
   const onCommand = props.liveCommand !== undefined && (!answersOnly || findOpen);
   const step = props.step === undefined || props.step.length === 0 ? undefined : props.step;
   return (
-    <div className={onCommand ? "sr-only" : "turn-header"} data-outcome="running">
+    <div className={onCommand ? "sr-only" : "turn-header turn-live-line"} data-outcome="running">
       <span className="turn-header__status turn-header__status--live">
         {onCommand ? null : (
           <>
-            <OctantSpinner size={16} />
-            <span>Working</span>
+            <StatusMark state={OUTCOME_PRESENTATION.running} />
+            <span className="turn-header__live-word">{OUTCOME_PRESENTATION.running.label}</span>
             <TurnElapsed startedAt={props.startedAt} inline />
             {step === undefined ? null : <span aria-hidden="true">·</span>}
           </>
@@ -234,7 +204,7 @@ function useElapsedSeconds(startedAt: string): number | undefined {
 
 /**
  * When a person's message was sent, under its bubble on the same edge: the
- * one time treatment the turn header also uses at its end. Renders nothing
+ * one time treatment a reply's foot line also uses. Renders nothing
  * for a timestamp the host did not give in a form a clock can read.
  */
 export function TurnTime(props: {
@@ -262,7 +232,7 @@ export function TurnTime(props: {
         </OctantIconButton>
       )}
       {props.linkMode === undefined || !props.copyValue ? null : (
-        <LazyPartBoundary what="Copy prompt link">
+        <LazyPartBoundary what="the prompt's link">
           <Suspense fallback={null}>
             <CopyPromptLinkButton mode={props.linkMode} text={props.copyValue} />
           </Suspense>

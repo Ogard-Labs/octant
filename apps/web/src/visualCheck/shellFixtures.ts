@@ -1,11 +1,7 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import { decodeChatThreadView } from "@octant/contracts/chat";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
-import {
-  decodeProjectActions,
-  decodeProjectId,
-  type ProjectSummary,
-} from "@octant/contracts/projects";
+import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
   decodePaneId,
   decodeWindowId,
@@ -22,7 +18,14 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import type { ThreadSearchContentHit } from "../shell/threadSearchViewModel";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
 import type { WindowControlsProps } from "../shell/WindowControls";
-import { CODE_PROJECT, CODE_TAB, modelPickerGroups, SIDEBAR_THREADS, VISUAL_NOW } from "./fixtures";
+import {
+  CODE_PROJECT,
+  CODE_TAB,
+  modelPickerGroups,
+  SIDEBAR_THREADS,
+  STOREFRONT,
+  VISUAL_NOW,
+} from "./fixtures";
 
 /**
  * Fixed data for the scenes that draw the whole window: two Code Projects, a
@@ -73,15 +76,6 @@ export const SHELL_WORKSPACE: WindowWorkspace = (() => {
   };
 })();
 
-export const STOREFRONT = {
-  ...CODE_PROJECT,
-  id: decodeProjectId("00000000-0000-4000-8000-000000000902"),
-  name: "Storefront",
-  pinned: false,
-  rank: "1/2",
-  binding: { canonicalRoot: "/Users/example/Dev/Repos/storefront" },
-} as ProjectSummary;
-
 export const SHELL_PROJECTS: ReadonlyArray<ProjectSummary> = [CODE_PROJECT, STOREFRONT];
 
 /** Short enough for the list to show whole: the open thread, then a few others. */
@@ -91,7 +85,8 @@ export const SHELL_THREADS = [
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     activity: "attention" as const,
-    awaitingKind: "user-input" as const,
+    // The pane beside the list shows this thread's permission card.
+    awaitingKind: "approval" as const,
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   ...SIDEBAR_THREADS.filter((thread) =>
@@ -441,7 +436,7 @@ const NAVIGATOR_VIEW = decodeChatThreadView({
           contextManifestId: "30000000-0000-4000-8000-000000000621",
           outcome: "completed",
           responseRefs: [
-            { contentId: NAVIGATOR_IDS.reply, digest: "b".repeat(64), byteLength: 102 },
+            { contentId: NAVIGATOR_IDS.reply, digest: "b".repeat(64), byteLength: 133 },
           ],
           citationIds: [],
           createdAt: VISUAL_NOW,
@@ -462,9 +457,9 @@ const NAVIGATOR_VIEW = decodeChatThreadView({
     {
       contentId: NAVIGATOR_IDS.reply,
       role: "assistant",
-      body: "Two threads. **Fix composer focus after send** needs an approval, and **Round prices on the order page** has a question for you.",
+      body: "**Fix composer focus after send** needs an approval. **Round prices on the order page** has finished, and you have not opened it yet.",
       digest: "b".repeat(64),
-      byteLength: 102,
+      byteLength: 133,
     },
   ],
   lastSequence: 1,

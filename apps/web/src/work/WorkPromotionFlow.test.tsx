@@ -133,7 +133,9 @@ describe("WorkPromotionFlow", () => {
       expect(propose).not.toHaveBeenCalled();
       const proposal = screen.getByRole("region", { name: "Continue in Code" });
       expect(within(proposal).getByRole("status")).toHaveTextContent(
-        missing === "artifact" ? "No Work artifact to hand over yet" : "No active Code Project",
+        missing === "artifact"
+          ? "No Work artifact to hand over yetCreate a starter note below, then propose."
+          : "No active Code ProjectAdd a Code Project from the sidebar, then propose.",
       );
       expect(
         screen.queryByRole("combobox", {

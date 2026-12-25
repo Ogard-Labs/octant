@@ -5,17 +5,22 @@ import {
   decodeThreadExternalContentState,
   type ThreadExternalContentState,
 } from "@octant/contracts/content-provenance";
+import type { CodeComparisonChoice } from "@octant/domain";
 import { useRef, type ReactNode } from "react";
+import CodeComparisonDialog from "../code/composer/CodeComparisonDialog";
 import AttachmentFileDialog from "../composer/AttachmentFileDialog";
 import { AttachmentStrip, type StripAttachment } from "../composer/AttachmentStrip";
 import { OutsideContentProvider } from "../composer/OutsideContentNotice";
 import { ReviewOutsideContentDialog } from "../composer/ReviewOutsideContentDialog";
+import { providerModelLabel } from "../providers/providerModelLabel";
+import { CODE_PROJECT, modelPickerGroups } from "./fixtures";
 
 /**
  * Scenes for the composer's Outside content mark at rest (in each look it
  * takes: the plain window, Glass and Mono), its review dialog, the one
- * attachment strip in a composer and on a sent message, and a PDF attachment
- * open in its dialog, drawn by the real PDF renderer, whole and damaged.
+ * attachment strip in a composer and on a sent message, a PDF attachment open
+ * in its dialog, drawn by the real PDF renderer, whole and damaged, and the
+ * setup that compares models before a thread starts.
  * Nothing is pressed; the client answers the mark's read and refuses nothing
  * else it is asked.
  */
@@ -180,6 +185,49 @@ function DialogScene() {
   );
 }
 
+/** The nth model of each account the picker lists, as the draft hands it over. */
+function comparisonChoices(
+  groups: ReturnType<typeof modelPickerGroups>,
+  models: ReadonlyArray<number>,
+): ReadonlyArray<CodeComparisonChoice> {
+  return models.flatMap((at) => {
+    const group = groups[at];
+    const model = group?.sections[0]?.models[0]?.model;
+    if (group === undefined || model === undefined) return [];
+    const pair = { providerInstanceId: group.instance.id, modelId: model.id };
+    return [
+      { ...pair, providerVersion: group.instance.version, label: providerModelLabel(groups, pair) },
+    ];
+  });
+}
+
+/** The comparison's setup with these accounts' first models chosen, or with one model in all. */
+function ComparisonScene(props: {
+  readonly models: ReadonlyArray<number>;
+  readonly oneModel?: boolean;
+}) {
+  const groups = modelPickerGroups();
+  const listed =
+    props.oneModel === true
+      ? groups.slice(0, 1).map((group) => ({
+          ...group,
+          sections: group.sections
+            .slice(0, 1)
+            .map((section) => ({ ...section, models: section.models.slice(0, 1) })),
+        }))
+      : groups;
+  if (CODE_PROJECT.type !== "code") return null;
+  return (
+    <CodeComparisonDialog
+      groups={listed}
+      initial={comparisonChoices(groups, props.models)}
+      onClose={noop}
+      onOpenSettings={noop}
+      project={CODE_PROJECT}
+    />
+  );
+}
+
 const glass = (plain: ThemeSettings): ThemeSettings => ({
   ...plain,
   reducedTransparency: false,
@@ -204,6 +252,9 @@ export function composerRenderers(
       theme: (plain: ThemeSettings): ThemeSettings => ({ ...plain, style: "mono" }),
     },
     { id: "outside-content-dialog", render: () => <DialogScene /> },
+    { id: "code-comparison", render: () => <ComparisonScene models={[0, 1]} /> },
+    { id: "code-comparison-twice", render: () => <ComparisonScene models={[0, 0]} /> },
+    { id: "code-comparison-too-few", render: () => <ComparisonScene models={[0]} oneModel /> },
     {
       id: "composer-attachments",
       render: () =>

@@ -42,7 +42,7 @@ export interface McpPlanReadOnlyRouteDependencies {
 }
 
 /**
- * Settings › MCP servers, "Read-only — allowed in Plan". Reading the marks
+ * Settings › MCP servers, "Read-only — allowed with Plan access". Reading the marks
  * needs window authority. Marking a server is the person's act, at a window on
  * this host or on a device they paired, as the other MCP server settings are;
  * an agent grant's session or any other principal is refused, and no agent

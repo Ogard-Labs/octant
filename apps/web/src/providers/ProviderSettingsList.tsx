@@ -62,6 +62,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
   SettingRow,
+  SettingsAddRow,
   SettingsEmptyRow,
   SettingsFold,
   SettingsSection,
@@ -87,6 +88,7 @@ import {
   SubscriptionEndpointSignIn,
 } from "./ProviderSettingsConfiguration";
 import { acpAuthenticationFact } from "./configuration/AcpConfigurationForms";
+import { ConfigurationSaveButton } from "./configuration/ConfigurationSaveButton";
 import {
   OutsideDriverConfigurationForm,
   OutsideImageDriverConfigurationForm,
@@ -194,9 +196,12 @@ export type ProviderSettingsListProps = Pick<
    */
   readonly onAddAccount?: (instance: ProviderInstance) => void;
   readonly heading?: string;
-  readonly note?: string;
-  /** What the list says when it holds no instance yet. */
-  readonly emptyLabel?: string;
+  /** The sentence under the heading; null for none, on a page the default rule is not about. */
+  readonly note?: string | null;
+  /** Looks for installed providers again, from the head of the list. */
+  readonly scan?: ProviderSettingsViewProps["scan"];
+  /** Stands for the whole list while there is no provider at all. */
+  readonly setupCard?: ReactNode;
   readonly showAgentEligibleModels?: boolean;
   /**
    * The instances whose models the agent-eligible pool offers, when the pool
@@ -533,16 +538,55 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
   }
   const otherScanNote = scanSilenceNote([...otherScanSilence.values()], groups.other.length);
 
-  return props.status !== "ready" && ordered.length === 0 ? null : (
+  // Only what is there: "1 ready · 0 needs setup · 0 off" spent two counts on
+  // nothing.
+  const readiness = [
+    readinessSummary.ready === 0 ? undefined : `${readinessSummary.ready} ready`,
+    readinessSummary.needsSetup === 0
+      ? undefined
+      : `${readinessSummary.needsSetup} ${readinessSummary.needsSetup === 1 ? "needs" : "need"} setup`,
+    readinessSummary.off === 0 ? undefined : `${readinessSummary.off} off`,
+  ]
+    .filter((part): part is string => part !== undefined)
+    .join(" · ");
+  const note = reordering
+    ? "Use the arrow controls to change the model-picker order."
+    : props.note === undefined
+      ? "The first ready provider is the default for new threads."
+      : (props.note ?? undefined);
+
+  // Adding one is the last row of the person's own list, over what the scan
+  // sorted under it; one provider's page and the reorder mode have no add.
+  const addRow =
+    props.addAction === undefined || reordering || detailInstance !== undefined ? null : (
+      <SettingsAddRow>{props.addAction}</SettingsAddRow>
+    );
+
+  if (props.status !== "ready" && ordered.length === 0) return null;
+  if (ordered.length === 0 && props.setupCard !== undefined) return props.setupCard;
+  return (
     <>
       {/* The pane is already titled "Providers"; this label names the list
           against the detection section above it, and the region keeps the
           name "Providers". The readiness summary is the label's description. */}
       <SettingsSection
         actions={
-          props.addAction === undefined &&
-          (props.showReorder === false || ordered.length < 2) ? undefined : (
+          ordered.length === 0 ||
+          (props.scan === undefined &&
+            (props.showReorder === false || ordered.length < 2)) ? undefined : (
             <>
+              {props.scan === undefined || reordering ? null : (
+                <OctantButton
+                  className="provider-discovery__scan-action"
+                  disabled={props.scan.scanning}
+                  onClick={() => void props.scan?.onScan()}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {props.scan.scanning ? "Checking…" : "Check again"}
+                </OctantButton>
+              )}
               {props.showReorder === false || ordered.length < 2 ? null : (
                 <OctantButton
                   aria-pressed={reordering}
@@ -554,7 +598,6 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
                   {reordering ? "Done reordering" : "Reorder providers"}
                 </OctantButton>
               )}
-              {reordering ? null : props.addAction}
             </>
           )
         }
@@ -562,33 +605,24 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         className={
           detailInstance === undefined ? "provider-list" : "provider-list provider-list--detail"
         }
-        description={
-          <>
-            {reordering
-              ? "Use the arrow controls to change the model-picker order."
-              : (props.note ?? "The first ready provider is the default for new threads.")}
-            {readinessSummary.ready + readinessSummary.needsSetup + readinessSummary.off ===
-            0 ? null : (
-              <span
-                aria-label="Provider readiness summary"
-                className="provider-settings__summary"
-                role="status"
-              >
-                {/* Only what is there: "1 ready · 0 needs setup · 0 off" spent
-                    two counts on nothing. */}
-                {[
-                  readinessSummary.ready === 0 ? undefined : `${readinessSummary.ready} ready`,
-                  readinessSummary.needsSetup === 0
-                    ? undefined
-                    : `${readinessSummary.needsSetup} ${readinessSummary.needsSetup === 1 ? "needs" : "need"} setup`,
-                  readinessSummary.off === 0 ? undefined : `${readinessSummary.off} off`,
-                ]
-                  .filter((part): part is string => part !== undefined)
-                  .join(" · ")}
-              </span>
-            )}
-          </>
-        }
+        {...(note === undefined && readiness === ""
+          ? {}
+          : {
+              description: (
+                <>
+                  {note}
+                  {readiness === "" ? null : (
+                    <span
+                      aria-label="Provider readiness summary"
+                      className="provider-settings__summary"
+                      role="status"
+                    >
+                      {readiness}
+                    </span>
+                  )}
+                </>
+              ),
+            })}
         title={props.heading ?? "Configured providers"}
       >
         {detailInstance === undefined ? null : (
@@ -605,18 +639,14 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           </OctantButton>
         )}
         {ordered.length === 0 ? (
-          createRow === null ? (
-            <p className="settings-section-line">
-              {props.emptyLabel ?? "No providers configured."}
-            </p>
-          ) : (
-            <div className="provlist setgroup">
-              <p className="provider-settings__empty">
-                {props.emptyLabel ?? "No providers configured."}
-              </p>
-              {createRow}
-            </div>
-          )
+          <div className="provlist setgroup">
+            <SettingsEmptyRow
+              {...(props.addAction === undefined ? {} : { action: props.addAction })}
+            >
+              None added yet.
+            </SettingsEmptyRow>
+            {createRow}
+          </div>
         ) : !showDetectionGroups ? (
           // Surfaces with no detection story keep one list; reorder mode must
           // show the real stored order the grips edit. Rows still keep
@@ -624,6 +654,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           // list's last row, not a button loose under the card.
           <div className="provlist setgroup">
             {ordered.map((instance, index) => renderProviderRow(instance, index))}
+            {addRow}
             {createRow}
           </div>
         ) : (
@@ -631,10 +662,15 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           // Settings grouped-row surface, the same as every other row list.
           <>
             {groups.configured.length === 0 ? (
-              <p className="settings-section-line">No providers are switched on yet.</p>
+              <SettingsEmptyRow
+                {...(props.addAction === undefined ? {} : { action: props.addAction })}
+              >
+                No provider is switched on yet.
+              </SettingsEmptyRow>
             ) : (
               <div className="provlist setgroup">
                 {groups.configured.map(({ instance, index }) => renderProviderRow(instance, index))}
+                {addRow}
               </div>
             )}
             {groups.detected.length === 0 ? null : (
@@ -749,7 +785,7 @@ function AgentEligibleModelsControls(props: {
       <SettingsFold
         state={
           selected.length === 0
-            ? "None chosen"
+            ? "None"
             : `${selected.length} ${selected.length === 1 ? "model" : "models"}`
         }
         settingId="agent-eligible-models"
@@ -759,13 +795,12 @@ function AgentEligibleModelsControls(props: {
             words, as Models on a provider's page: a paragraph of routing
             terms over native checkboxes reading "Atlas — atlas-large" was a
             form of its own. The id stays in the name's tooltip. */}
-        <p className="provider-settings__hint" id="agent-eligible-models-list">
-          The models the composer offers when one message goes to several. Choosing one turns
-          nothing on.
+        <p className="settings-section-note" id="agent-eligible-models-list">
+          The models the composer offers when one message goes to several.
         </p>
         {available.length === 0 && stale.length === 0 ? (
           <SettingsEmptyRow>
-            No ready models yet. Check an enabled provider&apos;s connection to list its models.
+            No model is ready yet. A provider lists its models once it is connected.
           </SettingsEmptyRow>
         ) : null}
         {available.map((row) => {
@@ -1698,15 +1733,10 @@ function ProviderRow(props: ProviderRowProps) {
                         name="binaryPath"
                         required
                       />
-                      <OctantButton
+                      <ConfigurationSaveButton
                         disabled={disabled}
-                        type="submit"
-                        variant="secondary"
-                        size="sm"
-                        aria-label={`Save binary path for ${props.instance.displayName}`}
-                      >
-                        Save
-                      </OctantButton>
+                        label={`Save binary path for ${props.instance.displayName}`}
+                      />
                     </span>
                   </SettingRow>
                 </form>
@@ -2505,7 +2535,6 @@ function ProviderRemoval(props: {
       <OctantDialogPresence>
         {confirming ? (
           <OctantConfirmDialog
-            cancelLabel="Keep provider"
             confirmLabel="Remove provider"
             destructive
             onCancel={() => setConfirming(false)}

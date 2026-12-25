@@ -1,6 +1,6 @@
 import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
-import type { AccessActivitySettings } from "../host/RemoteAccessSettingsSection";
+import type { AccessActivitySettings } from "../host/AccessActivitySection";
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettings";
 import type { ServerProjectRelayedPreviewOpener } from "../settings/ServerProjectPreviewTunnel";
@@ -100,6 +100,7 @@ export interface ShellSettingsSurfaceProps {
   readonly settings: ShellSettings;
   readonly sidebarVibrancySupported: boolean;
   readonly glassOffNote?: string;
+  readonly glassUnavailable?: boolean;
   readonly themeController: ThemeController;
   readonly diagnosticsExportClient: DiagnosticsExportClient;
   readonly hostControlClient: HostControlClient;
@@ -219,6 +220,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             search={props.search}
             settings={props.settings}
             {...(props.glassOffNote === undefined ? {} : { glassOffNote: props.glassOffNote })}
+            {...(props.glassUnavailable === undefined
+              ? {}
+              : { glassUnavailable: props.glassUnavailable })}
             sidebarVibrancySupported={props.sidebarVibrancySupported}
             themeController={props.themeController}
             {...(props.backgroundImageLibrary === undefined

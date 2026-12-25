@@ -24,6 +24,7 @@ import {
   canvasGeneratorTitle,
 } from "./canvasGenerator";
 import type { CanvasGeneratorKind } from "./canvasGeneratorContext";
+import { CanvasPictureThumb } from "./CanvasPictureThumb";
 
 /** Where the generator's thread opens: an ordinary Chat thread, or the current Project. */
 export type CanvasGeneratorPlace =
@@ -266,6 +267,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
     project === undefined ? undefined : `${project.name} (${MODE_NAMES[project.mode]})`;
   return (
     <OctantDialog
+      className="canvas-generator-dialog"
       describedBy={`${fieldId}-about`}
       label={kind === "look" ? "New look" : "New template"}
       labelledBy={`${fieldId}-heading`}
@@ -292,211 +294,223 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           title={kind === "look" ? "New look" : "New template"}
           titleId={`${fieldId}-heading`}
         />
-        <label className="canvas-create__label" htmlFor={`${fieldId}-kind`}>
-          What to make
-        </label>
-        <OctantSelectField
-          disabled={busy}
-          id={`${fieldId}-kind`}
-          onValueChange={(value) => {
-            const next = CANVAS_GENERATOR_KINDS.find((candidate) => candidate === value);
-            if (next !== undefined) setKind(next);
-          }}
-          options={CANVAS_GENERATOR_KINDS.map((id) => ({ id, label: CANVAS_GENERATOR_LABELS[id] }))}
-          value={kind}
-        />
-        <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
-          Describe it
-        </label>
-        <OctantTextarea
-          disabled={busy}
-          id={`${fieldId}-description`}
-          maxLength={4000}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder={PLACEHOLDERS[kind]}
-          rows={4}
-          value={description}
-        />
-        {placeName === undefined ? null : (
-          <>
-            <label className="canvas-create__label" htmlFor={`${fieldId}-place`}>
-              Where
-            </label>
-            <OctantSelectField
-              disabled={busy}
-              id={`${fieldId}-place`}
-              onValueChange={(value) => choosePlace(value === "project")}
-              options={[
-                { id: "project", label: placeName },
-                { id: "chat", label: "A new thread without a folder" },
-              ]}
-              value={inProject ? "project" : "chat"}
-            />
-          </>
-        )}
-        {pictureSource === undefined && !inProject ? null : (
-          <section
-            aria-labelledby={`${fieldId}-references`}
-            className="canvas-generator__references"
-          >
-            <p className="canvas-create__label" id={`${fieldId}-references`}>
-              References
-            </p>
-            {chosen.length === 0 && projectFiles.length === 0 ? (
-              <p className="canvas-start-from__note">
-                {inProject
-                  ? "Optional: pictures you generated, or pictures in this Project, for the agent to take the look from."
-                  : "Optional: pictures you generated, for the agent to take the look from."}
+        <div className="canvas-generator__fields">
+          <label className="canvas-create__label" htmlFor={`${fieldId}-kind`}>
+            What to make
+          </label>
+          <OctantSelectField
+            disabled={busy}
+            id={`${fieldId}-kind`}
+            onValueChange={(value) => {
+              const next = CANVAS_GENERATOR_KINDS.find((candidate) => candidate === value);
+              if (next !== undefined) setKind(next);
+            }}
+            options={CANVAS_GENERATOR_KINDS.map((id) => ({
+              id,
+              label: CANVAS_GENERATOR_LABELS[id],
+            }))}
+            value={kind}
+          />
+          <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
+            Describe it
+          </label>
+          <OctantTextarea
+            disabled={busy}
+            id={`${fieldId}-description`}
+            maxLength={4000}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder={PLACEHOLDERS[kind]}
+            rows={4}
+            value={description}
+          />
+          {placeName === undefined ? null : (
+            <>
+              <label className="canvas-create__label" htmlFor={`${fieldId}-place`}>
+                Where
+              </label>
+              <OctantSelectField
+                disabled={busy}
+                id={`${fieldId}-place`}
+                onValueChange={(value) => choosePlace(value === "project")}
+                options={[
+                  { id: "project", label: placeName },
+                  { id: "chat", label: "A new thread without a folder" },
+                ]}
+                value={inProject ? "project" : "chat"}
+              />
+            </>
+          )}
+          {pictureSource === undefined && !inProject ? null : (
+            <section
+              aria-labelledby={`${fieldId}-references`}
+              className="canvas-generator__references"
+            >
+              <p className="canvas-create__label" id={`${fieldId}-references`}>
+                References
               </p>
-            ) : (
-              <ul aria-label="Chosen references" className="canvas-generator__chosen">
-                {chosen.map((picture) => (
-                  <li className="canvas-generator__chosen-item" key={picture.key}>
-                    <img alt="" className="canvas-generator__thumb" src={picture.previewUrl} />
-                    <span className="canvas-generator__chosen-label">{picture.label}</span>
-                    <OctantButton
-                      aria-label={`Remove ${picture.label}`}
-                      disabled={busy}
-                      onClick={() => removePicture(picture.key)}
-                      type="button"
-                      variant="ghost"
-                    >
-                      Remove
-                    </OctantButton>
-                  </li>
-                ))}
-                {projectFiles.map((path) => (
-                  <li className="canvas-generator__chosen-item" key={path}>
-                    <span className="canvas-generator__chosen-label">{path}</span>
-                    <OctantButton
-                      aria-label={`Remove ${path}`}
-                      disabled={busy}
-                      onClick={() => setFiles((current) => current.filter((file) => file !== path))}
-                      type="button"
-                      variant="ghost"
-                    >
-                      Remove
-                    </OctantButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {pictureSource === undefined ? null : (
-              <span>
-                <OctantButton
-                  aria-expanded={list.status === "ready" || list.status === "loading"}
-                  disabled={busy || chosen.length >= CANVAS_GENERATOR_MAX_IMAGES}
-                  onClick={() => void openPictures()}
-                  type="button"
-                  variant="outline"
-                >
-                  Add a generated picture…
-                </OctantButton>
-              </span>
-            )}
-            {list.status === "loading" ? (
-              <p className="canvas-start-from__note">Reading your pictures…</p>
-            ) : list.status === "failed" ? (
-              <p className="canvas-start-from__note">Your pictures could not be read.</p>
-            ) : list.status === "ready" && list.entries.length === 0 ? (
-              <p className="canvas-start-from__note">You have no generated pictures yet.</p>
-            ) : list.status === "ready" ? (
-              <ul aria-label="Your generated pictures" className="canvas-generator__pictures">
-                {list.entries.map((entry) => {
-                  const key = pictureKey(entry);
-                  const taken = chosen.some((picture) => picture.key === key);
-                  return (
-                    <li key={key}>
+              {chosen.length === 0 && projectFiles.length === 0 ? (
+                <p className="canvas-start-from__note">
+                  {inProject
+                    ? "Optional: pictures you generated, or pictures in this Project, for the agent to take the look from."
+                    : "Optional: pictures you generated, for the agent to take the look from."}
+                </p>
+              ) : (
+                <ul aria-label="Chosen references" className="canvas-generator__chosen">
+                  {chosen.map((picture) => (
+                    <li className="canvas-generator__chosen-item" key={picture.key}>
+                      <img alt="" className="canvas-generator__thumb" src={picture.previewUrl} />
+                      <span className="canvas-generator__chosen-label">{picture.label}</span>
                       <OctantButton
-                        aria-pressed={taken}
-                        className="canvas-generator__picture"
-                        disabled={
-                          busy ||
-                          taken ||
-                          fetching !== undefined ||
-                          chosen.length >= CANVAS_GENERATOR_MAX_IMAGES
-                        }
-                        onClick={() => void addPicture(entry)}
+                        aria-label={`Remove ${picture.label}`}
+                        disabled={busy}
+                        onClick={() => removePicture(picture.key)}
                         type="button"
                         variant="ghost"
                       >
-                        <span className="canvas-generator__chosen-label">
-                          {pictureLabel(entry)}
-                        </span>
-                        {entry.projectName === undefined ? null : (
-                          <span className="canvas-start-from__note">{entry.projectName}</span>
-                        )}
+                        Remove
                       </OctantButton>
                     </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-            {inProject ? (
-              <div className="canvas-generator__file-row">
-                <OctantInput
-                  aria-label="Picture in this Project"
-                  disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
-                  onChange={(event) => {
-                    setFileDraft(event.target.value);
-                    setFileRefusal(undefined);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    addFile();
-                  }}
-                  placeholder="brand/moodboard.png"
-                  value={fileDraft}
-                />
-                <OctantButton
-                  disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
-                  onClick={addFile}
-                  type="button"
-                  variant="outline"
-                >
-                  Add
-                </OctantButton>
-              </div>
-            ) : null}
-            {fileRefusal === undefined ? null : (
-              <p className="canvas-start-from__note" role="note">
-                {fileRefusal}
-              </p>
-            )}
-          </section>
-        )}
-        <p className="canvas-create__label" id={`${fieldId}-model`}>
-          Model
-        </p>
-        {groups.length === 0 ? (
-          <p className="canvas-start-from__note" role="note">
-            No model here can use the Canvas tool. Turn on one that can in Settings.
+                  ))}
+                  {projectFiles.map((path) => (
+                    <li className="canvas-generator__chosen-item" key={path}>
+                      <span className="canvas-generator__chosen-label">{path}</span>
+                      <OctantButton
+                        aria-label={`Remove ${path}`}
+                        disabled={busy}
+                        onClick={() =>
+                          setFiles((current) => current.filter((file) => file !== path))
+                        }
+                        type="button"
+                        variant="ghost"
+                      >
+                        Remove
+                      </OctantButton>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {pictureSource === undefined ? null : (
+                <span>
+                  <OctantButton
+                    aria-expanded={list.status === "ready" || list.status === "loading"}
+                    disabled={busy || chosen.length >= CANVAS_GENERATOR_MAX_IMAGES}
+                    onClick={() => void openPictures()}
+                    type="button"
+                    variant="outline"
+                  >
+                    Add a generated picture…
+                  </OctantButton>
+                </span>
+              )}
+              {list.status === "loading" ? (
+                <p className="canvas-start-from__note">Reading your pictures…</p>
+              ) : list.status === "failed" ? (
+                <p className="canvas-start-from__note">Your pictures could not be read.</p>
+              ) : list.status === "ready" && list.entries.length === 0 ? (
+                <p className="canvas-start-from__note">You have no generated pictures yet.</p>
+              ) : list.status === "ready" ? (
+                <ul aria-label="Your generated pictures" className="canvas-image-picker__grid">
+                  {list.entries.map((entry) => {
+                    const key = pictureKey(entry);
+                    const taken = chosen.some((picture) => picture.key === key);
+                    return (
+                      <li key={key}>
+                        <OctantButton
+                          aria-pressed={taken}
+                          className="canvas-generator__picture"
+                          disabled={
+                            busy ||
+                            taken ||
+                            fetching !== undefined ||
+                            chosen.length >= CANVAS_GENERATOR_MAX_IMAGES
+                          }
+                          onClick={() => void addPicture(entry)}
+                          type="button"
+                          variant="bare"
+                        >
+                          {pictureSource === undefined ? null : (
+                            <CanvasPictureThumb read={pictureSource.read} source={entry} />
+                          )}
+                          <span className="canvas-generator__picture-name">
+                            {pictureLabel(entry)}
+                          </span>
+                          {entry.projectName === undefined ? null : (
+                            <span className="canvas-generator__picture-project">
+                              {entry.projectName}
+                            </span>
+                          )}
+                        </OctantButton>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+              {inProject ? (
+                <div className="canvas-generator__file-row">
+                  <OctantInput
+                    aria-label="Picture in this Project"
+                    disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
+                    onChange={(event) => {
+                      setFileDraft(event.target.value);
+                      setFileRefusal(undefined);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      addFile();
+                    }}
+                    placeholder="brand/moodboard.png"
+                    value={fileDraft}
+                  />
+                  <OctantButton
+                    disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
+                    onClick={addFile}
+                    type="button"
+                    variant="outline"
+                  >
+                    Add
+                  </OctantButton>
+                </div>
+              ) : null}
+              {fileRefusal === undefined ? null : (
+                <p className="canvas-start-from__note" role="note">
+                  {fileRefusal}
+                </p>
+              )}
+            </section>
+          )}
+          <p className="canvas-create__label" id={`${fieldId}-model`}>
+            Model
           </p>
-        ) : (
-          <ModelPicker
-            ariaLabel="Model that makes it"
-            disabled={busy}
-            groups={groups}
-            onSelect={(next) =>
-              setSelection({ providerInstanceId: next.providerInstanceId, modelId: next.modelId })
-            }
-            {...(props.onOpenProviderSettings === undefined
-              ? {}
-              : { onOpenProviderSettings: props.onOpenProviderSettings })}
-            {...(selection === undefined
-              ? {}
-              : {
-                  selectedModelId: selection.modelId,
-                  selectedProviderInstanceId: selection.providerInstanceId,
-                })}
-          />
-        )}
-        {unreadable ? (
-          <p className="canvas-start-from__note" role="note">
-            This model does not read pictures. Choose one that does, or remove the pictures.
-          </p>
-        ) : null}
+          {groups.length === 0 ? (
+            <p className="canvas-start-from__note" role="note">
+              No model here can use the Canvas tool. Turn on one that can in Settings.
+            </p>
+          ) : (
+            <ModelPicker
+              ariaLabel="Model that makes it"
+              disabled={busy}
+              groups={groups}
+              onSelect={(next) =>
+                setSelection({ providerInstanceId: next.providerInstanceId, modelId: next.modelId })
+              }
+              {...(props.onOpenProviderSettings === undefined
+                ? {}
+                : { onOpenProviderSettings: props.onOpenProviderSettings })}
+              {...(selection === undefined
+                ? {}
+                : {
+                    selectedModelId: selection.modelId,
+                    selectedProviderInstanceId: selection.providerInstanceId,
+                  })}
+            />
+          )}
+          {unreadable ? (
+            <p className="canvas-start-from__note" role="note">
+              This model does not read pictures. Choose one that does, or remove the pictures.
+            </p>
+          ) : null}
+        </div>
         {refusal === undefined ? null : (
           <OctantAlert tone="danger" layout="row">
             {refusal}

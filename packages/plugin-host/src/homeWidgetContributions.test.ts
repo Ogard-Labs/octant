@@ -6,7 +6,11 @@ import {
   type ExtensionActivationState,
 } from "@octant/contracts/extensions";
 import { HomeWidgetId } from "@octant/contracts/home-widgets";
-import { contributedHomeWidgetId, homeWidgetContributions } from "./homeWidgetContributions";
+import {
+  contributedHomeWidgetId,
+  homeWidgetContributions,
+  homeWidgetsOff,
+} from "./homeWidgetContributions";
 import { octantHomeWidgets, octantHomeWidgetsManifest } from "./octantHomeWidgets";
 
 const packageId = "20000000-0000-4000-8000-00000000c0de";
@@ -89,6 +93,16 @@ describe("Home widgets", () => {
     }
   });
 
+  it("knows an installed plugin's widget that is off from one that is not installed", () => {
+    const names = (effectiveState: unknown) =>
+      homeWidgetsOff([packageState({ effectiveState })]).map((widget) => widget.displayName);
+    for (const reason of ["plugin-disabled", "component-disabled", "untrusted", "broken"]) {
+      expect(names({ kind: "blocked", reason })).toEqual(["Stand-up"]);
+    }
+    expect(names({ kind: "blocked", reason: "not-installed" })).toEqual([]);
+    expect(names({ kind: "effective" })).toEqual([]);
+  });
+
   it("names a plugin's widget by its package and component, so no plugin takes Octant's ids or another plugin's", () => {
     const widgets = homeWidgetContributions([
       packageState({ componentId: "needs-you" }),
@@ -112,13 +126,13 @@ describe("Home widgets", () => {
     const widgets = octantHomeWidgets();
     expect(widgets.map((widget) => [widget.id, widget.displayName])).toEqual([
       ["needs-you", "Needs you"],
-      ["working-now", "Working now"],
-      ["usage", "Usage"],
-      ["pull-requests", "Your pull requests"],
-      ["today", "Today"],
+      ["working-now", "Working"],
+      ["finished", "Finished since you looked"],
       ["recent-work", "Recent work"],
+      ["pull-requests", "Pull requests"],
+      ["usage", "Plan limits"],
+      ["activity", "Today and this week"],
       ["new-issues", "New issues"],
-      ["activity", "This week"],
       ["running-services", "Local servers"],
       ["computers", "Computers"],
       ["automations", "Automations"],
@@ -127,7 +141,7 @@ describe("Home widgets", () => {
       ["ci-failures", "CI failures"],
       ["your-repositories", "Your repositories"],
       ["branches-to-push", "Branches with work to push"],
-      ["routines-due-today", "Routines due today"],
+      ["routines-due-today", "Automations due today"],
       ["pinned-threads", "Pinned threads"],
     ]);
     // The start screen's cards stored these ids; a widget that replaces a

@@ -10,7 +10,7 @@ import {
 import { browserRefusesBanners } from "../notifications/browserAttentionNotification";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsSection } from "./primitives";
+import { SettingRow, SettingsSection, SettingsStateWord } from "./primitives";
 
 const MODE_OPTIONS: ReadonlyArray<{
   readonly id: DesktopNotificationMode;
@@ -83,8 +83,8 @@ export function DesktopNotificationSettings(props: {
     <SettingsSection title="Desktop notifications">
       <div className="setgroup">
         <SettingRow
-          description="How every banner reaches you: finished turns, approvals, questions, follow-ups, failed turns and usage limits."
-          more="Sound plays Octant's own sounds, one for a finished turn and one for anything that needs you, whether or not the window is in front. The Inbox and the waiting count are not banners and stay as they are. Kept on this device only."
+          description="For finished and failed turns, approvals, questions, follow-ups and usage limits."
+          more="Sound plays whether or not the window is in front: one sound for a finished turn, another for anything that needs you. The Inbox and the waiting count stay as they are."
           focused={props.focusedSetting === "desktop-notifications"}
           // Named for what it chooses: under the section's own title the row
           // read "Desktop notifications" twice.
@@ -103,7 +103,7 @@ export function DesktopNotificationSettings(props: {
               value={mode}
             />
           ) : (
-            <p className="settings-section-line">This browser cannot show banners or sound.</p>
+            <SettingsStateWord tone="off">Not in this browser</SettingsStateWord>
           )}
         </SettingRow>
         {refused && canNotify ? (
@@ -119,7 +119,7 @@ export function DesktopNotificationSettings(props: {
           </p>
         ) : null}
         <SettingRow
-          description="When this window is in front, a thread you are not looking at shows a notice with Open thread."
+          description="From threads you are not looking at, while this window is in front."
           focused={props.focusedSetting === "desktop-notifications-in-app"}
           label="Show notices in the app"
           scope="app"

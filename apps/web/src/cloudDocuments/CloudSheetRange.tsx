@@ -35,7 +35,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
           The range may be incomplete. Showing the available text without cell addresses.
         </p>
         <pre
-          className="cloud-document-text"
+          className="cloud-document-text document-text-well"
           role="region"
           aria-label="Available range text"
           tabIndex={0}
@@ -47,7 +47,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   }
   return (
     <>
-      <p className="oct-meta">Read only · Formulas are not calculated.</p>
+      <p className="oct-meta">This grid is read only. Formulas are not calculated.</p>
       <SheetRangeGrid key={props.anchor} name={props.anchor} {...range} />
     </>
   );

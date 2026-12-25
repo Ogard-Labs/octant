@@ -50,6 +50,7 @@ describe("CodeSettingsView", () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
     render(
       <CodeSettingsView
+        part="threads"
         onUpdate={update}
         settings={settings as never}
         providerSnapshot={snapshot as never}
@@ -72,7 +73,7 @@ describe("CodeSettingsView", () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
     render(
       <HostPlatformContext.Provider value="win32">
-        <CodeSettingsView onUpdate={update} settings={settings as never} />
+        <CodeSettingsView part="editor" onUpdate={update} settings={settings as never} />
       </HostPlatformContext.Provider>,
     );
     const shell = screen.getByRole("combobox", { name: "Terminal shell" });
@@ -86,7 +87,11 @@ describe("CodeSettingsView", () => {
   it("shows no terminal shell choice on a Mac host, which opens the login shell", () => {
     render(
       <HostPlatformContext.Provider value="darwin">
-        <CodeSettingsView onUpdate={vi.fn(async () => true)} settings={settings as never} />
+        <CodeSettingsView
+          part="editor"
+          onUpdate={vi.fn(async () => true)}
+          settings={settings as never}
+        />
       </HostPlatformContext.Provider>,
     );
     expect(screen.queryByRole("combobox", { name: "Terminal shell" })).toBeNull();
@@ -95,21 +100,25 @@ describe("CodeSettingsView", () => {
   it("refreshes saved defaults without replacing an unfinished editor field", () => {
     const onUpdate = vi.fn(async () => true);
     const { rerender } = render(
-      <CodeSettingsView onUpdate={onUpdate} settings={settings as never} />,
+      <CodeSettingsView part="editor" onUpdate={onUpdate} settings={settings as never} />,
     );
     const field = screen.getByRole("textbox", { name: "External editor executable" });
     field.focus();
     fireEvent.change(field, { target: { value: "/unfinished" } });
     rerender(
       <CodeSettingsView
+        part="editor"
         onUpdate={onUpdate}
-        settings={{ ...settings, version: 2, defaultExecutionPolicy: "plan" } as never}
+        settings={{ ...settings, version: 2, defaultDiffLayout: "side-by-side" } as never}
       />,
     );
     expect(screen.getByRole("textbox", { name: "External editor executable" })).toBe(field);
     expect(field).toHaveValue("/unfinished");
     expect(field).toHaveFocus();
-    expect(screen.getByRole("combobox", { name: "Default mode" })).toHaveTextContent("Plan");
+    expect(screen.getByRole("button", { name: "Side by side" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("saves Starting workers and the open-worker bound from Settings › Orchestration › Coordinators", async () => {
@@ -132,6 +141,20 @@ describe("CodeSettingsView", () => {
     );
     // A later change carries only what it changed; the host keeps the rest.
     expect(update.mock.lastCall?.[0]).not.toHaveProperty("coordinatorStarting");
+  });
+
+  it("turns Automatic worker review on, and it is off until then", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);
+    const review = screen.getByRole("switch", { name: "Automatic worker review" });
+    expect(review).not.toBeChecked();
+
+    await userEvent.setup().click(review);
+
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ coordinatorAutoReview: true }),
+    );
+    expect(review).toBeChecked();
   });
 
   it("saves where workers are listed from one select, nowhere else by default", async () => {
@@ -172,7 +195,7 @@ describe("CodeSettingsView", () => {
     ).toBeVisible();
   });
 
-  it("draws only Coordinators for Orchestration and links to where its other two settings are", async () => {
+  it("draws only Coordinators for Orchestration and links to the text every coordinator reads", async () => {
     const openSettings = vi.fn();
     render(
       <CodeSettingsView
@@ -188,12 +211,7 @@ describe("CodeSettingsView", () => {
       "Coordinators",
     ]);
     const section = screen.getByRole("region", { name: "Coordinators" });
-    await user.click(within(section).getByRole("button", { name: "Limits" }));
-    expect(openSettings).toHaveBeenLastCalledWith({
-      section: "limits",
-      setting: "coordinators-per-project",
-    });
-    await user.click(within(section).getByRole("button", { name: "Instructions & replies" }));
+    await user.click(within(section).getByRole("button", { name: "Instructions" }));
     expect(openSettings).toHaveBeenLastCalledWith({
       section: "chat-work",
       setting: "orchestration-instructions",
@@ -202,15 +220,15 @@ describe("CodeSettingsView", () => {
 
   it("keeps a chosen default mode the moment it is chosen, with no Save step", async () => {
     const update = vi.fn(async () => true);
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView part="threads" onUpdate={update} settings={settings as never} />);
 
-    expect(screen.getByRole("combobox", { name: "Default mode" })).toHaveTextContent("Ask first");
+    expect(screen.getByRole("combobox", { name: "Default access" })).toHaveTextContent("Ask first");
     expect(screen.queryByRole("button", { name: /Save/i })).toBeNull();
 
     const user = userEvent.setup();
     await chooseSelectFieldOption(
       user,
-      screen.getByRole("combobox", { name: "Default mode" }),
+      screen.getByRole("combobox", { name: "Default access" }),
       "Auto",
     );
 
@@ -232,7 +250,7 @@ describe("CodeSettingsView", () => {
       const update = vi.fn(async () => true);
       const user = userEvent.setup();
       const { unmount } = render(
-        <CodeSettingsView onUpdate={update} settings={settings as never} />,
+        <CodeSettingsView part="threads" onUpdate={update} settings={settings as never} />,
       );
       // The retired switch turned Full access's sandbox off. The only sandbox
       // switch now is the opt-in that keeps one, and it starts off.
@@ -241,7 +259,7 @@ describe("CodeSettingsView", () => {
 
       await chooseSelectFieldOption(
         user,
-        screen.getByRole("combobox", { name: "Default mode" }),
+        screen.getByRole("combobox", { name: "Default access" }),
         "Full access",
       );
       expect(update).not.toHaveBeenCalled();
@@ -257,10 +275,10 @@ describe("CodeSettingsView", () => {
 
       // The second pick on this machine goes straight through.
       const again = vi.fn(async () => true);
-      render(<CodeSettingsView onUpdate={again} settings={settings as never} />);
+      render(<CodeSettingsView part="threads" onUpdate={again} settings={settings as never} />);
       await chooseSelectFieldOption(
         user,
-        screen.getByRole("combobox", { name: "Default mode" }),
+        screen.getByRole("combobox", { name: "Default access" }),
         "Full access",
       );
       expect(screen.queryByRole("dialog", { name: "Use Full access?" })).toBeNull();
@@ -276,6 +294,7 @@ describe("CodeSettingsView", () => {
     const update = vi.fn(async () => true);
     render(
       <CodeSettingsView
+        part="threads"
         onUpdate={update}
         settings={{ ...settings, requireGitRepository: true } as never}
       />,
@@ -298,7 +317,7 @@ describe("CodeSettingsView", () => {
 
   it("keeps an external editor path once the field is finished, not mid-keystroke", async () => {
     const update = vi.fn(async () => true);
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView part="editor" onUpdate={update} settings={settings as never} />);
 
     const user = userEvent.setup();
     await user.type(
@@ -324,33 +343,64 @@ describe("CodeSettingsView", () => {
     });
   });
 
-  it("presents routine defaults as open sections rather than one raised settings card", () => {
-    const { container } = render(
-      <CodeSettingsView onUpdate={async () => true} settings={settings as never} />,
-    );
+  it.each([
+    ["threads", ["Access", "New threads"]],
+    ["coordinators", ["Coordinators"]],
+    ["editor", ["Editor", "Terminal", "External editor"]],
+    ["devices", ["Devices"]],
+  ] as const)(
+    "gives the %s part only its own sections, open rather than raised as cards",
+    (part, titles) => {
+      const { container } = render(
+        <CodeSettingsView onUpdate={async () => true} part={part} settings={settings as never} />,
+      );
 
-    expect(screen.getByRole("heading", { name: "Access" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Thread defaults" })).toBeVisible();
-    // Coordinators are on Orchestration, with the roles their workers use.
-    expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Editor" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Devices" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "External editor" })).toBeVisible();
-    expect(container.querySelector(".code-settings [data-slot='card']")).toBeNull();
-    expect(container.querySelectorAll(".code-settings .settings-card-section--open")).toHaveLength(
-      5,
+      expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(titles);
+      expect(container.querySelector("[data-slot='card']")).toBeNull();
+      expect(container.querySelectorAll(".settings-card-section--open")).toHaveLength(
+        titles.length,
+      );
+    },
+  );
+
+  it("offers access as a list and the diff layout as two buttons", () => {
+    const { unmount } = render(
+      <CodeSettingsView onUpdate={async () => true} part="threads" settings={settings as never} />,
     );
     // The five-way mode choice is a select like the Agents posture.
-    expect(screen.getByRole("combobox", { name: "Default mode" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Default access" })).toBeVisible();
+    unmount();
+
+    render(
+      <CodeSettingsView onUpdate={async () => true} part="editor" settings={settings as never} />,
+    );
     expect(screen.getByRole("group", { name: "Default diff layout" })).toBeVisible();
     expect(
       screen.getByRole("textbox", { name: "External editor executable" }).closest(".setrow"),
     ).not.toBeNull();
   });
 
+  it("draws the rows a page adds inside the group they belong to", () => {
+    render(
+      <CodeSettingsView
+        onUpdate={async () => true}
+        part="coordinators"
+        settings={settings as never}
+      >
+        <p>Coordinators per Project</p>
+      </CodeSettingsView>,
+    );
+    expect(
+      within(screen.getByRole("region", { name: "Coordinators" }))
+        .getByText("Coordinators per Project")
+        .closest(".setgroup"),
+    ).not.toBeNull();
+  });
+
   it("marks the default diff layout row when Settings search lands on it", () => {
     render(
       <CodeSettingsView
+        part="editor"
         focusedSetting="code-default-diff-layout"
         onUpdate={async () => true}
         settings={settings as never}
@@ -366,7 +416,7 @@ describe("CodeSettingsView", () => {
   it("keeps a default diff layout the moment it is chosen, with no Save step", async () => {
     const update = vi.fn(async () => true);
     const user = userEvent.setup();
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView part="editor" onUpdate={update} settings={settings as never} />);
 
     expect(screen.getByRole("button", { name: "Unified" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "Side by side" }));
@@ -380,14 +430,12 @@ describe("CodeSettingsView", () => {
   it("shows the bundled language server on until a person turns it off, and keeps that choice", async () => {
     const update = vi.fn(async () => true);
     const { rerender } = render(
-      <CodeSettingsView onUpdate={update} settings={settings as never} />,
+      <CodeSettingsView part="editor" onUpdate={update} settings={settings as never} />,
     );
 
     const services = screen.getByRole("switch", { name: "Language services" });
     expect(services).toBeChecked();
-    expect(
-      screen.getByText(/cannot write, run other programs, or reach the network/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/from a TypeScript server that only reads the checkout/)).toBeVisible();
 
     await userEvent.setup().click(services);
     expect(update).toHaveBeenLastCalledWith({
@@ -399,6 +447,7 @@ describe("CodeSettingsView", () => {
 
     rerender(
       <CodeSettingsView
+        part="editor"
         onUpdate={update}
         settings={{ ...settings, version: 2, bundledLanguageServer: false } as never}
       />,
@@ -409,13 +458,17 @@ describe("CodeSettingsView", () => {
   it("shows Android snapshot boot off until a person turns it on, and keeps that choice", async () => {
     const update = vi.fn(async () => true);
     const { rerender } = render(
-      <CodeSettingsView onUpdate={update} settings={settings as never} />,
+      <CodeSettingsView part="devices" onUpdate={update} settings={settings as never} />,
     );
 
     const snapshotBoot = screen.getByRole("switch", { name: "Android snapshot boot" });
     expect(snapshotBoot).not.toBeChecked();
-    // The reason cold boot is the default stays on the row, behind its More.
-    expect(screen.getByText(/can leave the emulator offline for minutes/)).toBeInTheDocument();
+    // What each choice costs is on the row.
+    expect(
+      screen.getByText(
+        "A saved snapshot can time out, but without one every boot is cold and takes about a minute.",
+      ),
+    ).toBeVisible();
 
     await userEvent.setup().click(snapshotBoot);
     expect(update).toHaveBeenLastCalledWith({
@@ -427,6 +480,7 @@ describe("CodeSettingsView", () => {
 
     rerender(
       <CodeSettingsView
+        part="devices"
         onUpdate={update}
         settings={{ ...settings, version: 2, androidEmulatorSnapshotBoot: true } as never}
       />,
@@ -437,7 +491,7 @@ describe("CodeSettingsView", () => {
   it("shows Continue after restart on until a person turns it off, and sends only that change", async () => {
     const update = vi.fn(async () => true);
     const { rerender } = render(
-      <CodeSettingsView onUpdate={update} settings={settings as never} />,
+      <CodeSettingsView part="threads" onUpdate={update} settings={settings as never} />,
     );
 
     const restart = screen.getByRole("switch", { name: "Continue after restart" });
@@ -453,6 +507,7 @@ describe("CodeSettingsView", () => {
 
     rerender(
       <CodeSettingsView
+        part="threads"
         onUpdate={update}
         settings={{ ...settings, version: 2, restartContinuation: false } as never}
       />,
@@ -463,11 +518,10 @@ describe("CodeSettingsView", () => {
   it("shows the host's choice again when it refuses a switch or pick, and keeps typed text", async () => {
     const update = vi.fn(async () => false);
     const user = userEvent.setup();
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView part="editor" onUpdate={update} settings={settings as never} />);
 
     const editorSection = screen.getByRole("region", { name: "Editor" });
     const externalSection = screen.getByRole("region", { name: "External editor" });
-    const threadSection = screen.getByRole("region", { name: "Thread defaults" });
     const services = screen.getByRole("switch", { name: "Language services" });
     await user.click(services);
     // The refusal is said beside the switch that asked, not two sections down.
@@ -479,7 +533,7 @@ describe("CodeSettingsView", () => {
 
     await user.click(screen.getByRole("button", { name: "Side by side" }));
     expect(screen.getByRole("button", { name: "Unified" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(threadSection).getByText("Thread settings could not be saved.")).toBeVisible();
+    expect(within(editorSection).getByText("Thread settings could not be saved.")).toBeVisible();
     expect(screen.getAllByText("Thread settings could not be saved.")).toHaveLength(1);
 
     const field = screen.getByRole("textbox", { name: "External editor executable" });
@@ -501,7 +555,7 @@ describe("CodeSettingsView", () => {
       .mockImplementationOnce(() => new Promise((resolve) => (refuseSecond = resolve)));
     const user = userEvent.setup();
     const { rerender } = render(
-      <CodeSettingsView onUpdate={update} settings={settings as never} />,
+      <CodeSettingsView part="editor" onUpdate={update} settings={settings as never} />,
     );
 
     const services = screen.getByRole("switch", { name: "Language services" });
@@ -511,6 +565,7 @@ describe("CodeSettingsView", () => {
     // reloaded settings arrive before the refusal does.
     rerender(
       <CodeSettingsView
+        part="editor"
         onUpdate={update}
         settings={{ ...settings, version: 2, bundledLanguageServer: false } as never}
       />,
@@ -525,7 +580,7 @@ describe("CodeSettingsView", () => {
   it("puts a switch back when an unfinished editor path keeps the change from being sent", async () => {
     const update = vi.fn(async () => true);
     const user = userEvent.setup();
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView part="editor" onUpdate={update} settings={settings as never} />);
 
     const field = screen.getByRole("textbox", { name: "External editor executable" });
     await user.type(field, "editor");

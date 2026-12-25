@@ -49,9 +49,9 @@ export function TodoListHostSettings(props: { readonly focusedSetting?: string |
             locked
               ? "This computer already keeps to-dos, so the list stays here. Moving it is not possible yet."
               : unpaired !== undefined
-                ? `Pair directly with ${unpaired.name} in Other computers to use the saved list.`
+                ? `Pair directly with ${unpaired.name} in Computers & devices to use the saved list.`
                 : computers.length === 0
-                  ? "To keep the list on another computer, pair it in Other computers."
+                  ? "To keep the list on another computer, pair it in Computers & devices."
                   : "The list can move only while this computer has no to-dos."
           }
           focused={props.focusedSetting === "todo-list-host"}

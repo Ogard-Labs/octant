@@ -4,7 +4,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { enabledModes } from "@octant/domain";
 import {
   compareThreadBoardActivityDescending,
-  threadBoardProjectStatusRank,
+  threadBoardGroupRank,
 } from "@octant/domain/thread-board-policy";
 import {
   principalActsAsHostPerson,
@@ -118,8 +118,7 @@ export class ActiveWorkService {
       .filter((facts) => facts.board.status !== "done")
       .toSorted(
         (left, right) =>
-          threadBoardProjectStatusRank(left.board.status) -
-            threadBoardProjectStatusRank(right.board.status) ||
+          threadBoardGroupRank(left.board) - threadBoardGroupRank(right.board) ||
           compareThreadBoardActivityDescending(
             { lastMeaningfulActivityAtMs: Date.parse(left.updatedAt) },
             { lastMeaningfulActivityAtMs: Date.parse(right.updatedAt) },

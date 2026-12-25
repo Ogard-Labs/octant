@@ -33,8 +33,8 @@ the Browser pane
   nothing: no journal actor describes it, so it names no one
   ([Terminal Browser grant](terminal-browser-grant.md)).
 - Keeping writes only under the data directory, never a Project. A screenshot
-  in Plan mode is kept like any other, as the thread's own capture
-  ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)).
+  with Plan access is kept like any other, as the thread's own capture
+  ([Browser for agents: Plan access](browser-agent-tool.md#plan-access)).
 
 ## Storage
 
@@ -475,7 +475,7 @@ description exists only in the composer's draft.
   Each listed object is one property read. A pick reads at most **Property
   reads per picked element** objects (32, 1 to 1,024) and follows at most
   **Objects deep per picked element** (8, 1 to 64) from the node, both on
-  Settings › Limits; past either, the pick still adds the element, without
+  Settings › Browser; past either, the pick still adds the element, without
   the component. Names and files are read as values only, never a
   function's text, and a name or file holding a control character, a line
   break, a quote or a backtick is dropped. A file loses its dev server's
@@ -635,9 +635,9 @@ attached the same way.
   ([Browser for agents: Results](browser-agent-tool.md#results)).
 - **Bounds.** Frames are taken at the page's own size, with no scaling, at
   the frame rate the person sets: 30 or 60 a second, 30 by default, under
-  Settings › Limits › "Browser recording, frames a second" (the host shell
+  Settings › Browser › "Browser recording, frames a second" (the host shell
   setting `browserRecordingFrameRate`). A recording may be as large as the
-  person's size limit, Settings › Limits › "Browser recording, size limit"
+  person's size limit, Settings › Browser › "Browser recording, size limit"
   (the host shell setting `browserRecordingSizeLimitMegabytes`: 50, 100 or
   200 MiB, 50 by default), and has no length or frame-count bound: it stops
   taking frames when the next one would take the file past that limit and
@@ -791,7 +791,7 @@ attached the same way.
   and ending it. In Plan, `record-start`, `record-stop`, and `record: true` on
   a `steps` batch of reads run and keep the recording; a recorded `flow-run`
   is refused before its recording starts, because the replay acts
-  ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode);
+  ([Browser for agents: Plan access](browser-agent-tool.md#plan-access);
   maintainer decision, 2026-12-07). The
   recorded observation marks the thread as having read outside content, as a
   screenshot's does. The agent tool and the person record: the person through

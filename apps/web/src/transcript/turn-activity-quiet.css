@@ -4,14 +4,6 @@
   align-self: flex-start;
 }
 
-/* The turn's duration, which Low's settled fold carries and a quiet level,
-   drawing no fold, gives a line of its own. */
-.turn-activity__worked-for {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
 /* A command reads as the command it ran, in the code face; its raw arguments
    stay in the row's detail. */
 .turn-activity__preview--call[data-tool-kind="command"] {

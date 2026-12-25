@@ -1,6 +1,7 @@
 import type { ArtifactLibrarySyncedEntry } from "@octant/contracts/artifact-library";
 import { artifactEditedAgo } from "@octant/domain";
 import { OctantButton } from "../ui/base/OctantButton";
+import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
 import { KIND_LABEL } from "./ArtifactCard";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 
@@ -31,7 +32,7 @@ export function SyncedArtifactCard(props: SyncedArtifactCardProps) {
       >
         <span className="artifact-card__preview" aria-hidden="true">
           {entry.preview === undefined ? (
-            <span className="artifact-card__preview-fallback">{KIND_LABEL[entry.kind]}</span>
+            <CanvasMiniature blocks={KIND_BLOCKS[entry.kind]} />
           ) : (
             // The host's own drawing; the contract refuses script before it travels.
             <span

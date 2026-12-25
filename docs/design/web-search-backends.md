@@ -194,7 +194,7 @@ predates it, for no gain the label does not already give.
 
 A native harness thread in Work and Code follows `automatic`. A turn offers
 one search, never `web-search` beside a provider's own. The route's existing
-control in Settings › Chat & Work and on a thread stays the only place it is chosen:
+control in Settings › Threads and on a thread stays the only place it is chosen:
 the policy decides only which of Octant's backends may answer, and adds no
 second switch.
 
@@ -360,14 +360,15 @@ These tools already mark the thread as having read outside content.
 
 ## Settings
 
-Web search opens Settings › Integrations, in the Tools group
+Web search ends Settings › Integrations, after the services, in the Tools group
 ([Settings](settings.md#groups-and-pages)), under two headings that name it,
 **Web search** and **Web search backends**. It shows:
 
 - the data policy, as a choice of the four policies;
 - the backend list, reorderable, each row with its kind, region, the two
-  statements, and its state (Ready, Needs key, Not eligible under this policy
-  with the reason);
+  statements, and its state in words: Ready in the working ink, Needs key and
+  **Held back until you state it keeps no record** (or that it processes in the
+  EU or UK) in the held ink, since the person can change it, and Off plain;
 - Add backend, which asks for the kind, then the address, key, region, and
   statements the kind takes. An address the host would refuse keeps what the
   person typed and gets one red line under the add line, with the field marked
@@ -382,9 +383,9 @@ Web search opens Settings › Integrations, in the Tools group
   Save under Add backend did not say what it saved;
 - a line saying the policy covers only these backends, while a provider's own
   search and a vendor runtime's own web tools run as they do on their own,
-  with a link to the research route in Settings › Chat & Work.
+  with a link to the research route in Settings › Threads.
 
-Settings › Chat & Work keeps the research route; its SearXNG address field moves here as the first backend
+Settings › Threads keeps the research route; its SearXNG address field moves here as the first backend
 entry, and a link to the old field opens this page.
 
 ## Migration

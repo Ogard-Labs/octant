@@ -20,6 +20,11 @@ export interface PhoneNotificationSettingsProps {
   /** Local desktop host bridge for managing this computer's direct push sender. */
   readonly hub?: HubAdministrationBridge | undefined;
   readonly focusedSetting?: string | undefined;
+  /**
+   * Opens the hub's own Push sender. It stays with the hub it belongs to;
+   * people look for it here, so this section names it in one row.
+   */
+  readonly onOpenPushSender?: () => void;
 }
 
 /**
@@ -27,10 +32,10 @@ export interface PhoneNotificationSettingsProps {
  * carries the section's introduction, which stood loose above the group.
  */
 export const PHONE_NOTIFICATIONS_FACT =
-  "Thread and automation notifications for phones paired with this computer, sent straight to Apple and Google.";
+  "Sent straight from this computer to Apple and Google with your own push keys.";
 
 const PHONE_NOTIFICATIONS_MORE =
-  "This computer sends notifications directly to Apple and Google using your own push credentials, with no Octant-run relay. Every label is checked against secret patterns and known secrets on this computer before it leaves. Off by default.";
+  "Covers threads and automations. Every label is checked for secrets on this computer before it leaves.";
 
 /** The published app's own Bundle ID, which Apple takes as the topic of every notification. */
 const APP_BUNDLE_ID = "app.octant.mobile";
@@ -327,12 +332,30 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     await refresh();
   };
 
+  const { onOpenPushSender } = props;
+  const pushSenderRow =
+    onOpenPushSender === undefined ? null : (
+      <SettingRow
+        description="A hub can send its other computers' notifications with this computer's keys."
+        label="Push for other computers"
+        scope="host"
+        settingId="notifications-push-sender"
+      >
+        <OctantButton onClick={onOpenPushSender} size="sm" type="button" variant="secondary">
+          Open Computers & devices
+        </OctantButton>
+      </SettingRow>
+    );
+
   if (hub === undefined) {
     return (
       <SettingsSection title="Phone notifications">
-        <p className="settings-section-line">
-          Phone notifications and push credentials are set up on the computer running Octant.
-        </p>
+        <div className="setgroup">
+          <SettingsState kind="empty">
+            Phones and push keys are set up on the computer running Octant.
+          </SettingsState>
+          {pushSenderRow}
+        </div>
       </SettingsSection>
     );
   }
@@ -340,11 +363,14 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   let body;
   if (status === undefined || loadFailed) {
     body = (
-      <SettingsState kind={loadFailed ? "error" : "loading"}>
-        {loadFailed
-          ? "Phone notification settings could not be read from this computer."
-          : "Reading phone notification settings…"}
-      </SettingsState>
+      <div className="setgroup">
+        <SettingsState kind={loadFailed ? "error" : "loading"}>
+          {loadFailed
+            ? "Phone notification settings could not be read from this computer."
+            : "Reading phone notification settings…"}
+        </SettingsState>
+        {pushSenderRow}
+      </div>
     );
   } else {
     body = (
@@ -366,8 +392,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             />
           </SettingRow>
           <SettingRow
-            description="Turn on for a build installed straight from Xcode, which Apple's sandbox serves."
-            more="Leave off for TestFlight and App Store builds."
+            description="For a build installed straight from Xcode, not from TestFlight or the App Store."
             label="Development build"
             scope="host"
             settingId="host-push-development"
@@ -381,7 +406,6 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           </SettingRow>
           <SettingRow
             description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
-            more="The key goes to this computer's credential store and is never shown again."
             label="Apple push key"
             scope="host"
             settingId="host-push-apple"
@@ -413,7 +437,6 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           </SettingRow>
           <SettingRow
             description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
-            more="The file goes to this computer's credential store and is never shown again."
             label="Google service account"
             scope="host"
             settingId="host-push-google"
@@ -443,6 +466,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
               </OctantButton>
             </span>
           </SettingRow>
+          {pushSenderRow}
           {/* Who receives them is the group's last row in the shared notice,
               as Automation notifications ends its group: a grey box under the
               group was a second notice look on the page. */}
@@ -590,7 +614,7 @@ function readReceivingDevices(body: unknown): ReadonlyArray<ReceivingDeviceView>
 }
 
 /**
- * Settings › Remote access: each phone that receives this computer's
+ * Settings › Computers & devices: each phone that receives this computer's
  * notifications, how its last one ended, what to change when it failed, and a
  * way to stop one or send it a test. Present only in a local desktop window.
  */

@@ -80,11 +80,13 @@ import type {
 } from "@octant/contracts/canvas-share-snapshot";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import {
+  BookOpen,
   ChevronDown,
   Ellipsis,
   GitBranch,
   Globe,
   LayoutGrid,
+  ListTree,
   MessageSquare,
   Paperclip,
   Share2,
@@ -96,6 +98,8 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { CanvasHistoryButtons } from "./CanvasHistoryButtons";
 import {
   CanvasCommentsPanel,
   canvasCommentAnchorChoices,
@@ -262,6 +266,7 @@ import {
   CanvasSuggestionNotice,
   CanvasSuggestionReview,
 } from "./CanvasSuggestionReview";
+import "../styles/canvas-bar.css";
 import "../styles/canvas.css";
 
 const CANVAS_TOOL_DIALOGS = [
@@ -347,7 +352,7 @@ export interface CanvasWorkspaceTabProps {
     readonly canvasId: CanvasId;
     readonly title: string;
   }) => void;
-  /** Pin displayable blocks of this saved Canvas onto the Home board. */
+  /** Pin displayable blocks of this saved Canvas onto Home. */
   readonly homePinning?: HomePinningPort;
   /**
    * Opens a new-thread draft in the Canvas's own Project with a plan task
@@ -3884,6 +3889,63 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const toolbarControls = (
     <>
       {props.renderArtifactHeader === undefined ? versionPicker : null}
+      {/* History keeps its place while there is nothing to undo. The Design
+          Studio draws its own beside its zoom, on the bar under this one. */}
+      {isHeadSelected && documentEditRuntime !== undefined && !isStudioDocument ? (
+        <CanvasHistoryButtons
+          canRedo={editSession.canRedo}
+          canUndo={editSession.canUndo}
+          onRedo={editSession.redo}
+          onUndo={editSession.undo}
+        />
+      ) : null}
+      {displayedDefinition.blocks.filter((block) => block.kind === "heading").length >= 2 ? (
+        <OctantTooltip label="Outline" side="bottom">
+          <OctantButton
+            aria-expanded={outlineOpen}
+            aria-label="Outline"
+            onClick={() => setOutlineOpen((open) => !open)}
+            size="icon"
+            type="button"
+            variant={outlineOpen ? "secondary" : "ghost"}
+          >
+            <ListTree aria-hidden="true" size={16} />
+          </OctantButton>
+        </OctantTooltip>
+      ) : null}
+      {!isStudioDocument &&
+      displayedDefinition.blocks.some((block) => block.kind === "rich-text") ? (
+        <OctantTooltip label="Reading view" side="bottom">
+          <OctantButton
+            aria-label="Reading view"
+            aria-pressed={readingView}
+            onClick={() => setReadingView((on) => !on)}
+            size="icon"
+            type="button"
+            variant={readingView ? "secondary" : "ghost"}
+          >
+            <BookOpen aria-hidden="true" size={16} />
+          </OctantButton>
+        </OctantTooltip>
+      ) : null}
+      {kindTools}
+      {/* What comes and goes stands after what stays, so nothing before it moves. */}
+      {isHeadSelected && editSession.dirty ? (
+        <OctantButton
+          disabled={editSession.saving}
+          onClick={() => void editSession.flush()}
+          type="button"
+          variant="secondary"
+        >
+          {editSession.saving ? "Saving…" : "Save"}
+        </OctantButton>
+      ) : null}
+      {network.allowed === true ? (
+        <OctantButton onClick={() => setDialog("network")} type="button" variant="ghost">
+          <Globe aria-hidden="true" size={16} />
+          Network on
+        </OctantButton>
+      ) : null}
       {/* On the Canvas for as long as it holds, and the way back to the switch. */}
       {isAgentEditing ? (
         <span
@@ -3895,64 +3957,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Agent editing
         </span>
       ) : null}
-      {network.allowed === true ? (
-        <OctantButton onClick={() => setDialog("network")} type="button" variant="ghost">
-          <Globe aria-hidden="true" size={16} />
-          Network on
-        </OctantButton>
-      ) : null}
-      {displayedDefinition.blocks.filter((block) => block.kind === "heading").length >= 2 ? (
-        <OctantButton
-          aria-expanded={outlineOpen}
-          onClick={() => setOutlineOpen((open) => !open)}
-          type="button"
-          variant={outlineOpen ? "secondary" : "ghost"}
-        >
-          Outline
-        </OctantButton>
-      ) : null}
-      {!isStudioDocument &&
-      displayedDefinition.blocks.some((block) => block.kind === "rich-text") ? (
-        <OctantButton
-          aria-pressed={readingView}
-          onClick={() => setReadingView((on) => !on)}
-          type="button"
-          variant={readingView ? "secondary" : "ghost"}
-        >
-          Reading view
-        </OctantButton>
-      ) : null}
-      {isHeadSelected && (editSession.canUndo || editSession.canRedo || editSession.dirty) ? (
-        <div className="canvas-workspace-tab__edit-controls">
-          <OctantButton
-            disabled={!editSession.canUndo}
-            onClick={editSession.undo}
-            type="button"
-            variant="ghost"
-          >
-            Undo
-          </OctantButton>
-          <OctantButton
-            disabled={!editSession.canRedo}
-            onClick={editSession.redo}
-            type="button"
-            variant="ghost"
-          >
-            Redo
-          </OctantButton>
-          {editSession.dirty ? (
-            <OctantButton
-              disabled={editSession.saving}
-              onClick={() => void editSession.flush()}
-              type="button"
-              variant="secondary"
-            >
-              {editSession.saving ? "Saving…" : "Save"}
-            </OctantButton>
-          ) : null}
-        </div>
-      ) : null}
-      {kindTools}
       <span className="canvas-workspace-tab__spacer" />
       {/* Comments and Share show their words, so they carry no tooltip that
           repeats them; a held Share says why in its own title. */}
@@ -4128,7 +4132,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       {hosted || props.renderArtifactHeader !== undefined ? (
         htmlFileNotice
       ) : (
-        <header className="canvas-workspace-tab__toolbar">
+        <header className="canvas-bar canvas-workspace-tab__toolbar">
           {toolbarControls}
           {htmlFileNotice}
         </header>
@@ -4182,7 +4186,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             data-testid="canvas-historical-banner"
             role="status"
           >
-            <span>Viewing v{String(expectedSequence)} (read-only historical version)</span>
+            <span>You are viewing version {String(expectedSequence)}, an older version</span>
             <OctantButton
               onClick={() => {
                 void loadCanvas();
@@ -4632,9 +4636,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               // With only the public links drawn the panel's title is not
               // there, so the dialog draws it: the name it is called by is
               // one a person can see.
-              <h2 className="canvas-share__title" id="canvas-share-title">
-                Share
-              </h2>
+              <OctantDialogHeader title="Share" titleId="canvas-share-title" />
             )}
             {props.client?.publicShares !== undefined ? (
               <CanvasPublicLinksSection
@@ -4768,9 +4770,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               />
             ) : (
               <div className="canvas-export">
-                <h2 id="canvas-export-title" className="canvas-export__title">
-                  Export
-                </h2>
+                <OctantDialogHeader
+                  onClose={() => setDialog(undefined)}
+                  title="Export"
+                  titleId="canvas-export-title"
+                />
                 <p id="canvas-export-description" className="canvas-export__note" role="status">
                   {exportRefresh === "loading"
                     ? "Checking destinations…"

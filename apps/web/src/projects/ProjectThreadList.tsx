@@ -88,12 +88,13 @@ import {
 } from "./SidebarThreadRowContent";
 import {
   NO_THREAD_ROW_STATE,
-  sidebarThreadStatusIcon,
   threadRowState,
   threadRowTime,
   threadStatusCount,
 } from "./threadRowState";
 import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import { StatusMark } from "../ui/StatusMark";
 import { ThreadRenameField } from "./ThreadRenameField";
 import {
   ThreadCoordinatorMenuItems,
@@ -284,7 +285,8 @@ export function ThreadRowInfoPopup(props: {
       align="start"
       besideSidebar={!underRow}
       delay={400}
-      held={props.menuOpen === true || underNotice || resting}
+      held={underNotice || resting}
+      menuOpen={props.menuOpen === true}
       content={
         <Suspense fallback={null}>
           <ThreadRowInfoCard
@@ -311,14 +313,34 @@ export function ThreadRowInfoPopup(props: {
   );
 }
 
+interface ThreadRowTrailingProps {
+  readonly actions: ThreadRowActions;
+  /** The fork mark, before the actions: it shows and hides with them. */
+  readonly lineage?: ReactNode;
+  readonly thread: ChatThreadNavigationItem;
+}
+
+/** What stands over a row's end while it is pointed at: its actions, or a fork mark alone. */
+function ThreadRowTrailing(props: ThreadRowTrailingProps & { readonly inlineActions: boolean }) {
+  if (props.inlineActions) {
+    return (
+      <ThreadRowActionsGutter
+        actions={props.actions}
+        lineage={props.lineage}
+        thread={props.thread}
+      />
+    );
+  }
+  return props.lineage === undefined ? null : (
+    <span className="sidebar-navigation__thread-actions">{props.lineage}</span>
+  );
+}
+
 /**
  * Keep two inline actions. Snoozed rows offer Wake first and keep Pin in
  * the menus. Coarse pointers and narrow windows use the overflow menu.
  */
-export function ThreadRowActionsGutter(props: {
-  readonly actions: ThreadRowActions;
-  readonly thread: ChatThreadNavigationItem;
-}) {
+export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
   const { pinned, closed, reopenLabel, snoozed } = threadRowRestState(props.thread);
   const pinLabel = pinned ? "Unpin thread" : "Pin thread";
@@ -442,6 +464,7 @@ export function ThreadRowActionsGutter(props: {
   const { onPinThread, onReopenThread, onCompleteThread, onArchiveThread } = props.actions;
   return (
     <span className="sidebar-navigation__thread-actions">
+      {props.lineage}
       {wake
         ? inlineAction("Wake thread", BellRing, () => wake(threadId))
         : onPinThread && inlineAction(pinLabel, PinIcon, () => onPinThread(threadId, !pinned))}
@@ -526,9 +549,10 @@ export function hasInlineActions(actions: ThreadRowActions | undefined): boolean
 }
 
 /**
- * Fork mark on a thread row. It sits beside the status dot as its own control
+ * Fork mark on a thread row. It is its own control among the row's actions,
  * so activating it cannot be mistaken for selecting the row, and so a nested
- * button never lands inside the row's own button.
+ * button never lands inside the row's own button. The row's details card says
+ * the same in words.
  */
 function ThreadLineagePopover(props: {
   readonly onSelectThread: SelectSidebarThread;
@@ -551,7 +575,7 @@ function ThreadLineagePopover(props: {
       side="bottom"
       title="Fork lineage"
       trigger={<GitFork aria-hidden="true" size={16} />}
-      triggerClassName="sidebar-navigation__thread-lineage"
+      triggerClassName="sidebar-navigation__thread-action"
       triggerLabel="Fork lineage"
       triggerVariant="ghost-icon"
     >
@@ -781,7 +805,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    sidebarRowShowsComputer(rowLayout.feed === true, environment);
+    sidebarRowShowsComputer(environment);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =
@@ -935,14 +959,16 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     return (
       <div
         className="sidebar-navigation__thread-row"
-        data-has-actions={inlineActions ? "true" : undefined}
+        data-has-actions={inlineActions || lineageMark !== undefined ? "true" : undefined}
         data-has-lineage={lineageMark === undefined ? undefined : "true"}
       >
-        {lineageMark}
         {wrappedRow}
-        {inlineActions ? (
-          <ThreadRowActionsGutter actions={props.actions} thread={props.thread} />
-        ) : null}
+        <ThreadRowTrailing
+          actions={props.actions}
+          inlineActions={inlineActions}
+          lineage={lineageMark}
+          thread={props.thread}
+        />
       </div>
     );
   }
@@ -950,7 +976,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     <ThreadRowContextMenu
       actions={props.actions}
       inlineActions={inlineActions}
-      leading={lineageMark}
+      lineage={lineageMark}
       {...(parentTitle === undefined ? {} : { lineageParentTitle: parentTitle })}
       projectName={projectName}
       row={row}
@@ -1228,7 +1254,7 @@ export function VirtualThreadRows<T>(props: {
 export function ThreadRowContextMenu(props: {
   readonly actions: ThreadRowActions;
   readonly inlineActions: boolean;
-  readonly leading?: ReactNode;
+  readonly lineage?: ReactNode;
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly row: ReactElement;
@@ -1282,8 +1308,8 @@ export function ThreadRowContextMenu(props: {
   return (
     <div
       className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}
-      data-has-actions={props.inlineActions ? "true" : undefined}
-      data-has-lineage={props.leading === undefined ? undefined : "true"}
+      data-has-actions={props.inlineActions || props.lineage !== undefined ? "true" : undefined}
+      data-has-lineage={props.lineage === undefined ? undefined : "true"}
       onClickCapture={
         selection === null
           ? undefined
@@ -1330,7 +1356,6 @@ export function ThreadRowContextMenu(props: {
       }
       ref={element}
     >
-      {props.leading}
       <OctantContextMenuRoot
         onOpenChange={(next) => {
           setOpen(next);
@@ -1353,9 +1378,12 @@ export function ThreadRowContextMenu(props: {
         >
           <OctantContextMenuTrigger aria-expanded={open} aria-haspopup="menu" render={row} />
         </ThreadRowInfoPopup>
-        {props.inlineActions ? (
-          <ThreadRowActionsGutter actions={props.actions} thread={props.thread} />
-        ) : null}
+        <ThreadRowTrailing
+          actions={props.actions}
+          inlineActions={props.inlineActions}
+          lineage={props.lineage}
+          thread={props.thread}
+        />
         {wanted ? (
           <LazyPartBoundary asked={asked} what="this thread's menu">
             <Suspense fallback={null}>
@@ -1668,21 +1696,12 @@ export function CoordinatorWorkerCounts(props: {
     .join(", ")}`;
   return (
     <span aria-label={label} className="project-coordinator__counts" role="img" title={label}>
-      {reported.map((status) => {
-        const Icon = sidebarThreadStatusIcon(status);
-        return (
-          <span className="project-coordinator__count" key={status}>
-            <span
-              aria-hidden="true"
-              className="sidebar-navigation__thread-status"
-              data-activity={status}
-            >
-              {Icon === undefined ? null : <Icon aria-hidden="true" size={16} />}
-            </span>
-            <span aria-hidden="true">{counts[status]}</span>
-          </span>
-        );
-      })}
+      {reported.map((status) => (
+        <span className="project-coordinator__count" key={status}>
+          <StatusMark state={THREAD_STATUS_PRESENTATION[status]} />
+          <span aria-hidden="true">{counts[status]}</span>
+        </span>
+      ))}
     </span>
   );
 }

@@ -810,7 +810,7 @@ describe("Chat questions", () => {
     expect(next instanceof HTMLElement && within(next).queryAllByRole("textbox").length > 0).toBe(
       true,
     );
-    expect(screen.getByText("Waiting for your answer")).toBeVisible();
+    expect(screen.getByText("Input")).toBeVisible();
   });
 });
 
@@ -4270,7 +4270,7 @@ describe("ChatWorkspace", () => {
     expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
 
     await user.click(screen.getByRole("menuitem", { name: "New canvas…" }));
-    const dialog = await screen.findByRole("dialog", { name: "New Canvas" });
+    const dialog = await screen.findByRole("dialog", { name: "New" });
     expect(within(dialog).getByRole("region", { name: "Canvas tools" })).toBeVisible();
 
     // The canvas tools open as a dialog over the thread, and Escape closes it.
@@ -4329,7 +4329,7 @@ describe("ChatWorkspace", () => {
     expect(screen.queryByRole("menuitem", { name: "New canvas…" })).toBeNull();
     await user.click(show);
     expect(onOpenCanvas).toHaveBeenCalledWith(expect.objectContaining({ title: "Newer" }));
-    expect(screen.queryByRole("dialog", { name: "New Canvas" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New" })).toBeNull();
   });
 
   function recipeCanvasClient() {
@@ -4669,7 +4669,7 @@ describe("ChatWorkspace", () => {
     await user.type(composer, "$review-in-parallel Review the migration plan.{Enter}");
 
     expect(
-      await screen.findByRole("dialog", { name: "Confirm parallel review" }),
+      await screen.findByRole("dialog", { name: "Start this parallel review?" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/review-in-parallel/)).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(

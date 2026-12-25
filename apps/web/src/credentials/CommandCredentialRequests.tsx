@@ -11,6 +11,7 @@ import {
   type CommandCredentialReceipt,
   type CommandCredentialView,
 } from "@octant/contracts/command-credentials";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { AskAnswer } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import "./credentialRequests.css";
@@ -19,6 +20,8 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 export function CommandCredentialRequests(props: {
   readonly threadId: string;
   readonly projectId: string | undefined;
+  /** The thread is at Auto: a reviewer answers its prompts. */
+  readonly reviewed?: boolean;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   readonly client?: CommandCredentialsClient;
@@ -197,7 +200,7 @@ export function CommandCredentialRequests(props: {
                 ? "Strict: the credential tool authenticates outside the sandbox; this executable and its descendants remain confined under the thread's file and network rules, including at Full access."
                 : request.executionPolicy === "full-access"
                   ? "Full access: this executable and its descendants receive the credentials with ordinary Full access, including network access."
-                  : `${request.executionPolicy === "approval-gated" ? "Ask for approvals" : "Auto-accept edits"}: the credential tool authenticates outside the sandbox; this executable and its descendants remain OS-confined under the thread’s file and network rules. Network access uses the approved per-command proxy.`}{" "}
+                  : `${accessLevelName(request.executionPolicy, props.reviewed)}: the credential tool authenticates outside the sandbox; this executable and its descendants remain OS-confined under the thread’s file and network rules. Network access uses the approved per-command proxy.`}{" "}
             Output masking cannot prevent deliberate disclosure to an allowed destination. Approval
             expires at {new Date(request.expiresAt).toLocaleTimeString()} if the process has not
             started. A fresh request does not mean an earlier process stopped.

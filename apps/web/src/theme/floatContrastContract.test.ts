@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
 import {
   contrastRatio,
-  DEFAULT_DARK_TOKENS,
-  DEFAULT_LIGHT_TOKENS,
   MINIMUM_CONTRAST,
+  resolveEffectiveTokens,
   THEME_PRESETS,
+  type ResolvedTheme,
 } from "@octant/theme";
 import { describe, expect, it } from "vitest";
 
@@ -16,8 +17,8 @@ import { describe, expect, it } from "vitest";
  * found under the line (2026-11-28): meta ink on a pointed-at row read 4.04
  * on a dark float and 4.43 on light control hover, and the chosen reasoning
  * segment's accent ink read 3.21 on its wash in dark. The page's own colours
- * come from the theme engine's defaults (what ThemeSettingsProvider writes on
- * the root), the derived float steps from the stylesheets, and every colour is
+ * are the painted ones the theme engine resolves (what ThemeSettingsProvider
+ * writes on the root), the derived float steps come from the stylesheets, and every colour is
  * mixed the way the renderer mixes it, so a change to a fill, an ink or a
  * row's rule moves the score here.
  */
@@ -264,7 +265,6 @@ const fieldPaint = read("ui/shadcn/field-paint.ts");
 const button = read("ui/shadcn/button.tsx");
 const workList = read("styles/work-list.css");
 const pullRequests = read("code/pull-request-page.css");
-const dock = read("styles/dock.css");
 const environment = read("styles/environment.css");
 const bootstrap = read("styles/repository-bootstrap-dialog.css");
 const chat = read("styles/chat.css");
@@ -295,12 +295,47 @@ const LIGHT = 'html[data-octant-theme-mode="light"]';
 const DESKTOP = 'html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"])';
 const FLOAT = '[data-slot="popover-content"]';
 
-function root(
-  scheme: "dark" | "light",
-  engine: Readonly<Record<string, string>> = scheme === "light"
-    ? DEFAULT_LIGHT_TOKENS
-    : DEFAULT_DARK_TOKENS,
-): Box {
+type Scheme = "dark" | "light";
+
+function theme(scheme: Scheme, presetId = "system"): ResolvedTheme {
+  return resolveEffectiveTokens(
+    decodeThemeSettings({
+      ...DEFAULT_THEME_SETTINGS,
+      mode: scheme,
+      [`${scheme}PresetId`]: presetId,
+    }),
+    false,
+  );
+}
+
+/** The locked card's own answer colours, which the provider writes from the theme as written. */
+const ASK_ROLES = [
+  "floating",
+  "control",
+  "control-hover",
+  "control-pressed",
+  "border",
+  "border-strong",
+  "text-muted",
+] as const;
+
+/** What ThemeSettingsProvider writes on the root for a theme, as the window paints it. */
+function painted(resolved: ResolvedTheme): ReadonlyMap<string, string> {
+  return new Map([
+    ...Object.entries(resolved.painted).map(
+      ([role, color]) => [`--octant-${role}`, color] as const,
+    ),
+    ...ASK_ROLES.map(
+      (role) => [`--octant-ask-theme-${role}`, resolved.tokens[role] ?? ""] as const,
+    ),
+    ["--octant-workspace-base", resolved.surfaces.base],
+    ["--octant-float", resolved.surfaces.popup],
+    ["--octant-glass-workspace", resolved.glass.workspace],
+  ]);
+}
+
+/** The root before any theme is applied: the stylesheets' own declarations alone. */
+function firstFrame(scheme: Scheme): Map<string, string> {
   const own = new Map<string, string>();
   const layers = [
     declarations(styles, ":root", { first: true }),
@@ -316,20 +351,78 @@ function root(
     declarations(styles, DESKTOP),
   ];
   for (const layer of layers) for (const [name, value] of layer) own.set(name, value);
-  // The theme engine writes every role on the root's own style, over the
-  // stylesheet's first-paint copy of it.
-  for (const [role, value] of Object.entries(engine)) own.set(`--octant-${role}`, value);
   own.set("color", "var(--octant-text-primary)");
-  return new Box(own);
+  return own;
+}
+
+function root(scheme: Scheme, presetId?: string): Box {
+  // The provider writes every painted role on the root's own style, over the
+  // stylesheet's first-paint copy of it.
+  return new Box(new Map([...firstFrame(scheme), ...painted(theme(scheme, presetId))]));
 }
 
 /** A float in the desktop app: the shared float roles and its 96% fill. */
-function float(scheme: "dark" | "light"): Box {
+function float(scheme: Scheme): Box {
   return root(scheme).child(declarations(components, FLOAT));
 }
 
 const TEXT = MINIMUM_CONTRAST["normal-text"];
 const MARK = MINIMUM_CONTRAST["non-text"];
+
+describe.each(["dark", "light"] as const)("the first frame in %s", (scheme) => {
+  it("paints every surface, line and ink in the colour the theme then writes there", () => {
+    const resolved = theme(scheme);
+    const written = painted(resolved);
+    const before = new Box(firstFrame(scheme));
+    const after = new Box(new Map([...firstFrame(scheme), ...written]));
+    // Every role the provider paints, its aliases, and the surfaces the
+    // stylesheet mixes: a value that moved would flash when the theme lands.
+    const names = [
+      ...Object.keys(resolved.painted).map((role) => `--octant-${role}`),
+      "--octant-workspace-base",
+      "--octant-glass-workspace",
+      "--octant-float",
+      "--octant-card",
+    ];
+    const declared = firstFrame(scheme);
+    // Nothing is drawn with a chart's ramps before a theme is there.
+    expect(
+      names.filter((name) => !declared.has(name) && !name.startsWith("--octant-chart-")),
+    ).toEqual([]);
+    for (const name of names.filter((each) => declared.has(each))) {
+      expect(toHex(parseColor(before.get(name))), name).toBe(toHex(parseColor(after.get(name))));
+    }
+    for (const [alias, role] of [
+      ["sidebar-opaque", "sidebar"],
+      ["surface", "workspace"],
+      ["surface-canvas", "workspace"],
+      ["surface-raised", "floating"],
+      ["surface-muted", "control"],
+      ["surface-hover", "control-hover"],
+      ["surface-selected", "selection"],
+      ["border-subtle", "border"],
+    ] as const) {
+      expect(before.get(`--octant-${alias}`), alias).toBe(resolved.painted[role]);
+    }
+    for (const [name, surface] of [
+      ["--octant-card-surface", resolved.surfaces.card],
+      ["--octant-decision-surface", resolved.surfaces.decision],
+    ] as const) {
+      expect(toHex(parseColor(before.get(name))), name).toBe(surface);
+    }
+  });
+});
+
+describe("an opaque desktop window", () => {
+  it("shows the dark page's colour before its page has painted", () => {
+    const presentation = readFileSync(
+      join(process.cwd(), "../desktop/src/windowPresentation.ts"),
+      "utf8",
+    );
+    const shown = /OPAQUE_WINDOW_COLOR = "(#[0-9a-f]{6})"/.exec(presentation)?.[1];
+    expect(shown).toBe(theme("dark").painted["workspace"]);
+  });
+});
 
 describe.each(["dark", "light"] as const)("text on a desktop float in %s", (scheme) => {
   const page = () => parseColor(root(scheme).get("--octant-workspace"));
@@ -337,7 +430,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
   it("paints the picker and its sticky headings in the same workspace hue", () => {
     const menu = float(scheme);
     const heading = menu.child(declarations(styles, ".composer-model-picker__catalog-heading"));
-    const popup = scheme === "dark" ? "#2c2c2b" : "#fdfdfd";
+    const popup = scheme === "dark" ? "#2c2c2b" : "#fefefe";
     expect(toHex(menu.fill())).toBe(popup);
     expect(toHex(heading.fill())).toBe(popup);
     expect(heading.fill().a).toBe(1);
@@ -532,14 +625,16 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     }
   });
 
-  it("keeps the request card's note placeholder a hint on the card's well, lighter than typed text", () => {
+  it("keeps the placeholder of every field on a request card a hint on the card's well, lighter than typed text", () => {
     // The card restates the meta ink as its own (the reading ink in dark), so
-    // the note's hint is resolved on the root, before the card restates it.
+    // the hint is resolved on the root, before the card restates it. One rule
+    // for the note under the answers and for the fields a sign-in or a token
+    // card asks with: those kept the card's ink and read as typed values.
     const page0 = root(scheme).child(declarations(askCards, ":root"));
     const card = page0.child(declarations(components, ".ask-card:not(.canvas-choice *)"));
     const field = card.child(declarations(components, ".ask-card .oct-field"));
     const placeholder = field.child(
-      declarations(askCards, ".ask-card__tail .oct-field::placeholder"),
+      declarations(askCards, ".ask-card:not(.canvas-choice *) .oct-field::placeholder"),
     );
     const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
     const placeholderScore = score(placeholder, [field, card], page());
@@ -579,7 +674,7 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
     const meta = metaRun(surface, ".oct-meta");
     for (const preset of THEME_PRESETS) {
       if (!preset.supportedModes.includes(scheme)) continue;
-      const view = root(scheme, preset.tokens[scheme]);
+      const view = root(scheme, preset.id);
       const ground = parseColor(view.get("--octant-workspace"));
       for (const state of [":hover", '[data-selected="true"]']) {
         const row = view.child(declarations(table, `.surface-table__row${state}`));
@@ -595,9 +690,7 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
     const meta = metaRun(workList, ".work-list__meta");
     for (const preset of THEME_PRESETS) {
       if (!preset.supportedModes.includes(scheme)) continue;
-      const reader = root(scheme, preset.tokens[scheme]).child(
-        declarations(pullRequests, ".pr-page"),
-      );
+      const reader = root(scheme, preset.id).child(declarations(pullRequests, ".pr-page"));
       const issue = reader.child(declarations(workList, '.work-list__row[aria-current="true"]'));
       const selection = reader.child(
         declarations(pullRequests, '.pr-page__watch-row[data-selected="true"]'),
@@ -619,7 +712,6 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
   it("keeps the meta on a pointed-at list row readable", () => {
     for (const [css, lit, metaCss, meta] of [
       [workList, ".work-list__row:hover", workList, ".work-list__meta"],
-      [dock, ".dock-card__action:hover", dock, ".dock-card__meta"],
       [
         environment,
         "button.environment-group__header:hover",
@@ -670,14 +762,64 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  * (maintainer decision, 2026-12-04). It no longer lets the window's glass
  * through, so its text is read on the float as any float's is.
  */
+/** The locked card's answer at rest, pointed at and pressed, and its line, on the default theme. */
+const ANSWERS = {
+  dark: ["#2c2d30", "#363639", "#3f3f42", "#37373a"],
+  light: ["#f0f0ef", "#e4e4e3", "#d6d6d5", "#e0e0de"],
+} as const;
+
 describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {
-  function card(): Box {
-    // The card's semantic tokens, the floats' roles, and the card's own material.
-    return root(scheme).child(
-      declarations(askCards, ".ask-card"),
-      declarations(components, ".ask-card:not(.canvas-choice *)"),
-    );
+  function card(page: Box = root(scheme)): Box {
+    // The card's semantic tokens, the answer palette it hands the floats'
+    // shared roles, those roles, and the card's own material.
+    return page
+      .child(declarations(askCards, ":root"))
+      .child(
+        declarations(askCards, ".ask-card"),
+        declarations(components, ":where(.ask-card:not(.canvas-choice *))"),
+        declarations(components, ".ask-card:not(.canvas-choice *)"),
+      );
   }
+
+  it("keeps the answers, lines and hints of the locked card in the colours the theme wrote, whatever step the page takes", () => {
+    // LOCKED (maintainer decision, 2026-12-13). The window paints its page a
+    // step off the theme's workspace colour and moves its fills and lines with
+    // it. The card that asks does not move: each of these reads the same as on
+    // a root that holds the theme's roles as written.
+    const answers = [
+      "--octant-control",
+      "--octant-control-hover",
+      "--octant-control-pressed",
+      "--border",
+    ];
+    for (const preset of THEME_PRESETS) {
+      if (!preset.supportedModes.includes(scheme)) continue;
+      const resolved = theme(scheme, preset.id);
+      const written = Object.entries(resolved.tokens).map(
+        ([role, color]) => [`--octant-${role}`, color] as const,
+      );
+      const now = card(root(scheme, preset.id));
+      const before = card(
+        new Box(new Map([...firstFrame(scheme), ...painted(resolved), ...written])),
+      );
+      for (const name of answers) {
+        expect(toHex(parseColor(now.get(name))), `${preset.id} ${name}`).toBe(
+          toHex(parseColor(before.get(name))),
+        );
+      }
+      if (preset.id !== "system") continue;
+      const field = declarations(components, ".ask-card .oct-field:hover").get("border-color");
+      for (const color of [
+        "var(--octant-ask-meta)",
+        "var(--oct-ask-field-hint)",
+        field ?? "none",
+      ]) {
+        const drawn = (on: Box) => toHex(on.child(new Map([["color", color]])).ink());
+        expect(drawn(now), color).toBe(drawn(before));
+      }
+    }
+    expect(answers.map((name) => toHex(parseColor(card().get(name))))).toEqual(ANSWERS[scheme]);
+  });
 
   it("keeps the kind, the question, the reason, the place, where and the call readable", () => {
     const panel = card();
@@ -775,12 +917,9 @@ describe("web accent text contrast", () => {
     }
     expect(offenders).toEqual([]);
 
-    for (const [scheme, tokens] of [
-      ["dark", DEFAULT_DARK_TOKENS],
-      ["light", DEFAULT_LIGHT_TOKENS],
-    ] as const) {
-      const accentText = tokens["accent-text"];
-      const workspace = tokens.workspace;
+    for (const scheme of ["dark", "light"] as const) {
+      const accentText = theme(scheme).painted["accent-text"];
+      const workspace = theme(scheme).painted.workspace;
       const floating = toHex(float(scheme).fill());
       expect(accentText, `${scheme} accent-text`).toBeDefined();
       expect(workspace, `${scheme} workspace`).toBeDefined();

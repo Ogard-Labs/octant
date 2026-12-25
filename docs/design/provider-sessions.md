@@ -442,7 +442,7 @@ server checks it before any side effect:
 - The summarizer is always the thread's own provider instance and model. The
   command carries no summarizer choice, and the domain's
   `cross-vendor-opt-in-required` refusal stays the guard on the host path.
-- Plan mode allows it: compaction changes what the model sees, not what it may
+- Plan access allows it: compaction changes what the model sees, not what it may
   touch, so a Plan thread stays read-only.
 - It never clears taint. A summary of tainted content is tainted content; the
   thread's taint and its single-use approval rule carry over unchanged, and
@@ -899,7 +899,7 @@ prompt is therefore built to be appended, never rewritten:
   standing instructions, between its core rules and the mode line
   (`apps/server/src/harness/nativeHarnessInstructions.ts`): what Octant is, what
   Chat, Work, and Code may touch, Projects and the board, the Done rule (an
-  agent never marks a thread Done), access levels and read-only Plan mode,
+  agent never marks a thread Done), access levels and read-only Plan access,
   Project memory, skills, Canvas, and helper agents. It is the same text in
   every mode and names a tool only as "when offered", so it holds whether or
   not a memory, skill, Canvas, or helper-agent tool is in the session and never

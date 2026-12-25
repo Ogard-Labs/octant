@@ -1899,7 +1899,7 @@ describe("Claude Agent SDK port", () => {
             ),
           ).toEqual({
             behavior: "deny",
-            message: "Claude background commands are unavailable in Plan.",
+            message: "Claude background commands are unavailable with Plan access.",
           });
         }),
       ),

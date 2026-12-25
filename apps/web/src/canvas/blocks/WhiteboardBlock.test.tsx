@@ -136,7 +136,9 @@ describe("WhiteboardBlock", () => {
       button: 0,
       pointerId: 1,
     });
-    expect(screen.queryByRole("button", { name: "Save words" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit words" })).not.toBeInTheDocument();
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Note: Draft the sample Project" }));
+    expect(screen.queryByLabelText("Words")).not.toBeInTheDocument();
   });
 
   it("journals a dragged note's new position as one move", () => {
@@ -231,20 +233,31 @@ describe("WhiteboardBlock", () => {
     expect(itemAt(board, "project-first")).toMatchObject({ y: 48 });
   });
 
-  it("rewrites a selected note's words and saves them on request", async () => {
+  it("writes a note's words on the note, keeps them on leaving it, and drops them on Escape", async () => {
     const user = userEvent.setup();
     const { onUpdateBlock, runtime } = editing();
     render(<WhiteboardBlock block={onboardingWorkshopWhiteboardExample()} editRuntime={runtime} />);
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Note: Draft the sample Project" }), {
-      button: 0,
-      pointerId: 1,
-    });
+    const note = screen.getByRole("button", { name: "Note: Draft the sample Project" });
+    // The keyboard opens the words, and Escape leaves them as they were.
+    note.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByLabelText("Words")).toHaveFocus();
+    await user.keyboard("Never mind{Escape}");
+    expect(screen.queryByLabelText("Words")).not.toBeInTheDocument();
+    expect(note).toHaveFocus();
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+
+    await user.dblClick(note);
     const words = screen.getByLabelText("Words");
+    expect(words.closest("svg")).not.toBeNull();
     await user.clear(words);
     await user.type(words, "Draft two sample Projects");
-    await user.click(screen.getByRole("button", { name: "Save words" }));
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+    await user.tab();
 
+    // One edit for the whole change, however many keys it took.
+    expect(onUpdateBlock).toHaveBeenCalledOnce();
     expect(onUpdateBlock.mock.lastCall?.[1]).toBe("whiteboard-words:onboarding-workshop");
     expect(itemAt(savedBoard(onUpdateBlock), "draft")).toMatchObject({
       text: "Draft two sample Projects",
@@ -268,7 +281,7 @@ describe("WhiteboardBlock", () => {
         pointerId: 1,
       },
     );
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Remove from board" }));
     const removed = savedBoard(onUpdateBlock);
     expect(itemAt(removed, "sample")).toBeUndefined();
     expect(removed.connectors?.map((connector) => String(connector.connectorId))).toEqual([

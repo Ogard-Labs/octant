@@ -8,7 +8,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
-import { SAFE_NETWORKS_INTRO, SafeNetworksSettings } from "./SafeNetworksSettings";
+import { SafeNetworksSettings } from "./SafeNetworksSettings";
 
 const PROJECT_ID = "7f1c2d3e-0000-4000-8000-000000000001";
 const OTHER_PROJECT_ID = "7f1c2d3e-0000-4000-8000-000000000002";
@@ -27,7 +27,7 @@ function view(overrides: Partial<SafeNetworksView> = {}): SafeNetworksView {
     account: ACCOUNT,
     refused: [],
     enforced: true,
-    limitsOn: false,
+    limitsOn: true,
     ...overrides,
   } as SafeNetworksView;
 }
@@ -51,12 +51,6 @@ function setup(options: {
 }
 
 async function chooseProject(user: ReturnType<typeof userEvent.setup>, name: string) {
-  // A Project's list is a fold row, closed until the person opens it.
-  const fold = (await screen.findByText("Project", { selector: ".setfold__title" })).closest(
-    "details",
-  );
-  const summary = fold?.querySelector("summary");
-  if (fold?.open === false && summary instanceof HTMLElement) await user.click(summary);
   await chooseSelectFieldOption(
     user,
     await screen.findByRole("combobox", { name: "Project" }),
@@ -68,8 +62,11 @@ describe("SafeNetworksSettings", () => {
   it("lists the every-Project places and says what is refused outside them", async () => {
     setup({});
 
-    expect(await screen.findByText(SAFE_NETWORKS_INTRO)).toBeVisible();
-    const list = screen.getByRole("group", { name: "Every Project places" });
+    const list = await screen.findByRole("group", { name: "Every Project places" });
+    // The switch and the places it holds runtimes to are one section.
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Network limits",
+    ]);
     expect(within(list).getByText("registry.example.com")).toBeVisible();
     expect(within(list).getByText("port 443")).toBeVisible();
     expect(within(list).getByText("This Mac")).toBeVisible();
@@ -378,18 +375,53 @@ describe("SafeNetworksSettings", () => {
     });
   });
 
-  it("says plainly that Network limits are off, and turns them on with a note that it applies at the next launch", async () => {
+  it("folds the saved places away while limits are off, and says they are not used", async () => {
+    const { user } = setup({ initial: view({ limitsOn: false }) });
+
+    const fold = (
+      await screen.findByText("Safe networks", { selector: ".setfold__title" })
+    ).closest("details");
+    expect(fold).not.toHaveAttribute("open");
+    expect(fold).toHaveTextContent("2 places saved, not used while limits are off");
+    // Nothing is refused while limits are off, so no list of refusals stands empty.
+    expect(screen.queryByText("Recently refused")).toBeNull();
+
+    await user.click(screen.getByText("Safe networks", { selector: ".setfold__title" }));
+    expect(screen.getByRole("group", { name: "Every Project places" })).toBeVisible();
+  });
+
+  it("opens the folded places for a link that names them", async () => {
+    render(
+      <SafeNetworksSettings
+        client={{ read: async () => view({ limitsOn: false }), command: vi.fn() }}
+        focusedSetting="safe-networks"
+        projectNames={PROJECTS}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Every Project places" })).toBeVisible(),
+    );
+    expect(document.querySelector('[data-setting-id="safe-networks"]')).toHaveFocus();
+  });
+
+  it("says plainly that network limits are off, and turns them on with a note that it applies at the next launch", async () => {
     const { command, user } = setup({
+      initial: view({ limitsOn: false }),
       answer: () => ({ kind: "safe-networks-updated", view: view({ limitsOn: true }) }),
     });
 
-    expect(await screen.findByText(/Network limits are off, the default\./)).toBeVisible();
+    expect(
+      await screen.findByText(/^Off, as it starts\. Runtimes have open network\./),
+    ).toBeVisible();
+    await user.click(screen.getByLabelText("More about Limit runtime network"));
     expect(screen.getByText(/applies to the next runtime you start/i)).toBeVisible();
     await user.click(screen.getByRole("switch", { name: "Limit runtime network" }));
 
     await waitFor(() => expect(command).toHaveBeenCalledOnce());
     expect(command.mock.calls[0]?.[0]).toEqual({ kind: "set-limits", enabled: true });
-    expect(await screen.findByText(/Network limits are on\./)).toBeVisible();
+    // The places the switch now holds runtimes to come out with it.
+    expect(await screen.findByRole("group", { name: "Every Project places" })).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Limit runtime network" })).toBeChecked();
   });
 
   it("says runtimes on this computer do not run through the rules yet when they are not enforced", async () => {

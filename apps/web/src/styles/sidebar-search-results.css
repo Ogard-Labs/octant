@@ -113,6 +113,7 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
 /* The state in the row's own colours: the word carries it, so the colour is
    never the only signal. */
 .sidebar-search-result__state {
+  position: relative;
   max-width: calc(100% - var(--oct-icon-md) - 12px);
   overflow-wrap: anywhere;
   white-space: normal;

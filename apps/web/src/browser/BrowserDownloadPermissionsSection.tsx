@@ -9,7 +9,7 @@ import type { BrowserProfileSummary } from "@octant/contracts/browser-profiles";
 import { browserProfileKey } from "@octant/domain";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -241,7 +241,7 @@ export function BrowserDownloadPermissionsSection(props: {
   const dialog = (
     <OctantDialogPresence>
       {!editing ? null : (
-        <OctantConfirmDialog
+        <OctantFormDialog
           children="Review one automation’s source sites, destination, file types and limits before granting download permission."
           title={
             review === undefined ? "Review recurring downloads" : "Grant this download permission?"
@@ -275,8 +275,8 @@ export function BrowserDownloadPermissionsSection(props: {
             <div className="flex min-w-0 flex-col gap-2">
               {review === undefined ? (
                 <>
-                  <label>
-                    Automation
+                  <label className="field">
+                    <span className="field__label">Automation</span>
                     <OctantSelectField
                       aria-label="Download automation"
                       value={targetId}
@@ -298,8 +298,8 @@ export function BrowserDownloadPermissionsSection(props: {
                       )}
                     />
                   </label>
-                  <label>
-                    Account profile
+                  <label className="field">
+                    <span className="field__label">Account profile</span>
                     <OctantSelectField
                       aria-label="Download account profile"
                       value={profileId}
@@ -311,8 +311,8 @@ export function BrowserDownloadPermissionsSection(props: {
                       }))}
                     />
                   </label>
-                  <label>
-                    Destination folder
+                  <label className="field">
+                    <span className="field__label">Destination folder</span>
                     <OctantSelectField
                       aria-label="Download destination folder"
                       value={folderId}
@@ -324,8 +324,8 @@ export function BrowserDownloadPermissionsSection(props: {
                       }))}
                     />
                   </label>
-                  <label>
-                    HTTPS site
+                  <label className="field">
+                    <span className="field__label">HTTPS site</span>
                     <OctantInput
                       aria-label="Download HTTPS site"
                       value={origin}
@@ -334,8 +334,10 @@ export function BrowserDownloadPermissionsSection(props: {
                       onChange={(event) => setOrigin(event.target.value)}
                     />
                   </label>
-                  <label>
-                    Download source sites, one exact HTTPS origin per line
+                  <label className="field">
+                    <span className="field__label">
+                      Download source sites, one exact HTTPS origin per line
+                    </span>
                     <OctantTextarea
                       aria-label="Download source sites"
                       value={sources}
@@ -344,8 +346,10 @@ export function BrowserDownloadPermissionsSection(props: {
                       onChange={(event) => setSources(event.target.value)}
                     />
                   </label>
-                  <label>
-                    Destination directory, relative to the approved folder
+                  <label className="field">
+                    <span className="field__label">
+                      Destination directory, relative to the approved folder
+                    </span>
                     <OctantInput
                       aria-label="Download destination directory"
                       value={directory}
@@ -378,8 +382,8 @@ export function BrowserDownloadPermissionsSection(props: {
                     reviewed source site. Unverified sources, other types and files above 25 MiB are
                     refused. Files never overwrite existing files.
                   </p>
-                  <label>
-                    Total file uses
+                  <label className="field">
+                    <span className="field__label">Total file uses</span>
                     <OctantInput
                       aria-label="Total download file uses"
                       type="number"
@@ -389,8 +393,8 @@ export function BrowserDownloadPermissionsSection(props: {
                       onChange={(event) => setMaxFiles(event.target.value)}
                     />
                   </label>
-                  <label>
-                    Total file contents, MiB
+                  <label className="field">
+                    <span className="field__label">Total file contents, MiB</span>
                     <OctantInput
                       aria-label="Total download MiB"
                       type="number"
@@ -400,8 +404,8 @@ export function BrowserDownloadPermissionsSection(props: {
                       onChange={(event) => setMaxMiB(event.target.value)}
                     />
                   </label>
-                  <label>
-                    Expiry
+                  <label className="field">
+                    <span className="field__label">Expiry</span>
                     <OctantSelectField
                       aria-label="Download permission expiry"
                       value={duration}

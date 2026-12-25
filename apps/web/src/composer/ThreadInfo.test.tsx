@@ -126,7 +126,7 @@ describe("ThreadInfo", () => {
       </ThreadSubagentsContext>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Thread info" }));
-    expect(screen.getByText("1 running")).toBeVisible();
+    expect(screen.getByText("1 working")).toBeVisible();
     expect(screen.getByText("Previous")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^Open Read the changelog/ }));
     expect(onOpen).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222");

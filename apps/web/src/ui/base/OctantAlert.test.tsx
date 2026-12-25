@@ -32,6 +32,30 @@ describe("OctantAlert", () => {
     expect(retry).toHaveBeenCalledOnce();
   });
 
+  it("draws the standard Retry, first of its actions, and holds it while a retry runs", async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    const alert = (busy: boolean) => (
+      <OctantAlert
+        action={<OctantButton type="button">Open Settings</OctantButton>}
+        onRetry={retry}
+        retryDisabled={busy}
+        tone="danger"
+      >
+        Couldn't load the board.
+      </OctantAlert>
+    );
+    const { rerender } = render(alert(false));
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Retry",
+      "Open Settings",
+    ]);
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledExactlyOnceWith();
+    rerender(alert(true));
+    expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+  });
+
   it("announces successful information without urgent alert semantics", () => {
     render(
       <OctantAlert tone="success">

@@ -10,7 +10,6 @@ import {
   Forward,
   PanelsTopLeft,
   Share2,
-  Upload,
   UserRoundCog,
 } from "../ui/icons";
 import { useMemo, useState } from "react";
@@ -26,6 +25,7 @@ import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConf
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { resolveThreadHandOffClient, threadHandOffMessage } from "../thread/threadHandOff";
 import { ThreadHandOffDialog } from "../thread/ThreadHandOffDialog";
+import { afterRestItems, useThreadRestMenu } from "../thread/useThreadRestMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -207,8 +207,8 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           threadId: String(props.view.thread.id),
           title: props.view.thread.title,
         });
-        if (typeof result === "string") setStatus(result);
-        else setArchive(result);
+        if (result.kind === "archive-ready") setArchive(result);
+        else setStatus(result.message);
       } finally {
         setExporting(false);
       }
@@ -238,7 +238,8 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
 
   const inProject = props.view.thread.projectId !== undefined;
 
-  const items: ReadonlyArray<OctantMenuItem> = [
+  const rest = useThreadRestMenu("chat", String(props.view.thread.id));
+  const own: ReadonlyArray<OctantMenuItem> = [
     {
       icon: <Copy aria-hidden="true" size={16} />,
       label: "Copy conversation",
@@ -253,9 +254,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            // An outline arrow like Save as Markdown's: the document glyph
-            // carried a filled badge among the menu's thin outlines.
-            icon: <Upload aria-hidden="true" size={16} />,
+            icon: <Download aria-hidden="true" size={16} />,
             label: exporting ? "Exporting…" : "Export…",
             value: "export-thread",
           },
@@ -318,7 +317,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
   // Copy and Save alone are two buttons, not a menu: a "…" that opened a
   // two-row menu (Side Chat's) hid both behind one more press.
   const menu =
-    items.length <= 2 ? (
+    own.length <= 2 && rest.items.length === 0 ? (
       <span className="chat-workspace__thread-buttons">
         <OctantTooltip label="Copy conversation" side="bottom">
           <OctantIconButton label="Copy conversation" onClick={copyConversation} title="">
@@ -333,8 +332,10 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       </span>
     ) : (
       <OctantMenu
-        items={items}
+        actions={rest.archive}
+        items={afterRestItems(rest.items, own)}
         onValueChange={(value) => {
+          if (rest.run(value)) return;
           if (value === "copy-conversation") copyConversation();
           else if (value === "save-markdown") saveConversation();
           else if (value === "export-thread") exportThread();
@@ -365,7 +366,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           : createPortal(menu, props.triggerPlace)}
       {confirming === "share" ? (
         <OctantConfirmDialog
-          title="Share as link"
+          title="Make a private copy to share?"
           confirmLabel="Make a private copy"
           pending={preparing}
           details={

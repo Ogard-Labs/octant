@@ -101,7 +101,7 @@ describe("SideChatPanel", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "Side Chat is unavailable for this thread.",
+        "Side Chat can't open hereThis computer did not open a Side Chat for this thread.",
       ),
     );
     expect(renderSidecar).not.toHaveBeenCalled();

@@ -207,7 +207,7 @@ describe("CodeWorktreeSettingsSection", () => {
     );
     expect(screen.getByRole("button", { name: "Change worktree location" })).toBeDisabled();
 
-    await user.click(screen.getByRole("button", { name: "Use its own settings" }));
+    await user.click(screen.getByRole("button", { name: "Use its own rules" }));
     expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({
         worktrees: {
@@ -254,7 +254,7 @@ describe("CodeWorktreeSettingsSection", () => {
       }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Follow every-Project settings" }));
+    await user.click(screen.getByRole("button", { name: "Follow every Project" }));
     expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({
         worktrees: { cleanup: {} },
@@ -336,7 +336,7 @@ describe("CodeWorktreeSettingsSection", () => {
     );
     const user = userEvent.setup();
 
-    expect(screen.getByText("1 Project uses its own worktree settings.")).toBeVisible();
+    expect(screen.getByText("1 Project uses its own rules instead.")).toBeVisible();
 
     await chooseSelectFieldOption(
       user,
@@ -525,7 +525,7 @@ describe("CodeWorktreeSettingsSection", () => {
       screen.getByRole("combobox", { name: "Applies to" }),
       "Alpha",
     );
-    expect(screen.getByRole("button", { name: "Use its own settings" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use its own rules" })).toBeVisible();
 
     rerender(
       <CodeWorktreeSettingsSection
@@ -539,6 +539,6 @@ describe("CodeWorktreeSettingsSection", () => {
         }
       />,
     );
-    expect(screen.queryByRole("button", { name: "Use its own settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use its own rules" })).toBeNull();
   });
 });

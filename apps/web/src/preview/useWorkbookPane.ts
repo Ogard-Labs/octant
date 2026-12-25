@@ -24,11 +24,13 @@ function measure(
   const gutter = header.cells[0]?.getBoundingClientRect().width ?? 0;
   if (!rowHeight || !gutter) return scrolling;
   const rows = (pane.rows + 2) * rowHeight <= panel.clientHeight ? pane.rows : 0;
+  // Whole pixels, each edge from the one before it. A fractional edge snaps on
+  // its own and left a gap where the scrolling text showed between two columns.
   const left: number[] = [];
-  let width = gutter;
+  let width = Math.floor(gutter);
   for (let i = 1; i <= pane.columns; i++) {
     left.push(width);
-    width += header.cells[i]?.getBoundingClientRect().width ?? 0;
+    width = Math.floor(width + (header.cells[i]?.getBoundingClientRect().width ?? 0));
   }
   // Keep at least half of the data area available for horizontal scrolling.
   if (
@@ -36,7 +38,7 @@ function measure(
     width - gutter > (panel.clientWidth - gutter) / 2
   ) {
     left.length = 0;
-    width = gutter;
+    width = Math.floor(gutter);
   }
   const hidden =
     rows < pane.rows
@@ -81,7 +83,7 @@ export function useWorkbookPane(
       const measured = measure(panel, header, supported ?? noFreeze);
       setLayout(
         pane && !supported
-          ? { ...measured, notice: "This sheet’s pane layout is unavailable." }
+          ? { ...measured, notice: "This sheet's pane layout is unavailable." }
           : measured,
       );
     };

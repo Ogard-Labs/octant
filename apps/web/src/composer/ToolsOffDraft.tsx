@@ -122,7 +122,7 @@ export function ToolsOffDraftComposer(props: {
           <ThreadComposer
             startContext={
               <ComposerStartTray
-                project={<span className="composer-tray__item">No project</span>}
+                project={<span className="composer-tray__item">No Project</span>}
                 trailing={props.controls.toggle}
               />
             }
@@ -173,9 +173,9 @@ export function ToolsOffDraftComposer(props: {
         </div>
         <p className="code-home__project-setup" role="status">
           {!start
-            ? "Tools off is unavailable on this computer."
+            ? "Tools off is unavailable on this computer. Turn it off to start a thread with tools."
             : !selection
-              ? "Choose a verified text model from a direct API account or local Ollama."
+              ? "You can write now. To send, choose a model from an API key account or from Ollama on this computer."
               : "This model receives the conversation text only. No files, browser, commands or connected tools."}
         </p>
       </div>

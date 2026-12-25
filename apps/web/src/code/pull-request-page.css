@@ -16,35 +16,24 @@
   background: var(--octant-app-background);
 }
 
-/* In dark a card here is the in-page card's fill, a step lighter than the
-   page, and an outline button rests on it, as on To-dos: the card token is
-   mixed from the darker window colour and stood below the page, a hole in
-   it. Light keeps its fill. */
-:root[data-octant-theme-mode="dark"] .pr-page {
-  --octant-card: var(--octant-card-surface);
-  --oct-surface: var(--octant-card-surface);
-  --octant-outline-rest: var(--octant-card-surface);
-}
-
-/* Inside a card here such a button rests on the card's own colour behind a
-   border one shade from it, so Confirm merge read as bare red text. There it
-   takes the hairline the card is edged with. Increased contrast already gives
-   the button a stronger border than the hairline, and keeps it. */
-:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
-  .pr-page
-  .octant-card
-  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
-  border-color: var(--oct-hairline);
-}
-
 .pr-page__frame {
   display: grid;
   /* 384px: at the old 320px a title was cut after about 25 characters. One
      width for every state, so choosing a row moves nothing. */
   grid-template-columns: 384px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
-  padding-top: var(--oct-pane-header-h);
+}
+
+/* The page's header spans the columns, at the full width a page with a reader
+   beside its list takes. It ends on the edge the column under it ends on. */
+.pr-page__frame > .surface__head {
+  grid-column: 1 / -1;
+}
+
+.pr-page__frame > .surface__head > .surface__inner {
+  width: calc(100% - var(--oct-surface-gutter) - var(--oct-space-4));
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {
@@ -62,90 +51,35 @@
   display: none;
 }
 
-/* The title row keeps the list column's width, so it stays where it is when a
-   refresh or a repository fills the page. Across a 1104px page it left the back
-   arrow and the icons at the far right, away from the title. */
-.pr-page[data-empty="true"] .pr-page__head > .pr-page__list-head {
-  width: 384px;
-  max-width: 100%;
-}
-
-.pr-page[data-empty="true"]
-  .pr-page__list
-  > :is(.code-project-pull-requests, .github-issue-browser__empty) {
-  flex: 1 0 auto;
-  align-content: center;
+/* The line stands in `.surface-page-empty`, placed in the list column where
+   every other page has it. A size container is a containing block, and an empty
+   one has no height to place the line in. */
+.pr-page[data-empty="true"] .pr-page__list > .code-project-pull-requests {
+  container-type: normal;
 }
 
 /* ── List column ───────────────────────────────────────────────────── */
 
 .pr-page__list {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
   gap: var(--oct-space-2);
   overflow: hidden auto;
+  /* The room of the scroll bar, which the header over it keeps too. */
+  scrollbar-gutter: stable;
   /* The column starts on the page gutter every destination starts on
      (surface.css), so its title stands where theirs do: at 16px it stood 8px
      left of To-dos, Board and Projects. */
-  padding: 0 var(--oct-space-4) var(--oct-space-6) var(--oct-surface-gutter);
+  padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-6) var(--oct-surface-gutter);
 }
 
 /* The column scrolls; its parts keep their own height instead of shrinking
    into each other. */
 .pr-page__list > * {
   flex-shrink: 0;
-}
-
-/* Pull requests' header spans the page on the frame's own columns, as Issues'
-   and Linear's do, and the title and its icons stay over the list column. It
-   draws no rule under itself: Projects, To-dos and Board have none, and the
-   list and the reading pane start on the same ground under it. */
-.pr-page__frame:has(> .pr-page__head) {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.pr-page__head {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-}
-
-.pr-page__head > .pr-page__list-head {
-  padding-inline: var(--oct-surface-gutter) var(--oct-space-4);
-  border-bottom: 0;
-}
-
-/* The header runs the page's width with the title and its list options at
-   the start and the freshness and Refresh at the end, as on Issues and
-   Linear. */
-.pr-page__head > .pr-page__list-head:has(> :is(.pr-page__freshness, .pr-page__bulk)) {
-  grid-column: 1 / -1;
-  flex-wrap: nowrap;
-}
-
-.pr-page__head
-  > .pr-page__list-head:has(> :is(.pr-page__freshness, .pr-page__bulk))
-  > .pr-page__list-title {
-  flex: none;
-}
-
-/* Refresh ends the header at every width; the freshness stands just before
-   it, and Babysit pull requests, where it shows, before that. */
-.pr-page__bulk,
-.pr-page__freshness,
-.pr-page__refresh {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-:is(.pr-page__bulk, .pr-page__freshness) + :is(.pr-page__freshness, .pr-page__refresh) {
-  margin-inline-start: 0;
-}
-
-.pr-page__head + .pr-page__list {
-  padding-top: var(--oct-space-2);
 }
 
 .pr-page__list-header {
@@ -156,28 +90,6 @@
 
 .pr-page__list > .code-project-pull-requests {
   gap: var(--oct-space-2);
-}
-
-.pr-page__list-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  /* The title stands where every other page's header puts it: a gap under the
-     window's row, centred on a header row (surface.css). At a plain 12px it
-     stood 10px higher than Inbox's, and the title jumped between pages. */
-  padding-block: calc(
-      var(--oct-space-4) + (var(--oct-surface-header-h) - var(--oct-rail-button-h)) / 2
-    )
-    var(--oct-space-3);
-}
-
-/* The page title role (oct-page-title), as on every destination: at the
-   reader's 17px the Issues and Pull requests titles read as a pane's heading
-   beside 22px titles on their sibling pages. */
-.pr-page__list-head .pr-page__list-title {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 /* Keep the count and Repository together while both fit under the title. */
@@ -210,15 +122,6 @@
   flex-wrap: wrap;
   max-width: 100%;
   align-items: center;
-}
-
-/* Back leads the title, its glyph on the column's left edge: the 16px glyph
-   sits 6px inside its 28px button, so the button reaches that far past the
-   edge, as a page header's Back does. Among the trailing icons it pointed left
-   from the right end of the row, the one destination where Back was not first. */
-.pr-page__list-back {
-  flex: 0 0 auto;
-  margin-inline-start: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
 }
 
 /* The column's own 8px gap spaces the search, the chips and the rows. The
@@ -401,9 +304,9 @@
   align-content: center;
 }
 
-.pr-page__detail-back {
+/* Beside its list the reader needs no way back to it. */
+.pr-page .surface-header__back {
   display: none;
-  padding: var(--oct-space-1) var(--oct-space-3);
 }
 
 /* One column under 760px: the list or the pull request, with a way back. The
@@ -414,13 +317,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pr-page[data-detail="open"] :is(.pr-page__list, .pr-page__head),
+  .pr-page[data-detail="open"] .pr-page__list,
   .pr-page[data-detail="none"] .pr-page__detail {
     display: none;
   }
 
-  .pr-page__detail-back {
-    display: block;
+  .pr-page .surface-header__back {
+    display: inline-flex;
   }
 }
 
@@ -462,9 +365,9 @@
 
 .pr-detail__bar {
   flex: 0 0 auto;
-  min-height: var(--oct-toolbar-h);
+  min-height: var(--oct-pane-header-h);
   align-items: center;
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-space-1);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
@@ -472,7 +375,6 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-start;
-  min-height: 52px;
   gap: var(--oct-space-1) var(--oct-space-4);
 }
 
@@ -571,19 +473,22 @@
   gap: var(--oct-space-1);
 }
 
+/* The pull request's sections are content inside a tool, so they are the inner
+   tab every panel draws (`.content-tab`): 28px, the detail size, a quiet shape
+   at rest and one clear fill when open. */
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"] {
-  height: auto;
-  min-height: max(32px, round(1.714rem, 2px));
-  padding: 0 var(--oct-space-3);
+  height: 28px;
+  min-height: 28px;
+  padding: 0 calc(var(--oct-space-1) * 2.5);
   border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  background: var(--oct-fill-4);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
 
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"]:hover {
-  background: var(--oct-wash-hover);
+  background: var(--oct-fill-2);
   color: var(--oct-fg);
 }
 
@@ -592,23 +497,24 @@
 }
 
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"][data-active] {
-  background: var(--oct-wash-selected);
-  color: var(--oct-fg);
+  background: var(--oct-fill-1);
+  color: var(--oct-fg-strong);
 }
 
 .pr-detail__delta {
   display: inline-flex;
   gap: var(--oct-space-1);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
 .pr-detail__delta [data-tone="added"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-detail__delta [data-tone="removed"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-detail__tools {
@@ -711,6 +617,10 @@
   background: color-mix(in oklch, var(--background) 28%, var(--oct-fg-strong));
   content: "";
   pointer-events: none;
+}
+
+.pr-detail__split[data-variant="secondary"] > button:last-of-type::before {
+  background: var(--oct-border);
 }
 
 .pr-detail__method-menu {
@@ -1016,6 +926,11 @@
   margin-top: var(--oct-space-3);
 }
 
+/* A code block's own zero margin has the same weight and loads later. */
+.pr-detail__prose > * + .code-block {
+  margin-top: var(--oct-space-3);
+}
+
 .pr-detail__prose :is(ul, ol) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1123,8 +1038,8 @@
 }
 
 .pr-detail__prose li input:checked {
-  background: var(--oct-success-fg);
-  border-color: var(--oct-success-fg);
+  background: var(--oct-pr-open);
+  border-color: var(--oct-pr-open);
 }
 
 .pr-detail__prose li input:checked::after {
@@ -1225,12 +1140,6 @@
   line-height: var(--oct-line-chrome-sm);
 }
 
-/* The GitLab read-only note stands above the Merge status card; the status
-   column sets no row gap, so without its own margin it touches the card. */
-.pr-detail__forge-note {
-  margin-bottom: var(--oct-space-3);
-}
-
 .pr-detail__readiness {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1285,7 +1194,7 @@
   color: var(--oct-muted);
 }
 
-/* Why merge is held back, under the button it holds. */
+/* What speaks against merging now, or why it is held back, under the button. */
 .pr-detail__merge-reason {
   margin: 0;
   color: var(--oct-meta);
@@ -1752,9 +1661,34 @@
   }
 }
 
-/* Under 480px the four tabs leave no room for the checks words: wrap the lead row. */
+/* Under 480px the four tabs leave no room for the checks words: wrap the lead
+   row. The menu stays at the end of the tabs' own row, so it gives up its rule
+   and the tabs a little of their padding; past that the tabs scroll. */
 @container pr-detail (max-width: 479px) {
+  .pr-detail__tabs .pr-detail__bar {
+    align-content: center;
+    align-items: flex-start;
+    column-gap: var(--oct-space-2);
+  }
+
+  .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"] {
+    padding-inline: var(--oct-space-2);
+  }
+
+  .pr-detail__tabs .pr-detail__tools {
+    flex: none;
+  }
+
+  .pr-detail__tools > [aria-haspopup="menu"] {
+    margin-inline-start: 0;
+  }
+
+  .pr-detail__tools > [aria-haspopup="menu"]::before {
+    display: none;
+  }
+
   .pr-detail__bar-lead {
+    flex-basis: 0;
     gap: var(--oct-space-1);
   }
 
@@ -1855,11 +1789,11 @@
 }
 
 .pr-page__row-controls .pr-checks-trigger[data-tone="positive"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-page__row-controls .pr-checks-trigger[data-tone="negative"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-page__row-controls .pr-checks-trigger[data-tone="progress"] {

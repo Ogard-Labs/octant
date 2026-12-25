@@ -144,7 +144,7 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^code\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
   { where: /^(code\/codeSessionClient|work\/workSessionClient)\.ts:/, text: /\blive tasks\b/i },
   {
-    where: /^settings\/ComputerPreferences\.tsx:/,
+    where: /^settings\/StalledTurnSettings\.tsx:/,
     text: /Background work is something like a dev server/,
   },
   { where: /^settings\/AutomaticModelSettings\.tsx:/, text: /background tasks/ },
@@ -169,8 +169,6 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^continuity\/ConversationInputs\.tsx:/, text: /task briefing/ },
   { where: /^settings\/OctantInstructionsSettings\.tsx:/, text: /suits which task/ },
   { where: /^remote\/RemoteThreadStart\.tsx:/, text: /^Describe the task$/ },
-  // Template interpolation identifier `task.runTime` in DockThreadOverview.tsx.
-  { where: /^shell\/DockThreadOverview\.tsx:/, text: /\$\{task\.runTime/ },
 ];
 
 // Sentences where "host" names something distinct from the computer Octant runs
@@ -243,6 +241,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     },
     { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
+    { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
     {
       where: /^shell\/WorkspaceView\.tsx:/,
       text: /Project on a server/,
@@ -263,10 +262,16 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^desktop\/DesktopPreview\.tsx:/, text: /\bdev[- ]server\b/i },
     {
       where:
-        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(RunningServicesCard\.tsx|runningServices\.ts|board\/reading\.ts|board\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx|shell\/DockThreadOverview\.tsx):/,
+        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
       text: /\bservers?\b/i,
     },
-    { where: /^settings\/ComputerPreferences\.tsx:/, text: /\bdev server\b/i },
+    { where: /^settings\/StalledTurnSettings\.tsx:/, text: /\bdev server\b/i },
+    // The person's registered servers, listed beside their computers and devices.
+    { where: /^host\/ComputersSettings\.tsx:/, text: /\bservers?\b/i },
+    {
+      where: /^shell\/SettingsView\.tsx:/,
+      text: /^Your computers, phones and servers, and how they reach this computer\.$/,
+    },
     { where: /^settings\/NightlyOctantImportRow\.tsx:/, text: /\bdevelopment server\b/i },
     // MCP, tool, and OAuth authorization servers.
     { where: /^extensions\//, text: /\bservers?\b/i },

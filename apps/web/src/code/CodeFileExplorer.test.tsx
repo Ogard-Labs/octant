@@ -614,8 +614,8 @@ describe("CodeFileExplorer", () => {
     // (dock.css), so the head must carry its own bar rather than collapse to
     // the bare 30px search field: that is what lost its padding and hairline.
     const head = ruleBody(codeStylesheet, ".code-file-explorer__head");
-    expect(head).toMatch(/min-height:\s*44px/);
-    expect(head).toMatch(/padding:\s*var\(--oct-space-2\) 12px/);
+    expect(head).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
+    expect(head).toMatch(/padding:\s*0 12px/);
     expect(head).toMatch(/border-bottom:\s*1px solid var\(--oct-border\)/);
   });
 

@@ -179,6 +179,8 @@ export interface HostControlRouteDependencies {
     ) => Promise<HostUpdateStatus>;
   };
   readonly backup?: (label: string) => HostControlBackupReceipt | Promise<HostControlBackupReceipt>;
+  /** The newest finished backup; absent when the host has none. */
+  readonly lastBackup?: () => HostControlStatus["lastBackup"];
   /** The memory guard's report; omitting it leaves `memory` off the status. */
   readonly memory?: () => HostMemoryStatus;
   /** What this start did with the turns a restart cut off; absent when none were. */
@@ -630,6 +632,7 @@ async function composeStatus(
   const policy = await readPolicy(dependencies.servicePolicy);
   const lifecycle = lifecycleControls(dependencies, serviceMode, policy);
   const restartRecovery = dependencies.restartRecovery?.();
+  const lastBackup = dependencies.lastBackup?.();
   return {
     identity: {
       hostId: diagnostics.identity.hostId,
@@ -654,6 +657,7 @@ async function composeStatus(
     },
     ...(dependencies.memory === undefined ? {} : { memory: dependencies.memory() }),
     ...(restartRecovery === undefined ? {} : { restartRecovery }),
+    ...(lastBackup === undefined ? {} : { lastBackup }),
     lifecycle,
   };
 }

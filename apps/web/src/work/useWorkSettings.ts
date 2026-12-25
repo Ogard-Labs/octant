@@ -83,14 +83,14 @@ export function useWorkSettings(
       );
       if (defaults === undefined) {
         setStatus("unsupported");
-        setMessage("Settings for older folder threads are unavailable on this computer.");
+        setMessage("Settings for folder threads are unavailable on this computer.");
       } else {
         setStatus("ready");
       }
     } catch {
       if (request !== generation.current || current !== clientRef.current) return;
       setStatus("unsupported");
-      setMessage("Settings for older folder threads are unavailable on this computer.");
+      setMessage("Settings for folder threads are unavailable on this computer.");
     }
   }, []);
 
@@ -155,9 +155,7 @@ export function useWorkSettings(
           return true;
         }
         setMessage(
-          "message" in result
-            ? result.message
-            : "Settings for older folder threads could not be saved.",
+          "message" in result ? result.message : "Settings for folder threads could not be saved.",
         );
         return false;
       } catch (error) {
@@ -166,7 +164,7 @@ export function useWorkSettings(
         setMessage(
           error instanceof Error && error.message.trim() !== ""
             ? error.message
-            : "Settings for older folder threads could not be saved.",
+            : "Settings for folder threads could not be saved.",
         );
         return false;
       } finally {

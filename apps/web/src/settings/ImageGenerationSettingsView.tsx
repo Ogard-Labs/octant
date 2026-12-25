@@ -1,5 +1,4 @@
 import "../styles/provider-settings.css";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
   IMAGE_GENERATION_MAX_CUSTOM_SOURCES,
   type ImageGenerationCustomSource,
@@ -61,12 +60,6 @@ function sourceKey(source: {
 export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewProps) {
   const instances = props.providerSnapshot?.instances ?? [];
   const eligible = listImageSourceEligibleInstances(instances);
-  const eligibleIds = new Set(eligible.map((instance) => String(instance.id)));
-  const hasImageProvider = instances.some(
-    (instance) =>
-      instance.enabled &&
-      (eligibleIds.has(String(instance.id)) || isImageProfileDriverKind(instance.driverKind)),
-  );
   const resolved = resolveImageCustomSources(props.settings.customSources, instances);
   const atLimit = props.settings.customSources.length >= IMAGE_GENERATION_MAX_CUSTOM_SOURCES;
   const limitId = useId();
@@ -99,166 +92,155 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
       className="image-generation-settings"
       id="settings-image-generation"
     >
-      {!hasImageProvider && props.settings.customSources.length === 0 ? (
-        <>
-          <OctantEmpty
-            layout="line"
-            action={
-              props.onOpenModelEndpoints === undefined ? null : (
-                <OctantButton onClick={props.onOpenModelEndpoints} size="sm" variant="secondary">
-                  Open Model endpoints
-                </OctantButton>
-              )
-            }
-            detail="No image provider is on. Add a provider or custom endpoint below."
-            title="No eligible provider yet"
-            tone="page"
-          />
-          {imageProviderSettings}
-        </>
-      ) : (
-        <>
-          {hasImageProvider ? null : (
-            <p className="settings-state settings-state--empty" role="status">
-              No image provider is on. Add a provider or custom endpoint below.
-            </p>
-          )}
-          {imageProviderSettings}
-          <SettingsSection
-            title="Custom image sources"
-            description="Connect an OpenAI-compatible image API, such as Recraft, as a custom image source."
+      <>
+        {imageProviderSettings}
+        <SettingsSection
+          title="Custom image sources"
+          description="An image model on an OpenAI-compatible endpoint, such as Recraft."
+        >
+          <div
+            className="setgroup"
+            data-setting-id="custom-image-sources"
+            ref={eligible.length === 0 ? landingRef : null}
+            tabIndex={-1}
           >
-            <div
-              className="setgroup"
-              data-setting-id="custom-image-sources"
-              ref={eligible.length === 0 ? landingRef : null}
-              tabIndex={-1}
-            >
-              {resolved.map((resolution, index) => {
-                const source = props.settings.customSources[index];
-                if (source === undefined) return null;
-                return (
-                  <SettingRow
-                    description={
-                      resolution.status === "ready"
-                        ? `Runs ${resolution.instance.displayName} with ${String(resolution.modelId)}.`
-                        : `Unavailable: ${resolution.reason}`
-                    }
-                    key={sourceKey(source)}
-                    label={resolution.label}
-                    scope="app"
-                    settingId={`custom-image-source-${String(index)}`}
-                  >
-                    <OctantButton
-                      aria-label={`Remove ${resolution.label}`}
-                      onClick={() =>
-                        apply(
-                          props.settings.customSources.filter(
-                            (candidate) => sourceKey(candidate) !== sourceKey(source),
-                          ),
-                        )
-                      }
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Remove
-                    </OctantButton>
-                  </SettingRow>
-                );
-              })}
-              {/* Add image source stands at the group's end, as Add image
-                  provider and Add video provider do: a row named for it with
-                  an "Add…" button was a fourth way to draw an add action. */}
-              {resolved.length === 0 ? (
-                <SettingsEmptyRow>
-                  {eligible.length === 0
-                    ? "Add an OpenAI-compatible custom endpoint above, then choose its model here."
-                    : "No custom image source yet."}
-                </SettingsEmptyRow>
-              ) : null}
-              {eligible.length === 0 ? null : (
-                <div className="image-sources__foot" ref={landingRef} tabIndex={-1}>
-                  {atLimit ? (
-                    <span className="oct-row-detail" id={`${limitId}-reason`}>
-                      Up to {IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are
-                      supported. Remove one to add another.
-                    </span>
-                  ) : null}
+            {resolved.map((resolution, index) => {
+              const source = props.settings.customSources[index];
+              if (source === undefined) return null;
+              return (
+                <SettingRow
+                  description={
+                    resolution.status === "ready"
+                      ? `Runs ${resolution.instance.displayName} with ${String(resolution.modelId)}.`
+                      : `Unavailable: ${resolution.reason}`
+                  }
+                  key={sourceKey(source)}
+                  label={resolution.label}
+                  scope="app"
+                  settingId={`custom-image-source-${String(index)}`}
+                >
                   <OctantButton
-                    {...(atLimit ? { "aria-describedby": `${limitId}-reason` } : {})}
-                    disabled={atLimit}
-                    onClick={() => setAdding(true)}
+                    aria-label={`Remove ${resolution.label}`}
+                    onClick={() =>
+                      apply(
+                        props.settings.customSources.filter(
+                          (candidate) => sourceKey(candidate) !== sourceKey(source),
+                        ),
+                      )
+                    }
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
-                    Add image source
+                    Remove
                   </OctantButton>
-                </div>
-              )}
-            </div>
-            {eligible.length === 0 ? null : (
-              <CustomImageSourceForm
-                eligible={eligible}
-                existing={props.settings.customSources}
-                onAdd={(source) => {
-                  setAdding(false);
-                  apply([...props.settings.customSources, source]);
-                }}
-                onClose={() => setAdding(false)}
-                open={adding}
-              />
-            )}
-          </SettingsSection>
-          {readyProfiles.length < 2 ? null : (
-            <SettingsSection title="Used without asking">
-              <div className="setgroup">
-                <SettingRow
-                  description="A thread at Full access, or outside Strict, whose Project keeps no choice makes images with this profile without asking."
-                  more={`It uses this profile's default model. First ready profile is ${firstReady ?? "the first one listed"} now. With First ready profile, a thread outside Strict uses a ready profile the agent names before that one. A choice the Project keeps comes first, and reference images always ask. Under Strict below Full access the thread asks.`}
-                  label="Image profile used without asking"
-                  scope="host"
-                  settingId="image-profile-full-access"
-                >
-                  <OctantSelectField
-                    aria-label="Image profile used without asking"
-                    className="settings-view__select window-no-drag"
-                    onValueChange={(value) => {
-                      const { defaultProfileInstanceId: _previous, ...rest } = props.settings;
-                      props.onSettingsChange({
-                        imageGeneration:
-                          value === ""
-                            ? rest
-                            : {
-                                ...rest,
-                                defaultProfileInstanceId: value as ProviderInstanceId,
-                              },
-                      });
-                    }}
-                    options={[
-                      { id: "", label: "First ready profile" },
-                      ...readyProfiles.map((profile) => ({
-                        id: String(profile.instanceId),
-                        label: profile.displayName,
-                      })),
-                    ]}
-                    value={
-                      readyProfiles.some(
-                        (profile) =>
-                          String(profile.instanceId) ===
-                          String(props.settings.defaultProfileInstanceId),
-                      )
-                        ? String(props.settings.defaultProfileInstanceId)
-                        : ""
-                    }
-                  />
                 </SettingRow>
+              );
+            })}
+            {/* Add image source stands at the group's end, as Add image
+                  provider and Add video provider do: a row named for it with
+                  an "Add…" button was a fourth way to draw an add action. */}
+            {resolved.length === 0 ? (
+              <SettingsEmptyRow
+                {...(eligible.length > 0 || props.onOpenModelEndpoints === undefined
+                  ? {}
+                  : {
+                      action: (
+                        <OctantButton
+                          onClick={props.onOpenModelEndpoints}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          Open Model endpoints
+                        </OctantButton>
+                      ),
+                    })}
+              >
+                {eligible.length === 0 ? "Needs an OpenAI-compatible endpoint." : "None added yet."}
+              </SettingsEmptyRow>
+            ) : null}
+            {eligible.length === 0 ? null : (
+              <div className="image-sources__foot" ref={landingRef} tabIndex={-1}>
+                {atLimit ? (
+                  <span className="oct-row-detail" id={`${limitId}-reason`}>
+                    Up to {IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are supported.
+                    Remove one to add another.
+                  </span>
+                ) : null}
+                <OctantButton
+                  {...(atLimit ? { "aria-describedby": `${limitId}-reason` } : {})}
+                  disabled={atLimit}
+                  onClick={() => setAdding(true)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Add image source
+                </OctantButton>
               </div>
-            </SettingsSection>
+            )}
+          </div>
+          {eligible.length === 0 ? null : (
+            <CustomImageSourceForm
+              eligible={eligible}
+              existing={props.settings.customSources}
+              onAdd={(source) => {
+                setAdding(false);
+                apply([...props.settings.customSources, source]);
+              }}
+              onClose={() => setAdding(false)}
+              open={adding}
+            />
           )}
-        </>
-      )}
+        </SettingsSection>
+        {readyProfiles.length < 2 ? null : (
+          <SettingsSection title="Used without asking">
+            <div className="setgroup">
+              <SettingRow
+                description="For a thread at Full access, or outside Strict, whose Project keeps no choice."
+                more={`First ready profile is ${firstReady ?? "the first one listed"} now, unless the agent names another ready one outside Strict. Reference images always ask.`}
+                label="Image profile used without asking"
+                scope="host"
+                settingId="image-profile-full-access"
+              >
+                <OctantSelectField
+                  aria-label="Image profile used without asking"
+                  className="settings-view__select window-no-drag"
+                  onValueChange={(value) => {
+                    const { defaultProfileInstanceId: _previous, ...rest } = props.settings;
+                    props.onSettingsChange({
+                      imageGeneration:
+                        value === ""
+                          ? rest
+                          : {
+                              ...rest,
+                              defaultProfileInstanceId: value as ProviderInstanceId,
+                            },
+                    });
+                  }}
+                  options={[
+                    { id: "", label: "First ready profile" },
+                    ...readyProfiles.map((profile) => ({
+                      id: String(profile.instanceId),
+                      label: profile.displayName,
+                    })),
+                  ]}
+                  value={
+                    readyProfiles.some(
+                      (profile) =>
+                        String(profile.instanceId) ===
+                        String(props.settings.defaultProfileInstanceId),
+                    )
+                      ? String(props.settings.defaultProfileInstanceId)
+                      : ""
+                  }
+                />
+              </SettingRow>
+            </div>
+          </SettingsSection>
+        )}
+      </>
     </section>
   );
 }
@@ -272,7 +254,6 @@ function ImageProviderSettings(props: { readonly controller: ProviderController 
       includes={(driverKind) =>
         isImageProfileDriverKind(driverKind) || driverKind === "openai-compatible"
       }
-      note="Connect, configure, and choose models for dedicated image APIs or custom endpoints."
     />
   );
 }
@@ -286,7 +267,7 @@ export function MediaProviderSettings(props: {
   readonly controller: ProviderController;
   readonly includes: (driverKind: ProviderDriverKind) => boolean;
   readonly heading: string;
-  readonly note: string;
+  readonly note?: string;
   readonly createForm: ReactNode;
 }): ReactNode {
   const controller = props.controller;
@@ -310,7 +291,7 @@ export function MediaProviderSettings(props: {
         discoverySnapshot={undefined}
         heading={props.heading}
         instances={imageInstances}
-        note={props.note}
+        note={props.note ?? null}
         observedByInstance={controller.observedByInstance}
         onAgentEligibleModelsChange={controller.updateAgentEligibleModels}
         onBeginProviderAuthentication={controller.beginProviderAuthentication}

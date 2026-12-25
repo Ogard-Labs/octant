@@ -3044,7 +3044,7 @@ describe("Claude execution policy", () => {
     await gatedConnection.close();
   });
 
-  it("asks for a Project-confined Edit under Ask for approvals so the approval is raised before the file changes", async () => {
+  it("asks for a Project-confined Edit under Ask first so the approval is raised before the file changes", async () => {
     const f = harness();
     const acquired = await acquire(f.driver);
     await Effect.runPromise(

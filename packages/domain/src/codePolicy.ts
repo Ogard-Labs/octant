@@ -232,7 +232,7 @@ export function accessPosturesAbove(
 /**
  * Whether this posture decides gated Code effects by explicit approval.
  *
- * Auto-accept edits changes how one class is decided — project file writes —
+ * Accept edits changes how one class is decided — project file writes —
  * and nothing else, so every surface that asks "does this effect need an
  * approval receipt?" must treat it exactly as it treats approval-gated. Asking
  * that question by equality against `"approval-gated"` is what would silently
@@ -382,7 +382,7 @@ export function authorizeCodeOperation(input: CodePolicyInput): CodePolicyDecisi
   ) {
     return { decision: "allow" };
   }
-  // Auto-accept edits covers project file writes and nothing else: shell,
+  // Accept edits covers project file writes and nothing else: shell,
   // tests, and every Git effect keep prompting exactly as approval-gated does.
   if (input.posture === "auto-accept-edits" && input.operation === "edit") {
     return { decision: "allow" };

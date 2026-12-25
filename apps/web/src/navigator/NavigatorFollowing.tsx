@@ -4,14 +4,16 @@ import type { NavigatorAssistantClient } from "@octant/client-runtime";
 import type { ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import type { NavigatorFollowedThread } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
+import { threadBoardGroup, type ThreadBoardGroup } from "@octant/domain/thread-board-policy";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useCallback, useEffect, useState } from "react";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { ThreadBoardStatusMark } from "../threadBoard/ThreadBoardCardParts";
-import { threadBoardStatusLabel } from "../threadBoard/threadBoardGrouping";
 import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
+import { StatusMark } from "../ui/StatusMark";
 
 /**
  * A finished thread is noticed within this long while Navigator is on screen.
@@ -38,7 +40,7 @@ export interface NavigatorFollowingClients {
 }
 
 /** How a followed thread is doing, by the window's own reading; `unknown` until it has one. */
-type FollowedState = "running" | "waiting" | "finished" | "unknown";
+type FollowedState = ThreadBoardGroup | "unknown";
 
 /**
  * The threads Navigator started or messaged through a card the person
@@ -96,8 +98,8 @@ export function NavigatorFollowing(props: {
   if (following === undefined || threads.length === 0) return null;
 
   const stopped = threads.some((thread) => {
-    const state = states[followedKey(thread)];
-    return state === "waiting" || state === "finished";
+    const state = states[followedKey(thread)] ?? "unknown";
+    return state !== "working" && state !== "unknown";
   });
 
   async function report() {
@@ -160,9 +162,11 @@ export function NavigatorFollowing(props: {
                   type="button"
                   variant="bare"
                 >
-                  <ThreadBoardStatusMark executing={state === "running"} status={markOf(state)} />
+                  <StatusMark state={FOLLOWED_PRESENTATION[state]} />
                   <span className="active-work__title">{thread.title}</span>
-                  <span className="active-work__reason oct-meta">{STATE_LABEL[state]}</span>
+                  <span className="active-work__reason oct-meta">
+                    {FOLLOWED_PRESENTATION[state].label}
+                  </span>
                 </OctantButton>
               </li>
             );
@@ -178,27 +182,12 @@ export function NavigatorFollowing(props: {
   );
 }
 
-// The Board's own words where the Board has one, so this list and the digest
-// beside it never name one state two ways. A thread no longer running is
-// Finished: the Board's Ready and Done both say the turn has ended.
-const STATE_LABEL: Readonly<Record<FollowedState, string>> = {
-  running: threadBoardStatusLabel("in-progress"),
-  waiting: threadBoardStatusLabel("waiting"),
-  finished: "Finished",
-  unknown: "Checking…",
+// The Board's own groups, so this list and the digest beside it never name one
+// state two ways.
+const FOLLOWED_PRESENTATION: Readonly<Record<FollowedState, StatusPresentation>> = {
+  ...WORK_GROUP_PRESENTATION,
+  unknown: { tone: "neutral", glyph: "clock", label: "Checking…" },
 };
-
-function markOf(state: FollowedState): string {
-  switch (state) {
-    case "running":
-      return "in-progress";
-    case "waiting":
-      return "waiting";
-    case "finished":
-    case "unknown":
-      return "ready";
-  }
-}
 
 function followedKey(thread: Pick<NavigatorFollowedThread, "mode" | "threadId">): string {
   return `${thread.mode}:${String(thread.threadId)}`;
@@ -206,7 +195,7 @@ function followedKey(thread: Pick<NavigatorFollowedThread, "mode" | "threadId">)
 
 /**
  * Each followed thread's state from this computer's active work. Active work
- * lists every thread that is not Done, so a thread a whole list leaves out has
+ * lists every thread that is not settled, so a thread a whole list leaves out has
  * finished. Without an answer nothing is claimed, and a list the host cut short
  * (it caps the rows it returns) proves nothing about a thread it leaves out.
  */
@@ -226,13 +215,7 @@ function followedStates(
           String(candidate.threadId) === String(thread.threadId),
       );
       if (row === undefined && work.truncated) return [followedKey(thread), "unknown"];
-      const state: FollowedState =
-        row?.board.status === "in-progress"
-          ? "running"
-          : row?.board.status === "waiting"
-            ? "waiting"
-            : "finished";
-      return [followedKey(thread), state];
+      return [followedKey(thread), row === undefined ? "finished" : threadBoardGroup(row.board)];
     }),
   );
 }

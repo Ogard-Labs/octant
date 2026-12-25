@@ -87,11 +87,12 @@ export function CommitDetail(props: {
       </div>
       <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
       {message === undefined ? null : (
-        <OctantAlert className="git-history__notice" tone="warning">
+        <OctantAlert
+          className="git-history__notice"
+          onRetry={() => setRetry((value) => value + 1)}
+          tone="danger"
+        >
           {message}
-          <OctantButton variant="ghost" onClick={() => setRetry((value) => value + 1)}>
-            Retry
-          </OctantButton>
         </OctantAlert>
       )}
       {detail === undefined ? (

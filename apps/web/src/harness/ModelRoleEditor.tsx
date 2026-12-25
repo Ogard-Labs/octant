@@ -6,7 +6,7 @@ export interface ModelRoleEditorProps extends Omit<
   ModelRoleModelsProps,
   "headingId" | "noFallbackNote" | "choices"
 > {
-  /** Sits at the end of the role's heading line: a Project's Use Settings choice. */
+  /** Sits at the trailing edge of the role's head: a Project's Use Settings choice. */
   readonly headAction?: ReactNode;
   /** Previews a suggestion for this role only; absent hides the button. */
   readonly onSuggest?: () => void;
@@ -77,24 +77,26 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
   return (
     <div aria-labelledby={headingId} className="model-role" role="group">
       <div className="model-role__head">
-        <span className="model-role__name" id={headingId}>
-          {role.label}
-        </span>
-        <span className="oct-meta">{role.meaning}</span>
-        {onSuggest === undefined || readOnly ? null : (
-          <OctantButton
-            aria-label={`Suggest a model for ${role.label}`}
-            disabled={busy}
-            onClick={onSuggest}
-            size="sm"
-            variant="ghost"
-          >
-            Suggest
-          </OctantButton>
-        )}
-        {headAction === undefined ? null : (
-          <span className="model-role__head-action">{headAction}</span>
-        )}
+        <div className="model-role__words">
+          <span className="model-role__name" id={headingId}>
+            {role.label}
+          </span>
+          <span className="model-role__meaning">{role.meaning}</span>
+        </div>
+        <div className="model-role__head-action">
+          {onSuggest === undefined || readOnly ? null : (
+            <OctantButton
+              aria-label={`Suggest a model for ${role.label}`}
+              disabled={busy}
+              onClick={onSuggest}
+              size="sm"
+              variant="ghost"
+            >
+              Suggest
+            </OctantButton>
+          )}
+          {headAction}
+        </div>
       </div>
       {models}
     </div>

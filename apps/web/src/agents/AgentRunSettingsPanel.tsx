@@ -16,7 +16,7 @@ import {
 } from "@octant/client-runtime/agent-run-settings-client";
 import { createPlaybookClient, type PlaybookClient } from "@octant/client-runtime/playbook-client";
 import type { PlaybookLimits, PlaybookLimitsView } from "@octant/contracts/playbook";
-import { SettingRow, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsSection, SettingsSkeletonRows } from "../settings/primitives";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import "./agent-hierarchy.css";
@@ -32,7 +32,7 @@ const DESCRIPTION: Readonly<Record<AgentRunSelectableCreationPosture, string>> =
 };
 
 /**
- * Settings → Orchestration › Agents: whether the thread's agent may
+ * Settings › Orchestration › Agents: whether the thread's agent may
  * start helper agents, as the server-authoritative Off / Automatic posture. Reads
  * and writes go straight through `AgentRunSettingsClient`; there is no local
  * override or cache that could drift from the server's own event-sourced
@@ -42,20 +42,12 @@ export function AgentRunSettingsPanel(props: {
   readonly client: AgentRunSettingsClient;
   /** A search result or link named this setting: land on its control. */
   readonly focused?: boolean;
-  /** Stands in for this host's playbook limits client. */
-  readonly playbooks?: Pick<PlaybookClient, "limits" | "execute"> | undefined;
   /**
    * Told whether threads may start agents, once that is read and whenever it
    * changes, for a section beside this one that depends on it.
    */
   readonly onCreationPostureChange?: (posture: AgentRunSelectableCreationPosture) => void;
 }) {
-  const playbookHost = props.client.playbookHost;
-  const hostPlaybooks = useMemo(
-    () => (playbookHost === undefined ? undefined : createPlaybookClient(playbookHost)),
-    [playbookHost],
-  );
-  const playbooks = props.playbooks ?? hostPlaybooks;
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [settings, setSettings] = useState<AgentRunPolicySettings>();
   const [message, setMessage] = useState<string>();
@@ -138,14 +130,19 @@ export function AgentRunSettingsPanel(props: {
     if (loaded) onCreationPostureChange?.(posture);
   }, [loaded, posture, onCreationPostureChange]);
 
-  if (status === "loading") {
-    return <p role="status">Loading agent settings…</p>;
-  }
-  if (status === "error") {
+  // The heading stands from the first frame, over the loading rows and over a
+  // failure, so the page keeps its shape and a failure says what failed.
+  if (status !== "ready") {
     return (
-      <OctantAlert className="agent-run-settings-panel__error" tone="danger">
-        {message ?? "Agent settings are unavailable."}
-      </OctantAlert>
+      <section aria-label="Agents" className="agent-run-settings-panel">
+        <SettingsSection title="Agents">
+          {status === "loading" ? (
+            <SettingsSkeletonRows label="Loading agent settings…" rows={6} />
+          ) : (
+            <OctantAlert tone="danger">{message ?? "Agent settings are unavailable."}</OctantAlert>
+          )}
+        </SettingsSection>
+      </section>
     );
   }
 
@@ -171,8 +168,7 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            description="How many agents one thread runs at once."
-            more="Waiting agents don't count."
+            description="Waiting agents don't count."
             label="At once in one thread"
             scope="app"
             settingId="subagent-concurrency-per-thread"
@@ -187,7 +183,6 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            description="How many agents run at once across all threads."
             label="At once across Octant"
             scope="app"
             settingId="subagent-concurrency-on-host"
@@ -208,8 +203,7 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES
             }
             defaultValue={String(DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES)}
-            description="How long an agent may work per attempt, not counting waits for approval or answers."
-            more="Project and thread ceilings still apply, and a change affects the next attempt."
+            description="Not counting time spent waiting for you; a change applies from the next attempt."
             scope="app"
             settingId="subagent-working-minutes"
           >
@@ -226,8 +220,7 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             label="No time limit at Full access"
-            description="Agents of a thread at Full access work until they finish or you cancel them."
-            more="An agent whose provider stops responding then keeps its place until you cancel it. Other threads keep the limit above."
+            description="An agent whose provider stops responding then keeps its place until you cancel it."
             scope="app"
             settingId="subagent-no-limit-full-access"
           >
@@ -248,8 +241,7 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES
             }
             defaultValue={String(DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES)}
-            description="How long an agent waits when its provider is taking no more requests, before it stops and can be retried."
-            more="A change applies to agents already waiting."
+            description="Then the agent stops and can be retried."
             scope="app"
             settingId="subagent-provider-wait-minutes"
           >
@@ -273,9 +265,26 @@ export function AgentRunSettingsPanel(props: {
           </p>
         )}
       </SettingsSection>
-      {playbooks === undefined ? null : <PlaybookLimitRows client={playbooks} />}
     </section>
   );
+}
+
+/**
+ * Settings › Orchestration › Coordinator playbooks: what a
+ * coordinator's saved playbooks may hold. Nothing where the host keeps none.
+ */
+export function CoordinatorPlaybookSettings(props: {
+  readonly client: AgentRunSettingsClient;
+  /** Stands in for this host's playbook limits client. */
+  readonly playbooks?: Pick<PlaybookClient, "limits" | "execute"> | undefined;
+}) {
+  const playbookHost = props.client.playbookHost;
+  const hostPlaybooks = useMemo(
+    () => (playbookHost === undefined ? undefined : createPlaybookClient(playbookHost)),
+    [playbookHost],
+  );
+  const playbooks = props.playbooks ?? hostPlaybooks;
+  return playbooks === undefined ? null : <PlaybookLimitRows client={playbooks} />;
 }
 
 const PLAYBOOK_LIMIT_ROWS: Readonly<
@@ -283,7 +292,6 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
     keyof PlaybookLimits,
     {
       readonly label: string;
-      readonly description: string;
       /** Shown and typed in this unit; stored in the limit's own. */
       readonly unit?: { readonly suffix: string; readonly factor: number };
     }
@@ -291,16 +299,13 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
 > = {
   stepsPerPlaybook: {
     label: "Steps per playbook",
-    description: "How many steps a coordinator's saved playbook may have.",
   },
   playbooksPerProject: {
     label: "Playbooks per Project",
-    description: "How many playbooks one Project may keep.",
   },
   // In KB: 32768 with no unit in an 88px field read as a count of something.
   resultBytes: {
     label: "Step result size",
-    description: "How large one step's result may be.",
     unit: { suffix: "KB", factor: 1024 },
   },
 };
@@ -315,12 +320,7 @@ function PlaybookLimitRow(props: {
   const row = PLAYBOOK_LIMIT_ROWS[props.limit];
   const factor = row.unit?.factor ?? 1;
   return (
-    <SettingRow
-      description={row.description}
-      label={row.label}
-      scope="app"
-      settingId={props.settingId}
-    >
+    <SettingRow label={row.label} scope="app" settingId={props.settingId}>
       <OctantNumberStepper
         field
         label={row.label}
@@ -409,10 +409,14 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
   };
 
   if (view === undefined) {
-    return message === undefined ? null : (
-      <OctantAlert className="agent-run-settings-panel__error" tone="danger">
-        {message}
-      </OctantAlert>
+    return (
+      <SettingsSection title="Coordinator playbooks">
+        {message === undefined ? (
+          <SettingsSkeletonRows label="Loading playbook limits…" />
+        ) : (
+          <OctantAlert tone="danger">{message}</OctantAlert>
+        )}
+      </SettingsSection>
     );
   }
   return (

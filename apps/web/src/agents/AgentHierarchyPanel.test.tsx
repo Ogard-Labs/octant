@@ -317,7 +317,7 @@ describe("AgentHierarchyPanel", () => {
     ]);
     expect(members[1]).toHaveTextContent("provider-a");
     expect(members[1]).toHaveTextContent("gpt-6-astra");
-    expect(members[1]).toHaveTextContent("Done");
+    expect(members[1]).toHaveTextContent("Finished");
     expect(members[1]).toHaveTextContent("Ran 1m");
     await user.click(members[1] as HTMLElement);
     expect(onOpen).toHaveBeenCalledWith("b");
@@ -355,7 +355,7 @@ describe("AgentHierarchyPanel", () => {
       {
         threadId: "worker-b",
         title: "Audit dependencies",
-        state: "attention",
+        state: "needs-you",
         runs: [],
         runsTruncated: false,
       },

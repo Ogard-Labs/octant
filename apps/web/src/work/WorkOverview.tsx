@@ -21,7 +21,7 @@ import type {
 } from "@octant/contracts";
 import type { WorkProjectStatus, WorkStatusDatedItem } from "@octant/contracts/work-project-status";
 import type { CreateHostViewScope, PickerGroup, ModelPickerSelection } from "@octant/domain";
-import { CalendarClock, Folder, ShieldCheck } from "../ui/icons";
+import { CalendarClock, ShieldCheck } from "../ui/icons";
 import {
   useContext,
   useRef,
@@ -39,7 +39,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
-import { ProjectIcon } from "../projects/ProjectIcon";
+import { ProjectMark } from "../projects/ProjectMark";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 
 export type OverviewSectionStatus =
@@ -264,15 +264,10 @@ export function WorkOverview(props: WorkOverviewProps) {
           />
           {props.projectName === undefined ? null : (
             <span className="work-overview__context-item">
-              {props.projectId === undefined ? (
-                <Folder aria-hidden="true" size={16} />
-              ) : (
-                <ProjectIcon
-                  fallback={<Folder aria-hidden="true" size={16} />}
-                  projectId={String(props.projectId)}
-                  size={16}
-                />
-              )}
+              <ProjectMark
+                name={props.projectName}
+                {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
+              />
               <span>{props.projectName}</span>
             </span>
           )}

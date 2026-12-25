@@ -109,6 +109,21 @@ describe("EnvironmentGitGroup", () => {
     expect(screen.getByText("−0")).not.toHaveClass("environment-git-group__deletions");
   });
 
+  it("names the files, not zero lines, when only new or binary files changed", () => {
+    renderGroup({
+      observation: {
+        ...readyObservation,
+        changes: "dirty",
+        changedFileCount: 3,
+        insertions: 0,
+        deletions: 0,
+      },
+    });
+
+    expect(screen.getByText("3 files")).toBeVisible();
+    expect(screen.queryByText(/[+−]0/)).not.toBeInTheDocument();
+  });
+
   it("keeps a clean tree clean even when the host reported zero counts", () => {
     renderGroup({
       observation: { ...readyObservation, changes: "clean", insertions: 0, deletions: 0 },

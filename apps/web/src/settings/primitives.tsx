@@ -14,6 +14,7 @@ import {
 import type { SettingsScope } from "./registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import "./settings-skeleton.css";
 
 const SCOPE_LABELS: Readonly<Record<SettingsScope, string>> = {
   app: "This app",
@@ -34,6 +35,20 @@ export function scopeLabel(scope: SettingsScope): string {
  * computer the heading names the destination in place of local labels.
  */
 export const SettingsPageScope = createContext<SettingsScope | "remote" | undefined>(undefined);
+
+/**
+ * The setting a link or a search result named. A row that is not told whether
+ * it is focused reads it here, so a link reaches every row by its id and none
+ * is missed because a page forgot to pass it on.
+ */
+export const SettingsLinkedSetting = createContext<string | undefined>(undefined);
+
+/**
+ * The setting the linked one is part of. Its row stands in for a part that is
+ * not drawn now (a bucket's fields while no store is chosen), so the link
+ * opens the place on the page where the part would be.
+ */
+export const SettingsLinkedWhole = createContext<string | undefined>(undefined);
 
 export interface ScopeIndicatorProps {
   readonly scope: SettingsScope;
@@ -107,25 +122,72 @@ export function useRevealedFocus(rowRef: RefObject<HTMLElement | null>, focused:
   useEffect(() => {
     const row = rowRef.current;
     if (!focused || row === null) return;
-    const land = () => {
-      const control = row.querySelector<HTMLElement>(
-        ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled):not([aria-disabled="true"])',
-      );
-      if (control !== null) {
-        control.focus();
-        control.scrollIntoView?.({ block: "center" });
-      } else {
-        row.focus();
-        row.scrollIntoView?.({ block: "center" });
-      }
-    };
-    if (!revealSettingsAncestors(row)) {
-      land();
-      return;
-    }
-    const frame = requestAnimationFrame(land);
-    return () => cancelAnimationFrame(frame);
+    return landOn(row, firstControl(row) ?? row);
   }, [focused, rowRef]);
+}
+
+function firstControl(row: HTMLElement): HTMLElement | null {
+  return row.querySelector<HTMLElement>(
+    ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled):not([aria-disabled="true"])',
+  );
+}
+
+/** Opens what holds `row`, then focuses `target` and scrolls to it. Returns the clean-up. */
+function landOn(row: HTMLElement, target: HTMLElement): (() => void) | undefined {
+  const land = () => {
+    target.focus();
+    target.scrollIntoView?.({ block: "center" });
+  };
+  if (!revealSettingsAncestors(row)) {
+    land();
+    return undefined;
+  }
+  const frame = requestAnimationFrame(land);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * Lands on the row of a whole setting when the link named a part of it that is
+ * not drawn. A part that is drawn later takes the focus itself.
+ */
+function useStandInFocus(rowRef: RefObject<HTMLElement | null>, settingId: string) {
+  const linked = useContext(SettingsLinkedSetting);
+  const whole = useContext(SettingsLinkedWhole);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (linked === undefined || whole !== settingId || row === null) return;
+    if (document.querySelector(`[data-setting-id="${linked}"]`) !== null) return;
+    return landOn(row, firstControl(row) ?? row);
+  }, [linked, rowRef, settingId, whole]);
+}
+
+/**
+ * Where a link lands on a whole section or list rather than on one row. A list
+ * of what happened is landed on as itself (`landsOn="section"`): its first
+ * control undoes something, which a link must not leave under Enter.
+ */
+export function SettingAnchor(props: {
+  readonly settingId: string;
+  readonly focused?: boolean;
+  readonly className?: string;
+  readonly landsOn?: "control" | "section";
+  readonly children: ReactNode;
+}) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const linkedSetting = useContext(SettingsLinkedSetting);
+  const focused = props.focused ?? linkedSetting === props.settingId;
+  const whole = props.landsOn === "section";
+  useRevealedFocus(anchor, focused && !whole);
+  useStandInFocus(anchor, props.settingId);
+  useEffect(() => {
+    if (!focused || !whole || anchor.current === null) return;
+    return landOn(anchor.current, anchor.current);
+  }, [focused, whole]);
+  return (
+    <div className={props.className} data-setting-id={props.settingId} ref={anchor} tabIndex={-1}>
+      {props.children}
+    </div>
+  );
 }
 
 export interface SettingRowProps {
@@ -195,7 +257,7 @@ export function SettingRow({
   htmlFor,
   description,
   scope,
-  focused = false,
+  focused: focusedHere,
   labelledBySection = false,
   more,
   defaultValue,
@@ -205,9 +267,12 @@ export function SettingRow({
 }: SettingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const pageScope = useContext(SettingsPageScope);
+  const linkedSetting = useContext(SettingsLinkedSetting);
+  const focused = focusedHere ?? linkedSetting === settingId;
   const spokenLabel = settingRowSpokenLabel(label, accessibleLabel);
 
   useRevealedFocus(rowRef, focused);
+  useStandInFocus(rowRef, settingId);
 
   // A no-break space ties More to the sentence's last word, so a full line
   // carries the word down with it instead of leaving More on a line alone.
@@ -436,11 +501,18 @@ export interface SettingsSectionProps {
   readonly id?: string;
   readonly className?: string;
   /**
-   * A destructive section. It sits last on its page and its card holds the
+   * A destructive section. It sits last on its page and its box holds the
    * destructive row; the heading keeps its ink, so danger is carried by the
    * placement and the confirm control, not by a coloured label.
    */
   readonly tone?: "danger";
+  /**
+   * Draws the section's group as a box. A section is a heading, a hairline and
+   * its rows on the page's ground; a box is for what is an object of its own: a
+   * live preview, the Thread rows editor, a set-up card. A `danger` section is
+   * always boxed.
+   */
+  readonly boxed?: boolean;
   /** Ghost actions that act on the whole section, on the label's own line. */
   readonly actions?: ReactNode;
   /**
@@ -449,6 +521,8 @@ export interface SettingsSectionProps {
    * one after a row's label read as two kinds of mark.
    */
   readonly badge?: ReactNode;
+  /** The service's own mark, at 16px, before its name. */
+  readonly mark?: ReactNode;
   /**
    * The region's accessible name when it differs from the visible label: the
    * provider list is labelled "Configured providers" and named "Providers".
@@ -472,8 +546,9 @@ export interface SettingsCollapse {
 
 /**
  * The shared section of every Settings page: a label, an optional one-line
- * description in muted ink, then one grouped card that holds the rows. The
- * caller provides the rows, facts, or a specialist editor as children.
+ * description in muted ink, a hairline, then the rows on the page's ground,
+ * their text on the label's left edge. The caller provides the rows, facts, or
+ * a specialist editor as children.
  */
 export function SettingsSection({
   title,
@@ -482,8 +557,10 @@ export function SettingsSection({
   id,
   className,
   tone,
+  boxed = tone === "danger",
   actions,
   badge,
+  mark,
   ariaLabel,
   collapse,
 }: SettingsSectionProps) {
@@ -514,6 +591,7 @@ export function SettingsSection({
       className={`settings-card-section settings-card-section--open${
         collapsible && !open ? " settings-card-section--collapsed" : ""
       }${className === undefined ? "" : ` ${className}`}`}
+      data-boxed={boxed ? "true" : undefined}
       data-settings-fold={collapsible ? (open ? "open" : "closed") : undefined}
       data-tone={tone}
       id={anchorId}
@@ -542,7 +620,14 @@ export function SettingsSection({
           )}
         </div>
       ) : actions === undefined && badge === undefined ? (
-        <h2 id={titleId}>{title}</h2>
+        <h2 id={titleId}>
+          {mark === undefined ? null : (
+            <span aria-hidden="true" className="settings-section-mark">
+              {mark}
+            </span>
+          )}
+          {title}
+        </h2>
       ) : (
         <div className="settings-section-head">
           <h2 id={titleId}>{title}</h2>
@@ -561,10 +646,10 @@ export function SettingsSection({
 }
 
 /**
- * A section whose card holds free-form content (a form, a list of devices, a
- * map) rather than a list of {@link SettingRow}s. It is the same section as
+ * A section that holds free-form content (a form, a list of devices, a map)
+ * rather than a list of {@link SettingRow}s. It is the same section as
  * {@link SettingsSection}, so it takes the same label, description, anchor, and
- * danger tone; only the card pads itself.
+ * danger tone; only its body pads itself.
  */
 export function SettingsPanel(props: {
   readonly title: string;
@@ -572,6 +657,7 @@ export function SettingsPanel(props: {
   readonly children: ReactNode;
   readonly id?: string;
   readonly tone?: "default" | "danger";
+  readonly boxed?: boolean;
   readonly collapse?: SettingsCollapse;
 }) {
   return (
@@ -581,6 +667,7 @@ export function SettingsPanel(props: {
       {...(props.description === undefined ? {} : { description: props.description })}
       {...(props.id === undefined ? {} : { id: props.id })}
       {...(props.tone === "danger" ? { tone: "danger" as const } : {})}
+      {...(props.boxed === undefined ? {} : { boxed: props.boxed })}
       title={props.title}
     >
       <div className="settings-panel__body">{props.children}</div>
@@ -604,24 +691,115 @@ export function SettingsFactList(props: {
 }
 
 /**
- * What a list says while it has nothing: one grey line where its rows would
- * be, at the row's inset, in the row label's size. Put it as the group's
- * first row; on its own in a section it draws as a one-row group. Every empty
- * list in Settings says it this way, never in a box or centred.
+ * What a list says while it has nothing, or why a section's rows are not
+ * there: one grey line where its rows would be, at the row's inset, in the row
+ * label's size, with the one thing to do about it at the line's end. Put it as
+ * the group's first row, inside the section it speaks for; on its own in a
+ * section it draws as a one-row group. Every empty list in Settings says it
+ * this way, never in a box or centred.
  */
-export function SettingsEmptyRow(props: { readonly children: ReactNode }) {
+export function SettingsEmptyRow(props: {
+  readonly children: ReactNode;
+  readonly action?: ReactNode;
+}) {
+  if (props.action === undefined) {
+    return (
+      <p className="settings-state settings-state--empty setempty" role="status">
+        {props.children}
+      </p>
+    );
+  }
   return (
-    <p className="settings-state settings-state--empty setempty" role="status">
-      {props.children}
-    </p>
+    <div className="settings-state settings-state--empty setempty setempty--action">
+      <p role="status">{props.children}</p>
+      {props.action}
+    </div>
   );
 }
+
+/**
+ * The way to add to a list that already holds something, when adding opens a
+ * form or a dialog: the list's last row, with its secondary button at the row's
+ * end. An empty list has the same button in its {@link SettingsEmptyRow}, and a
+ * list that adds by typing ends in a {@link SettingsAddField}.
+ */
+export function SettingsAddRow(props: { readonly children: ReactNode }) {
+  return <div className="setaddrow">{props.children}</div>;
+}
+
+/**
+ * A whole page with nothing on it yet: one group with the page's own mark, what
+ * the page gives the person and the one button that starts it. A list that is
+ * empty beside others keeps {@link SettingsEmptyRow}.
+ */
+export function SettingsEmptyPage(props: {
+  /**
+   * The page's mark in the navigation rail, at 20px, or the brand marks of what
+   * the page can connect, in one row.
+   */
+  readonly icon: ReactNode;
+  /** `brands` draws `icon` as a row of marks in their own inks, on no tile. */
+  readonly iconKind?: "page" | "brands";
+  readonly title: string;
+  /** One sentence on what it gives the person. */
+  readonly children: ReactNode;
+  readonly action?: ReactNode;
+}) {
+  return (
+    <section aria-label={props.title} className="setpage-empty">
+      <span
+        aria-hidden="true"
+        className={props.iconKind === "brands" ? "setpage-empty__brands" : "setpage-empty__mark"}
+      >
+        {props.icon}
+      </span>
+      <div className="setpage-empty__text">
+        <h2>{props.title}</h2>
+        <p>{props.children}</p>
+      </div>
+      {props.action}
+    </section>
+  );
+}
+
+/**
+ * How something is doing, in a word with its dot: `ok` works, `attention`
+ * needs the person, `failed` did not work, `off` is off or not known yet. The
+ * word stands beside a row's button, where a chip with the button's own fill
+ * read as a second, dimmed button. Mono keeps the shapes and drops the colours.
+ */
+export function SettingsStateWord(props: {
+  readonly tone: "ok" | "attention" | "failed" | "off";
+  readonly children: ReactNode;
+}) {
+  const tone = STATE_WORD_TONE[props.tone];
+  return (
+    <span className="prov-state" {...(tone === undefined ? {} : { "data-tone": tone })}>
+      {props.children}
+    </span>
+  );
+}
+
+const STATE_WORD_TONE = {
+  ok: "ok",
+  attention: "warn",
+  failed: "danger",
+  off: undefined,
+} as const;
 
 export function SettingsState(props: {
   readonly kind: "empty" | "loading" | "error" | "success";
   readonly children: ReactNode;
+  /** The one thing to do about an empty list, at the line's end. */
+  readonly action?: ReactNode;
 }) {
-  if (props.kind === "empty") return <SettingsEmptyRow>{props.children}</SettingsEmptyRow>;
+  if (props.kind === "empty") {
+    return (
+      <SettingsEmptyRow {...(props.action === undefined ? {} : { action: props.action })}>
+        {props.children}
+      </SettingsEmptyRow>
+    );
+  }
   if (props.kind === "error") {
     return (
       <OctantAlert className="settings-state settings-state--error" tone="danger">
@@ -673,21 +851,46 @@ export function SettingsOutputWell(props: {
 }
 
 /**
- * A row's small add form, placed in a {@link SettingRow}'s control slot: the
- * field, a select when the entry needs one, and the button on one line at the
- * row's end, ending on the content edge, while the row's title and description
- * keep the start. A refused entry says why under them. A form with more than
- * two fields opens in `SettingsFormDialog` instead, so the page keeps its rows.
+ * A row's small add form, placed in a {@link SettingRow}'s control slot as the
+ * list's last row: the field, a select when the entry needs one, and the button
+ * on one line at the row's end, ending on the content edge, while the row's
+ * title and description keep the start. Its button is the secondary one on
+ * every list, so a page never lights a white Add beside a grey one. A refused
+ * entry says why under them. A form with more than two fields opens in
+ * `SettingsFormDialog` instead, so the page keeps its rows.
  */
 export function SettingsAddField(props: {
-  /** The field, then the select if there is one, then the button. */
+  /** The field, then the select if there is one, then a second button if it has one. */
   readonly children: ReactNode;
+  /** Adds the entry; the form then draws its own button after the fields. */
+  readonly onAdd?: () => void;
+  /** What the button says; "Add" unless the list has a truer word (Block). */
+  readonly addLabel?: string;
+  /** The button's spoken name where the page has more than one Add. */
+  readonly addName?: string;
+  /** Holds the button back until there is something to add. */
+  readonly addDisabled?: boolean;
   /** Why the last entry was refused, under the line. */
   readonly error?: ReactNode;
 }) {
+  const { onAdd } = props;
   return (
     <div className="setadd">
-      <div className="setadd__line">{props.children}</div>
+      <div className="setadd__line">
+        {props.children}
+        {onAdd === undefined ? null : (
+          <OctantButton
+            {...(props.addName === undefined ? {} : { "aria-label": props.addName })}
+            disabled={props.addDisabled === true}
+            onClick={() => onAdd()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {props.addLabel ?? "Add"}
+          </OctantButton>
+        )}
+      </div>
       {props.error}
     </div>
   );

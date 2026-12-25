@@ -12,14 +12,28 @@ import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { SettingsCompactRow, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingAnchor,
+  SettingsCompactRow,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
 
 const REFRESH_MS = 5_000;
 
-/** Every secret a thread may use now, and every secret Octant remembers. */
+type ActiveThreadSecret = ThreadSecretsHostView["active"][number];
+
+/**
+ * Every secret a thread may use now, then every secret Octant remembers, in
+ * one list. Both leave it the same way: the value is deleted, so the button is
+ * a destructive one and asks first.
+ */
 export function ThreadSecretsSettings(props: {
   readonly client: ThreadSecretsClient;
   readonly focusedSetting?: string | undefined;
+  /** Leaves the section out while there is no secret, on a page not set up yet. */
+  readonly hiddenWhileEmpty?: boolean;
 }) {
   const { client, focusedSetting } = props;
   const [view, setView] = useState<ThreadSecretsHostView>();
@@ -27,6 +41,8 @@ export function ThreadSecretsSettings(props: {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [forgetting, setForgetting] = useState<RememberedThreadSecret>();
+  const [revoking, setRevoking] = useState<ActiveThreadSecret>();
+  const opener = useRef<HTMLButtonElement | null>(null);
   // A slow answer must not replace a newer one, such as the list after a Revoke.
   const asked = useRef(0);
 
@@ -65,108 +81,132 @@ export function ThreadSecretsSettings(props: {
     }
   };
 
-  const state = (empty: string) =>
-    view === undefined ? (
-      <SettingsState kind={unread ? "error" : "loading"}>
-        {unread ? "Secrets could not be read from this computer." : "Reading secrets…"}
-      </SettingsState>
-    ) : (
-      <SettingsState kind="empty">{empty}</SettingsState>
-    );
+  const active = view?.active ?? [];
+  const remembered = view?.remembered ?? [];
+  const nothing = active.length === 0 && remembered.length === 0;
+  if (props.hiddenWhileEmpty === true && nothing && !unread && problem === undefined) return null;
+  // A link to a kind of secret that has no row lands on the list itself.
+  const landsOnList =
+    (focusedSetting === "thread-secrets-active" && active.length === 0) ||
+    (focusedSetting === "thread-secrets-remembered" && remembered.length === 0);
 
   return (
     <>
       <SettingsSection
-        description="What the agents in your threads may use now. Revoking one deletes it and its file; a command that already read it keeps what it read."
-        title="Active secrets"
+        description="What agents may use in your threads now, then the secrets Octant remembers. It offers a remembered one only on a card that asks for the same name."
+        title="Thread secrets"
       >
-        {view === undefined || view.active.length === 0 ? (
-          state("No thread has an active secret.")
-        ) : (
-          <div className="setgroup">
-            {view.active.map((secret) => (
-              <SettingsCompactRow
-                focused={focusedSetting === "thread-secrets-active"}
-                key={secret.id}
-                label={secret.label}
-                meta={[
-                  threadSecretTimeLeft(secret),
-                  THREAD_SECRET_SOURCES[secret.source],
-                  secret.threadTitle,
-                  secret.name,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                labelWraps
-                metaWraps
-                settingId="thread-secrets-active"
+        <SettingAnchor
+          className="setgroup"
+          focused={landsOnList}
+          landsOn="section"
+          settingId={
+            focusedSetting === "thread-secrets-remembered"
+              ? "thread-secrets-remembered"
+              : "thread-secrets-active"
+          }
+        >
+          {view === undefined ? (
+            <SettingsState kind={unread ? "error" : "loading"}>
+              {unread ? "Secrets could not be read from this computer." : "Reading secrets…"}
+            </SettingsState>
+          ) : nothing ? (
+            <SettingsEmptyRow>No thread has a secret, and none is remembered.</SettingsEmptyRow>
+          ) : null}
+          {active.map((secret) => (
+            <SettingsCompactRow
+              focused={focusedSetting === "thread-secrets-active"}
+              key={secret.id}
+              label={secret.label}
+              meta={[
+                threadSecretTimeLeft(secret),
+                THREAD_SECRET_SOURCES[secret.source],
+                secret.threadTitle,
+                secret.name,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              labelWraps
+              metaWraps
+              settingId="thread-secrets-active"
+            >
+              <OctantButton
+                aria-label={`Revoke ${secret.label}, ${secret.name}`}
+                disabled={busy}
+                onClick={(event) => {
+                  opener.current = event.currentTarget;
+                  setRevoking(secret);
+                }}
+                size="sm"
+                type="button"
+                variant="destructive"
               >
-                <OctantButton
-                  aria-label={`Revoke ${secret.label}, ${secret.name}`}
-                  disabled={busy}
-                  onClick={() =>
-                    void run(
-                      { kind: "revoke", threadId: secret.threadId, secretId: secret.id },
-                      `${secret.label} could not be revoked. Try again.`,
-                    )
-                  }
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Revoke
-                </OctantButton>
-              </SettingsCompactRow>
-            ))}
-          </div>
-        )}
+                Revoke
+              </OctantButton>
+            </SettingsCompactRow>
+          ))}
+          {remembered.map((secret) => (
+            <SettingsCompactRow
+              focused={focusedSetting === "thread-secrets-remembered"}
+              key={secret.id}
+              label={secret.name}
+              labelWraps
+              metaWraps
+              meta={`Remembered · ${
+                secret.source === "pasted"
+                  ? "In this computer's credential store"
+                  : "The address of a 1Password item"
+              }`}
+              settingId="thread-secrets-remembered"
+            >
+              <OctantButton
+                aria-label={`Forget ${secret.name}`}
+                disabled={busy}
+                onClick={(event) => {
+                  opener.current = event.currentTarget;
+                  setForgetting(secret);
+                }}
+                size="sm"
+                type="button"
+                variant="destructive"
+              >
+                Forget
+              </OctantButton>
+            </SettingsCompactRow>
+          ))}
+        </SettingAnchor>
         <div aria-live="polite">
           {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
         </div>
       </SettingsSection>
 
-      <SettingsSection
-        description="Secrets you chose to remember. Octant offers one only on a card that asks for the same name, and uses it only when you pick it there."
-        title="Remembered secrets"
-      >
-        {view === undefined || view.remembered.length === 0 ? (
-          state("Octant remembers no secret.")
-        ) : (
-          <div className="setgroup">
-            {view.remembered.map((secret) => (
-              <SettingsCompactRow
-                focused={focusedSetting === "thread-secrets-remembered"}
-                key={secret.id}
-                label={secret.name}
-                labelWraps
-                metaWraps
-                meta={
-                  secret.source === "pasted"
-                    ? "In this computer's credential store"
-                    : "The address of a 1Password item"
-                }
-                settingId="thread-secrets-remembered"
-              >
-                <OctantButton
-                  aria-label={`Forget ${secret.name}`}
-                  disabled={busy}
-                  onClick={() => setForgetting(secret)}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Forget
-                </OctantButton>
-              </SettingsCompactRow>
-            ))}
-          </div>
+      <OctantDialogPresence>
+        {revoking === undefined ? null : (
+          <OctantConfirmDialog
+            confirmLabel="Revoke secret"
+            destructive
+            onCancel={() => setRevoking(undefined)}
+            onConfirm={() => {
+              const { id, label, threadId } = revoking;
+              setRevoking(undefined);
+              void run(
+                { kind: "revoke", threadId, secretId: id },
+                `${label} could not be revoked. Try again.`,
+              );
+            }}
+            pending={busy}
+            restoreFocus={opener}
+            title={`Revoke ${revoking.label}?`}
+          >
+            The thread loses it at once, and the secret and its file are deleted from this computer.
+            A command that already read it keeps what it read.
+          </OctantConfirmDialog>
         )}
-      </SettingsSection>
-
+      </OctantDialogPresence>
       <OctantDialogPresence>
         {forgetting === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel="Forget"
+            confirmLabel="Forget secret"
             destructive
             onCancel={() => setForgetting(undefined)}
             onConfirm={() => {
@@ -175,6 +215,7 @@ export function ThreadSecretsSettings(props: {
               void run({ kind: "forget", id }, `${name} could not be forgotten. Try again.`);
             }}
             pending={busy}
+            restoreFocus={opener}
             title={`Forget ${forgetting.name}?`}
           >
             {forgetting.source === "pasted"

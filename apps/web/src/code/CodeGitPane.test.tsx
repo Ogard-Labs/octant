@@ -12,7 +12,7 @@ import {
 } from "./CodeDeliveryPane.test-fixtures";
 
 describe("CodeGitPane", () => {
-  it("names each change in a word and stages a file when it is ticked into the commit", async () => {
+  it("marks each change with its letter, says the word in its name, and stages a file when it is ticked into the commit", async () => {
     const client = codeClient();
     render(
       <CodeGitPane
@@ -26,8 +26,10 @@ describe("CodeGitPane", () => {
     );
 
     expect(screen.getByText("feature/delivery")).toBeVisible();
-    expect(screen.getAllByText("Changed")).toHaveLength(2);
-    expect(screen.queryByText("M")).not.toBeInTheDocument();
+    expect(screen.getAllByText("M")).toHaveLength(2);
+    expect(
+      screen.getAllByRole("button", { name: /^Show the changes in .* \(changed/ }),
+    ).toHaveLength(2);
     expect(screen.getByRole("checkbox", { name: "Include src/staged.ts" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Include src/changed.ts" })).not.toBeChecked();
     expect(screen.queryByRole("button", { name: /0 files/ })).not.toBeInTheDocument();
@@ -69,11 +71,21 @@ describe("CodeGitPane", () => {
 
     const first = await screen.findByRole("region", { name: "Changes in src/changed.ts" });
     expect(first).toHaveTextContent("const answer = 42;");
-    await user.click(screen.getByRole("button", { name: "Show the changes in src/staged.ts" }));
+    // The letter says what happened for the eye, the name says it in a word,
+    // and the row counts its own lines.
+    const chosen = screen.getByRole("button", {
+      name: "Show the changes in src/changed.ts (changed)",
+    });
+    const row = chosen.closest("li");
+    expect(row).toHaveTextContent(/^M/);
+    expect(row).toHaveTextContent(/\+1−1$/);
+    await user.click(
+      screen.getByRole("button", { name: /^Show the changes in src\/staged\.ts \(/ }),
+    );
     const second = await screen.findByRole("region", { name: "Changes in src/staged.ts" });
     expect(second).toHaveTextContent("export const staged = true;");
     expect(
-      screen.getByRole("button", { name: "Show the changes in src/staged.ts" }),
+      screen.getByRole("button", { name: /^Show the changes in src\/staged\.ts \(/ }),
     ).toHaveAttribute("aria-current", "true");
   });
 
@@ -102,7 +114,9 @@ describe("CodeGitPane", () => {
     const first = await screen.findByRole("region", { name: "Changes in src/changed.ts" });
     expect(first).toHaveTextContent("const answer = 42;");
     expect(first).toHaveTextContent("This diff is truncated and is not complete.");
-    await user.click(screen.getByRole("button", { name: "Show the changes in src/staged.ts" }));
+    await user.click(
+      screen.getByRole("button", { name: /^Show the changes in src\/staged\.ts \(/ }),
+    );
     const second = await screen.findByRole("region", { name: "Changes in src/staged.ts" });
     expect(second).toHaveTextContent("This file's diff is not shown");
     expect(second).toHaveTextContent("it was cut before staged.ts");
@@ -267,6 +281,111 @@ describe("CodeGitPane", () => {
     );
   });
 
+  it("marks a partly staged file and the list's head as mixed, and includes the rest when either is pressed", async () => {
+    const client = codeClient();
+    const status = [
+      { path: "src/part.ts", index: "M", worktree: "M" },
+      { path: "src/staged.ts", index: "M", worktree: " " },
+      { path: "src/changed.ts", index: " ", worktree: "M" },
+    ];
+    const pane = (entries: ReadonlyArray<unknown>) => (
+      <CodeGitPane
+        client={client}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, status: entries } as never}
+        scope={scope}
+      />
+    );
+    const { rerender } = render(pane(status));
+
+    expect(screen.getByText("2 included")).toBeVisible();
+    expect(screen.getByTitle("changed, partly included")).toHaveTextContent("M");
+    const part = screen.getByRole("checkbox", { name: "Include src/part.ts" });
+    const head = screen.getByRole("checkbox", { name: "Include every file" });
+    expect(part).toBePartiallyChecked();
+    expect(head).toBePartiallyChecked();
+    expect(screen.getByRole("checkbox", { name: "Include src/staged.ts" })).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Include src/changed.ts" }),
+    ).not.toBePartiallyChecked();
+
+    fireEvent.click(part);
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "stage-git", paths: ["src/part.ts"] }),
+      ),
+    );
+    await waitFor(() => expect(head).toBeEnabled());
+    fireEvent.click(head);
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "stage-git", paths: ["src/part.ts", "src/changed.ts"] }),
+      ),
+    );
+
+    rerender(pane(status.map((entry) => ({ ...entry, index: "M", worktree: " " }))));
+    expect(screen.getByRole("checkbox", { name: "Leave every file out" })).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Leave every file out" }),
+    ).not.toBePartiallyChecked();
+    rerender(pane(status.map((entry) => ({ ...entry, index: " ", worktree: "M" }))));
+    expect(screen.getByText("None included")).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Include every file" })).not.toBePartiallyChecked();
+  });
+
+  it("leaves a conflicted file out of the count and unticked until it is ticked as settled", async () => {
+    const client = codeClient();
+    const conflict = { path: "src/both.ts", index: "U", worktree: "U" };
+    const { rerender } = render(
+      <CodeGitPane
+        client={client}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, status: [conflict] } as never}
+        scope={scope}
+      />,
+    );
+    const box = screen.getByRole("checkbox", { name: "Include src/both.ts" });
+    expect(screen.getByTitle("conflict")).toHaveTextContent("!");
+    expect(screen.getByText("None included")).toBeVisible();
+    expect(box).not.toBeChecked();
+    expect(box).not.toBePartiallyChecked();
+    expect(screen.getByRole("button", { name: "Commit" })).toBeDisabled();
+
+    // The host compares a commit with everything Git lists in its index, so
+    // Git's own refusal is what the person reads while a conflict stands.
+    const staged = { path: "src/staged.ts", index: "M", worktree: " " };
+    rerender(
+      <CodeGitPane
+        client={client}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, status: [conflict, staged] } as never}
+        scope={scope}
+      />,
+    );
+    expect(screen.getByText("1 included")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "Merge" } });
+    fireEvent.click(screen.getByRole("button", { name: "Commit 1 file" }));
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "commit-git", stagedSummary: [conflict, staged] }),
+      ),
+    );
+
+    await waitFor(() => expect(box).toBeEnabled());
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "stage-git", paths: ["src/both.ts"] }),
+      ),
+    );
+  });
+
   it("sends both halves of a staged rename so the rename cannot half-apply", async () => {
     const client = codeClient();
     const renamed: typeof gitObservation = {
@@ -286,7 +405,10 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    expect(screen.getByText("Renamed")).toBeVisible();
+    expect(screen.getByText("R")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /^Show the changes in src\/new\.ts \(renamed/ }),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "Include src/new.ts" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
@@ -482,7 +604,7 @@ describe("CodeGitPane", () => {
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /Stage needs an identity.*Settings.*Your profile/i,
+      /Stage needs an identity.*Settings.*General/i,
     );
   });
 
@@ -533,7 +655,7 @@ describe("CodeGitPane", () => {
     expect(screen.queryByText(/stage completed/i)).not.toBeInTheDocument();
   });
 
-  it("offers Change mode beside the Plan-mode notice and opens the mode menu without changing mode", () => {
+  it("offers Change access beside the Plan-mode notice and opens the Access menu without changing mode", () => {
     const client = codeClient();
     const onOpenModeMenu = vi.fn();
     render(
@@ -548,8 +670,10 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    expect(screen.getByText("Plan mode is read-only. Git mutation is unavailable.")).toBeVisible();
-    const changeMode = screen.getByRole("button", { name: "Change mode" });
+    expect(
+      screen.getByText("Plan access is read-only. Git mutation is unavailable."),
+    ).toBeVisible();
+    const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);
     expect(onOpenModeMenu).toHaveBeenCalledOnce();

@@ -386,13 +386,13 @@ const REFUSAL_MESSAGES: Readonly<
   "sandbox-read-denied":
     "Sandbox restrictions block this host-owned file read. Continue without language diagnostics for it.",
   "no-reach": "This thread cannot read its checkout from here.",
-  "turned-off": "Language services are turned off in Settings › Code.",
+  "turned-off": "Language services are turned off in Settings › Editor & terminal.",
   "no-language-server": "No language server reads this kind of file.",
   "confinement-unavailable":
     "The host cannot confine a language server, so none runs. Continue without it.",
   "unsupported-platform": "This operation cannot run inside the Windows sandbox yet.",
   "plan-read-only":
-    "The language server for this file runs repository tooling, which Plan refuses.",
+    "The language server for this file runs repository tooling, which Plan access refuses.",
   "local-host-required":
     "The language server for this file runs repository tooling, which only the person at the machine can start.",
   "approval-required": "The language server for this file needs the person's approval to start.",

@@ -1,4 +1,4 @@
-import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import {
   runningProgramMarkLabel,
@@ -7,12 +7,21 @@ import {
   useRunningPrograms,
 } from "../code/terminalRunningPrograms";
 import type { OctantMenuItem } from "../ui/base/OctantMenu";
-import { X } from "../ui/icons";
-import { useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { ChevronLeft, X } from "../ui/icons";
+import { useSidebarDrawerViewport } from "./useShellPresentation";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { BrowserPagesContext } from "./browserPages";
 import { DockToolIcon } from "./dockToolIcons";
 import { environmentApart } from "./dockEnvironmentCard";
-import { FloatingEnvironment } from "./FloatingEnvironment";
+import { FloatingEnvironment, type EnvironmentStand } from "./FloatingEnvironment";
 import { IconButton } from "./IconButton";
 import type { PageIconState } from "./PageFavicon";
 import {
@@ -30,6 +39,7 @@ import {
 } from "./rightUtilityDockModel";
 import { SidePanelWindowToggles } from "./PaneDockTools";
 import { SidePanelPanes, type SidePanelPaneContent } from "./SidePanelPanes";
+import { useDockToolStates, type DockLiveThread } from "./useDockToolStates";
 import {
   SidePanelEmptyPicker,
   SidePanelTabBar,
@@ -41,10 +51,6 @@ import {
  * mounts within the press, so this only has to outlast a slow commit.
  */
 const NEW_PAGE_KEYBOARD_MS = 500;
-
-function unavailableMessage(): string {
-  return "The active pane holds no compatible thread. Focus a thread pane to restore its tools.";
-}
 
 /** What the side panel does with its tabs beyond choosing and closing one. */
 export interface DockPanelControls {
@@ -77,6 +83,8 @@ export interface DockPanelControls {
   readonly onMinimizeBrowser?: () => void;
   /** The + at the end of the tab bar. */
   readonly add: SidePanelAddMenuProps;
+  /** The panel's thread, for the live word beside a tool in the lists that open one. */
+  readonly thread?: DockLiveThread;
 }
 
 export interface RightUtilityDockSurfaceProps {
@@ -104,8 +112,6 @@ export interface RightUtilityDockSurfaceProps {
   /** What a Browser page shows: its title, else its host; absent before a page loads. */
   readonly pageTitle?: (tabId: string) => string | undefined;
   readonly onSelectSurface: (tabId: string) => void;
-  /** What the panel shows under its bar while no tool is open. */
-  readonly overview?: ReactNode;
   readonly plan?: ReactNode;
   readonly resolution: RightUtilityDockResolution;
   readonly navigator?: ReactNode;
@@ -141,6 +147,21 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     ...(panel.browserPage === undefined ? {} : { browserPage: panel.browserPage }),
   };
   const environmentTab = props.tabs.find((tab) => surfaceOf(tab) === "environment");
+  // Environment can stand in this panel's column, under its bar. Then no tool
+  // is in view, so no tab reads as the open one.
+  const [environmentStand, setEnvironmentStand] = useState<EnvironmentStand>("apart");
+  const onStand = useCallback((stand: EnvironmentStand) => setEnvironmentStand(stand), []);
+  const inspecting = environmentTab !== undefined && environmentStand !== "apart";
+  /** Asking for a tool Environment stands over closes Environment, so the tool can be seen. */
+  function takeColumnBack() {
+    if (environmentTab !== undefined && environmentStand === "covering") {
+      props.onCloseTab(environmentTab.id);
+    }
+  }
+  function selectTab(tabId: string) {
+    takeColumnBack();
+    props.onSelectSurface(tabId);
+  }
   const toolTabs = props.tabs.filter((tab) => tab !== environmentTab);
   // The Browser is one tab of the bar however many pages it holds: it stands at
   // its first page's place and answers to the page that comes back with it.
@@ -153,6 +174,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const blanks = pages.filter((page) => page.title === undefined);
   const blank = blanks.find((page) => page.id === browserPageId) ?? blanks[0];
   function chooseTool(surface: RightUtilityDockSurfaceId) {
+    takeColumnBack();
     if (surface === "browser" && blank !== undefined) {
       const tool = panel.add.tools.find((entry) => entry.id === surface);
       if (
@@ -194,6 +216,8 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         ? []
         : [front]
       : shownUtilityTabIds(displayed).filter((id) => id !== environmentTab?.id);
+  const live = useDockToolStates(panel.thread, shown.length === 0 && !inspecting);
+  const phone = useSidebarDrawerViewport();
   // Closing the tab that held the keyboard hands it to the tab now in front,
   // else to the + so the keyboard keeps its place in the bar.
   const [refocus, setRefocus] = useState(0);
@@ -282,6 +306,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     const index = barTabs.findIndex((tab) => entryId(tab) === tabId);
     const tab = barTabs[index];
     if (tab === undefined) return;
+    if (value === "beside" || value === "alone") takeColumnBack();
     if (value === "beside") panel.onShowBeside(tabId);
     else if (value === "alone") panel.onShowAlone(tabId);
     else if (value === "to-bottom") panel.onMoveToBottom?.(surfaceOf(tab));
@@ -331,10 +356,10 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     const tool = dockTabSurface(tab);
     if (refused(tool.id)) {
       return (
-        <OctantEmpty
-          message={unavailableMessage()}
-          state="neutral"
-          title={`${tool.label} is unavailable`}
+        <ToolUnavailable
+          reason="Select a thread to use this tool."
+          title={toolCannotOpen(tool.id)}
+          tool={tool.id}
         />
       );
     }
@@ -384,7 +409,10 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
 
   const card =
     environmentTab === undefined ? null : (
+      // Keyed: it stands first or last of its siblings by where it is drawn.
       <FloatingEnvironment
+        key="environment"
+        onStand={onStand}
         tools={
           narrow || panel.held || (barTabs.length === 0 && !panel.asked)
             ? undefined
@@ -414,16 +442,28 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     );
   }
   const frontSurface = toolTabs.find((tab) => tab.id === front);
+  const toggles = <SidePanelWindowToggles />;
+  // Over the whole width of a phone the sheet is a page to go back from.
+  const close =
+    props.onClose === undefined ? null : (
+      <IconButton
+        className="side-panel-bar__close window-no-drag"
+        icon={phone ? ChevronLeft : X}
+        label={phone ? "Back to thread" : "Close side panel"}
+        onClick={props.onClose}
+        ref={props.closeButtonRef}
+      />
+    );
   return (
     <div
       className="right-utility-dock__surface"
       data-dock-surface={frontSurface === undefined ? "empty" : surfaceOf(frontSurface)}
       ref={root}
     >
-      {card}
       <SidePanelTabBar
-        activeTabId={front}
-        add={{ ...panel.add, onChoose: chooseTool }}
+        activeTabId={inspecting ? undefined : front}
+        shownTabIds={inspecting ? [] : shown}
+        add={{ ...panel.add, states: live.states, onChoose: chooseTool }}
         menuFor={menuFor}
         onClose={closeEntry}
         onMenu={runMenu}
@@ -433,7 +473,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
               onMove: (tabId: string, neighbourId: string, after: boolean) =>
                 moveNextTo(tabId, neighbourId, after),
             })}
-        onSelect={props.onSelectSurface}
+        onSelect={selectTab}
         sheet={narrow}
         tabs={barTabs.map((tab) => {
           const surface = surfaceOf(tab);
@@ -448,27 +488,16 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
             icon: <DockToolIcon surface={surface} />,
           };
         })}
-        trailing={
-          props.onClose !== undefined ? (
-            <IconButton
-              className="side-panel-bar__close window-no-drag"
-              icon={X}
-              label="Close side panel"
-              onClick={props.onClose}
-              ref={props.closeButtonRef}
-            />
-          ) : (
-            <SidePanelWindowToggles />
-          )
-        }
+        {...(phone && close !== null ? { leading: close } : { trailing: close ?? toggles })}
       />
       <div className="dock-body right-utility-dock__content">
         {shown.length === 0 ? (
-          panel.add.tools.length > 0 || (panel.add.references?.length ?? 0) > 0 ? (
-            <SidePanelEmptyPicker {...panel.add} />
-          ) : (
-            <div className="dock-start">{props.overview}</div>
-          )
+          <SidePanelEmptyPicker
+            {...panel.add}
+            onChoose={chooseTool}
+            references={live.pullRequests}
+            states={live.states}
+          />
         ) : (
           <SidePanelPanes
             focusedTabId={front}
@@ -481,6 +510,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
           />
         )}
       </div>
+      {card}
     </div>
   );
 }

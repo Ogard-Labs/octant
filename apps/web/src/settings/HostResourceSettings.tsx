@@ -42,15 +42,15 @@ function keepAwakeStatusLine(status: KeepAwakeStatus | undefined): string {
   if (status === undefined) return "Checking sleep-prevention status…";
   if (status.state === "active") return status.summary;
   if (status.state === "unavailable") {
-    return "Unavailable — this computer did not allow preventing sleep.";
+    return "This computer did not let Octant prevent sleep.";
   }
   if (status.reason === "disabled") {
-    return "Off — this computer may sleep while agents work.";
+    return "Off. This computer may sleep while agents work.";
   }
   if (status.reason === "on-battery") {
-    return "Idle — on battery power.";
+    return "Idle. This computer is on battery power.";
   }
-  return "Idle — no agent work running.";
+  return "Idle. No agent work is running.";
 }
 
 export function HostResourceSettings({
@@ -162,9 +162,8 @@ export function HostResourceSettings({
   };
   if (settings === undefined && !loading)
     return (
-      <OctantAlert tone="danger">
+      <OctantAlert onRetry={() => void load()} tone="danger">
         {error}
-        <OctantButton onClick={() => void load()}>Retry</OctantButton>
       </OctantAlert>
     );
   // While the limits load the section is drawn whole, its rows in place with
@@ -179,16 +178,10 @@ export function HostResourceSettings({
     (draft.mode !== savedPolicy.mode ||
       draft.maxCommands !== savedPolicy.maxCommands ||
       draft.maxWorkers !== savedPolicy.maxWorkers ||
-      draft.maxAgents !== savedPolicy.maxAgents ||
       draft.cpuTargetPercent !== savedPolicy.cpuTargetPercent ||
       draft.memoryReservePercent !== savedPolicy.memoryReservePercent);
   const limits: ReadonlyArray<{
-    readonly key:
-      | "maxCommands"
-      | "maxWorkers"
-      | "maxAgents"
-      | "cpuTargetPercent"
-      | "memoryReservePercent";
+    readonly key: "maxCommands" | "maxWorkers" | "cpuTargetPercent" | "memoryReservePercent";
     readonly label: string;
     readonly description: string;
     readonly more: string;
@@ -208,14 +201,6 @@ export function HostResourceSettings({
       label: "Total test workers",
       description: "Shared worker budget for managed commands.",
       more: "Supported Vitest versions inherit their allocation. Claude and Codex inherit conservative test-worker defaults at launch. Native CLI delegation, arbitrary child processes and tools launched outside Octant are not hard-limited by these controls, and test-worker settings only apply to supported runners that preserve the launch environment.",
-      min: 1,
-      max: 16,
-    },
-    {
-      key: "maxAgents",
-      label: "Agents",
-      description: "Maximum Octant-managed agents across this computer.",
-      more: "Per-thread limits still apply.",
       min: 1,
       max: 16,
     },
@@ -302,8 +287,8 @@ export function HostResourceSettings({
           label="Apply limits"
           description={
             draftDirty
-              ? "Unsaved changes. Saved on this computer; applies to the next launch."
-              : "Saved on this computer; applies to the next launch."
+              ? "Not saved yet. A saved change applies to the next launch."
+              : "A saved change applies to the next launch."
           }
           scope="host"
           settingId="resource-save"
@@ -314,10 +299,12 @@ export function HostResourceSettings({
           <OctantButton
             aria-label="Save limits"
             variant="secondary"
-            disabled={saving}
+            disabled={saving || !draftDirty}
             onClick={() =>
               void save({
                 ...draft,
+                // Set on Limits; this form neither shows nor changes it.
+                maxAgents: savedPolicy.maxAgents,
                 ...(settings?.resourcePolicy?.keepAwake === undefined
                   ? {}
                   : { keepAwake: settings.resourcePolicy.keepAwake }),

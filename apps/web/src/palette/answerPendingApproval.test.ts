@@ -130,7 +130,7 @@ describe("answering a listed approval", () => {
       kind: "provider-turn-state",
       operationId: "x",
       state: "failed",
-      failure: { category: "failed", message: "Plan mode cannot approve tools." },
+      failure: { category: "failed", message: "Plan access cannot approve tools." },
     });
 
     const outcome = await answerPendingApproval({
@@ -140,7 +140,7 @@ describe("answering a listed approval", () => {
       codeClient: fake.codeClient,
     });
 
-    expect(outcome).toEqual({ status: "refused", message: "Plan mode cannot approve tools." });
+    expect(outcome).toEqual({ status: "refused", message: "Plan access cannot approve tools." });
   });
 
   it("reports a Code approval whose turn had already ended instead of calling it approved", async () => {

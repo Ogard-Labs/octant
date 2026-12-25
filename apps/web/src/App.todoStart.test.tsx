@@ -100,8 +100,8 @@ async function openUnfiledChatDraft(user: ReturnType<typeof userEvent.setup>) {
   await act(() => vi.dynamicImportSettled());
   await user.click(await screen.findByRole("button", { name: "Project: Launch" }));
   const options = await screen.findByRole("listbox", { name: "Project options" });
-  await user.click(within(options).getByRole("option", { name: /No project/ }));
-  await screen.findByRole("button", { name: "Project: No project" });
+  await user.click(within(options).getByRole("option", { name: /No Project/ }));
+  await screen.findByRole("button", { name: "Project: No Project" });
 }
 
 /**
@@ -294,7 +294,7 @@ describe("starting a thread from a to-do", () => {
     await user.click(
       within(await screen.findByRole("dialog", { name: "Discard this draft?" })).getByRole(
         "button",
-        { name: "Discard" },
+        { name: "Discard draft" },
       ),
     );
     await waitFor(() => expect(screen.queryByRole("region", { name: "New thread" })).toBeNull());

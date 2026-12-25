@@ -1,3 +1,4 @@
+import "../../styles/canvas-bar.css";
 import "../../styles/canvas-design-studio.css";
 import {
   useCallback,
@@ -33,31 +34,26 @@ import {
   type CanvasDesignLayerOp,
 } from "@octant/domain";
 import {
-  Code,
+  ChevronDown,
   Hand,
-  LayoutGrid,
-  Link,
   Maximize2,
   MessageSquare,
-  Minus,
   MousePointer2,
   PanelLeft,
   PanelRight,
   Play,
-  Plus,
-  Redo2,
-  Smartphone,
   Sparkles,
   Square,
   SquareDashed,
   Type,
-  Undo2,
   X,
 } from "../../ui/icons";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../../ui/base/OctantButton";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantMenu, type OctantMenuItem } from "../../ui/base/OctantMenu";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
+import { CanvasHistoryButtons } from "../CanvasHistoryButtons";
+import { BoardZoomControls } from "../blocks/BoardZoomControls";
 import {
   designFrameDimensions,
   type DesignFontRuntime,
@@ -78,7 +74,12 @@ import {
   StudioPhoneDialog,
   StudioStartFromDialog,
 } from "./StudioAgentDialogs";
-import { StudioAssetsPanel, StudioPrototypePanel } from "./StudioSidePanels";
+import {
+  StudioAssetsPanel,
+  StudioPrototypePanel,
+  StudioSidePanel,
+  type StudioSideTab,
+} from "./StudioSidePanels";
 import { printStudioFrames } from "./studioPrintFrames";
 import {
   STUDIO_DEFAULT_BOX_HTML,
@@ -147,7 +148,8 @@ const RESPONSIVE_PIXELS: ReadonlyArray<number> = STUDIO_RESPONSIVE_WIDTHS.map(
   (entry) => entry.width,
 );
 
-type StudioSideTab = "inspect" | "assets" | "prototype";
+/** A menu that stands in the bar wears the bar's ghost button, chevron and all. */
+const BAR_MENU_CLASS = octantButtonClassName({ variant: "ghost" });
 type StudioAgentDialog = "explore" | "start-from" | "phone";
 
 function samePick(left: StudioPick, right: StudioPick): boolean {
@@ -181,6 +183,7 @@ function uniqueFrameId(block: CanvasDesignBlock, base: string): string {
 
 /** The smallest zoom the Studio reaches, by fitting or by zooming out. */
 const MIN_STUDIO_ZOOM = 0.15;
+const MAX_STUDIO_ZOOM = 3;
 
 /** Height kept free under the frame for the floating tool bar. */
 const FLOATING_BAR_ROOM = 56;
@@ -404,7 +407,7 @@ export function DesignStudio({
   allowProjectFonts = false,
   agentEditing = false,
   mode = "dialog",
-  compact = false,
+  compact: inPanel = false,
   readOnly = false,
   shortcutsActive = true,
   canUndo = false,
@@ -443,6 +446,12 @@ export function DesignStudio({
   const [tool, setTool] = useState<StudioTool>("select");
   const [zoom, setZoom] = useState(0.6);
   const [pan, setPan] = useState<{ readonly x: number; readonly y: number }>({ x: 48, y: 36 });
+  // A narrow window's studio, in a tab or expanded, floats its panels over the
+  // board as a side panel's does, rather than leaving no room for the board.
+  const [narrowWindow] = useState(
+    () => globalThis.matchMedia?.("(max-width: 760px)").matches === true,
+  );
+  const compact = inPanel || narrowWindow;
   const [layersOpen, setLayersOpen] = useState(!compact);
   const [inspectorOpen, setInspectorOpen] = useState(!compact);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -1277,19 +1286,6 @@ export function DesignStudio({
     [commitFrameOps, entrances, handleLinkDrawing, prototypeOpen],
   );
 
-  const toggleSide = useCallback(
-    (tab: StudioSideTab) => {
-      if (inspectorOpen && sideTab === tab) {
-        setInspectorOpen(false);
-        return;
-      }
-      setSideTab(tab);
-      setInspectorOpen(true);
-      if (compact) setLayersOpen(false);
-    },
-    [compact, inspectorOpen, sideTab],
-  );
-
   const agentItems = useMemo(() => {
     const items: OctantMenuItem[] = [];
     if (host?.ask !== undefined) {
@@ -1472,7 +1468,7 @@ export function DesignStudio({
         setAskOpen(true);
       } else if (key === "0") handleResetView();
       else if (key === "=" || key === "+") {
-        setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100));
+        setZoom((z) => Math.min(MAX_STUDIO_ZOOM, Math.round((z + 0.1) * 100) / 100));
       } else if (key === "-") {
         setZoom((z) => Math.max(MIN_STUDIO_ZOOM, Math.round((z - 0.1) * 100) / 100));
       } else if (
@@ -1586,53 +1582,45 @@ export function DesignStudio({
       ref={studioRootRef}
       tabIndex={-1}
     >
-      <header className="design-studio__topbar">
-        <div className="design-studio__topbar-left">
-          <OctantTooltip label={layersOpen ? "Hide layers" : "Show layers"} side="bottom">
-            <OctantButton
-              aria-label={layersOpen ? "Hide layers panel" : "Show layers panel"}
-              aria-pressed={layersOpen}
-              onClick={toggleLayers}
-              size="icon"
-              type="button"
-              variant={layersOpen ? "secondary" : "ghost"}
-            >
-              <PanelLeft aria-hidden="true" size={16} />
-            </OctantButton>
-          </OctantTooltip>
-          {/* Each frame's caption on the board names it, so this bar does not:
-              it offers the frame picker when there are several, and in the
-              expanded studio, which has no Canvas bar above it, the design's
-              name. */}
-          {activeFrame !== undefined && block.frames.length > 1 ? (
-            <OctantMenu
-              items={framePickerItems}
-              onValueChange={focusFrame}
-              selectionMode="radio"
-              trigger={
-                <span className="design-studio__title">{`${String(block.frames.length)} frames`}</span>
-              }
-              triggerLabel={`Frames, ${activeFrame.title} active`}
-              value={activeFrameId}
-            />
-          ) : mode === "dialog" ? (
-            <span className="design-studio__title">{block.title}</span>
-          ) : null}
-          {host?.pages !== undefined &&
-          (host.pages.list.length > 1 || (host.pages.onAdd !== undefined && !readOnly)) ? (
-            <OctantMenu
-              {...(host.pages.onAdd === undefined || readOnly
-                ? {}
-                : { actions: [{ label: "New page", onSelect: host.pages.onAdd }] })}
-              items={host.pages.list.map((page) => ({
-                label: page.title,
-                value: page.blockId,
-                ...(page.runsScript ? { description: "Runs script" } : {}),
-              }))}
-              onValueChange={host.pages.onSelect}
-              selectionMode="radio"
-              trigger={
-                <span className="design-studio__title" data-testid="design-studio-pages">
+      {/* The app's one Canvas bar: what is open at its left, history and zoom
+          after it, and what acts on the design at its right. */}
+      <header className="canvas-bar design-studio__topbar">
+        <OctantTooltip label={layersOpen ? "Hide layers" : "Show layers"} side="bottom">
+          <OctantButton
+            aria-label={layersOpen ? "Hide layers panel" : "Show layers panel"}
+            aria-pressed={layersOpen}
+            onClick={toggleLayers}
+            size="icon"
+            type="button"
+            variant={layersOpen ? "secondary" : "ghost"}
+          >
+            <PanelLeft aria-hidden="true" size={16} />
+          </OctantButton>
+        </OctantTooltip>
+        {/* The expanded studio has no Canvas bar above it, so it names the
+            design; in a tab that bar already does. Each frame's caption on the
+            board names the frame, so the frame picker counts them. */}
+        {mode === "dialog" ? (
+          <span className="canvas-bar__name" title={block.title}>
+            {block.title}
+          </span>
+        ) : null}
+        {host?.pages !== undefined &&
+        (host.pages.list.length > 1 || (host.pages.onAdd !== undefined && !readOnly)) ? (
+          <OctantMenu
+            {...(host.pages.onAdd === undefined || readOnly
+              ? {}
+              : { actions: [{ label: "New page", onSelect: host.pages.onAdd }] })}
+            items={host.pages.list.map((page) => ({
+              label: page.title,
+              value: page.blockId,
+              ...(page.runsScript ? { description: "Runs script" } : {}),
+            }))}
+            onValueChange={host.pages.onSelect}
+            selectionMode="radio"
+            trigger={
+              <>
+                <span data-testid="design-studio-pages">
                   {host.pages.list.length > 1
                     ? `Page ${String(
                         host.pages.list.findIndex(
@@ -1641,58 +1629,102 @@ export function DesignStudio({
                       )} of ${String(host.pages.list.length)}`
                     : "1 page"}
                 </span>
+                <ChevronDown aria-hidden="true" size={12} />
+              </>
+            }
+            triggerClassName={BAR_MENU_CLASS}
+            triggerLabel={`Pages, ${block.title} open`}
+            value={host.pages.activeBlockId}
+          />
+        ) : null}
+        {activeFrame !== undefined && block.frames.length > 1 ? (
+          <OctantMenu
+            items={framePickerItems}
+            onValueChange={focusFrame}
+            selectionMode="radio"
+            trigger={
+              <>
+                <span>{`${String(block.frames.length)} frames`}</span>
+                <ChevronDown aria-hidden="true" size={12} />
+              </>
+            }
+            triggerClassName={BAR_MENU_CLASS}
+            triggerLabel={`${String(block.frames.length)} frames, ${activeFrame.title} active`}
+            value={activeFrameId}
+          />
+        ) : null}
+        {running && runView !== undefined ? (
+          <div
+            aria-label="Design or run"
+            className="design-studio__stage-switch"
+            data-testid="design-studio-stage"
+            role="group"
+          >
+            <OctantButton
+              aria-pressed={stage === "design"}
+              data-testid="design-studio-stage-design"
+              onClick={() => setStage("design")}
+              type="button"
+              variant={stage === "design" ? "secondary" : "ghost"}
+            >
+              Design
+            </OctantButton>
+            <OctantButton
+              aria-pressed={stage === "run"}
+              data-testid="design-studio-stage-run"
+              onClick={() => {
+                commitPendingDrafts();
+                setStage("run");
+              }}
+              type="button"
+              variant={stage === "run" ? "secondary" : "ghost"}
+            >
+              Run
+            </OctantButton>
+          </div>
+        ) : null}
+        {stage === "run" ? null : (
+          <span className="canvas-bar__middle">
+            {readOnly ? null : (
+              <CanvasHistoryButtons
+                canRedo={canRedo && onRedo !== undefined}
+                canUndo={canUndo && onUndo !== undefined}
+                onRedo={() => onRedo?.()}
+                onUndo={() => onUndo?.()}
+              />
+            )}
+            <BoardZoomControls
+              atMax={zoom >= MAX_STUDIO_ZOOM}
+              atMin={zoom <= MIN_STUDIO_ZOOM}
+              fitLabel="Fit frame to view (0)"
+              label="Zoom"
+              onFit={handleResetView}
+              onZoomIn={() =>
+                setZoom((z) => Math.min(MAX_STUDIO_ZOOM, Math.round((z + 0.1) * 100) / 100))
               }
-              triggerLabel={`Pages, ${block.title} open`}
-              value={host.pages.activeBlockId}
+              onZoomOut={() =>
+                setZoom((z) => Math.max(MIN_STUDIO_ZOOM, Math.round((z - 0.1) * 100) / 100))
+              }
+              zoom={zoom}
             />
-          ) : null}
-          {running && runView !== undefined ? (
-            <div
-              aria-label="Design or run"
-              className="design-studio__stage-switch"
-              data-testid="design-studio-stage"
-              role="group"
-            >
-              <OctantButton
-                aria-pressed={stage === "design"}
-                data-testid="design-studio-stage-design"
-                onClick={() => setStage("design")}
-                type="button"
-                variant={stage === "design" ? "secondary" : "ghost"}
-              >
-                Design
-              </OctantButton>
-              <OctantButton
-                aria-pressed={stage === "run"}
-                data-testid="design-studio-stage-run"
-                onClick={() => {
-                  commitPendingDrafts();
-                  setStage("run");
-                }}
-                type="button"
-                variant={stage === "run" ? "secondary" : "ghost"}
-              >
-                Run
-              </OctantButton>
-            </div>
-          ) : null}
-          {readOnly ? (
-            <span className="design-studio__readonly-pill" data-testid="design-studio-readonly">
-              History · read-only
-            </span>
-          ) : null}
-          {agentEditing ? (
-            <span
-              className="design-studio__agent-pill"
-              data-testid="design-studio-agent-editing"
-              role="status"
-            >
-              <span aria-hidden="true" className="design-studio__agent-dot" />
-              Agent editing
-            </span>
-          ) : null}
-        </div>
-        <div className="design-studio__topbar-right">
+          </span>
+        )}
+        {readOnly ? (
+          <span className="design-studio__readonly-pill" data-testid="design-studio-readonly">
+            Older version
+          </span>
+        ) : null}
+        {agentEditing ? (
+          <span
+            className="design-studio__agent-pill"
+            data-testid="design-studio-agent-editing"
+            role="status"
+          >
+            <span aria-hidden="true" className="design-studio__agent-dot" />
+            Agent editing
+          </span>
+        ) : null}
+        <span className="canvas-bar__end">
           {agentItems.length === 0 || stage === "run" ? null : (
             <OctantMenu
               items={agentItems}
@@ -1702,7 +1734,14 @@ export function DesignStudio({
                 else if (value === "explore" || value === "start-from") setAgentDialog(value);
               }}
               selectionMode="action"
-              trigger={<Sparkles aria-hidden="true" size={16} />}
+              trigger={
+                <>
+                  <Sparkles aria-hidden="true" size={16} />
+                  <span className="canvas-bar__word">Agent</span>
+                  <ChevronDown aria-hidden="true" className="canvas-bar__word" size={12} />
+                </>
+              }
+              triggerClassName={BAR_MENU_CLASS}
               triggerLabel="Agent"
               triggerRef={agentMenuRef}
               triggerTooltip="Work on this design with the agent"
@@ -1722,7 +1761,13 @@ export function DesignStudio({
                 else if (value === "print") handlePrintFrames();
               }}
               selectionMode="action"
-              trigger={<Code aria-hidden="true" size={16} />}
+              trigger={
+                <>
+                  <span>Hand off</span>
+                  <ChevronDown aria-hidden="true" size={12} />
+                </>
+              }
+              triggerClassName={BAR_MENU_CLASS}
               triggerLabel="Hand off"
               triggerRef={handoffMenuRef}
               triggerTooltip={handoffTooltip}
@@ -1731,7 +1776,9 @@ export function DesignStudio({
           )}
           {stage === "run" ? null : (
             <OctantTooltip
-              label={responsive ? "Hide responsive widths" : "Show responsive widths"}
+              label={
+                responsive ? "Hide the phone and tablet widths" : "Show phone and tablet widths"
+              }
               side="bottom"
             >
               <OctantButton
@@ -1747,48 +1794,13 @@ export function DesignStudio({
                   }
                   setResponsive((value) => !value);
                 }}
-                size="icon"
                 type="button"
                 variant={responsive ? "secondary" : "ghost"}
               >
-                <Smartphone aria-hidden="true" size={16} />
+                Widths
               </OctantButton>
             </OctantTooltip>
           )}
-          <OctantTooltip label="Zoom out (-)" side="bottom">
-            <OctantButton
-              aria-label="Zoom out"
-              onClick={() =>
-                setZoom((z) => Math.max(MIN_STUDIO_ZOOM, Math.round((z - 0.1) * 100) / 100))
-              }
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <Minus aria-hidden="true" size={16} />
-            </OctantButton>
-          </OctantTooltip>
-          <OctantTooltip label="Fit frame to view (0)" side="bottom">
-            <OctantButton
-              aria-label="Reset zoom"
-              onClick={handleResetView}
-              type="button"
-              variant="ghost"
-            >
-              {`${String(Math.round(zoom * 100))}%`}
-            </OctantButton>
-          </OctantTooltip>
-          <OctantTooltip label="Zoom in (+)" side="bottom">
-            <OctantButton
-              aria-label="Zoom in"
-              onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <Plus aria-hidden="true" size={16} />
-            </OctantButton>
-          </OctantTooltip>
           {onPlay === undefined ? null : (
             <OctantTooltip
               label={block.size === "slide" ? "Present slides" : "Play design"}
@@ -1806,59 +1818,19 @@ export function DesignStudio({
             </OctantTooltip>
           )}
           {readOnly || stage === "run" ? null : (
-            <>
-              <OctantTooltip
-                label={sideTab === "assets" && inspectorOpen ? "Hide assets" : "Show assets"}
-                side="bottom"
+            <OctantTooltip label={inspectorOpen ? "Hide panel" : "Show panel"} side="bottom">
+              <OctantButton
+                aria-label={inspectorOpen ? "Hide design panel" : "Show design panel"}
+                aria-pressed={inspectorOpen}
+                data-testid="design-studio-panel-toggle"
+                onClick={toggleInspector}
+                size="icon"
+                type="button"
+                variant={inspectorOpen ? "secondary" : "ghost"}
               >
-                <OctantButton
-                  aria-label="Assets"
-                  aria-pressed={inspectorOpen && sideTab === "assets"}
-                  data-testid="design-studio-assets-toggle"
-                  onClick={() => toggleSide("assets")}
-                  size="icon"
-                  type="button"
-                  variant={inspectorOpen && sideTab === "assets" ? "secondary" : "ghost"}
-                >
-                  <LayoutGrid aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-              <OctantTooltip
-                label={
-                  sideTab === "prototype" && inspectorOpen ? "Hide prototype" : "Show prototype"
-                }
-                side="bottom"
-              >
-                <OctantButton
-                  aria-label="Prototype"
-                  aria-pressed={inspectorOpen && sideTab === "prototype"}
-                  data-testid="design-studio-prototype-toggle"
-                  onClick={() => toggleSide("prototype")}
-                  size="icon"
-                  type="button"
-                  variant={inspectorOpen && sideTab === "prototype" ? "secondary" : "ghost"}
-                >
-                  <Link aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-              <OctantTooltip
-                label={inspectorOpen && sideTab === "inspect" ? "Hide inspector" : "Show inspector"}
-                side="bottom"
-              >
-                <OctantButton
-                  aria-label={
-                    inspectorOpen && sideTab === "inspect" ? "Hide inspector" : "Show inspector"
-                  }
-                  aria-pressed={inspectorOpen && sideTab === "inspect"}
-                  onClick={() => toggleSide("inspect")}
-                  size="icon"
-                  type="button"
-                  variant={inspectorOpen && sideTab === "inspect" ? "secondary" : "ghost"}
-                >
-                  <PanelRight aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            </>
+                <PanelRight aria-hidden="true" size={16} />
+              </OctantButton>
+            </OctantTooltip>
           )}
           {mode === "inline" && onExpandDialog !== undefined ? (
             <OctantTooltip label="Expand Design Studio" side="bottom">
@@ -1886,7 +1858,7 @@ export function DesignStudio({
               Done
             </OctantButton>
           ) : null}
-        </div>
+        </span>
       </header>
 
       {notice === undefined ? null : (
@@ -2106,121 +2078,90 @@ export function DesignStudio({
                   </OctantButton>
                 </OctantTooltip>
               )}
-              {readOnly ? null : (
-                <>
-                  <span aria-hidden="true" className="design-studio__toolbar-sep" />
-                  <OctantTooltip label="Undo" side="top">
-                    <OctantButton
-                      aria-label="Undo"
-                      disabled={!canUndo || onUndo === undefined}
-                      onClick={() => onUndo?.()}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Undo2 aria-hidden="true" size={16} />
-                    </OctantButton>
-                  </OctantTooltip>
-                  <OctantTooltip label="Redo" side="top">
-                    <OctantButton
-                      aria-label="Redo"
-                      disabled={!canRedo || onRedo === undefined}
-                      onClick={() => onRedo?.()}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Redo2 aria-hidden="true" size={16} />
-                    </OctantButton>
-                  </OctantTooltip>
-                </>
-              )}
             </div>
           )}
         </div>
 
-        {inspectorOpen && stage === "design" && !readOnly && sideTab === "assets" ? (
-          <StudioAssetsPanel
-            block={block}
-            onDetachInstance={handleDetachInstance}
-            onInsert={(html) => handleInsertAsset(html)}
-            onMakeComponent={handleMakeComponent}
-            onPlaceComponent={handlePlaceComponent}
-            {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
-            {...(selectedInstance === undefined ? {} : { selectedInstance })}
-            {...(host?.systemComponents?.add === undefined
-              ? {}
-              : {
-                  systemComponents: host.systemComponents,
-                  onAddSystemComponent: (componentId: string) =>
-                    host.systemComponents?.add?.({
-                      blockId: String(block.blockId),
-                      frameId: activeFrameId,
-                      componentId,
-                      ...(selection.layerId === undefined
-                        ? {}
-                        : { afterLayerId: selection.layerId }),
-                    }) ??
-                    Promise.resolve<DesignStudioAgentOutcome>({
-                      status: "refused",
-                      message: "This Canvas has no thread to ask.",
-                    }),
-                })}
-            {...(host?.generateImage === undefined
-              ? {}
-              : {
-                  onGenerateImage: (layerId: string, prompt: string) =>
-                    host.generateImage?.({
-                      blockId: String(block.blockId),
-                      frameId: activeFrameId,
-                      layerId,
-                      prompt,
-                    }) ??
-                    Promise.resolve<DesignStudioAgentOutcome>({
-                      status: "refused",
-                      message: "This Canvas has no thread to ask.",
-                    }),
-                })}
-          />
-        ) : null}
-        {inspectorOpen && stage === "design" && !readOnly && sideTab === "prototype" ? (
-          <StudioPrototypePanel
-            activeFrameId={activeFrameId}
-            block={block}
-            onLink={handleLinkLayer}
-            onSelectLayer={(frameId, layerId) => setSelection({ frameId, layerId })}
-            {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
-          />
-        ) : null}
-        {inspectorOpen &&
-        stage === "design" &&
-        sideTab === "inspect" &&
-        activeFrame !== undefined &&
-        !readOnly ? (
-          <DesignInspectorPanel
-            activeFrame={activeFrame}
-            allowProjectFonts={allowProjectFonts}
-            block={block}
-            onAddDesignFont={handleAddDesignFont}
-            onDeleteLayer={handleDeleteLayer}
-            onDuplicateLayer={handleDuplicateLayer}
-            onRemoveDesignFont={handleRemoveDesignFont}
-            onSetLayerStyle={handleSetLayerStyle}
-            onSetLayerText={(layerId, text) => handleSetLayerText(activeFrameId, layerId, text)}
-            onUpdateFrameMeta={handleUpdateFrameMeta}
-            registerDraftCommitter={registerDraftCommitter}
-            {...(effectiveResolvedFonts === undefined
-              ? {}
-              : { resolvedFonts: effectiveResolvedFonts })}
-            {...(fontRuntime === undefined ? {} : { fontRuntime })}
-            {...(onAttachDesignElement === undefined
-              ? {}
-              : {
-                  onAttachLayer: handleAttachDesignElement,
-                })}
-            {...(onQuickExport === undefined ? {} : { onQuickExport })}
-            {...(selectedLayer === undefined ? {} : { selectedLayer })}
-          />
+        {inspectorOpen && stage === "design" && !readOnly ? (
+          <StudioSidePanel onTabChange={setSideTab} tab={sideTab}>
+            {sideTab === "assets" ? (
+              <StudioAssetsPanel
+                block={block}
+                onDetachInstance={handleDetachInstance}
+                onInsert={(html) => handleInsertAsset(html)}
+                onMakeComponent={handleMakeComponent}
+                onPlaceComponent={handlePlaceComponent}
+                {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
+                {...(selectedInstance === undefined ? {} : { selectedInstance })}
+                {...(host?.systemComponents?.add === undefined
+                  ? {}
+                  : {
+                      systemComponents: host.systemComponents,
+                      onAddSystemComponent: (componentId: string) =>
+                        host.systemComponents?.add?.({
+                          blockId: String(block.blockId),
+                          frameId: activeFrameId,
+                          componentId,
+                          ...(selection.layerId === undefined
+                            ? {}
+                            : { afterLayerId: selection.layerId }),
+                        }) ??
+                        Promise.resolve<DesignStudioAgentOutcome>({
+                          status: "refused",
+                          message: "This Canvas has no thread to ask.",
+                        }),
+                    })}
+                {...(host?.generateImage === undefined
+                  ? {}
+                  : {
+                      onGenerateImage: (layerId: string, prompt: string) =>
+                        host.generateImage?.({
+                          blockId: String(block.blockId),
+                          frameId: activeFrameId,
+                          layerId,
+                          prompt,
+                        }) ??
+                        Promise.resolve<DesignStudioAgentOutcome>({
+                          status: "refused",
+                          message: "This Canvas has no thread to ask.",
+                        }),
+                    })}
+              />
+            ) : sideTab === "prototype" ? (
+              <StudioPrototypePanel
+                activeFrameId={activeFrameId}
+                block={block}
+                onLink={handleLinkLayer}
+                onSelectLayer={(frameId, layerId) => setSelection({ frameId, layerId })}
+                {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
+              />
+            ) : activeFrame === undefined ? null : (
+              <DesignInspectorPanel
+                activeFrame={activeFrame}
+                allowProjectFonts={allowProjectFonts}
+                block={block}
+                onAddDesignFont={handleAddDesignFont}
+                onDeleteLayer={handleDeleteLayer}
+                onDuplicateLayer={handleDuplicateLayer}
+                onRemoveDesignFont={handleRemoveDesignFont}
+                onSetLayerStyle={handleSetLayerStyle}
+                onSetLayerText={(layerId, text) => handleSetLayerText(activeFrameId, layerId, text)}
+                onUpdateFrameMeta={handleUpdateFrameMeta}
+                registerDraftCommitter={registerDraftCommitter}
+                {...(effectiveResolvedFonts === undefined
+                  ? {}
+                  : { resolvedFonts: effectiveResolvedFonts })}
+                {...(fontRuntime === undefined ? {} : { fontRuntime })}
+                {...(onAttachDesignElement === undefined
+                  ? {}
+                  : {
+                      onAttachLayer: handleAttachDesignElement,
+                    })}
+                {...(onQuickExport === undefined ? {} : { onQuickExport })}
+                {...(selectedLayer === undefined ? {} : { selectedLayer })}
+              />
+            )}
+          </StudioSidePanel>
         ) : null}
       </div>
 

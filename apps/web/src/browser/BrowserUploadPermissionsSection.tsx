@@ -9,7 +9,7 @@ import type { BrowserProfileSummary } from "@octant/contracts/browser-profiles";
 import { browserProfileKey } from "@octant/domain";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -219,7 +219,7 @@ export function BrowserUploadPermissionsSection(props: {
   const dialog = (
     <OctantDialogPresence>
       {!editing ? null : (
-        <OctantConfirmDialog
+        <OctantFormDialog
           children="Review one automation’s exact files and limits before granting upload permission."
           title={
             review === undefined ? "Review recurring upload files" : "Grant this upload permission?"
@@ -249,8 +249,8 @@ export function BrowserUploadPermissionsSection(props: {
             <div className="flex min-w-0 flex-col gap-2">
               {review === undefined ? (
                 <>
-                  <label>
-                    Automation
+                  <label className="field">
+                    <span className="field__label">Automation</span>
                     <OctantSelectField
                       aria-label="Upload automation"
                       value={targetId}
@@ -272,8 +272,8 @@ export function BrowserUploadPermissionsSection(props: {
                       )}
                     />
                   </label>
-                  <label>
-                    Account profile
+                  <label className="field">
+                    <span className="field__label">Account profile</span>
                     <OctantSelectField
                       aria-label="Upload account profile"
                       value={profileId}
@@ -285,8 +285,8 @@ export function BrowserUploadPermissionsSection(props: {
                       }))}
                     />
                   </label>
-                  <label>
-                    Source folder
+                  <label className="field">
+                    <span className="field__label">Source folder</span>
                     <OctantSelectField
                       aria-label="Upload source folder"
                       value={folderId}
@@ -298,8 +298,8 @@ export function BrowserUploadPermissionsSection(props: {
                       }))}
                     />
                   </label>
-                  <label>
-                    HTTPS site
+                  <label className="field">
+                    <span className="field__label">HTTPS site</span>
                     <OctantInput
                       aria-label="Upload HTTPS site"
                       value={origin}
@@ -308,8 +308,8 @@ export function BrowserUploadPermissionsSection(props: {
                       onChange={(event) => setOrigin(event.target.value)}
                     />
                   </label>
-                  <label>
-                    Files, one relative path per line
+                  <label className="field">
+                    <span className="field__label">Files, one relative path per line</span>
                     <OctantTextarea
                       aria-label="Upload file paths"
                       value={paths}
@@ -323,8 +323,8 @@ export function BrowserUploadPermissionsSection(props: {
                     selected approved folder. Contents and file identity are checked again on every
                     upload.
                   </p>
-                  <label>
-                    Total file uses
+                  <label className="field">
+                    <span className="field__label">Total file uses</span>
                     <OctantInput
                       aria-label="Total upload file uses"
                       type="number"
@@ -334,8 +334,8 @@ export function BrowserUploadPermissionsSection(props: {
                       onChange={(event) => setMaxFiles(event.target.value)}
                     />
                   </label>
-                  <label>
-                    Total file contents, MiB
+                  <label className="field">
+                    <span className="field__label">Total file contents, MiB</span>
                     <OctantInput
                       aria-label="Total upload MiB"
                       type="number"
@@ -345,8 +345,8 @@ export function BrowserUploadPermissionsSection(props: {
                       onChange={(event) => setMaxMiB(event.target.value)}
                     />
                   </label>
-                  <label>
-                    Expiry
+                  <label className="field">
+                    <span className="field__label">Expiry</span>
                     <OctantSelectField
                       aria-label="Upload permission expiry"
                       value={duration}

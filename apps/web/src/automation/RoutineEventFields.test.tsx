@@ -57,19 +57,19 @@ describe("a routine's event fields", () => {
 
   it("shows the waiting bound of the chosen source, and none while the sources load", () => {
     const loading = show({}, []);
-    expect(screen.getByLabelText("Waiting events before review")).toHaveAttribute(
+    expect(screen.getByLabelText("Hold for review after this many events")).toHaveAttribute(
       "placeholder",
       "",
     );
     loading.unmount();
     const webhook = show({});
-    expect(screen.getByLabelText("Waiting events before review")).toHaveAttribute(
+    expect(screen.getByLabelText("Hold for review after this many events")).toHaveAttribute(
       "placeholder",
       "32",
     );
     webhook.unmount();
     show({}, [{ ...source, readsBack: true }]);
-    expect(screen.getByLabelText("Waiting events before review")).toHaveAttribute(
+    expect(screen.getByLabelText("Hold for review after this many events")).toHaveAttribute(
       "placeholder",
       "No limit",
     );
