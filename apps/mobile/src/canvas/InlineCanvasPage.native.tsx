@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
 import { radii, useTheme } from "../../design-system";
@@ -11,6 +11,7 @@ import {
   inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
   inlineCanvasSrcdocShellHtml,
+  inlineCanvasThemeScript,
   readInlineCanvasHeightMessage,
   type InlineCanvasPageProps,
 } from "./inlineCanvasPageUrl";
@@ -44,6 +45,14 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
     () => (usesPinnedHtml ? "about:blank" : inlineCanvasHostBaseUrl(props.src)),
     [props.src, usesPinnedHtml],
   );
+  const source = useMemo(() => ({ html: shellHtml, baseUrl }), [baseUrl, shellHtml]);
+  const view = useRef<WebView<unknown> | null>(null);
+  const shareTheme = useCallback(() => {
+    if (props.frameTheme !== undefined) {
+      view.current?.injectJavaScript(inlineCanvasThemeScript(props.frameTheme));
+    }
+  }, [props.frameTheme]);
+  useEffect(shareTheme, [shareTheme]);
   const style = useMemo(
     () =>
       StyleSheet.create({
@@ -74,6 +83,7 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       }
       onError={() => props.onStop?.("Could not load this visual from the computer.")}
       onHttpError={() => props.onStop?.("The computer refused this visual preview.")}
+      onLoad={shareTheme}
       onMessage={(event) => {
         const next = readInlineCanvasHeightMessage(event.nativeEvent.data);
         if (next !== undefined) setHeight(next);
@@ -91,7 +101,8 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       originWhitelist={["*"]}
       setSupportMultipleWindows={false}
       sharedCookiesEnabled={false}
-      source={{ html: shellHtml, baseUrl }}
+      ref={view}
+      source={source}
       style={style}
       testID={props.testID}
       thirdPartyCookiesEnabled={false}

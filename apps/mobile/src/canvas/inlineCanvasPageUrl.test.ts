@@ -9,6 +9,7 @@ import {
   inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
   inlineCanvasSrcdocShellHtml,
+  inlineCanvasThemeScript,
   readInlineCanvasHeightMessage,
   resolveInlineCanvasPageUrl,
 } from "./inlineCanvasPageUrl";
@@ -90,6 +91,23 @@ describe("inline canvas native WebView rules", () => {
     );
 
     expect(posted).toEqual([JSON.stringify({ height: 412 })]);
+  });
+
+  it("posts colors to the existing opaque visual and tolerates a removed frame", () => {
+    const frame = document.createElement("iframe");
+    frame.id = "octant-frame";
+    document.body.append(frame);
+    if (!frame.contentWindow) throw new Error("Missing visual frame");
+    const post = vi.spyOn(frame.contentWindow, "postMessage");
+    const theme = { scheme: "dark", tokens: [["--oct-bg", "#111"]] } as const;
+    const send = new Function(inlineCanvasThemeScript(theme));
+    send();
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "theme", ...theme },
+      "*",
+    );
+    frame.remove();
+    expect(() => send()).not.toThrow();
   });
 
   it("restricts top-frame loads to the local shell origin and subframe loads to the exact ticket URL", () => {

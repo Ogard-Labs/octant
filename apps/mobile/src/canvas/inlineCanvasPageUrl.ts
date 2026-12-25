@@ -1,4 +1,4 @@
-import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
+import { CANVAS_DESIGN_BRIDGE_CHANNEL, type CanvasFrameTheme } from "@octant/contracts/canvas";
 
 export interface InlineCanvasPageProps {
   readonly src: string;
@@ -9,10 +9,22 @@ export interface InlineCanvasPageProps {
    * on the WebView's unpinned networking stack.
    */
   readonly html?: string | undefined;
+  readonly frameTheme?: CanvasFrameTheme | undefined;
   readonly title: string;
   readonly initialHeight?: number;
   readonly onStop?: (note: string) => void;
   readonly testID?: string;
+}
+
+/** Post from the local shell to its opaque frame without replacing the document. */
+export function inlineCanvasThemeScript(theme: CanvasFrameTheme): string {
+  const message = JSON.stringify({
+    channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+    type: "theme",
+    scheme: theme.scheme,
+    tokens: theme.tokens,
+  });
+  return `(function(){var frame=document.getElementById("octant-frame");if(frame && frame.contentWindow) frame.contentWindow.postMessage(${message}, "*");})();true;`;
 }
 
 export const INLINE_CANVAS_MIN_HEIGHT = 140;

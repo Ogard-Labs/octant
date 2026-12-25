@@ -863,6 +863,24 @@ describe("a person's input", () => {
     expect(decodeCanvasPrototypeInput(key(["meta"]), "linux")).toEqual(key(["meta"]));
   });
 
+  it("keeps prototype theme updates within the frame theme contract", () => {
+    const theme = { scheme: "dark", tokens: [["--oct-fg", "#fafafa"]] };
+    const input = { type: "theme", theme };
+    expect(decodeCanvasPrototypeInput({ ...input, extra: "drop" }, "linux")).toEqual(input);
+    for (const refused of [
+      null,
+      { ...theme, scheme: "auto" },
+      { ...theme, extra: "drop" },
+      { ...theme, tokens: [["--other", "red"]] },
+      { ...theme, tokens: [["--oct-bg", "white; color: red"]] },
+      { ...theme, tokens: Array(97).fill(theme.tokens[0]) },
+    ]) {
+      expect(
+        decodeCanvasPrototypeInput({ type: "theme", theme: refused }, "darwin"),
+      ).toBeUndefined();
+    }
+  });
+
   it("takes Present's next or previous step under a whole id, and nothing more on it", () => {
     expect(decodeCanvasPrototypeInput({ type: "step", step: "next", id: 0 }, "darwin")).toEqual({
       type: "step",

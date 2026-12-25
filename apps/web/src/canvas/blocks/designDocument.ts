@@ -163,6 +163,26 @@ export function withWorkspaceFrameTheme(
     : { ...request, frameTheme: readWorkspaceFrameTheme(document.documentElement) };
 }
 
+/** Watch root tokens, accessibility preferences and the system color scheme. */
+export function watchWorkspaceTheme(read: () => void): () => void {
+  const root = document.documentElement;
+  const observer = new MutationObserver(read);
+  observer.observe(root, { attributes: true });
+  // Increased contrast needs no listener of its own: the Settings toggle and
+  // the system preference publish `data-octant-increased-contrast` on the
+  // root, which the observer above sees. A system light/dark switch moves no
+  // attribute while the theme follows the system, so that one is listened for.
+  const systemDark =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : undefined;
+  systemDark?.addEventListener("change", read);
+  return () => {
+    observer.disconnect();
+    systemDark?.removeEventListener("change", read);
+  };
+}
+
 export function workspaceScheme(document: Document): "light" | "dark" {
   const mode = document.documentElement.dataset.octantThemeMode;
   if (mode === "light" || mode === "dark") return mode;

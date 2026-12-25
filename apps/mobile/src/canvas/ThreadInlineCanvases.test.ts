@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, useState } from "react";
+import { act, createElement, useImperativeHandle, useState, type Ref } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
@@ -36,8 +36,20 @@ vi.mock("react-native", async () => {
 });
 vi.mock("./InlineCanvasPage", () => import("./InlineCanvasPage.native"));
 let failPage: (() => void) | undefined;
+const injectJavaScript = vi.fn<(script: string) => void>();
+let liveSource: unknown;
+let pageLoaded: (() => void) | undefined;
 vi.mock("react-native-webview", () => ({
-  WebView: (props: { readonly testID: string; readonly onError: () => void }) => {
+  WebView: (props: {
+    readonly testID: string;
+    readonly onError: () => void;
+    readonly ref: Ref<{ readonly injectJavaScript: typeof injectJavaScript }>;
+    readonly source: unknown;
+    readonly onLoad: () => void;
+  }) => {
+    useImperativeHandle(props.ref, () => ({ injectJavaScript }));
+    liveSource = props.source;
+    pageLoaded = props.onLoad;
     failPage = props.onError;
     return createElement("div", { "data-testid": props.testID });
   },
@@ -364,6 +376,7 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
               blockId: "inline-visual",
               size: "document",
               title: "Comparison",
+              theme: "workspace",
               runsScript: true,
             },
           ],
@@ -399,6 +412,25 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     };
     return { container, draw, find, press, fetchPage, tickets: () => tickets, root };
   }
+
+  it("updates a running reply in place and catches a theme change during WebView startup", async () => {
+    const visual = visualReply();
+    await visual.draw("light");
+    const frame = visual.find("frame");
+    const source = liveSource;
+    expect(frame).not.toBeNull();
+    injectJavaScript.mockClear();
+    await visual.draw("dark");
+    expect(injectJavaScript).toHaveBeenCalledWith(expect.stringContaining('"scheme":"dark"'));
+    injectJavaScript.mockClear();
+    pageLoaded?.();
+    expect(injectJavaScript).toHaveBeenCalledWith(expect.stringContaining('"scheme":"dark"'));
+    expect(visual.find("frame")).toBe(frame);
+    expect(liveSource).toBe(source);
+    expect(visual.tickets()).toBe(1);
+    expect(visual.fetchPage).toHaveBeenCalledOnce();
+    await act(async () => visual.root.unmount());
+  });
 
   it("starts a chromeless reply once and keeps it stopped through theme changes and recycled rows until Run", async () => {
     const visual = visualReply();
