@@ -299,6 +299,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
                 windowsShell: persistence.readCodeSettings()?.settings.windowsTerminalShell,
               }),
               cwd: folder,
+              projectId: thread.projectId,
               stateScope: String(thread.repositoryId),
               executionPolicy,
               ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }),

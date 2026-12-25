@@ -1,3 +1,4 @@
+import type { ProjectId } from "@octant/contracts/projects";
 import type { CredentialOperation } from "./credentialRequest";
 import type { ForgeAdapter } from "./forge";
 import type {
@@ -209,6 +210,8 @@ export interface IntegrationActivitySource {
 /** Reads merge facts for the single repository and pull request admitted by the host. */
 export interface IntegrationPullRequestMergeSource {
   readonly read: (input: {
+    /** The host-authorized Project when a read uses its own login. */
+    readonly projectId?: ProjectId;
     /**
      * The forge host the repository lives on, such as an Enterprise host.
      * Absent for a repository on github.com, so a source written before hosts

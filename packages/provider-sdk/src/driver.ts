@@ -189,6 +189,8 @@ export interface ProviderCompactionPoint {
  * own settings decide; `false` means Octant keeps them set.
  */
 export interface ProviderOwnChannels {
+  /** A temporary, token-free gh configuration for a local Code process. */
+  readonly github?: { readonly host: string; readonly configDirectory: string };
   /** Usage metrics, error reports, trace uploads and feedback uploads. */
   readonly telemetry: boolean;
   /** The provider replacing or checking for a newer version of itself. */

@@ -2524,9 +2524,13 @@ describe("CodeThreadWorkspace", () => {
             removedTurns: 1,
             files: {
               kind: "changes" as const,
+              selection: { threadPaths: ["src/parser.ts"], stateToken: "a".repeat(64) },
               changes: {
-                files: [{ path: "src/parser.ts", insertions: 3, deletions: 1 }],
-                total: 1,
+                files: [
+                  { path: "src/parser.ts", insertions: 3, deletions: 1 },
+                  { path: "notes.txt", insertions: 1, deletions: 0 },
+                ],
+                total: 2,
                 truncated: false,
               },
             },
@@ -2578,6 +2582,12 @@ describe("CodeThreadWorkspace", () => {
     await chooseTurnAction(user, "Rewind to here…", "rewrite the parser");
     const dialog = await screen.findByRole("dialog", { name: "Rewind to here" });
     expect(await within(dialog).findByText("src/parser.ts")).toBeVisible();
+    expect(within(dialog).getByRole("list", { name: "Other edits" })).toHaveTextContent(
+      "notes.txt",
+    );
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Restore the whole folder" }),
+    ).not.toBeChecked();
     expect(within(dialog).getByText(/starts a fresh session with the kept turns/)).toBeVisible();
     // Nothing is rewound by opening the question.
     expect(executeOperation).toHaveBeenCalledTimes(1);
@@ -2588,6 +2598,8 @@ describe("CodeThreadWorkspace", () => {
         expect.objectContaining({
           kind: "rewind-code-thread",
           scope: "both",
+          previewOperationId: "30000000-0000-4000-8000-000000000001",
+          fileScope: "thread",
           fromOperationId: operationId,
         }),
       ),

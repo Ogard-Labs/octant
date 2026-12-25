@@ -8,7 +8,11 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { access, lstat, opendir } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { MAX_CODE_GIT_HUNK_PATCH_BYTES, type ProviderExecutionPolicy } from "@octant/contracts";
+import {
+  MAX_CODE_GIT_HUNK_PATCH_BYTES,
+  type CodeCheckpoint,
+  type ProviderExecutionPolicy,
+} from "@octant/contracts";
 
 /**
  * The largest porcelain manifest a switch stashes on. `--untracked-files=all`
@@ -330,6 +334,10 @@ export class GitMutationPort {
     // A shared port serves every thread. Plan confinement is applied per
     // mutation from that thread's executionPolicy, not at construction.
     this.#confinement = createGitSeatbeltConfinement(options);
+  }
+
+  localCheckoutRoot(checkoutRoot: string): string | undefined {
+    return this.#onServer ? undefined : canonicalPath(checkoutRoot);
   }
 
   async stage(
@@ -1494,11 +1502,9 @@ export class GitMutationPort {
   /**
    * Put the checkout's files back the way a snapshot recorded them.
    *
-   * Both trees are proven to exist before anything is written, and the real
-   * index is reset before the working tree. Every realistic failure — an
-   * unreadable tree, or the index lock being taken after the initial check —
-   * therefore happens while the checkout is still untouched, so a `failed`
-   * result never means files were already overwritten.
+   * Both trees are proven to exist before anything is written. A rejection
+   * leaves the checkout alone. Failure after an index update needs its undo
+   * capture even if the working tree could not be restored.
    *
    * The working tree is then moved through a throwaway index that first records
    * the current content, which is what lets `read-tree -u` remove files the
@@ -1511,71 +1517,301 @@ export class GitMutationPort {
   async restoreWorkingTree(
     input: {
       readonly checkoutRoot: string;
-      readonly snapshot: GitTreeSnapshot;
+      readonly snapshot: CodeCheckpoint;
+      readonly paths?: readonly string[];
+      readonly expected?: GitTreeSnapshot;
+      /** Recheck live admission at each launch that can change the checkout. */
+      readonly current?: () => boolean;
     } & GitMutationPolicy,
     signal?: AbortSignal,
   ): Promise<GitMutationResult> {
-    if (!isObjectId(input.snapshot.worktree) || !isObjectId(input.snapshot.index))
+    const { checkoutRoot, snapshot, expected, executionPolicy } = input;
+    if (!isObjectId(snapshot.worktree) || !isObjectId(snapshot.index))
       return { status: "rejected", reason: "invalid-commit" };
-    const lock = await this.#lockState(input.checkoutRoot, signal, input.executionPolicy);
+    const lock = await this.#lockState(checkoutRoot, signal, executionPolicy);
     if (lock === "failed") return { status: "failed" };
     if (lock === "locked") return { status: "rejected", reason: "index-locked" };
-    const paths = await this.#scratchIndexPaths(input.checkoutRoot, signal, input.executionPolicy);
+    const paths = await this.#scratchIndexPaths(checkoutRoot, signal, executionPolicy);
     if (paths === undefined) return { status: "failed" };
-    const scratch = paths.scratch;
-    const environment = { GIT_INDEX_FILE: scratch };
+    const environment = { GIT_INDEX_FILE: paths.scratch };
+    const git = ["-C", checkoutRoot, "--no-replace-objects", "--literal-pathspecs"];
+    const stale = { status: "rejected", reason: "stale-state" } as const;
     try {
-      if (!(await this.#copyIndex(input.checkoutRoot, paths, signal, input.executionPolicy)))
+      if (
+        !(await this.#treeExists(checkoutRoot, snapshot.worktree, signal, executionPolicy)) ||
+        !(await this.#treeExists(checkoutRoot, snapshot.index, signal, executionPolicy))
+      )
+        return { status: "rejected", reason: "invalid-commit" };
+      let targetIndex = snapshot.index;
+      let worktreePaths: readonly string[] | undefined;
+      let checkLeaves: (() => Promise<boolean>) | undefined;
+      if (input.paths !== undefined || snapshot.selection !== undefined) {
+        if (!expected || !input.paths) return { status: "rejected", reason: "invalid-paths" };
+        const plan = await this.#prepareRestorePaths(
+          { ...input, paths: input.paths, expected },
+          environment,
+          signal,
+        );
+        if (plan.status !== "ready") return plan;
+        targetIndex = plan.index;
+        worktreePaths = plan.worktreePaths;
+        checkLeaves = plan.checkLeaves;
+      } else {
+        const overwrites = await this.#wouldOverwriteIgnored(
+          checkoutRoot,
+          snapshot.worktree,
+          signal,
+          executionPolicy,
+        );
+        if (overwrites === undefined) return { status: "failed" };
+        if (overwrites) return { status: "rejected", reason: "ignored-path-collision" };
+      }
+
+      // Capture again after the asynchronous path checks. The scratch index
+      // represents the files on disk, never what is staged in the real index.
+      if (!(await this.#copyIndex(checkoutRoot, paths, signal, executionPolicy)))
         return { status: "failed" };
       const staged = await this.#run(
-        ["-C", input.checkoutRoot, "add", "-A", "--"],
+        [...git, "add", "-A", "--"],
         signal,
         environment,
-        input.executionPolicy,
+        executionPolicy,
       );
       if (staged.exitCode !== 0) return { status: "failed" };
-      if (
-        !(await this.#treeExists(
-          input.checkoutRoot,
-          input.snapshot.worktree,
+      const clean = async () => {
+        const result = await this.#run(
+          [...git, "diff-files", "--quiet", "--no-ext-diff", "--", ...(input.paths ?? [])],
           signal,
-          input.executionPolicy,
-        )) ||
-        !(await this.#treeExists(
-          input.checkoutRoot,
-          input.snapshot.index,
+          environment,
+          executionPolicy,
+        );
+        return result.exitCode === 0 && (!checkLeaves || (await checkLeaves()));
+      };
+      let revoked = false;
+      const beforeWrite = () => {
+        try {
+          if (input.current === undefined || input.current()) return true;
+        } catch {
+          // Without a fresh answer we cannot write.
+        }
+        revoked = true;
+        return false;
+      };
+      if (expected) {
+        const head = await this.#run(
+          [...git, "rev-parse", "--verify", "--quiet", "HEAD"],
           signal,
-          input.executionPolicy,
-        ))
-      ) {
-        return { status: "rejected", reason: "invalid-commit" };
+          undefined,
+          executionPolicy,
+        );
+        if (
+          (expected.head === undefined
+            ? head.exitCode !== 1 || head.stdout !== ""
+            : head.exitCode !== 0 || head.stdout.trim() !== expected.head) ||
+          (await this.#writeTree(checkoutRoot, environment, signal, executionPolicy)) !==
+            expected.worktree ||
+          (await this.#writeTree(checkoutRoot, {}, signal, executionPolicy, beforeWrite)) !==
+            expected.index ||
+          // A save may have arrived during the real-index probe, even when
+          // there is no staged change and the next write goes straight to disk.
+          !(await clean())
+        )
+          return stale;
       }
-      // Asked against the real index, which nothing has touched yet.
-      const overwrites = await this.#wouldOverwriteIgnored(
-        input.checkoutRoot,
-        input.snapshot.worktree,
-        signal,
-        input.executionPolicy,
-      );
-      if (overwrites === undefined) return { status: "failed" };
-      if (overwrites) return { status: "rejected", reason: "ignored-path-collision" };
-      const index = await this.#run(
-        ["-C", input.checkoutRoot, "read-tree", "--reset", input.snapshot.index],
-        signal,
-        undefined,
-        input.executionPolicy,
-      );
-      if (index.exitCode !== 0) return failedMutation(index.stderr);
+      const writesIndex = !expected || targetIndex !== expected.index;
+      if (writesIndex) {
+        // A two-tree merge checks for conflicting entries under Git's own
+        // index lock, closing the gap after the last real-index comparison.
+        const index = await this.#run(
+          [
+            ...git,
+            "read-tree",
+            ...(expected ? ["-i", "-m", expected.index] : ["--reset"]),
+            targetIndex,
+          ],
+          signal,
+          undefined,
+          executionPolicy,
+          undefined,
+          beforeWrite,
+        );
+        if (revoked) return stale;
+        if (index.exitCode !== 0) return failedMutation(index.stderr);
+        if (expected && worktreePaths?.length !== 0 && !(await clean()))
+          return { status: "failed" };
+      }
+      if (worktreePaths?.length === 0) return { status: "applied" };
       const worktree = await this.#run(
-        ["-C", input.checkoutRoot, "read-tree", "-u", "--reset", input.snapshot.worktree],
+        worktreePaths
+          ? [
+              ...git,
+              "restore",
+              "--source=" + snapshot.worktree,
+              "--worktree",
+              "--pathspec-from-file=-",
+              "--pathspec-file-nul",
+            ]
+          : [...git, "read-tree", "-u", "--reset", snapshot.worktree],
         signal,
         environment,
-        input.executionPolicy,
+        executionPolicy,
+        worktreePaths && worktreePaths.join("\0") + "\0",
+        beforeWrite,
       );
+      // Once the index moved, only a failure keeps the undo checkpoint.
+      if (revoked && !writesIndex) return stale;
       return worktree.exitCode === 0 ? { status: "applied" } : failedMutation(worktree.stderr);
     } finally {
-      await this.#discardScratchIndex(input.checkoutRoot, scratch, input.executionPolicy);
+      await this.#discardScratchIndex(checkoutRoot, paths.scratch, executionPolicy);
     }
+  }
+
+  /**
+   * Restore exact leaves only. Even a literal Git pathspec recurses when the
+   * name is a directory. Check every source and destination before issuing
+   * either write. The scratch index tracks newly added files for removals.
+   */
+  async #prepareRestorePaths(
+    input: {
+      readonly checkoutRoot: string;
+      readonly snapshot: CodeCheckpoint;
+      readonly expected: GitTreeSnapshot;
+      readonly paths: readonly string[];
+    } & GitMutationPolicy,
+    environment: Readonly<Record<string, string>>,
+    signal?: AbortSignal,
+  ): Promise<
+    | {
+        readonly status: "ready";
+        readonly index: string;
+        readonly worktreePaths: readonly string[];
+        readonly checkLeaves: () => Promise<boolean>;
+      }
+    | Extract<GitMutationResult, { status: "rejected" }>
+  > {
+    const { checkoutRoot, snapshot, expected, paths, executionPolicy } = input;
+    const stale = { status: "rejected", reason: "stale-state" } as const;
+    if (
+      !validPaths(paths) ||
+      paths.some(
+        (path) =>
+          path.includes("\uFFFD") || path.split("/").some((part) => part.toLowerCase() === ".git"),
+      ) ||
+      new Set(paths.map((path) => path.toLowerCase())).size !== paths.length
+    )
+      return { status: "rejected", reason: "invalid-paths" };
+    const git = ["-C", checkoutRoot, "--no-replace-objects", "--literal-pathspecs"];
+    const entries = new Map<string, Map<string, string>>();
+    const read = async (tree: string) => {
+      const cached = entries.get(tree);
+      if (cached) return cached;
+      if (!isObjectId(tree)) return;
+      const result = await this.#run(
+        [...git, "ls-tree", "-z", tree, "--", ...paths],
+        signal,
+        undefined,
+        executionPolicy,
+      );
+      if (result.exitCode !== 0) return;
+      const files = new Map<string, string>();
+      for (const entry of splitNulPaths(result.stdout)) {
+        const tab = entry.indexOf("\t");
+        const path = entry.slice(tab + 1);
+        const value = entry.slice(0, tab);
+        if (
+          tab < 0 ||
+          !paths.includes(path) ||
+          files.has(path) ||
+          !/^100(?:644|755) blob [a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(value)
+        )
+          return;
+        files.set(path, value);
+      }
+      entries.set(tree, files);
+      return files;
+    };
+    const changes = { index: [] as string[], worktree: [] as string[] };
+    for (const key of ["index", "worktree"] as const) {
+      const current = await read(expected[key]);
+      const target = await read(snapshot[key]);
+      const previous = snapshot.selection
+        ? await read(snapshot.selection.restored[key])
+        : undefined;
+      if (!current || !target || (snapshot.selection && !previous)) return stale;
+      for (const path of paths) {
+        // A partial restore may have left either side unchanged. A third
+        // version is somebody's new work, and Undo must leave it alone.
+        if (current.get(path) === target.get(path)) continue;
+        if (previous && current.get(path) !== previous.get(path)) return stale;
+        changes[key].push(path);
+      }
+    }
+    // Staging a child implicitly removes a conflicting staged ancestor,
+    // even when the working directory already contains the child.
+    if (changes.index.some((path) => path.includes("/"))) {
+      const indexed = await this.#run(
+        [...git, "ls-files", "-z"],
+        signal,
+        undefined,
+        executionPolicy,
+      );
+      if (indexed.exitCode !== 0) return stale;
+      const names = new Set(splitNulPaths(indexed.stdout).map((path) => path.toLowerCase()));
+      if (changes.index.some((path) => indexedAncestors(path.toLowerCase(), names).length > 0))
+        return stale;
+    }
+    const checkLeaves = async () => {
+      for (const path of paths) {
+        const parts = path.split("/");
+        let parent = checkoutRoot;
+        let exists = true;
+        for (const [index, part] of parts.entries()) {
+          parent = join(parent, part);
+          try {
+            const stat = await lstat(parent);
+            if (index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory()) return false;
+          } catch (error) {
+            if (!isRecord(error) || error.code !== "ENOENT") return false;
+            exists = false;
+            break;
+          }
+        }
+        // diff-files cannot see a newly created or ignored path absent from the capture.
+        if (exists !== entries.get(expected.worktree)?.has(path)) return false;
+      }
+      return true;
+    };
+    // Compose the intended index from the exact captured tree in scratch.
+    // Only the selected entries may differ in the two-tree merge above.
+    let index = expected.index;
+    if (changes.index.length > 0) {
+      const seed = await this.#run(
+        [...git, "read-tree", "--reset", index],
+        signal,
+        environment,
+        executionPolicy,
+      );
+      if (seed.exitCode !== 0) return stale;
+      const restored = await this.#run(
+        [
+          ...git,
+          "restore",
+          "--source=" + snapshot.index,
+          "--staged",
+          "--pathspec-from-file=-",
+          "--pathspec-file-nul",
+        ],
+        signal,
+        environment,
+        executionPolicy,
+        changes.index.join("\0") + "\0",
+      );
+      if (restored.exitCode !== 0) return stale;
+      const staged = await this.#writeTree(checkoutRoot, environment, signal, executionPolicy);
+      if (staged === undefined) return stale;
+      index = staged;
+    }
+    return { status: "ready", index, worktreePaths: changes.worktree, checkLeaves };
   }
 
   /**
@@ -1725,12 +1961,15 @@ export class GitMutationPort {
     environment: Readonly<Record<string, string>>,
     signal: AbortSignal | undefined,
     executionPolicy: ProviderExecutionPolicy | undefined,
+    beforeLaunch?: () => boolean,
   ): Promise<string | undefined> {
     const result = await this.#run(
       ["-C", checkoutRoot, "write-tree"],
       signal,
       environment,
       executionPolicy,
+      undefined,
+      beforeLaunch,
     );
     const oid = result.stdout.trim();
     return result.exitCode === 0 && isObjectId(oid) ? oid : undefined;

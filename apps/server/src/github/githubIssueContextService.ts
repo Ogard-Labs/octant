@@ -1,6 +1,7 @@
 import type {
   ContentProvenance,
   GithubAuthenticationSnapshot,
+  GithubProfileRef,
   GithubCatalogueReadResponse,
   GithubIssueContextRefusedReason,
   GithubIssueContextRequest,
@@ -79,13 +80,17 @@ export interface GithubIssueContextCatalogue {
       readonly number: number;
     },
     signal: AbortSignal,
-    options?: { readonly host?: string },
+    options?: { readonly host?: string; readonly projectProfile?: GithubProfileRef },
   ): Promise<GithubCatalogueReadResponse>;
 }
 
 export interface GithubIssueContextServiceOptions {
   readonly catalogue: GithubIssueContextCatalogue;
-  readonly snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
+  readonly snapshot: (
+    signal: AbortSignal,
+    profile?: GithubProfileRef,
+  ) => Promise<GithubAuthenticationSnapshot>;
+  readonly projectProfile?: (id: string) => GithubProfileRef | undefined;
   readonly ingestion: GithubIssueContextIngestionPort;
   readonly uuid: () => string;
   readonly isEffective?: () => boolean;
@@ -97,7 +102,8 @@ export interface GithubIssueContextServiceOptions {
  */
 export class GithubIssueContextService {
   readonly #catalogue: GithubIssueContextCatalogue;
-  readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
+  readonly #snapshot: GithubIssueContextServiceOptions["snapshot"];
+  readonly #projectProfile: GithubIssueContextServiceOptions["projectProfile"];
   readonly #ingestion: GithubIssueContextIngestionPort;
   readonly #uuid: () => string;
   readonly #isEffective: (() => boolean) | undefined;
@@ -107,6 +113,7 @@ export class GithubIssueContextService {
   constructor(options: GithubIssueContextServiceOptions) {
     this.#catalogue = options.catalogue;
     this.#snapshot = options.snapshot;
+    this.#projectProfile = options.projectProfile;
     this.#ingestion = options.ingestion;
     this.#uuid = options.uuid;
     this.#isEffective = options.isEffective;
@@ -149,8 +156,11 @@ export class GithubIssueContextService {
       repository !== undefined && isSameRepository(repository, request)
         ? repository.host
         : "github.com";
+    const projectProfile =
+      options.projectId === undefined ? undefined : this.#projectProfile?.(options.projectId);
+    if (projectProfile && projectProfile.host !== host) return refused("unauthorized");
     if (host === "github.com") {
-      const snapshot = await this.#snapshot(signal);
+      const snapshot = await this.#snapshot(signal, projectProfile);
       if (this.#isEffective?.() === false) {
         return refused("unavailable");
       }
@@ -167,7 +177,7 @@ export class GithubIssueContextService {
         number: request.number,
       },
       signal,
-      { host },
+      { host, ...(projectProfile && { projectProfile }) },
     );
     if (this.#isEffective?.() === false) {
       return refused("unavailable");

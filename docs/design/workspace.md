@@ -1473,6 +1473,11 @@ completed threads of every mode once their completion is older than the
 `completedThreadArchiveAfterDays` shell setting (default seven days, `null`
 for never), re-deciding against each mode's authoritative record and
 journaling the ordinary thread update as the `system` actor. It archives only.
+After a quiet routine settlement, the sweep leaves the thread available for
+the next turn of any same-thread routine, including one the person can resume.
+Once all such routines are exhausted or archived, the ordinary window still
+runs from the original settlement. A person's own Settle follows the ordinary
+window even while a routine targets the thread.
 
 A second host sweep settles quiet threads when the `afterInactiveDays` rule
 (Settings › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
@@ -1548,8 +1553,8 @@ command.
 
 Every settle records why, on the thread, as `settledBy` (`person`, `agent`,
 `marked-done`, `finished-report`, `pull-request-merged`, `pull-request-closed`,
-`inactivity`),
-cleared with `completedAt` by Un-settle. The settled notice above the composer
+`inactivity`, or `quiet-automation` for a [routine](routines.md) that reported
+nothing to do), cleared with `completedAt` by Un-settle. The settled notice above the composer
 and the phone row say it ("Settled 2h ago · its pull request merged"); a person's
 own Settle and a settle from before the cause was recorded add nothing. A settle
 by any rule starts the archive timer above and, in Code, the worktree
@@ -3270,8 +3275,9 @@ window still omits them. The [phone app](mobile-maturity.md) requests
 GitLab alongside GitHub. The first-visit fetch runs once per window session,
 never in the dock. When every listed connected
 Project is unchecked (no cached check and no successful refresh) and there is a
-GitHub login, or the page is GitLab-only, it runs Refresh all (asking for
-GitLab when the page shows it). Otherwise, when the host included GitLab and
+default GitHub viewer, or the page is GitLab-only, it runs Refresh all (asking for
+GitLab when the page shows it). A saved Project login alone does not trigger
+this fetch. Otherwise, when the host included GitLab and
 some listed Projects already have a check, each unchecked connected GitLab
 Project is refreshed alone, one at a time; GitHub Projects with a cached check
 and GitLab Projects already checked (fresh, or stale such as refused) are left
@@ -3367,10 +3373,12 @@ beside each pull request's last update, read in the same list read. A row
 without that time (a snapshot from before it was recorded, or a pull request
 known only from a thread) goes last under both, in update order. Filter offers
 Status (any, open, draft), Involvement (anyone, involving me, review requested,
-authored by me; only when the signed-in GitHub login is known, and answered from
-the row's author and requested reviewers), Review (needs review, changes
-requested, approved) and Checks (passing, failing, pending). "Mine", the pull
-requests whose author is the signed-in GitHub account, is the Involvement
+authored by me), Review (needs review, changes requested, approved) and
+Checks (passing, failing, pending). Involvement is available when a connected
+GitHub Project has a saved login or the default viewer is known. Grouping and
+Involvement compare each row's author and requested reviewers with its Project's
+saved login, using the default viewer only for Projects without a choice.
+"Mine", the pull requests authored by that account, is the Involvement
 filter's **Authored by me** (maintainer request, 2026-11-12; maintainer
 decision, 2026-11-21). Sort, grouping, the status choice and the
 repositories are remembered in this window's local storage; Involvement, Review
@@ -3549,6 +3557,13 @@ Home or Computers, targeting any host-person-paired Full computer), and "Clone f
 Code start of a computer its own person paired directly (a desktop window showing that computer, or
 a browser paired to it). From a paired computer the clones run there, with that computer's `gh`
 accounts, folders and queue, and the Projects are that computer's own.
+
+For an existing Code Project, **More settings → GitHub login** offers
+[logins with repository access](pull-requests.md). The saved login applies to
+pull requests, agent tools and eligible new local sessions and terminals.
+The picker respects **Hide account identities**. A signed-out choice stays
+visible until the person signs in again, chooses another login or returns
+to **Use CLI default**. This is separate from choosing a profile to clone.
 
 Repositories come from all signed-in `gh` profiles observed on the host (`GET /api/github/profiles`,
 covering multiple `github.com` accounts and connected GitHub Enterprise hosts, switchable

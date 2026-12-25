@@ -8464,6 +8464,7 @@ function LaunchedShell(
       askAgainForProjectGeneration: projectController.askAgainForGeneration,
       setProjectBrandKit: projectController.setBrandKit,
       setProjectDesignSystem: projectController.setDesignSystem,
+      setProjectGithubProfile: projectController.setGithubProfile,
       setProjectLinearTarget: projectController.setLinearTarget,
       setProjectDesktopRecipe: projectController.setDesktopRecipe,
       setProjectActions: projectController.setActions,

@@ -622,6 +622,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     IntegrationsWiring,
     | "agentMessageService"
     | "consumeCreateFromIssueFramed"
+    | "projectGithubAccounts"
     | "forgeRouter"
     | "githubAdmittedHosts"
     | "githubExtensionSnapshot"
@@ -3750,6 +3751,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         clock: () => new Date().toISOString(),
         uuid: randomUUID,
         approvalStore: codeApprovalStore,
+        githubAccounts: deps.projectGithubAccounts,
+        githubProviderChannels: (kind) =>
+          providerOwnChannelsFromSettings(
+            persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            kind,
+          ),
         sessionAuthority: codeSessionAuthority,
         ...(options.ghExecutable === undefined ? {} : { ghExecutable: options.ghExecutable }),
         forgeRouter,
@@ -4100,8 +4107,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const checkoutProbePath = decodeCodeRelativePath("package.json");
     const pullRequestMergeObserver = createThreadPullRequestMergeObserver({
       gitlab: gitlabMergeRequestActions,
-      enabled: (mode, forge) =>
-        (forge === "gitlab" || !projectPullRequestService.connectionRevoked()) &&
+      enabled: (mode, forge, projectId) =>
+        (forge === "gitlab" ||
+          !projectPullRequestService.connectionRevoked(
+            undefined,
+            mode === "code" ? projectId : undefined,
+          )) &&
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),
@@ -4155,23 +4166,35 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       isMarked: (threadId) =>
         readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
       isStrict: (threadId) => resolveThreadStrict(threadId),
-      threadState: (threadId) => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        if (thread === undefined) return undefined;
-        return codeSiblingThreadState(thread, {
-          runtimeWorks: (id) => persistence.readCodeRuntimeWorks(id),
-          turnAwaitsPerson: (id) =>
-            codeOperationRuntime?.turnAwaitsPerson?.(String(id)) === true ||
-            threadAwaitsHarnessApproval(String(id)),
-          decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
-        }).state;
-      },
-      latestTurnId: (threadId) => {
-        const latest = persistence
-          .readCodeRuntimeWorks(decodeCodeThreadId(threadId))
-          .filter(({ work }) => work.kind === "provider-turn")
-          .at(-1);
-        return latest === undefined ? undefined : String(latest.work.id);
+      threadActivity: (threadId) => {
+        const id = decodeCodeThreadId(threadId);
+        const works = persistence.readCodeRuntimeWorks(id);
+        const latest = latestProviderTurn(works)?.work;
+        const thread = persistence.readCodeThread(id);
+        const state =
+          thread === undefined || thread.completedAt !== undefined
+            ? undefined
+            : codeSiblingThreadState(thread, {
+                runtimeWorks: () => works,
+                turnAwaitsPerson: (id) =>
+                  codeOperationRuntime?.turnAwaitsPerson?.(String(id)) === true ||
+                  threadAwaitsHarnessApproval(String(id)),
+                decisionPending: (candidate) =>
+                  codeTurnDecisions.forThread(candidate, works) !== undefined,
+              }).state;
+        return {
+          state,
+          latestTurn:
+            latest === undefined ? undefined : { id: latest.id, failed: latest.state === "failed" },
+          latestVisibleTurn: () => {
+            if (!latest) return undefined;
+            const removed = codeBoardEventStore.rewoundTurnIds(id);
+            const visible = removed.has(String(latest.id))
+              ? latestProviderTurn(works.filter(({ work }) => !removed.has(String(work.id))))?.work
+              : latest;
+            return visible && { id: visible.id, failed: visible.state === "failed" };
+          },
+        };
       },
       providerKnown: (providerInstanceId) =>
         persistence
@@ -4345,6 +4368,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return await pullRequestSwitchForge.observePullRequestCondition(
           {
             host,
+            projectId: target.projectId,
             owner: target.repositoryOwner,
             name: target.repositoryName,
             number: target.number,
@@ -4851,6 +4875,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     // Merge when ready and Auto-fix reuse `pullRequestSwitchForge` created above.
     const pullRequestSwitchService = new CodeProjectPullRequestSwitchService({
+      projectLogin: (id) => {
+        const project = persistence.readProject(id);
+        return project?.type === "code" ? project.githubProfile?.login : undefined;
+      },
       ...(hostCodeService && {
         checkWaitHost: {
           journal: persistence.journal,
@@ -5018,7 +5046,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       repository: (projectId) =>
         projectPullRequestService.resolveRepository(projectId, { freshRemotes: true }),
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
-      connectionRevoked: (host) => projectPullRequestService.connectionRevoked(host),
+      connectionRevoked: (host, projectId) =>
+        projectPullRequestService.connectionRevoked(host, projectId),
       readThread: persistence.readCodeThread,
     });
     pullRequestWatchService = pullRequestSwitchService;
@@ -5604,6 +5633,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const read = await viewedForge.read(
             {
               host: authority.host,
+              projectId: canonical.projectId,
               owner: String(canonical.repositoryOwner),
               name: String(canonical.repositoryName),
               number: canonical.number,
@@ -5627,6 +5657,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           return viewedForge.write(
             {
               host: authority.host,
+              projectId: canonical.projectId,
               owner: String(canonical.repositoryOwner),
               name: String(canonical.repositoryName),
               number: canonical.number,

@@ -58,6 +58,7 @@ export const ThreadSettledBy = Schema.Literals([
   "agent",
   "marked-done",
   "finished-report",
+  "quiet-automation",
   "pull-request-merged",
   "pull-request-closed",
   "inactivity",

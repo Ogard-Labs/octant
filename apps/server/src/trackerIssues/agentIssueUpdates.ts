@@ -357,6 +357,7 @@ async function runAgentIssueCreate(input: {
             ...(input.issue.assignees === undefined ? {} : { assignees: input.issue.assignees }),
           },
           input.signal,
+          threadId,
         )
       : await input.updates.writes.agentCreateLinear?.(
           threadId,

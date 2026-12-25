@@ -45,6 +45,7 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
   Pick<FoundationsWiring, "workThreadProjection" | "workCoordinatorProjection"> & {
+    readonly holdCompletion?: ThreadNotificationDeliveryOptions["holdCompletion"];
     readonly liveTurns?: Pick<LiveTurnRegistry, "read"> &
       Partial<Pick<LiveTurnRegistry, "subscribeProgress">>;
   };
@@ -525,6 +526,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     };
 
     const threadNotifications = new ThreadNotificationDeliveryService({
+      ...(deps.holdCompletion === undefined ? {} : { holdCompletion: deps.holdCompletion }),
       journal: persistence.journal,
       registrations: pushNotificationTokenStore,
       transport: pushDeliveryTransport,

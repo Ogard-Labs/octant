@@ -21,7 +21,11 @@ import {
   type PersistenceService,
 } from "./persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
-import { type CodeProjectRepositoryObservation, ProjectService } from "./projectService";
+import {
+  type CodeProjectRepositoryObservation,
+  type ProjectServiceOptions,
+  ProjectService,
+} from "./projectService";
 import { WorkProjectStatusFiles } from "./work/workProjectStatusFiles";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./approvedWorkingFolders";
 import { createScratchFolderPort, type ScratchFolderPort } from "./scratchFolders";
@@ -2686,6 +2690,68 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(1);
   });
 
+  it("authorizes only a local choice with repository access and can clear a signed-out login offline", async () => {
+    const project = codeProject();
+    const profile = { host: "github.com", login: "work" };
+    const repository = { host: profile.host, owner: "acme", repository: "app" };
+    const choices = vi.fn(async () => ({ status: "ready" as const, profiles: [profile] }));
+    const fixture = fixtureService({
+      projects: [project],
+      githubAccounts: { choices },
+      observeCodeProjectRepository: async () => ({ connectedRepository: repository }),
+    });
+    const command = {
+      kind: "change-code-project-github-profile",
+      projectId: project.id,
+      expectedVersion: 1,
+      githubProfile: profile,
+    };
+    const changed = vi.fn();
+    fixture.service.onGithubProfileChanged(changed);
+    const local = { kind: "local-user" as const, actorId: OCTANT_LOCAL_ACTOR_ID };
+    await expect(fixture.service.executeProject(windowId, command)).rejects.toMatchObject({
+      failure: { category: "unauthorized" },
+    });
+    expect(choices).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.executeProject(
+        windowId,
+        { ...command, githubProfile: { ...profile, login: "other" } },
+        local,
+      ),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.append).not.toHaveBeenCalled();
+    expect(await fixture.service.executeProject(windowId, command, local)).toMatchObject({
+      kind: "code-project-github-profile-changed",
+      project: { githubProfile: profile, version: 2 },
+    });
+    expect(choices).toHaveBeenLastCalledWith(
+      repository,
+      undefined,
+      expect.any(AbortSignal),
+      profile,
+    );
+    expect(fixture.append.mock.calls[0]?.[0]?.events?.[0]?.eventName).toBe(
+      "project.code-github-profile-changed@1",
+    );
+    expect(changed).toHaveBeenCalledExactlyOnceWith(project.id, profile);
+    choices.mockClear();
+    const cleared = await fixture.service.executeProject(
+      windowId,
+      { ...command, githubProfile: null, expectedVersion: 2 },
+      local,
+    );
+    expect(cleared).toMatchObject({
+      kind: "code-project-github-profile-changed",
+      project: { version: 3 },
+    });
+    expect(
+      cleared.kind === "code-project-github-profile-changed" && cleared.project.githubProfile,
+    ).toBeUndefined();
+    expect(changed).toHaveBeenLastCalledWith(project.id, undefined);
+    expect(choices).not.toHaveBeenCalled();
+  });
+
   it("journals a Project's Linear team and project binding and clears it cleanly", async () => {
     const project = codeProject();
     const fixture = fixtureService({ projects: [project] });
@@ -3091,6 +3157,7 @@ function codeProject(): Extract<Project, { readonly type: "code" }> {
 
 function fixtureService(
   options: {
+    githubAccounts?: ProjectServiceOptions["githubAccounts"];
     projects?: Project[];
     hookProjectWindow?: typeof windowId;
     receipts?: BindingReceiptStore;
@@ -3212,6 +3279,7 @@ function fixtureService(
       uuid: uuidSequence(),
       clock: () => now,
       now: () => options.nowMs ?? 0,
+      ...(options.githubAccounts && { githubAccounts: options.githubAccounts }),
       ...(options.observeCodeProjectRepository === undefined
         ? {}
         : { observeCodeProjectRepository: options.observeCodeProjectRepository }),

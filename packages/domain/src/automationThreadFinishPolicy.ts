@@ -240,6 +240,22 @@ export function isThreadFinishConditionMetNow(
   );
 }
 
+/** Only this run's idle, still-open thread can settle on the strength of its report. */
+export function quietRoutineTargetIsClear(
+  target: ThreadFinishTargetFacts,
+  turnId: string,
+  pendingWakeups: number | undefined,
+): boolean {
+  return (
+    // Settling breaks a waiting wake-up's binding, including a merge watch.
+    pendingWakeups === 0 &&
+    target.kind === "present" &&
+    !target.done &&
+    target.latestCompletedTurn?.turnId === turnId &&
+    isThreadFinishConditionMetNow(target, "turn-finished")
+  );
+}
+
 /**
  * Evaluate one armed finish wait against host-verified target facts.
  *

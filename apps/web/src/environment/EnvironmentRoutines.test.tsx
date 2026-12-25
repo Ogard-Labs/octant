@@ -315,12 +315,16 @@ describe("EnvironmentRoutines", () => {
         within(form).getByLabelText("Task for each run"),
         "Summarise what changed overnight.",
       );
+      const quiet = within(form).getByRole("checkbox", { name: /Stay quiet/ });
+      expect(quiet).not.toBeChecked();
+      await userEvent.click(quiet);
       await userEvent.clear(within(form).getByLabelText("Timezone"));
       await userEvent.type(within(form).getByLabelText("Timezone"), "Europe/Oslo");
       await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
 
       expect(fake.createThreadRoutine).toHaveBeenCalledWith({
         kind: "create-thread-routine",
+        quietWhenNothingToDo: true,
         threadId: thisThread,
         mode,
         projectId: AUTOMATION_UI_TEST_IDS.project,

@@ -123,7 +123,7 @@ describe("reading a named pull request for a scheduled continuation", () => {
   });
 
   it("wakes a thread when its Enterprise pull request merges, reading it on the repository's host", async () => {
-    const codeProject = decodeProject({
+    let codeProject = decodeProject({
       ...project,
       type: "code",
       codeAccessPersistence: "current-session",
@@ -160,7 +160,7 @@ describe("reading a named pull request for a scheduled continuation", () => {
     }));
     const source: IntegrationPullRequestMergeSource = { read };
     const observer = createThreadPullRequestMergeObserver({
-      enabled: () => true,
+      enabled: (_mode, _forge, projectId) => projectId === codeProject.id,
       folderIdentity: () => "1:123",
       checkoutRoot: async () => "/worktree",
       readCode: () => code,
@@ -185,11 +185,25 @@ describe("reading a named pull request for a scheduled continuation", () => {
     expect(read).toHaveBeenCalledWith(
       expect.objectContaining({
         host: "code.example.com",
+        projectId: codeProject.id,
         owner: "octant",
         name: "one",
         number: 12,
       }),
     );
+    read.mockImplementationOnce(async () => {
+      codeProject = decodeProject({
+        ...codeProject,
+        githubProfile: { host: "code.example.com", login: "other" },
+      });
+      return { status: "open", pullRequestId: "PR_OLD", baseBranch: "main" };
+    });
+    expect(await observer.readPullRequest("code", thread.id, "octant/one", 12)).toMatchObject({
+      status: "refused",
+    });
+    expect(await observer.readPullRequest("code", thread.id, "octant/one", 12)).toMatchObject({
+      status: "merged",
+    });
   });
 
   it("reads the requesting Project’s repository and discards a response if access changed during the read", async () => {

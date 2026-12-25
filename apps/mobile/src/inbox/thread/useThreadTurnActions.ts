@@ -14,6 +14,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
   type MobileRewindScope,
+  type RewindFileScope,
   type MobileTurnTargets,
 } from "@octant/client-runtime";
 import type {
@@ -200,7 +201,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     });
   };
 
-  const confirmRewind = async (scope: MobileRewindScope) => {
+  const confirmRewind = async (scope: MobileRewindScope, fileScope: RewindFileScope) => {
     const current = open;
     if (transport === undefined || identity === undefined || current === undefined) return;
     if (!gate.allowProductMutations) {
@@ -244,6 +245,9 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
           checkoutId: input.codeThread.checkoutId,
           fromOperationId: current.fromId,
           scope,
+          ...(current.files.kind === "changes"
+            ? { previewOperationId: current.files.previewOperationId, fileScope }
+            : {}),
         });
         if (
           scope !== "conversation" &&
@@ -339,7 +343,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     ...(open?.rollback === undefined ? {} : { rollback: open.rollback }),
     busy: open?.busy === true || forking,
     ...(open?.message === undefined ? {} : { message: open.message }),
-    onRewind: (scope) => void confirmRewind(scope),
+    onRewind: (scope, fileScope) => void confirmRewind(scope, fileScope),
   };
 
   return { actionsFor, sheet, notice, forking };

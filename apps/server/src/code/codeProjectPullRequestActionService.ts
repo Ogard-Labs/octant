@@ -381,6 +381,7 @@ export class CodeProjectPullRequestActionService {
     const target = authorized.canonicalTarget ?? query;
     return this.#forge.readContext(
       {
+        projectId: target.projectId,
         host: authorized.host,
         owner: target.repositoryOwner,
         name: target.repositoryName,
@@ -449,6 +450,7 @@ export class CodeProjectPullRequestActionService {
       const summary = await this.#forge.summary(
         {
           host,
+          projectId: command.projectId,
           owner: command.repositoryOwner,
           name: command.repositoryName,
           number: item.number,
@@ -486,6 +488,7 @@ export class CodeProjectPullRequestActionService {
     for (const [index, item] of command.items.entries()) {
       const identity = {
         host,
+        projectId: command.projectId,
         owner: command.repositoryOwner,
         name: command.repositoryName,
         number: item.number,
@@ -684,6 +687,7 @@ export class CodeProjectPullRequestActionService {
   ): Promise<ForgePullRequestActionResult> {
     const identity = {
       host,
+      projectId: command.projectId,
       owner: command.repositoryOwner,
       name: command.repositoryName,
       number: command.number,

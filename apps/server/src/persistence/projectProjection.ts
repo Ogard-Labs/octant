@@ -7,6 +7,7 @@ import {
   decodeProject,
   decodeProjectBindingRelinked,
   decodeCodeProjectAccessChanged,
+  decodeCodeProjectGithubProfileChanged,
   decodeCodeProjectNewThreadWorkspaceChanged,
   decodeCodeProjectPermissionModeChanged,
   decodeCodeProjectAutoReviewerChanged,
@@ -197,6 +198,8 @@ const projectDecoders = {
     decodeCodeProjectPermissionModeChanged(payload).project,
   "project.code-auto-reviewer-changed@1": (payload: unknown) =>
     decodeCodeProjectAutoReviewerChanged(payload).project,
+  "project.code-github-profile-changed@1": (payload: unknown) =>
+    decodeCodeProjectGithubProfileChanged(payload).project,
   "project.code-new-thread-workspace-changed@1": (payload: unknown) =>
     decodeCodeProjectNewThreadWorkspaceChanged(payload).project,
   "project.code-pull-request-background-refresh-changed@1": (payload: unknown) =>

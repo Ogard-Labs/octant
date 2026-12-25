@@ -163,6 +163,7 @@ it("reads and comments on the approved revision only through two matching direct
   network.start(other.address);
   expect(review).toHaveBeenCalledWith(
     {
+      projectId,
       host: "github.com",
       owner: "example",
       name: "notes",

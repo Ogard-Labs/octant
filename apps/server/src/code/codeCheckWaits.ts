@@ -70,6 +70,7 @@ export interface CheckRead {
 export function checkRequest(target: CodeCheckTarget) {
   return {
     host: target.host,
+    projectId: target.projectId,
     owner: target.repositoryOwner,
     name: target.repositoryName,
     number: target.number,
@@ -202,7 +203,7 @@ export class CodeCheckWaits {
       signal.aborted ||
       !this.#allowed(scope, thread) ||
       authority?.status !== "authorized" ||
-      (forge === "github" && this.#authority.connectionRevoked(host))
+      (forge === "github" && this.#authority.connectionRevoked(host, thread.projectId))
     )
       return;
     const canonical = authority.canonicalTarget ?? request;

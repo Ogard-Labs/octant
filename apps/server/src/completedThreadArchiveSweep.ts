@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { OctantMode, ThreadSettledBy } from "@octant/contracts";
 import {
   completedThreadArchiveDue,
   type RestingThreadLifecycle,
@@ -32,6 +32,7 @@ export interface CompletedThreadArchiveSource {
     readonly id: string;
     readonly lifecycle: RestingThreadLifecycle;
     readonly completedAt?: string | undefined;
+    readonly settledBy?: ThreadSettledBy | undefined;
   }>;
   readonly archive: (
     threadId: string,
@@ -43,6 +44,8 @@ export interface CompletedThreadArchiveSweepOptions {
   readonly sources: ReadonlyArray<CompletedThreadArchiveSource>;
   /** The Settings window, or `null` when the person turned the timer off. */
   readonly archiveAfterDays: () => number | null;
+  /** A quiet routine settlement may be temporary until the next scheduled turn. */
+  readonly hasSameThreadRoutine?: (mode: OctantMode, threadId: string) => boolean;
   /** Epoch milliseconds. */
   readonly clock?: () => number;
   readonly intervalMs?: number;
@@ -81,6 +84,7 @@ export interface CompletedThreadArchiveSweepSummary {
 export class CompletedThreadArchiveSweep {
   readonly #sources: ReadonlyArray<CompletedThreadArchiveSource>;
   readonly #archiveAfterDays: CompletedThreadArchiveSweepOptions["archiveAfterDays"];
+  readonly #hasSameThreadRoutine: CompletedThreadArchiveSweepOptions["hasSameThreadRoutine"];
   readonly #clock: () => number;
   readonly #intervalMs: number;
   readonly #batchSize: number;
@@ -91,6 +95,7 @@ export class CompletedThreadArchiveSweep {
   constructor(options: CompletedThreadArchiveSweepOptions) {
     this.#sources = options.sources;
     this.#archiveAfterDays = options.archiveAfterDays;
+    this.#hasSameThreadRoutine = options.hasSameThreadRoutine;
     this.#clock = options.clock ?? (() => Date.now());
     this.#intervalMs = Math.max(
       options.intervalMs ?? COMPLETED_THREAD_ARCHIVE_SWEEP_INTERVAL_MS,
@@ -146,6 +151,11 @@ export class CompletedThreadArchiveSweep {
         // service must not end the pass before the threads after it.
         let outcome: CompletedThreadArchiveOutcome;
         try {
+          if (
+            thread.settledBy === "quiet-automation" &&
+            this.#hasSameThreadRoutine?.(source.mode, thread.id)
+          )
+            continue;
           outcome = source.archive(thread.id, { afterDays, now });
         } catch (error) {
           skipped.push({

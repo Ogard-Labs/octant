@@ -285,6 +285,7 @@ export class CodeProjectPullRequestWorkThreadService {
     const summary = await this.#deps.summary(
       {
         host: authorized.host,
+        projectId: command.projectId,
         owner: target.repositoryOwner,
         name: target.repositoryName,
         number: command.number,

@@ -37,6 +37,7 @@ const issueDetail = {
   labels: ["bug"],
   body: "Steps to reproduce",
   bodyTruncated: false,
+  commentsOmitted: 0,
   comments: [
     {
       author: "hubot",
@@ -73,6 +74,12 @@ function fakePort(overrides: Partial<Record<string, unknown>> = {}) {
       kind: "ok" as const,
       value: issueDetail,
     })),
+    readItem: vi.fn(async () => {
+      throw new Error("Unexpected item lookup");
+    }),
+    searchIssuesAndPullRequests: vi.fn(async () => {
+      throw new Error("Unexpected issue search");
+    }),
     readRepository: vi.fn(async () => ({
       kind: "ok" as const,
       value: observationRow,
@@ -601,6 +608,41 @@ describe("GithubCatalogueService", () => {
       },
       expect.any(AbortSignal),
     );
+  });
+
+  it("uses the Project login for issue reads while keeping the clone picker’s token policy", async () => {
+    const port = fakePort();
+    const ref = { host: "github.com", login: "work" };
+    const resolveProfile = vi.fn(
+      async () => ({ status: "refused", reason: "external-token" }) as const,
+    );
+    const resolveProjectProfile = vi.fn(
+      async () => ({ status: "ready", target: { ...ref, active: true } }) as const,
+    );
+    const catalogue = new GithubCatalogueService({
+      port,
+      snapshot: async () => readySnapshot,
+      resolveProfile,
+      resolveProjectProfile,
+    });
+    const readSignal = signal();
+    const repo = { owner: "octant", name: "octant" };
+    expect(
+      await catalogue.read({ kind: "issue", ...repo, number: 7 }, readSignal, {
+        host: ref.host,
+        projectProfile: ref,
+      }),
+    ).toMatchObject({ kind: "issue" });
+    expect(resolveProjectProfile).toHaveBeenCalledWith(ref, readSignal);
+    expect(port.readIssue).toHaveBeenCalledWith(
+      { ...repo, number: 7, profile: { ...ref, active: false } },
+      readSignal,
+    );
+    expect(resolveProfile).not.toHaveBeenCalled();
+    expect(
+      await catalogue.read({ kind: "repository", ...repo, profile: ref }, readSignal),
+    ).toMatchObject({ kind: "unavailable", reason: "external-token" });
+    expect(port.readRepository).not.toHaveBeenCalled();
   });
 
   it("serves a fresh issue detail gated on issues-read", async () => {

@@ -75,6 +75,7 @@ export function AutomationEventSourceStatus(props: {
       targetPolicy: review.targetPolicy,
       ...(review.projectLevel === undefined ? {} : { projectLevel: review.projectLevel }),
       ...(review.runLevel === undefined ? {} : { runLevel: review.runLevel }),
+      ...(review.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true as const } : {}),
       ...(review.agentMerge === undefined ? {} : { agentMerge: review.agentMerge }),
       ...(review.sessionPolicy === undefined ? {} : { sessionPolicy: review.sessionPolicy }),
       ...(review.playbookName === undefined ? {} : { playbookName: review.playbookName }),

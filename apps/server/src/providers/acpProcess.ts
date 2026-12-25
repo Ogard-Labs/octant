@@ -1,3 +1,4 @@
+import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { personProtectsPath } from "../process/secretGuard";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -1633,7 +1634,7 @@ export function sanitizeAcpEnvironment(
     : Object.fromEntries(
         Object.entries(
           providerHostEnvironment(
-            inherited,
+            githubLaunchEnvironment(inherited, input.ownChannels?.github),
             acpAccountCredentials(profile, {
               managedHome: input.managedHome,
               executionPolicy: input.executionPolicy ?? "approval-gated",

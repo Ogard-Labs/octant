@@ -1,6 +1,6 @@
 import { CodeProjection, readCodeRuntimeWorkAggregateVersion } from "../persistence/codeProjection";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -21,10 +21,24 @@ import {
   decodeCodeOperationId,
   decodeCodeThread,
   decodeCodeThreadId,
+  decodeProviderRuntimeEvent,
   type WindowId,
+  type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
+import type {
+  ProviderDriver,
+  ProviderConnection,
+  ProviderSessionHandle,
+} from "@octant/provider-sdk/driver";
+import { Effect, Queue, Schema, Stream } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { CodeProjectAccess } from "../codeProjectAccess";
+import { createCodeRouteHandler } from "../codeRoutes";
+import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -338,7 +352,7 @@ describe("Code execution lifecycle", () => {
 });
 
 describe("Rewinding a Code thread on a real checkout", () => {
-  it("previews, puts files back from the turn's own checkpoint, removes the turns, and leaves Undo restore", async () => {
+  it("rechecks a paired phone's request before folder rewind and lets it undo the restore", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-code-rewind-"));
     directories.push(directory);
     const requestedCheckoutRoot = join(directory, "checkout");
@@ -353,7 +367,10 @@ describe("Rewinding a Code thread on a real checkout", () => {
       encoding: "utf8",
     }).trim();
     const journal = openJournal(join(directory, "events.sqlite3"));
-    const fixture = makeRuntime(journal, checkoutRoot, headOid);
+    let disconnect: AbortController | undefined;
+    const fixture = makeRuntime(journal, checkoutRoot, headOid, {
+      onObserve: () => disconnect?.abort(),
+    });
     // No provider runs here: each send journals its turn and the checkpoint
     // the host captured first, then fails, which is all a rewind reads.
     const send = (id: number, text: string) =>
@@ -387,21 +404,62 @@ describe("Rewinding a Code thread on a real checkout", () => {
       expect(preview).toMatchObject({
         kind: "rewind-preview",
         removedTurns: 1,
-        files: { kind: "changes", changes: { total: 2 } },
+        files: { kind: "changes", changes: { total: 2 }, selection: { threadPaths: [] } },
       });
+      // This turn has no observed changes. Neither a missing preview nor an empty default
+      // may silently turn into a whole-checkout restore.
+      for (const id of [50, 51]) {
+        expect(
+          await fixture.runtime.execute(windowId, {
+            kind: "rewind-code-thread",
+            operationId: operationId(id),
+            threadId,
+            checkoutId,
+            fromOperationId: operationId(31),
+            scope: "both",
+            filesOperationId: operationId(id + 100),
+            gitOperationId: operationId(id + 200),
+            ...(id === 50 ? { previewOperationId: operationId(32) } : {}),
+          }),
+        ).toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
+      }
       // Previewing changes nothing.
       expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe("after the second turn\n");
 
-      const rewound = await fixture.runtime.execute(windowId, {
+      const folder = {
         kind: "rewind-code-thread",
         operationId: operationId(33),
+        previewOperationId: operationId(32),
+        fileScope: "folder",
         threadId,
         checkoutId,
         fromOperationId: operationId(31),
         scope: "both",
         filesOperationId: operationId(34),
         gitOperationId: operationId(134),
+      };
+      // While Git is rechecking this checkout, drop just the request. The
+      // phone remains paired and can make a fresh request for the same preview.
+      disconnect = new AbortController();
+      expect(
+        await fixture.phone(
+          {
+            ...folder,
+            operationId: operationId(52),
+            filesOperationId: operationId(53),
+            gitOperationId: operationId(153),
+          },
+          disconnect.signal,
+        ),
+      ).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "conflict" },
       });
+      expect(disconnect.signal.aborted).toBe(true);
+      disconnect = undefined;
+      expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe("after the second turn\n");
+      expect(await turnIds()).toHaveLength(2);
+      const rewound = await fixture.phone(folder);
       expect(rewound).toMatchObject({
         kind: "thread-rewound",
         removedTurns: 1,
@@ -414,16 +472,27 @@ describe("Rewinding a Code thread on a real checkout", () => {
       expect(page.restoreUndo).toBeDefined();
 
       // The way back is an ordinary restore of what the rewind replaced.
+      const undo = {
+        kind: "restore-git-checkpoint",
+        operationId: operationId(35),
+        threadId,
+        checkoutId,
+        gitOperationId: operationId(135),
+        checkpoint: page.restoreUndo!,
+      };
+      disconnect = new AbortController();
       expect(
-        await fixture.runtime.execute(windowId, {
-          kind: "restore-git-checkpoint",
-          operationId: operationId(35),
-          threadId,
-          checkoutId,
-          gitOperationId: operationId(135),
-          checkpoint: page.restoreUndo!,
-        }),
-      ).toMatchObject({ kind: "git-mutation-state", state: "completed" });
+        await fixture.phone(
+          { ...undo, operationId: operationId(54), gitOperationId: operationId(154) },
+          disconnect.signal,
+        ),
+      ).toMatchObject({ kind: "git-mutation-state", state: "rejected", reason: "stale-state" });
+      disconnect = undefined;
+      expect(existsSync(join(checkoutRoot, "notes.md"))).toBe(false);
+      expect(await fixture.phone(undo)).toMatchObject({
+        kind: "git-mutation-state",
+        state: "completed",
+      });
       expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe("after the second turn\n");
       expect(readFileSync(join(checkoutRoot, "notes.md"), "utf8")).toBe("a new file\n");
 
@@ -451,6 +520,288 @@ describe("Rewinding a Code thread on a real checkout", () => {
       journal.connection.close();
     }
   });
+
+  it("keeps other threads, personal edits and staging across selective rewind, replay and undo", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-code-selective-"));
+    directories.push(directory);
+    const root = realpathSync(directory);
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
+    const write = (path: string, content: string) => writeFileSync(join(root, path), content);
+    const read = (path: string) => readFileSync(join(root, path), "utf8");
+    git("init", "--initial-branch=feature/lifecycle");
+    git("config", "user.name", "Octant Test");
+    git("config", "user.email", "test@octant.local");
+    for (const path of ["mine", "later", "other", "staged", "removed", "shared"])
+      write(path, "initial");
+    git("add", "-A");
+    git("commit", "-m", "initial");
+    write("mine", "before staged");
+    git("add", "mine");
+    write("mine", "before working");
+    const head = git("rev-parse", "HEAD");
+    const journal = openJournal(join(root, ".git", "events.sqlite3"));
+    const other = decodeCodeThreadId("91000000-0000-4000-8000-000000000090");
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const send = vi.fn(() => Effect.void);
+    const connection: ProviderConnection = {
+      subscribe: Effect.succeed(Stream.fromQueue(queue)),
+      start: (input) =>
+        Effect.succeed<ProviderSessionHandle>({
+          sessionId: input.sessionId,
+          resumeCursor: { driverKind: "codex", value: "test-session" },
+        }),
+      resume: (input) =>
+        Effect.succeed({ sessionId: input.sessionId, resumeCursor: input.resumeCursor }),
+      send,
+      stop: () => Effect.void,
+      interrupt: () => Effect.void,
+      answerApproval: () => Effect.void,
+      answerUserInput: () => Effect.void,
+      answerTool: () => Effect.void,
+    };
+    const provider: ProviderDriver = {
+      kind: "codex",
+      probe: () => Effect.die("Unexpected provider probe"),
+      acquire: () => Effect.succeed(connection),
+    };
+    let fixture = makeRuntime(journal, root, head, { provider, other });
+    const turn = async (
+      id: number,
+      thread: typeof threadId,
+      reports: readonly string[],
+      change: () => void,
+    ) => {
+      const sessionId =
+        thread === threadId
+          ? "91000000-0000-4000-8000-000000000560"
+          : "91000000-0000-4000-8000-000000000561";
+      send.mockClear();
+      const started = await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(id),
+        threadId: thread,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt("Change files"),
+      });
+      expect(started).toMatchObject({ kind: "provider-turn-state", state: "running" });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+      change();
+      const event = (sequence: number, fields: object) =>
+        decodeProviderRuntimeEvent({
+          ...fields,
+          sequence,
+          occurredAt: now,
+          sessionId,
+          instanceId: "91000000-0000-4000-8000-000000000022",
+          correlationId: operationId(id),
+        });
+      await Effect.runPromise(
+        Queue.offerAll(
+          queue,
+          reports.map((path, i) =>
+            event(i + 1, {
+              kind: "file-change",
+              path,
+              change:
+                path === "newdir/new[1]" ? "created" : path === "removed" ? "deleted" : "modified",
+            }),
+          ),
+        ),
+      );
+      if (id === 60) {
+        // The host has already confirmed this version. A save even before
+        // the provider finishes must not ride along on that earlier event.
+        await vi.waitFor(
+          async () => {
+            const frames = await fixture.runtime.subscribe(
+              windowId,
+              thread,
+              operationId(id),
+              0,
+              100,
+            );
+            expect(
+              frames.some(({ event }) => event.kind === "file-change" && event.path === "midturn"),
+            ).toBe(true);
+          },
+          { timeout: 20000 },
+        );
+        write("midturn", "person after report");
+      }
+      await Effect.runPromise(Queue.offer(queue, event(reports.length + 1, { kind: "completed" })));
+      await vi.waitFor(
+        async () => {
+          const page = await fixture.runtime.conversation(windowId, thread, 0, 50);
+          expect(page.turns.at(-1)?.status).toBe("completed");
+          expect(page.turns.at(-1)?.changedFiles?.settled).toBeDefined();
+        },
+        { timeout: 10000 },
+      );
+    };
+    const preview = (id: number) =>
+      fixture.runtime.execute(windowId, {
+        kind: "preview-code-rewind",
+        operationId: operationId(id),
+        threadId,
+        checkoutId,
+        fromOperationId: operationId(60),
+      });
+    const rewind = (id: number, previewId: number) =>
+      ({
+        kind: "rewind-code-thread",
+        scope: "both",
+        operationId: operationId(id),
+        filesOperationId: operationId(id + 100),
+        gitOperationId: operationId(id + 200),
+        threadId,
+        checkoutId,
+        fromOperationId: operationId(60),
+        previewOperationId: operationId(previewId),
+      }) as const;
+    try {
+      await turn(
+        60,
+        threadId,
+        ["mine", "later", "staged", "shared", "newdir/new[1]", "removed", "midturn"],
+        () => {
+          write("personal", "saved in an editor during this turn");
+          write("midturn", "provider version");
+          write("mine", "during staged");
+          git("add", "mine");
+          write("mine", "during working");
+          write("later", "during");
+          write("staged", "during");
+          write("shared", "during");
+          // Default Git status collapses this untracked directory to one entry.
+          mkdirSync(join(root, "newdir"));
+          write("newdir/new[1]", "during");
+          git("rm", "removed");
+        },
+      );
+      await turn(61, other, ["other", "shared"], () => {
+        write("other", "other thread");
+        write("shared", "other thread");
+        git("add", "other");
+      });
+      // This thread editing the same file again must not erase the
+      // intervening thread's contribution. A continuous edit is still safe.
+      await turn(69, threadId, ["mine", "shared"], () => {
+        write("shared", "other thread and mine");
+        write("mine", "second turn");
+      });
+      write("later", "person");
+      write("newdir/new1", "person");
+      git("add", "staged");
+      await fixture.runtime.close();
+      let plan = false;
+      let revokeAtQueue = false;
+      fixture = makeRuntime(journal, root, head, {
+        other,
+        plan: () => plan,
+        onObserve: () => {
+          if (revokeAtQueue) plan = true;
+        },
+      });
+      const result = await preview(62);
+      expect(result).toMatchObject({
+        kind: "rewind-preview",
+        files: {
+          kind: "changes",
+          changes: { total: 10 },
+          selection: { threadPaths: ["mine", "newdir/new[1]", "removed"] },
+        },
+      });
+      revokeAtQueue = true;
+      expect(await fixture.runtime.execute(windowId, rewind(71, 62))).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "conflict" },
+      });
+      expect(plan).toBe(true);
+      revokeAtQueue = false;
+      plan = false;
+      expect(read("mine")).toBe("second turn");
+      expect((await fixture.runtime.conversation(windowId, threadId, 0, 50)).turns).toHaveLength(2);
+      write("later", "newer");
+      expect(await fixture.runtime.execute(windowId, rewind(63, 62))).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "conflict" },
+      });
+      expect(read("mine")).toBe("second turn");
+      expect((await fixture.runtime.conversation(windowId, threadId, 0, 50)).turns).toHaveLength(2);
+      await preview(64);
+      expect(
+        await fixture.runtime.execute(windowId, {
+          ...rewind(70, 64),
+          filesOperationId: operationId(70),
+        }),
+      ).toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
+      expect(read("mine")).toBe("second turn");
+      expect(await fixture.phone(rewind(65, 64))).toMatchObject({
+        kind: "thread-rewound",
+        files: "restored",
+        removedTurns: 2,
+      });
+      expect(read("mine")).toBe("before working");
+      expect(git("show", ":mine")).toBe("before staged");
+      expect(existsSync(join(root, "newdir/new[1]"))).toBe(false);
+      expect(read("removed")).toBe("initial");
+      expect(read("later")).toBe("newer");
+      expect(read("personal")).toBe("saved in an editor during this turn");
+      expect(read("midturn")).toBe("person after report");
+      expect(read("newdir/new1")).toBe("person");
+      expect(read("shared")).toBe("other thread and mine");
+      expect(git("show", ":other")).toBe("other thread");
+      expect(git("show", ":staged")).toBe("during");
+      const page = await fixture.runtime.conversation(windowId, threadId, 0, 50);
+      expect(page.turns).toHaveLength(0);
+      expect(page.restoreUndo?.selection?.paths).toEqual(["mine", "newdir/new[1]", "removed"]);
+      if (!page.restoreUndo) throw new Error("Missing undo after Rewind");
+      const undo = {
+        kind: "restore-git-checkpoint",
+        threadId,
+        checkoutId,
+        checkpoint: page.restoreUndo,
+        operationId: operationId(66),
+        gitOperationId: operationId(166),
+      } as const;
+      const { selection: _selected, ...stripped } = page.restoreUndo;
+      expect(
+        await fixture.runtime.execute(windowId, {
+          ...undo,
+          operationId: operationId(68),
+          checkpoint: stripped,
+        }),
+      ).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "conflict" },
+      });
+      write("other", "after rewind");
+      write("mine", "new work");
+      expect(
+        await fixture.runtime.execute(windowId, { ...undo, operationId: operationId(67) }),
+      ).toMatchObject({
+        kind: "git-mutation-state",
+        state: "rejected",
+      });
+      expect(read("mine")).toBe("new work");
+      write("mine", "before working");
+      expect(await fixture.phone(undo)).toMatchObject({
+        kind: "git-mutation-state",
+        state: "completed",
+      });
+      expect(read("other")).toBe("after rewind");
+      expect(read("personal")).toBe("saved in an editor during this turn");
+      expect(read("mine")).toBe("second turn");
+      expect(git("show", ":mine")).toBe("during staged");
+      expect(read("newdir/new[1]")).toBe("during");
+      expect(existsSync(join(root, "removed"))).toBe(false);
+    } finally {
+      await fixture.runtime.close();
+      journal.connection.close();
+    }
+  }, 90000);
 
   it("allows conversation-only rewind and refuses file rewind on a multi-repository worktree-set thread", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-code-rewind-set-"));
@@ -565,7 +916,13 @@ function makeRuntime(
   { journal, connection }: ReturnType<typeof openJournal>,
   checkoutRoot: string,
   headOid: string,
-  options: { readonly worktreeSet?: boolean } = {},
+  options: {
+    readonly worktreeSet?: boolean;
+    readonly provider?: ProviderDriver;
+    readonly other?: typeof threadId;
+    readonly plan?: () => boolean;
+    readonly onObserve?: () => void;
+  } = {},
 ) {
   const thread = decodeCodeThread({
     id: threadId,
@@ -635,28 +992,44 @@ function makeRuntime(
       headBranch: "feature/lifecycle",
     },
   }));
+  const phoneAccess = new CodeProjectAccess({
+    readWorkspace: () => undefined,
+    isWindowLive: () => false,
+    hasActiveCodeProject: (id) => id === thread.projectId,
+  });
   const runtime = createCodeOperationRuntime({
     persistence: {
       journal,
       readCodeRuntimeWorkAggregateVersion: (id) =>
         readCodeRuntimeWorkAggregateVersion(connection, id),
       readCodeRuntimeWorks: () => [],
-      readCodeThread: (id) => (id === threadId ? thread : undefined),
+      readCodeThread: (id) =>
+        id === threadId
+          ? options.plan?.()
+            ? { ...thread, executionPolicy: "plan" }
+            : thread
+          : id === options.other
+            ? { ...thread, id }
+            : undefined,
       readCodeCheckout: (id) => (id === checkoutId ? checkout : undefined),
       readReviewFinding: () => undefined,
       readReviewFindings: () => [],
     },
     windowAccess: {
-      canAccessProject: async () => true,
+      canAccessProject: async (scope, project) =>
+        scope === windowId || phoneAccess.canAccessProject(scope, project),
+      currentProjectAccess: (scope) => scope === windowId,
+      retainProjectAccess: (scope) => phoneAccess.retain(scope),
       standingAuthority: (_project, run) => run(),
     },
     resolveCheckoutRoot: async () => ({
       checkoutRoot,
+      rootCurrent: () => true,
       shell: "/bin/zsh",
       credentialReferences: [],
       environment: {},
     }),
-    resolveProviderDriver: async () => undefined,
+    resolveProviderDriver: async () => options.provider,
     credentialResolver: { resolve: async () => undefined },
     resolvePullRequestTarget: async () => undefined,
     pullRequestPort: {
@@ -682,7 +1055,7 @@ function makeRuntime(
       actorId: "91000000-0000-4000-8000-000000000023" as typeof ActorId.Type,
     },
     clock: () => now,
-    uuid: vi.fn(() => `91000000-0000-4000-8000-${(++evidenceId).toString().padStart(12, "0")}`),
+    uuid: () => randomUUID(),
     terminalProcessPort: {
       start: () => ({
         write: vi.fn(),
@@ -717,7 +1090,9 @@ function makeRuntime(
           });
           return {
             readTreeChanges: port.readTreeChanges.bind(port),
+            readTreeDiff: port.readTreeDiff.bind(port),
             observe: async (root: string, signal?: AbortSignal) => {
+              options.onObserve?.();
               const observation = await port.observe(root, signal);
               return observation.status === "ready"
                 ? {
@@ -741,9 +1116,54 @@ function makeRuntime(
       };
     })(),
   });
+  const unused = (): never => {
+    throw new Error("Unexpected phone request.");
+  };
+  const route = createCodeRouteHandler({
+    service: {
+      settings: unused,
+      bootstrap: unused,
+      navigation: unused,
+      read: unused,
+      execute: unused,
+      executeOperation: runtime.execute,
+      subscribe: unused,
+      readContent: unused,
+      saveFile: unused,
+      openFile: unused,
+    },
+    windowAuthorityStore: new WindowAuthorityStore(),
+  });
+  const dispatch = createAuthenticatedProductDispatch({
+    dispatch: (request, context) => phoneAccess.run(context, () => route(request)),
+  });
   return {
     runtime,
     ensurePullRequest,
+    phone: async (command: object, signal = new AbortController().signal) => {
+      const result = await dispatch({
+        request: new Request("https://octant.example/api/code/commands", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(command),
+          signal,
+        }),
+        principal: createRemoteDevicePrincipal({
+          hostId: decodeStableHostId(operationId(80)),
+          deviceId: Schema.decodeUnknownSync(DeviceId)(operationId(81)),
+          sessionId: Schema.decodeUnknownSync(RemoteSessionId)(operationId(82)),
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          admittedBy: "host-person",
+          accessLevel: "full",
+        }),
+        abortSignal: new AbortController().signal,
+      });
+      expect(result?.status).toBe(200);
+      return result?.json();
+    },
     prompt: (text: string) => {
       const id = ++evidenceId;
       const reference = decodeCodeEvidenceReference({

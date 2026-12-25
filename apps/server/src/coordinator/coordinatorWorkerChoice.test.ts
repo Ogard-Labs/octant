@@ -139,8 +139,10 @@ function harness(
     readSettings: () => self.settings,
     isDesignatedPlanner: () => false,
     isMarked: (id) => marked.has(id),
-    threadState: () => "idle",
-    latestTurnId: (id) => self.latest.get(id),
+    threadActivity: (threadId) => {
+      const id = self.latest.get(threadId);
+      return { state: "idle", latestTurn: id === undefined ? undefined : { id, failed: false } };
+    },
     providerKnown: () => true,
     ...(options.providerModels === undefined ? {} : { providerModels: options.providerModels }),
     ...(options.readModelOptions === undefined

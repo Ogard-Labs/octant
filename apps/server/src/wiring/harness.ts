@@ -1,3 +1,5 @@
+import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
+import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import { readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { createRepoLessonModel } from "../lessons/repoLessonModel";
 import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
@@ -197,6 +199,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  readonly projectGithubAccounts: Pick<ProjectGithubAccounts, "launch">;
   readonly threadSecrets: Pick<ThreadSecretService, "ownsFile">;
   readonly projectForge: (projectId: CodeThread["projectId"]) => Promise<"gitlab" | undefined>;
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "mark">;
@@ -1566,15 +1569,17 @@ export function wireHarness(deps: HarnessDependencies) {
   // Windows has no Octant sandbox, so every harness command there runs in the
   // terminal shell Settings › Code names, unconfined, at every level outside
   // Strict; the POSIX form runs `/bin/sh` inside a sandbox Windows lacks.
-  const windowsHarnessCommandShell =
+  const windowsHarnessOptions: NativeHarnessShellOptions | undefined =
     windowsHarnessShellPort === undefined
       ? undefined
-      : createNativeHarnessShell({
+      : {
           process: windowsHarnessShellPort,
           scriptDirectory: harnessScriptDirectory,
           scriptFileName: () => windowsScriptFileName(windowsHarnessShell()),
           scriptText: (command) => windowsScriptText(windowsHarnessShell(), command),
-        });
+        };
+  const windowsHarnessCommandShell =
+    windowsHarnessOptions && createNativeHarnessShell(windowsHarnessOptions);
   const projectForge = async (threadId: string) => {
     const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
     return thread === undefined ? undefined : deps.projectForge(thread.projectId);
@@ -1819,6 +1824,22 @@ export function wireHarness(deps: HarnessDependencies) {
             }),
         }),
     fullAccessShell: windowsHarnessCommandShell ?? createNativeHarnessShell(fullAccessOptions()),
+    // Without a proxy the normal POSIX fallback remains confined. Windows
+    // has its own unconfined command shell and checks Strict before using it.
+    ...(windowsHarnessOptions || harnessProxiedShell
+      ? {
+          fullAccessCodeShell: (id: string) =>
+            createNativeHarnessShell({
+              ...(windowsHarnessOptions ?? fullAccessOptions()),
+              githubLaunch: projectGithubLaunch(() => {
+                const project = persistence.readProject(decodeProjectId(id));
+                if (project?.type !== "code" || project.lifecycle !== "active")
+                  throw new ProjectGithubLoginUnavailable();
+                return project.githubProfile;
+              }, deps.projectGithubAccounts),
+            }),
+        }
+      : {}),
     ...(harnessProxiedShell === undefined
       ? {}
       : {

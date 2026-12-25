@@ -17,6 +17,7 @@ import {
   holdsHostSettle,
   effectiveThreadSettleRules,
   settledCauseText,
+  maySettleQuietAutomation,
   inactiveSettleDue,
   effectiveInactiveSettleDays,
   DEFAULT_SETTLE_AFTER_INACTIVE_DAYS,
@@ -33,6 +34,25 @@ const now = "2026-09-07T10:00:00.000Z";
 const later = "2026-09-08T09:00:00.000Z";
 const earlier = "2026-09-07T09:00:00.000Z";
 const idle = { executing: false, awaitingInput: false };
+
+it("keeps a quiet routine in view after a pin, snooze, Never, new activity or other rest", () => {
+  const active = { lifecycle: "active", unsettledAt: earlier } as const;
+  expect(maySettleQuietAutomation(active, now)).toBe(true);
+  for (const change of [
+    { lifecycle: "archived" as const },
+    { pinned: true },
+    { autoSettle: "never" as const },
+    { completedAt: now },
+    { markedDoneAt: now },
+    { snooze: { at: earlier, until: later } },
+    { usageResume: {} },
+    { unsettledAt: now },
+    { unsettledAt: later },
+  ]) {
+    expect(maySettleQuietAutomation({ ...active, ...change }, now)).toBe(false);
+  }
+  expect(settledCauseText("quiet-automation")).toContain("nothing to do");
+});
 
 describe("threadShelf", () => {
   it("files a thread in play as active and a completed one under Completed", () => {

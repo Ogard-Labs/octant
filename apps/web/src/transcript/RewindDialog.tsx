@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { RewindFileChanges, RewindFileScope } from "@octant/client-runtime/rewind-files";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -18,12 +20,7 @@ export function composerAfterRewind(returned: string, draft: string): string {
 /** What putting the files back would change, as the host previewed it. */
 export type RewindFilesPreview =
   | { readonly kind: "loading" }
-  | {
-      readonly kind: "changes";
-      readonly paths: ReadonlyArray<string>;
-      /** Every path that differs, including those `paths` leaves out. */
-      readonly total: number;
-    }
+  | RewindFileChanges
   | { readonly kind: "unchanged" }
   /** The sentence says why; the conversation can still be rewound. */
   | { readonly kind: "unavailable"; readonly reason: string };
@@ -39,7 +36,7 @@ export interface RewindDialogProps {
   readonly busy: boolean;
   /** Why the preview or the rewind did not go through. */
   readonly message?: string;
-  readonly onRewind: (scope: RewindScope) => void;
+  readonly onRewind: (scope: RewindScope, fileScope: RewindFileScope) => void;
 }
 
 const SCOPE_LABEL: Readonly<Record<RewindScope, string>> = {
@@ -60,16 +57,28 @@ export function RewindDialog(props: RewindDialogProps) {
     ? ["both", "conversation", "files"]
     : ["conversation"];
   const [scope, setScope] = useState<RewindScope>("both");
+  const [wholeFolder, setWholeFolder] = useState(false);
+  const hidden =
+    props.files.kind === "changes"
+      ? props.files.total - props.files.threadPaths.length - props.files.otherPaths.length
+      : 0;
   const chosen = scopes.includes(scope) ? scope : "conversation";
   const cancel = useRef<HTMLButtonElement>(null);
+  const previewId = props.files.kind === "changes" ? props.files.previewOperationId : undefined;
   useEffect(() => {
     if (props.open) setScope("both");
-  }, [props.open]);
+    setWholeFolder(false);
+  }, [props.open, previewId]);
   const idPrefix = useId();
   const titleId = `${idPrefix}-title`;
   const detailId = `${idPrefix}-detail`;
   const filesId = `${idPrefix}-files`;
-  const ready = props.removedTurns !== undefined && props.files.kind !== "loading";
+  const ready =
+    props.removedTurns !== undefined &&
+    props.files.kind !== "loading" &&
+    (chosen === "conversation" ||
+      wholeFolder ||
+      (props.files.kind === "changes" && props.files.threadPaths.length > 0));
   const takesConversation = chosen !== "files";
   const takesFiles = chosen !== "conversation";
 
@@ -91,7 +100,7 @@ export function RewindDialog(props: RewindDialogProps) {
           ? "Reading what this would change…"
           : takesConversation
             ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model, and your message comes back to the composer to edit.`
-            : "Your conversation stays as it is. Only the files listed below are restored to how they were before this message."}
+            : "Your conversation stays as it is. Selected files go back to how they were before this message."}
       </p>
       {scopes.length > 1 ? (
         <OctantToggleGroup<RewindScope>
@@ -99,7 +108,10 @@ export function RewindDialog(props: RewindDialogProps) {
           className="segmented rewind-dialog__scope"
           onValueChange={(value) => {
             const selected = value[0];
-            if (selected !== undefined) setScope(selected);
+            if (selected !== undefined) {
+              setScope(selected);
+              setWholeFolder(false);
+            }
           }}
           value={[chosen]}
         >
@@ -127,18 +139,43 @@ export function RewindDialog(props: RewindDialogProps) {
         ) : takesFiles ? (
           <>
             <p className="oct-row-detail">
-              {props.files.total === 1
-                ? "This file goes back to how it was before this message:"
-                : `These ${props.files.total} files go back to how they were before this message:`}
+              {props.files.threadPaths.length === 0
+                ? "No files can be matched to this thread’s turns."
+                : "Changed during this thread’s turns · Restore"}
             </p>
-            <ul className="rewind-dialog__paths">
-              {props.files.paths.map((path) => (
-                <li key={path}>{path}</li>
-              ))}
-            </ul>
-            {props.files.total > props.files.paths.length ? (
-              <p className="oct-meta">and {props.files.total - props.files.paths.length} more</p>
+            {props.files.threadPaths.length > 0 ? (
+              <ul aria-label="Changed during this thread’s turns" className="rewind-dialog__paths">
+                {props.files.threadPaths.map((path) => (
+                  <li key={path}>{path}</li>
+                ))}
+              </ul>
             ) : null}
+            {props.files.total > props.files.threadPaths.length ? (
+              <>
+                <p className="oct-row-detail">
+                  {wholeFolder ? "Other edits · Restore" : "Other edits · Keep"}
+                </p>
+                <ul aria-label="Other edits" className="rewind-dialog__paths">
+                  {props.files.otherPaths.map((path) => (
+                    <li key={path}>{path}</li>
+                  ))}
+                </ul>
+                {hidden > 0 ? <p className="oct-meta">and {hidden} more</p> : null}
+              </>
+            ) : null}
+            <label className="rewind-dialog__folder oct-row-detail">
+              <OctantCheckbox
+                checked={wholeFolder}
+                disabled={props.busy}
+                onChange={(event) => setWholeFolder(event.target.checked)}
+              />
+              Restore the whole folder
+            </label>
+            <p className="oct-meta">
+              {wholeFolder
+                ? "This also overwrites your edits and work from other threads."
+                : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
+            </p>
             <p className="oct-meta">Undo restore stays offered afterwards.</p>
           </>
         ) : (
@@ -169,7 +206,7 @@ export function RewindDialog(props: RewindDialogProps) {
         </OctantButton>
         <OctantButton
           disabled={props.busy || !ready}
-          onClick={() => props.onRewind(chosen)}
+          onClick={() => props.onRewind(chosen, wholeFolder ? "folder" : "thread")}
           type="button"
           variant="destructive"
         >

@@ -340,6 +340,51 @@ describe("GitService", () => {
     expect(maximumActive).toBe(1);
   });
 
+  it("serializes stage and rewind across Project ids on one root without blocking another root", async () => {
+    const observation = readyObservation();
+    const mutation = {
+      ...mutationPort(),
+      localCheckoutRoot: (root: string) => (root === "/alias" ? "/repo" : root),
+    };
+    const observe = vi.fn(async (checkoutRoot: string) => ({ ...observation, checkoutRoot }));
+    const service = new GitService({ observe }, mutation);
+    const otherProject = new GitService({ observe }, mutation);
+    const held = Promise.withResolvers<void>();
+    mutation.restoreWorkingTree.mockImplementationOnce(async () => {
+      await held.promise;
+      return { status: "applied" };
+    });
+    const restore = service.restoreCheckpoint({
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      snapshot: { index: "a".repeat(40), worktree: "b".repeat(40) },
+      rewind: { current: () => true, paths: "folder" },
+    });
+    const stage = (checkoutRoot: string) =>
+      otherProject.stage({
+        checkoutId: "checkout-2",
+        checkoutRoot,
+        expectedStateToken: observation.stateToken,
+        paths: ["file.txt"],
+      });
+    try {
+      await vi.waitFor(() => expect(mutation.restoreWorkingTree).toHaveBeenCalledOnce());
+      const waiting = stage("/alias");
+      await expect(stage("/other")).resolves.toMatchObject({ status: "applied" });
+      expect(mutation.stage).toHaveBeenCalledOnce();
+      expect(mutation.stage).toHaveBeenCalledWith(
+        expect.objectContaining({ checkoutRoot: "/other" }),
+        undefined,
+      );
+      held.resolve();
+      await expect(waiting).resolves.toMatchObject({ status: "applied" });
+      expect(mutation.stage).toHaveBeenCalledTimes(2);
+    } finally {
+      held.resolve();
+      await restore;
+    }
+  });
+
   it("a turn starts before its scratch index is removed, and the checkout's next Git work waits for the removal", async () => {
     const mutation = mutationPort();
     let finishRemoval: (() => void) | undefined;
@@ -430,6 +475,12 @@ describe("GitService", () => {
         checkoutId: "checkout-1",
         anchorId: "3f1b0c9a-5d42-4e77-9a1c-6b2e8f0d4c31",
       },
+      undefined,
+    );
+
+    await service.changesSince({ ...base, includeSnapshot: true, rewindPreview: true });
+    expect(readTreeChanges).toHaveBeenLastCalledWith(
+      { checkoutRoot: "/repo", from: base.from, to: "d".repeat(40), rewindPreview: true },
       undefined,
     );
 
@@ -646,6 +697,52 @@ describe("GitService", () => {
     await held;
   });
 
+  it("refuses a queued rewind after its host authority expires even when the trees match", async () => {
+    const observation = readyObservation();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const mutation = mutationPort();
+    mutation.stage.mockImplementationOnce(async () => {
+      entered.resolve();
+      await release.promise;
+      return { status: "applied" as const };
+    });
+    const service = new GitService({ observe: async () => observation }, mutation);
+    const base = { checkoutId: "checkout-1", checkoutRoot: "/repo" };
+    const held = service.stage({
+      ...base,
+      paths: ["file.txt"],
+      expectedStateToken: observation.stateToken,
+    });
+    await entered.promise;
+    let authorized = true;
+    const restore = () =>
+      service.restoreCheckpoint({
+        ...base,
+        current: () => authorized,
+        snapshot: { worktree: "f".repeat(40), index: "0".repeat(40) },
+        rewind: { current: () => true, paths: "folder" },
+      });
+    const pending = restore();
+    authorized = false;
+    release.resolve();
+    await held;
+    const stale = { status: "rejected", reason: "stale-state" };
+    await expect(pending).resolves.toEqual(stale);
+    expect(mutation.snapshotWorkingTree).not.toHaveBeenCalled();
+
+    authorized = true;
+    const capture = mutation.snapshotWorkingTree.getMockImplementation()!;
+    mutation.snapshotWorkingTree.mockImplementationOnce(async () => {
+      const result = await capture();
+      authorized = false;
+      return result;
+    });
+    await expect(restore()).resolves.toEqual(stale);
+    expect(mutation.releaseCheckpoint).toHaveBeenCalledOnce();
+    expect(mutation.restoreWorkingTree).not.toHaveBeenCalled();
+  });
+
   it("hands back the undo point when a restore fails part-way, but not when it is refused", async () => {
     const observation = readyObservation();
     const undo = { worktree: "d".repeat(40), index: "e".repeat(40), head: "a".repeat(40) };
@@ -667,6 +764,21 @@ describe("GitService", () => {
     // The undo point travels back, so its anchor has to stay: releasing it
     // would hand the caller a restore point Git is free to collect.
     expect(failing.releaseCheckpoint).not.toHaveBeenCalled();
+
+    const interrupted = mutationPort();
+    interrupted.restoreWorkingTree.mockRejectedValueOnce(new Error("working tree interrupted"));
+    const paths = ["file.txt" as never];
+    await expect(
+      new GitService({ observe: vi.fn(async () => observation) }, interrupted).restoreCheckpoint({
+        ...base,
+        snapshot,
+        rewind: { current: () => true, paths },
+      }),
+    ).resolves.toEqual({
+      status: "failed",
+      undo: { ...undo, selection: { paths, restored: snapshot } },
+    });
+    expect(interrupted.releaseCheckpoint).not.toHaveBeenCalled();
 
     // A rejection is refused before anything is written, so there is nothing
     // to undo and offering one would invite an unnecessary overwrite.

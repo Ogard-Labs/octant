@@ -1,3 +1,6 @@
+import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
+import type { ProjectId } from "@octant/contracts";
+import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { delimiter, win32 } from "node:path";
 import {
   activeHostRedactionSecrets,
@@ -75,6 +78,8 @@ export interface TerminalLauncher {
 }
 
 export interface TerminalLaunchRequest {
+  /** Set only by the owning host service, after authorization. */
+  readonly projectId?: ProjectId;
   readonly sandboxPolicy?: TerminalLaunchInput["sandboxPolicy"];
   readonly strict?: boolean;
   readonly networkEgress?: TerminalLaunchInput["networkEgress"];
@@ -173,6 +178,14 @@ interface TerminalCredentialResolver {
 }
 
 interface TerminalServiceOptions {
+  readonly githubLaunch?: (id: ProjectId) => Promise<
+    | {
+        readonly github: { readonly host: string; readonly configDirectory: string };
+        readonly cleanup: () => void;
+        readonly current?: () => boolean;
+      }
+    | undefined
+  >;
   readonly port: TerminalProcessStarter;
   readonly inheritedEnvironment: Readonly<Record<string, string | undefined>>;
   readonly credentials: TerminalCredentialResolver;
@@ -291,7 +304,31 @@ export class TerminalService {
     this.#launching.set(request.terminalId, queued);
     await prior;
     try {
-      return await this.#launchSerialized(request);
+      if (request.server || !request.projectId || !this.#options.githubLaunch)
+        return await this.#launchSerialized(request);
+      if (request.admit?.() === false) throw new Error("Terminal authority changed before launch.");
+      const launch = await this.#options.githubLaunch(request.projectId);
+      if (!launch) return await this.#launchSerialized(request);
+      try {
+        return await this.#launchSerialized(
+          {
+            ...request,
+            admit: () => {
+              if (request.admit?.() === false) return false;
+              if (launch.current?.() === false) throw new ProjectGithubLoginUnavailable();
+              return true;
+            },
+            onClosed: async () => {
+              launch.cleanup();
+              await request.onClosed?.();
+            },
+          },
+          launch.github,
+        );
+      } catch (error) {
+        launch.cleanup();
+        throw error;
+      }
     } finally {
       release?.();
       if (this.#launching.get(request.terminalId) === queued) {
@@ -300,7 +337,10 @@ export class TerminalService {
     }
   }
 
-  async #launchSerialized(request: TerminalLaunchRequest): Promise<TerminalSnapshot> {
+  async #launchSerialized(
+    request: TerminalLaunchRequest,
+    github?: { readonly host: string; readonly configDirectory: string },
+  ): Promise<TerminalSnapshot> {
     const previous = this.#terminals.get(request.terminalId);
     if (previous?.status === "running") throw new Error("Terminal identifier is already in use.");
     if (previous?.protectionCleanup !== undefined) await this.#finishProtection(previous);
@@ -354,7 +394,7 @@ export class TerminalService {
             ...(request.command === undefined ? {} : { command: request.command }),
             cwd: request.cwd,
             stateScope: request.stateScope,
-            environment,
+            environment: githubLaunchEnvironment(environment, github),
             columns: request.columns,
             rows: request.rows,
             ...(request.launcher === undefined

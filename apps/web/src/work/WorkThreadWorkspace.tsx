@@ -2322,7 +2322,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       }
       // The files land after the turn that produced them, so the transcript
       // reads as what was said and then what came out of it.
-      if (turn.wroteFiles !== undefined) {
+      if (
+        turn.wroteFiles !== undefined &&
+        (turn.wroteFiles.truncated || turn.wroteFiles.paths.length > 0)
+      ) {
         rows.push({
           kind: "files",
           key: `${String(turn.requestId)}-files`,
