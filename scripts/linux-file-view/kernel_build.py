@@ -296,7 +296,7 @@ def main():
     (tree / "core-notes").chmod(0o755)
     image = root / "root.ext4"
     with image.open("wb") as output:
-        output.truncate(512 * 1024 * 1024)
+        output.truncate(768 * 1024 * 1024)
     # SETVERSION is natively unsupported with metadata checksums. Reuse this
     # same owned image without that optional feature to prove real mutations.
     run("mke2fs", "-q", "-F", "-t", "ext4", "-O", "^metadata_csum", "-d", str(tree), str(image), timeout=30)
