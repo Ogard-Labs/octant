@@ -1339,13 +1339,11 @@ export function threadsToolDefinition(
                   items: { type: "string", maxLength: 160 },
                   minItems: 1,
                   maxItems: 8,
-                  description:
-                    "For local start: sibling worker references that must settle before this worker starts.",
+                  description: "For start: sibling worker refs that must settle first.",
                 },
                 baseFromDependency: {
                   type: "boolean",
-                  description:
-                    "For local start with one after worker: branch the new worktree from that worker's delivery branch.",
+                  description: "For start with one after worker: branch from its branch.",
                 },
                 providerInstanceId: {
                   type: "string",

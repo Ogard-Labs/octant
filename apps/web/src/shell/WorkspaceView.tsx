@@ -818,6 +818,8 @@ export interface WorkspaceViewProps {
     projectId: ProjectSummary["id"],
     options?: { readonly startFrom?: boolean | undefined },
   ) => void;
+  /** Starts a focused named coordinator draft in a Project. */
+  readonly onNewCoordinatorInProject?: (projectId: ProjectSummary["id"]) => void;
   /**
    * Opens the shared Move to Project request for a thread — the same dialog
    * sidebar rows open, never a second move surface.
@@ -971,6 +973,8 @@ export interface WorkspaceViewProps {
   /** Opens Settings at Image generation, where a thread's Create image action points. */
   readonly onOpenImageSettings?: () => void;
   readonly onOpenSettings?: () => void;
+  /** Opens Settings on the Orchestration section when available. */
+  readonly onOpenOrchestrationSettings?: () => void;
   readonly chatWelcomeCreating?: boolean;
   readonly chatWelcomeError?: string;
 }
@@ -2153,6 +2157,9 @@ function renderCodeTab(
         {...(props.onSelectPullRequest === undefined
           ? {}
           : { onSelectPullRequest: props.onSelectPullRequest })}
+        {...(props.onNewCoordinatorInProject === undefined
+          ? {}
+          : { onNewCoordinator: () => props.onNewCoordinatorInProject?.(project.id) })}
         onSettleWorker={async (workerId) => {
           const worker = codeController.bootstrap?.threads.find(
             (candidate) => String(candidate.id) === String(workerId),
@@ -2177,9 +2184,12 @@ function renderCodeTab(
             false)
               ? "On (cross-provider Reviewer)"
               : "Off",
-          ...(props.onOpenSettings === undefined
+          ...(props.onOpenOrchestrationSettings === undefined && props.onOpenSettings === undefined
             ? {}
-            : { onOpenSettings: () => props.onOpenSettings?.("orchestration") }),
+            : {
+                onOpenSettings: () =>
+                  (props.onOpenOrchestrationSettings ?? props.onOpenSettings)?.(),
+              }),
         }}
       />
     ) : undefined;
@@ -2645,6 +2655,12 @@ function renderCodeTab(
                 <CoordinatorWorkersPanelSlot
                   coordinatorThreadId={String(tab.threadId)}
                   coordinatorTitle={activeThread?.title ?? tab.title}
+                  {...(project === undefined || props.onOpenProjectDestination === undefined
+                    ? {}
+                    : {
+                        onPreviewBranches: () =>
+                          void props.onOpenProjectDestination?.(project, "overview"),
+                      })}
                   onSelectPullRequest={(row) =>
                     row.pullRequest === undefined
                       ? undefined

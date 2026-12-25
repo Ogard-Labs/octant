@@ -954,6 +954,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
     readonly browserAutomation?: RemoteProductClients["browserAutomation"];
     /** Absent where the Files panel is not offered (a desktop window's paired computer). */
     readonly codeFileListing?: RemoteProductClients["codeFileListing"];
+    readonly playbooks?: RemoteProductClients["playbooks"];
     readonly appleToolchain?: RemoteProductClients["appleToolchain"];
     readonly codeOperationApprovals?: RemoteProductClients["codeOperationApprovals"];
     readonly serverProjects?: RemoteProductClients["serverProjects"];

@@ -3117,6 +3117,53 @@ describe("RemoteWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Browser" })).toBeNull();
   });
 
+  it("shows Playbooks on a coordinator thread for a paired host-person session and hides it when restricted", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const read = vi.fn(async () => ({
+      coordinatorThreadId: String(coordinator.id),
+      projectId: String(coordinator.projectId),
+      runs: [],
+      playbooks: [],
+      settingsOpen: false,
+    }));
+    const playbooks = { read, execute: vi.fn(async () => ({ kind: "ok" as const })) };
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={{ ...clients, playbooks: playbooks as never }}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    const playbooksButton = await screen.findByRole("button", { name: "Playbooks" });
+    await user.click(playbooksButton);
+    await waitFor(() => expect(read).toHaveBeenCalledWith(String(coordinator.id)));
+    unmount();
+
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson={false}
+        clients={{ ...clients, playbooks: playbooks as never }}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Review" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Playbooks" })).toBeNull();
+  });
+
   it("shows Chat Project Ask again only for a Full host-person paired browser", async () => {
     const chatProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000077",

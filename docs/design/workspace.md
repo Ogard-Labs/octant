@@ -789,7 +789,7 @@ demand. Its pane header keeps **Workers** beside **Coordinator** (which offers
 **Watches (Done when)…** and read-only **Model routing…**). It shows an
 inspectable **Project brief & orchestration rules** summary, a **New focused
 coordinator** shortcut, worker activity, pending decisions, and filterable
-reports (*All*, *Needs you*, *This conversation*, *Other coordinators*). Each
+reports (_All_, _Needs you_, _This conversation_, _Other coordinators_). Each
 report links to its worker, names its coordinator, shows any linked pull
 request chip, and offers inline **Settle** for completed workers owned by this
 conversation. A report from another active

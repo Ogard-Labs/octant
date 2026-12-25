@@ -149,8 +149,18 @@ export function createCoordinatorStagedStartJournal(options: {
         if (frame.eventName === COORDINATOR_STAGED_START_EVENT_NAMES.queued) {
           const item = decodeQueued(frame.payload);
           active.set(item.stagedStartId, {
-            ...item,
-            coordinatorThreadId: frame.aggregate.aggregateId,
+            stagedStartId: item.stagedStartId,
+            coordinatorThreadId: frame.aggregateId,
+            projectId: item.projectId,
+            windowId: item.windowId,
+            after: item.after,
+            ...(item.baseFromDependency === undefined
+              ? {}
+              : { baseFromDependency: item.baseFromDependency }),
+            profileAllowsStart: item.profileAllowsStart,
+            ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
+            call: item.call,
+            queuedAt: item.queuedAt,
           });
         } else if (frame.eventName === COORDINATOR_STAGED_START_EVENT_NAMES.settled) {
           const settled = decodeSettled(frame.payload);

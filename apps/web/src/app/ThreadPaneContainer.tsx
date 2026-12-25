@@ -147,6 +147,7 @@ export interface ThreadPaneContainerProps {
     | "openCodeWorkerBeside"
     | "openSelectedProject"
     | "openDraftInProject"
+    | "openCoordinatorDraftInProject"
     | "requestMoveToProject"
     | "requestPromoteScratchProject"
     | "openHome"
@@ -1008,6 +1009,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onNewThreadInProject={(projectId, options) =>
                         void openDraftInProject(projectId, options)
                       }
+                      onNewCoordinatorInProject={(projectId) =>
+                        void actions.openCoordinatorDraftInProject(projectId)
+                      }
                       onRequestMoveToProject={actions.requestMoveToProject}
                       onRequestPromoteScratchProject={actions.requestPromoteScratchProject}
                       {...(props.draftStartFrom === undefined
@@ -1496,6 +1500,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         void openSettings({ section: "voice", setting: "custom-image-sources" })
                       }
                       onOpenSettings={() => void openSettings()}
+                      onOpenOrchestrationSettings={openModelRouting}
                     />
                   </ComposerContextMeterProvider>
                 </OutputLimitContinueProvider>

@@ -3333,7 +3333,14 @@ export class WorkThreadService {
       return { kind: "work-project-conversation-opened", thread: existing };
     }
     const settings = this.#currentSettings();
-    const model = command.model ?? settings.defaultModel;
+    const model =
+      command.model ??
+      (settings.defaultProviderInstanceId !== undefined && settings.defaultModelId !== undefined
+        ? {
+            providerInstanceId: settings.defaultProviderInstanceId,
+            modelId: settings.defaultModelId,
+          }
+        : undefined);
     if (model === undefined) {
       throw this.#failure(
         "unavailable",

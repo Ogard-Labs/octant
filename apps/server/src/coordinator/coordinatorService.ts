@@ -2793,7 +2793,7 @@ export class CoordinatorService {
         const answer = await this.start({
           callerThreadId: item.coordinatorThreadId,
           windowId: item.windowId as WindowId,
-          fields: item.call as unknown as Readonly<Record<string, unknown>>,
+          fields: { ...item.call },
           profileAllowsStart: item.profileAllowsStart,
           ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
         });

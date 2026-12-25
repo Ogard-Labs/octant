@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeProjectReportPage, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { PullRequestIdentity } from "@octant/contracts/pull-requests";
+import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import { PullRequestChip } from "../code/PullRequestChip";
 import {
   COORDINATOR_WORKER_STATE_WORDS,
@@ -29,7 +29,7 @@ export function CodeProjectWork(props: {
   readonly threads: ReadonlyArray<CodeThreadNavigationItem>;
   readonly onOpen: (id: CodeThreadId, title: string) => void;
   readonly onOpenBeside: (id: CodeThreadId, title: string) => void;
-  readonly onSelectPullRequest?: (identity: PullRequestIdentity) => void;
+  readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly onSettleWorker?: (id: CodeThreadId) => Promise<void> | void;
   readonly onNewCoordinator?: () => void;
   readonly brief?: ProjectCoordinatorBrief;
