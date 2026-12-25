@@ -34,7 +34,7 @@ export interface OctantCommandSources {
    * level. Absent while the window has no settings to change.
    */
   readonly replyDetail?: CommandReplyDetail;
-  /** Opens the Review page for the finished threads the person has not looked at. */
+  /** Opens the Review page for unread threads. */
   readonly onOpenReview?: () => void;
   /** Jumps to the next thread waiting on the person. Absent when none waits. */
   readonly onJumpToNextWaiting?: () => void;
@@ -272,9 +272,9 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
   if (sources.onOpenReview !== undefined) {
     commands.push({
       id: "thread:review",
-      title: "Review finished threads",
+      title: "Review unread threads",
       group: "Threads",
-      keywords: ["review", "finished", "unread", "triage", "to review"],
+      keywords: ["review", "finished", "review finished", "unread", "triage", "to review"],
       action: { kind: "run", run: sources.onOpenReview },
     });
   }

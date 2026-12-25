@@ -175,7 +175,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * One page for every finished thread the person has not looked at: what the
+ * One page for unread threads ready for review: what the
  * agent did, whether it worked, and single keys to act. The list is the
  * sidebar tile's own predicate, so the count and the rows agree, and every
  * action goes through the thread's ordinary host command; a refusal is shown
@@ -518,13 +518,13 @@ export function ReviewPage(props: ReviewPageProps) {
           onBack={props.onClose}
           {...(count === 0
             ? {}
-            : { detail: `${String(count)} finished ${count === 1 ? "thread" : "threads"}` })}
+            : { detail: `${String(count)} unread ${count === 1 ? "thread" : "threads"}` })}
           title="To review"
         />
       }
     >
       <section
-        aria-label="Review finished threads"
+        aria-label="To review"
         className="review-page__body"
         onBlur={(event) => {
           const next = event.relatedTarget;
@@ -546,15 +546,15 @@ export function ReviewPage(props: ReviewPageProps) {
         {selected === undefined ? (
           <div className="surface-page-empty">
             <OctantEmpty
-              detail="A thread lists here when a turn finishes, until you open it."
+              detail="Unread threads appear here when a turn pauses or ends, including turns that failed or reached a limit."
               icon={<ClipboardCheck size={16} />}
               layout="line"
-              title="No unread finished threads"
+              title="No unread threads to review"
             />
           </div>
         ) : (
           <>
-            <nav aria-label="Finished threads" className="review-list">
+            <nav aria-label="Threads to review" className="review-list">
               <ul>
                 {ordered.map((entry) => {
                   const key = reviewEntryKey(entry);
