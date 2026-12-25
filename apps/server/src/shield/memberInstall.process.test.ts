@@ -191,6 +191,7 @@ case "$1 $2" in
     service_report ;;
   "server status")
     if [ -f "$HOME/swap-job" ]; then echo replaced > "$HOME/Library/LaunchAgents/app.octant.server.plist"; fi
+    if [ -f "$HOME/swap-build" ]; then echo changed > "\${0%/bin/octant}/octant-artifact.json"; fi
     service_report ;;
   "server stop")
     [ -f "$HOME/stop-fails" ] && { echo "Octant did not stop." >&2; exit 1; }
@@ -757,10 +758,7 @@ function sshClient(setup: ReturnType<typeof setUp>) {
     return result.plan;
   };
   const adopt = { kind: "adopt-ssh-host-session", serverId: setup.serverId, confirmAdopt: true };
-  const install = async () => {
-    const { planId, artifactVersion } = planOf(await ask(adopt));
-    if (!existsSync(join(setup.server.state, "install")))
-      await startInstalledHost(setup.server, artifactVersion);
+  const confirm = async (planId: string) => {
     const started = await ask({
       kind: "confirm-member-install",
       planId,
@@ -769,7 +767,31 @@ function sshClient(setup: ReturnType<typeof setUp>) {
     if (started.kind !== "member-install-progress") throw Error(JSON.stringify(started));
     return settled(setup, started.progress.installId);
   };
-  return { ask, inspect, adopt, sessions, install };
+  const install = async () => {
+    const { planId, artifactVersion } = planOf(await ask(adopt));
+    if (!existsSync(join(setup.server.state, "install")))
+      await startInstalledHost(setup.server, artifactVersion);
+    return confirm(planId);
+  };
+  return { ask, inspect, adopt, sessions, install, confirm };
+}
+
+/** A service receipt for the stand-in CLI. No forwarded session or HTTP listener is needed. */
+async function offlineAdoption(setup: ReturnType<typeof setUp>) {
+  const client = sshClient(setup);
+  const plan = planOf(await client.ask(client.adopt));
+  const staged = join(setup.server.home, "staged-host/run");
+  mkdirSync(staged, { recursive: true });
+  writeFileSync(
+    join(staged, "owner.json"),
+    JSON.stringify({
+      hostId: deriveHostRuntimeHostId(setup.server.data),
+      instanceId: randomUUID(),
+      serverVersion: plan.artifactVersion,
+      serviceMode: "service",
+    }),
+  );
+  return { client, plan };
 }
 
 describe("permanent installation from the SSH review", () => {
@@ -1136,6 +1158,101 @@ describe("permanent installation from the SSH review", () => {
     expect(setup.server.calls().trim().split("\n")).toEqual([
       expect.stringMatching(/^server install /),
     ]);
+    expect(setup.store.memberComputers()).toEqual([]);
+  });
+
+  it.each(["install", "start", "listen"] as const)(
+    "requires a proven start before resuming after a lost %s reply",
+    async (step) => {
+      const setup = setUp();
+      const { client, plan } = await offlineAdoption(setup);
+      const { connection, calls, home, data } = setup.server;
+      const run = connection.run.bind(connection);
+      const modeIndex = { install: 4, start: 1, listen: 3 }[step];
+      let dropped = false;
+      vi.spyOn(connection, "run").mockImplementation(async (server, input) => {
+        const result = await run(server, input);
+        if (dropped || input.args?.[modeIndex] !== "ssh-adoption") return result;
+        expect(result).toMatchObject({ status: "ran", exitCode: 0 });
+        dropped = true;
+        return { status: "unreachable", message: "Connection lost after the command finished." };
+      });
+      const first = await client.confirm(plan.planId);
+      expect(dropped).toBe(true);
+      expect(first.steps.find((entry) => entry.step === step)?.state).toBe("failed");
+      setup.store.load();
+      expect(setup.store.memberComputers()).toEqual([]);
+      const before = calls();
+      const unit = join(home, ".config/systemd/user/octant.service");
+      const owner = join(data, "run/owner.json");
+      const snapshot = () =>
+        [unit, owner].map((path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined));
+      const original = snapshot();
+      if (step === "install") expect(original).toEqual([undefined, undefined]);
+      else expect(original).toEqual([expect.any(String), expect.any(String)]);
+      if (step === "listen") {
+        expect((await client.install()).state).toBe("installed");
+        expect(calls().slice(before.length).trim().split("\n")).toEqual([
+          "server status",
+          "listener enable --hostname 100.101.102.103 --port 8443",
+        ]);
+        setup.store.load();
+        expect(setup.store.memberComputers()).toHaveLength(1);
+      } else {
+        expect(await client.ask(client.adopt, 409)).toMatchObject({
+          reason: "incompatible-existing",
+        });
+        expect(calls()).toBe(before);
+        expect(calls()).not.toContain("listener enable");
+      }
+      expect(snapshot()).toEqual(original);
+      expect(readlinkSync(join(plan.installRoot, "current"))).toBe(
+        join(plan.installRoot, "versions", plan.artifactVersion),
+      );
+    },
+  );
+
+  it.each(["start", "listen"] as const)(
+    "refuses a changed signed build immediately before %s",
+    async (step) => {
+      const setup = setUp();
+      const { client, plan } = await offlineAdoption(setup);
+      const { connection, calls } = setup.server;
+      const run = connection.run.bind(connection);
+      vi.spyOn(connection, "run").mockImplementation(async (server, input) => {
+        if (input.args?.[step === "start" ? 1 : 3] === "ssh-adoption") {
+          const current = join(plan.installRoot, "current");
+          if (step === "start") writeFileSync(join(current, "octant-artifact.sig"), "different");
+          else {
+            // Even the original manifest and signature cannot authorize a different selection.
+            const other = join(plan.installRoot, "other");
+            symlinkSync(readlinkSync(current), other);
+            rmSync(current);
+            symlinkSync(other, current);
+          }
+        }
+        return run(server, input);
+      });
+      const progress = await client.confirm(plan.planId);
+      expect(progress.steps.find((entry) => entry.step === step)?.state).toBe("failed");
+      expect(calls()).not.toContain(step === "start" ? "server start" : "listener enable");
+      expect(setup.store.memberComputers()).toEqual([]);
+    },
+  );
+
+  it("rechecks the selected build after the original service reports ready on retry", async () => {
+    const setup = setUp();
+    const { client, plan } = await offlineAdoption(setup);
+    const { home, calls } = setup.server;
+    const failure = join(home, "listen-fails");
+    writeFileSync(failure, "");
+    expect((await client.confirm(plan.planId)).state).toBe("failed");
+    rmSync(failure);
+    const before = calls();
+    writeFileSync(join(home, "swap-build"), "");
+    const retry = await client.install();
+    expect(retry.steps.find(({ step }) => step === "listen")?.state).toBe("failed");
+    expect(calls().slice(before.length)).toBe("server status\n");
     expect(setup.store.memberComputers()).toEqual([]);
   });
 
