@@ -3705,7 +3705,7 @@ but never repaint a shared control.
 | `theme/plainWordsContract.test.ts`                                                   | No sentence a person can read says "target", "authoritative" or a type's name from the code; a loading state carries no message                                                                                                                                                                                                                           |
 | `shell/nativeTitlebarHitTesting.test.ts`                                             | One drag layer over the window row; no control under it loses its click; no wide container is no-drag                                                                                                                                                                                                                                                     |
 | `gallery/Gallery.test.tsx`                                                           | Every adapter appears in the component gallery or is listed with a reason                                                                                                                                                                                                                                                                                 |
-| `visualCheck/visualCheck.chromium.test.ts` (workflow `visual-check.yml`)             | The key screens still draw as their baselines in `apps/web/visual-baselines` (see Visual check below)                                                                                                                                                                                                                                                     |
+| `visualCheck/visualCheck.chromium.test.ts` (workflow `visual-check.yml`)             | The key screens draw whole, and the way the pull request's base draws them (see Visual check below)                                                                                                                                                                                                                                                       |
 
 **Component gallery.** `apps/web/component-gallery.html` (source in
 `apps/web/src/gallery/`), served by the Vite dev server only, draws the type
@@ -3715,19 +3715,33 @@ for dark and light, window glass and the interface size. Read it before changing
 a shared control.
 
 **Visual check.** The `visual-check.yml` workflow draws the key screens in a
-pinned Chromium (the one that matches `playwright-core`, not the runner's Chrome)
-and compares each picture with its baseline in `apps/web/visual-baselines`. It
-draws on a pull request or a push to main that touches `apps/web`, the theme
-package, the theme contract, this file, the visual workflow or its selector.
-TypeScript unit tests under `src/` alone do not trigger drawing. Tailwind
-excludes `*.test.ts` and `*.test.tsx` from the renderer's CSS inputs. The visual
-runner, scenes, fixtures and baselines still trigger drawing. If only known
-baseline PNGs change, the [selector](scripts/ci-visual-scope.ts) uses the scene
-list to run every shard that compares one of those pictures. Another input,
-an unknown picture, an uncertain diff or the `design change` label selects
-all ten shards. The required `Visual check` waits for each selected suite.
+pinned Chromium (the one that matches `playwright-core`, not the runner's Chrome).
+A broken screen always fails: one that never becomes ready, throws an error (in
+a timer or caught by an error boundary too) or holds a measured fault (below). On
+a pull request the check also draws the same pictures from the pull request's
+base and compares them. GitHub checks a pull request out as the merge of its
+branch into its base, so the first parent of that commit is exactly what the
+change is judged against. Both sides are drawn in one job, by one browser, each by
+its own code, so the repository keeps no pictures, nothing goes stale, and
+nothing is ever pushed by the check.
+
+It draws on a pull request or a push to main that touches `apps/web`, the theme
+package, the theme contract, this file, the visual workflow or its selector, and
+on any pull request with the `design change` label. TypeScript unit tests under
+`src/` alone do not trigger drawing. Tailwind excludes `*.test.ts` and
+`*.test.tsx` from the renderer's CSS inputs. The visual runner, scenes and
+fixtures still trigger drawing. A push to main has no base and looks for
+breakage alone. The required `Visual check` waits for each selected suite.
 It accepts a skip only when the selector omits that suite, including in the
 merge queue where the pull request already ran the checks.
+
+The pictures of a pull request are the short list in
+`apps/web/src/visualCheck/chosenPictures.test-support.ts`, named by scene, theme
+and width: one or two for each surface, light at 1280 for each main page and
+part, dark where dark has rules of its own, and 760 only where the layout really
+changes. Its test holds it to at most 160 pictures and to every area that has a
+scene. Every other scene is drawn once a week and by a manual run, for breakage
+alone, and its pictures are in that run's artifact.
 
 The workflow selects paired Canvas separately on pull requests that touch
 the remote or Canvas renderer, Canvas client, visual replies, connector apps
@@ -3735,7 +3749,9 @@ or the workflow and its selectors. It tests public links at desktop and narrow
 widths, visual replies and interactive apps in Chromium. It keeps the
 `paired-canvas-rendered` artifact for 14 days. A paired Canvas failure blocks
 the required check even when no screens need drawing. Manual runs can select
-the screens (default), paired Canvas or both.
+every screen (default), paired Canvas or both. They compare nothing with a base,
+so they report as `Visual check (manual)` and never stand in for the required
+check.
 
 The scenes (`apps/web/visual-check.html`, source in
 `apps/web/src/visualCheck/`) are New thread, its command and model menus, the Code side panel, the
@@ -3786,25 +3802,25 @@ field of characters, Subtle at the thinnest Tint over a photo, and Subtle with
 no ground. A
 Glass scene is drawn as the desktop app whose host confirmed its glass, over a
 fixed stand-in picture where the native material shows the person's desktop.
-Each scene is drawn in light and
+A run of every scene draws each in light and
 dark at 1280 by 800 (the shell scenes with everything open and with Navigator's panel
 at 1600 by 1000, because a tool's column under the Environment card is too narrow to read
 at 1280), and the tables, the side panel, the subagent progress,
 the transcript and the four panes again at 760 wide, from fixed data, a fixed clock, a fixed sequence of random
 numbers for the character field, bundled fonts and no motion, with no host
-behind them. A picture fails when more than 50 of
-its pixels differ by more than 24 in any channel (6 for the ground scenes,
-whose faint ASCII field would vanish inside 24), or its size changes. The run
-then uploads a `visual-check-<shard>` artifact for each affected shard (up
-to ten parallel shards, reported as one `Visual check`) with the actual, baseline and diff
-pictures (differences in red). Comparison and baseline update artifacts
-expire after 14 days. The check does not cover the packaged app, the native
-material itself, other screens, or anything that moves.
+behind them. Both sides are drawn on one machine, where the same code
+gives the same picture, or lines a fraction of a pixel away. A picture fails when
+more than 20 of its pixels differ by more than 24 in any channel (6 for the ground
+scenes, whose faint ASCII field would vanish inside 24), as a mark or a word that
+moved does, or when more than 4,000 differ by 2 or more, as a fill one step
+lighter does.
+The check does not cover the packaged app, the native material itself, other
+screens, or anything that moves.
 
 **Measured faults.** Every drawing is also measured
-(`visualCheck/layoutFaults.test-support.ts`), because a baseline drawn while a fault is
-there approves the fault. Three faults fail the check whatever the pictures
-say, and the `design change` label does not accept them:
+(`visualCheck/layoutFaults.test-support.ts`), because a fault that is on both
+sides makes no difference between them. Three faults fail the check whatever the
+pictures say, and the `design change` label does not accept them:
 
 - **Sideways scroll.** The window, a Settings page or a dialog scrolls
   sideways, or holds a part that runs more than 8px past its edge. Code, a
@@ -3826,21 +3842,25 @@ passed: Permissions scrolled about 2,000px sideways, the permission card was
 squeezed to its heading, and the Secret stores groups' text sat on their
 borders.
 
-An intended change never blocks a pull request: add the `design change` label.
-The run then draws the new pictures in update mode, uploads them as the
-`visual-check-<shard>` artifacts, lists the changed ones in its job summary and passes. It
-pushes nothing: a person (or the agent running the pull request) runs
-`bun scripts/visual-baselines-from-ci.ts <run id>` with that run's id, which
-downloads the artifact and copies each new picture over its baseline, reviews
-the pictures, and commits and pushes `apps/web/visual-baselines`, so the changed
-PNGs appear in the pull request's files. A push to main only compares, so a
-failure there means a labelled change was merged without its pictures. Without
-the label a visible change fails, with the same script as the way out. Baselines
-come from CI because fonts and anti-aliasing differ on a Mac;
-`bun run --cwd apps/web visual:check` and `visual:update` exist for people who
-run the same pinned Chromium in a container, and a picture drawn on a Mac is
-never committed. A new scene is added to `sceneList.ts` and `scenes.tsx`, and its
-baselines arrive the same way.
+**A visible change.** A picture that differs from the base fails the pull request
+until it carries the `design change` label. So does a picture only one side has,
+new or removed. A person does this:
+
+1. Open the summary of the failed run. It lists each picture and what differs.
+2. Download the `visual-check` artifact from that page and open `index.html` in
+   it, which shows before, after and difference (in red) for each picture. The
+   artifact expires after 14 days.
+3. Intended: add the label. The check runs again and accepts the pictures;
+   there is nothing to commit. Not intended: fix it and push.
+
+A base without a scene list leaves nothing to compare with. The check then looks
+for breakage alone and the summary says so.
+
+To compare on your own machine, put the other version in a second checkout,
+install its dependencies and run
+`OCTANT_VISUAL_BASE=<folder> bun run --cwd apps/web visual:check`. Add
+`OCTANT_VISUAL_SCENES=all` for every scene. A new scene is added to
+`sceneList.ts` and `scenes.tsx`, and a new surface also to the short list.
 
 **Packaged verification.** A change to a fill, a coat, a float, the ground or the sheet is
 judged in the packaged app under glass on the person's own theme as well as in

@@ -1,8 +1,8 @@
 /**
- * Faults of layout a compared picture lets through: a baseline drawn while the
- * fault was there approves it, and the next change to the screen is compared
- * with the fault. Each is found by measuring the drawn page instead, so it
- * needs no baseline and an approved picture cannot hide it.
+ * Faults of layout a compared picture lets through: one that is on both sides
+ * makes no difference between them, and one that came with an accepted change
+ * is on both sides from then on. Each is found by measuring the drawn page
+ * instead, so no accepted picture can hide it.
  *
  * Three were found by eye in one review of the app (2026-12-17) on screens
  * whose pictures all passed: a Settings page that scrolled about 2,000px

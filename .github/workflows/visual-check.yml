@@ -1,9 +1,10 @@
 name: Visual check
-# Draws the key screens in a pinned Chromium and fails when one changed visibly.
-# A pull request with the `design change` label is an intended change: the run
-# draws the new pictures, uploads them as `visual-check-<part>` artifacts and
-# passes. It pushes nothing; a person commits the pictures with
-# scripts/visual-baselines-from-ci.ts.
+# Draws the key screens in a pinned Chromium. A broken screen always fails. On a
+# pull request each picture is also compared with the same screen drawn from the
+# pull request's base in the same job, and a visible difference fails until the
+# pull request carries the `design change` label. The repository keeps no
+# pictures and the run pushes nothing; the `visual-check` artifact shows before,
+# after and difference. Other runs have no base and look for breakage alone.
 #
 # `Visual check` is a required check, so it must report on every pull request
 # and in the merge queue. A path filter on the trigger would leave it pending
@@ -24,7 +25,9 @@ on:
       - .github/workflows/visual-check.yml
       - .github/workflows/ci-scope.yml
       - scripts/ci-scope.ts
-      - scripts/ci-visual-scope.ts
+  schedule:
+    # Mondays, UTC: every scene, as a manual run draws them.
+    - cron: "37 4 * * 1"
   workflow_dispatch:
     inputs:
       suite:
@@ -35,29 +38,23 @@ on:
 permissions:
   contents: read
 concurrency:
-  # A later main push might compare only a few baselines or no pictures at
-  # all. Let the earlier strict comparison finish, even on a busy branch.
+  # Each push to main is checked to the end, even on a busy branch.
   group: visual-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
   scope:
     if: github.event.pull_request.draft != true
     uses: ./.github/workflows/ci-scope.yml
-    with:
-      select_baselines: true
   visual:
-    # The pictures are drawn in ten parts at once; the "Visual check" job
-    # below reports them as the one required check. Each part has to finish
-    # inside the check's 600 s lifetime, which bounds a hung run and so is not
-    # the limit to raise. Two halves of 232 pictures ran out of it, and three
-    # parts of 228 took up to 428 s, so 252 pictures would have put a third
-    # near 80% of it. Four parts of 94 (376 pictures) took up to 576 s, and
-    # one ran out, so six parts of about 63 kept each near 65% of it. With
-    # the measured Settings pages and the scenes added beside them there are
-    # 542 drawings. Seven parts of 77 took 284 s to 489 s and one, on a runner
-    # half as fast as the quickest, ran out, so ten parts of 54 keep the
-    # slowest runner seen near 70% of it.
-    name: Visual check (${{ matrix.shard }}/10)
+    # The drawings are shared out over parts that run at once; the "Visual
+    # check" job below reports them as the one required check. Each part has to
+    # finish inside the check's 600 s lifetime, which bounds a hung run and so
+    # is not the limit to raise. A pull request has about 330 drawings: some
+    # 150 pictures on each side and 30 pages that are only measured. Sixty
+    # earlier parts of 73 drawings took 304 s to 569 s on the runners, so six
+    # parts of 55 keep the slowest runner seen near 70% of it. A run of every
+    # scene makes about 730 drawings on one side, in ten parts.
+    name: Visual check (${{ matrix.part }}/${{ strategy.job-total }})
     needs: scope
     if: needs.scope.outputs.draw == 'true' && inputs.suite != 'paired'
     runs-on: ubuntu-24.04
@@ -65,11 +62,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.scope.outputs.visual_shards) }}
-    env:
-      INTENDED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'design change') }}
+        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]' || '[1, 2, 3, 4, 5, 6]') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A pull request is checked out as the merge of its head into its
+          # base. The first parent of that commit is what to compare with.
+          fetch-depth: 2
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -87,60 +86,72 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      # The Chromium that goes with playwright-core, not the runner's Chrome,
-      # so the baselines do not move when the runner image updates its browser.
+      # The Chromium that goes with playwright-core, not the runner's Chrome.
       - name: Install the pinned Chromium
         run: bunx playwright-core install --with-deps chromium
         working-directory: apps/web
-      - name: Draw and compare the key screens
+      - name: Check out the base beside it
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD^2)" != "$HEAD_SHA" ]; then
+            echo "::error::This checkout is not the merge of the pull request into its base. Push again to start a new run."
+            exit 1
+          fi
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          cd "$RUNNER_TEMP/base"
+          bun install --frozen-lockfile --ignore-scripts
+          echo "OCTANT_VISUAL_BASE=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
+      - name: Draw the key screens
         env:
           CI: "true"
-          OCTANT_VISUAL_CHECK: "1"
           OCTANT_QA_ARTIFACTS: ${{ runner.temp }}/visual-check
-          OCTANT_VISUAL_SHARD: ${{ matrix.shard }}/10
+          OCTANT_VISUAL_ACCEPT: ${{ contains(github.event.pull_request.labels.*.name, 'design change') && '1' || '0' }}
+          OCTANT_VISUAL_SCENES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'chosen' }}
+          OCTANT_VISUAL_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
+        run: bun run --cwd apps/web visual:check
+      - name: Add the result to the run's summary
+        if: ${{ !cancelled() }}
         run: |
-          # Set only when writing: an empty value is still "set" to some readers.
-          if [ "$INTENDED" = "true" ]; then export OCTANT_VISUAL_UPDATE=1; fi
-          bun run --cwd apps/web visual:check
-      - name: Explain how to accept the change
-        if: failure()
-        run: |
-          shopt -s nullglob
-          pictures=("${RUNNER_TEMP}"/visual-check/*.actual.png)
-          if [ ${#pictures[@]} -eq 0 ] || [ "$INTENDED" = "true" ]; then
-            # No screen differed, or update mode failed: the check itself broke.
-            echo "::error::The visual check could not run to the end. See the log of the step above and the visual-check-${{ matrix.shard }} artifact."
-          elif [ "${{ github.event_name }}" = "push" ]; then
-            echo "::error::The key screens on main no longer match their baselines: a change with the design change label was merged without committing its pictures. Run scripts/visual-baselines-from-ci.ts ${{ github.run_id }}, review the diffs and commit them."
+          summary="$RUNNER_TEMP/visual-check/summary-${{ matrix.part }}.md"
+          if [ -f "$summary" ]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::error::Intended? Add the \`design change\` label, then commit the new pictures with \`bun scripts/visual-baselines-from-ci.ts ${{ github.run_id }}\`."
+            echo "::error::The visual check did not run to the end. See the log of the steps above."
           fi
-      - name: List the new pictures
-        if: success() && env.INTENDED == 'true'
-        run: |
-          shopt -s nullglob
-          pictures=("${RUNNER_TEMP}"/visual-check/*.actual.png)
-          {
-            echo "## Visual check: design change"
-            if [ ${#pictures[@]} -eq 0 ]; then
-              echo "No screen changed visibly; there is nothing to commit."
-            else
-              echo "These pictures changed (or are new). Download them from the \`visual-check-${{ matrix.shard }}\` artifact, review them, then commit:"
-              echo
-              for picture in "${pictures[@]}"; do echo "- $(basename "$picture" .actual.png)"; done
-              echo
-              echo '```'
-              echo "bun scripts/visual-baselines-from-ci.ts ${{ github.run_id }}"
-              echo "# review the pictures, then commit apps/web/visual-baselines and push"
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: visual-check-${{ matrix.shard }}
+          name: visual-check-part-${{ matrix.part }}
           path: ${{ runner.temp }}/visual-check
           if-no-files-found: ignore
+          overwrite: true
+          retention-days: 1
+  pictures:
+    # One download for a person to look at, whatever the parts found. The
+    # required check does not wait for it.
+    name: Collect the pictures
+    needs: visual
+    if: ${{ !cancelled() && needs.visual.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: visual-check-part-*
+          path: visual-check
+          merge-multiple: true
+      - name: Put the parts' pages on one page
+        run: |
+          cat visual-check/changes-*.html > visual-check/index.html
+          rm visual-check/changes-*.html visual-check/summary-*.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-check
+          path: visual-check
+          # A part that is run again replaces what it left before.
+          overwrite: true
           retention-days: 14
   paired:
     name: Paired Canvas rendered checks
@@ -186,8 +197,9 @@ jobs:
   result:
     # Both suites report through this required check. Only work explicitly
     # omitted by the selector may be skipped.
-    # A manual paired-only run skips comparison and has its own check name.
-    name: ${{ inputs.suite == 'paired' && 'Screen comparison (not requested)' || 'Visual check' }}
+    # A manual run compares nothing with a base. On a pull request's branch it
+    # would pass as the required check, so it has a check name of its own.
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Visual check (manual)' || 'Visual check' }}
     needs: [scope, visual, paired]
     # A draft runs nothing, as the single job did; ready_for_review starts it.
     # It runs after a failed or skipped part (the default `success()` would
@@ -217,7 +229,7 @@ jobs:
             echo "$1 selected: $2, result: $3"
             case "$2:$3" in
               true:success|false:skipped) ;;
-              *) echo "::error::$1 did not complete its planned work."; exit 1 ;;
+              *) echo "::error::$1 did not complete its planned work. See this run's summary, or the log of the job that failed."; exit 1 ;;
             esac
           }
           check_suite "Screen comparison" "$DRAW" "$VISUAL"

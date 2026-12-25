@@ -3,23 +3,14 @@ import {
   CHANNEL_TOLERANCE,
   FULL,
   GROUND_TOLERANCE,
+  inShard,
   NARROW,
   SCENE_LIST,
   SETTINGS_PAGES,
-  updateMode,
   visualShard,
   visualShots,
   WIDE,
 } from "./sceneList";
-
-it("compares, and never writes baselines, unless asked for exactly", () => {
-  expect(updateMode(undefined)).toBe("off");
-  expect(updateMode("")).toBe("off");
-  expect(updateMode("0")).toBe("off");
-  expect(updateMode("true")).toBe("off");
-  expect(updateMode("1")).toBe("changed");
-  expect(updateMode("all")).toBe("all");
-});
 
 it("compares every ground picture at the finer tolerance and every other at the default", () => {
   const shots = visualShots();
@@ -32,18 +23,27 @@ it("compares every ground picture at the finer tolerance and every other at the 
     expect(shot.tolerance).toBe(CHANNEL_TOLERANCE);
 });
 
-it("splits the pictures into shards that together take each one exactly once", () => {
-  const all = visualShots().map((shot) => shot.name);
-  const first = visualShots({ index: 1, count: 2 }).map((shot) => shot.name);
-  const second = visualShots({ index: 2, count: 2 }).map((shot) => shot.name);
-  expect([...first, ...second].toSorted()).toEqual([...all].toSorted());
-  expect(first.filter((name) => second.includes(name))).toEqual([]);
+it("draws every scene, or only the chosen pictures, and measures the Settings pages in both", () => {
+  const every = visualShots();
+  const chosen = visualShots(["home-page-light-760"]);
+  expect(chosen.filter((shot) => shot.picture).map((shot) => shot.name)).toEqual([
+    "home-page-light-760",
+  ]);
+  expect(chosen.filter((shot) => !shot.picture)).toEqual(every.filter((shot) => !shot.picture));
 });
 
-it("draws every picture when the shard is missing or malformed, never none", () => {
+it("splits the drawings into parts that together take each one exactly once", () => {
+  const all = visualShots();
+  const first = inShard(all, { index: 1, count: 2 });
+  const second = inShard(all, { index: 2, count: 2 });
+  expect(new Set([...first, ...second])).toEqual(new Set(all));
+  expect(first.length + second.length).toBe(all.length);
+});
+
+it("draws everything when the part is missing or malformed, never nothing", () => {
   expect(visualShard("2/2")).toEqual({ index: 2, count: 2 });
   for (const value of [undefined, "", "2", "0/2", "3/2", "1/0", "a/b"])
-    expect(visualShard(value)).toBeUndefined();
+    expect(visualShard(value)).toEqual({ index: 1, count: 1 });
 });
 
 it("draws a scene wide, and narrow too where it reflows, or at the full width alone where it asks", () => {
@@ -55,7 +55,7 @@ it("draws a scene wide, and narrow too where it reflows, or at the full width al
   expect(sizesOf("thread-auto-fix-offer")).toEqual([WIDE, NARROW]);
   expect(sizesOf("new-thread")).toEqual([WIDE, NARROW]);
   expect(sizesOf("shell-open")).toEqual([FULL]);
-  // A picture's name carries its width, so no two sizes share a baseline.
+  // A picture's name carries its width, so no two sizes share a name.
   expect(visualShots().map((shot) => shot.name)).toContain("shell-open-dark-1600");
   for (const scene of SCENE_LIST.filter((each) => each.full === true))
     expect(

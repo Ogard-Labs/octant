@@ -947,8 +947,7 @@ merge tree with its actual first parent to exclude unrelated changes on
 consumers. Keep direct file reads across workspaces and tests of specification
 text in the selector alongside their tests. Ordinary documentation and
 changes to the renderer and prompt budgets or the module wiring check
-are covered by the static job. Baseline PNGs alone need only static checks
-and visual comparison. Shared tooling, dependency manifests, unknown
+are covered by the static job. Shared tooling, dependency manifests, unknown
 paths and uncertain diffs select the full suite. The required check accepts
 a skipped suite only when the plan omitted it. Merge queue and manual CI
 runs always select all suites. The isolated download permission fixture
