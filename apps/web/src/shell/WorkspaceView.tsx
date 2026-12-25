@@ -2150,6 +2150,20 @@ function renderCodeTab(
         threads={props.codeController.navigation}
         onOpen={(id, title) => props.onOpenCodeThread(id, title, project.id)}
         onOpenBeside={openBeside}
+        {...(props.onSelectPullRequest === undefined
+          ? {}
+          : { onSelectPullRequest: props.onSelectPullRequest })}
+        onSettleWorker={async (workerId) => {
+          const worker = codeController.bootstrap?.threads.find(
+            (candidate) => String(candidate.id) === String(workerId),
+          );
+          if (worker === undefined) return;
+          await codeController.execute({
+            kind: "complete-code-thread",
+            threadId: worker.id,
+            expectedVersion: worker.version,
+          });
+        }}
       />
     ) : undefined;
   const content = (

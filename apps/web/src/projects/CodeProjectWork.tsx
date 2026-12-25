@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeProjectReportPage, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
+import type { PullRequestIdentity } from "@octant/contracts/pull-requests";
+import { PullRequestChip } from "../code/PullRequestChip";
 import {
   COORDINATOR_WORKER_STATE_WORDS,
   coordinatorWorkerState,
 } from "../code/coordinatorWorkerPanel";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
 import { OctantButton } from "../ui/base/OctantButton";
+
+type ProjectReportFilter = "all" | "needs-you" | "mine" | "other";
 
 export function CodeProjectWork(props: {
   readonly projectId: ProjectId;
@@ -19,6 +23,9 @@ export function CodeProjectWork(props: {
   readonly threads: ReadonlyArray<CodeThreadNavigationItem>;
   readonly onOpen: (id: CodeThreadId, title: string) => void;
   readonly onOpenBeside: (id: CodeThreadId, title: string) => void;
+  readonly onSelectPullRequest?: (identity: PullRequestIdentity) => void;
+  readonly onSettleWorker?: (id: CodeThreadId) => Promise<void> | void;
+  readonly onNewCoordinator?: () => void;
 }) {
   const { projectId, client, reportCount, reportSequence } = props;
   const [page, setPage] = useState<CodeProjectReportPage>();
@@ -26,6 +33,8 @@ export function CodeProjectWork(props: {
   const [before, setBefore] = useState<CodeProjectReportPage["next"]>();
   const [loading, setLoading] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [reportFilter, setReportFilter] = useState<ProjectReportFilter>("all");
+  const [settlingId, setSettlingId] = useState<string>();
   const request = useRef<AbortController>(null);
 
   const loaded = useRef({ projectId, sequence: reportSequence, pages: 1 });
@@ -130,6 +139,15 @@ export function CodeProjectWork(props: {
   const workers = projectThreads.filter((thread) => thread.coordinatorThreadId !== undefined);
   const needsYou = workers.filter((worker) => worker.awaitingInput === true).length;
   const working = workers.filter((worker) => worker.executing === true).length;
+  const filteredReports = reports.filter((report) => {
+    if (reportFilter === "all") return true;
+    const worker = byId.get(report.workerId);
+    if (reportFilter === "needs-you") return worker?.awaitingInput === true;
+    if (reportFilter === "mine") return worker?.coordinatorThreadId === conversationId;
+    return (
+      worker?.coordinatorThreadId !== undefined && worker.coordinatorThreadId !== conversationId
+    );
+  });
   function coordinatorFor(workerId: CodeThreadId, place: "roster" | "report") {
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === conversationId)
@@ -170,10 +188,17 @@ export function CodeProjectWork(props: {
   );
   return (
     <section className="project-work thread-column" aria-label="Project work">
-      <p className="oct-row-detail">
-        The Project coordinator answers questions here, delegates work and gathers reports from
-        across the Project.
-      </p>
+      <div className="project-work__intro">
+        <p className="oct-row-detail">
+          The Project coordinator answers questions here, delegates work and gathers reports from
+          across the Project.
+        </p>
+        {props.onNewCoordinator === undefined ? null : (
+          <OctantButton size="sm" variant="ghost" onClick={props.onNewCoordinator}>
+            New focused coordinator
+          </OctantButton>
+        )}
+      </div>
       {workers.length > 0 && (
         <details>
           <summary>
@@ -195,29 +220,101 @@ export function CodeProjectWork(props: {
       )}
       {reports.length > 0 && (
         <section aria-label="Project report">
-          <h3>Project report</h3>
-          {reports.map((report, index) => (
-            <article key={report.operationId} ref={index === 0 ? latestResult : undefined}>
-              <header>
-                {links(report.workerId, report.title)}
-                <span className="oct-meta min-w-0 max-w-full">
-                  {coordinatorFor(report.workerId, "report")}
-                </span>
-              </header>
-              <span className="project-work__outcome">
-                {
-                  {
-                    completed: "Completed",
-                    waiting: "Waiting",
-                    failed: "Failed",
-                    interrupted: "Interrupted",
-                    ambiguous: "Outcome unknown",
-                  }[report.state]
-                }
-              </span>
-              {report.summary && <p>{report.summary}</p>}
-            </article>
-          ))}
+          <div className="project-work__report-head">
+            <h3>Project report</h3>
+            {reports.length > 1 ? (
+              <div
+                aria-label="Filter Project reports"
+                className="project-work__filters"
+                role="group"
+              >
+                {(
+                  [
+                    ["all", "All"],
+                    ["needs-you", "Needs you"],
+                    ["mine", "This conversation"],
+                    ["other", "Other coordinators"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <OctantButton
+                    aria-pressed={reportFilter === id}
+                    key={id}
+                    onClick={() => setReportFilter(id)}
+                    size="sm"
+                    type="button"
+                    variant={reportFilter === id ? "secondary" : "ghost"}
+                  >
+                    {label}
+                  </OctantButton>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {filteredReports.length === 0 ? (
+            <p className="oct-meta">No reports match this filter.</p>
+          ) : (
+            filteredReports.map((report, index) => {
+              const worker = byId.get(report.workerId);
+              const pr = worker?.pullRequestSummaries?.items[0];
+              const canSettle =
+                props.onSettleWorker !== undefined &&
+                worker !== undefined &&
+                worker.coordinatorThreadId === conversationId &&
+                worker.completedAt === undefined &&
+                worker.markedDone !== true &&
+                worker.executing !== true &&
+                report.state === "completed";
+              return (
+                <article key={report.operationId} ref={index === 0 ? latestResult : undefined}>
+                  <header>
+                    {links(report.workerId, report.title)}
+                    <span className="oct-meta min-w-0 max-w-full">
+                      {coordinatorFor(report.workerId, "report")}
+                    </span>
+                    {pr === undefined ? null : (
+                      <PullRequestChip
+                        checks={pr.checks}
+                        number={pr.identity.number}
+                        state={pr.state}
+                        {...(props.onSelectPullRequest === undefined
+                          ? {}
+                          : { onOpen: () => props.onSelectPullRequest?.(pr.identity) })}
+                      />
+                    )}
+                    {canSettle ? (
+                      <OctantButton
+                        disabled={settlingId === String(report.workerId)}
+                        onClick={() => {
+                          setSettlingId(String(report.workerId));
+                          void Promise.resolve(props.onSettleWorker?.(report.workerId)).finally(
+                            () => setSettlingId(undefined),
+                          );
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Settle
+                      </OctantButton>
+                    ) : null}
+                  </header>
+                  <span className="project-work__outcome">
+                    {
+                      {
+                        completed: "Completed",
+                        waiting: "Waiting",
+                        failed: "Failed",
+                        interrupted: "Interrupted",
+                        ambiguous: "Outcome unknown",
+                      }[report.state]
+                    }
+                    {worker?.awaitingInput === true ? " · Needs you" : ""}
+                  </span>
+                  {report.summary && <p>{report.summary}</p>}
+                </article>
+              );
+            })
+          )}
           {page?.next !== undefined && failure === undefined && (
             <OctantButton size="sm" variant="ghost" disabled={loading} onClick={loadEarlier}>
               {loading && before !== undefined ? "Loading earlier reports" : "Load earlier reports"}

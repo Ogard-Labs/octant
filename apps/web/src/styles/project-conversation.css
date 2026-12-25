@@ -67,6 +67,20 @@
 .project-work {
   padding: var(--oct-space-2) var(--oct-space-3);
 }
+.project-work__intro,
+.project-work__report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+.project-work__filters {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
 .project-work h3 {
   margin: 0;
   font-size: var(--oct-text-sm);

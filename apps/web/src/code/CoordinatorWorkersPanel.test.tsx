@@ -244,6 +244,30 @@ describe("the coordinator's Workers panel", () => {
     ).toBeNull();
   });
 
+  it("offers Watches (Done when) beside Model routing on a Project conversation when allowWatches is set", async () => {
+    const user = userEvent.setup();
+    const onEditCoordinatorBounds = vi.fn();
+    render(
+      <CoordinatorMenu
+        {...menuProps}
+        actions={{ onEditCoordinatorBounds, onSetMessageWake: vi.fn() }}
+        allowWatches
+        doneWhenCount={2}
+        modelRouting={() => ({ ...modelRouting(), keepsNone: "project-conversation" })}
+        routingOnly
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Coordinator" }));
+    const menu = await screen.findByRole("menu", { name: "Coordinator" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Watches (Done when) (2)…", "Model routing…"]);
+    await user.click(within(menu).getByRole("menuitem", { name: "Watches (Done when) (2)…" }));
+    expect(onEditCoordinatorBounds).toHaveBeenCalledWith("c");
+  });
+
   it("keeps the board designation's Playbooks and wake switch without offering personal limits or conditions", async () => {
     const user = userEvent.setup();
     render(

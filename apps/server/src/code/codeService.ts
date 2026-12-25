@@ -3912,7 +3912,6 @@ export class CodeService {
           "complete-code-thread",
           "set-code-thread-auto-settle",
           "set-code-thread-coordinator",
-          "set-code-thread-coordinator-done-when",
           "move-code-thread",
           "move-code-thread-to-worktree",
           "rename-code-thread",

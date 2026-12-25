@@ -684,11 +684,23 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         : undefined;
       if (conversation === undefined) return undefined;
       const project = allProjects.find((item) => String(item.id) === conversation.projectId);
+      const workers = rows.filter(
+        (thread) => thread.coordinatorThreadId === String(conversation.id),
+      );
       return (
         <span className="coordinator-header-controls">
+          <CoordinatorWorkersToggle
+            coordinatorThreadId={String(conversation.id)}
+            needsYouCount={
+              workers.filter((candidate) => threadRowActivity(candidate) === "attention").length
+            }
+            workerCount={workers.length}
+          />
           <CoordinatorMenu
             key={String(conversation.id)}
             actions={coordinatorActions}
+            allowWatches
+            doneWhenCount={conversation.coordinatorDoneWhen?.items.length ?? 0}
             modelRouting={() =>
               coordinatorModelRouting(
                 String(conversation.id),

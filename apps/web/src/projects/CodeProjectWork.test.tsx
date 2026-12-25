@@ -185,4 +185,70 @@ describe("the Project report", () => {
     );
     expect(onRead.mock.calls).toEqual([[worker.coordinatorThreadId, newest.sequence]]);
   });
+
+  it("filters reports and lets the person settle a completed Project conversation worker inline", async () => {
+    const { props, worker } = await projectReportFixture();
+    const otherOwnerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000893");
+    const otherWorkerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+    vi.mocked(props.client.execute).mockResolvedValue({
+      kind: "project-report-page",
+      reports: [
+        decodeCodeProjectReport({
+          workerId: worker.threadId,
+          operationId: "00000000-0000-4000-8000-000000000021",
+          sequence: 21,
+          title: worker.title,
+          state: "completed",
+          summary: "Own worker finished cleanly.",
+          updatedAt: "2026-11-10T12:05:00.000Z",
+        }),
+        decodeCodeProjectReport({
+          workerId: otherWorkerId,
+          operationId: "00000000-0000-4000-8000-000000000020",
+          sequence: 20,
+          title: "Other coordinator worker",
+          state: "completed",
+          summary: "Owned by release coordinator.",
+          updatedAt: "2026-11-10T12:04:00.000Z",
+        }),
+      ],
+    });
+    const onSettleWorker = vi.fn();
+    render(
+      <CodeProjectWork
+        {...props}
+        onSettleWorker={onSettleWorker}
+        threads={[
+          { ...worker, coordinatorThreadId: props.conversationId },
+          {
+            ...worker,
+            threadId: otherOwnerId,
+            title: "Release coordinator",
+            coordinator: true as const,
+          },
+          {
+            ...worker,
+            threadId: otherWorkerId,
+            title: "Other coordinator worker",
+            coordinatorThreadId: otherOwnerId,
+          },
+        ]}
+      />,
+    );
+    expect(await screen.findByText("Own worker finished cleanly.")).toBeVisible();
+    expect(screen.getByText("Owned by release coordinator.")).toBeVisible();
+
+    // Only the Project conversation's own unsettled completed worker gets an inline Settle button.
+    const settleButtons = screen.getAllByRole("button", { name: "Settle" });
+    expect(settleButtons).toHaveLength(1);
+    const [settleButton] = settleButtons;
+    if (settleButton === undefined) throw new Error("Expected Settle button.");
+    fireEvent.click(settleButton);
+    expect(onSettleWorker).toHaveBeenCalledWith(worker.threadId);
+
+    // Filter down to other coordinators' reports.
+    fireEvent.click(screen.getByRole("button", { name: "Other coordinators" }));
+    expect(screen.queryByText("Own worker finished cleanly.")).toBeNull();
+    expect(screen.getByText("Owned by release coordinator.")).toBeVisible();
+  });
 });
