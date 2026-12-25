@@ -1065,11 +1065,17 @@ pairs a fresh Board recheck with in-memory observations. It validates the
 entire selection and dependency order before reconstructing the completed
 steps. The host keeps each source's [worktree ownership](code-worktrees.md#previewing-branches)
 and the expected tree for each clean source with the recheck. A merge
-observation cannot supply its own expected tree. The destination must match
-its recorded checkout ID and managed receipt. Neither can belong to any
-source, even one already included. Recovery checks the destination branch,
-head and parents, and accepts checks only for the matching attempt, commit
-and selection. Included sources keep the same head.
+observation cannot supply its own expected tree.
+
+The host separately supplies the destination checkout ID, managed receipt
+and branch it retained for the original Project binding, repository and
+review revision. After a restart, refuse recovery if that evidence is
+missing, belongs to a different selection or disagrees with either the
+recorded destination or the observed checkout. Agreement between those two
+records alone cannot rule out replacement of both. No source, even one
+already included, can share the destination checkout, receipt or branch.
+Recovery verifies the head and parents and accepts checks only for the
+matching attempt, commit and selection. Included sources keep the same head.
 
 A conflict, uncertain outcome, failed or interrupted check,
 pause or cancellation stops progress. A replacement must match a separately

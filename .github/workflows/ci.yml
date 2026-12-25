@@ -88,6 +88,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      - uses: actions/cache/restore@v4
+        if: runner.os == 'macOS'
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - if: runner.os == 'Linux'
         run: |
@@ -112,17 +118,59 @@ jobs:
         env:
           OCTANT_REQUIRE_LINUX_ISOLATION: "1"
           OCTANT_REQUIRE_WORKFLOW_WORKER: "1"
-        run: >-
-          bun run --cwd apps/server test --
-          src/process/macosSandboxScopeProcess.test.ts src/process/macosSandboxSupervisorProcess.test.ts
-          src/process/sandboxLaunchPolicyProcess.test.ts src/process/claudeApprovalProcess.test.ts
-          src/network/providerRuntimeNetwork.hostile.test.ts
-          src/projectHooks/projectHookRunner.process.test.ts
-          src/environment/personalCodeMoves.integration.test.ts
-          src/scriptedWorkflows/scriptedWorkflowWorker.process.test.ts
-          src/scriptedWorkflows/scriptedWorkflowIpc.test.ts
-          src/scriptedWorkflows/scriptedWorkflowExample.test.ts
-          src/scriptedWorkflows/writingWorkflowsSkill.process.test.ts
+        run: |
+          set -euo pipefail
+          # Compile the static Linux launcher once before starting parallel Vitest
+          # runners so concurrent invocations never overwrite the binary mid-test.
+          bun scripts/build-linux-sandbox-launch.ts
+          log_dir=$(mktemp -d)
+          trap 'rm -rf "$log_dir"' EXIT
+          pids=()
+          names=()
+          launch() {
+            local idx="${#pids[@]}"
+            names+=("$1")
+            shift
+            ( "$@" ) >"$log_dir/$idx.log" 2>&1 &
+            pids+=("$!")
+          }
+
+          launch "Seatbelt, capsule launches, hostile network, and project hooks" bash -ec '
+            cd apps/server
+            export OCTANT_DATA_DIR="$RUNNER_TEMP/octant-sandbox-a"
+            ../../node_modules/.bin/vitest run --project unit --project process --testTimeout=30000 --maxWorkers=1 \
+              src/process/macosSandboxScopeProcess.test.ts \
+              src/process/macosSandboxSupervisorProcess.test.ts \
+              src/process/sandboxLaunchPolicyProcess.test.ts \
+              src/process/claudeApprovalProcess.test.ts \
+              src/network/providerRuntimeNetwork.hostile.test.ts \
+              src/projectHooks/projectHookRunner.process.test.ts
+          '
+
+          launch "Personal code moves and Electron workflow worker confinement" bash -ec '
+            cd apps/server
+            export OCTANT_DATA_DIR="$RUNNER_TEMP/octant-sandbox-b"
+            ../../node_modules/.bin/vitest run --project unit --project process --testTimeout=30000 --maxWorkers=1 \
+              src/environment/personalCodeMoves.integration.test.ts \
+              src/scriptedWorkflows/scriptedWorkflowWorker.process.test.ts \
+              src/scriptedWorkflows/scriptedWorkflowIpc.test.ts \
+              src/scriptedWorkflows/scriptedWorkflowExample.test.ts \
+              src/scriptedWorkflows/writingWorkflowsSkill.process.test.ts
+          '
+
+          failed=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${names[$i]} (exit $status)"
+            cat "$log_dir/$i.log"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::${names[$i]} failed (exit $status)."
+              failed=1
+            fi
+          done
+          exit "$failed"
 
   # Static checks, TypeScript compilation, and the workspace build run on
   # separate runners so the 3-minute typecheck never waits behind 90 seconds of
@@ -329,20 +377,60 @@ jobs:
           if [[ "$all_positive" != "true" ]]; then
             echo "active=true" >> "$GITHUB_OUTPUT"
             echo "needs_resolve=true" >> "$GITHUB_OUTPUT"
+            echo "mode=" >> "$GITHUB_OUTPUT"
+            echo "mobile_shard=" >> "$GITHUB_OUTPUT"
             echo "filters=" >> "$GITHUB_OUTPUT"
           else
-            selected=()
-            for ((i = SHARD - 1; i < ${#all[@]}; i += 3)); do
-              selected+=("${all[$i]}")
+            has_mobile=false
+            others=()
+            for token in "${all[@]}"; do
+              if [[ "$token" == "--filter=@octant/mobile" ]]; then
+                has_mobile=true
+              else
+                others+=("$token")
+              fi
             done
-            if [[ "${#selected[@]}" -gt 0 ]]; then
-              echo "active=true" >> "$GITHUB_OUTPUT"
-              echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
-              echo "filters=${selected[*]}" >> "$GITHUB_OUTPUT"
+            if [[ "$has_mobile" == "true" ]]; then
+              # `@octant/mobile` alone takes ~200s while all other non-separate
+              # packages combined take ~70s. Split mobile 2-way across Shards 1-2
+              # and run remaining non-mobile packages on Shard 3.
+              if [[ "$SHARD" == "1" || "$SHARD" == "2" ]]; then
+                echo "active=true" >> "$GITHUB_OUTPUT"
+                echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
+                echo "mode=mobile" >> "$GITHUB_OUTPUT"
+                echo "mobile_shard=${SHARD}/2" >> "$GITHUB_OUTPUT"
+                echo "filters=" >> "$GITHUB_OUTPUT"
+              elif [[ "${#others[@]}" -gt 0 ]]; then
+                echo "active=true" >> "$GITHUB_OUTPUT"
+                echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
+                echo "mode=turbo" >> "$GITHUB_OUTPUT"
+                echo "mobile_shard=" >> "$GITHUB_OUTPUT"
+                echo "filters=${others[*]}" >> "$GITHUB_OUTPUT"
+              else
+                echo "active=false" >> "$GITHUB_OUTPUT"
+                echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
+                echo "mode=none" >> "$GITHUB_OUTPUT"
+                echo "mobile_shard=" >> "$GITHUB_OUTPUT"
+                echo "filters=" >> "$GITHUB_OUTPUT"
+              fi
             else
-              echo "active=false" >> "$GITHUB_OUTPUT"
-              echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
-              echo "filters=" >> "$GITHUB_OUTPUT"
+              selected=()
+              for ((i = SHARD - 1; i < ${#all[@]}; i += 3)); do
+                selected+=("${all[$i]}")
+              done
+              if [[ "${#selected[@]}" -gt 0 ]]; then
+                echo "active=true" >> "$GITHUB_OUTPUT"
+                echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
+                echo "mode=turbo" >> "$GITHUB_OUTPUT"
+                echo "mobile_shard=" >> "$GITHUB_OUTPUT"
+                echo "filters=${selected[*]}" >> "$GITHUB_OUTPUT"
+              else
+                echo "active=false" >> "$GITHUB_OUTPUT"
+                echo "needs_resolve=false" >> "$GITHUB_OUTPUT"
+                echo "mode=none" >> "$GITHUB_OUTPUT"
+                echo "mobile_shard=" >> "$GITHUB_OUTPUT"
+                echo "filters=" >> "$GITHUB_OUTPUT"
+              fi
             fi
           fi
       - if: steps.preflight.outputs.active == 'true'
@@ -359,12 +447,16 @@ jobs:
         env:
           FILTERS: ${{ needs.scope.outputs.filters }}
           NEEDS_RESOLVE: ${{ steps.preflight.outputs.needs_resolve }}
+          PREFLIGHT_MODE: ${{ steps.preflight.outputs.mode }}
+          PREFLIGHT_MOBILE_SHARD: ${{ steps.preflight.outputs.mobile_shard }}
           PREFLIGHT_FILTERS: ${{ steps.preflight.outputs.filters }}
           SHARD: ${{ matrix.shard }}
         run: |
           if [[ "$NEEDS_RESOLVE" != "true" ]]; then
-            test -n "$PREFLIGHT_FILTERS"
+            test -n "$PREFLIGHT_MODE"
             echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "mode=$PREFLIGHT_MODE" >> "$GITHUB_OUTPUT"
+            echo "mobile_shard=$PREFLIGHT_MOBILE_SHARD" >> "$GITHUB_OUTPUT"
             echo "filters=$PREFLIGHT_FILTERS" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -415,12 +507,34 @@ jobs:
           }
           const candidates = (positives.size > 0 ? allPackages.filter((p) => positives.has(p)) : allPackages)
             .filter((p) => !negatives.has(p));
-          const selected = candidates
-            .filter((_, idx) => idx % total === shard - 1)
-            .map((p) => `--filter=${p}`);
+          let active = false;
+          let mode = "none";
+          let mobileShard = "";
+          let filters = "";
+          if (candidates.includes("@octant/mobile")) {
+            const others = candidates.filter((p) => p !== "@octant/mobile");
+            if (shard === 1 || shard === 2) {
+              active = true;
+              mode = "mobile";
+              mobileShard = `${shard}/2`;
+            } else if (others.length > 0) {
+              active = true;
+              mode = "turbo";
+              filters = others.map((p) => `--filter=${p}`).join(" ");
+            }
+          } else {
+            const selected = candidates
+              .filter((_, idx) => idx % total === shard - 1)
+              .map((p) => `--filter=${p}`);
+            if (selected.length > 0) {
+              active = true;
+              mode = "turbo";
+              filters = selected.join(" ");
+            }
+          }
           fs.appendFileSync(
             process.env.GITHUB_OUTPUT,
-            `active=${selected.length > 0 ? "true" : "false"}\nfilters=${selected.join(" ")}\n`,
+            `active=${active ? "true" : "false"}\nmode=${mode}\nmobile_shard=${mobileShard}\nfilters=${filters}\n`,
           );
           JS
       - if: steps.slice.outputs.active == 'true'
@@ -434,11 +548,18 @@ jobs:
       # Cap Turbo concurrency so Vitest pools do not oversubscribe the 4-vCPU runner.
       - if: steps.slice.outputs.active == 'true'
         env:
+          SHARD_MODE: ${{ steps.slice.outputs.mode }}
+          MOBILE_SHARD: ${{ steps.slice.outputs.mobile_shard }}
           SHARD_FILTERS: ${{ steps.slice.outputs.filters }}
         run: |
-          read -ra filters <<< "$SHARD_FILTERS"
-          test "${#filters[@]}" -gt 0
-          bun run test --concurrency=2 "${filters[@]}"
+          if [[ "$SHARD_MODE" == "mobile" ]]; then
+            test -n "$MOBILE_SHARD"
+            bun run --cwd apps/mobile test -- --shard="$MOBILE_SHARD"
+          else
+            read -ra filters <<< "$SHARD_FILTERS"
+            test "${#filters[@]}" -gt 0
+            bun run test --concurrency=2 "${filters[@]}"
+          fi
 
   # The pure policy and schema suites on Windows, so a POSIX path assumption in
   # them shows up before a Windows host relies on it. Not a required check (not
@@ -485,7 +606,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
+      - env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: bun install --frozen-lockfile --filter @octant/monorepo --filter @octant/server --filter @octant/desktop --filter @octant/web
       - name: Compile the fake provider runtimes into Windows programs
         shell: pwsh
         run: |
@@ -576,7 +699,7 @@ jobs:
           FIRST_EMAIL: someone@example.com
 
   web:
-    name: Web tests (${{ matrix.shard }}/12)
+    name: Web tests (${{ matrix.shard }}/10)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'web')
     runs-on: ubuntu-24.04
@@ -585,7 +708,7 @@ jobs:
       # A failing shard must not hide what the other shards would report.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -597,10 +720,10 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/12
+      - run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/10
 
   server:
-    name: Server unit tests (${{ matrix.shard }}/10)
+    name: Server unit tests (${{ matrix.shard }}/12)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server')
     runs-on: ubuntu-24.04
@@ -608,7 +731,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -626,12 +749,12 @@ jobs:
           # runs the phone's Android TLS exchange on a JVM. Required here so an
           # image without them fails the shard instead of skipping it.
           OCTANT_REQUIRE_KOTLINC: "1"
-        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/10
+        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/12
 
   # The merge queue, a manual run and an unreadable diff repeat both suites on
   # the second supported Node. A pull request leaves these machines to the queue.
   node-compatibility:
-    name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/10)
+    name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/7)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'node-compatibility')
     runs-on: ubuntu-24.04
@@ -640,7 +763,7 @@ jobs:
       fail-fast: false
       matrix:
         suite: [web, server]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -654,13 +777,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Web tests
         if: matrix.suite == 'web'
-        run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/10
+        run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/7
       - name: Server unit tests
         if: matrix.suite == 'server'
         env:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
           OCTANT_REQUIRE_KOTLINC: "1"
-        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/10
+        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/7
 
   # Process and smoke suites run serially (`maxWorkers: 1`), so keeping them on
   # dedicated shards prevents a slow serial smoke from skewing parallel unit shards.
@@ -1036,31 +1159,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends
           bubblewrap dbus gnome-keyring libsecret-tools
           xvfb xdotool imagemagick x11-utils
-      # The kernel peer checks on a real path socket: a same-user peer is
-      # admitted under SO_PEERPIDFD and under the forced pidfd_open fallback;
-      # a bwrap --unshare-all peer, another user (sudo -u nobody) and a
-      # descriptor handed over with SCM_RIGHTS are refused; a pidfd exit and
-      # an EOF each revoke leases; a stale socket is unlinked only under its
-      # lock; and a moved, loosened or linked launcher target refuses.
-      # Required here, so a missing bwrap or sudo fails instead of skipping.
-      - env:
-          OCTANT_REQUIRE_LINUX_ISOLATION: "1"
-        run: bun run --cwd scripts test -- build-desktop-peer-linux.test.ts
-      - env:
-          OCTANT_REQUIRE_HOST_LOCAL_DESKTOP: "1"
-        run: bun run --cwd apps/server test -- src/computerUse/hostLocalDesktopProcess.test.ts
-      - env:
-          OCTANT_REQUIRE_DESKTOP_PREVIEW_ISOLATION: "1"
-        run: bun run --cwd apps/server test -- src/computerUse/desktopPreview.process.test.ts
-      # A provider runtime's capsule under real Bubblewrap cannot read the
-      # person's credentials beside its Project or inside a home opened as
-      # one. Require Bubblewrap so a missing binary cannot skip the test.
-      - env:
-          OCTANT_REQUIRE_LINUX_ISOLATION: "1"
-        run: >-
-          bun run --cwd apps/server test --
-          src/process/linuxConfinement.test.ts
-          -t "a provider runtime under Bubblewrap"
       # The real-page Browser suite drives the runner's Chrome through
       # Playwright; its launch hook timed out on ubuntu-24.04 (run
       # 42205818274). It is not part of Linux client trust, and the macOS job
@@ -1077,26 +1175,74 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
-      # Extension process Bubblewrap confinement probes: MCP servers (offline
-      # and Unix-socket allow-list proxy), outside provider drivers (Bun and
-      # Electron's Node), stored cloud-machine target workers, and stored
-      # third-party media-tool workers under real Bubblewrap + process-deny
-      # seccomp. Required here so missing bwrap fails.
-      - name: Linux extension Bubblewrap confinement probes
-        env:
-          OCTANT_REQUIRE_LINUX_ISOLATION: "1"
-        run: >-
-          bun run --cwd apps/server test --
-          src/extensions/nodeExtensionProcessPort.test.ts
-          src/providers/outsideDriverProcess.escape.test.ts
-          src/cloudMachines/cloudMachineWorkerProcess.test.ts
-          src/mediaTools/mediaToolWorkerProcess.test.ts
-      - run: bun run --cwd apps/desktop test -- --exclude=src/browserSurfaceHost.realPage.test.ts
-      # Nightly's test data and Octant's credentials in one real unlocked
-      # keyring: neither reads, replaces nor clears the other.
-      - env:
-          OCTANT_SECRET_SERVICE_KEYRING_TEST: "1"
-        run: >-
-          dbus-run-session -- sh -c
-          'printf octant-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
-          bun run --cwd packages/host-runtime test -- src/secretServiceKeyringSeparation.test.ts'
+      # Run the desktop + keyring trust suite concurrently with the kernel peer
+      # and Bubblewrap confinement probes after compiling the static Linux
+      # launcher once upfront.
+      - name: Run Linux desktop trust and Bubblewrap confinement checks concurrently
+        run: |
+          set -euo pipefail
+          bun scripts/build-linux-sandbox-launch.ts
+          log_dir=$(mktemp -d)
+          trap 'rm -rf "$log_dir"' EXIT
+          pids=()
+          names=()
+          launch() {
+            local idx="${#pids[@]}"
+            names+=("$1")
+            shift
+            ( "$@" ) >"$log_dir/$idx.log" 2>&1 &
+            pids+=("$!")
+          }
+
+          # Nightly's test data and Octant's credentials in one real unlocked
+          # keyring: neither reads, replaces nor clears the other.
+          launch "Desktop suite and unlocked Secret Service keyring separation" bash -ec '
+            bun run --cwd apps/desktop test -- --exclude=src/browserSurfaceHost.realPage.test.ts
+            OCTANT_SECRET_SERVICE_KEYRING_TEST=1 dbus-run-session -- sh -c \
+              "printf octant-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+              bun run --cwd packages/host-runtime test -- src/secretServiceKeyringSeparation.test.ts"
+          '
+
+          # Kernel peer socket checks (SO_PEERPIDFD, pidfd_open fallback, bwrap
+          # --unshare-all, sudo -u nobody, SCM_RIGHTS, pidfd exit/EOF revocation)
+          # plus host-local desktop, preview, provider capsule, and extension
+          # Bubblewrap + process-deny seccomp probes.
+          launch "Kernel peer binding and Bubblewrap confinement probes" bash -ec '
+            OCTANT_REQUIRE_LINUX_ISOLATION=1 bun run --cwd scripts test -- build-desktop-peer-linux.test.ts
+            (
+              cd apps/server
+              OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1 \
+              OCTANT_REQUIRE_DESKTOP_PREVIEW_ISOLATION=1 \
+              OCTANT_REQUIRE_LINUX_ISOLATION=1 \
+              OCTANT_DATA_DIR="$RUNNER_TEMP/octant-desktop-linux-server" \
+              ../../node_modules/.bin/vitest run --project unit --project process --testTimeout=30000 --maxWorkers=1 \
+                src/computerUse/hostLocalDesktopProcess.test.ts \
+                src/computerUse/desktopPreview.process.test.ts \
+                src/extensions/nodeExtensionProcessPort.test.ts \
+                src/providers/outsideDriverProcess.escape.test.ts \
+                src/cloudMachines/cloudMachineWorkerProcess.test.ts \
+                src/mediaTools/mediaToolWorkerProcess.test.ts
+            )
+            (
+              cd apps/server
+              OCTANT_REQUIRE_LINUX_ISOLATION=1 \
+              OCTANT_DATA_DIR="$RUNNER_TEMP/octant-desktop-linux-bwrap" \
+              ../../node_modules/.bin/vitest run --project unit --project process --testTimeout=30000 --maxWorkers=1 \
+                src/process/linuxConfinement.test.ts \
+                -t "a provider runtime under Bubblewrap"
+            )
+          '
+
+          failed=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${names[$i]} (exit $status)"
+            cat "$log_dir/$i.log"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::${names[$i]} failed (exit $status)."
+              failed=1
+            fi
+          done
+          exit "$failed"

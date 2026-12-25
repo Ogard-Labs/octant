@@ -197,17 +197,29 @@ function conflictingBranches(format: string) {
   return { restart, snapshot, expected: { parser, formatter, api, docs, examples } };
 }
 
+const integration = {
+  checkoutId: decodeCodeCheckoutId(id(70)),
+  receiptId: decodeWorktreeReceiptId(id(71)),
+  branch: "integration",
+};
+
+// Retain the original selection and destination separately from any recovered progress.
+function hostDestination({
+  revision,
+  projectId,
+  bindingRevisionId,
+  repositoryId,
+}: Extract<CodeBranchPreview, { kind: "preview" }>) {
+  return { ...integration, revision, projectId, bindingRevisionId, repositoryId };
+}
+
 function progressAt(
   { revision, repositoryId }: Extract<CodeBranchPreview, { kind: "preview" }>,
   oid: string,
   steps: BranchIntegrationProgress["steps"],
-  receiptId = decodeWorktreeReceiptId(id(71)),
+  receiptId = integration.receiptId,
 ): BranchIntegrationProgress {
-  const destination = {
-    checkoutId: decodeCodeCheckoutId(id(70)),
-    receiptId,
-    branch: "integration",
-  };
+  const destination = { ...integration, receiptId };
   return {
     revision,
     destination,
@@ -261,11 +273,16 @@ function observedSteps(
 function expectRecovery(
   fresh: Extract<BranchIntegrationRecheck, { kind: "checked" }>,
   steps: ReturnType<typeof observedSteps>,
+  expected: ReturnType<typeof hostDestination>,
 ) {
   const { preview } = fresh;
   const [first, resolved, api, docs, style, last] = steps;
   const assess = (evidence: BranchIntegrationProgress["steps"], oid: string) =>
-    assessBranchIntegrationProgress(fresh, progressAt(preview, oid, structuredClone(evidence)));
+    assessBranchIntegrationProgress(
+      fresh,
+      progressAt(preview, oid, structuredClone(evidence)),
+      expected,
+    );
   expect(assess([], preview.base.commit)).toEqual({ kind: "refused", reason: "selection" });
   let head = preview.base.commit;
   for (const [index, step] of steps.entries()) {
@@ -373,20 +390,24 @@ describe("Board branch preview", () => {
         [last.threadId, { kind: "simulated", tree: last.tree, previousTree: docs.tree }],
       ]);
       const recheck = { ...sixBranches, expectedRevision: revision };
+      const destination = hostDestination(preview);
       for (let replay = 0; replay < 2; replay++) {
         const fresh = await reviewBoardBranches(recheck, restart(), repair);
         expect(fresh).toEqual(reviewed);
         if (fresh.kind !== "checked") throw new Error(fresh.message);
-        expectRecovery(fresh, steps);
+        expectRecovery(fresh, steps, destination);
+        const replaced = progressAt(preview, last.commit, steps, decodeWorktreeReceiptId(id(72)));
+        expect(assessBranchIntegrationProgress(fresh, replaced, destination)).toEqual({
+          kind: "refused",
+          reason: "destination",
+        });
         // A merged source and an included ancestor both retain their own receipts.
         for (const receipt of Object.values(managedReceipts)) {
-          const facts = progressAt(
-            preview,
-            last.commit,
-            steps,
-            decodeWorktreeReceiptId(id(receipt)),
-          );
-          expect(assessBranchIntegrationProgress(fresh, facts)).toEqual({
+          const receiptId = decodeWorktreeReceiptId(id(receipt));
+          const facts = progressAt(preview, last.commit, steps, receiptId);
+          expect(
+            assessBranchIntegrationProgress(fresh, facts, { ...destination, receiptId }),
+          ).toEqual({
             kind: "refused",
             reason: "destination",
           });
@@ -408,7 +429,11 @@ describe("Board branch preview", () => {
         message: expect.stringContaining("no longer available"),
       });
       expect(
-        assessBranchIntegrationProgress(revoked, progressAt(preview, last.commit, steps)),
+        assessBranchIntegrationProgress(
+          revoked,
+          progressAt(preview, last.commit, steps),
+          destination,
+        ),
       ).toEqual({
         kind: "refused",
         reason: "selection",
@@ -575,20 +600,49 @@ describe("Board branch preview", () => {
     const restart = () => fixture(threads, { formatter: 51 }).access;
     const preview = decodeCodeBranchPreview(await previewBoardBranches(query, restart()));
     if (preview.kind !== "preview") throw new Error(preview.message);
+    const destination = hostDestination(preview);
     const fresh = await reviewBoardBranches(
       { ...query, expectedRevision: preview.revision },
       restart(),
     );
     const head = preview.base.commit;
-    expect(assessBranchIntegrationProgress(fresh, progressAt(preview, head, []))).toEqual({
+    expect(
+      assessBranchIntegrationProgress(fresh, progressAt(preview, head, []), destination),
+    ).toEqual({
       kind: "remaining",
       step: 1,
       head,
     });
-    const reused = progressAt(preview, head, [], decodeWorktreeReceiptId(id(51)));
-    expect(assessBranchIntegrationProgress(fresh, reused)).toEqual({
+    const receiptId = decodeWorktreeReceiptId(id(51));
+    const reused = progressAt(preview, head, [], receiptId);
+    expect(assessBranchIntegrationProgress(fresh, reused, { ...destination, receiptId })).toEqual({
       kind: "refused",
       reason: "destination",
+    });
+  });
+
+  it("rejects a destination retained for a different order even when progress matches the new order", async () => {
+    const preview = await previewBoardBranches(query, fixture().access);
+    if (preview.kind !== "preview") throw new Error(preview.message);
+    const original = hostDestination(preview);
+    const { access, previewBranchOrder } = fixture();
+    const plan = await previewBranchOrder();
+    previewBranchOrder.mockResolvedValueOnce({ ...plan, steps: plan.steps.toReversed() });
+    const fresh = await reviewBoardBranches(
+      { ...query, sources: query.sources.toReversed() },
+      access,
+    );
+    if (fresh.kind !== "checked") throw new Error(fresh.message);
+    const head = fresh.preview.base.commit;
+    const facts = progressAt(fresh.preview, head, []);
+    expect(assessBranchIntegrationProgress(fresh, facts, original)).toEqual({
+      kind: "refused",
+      reason: "destination",
+    });
+    expect(assessBranchIntegrationProgress(fresh, facts, hostDestination(fresh.preview))).toEqual({
+      kind: "remaining",
+      step: 1,
+      head,
     });
   });
 
@@ -803,18 +857,24 @@ describe("Board branch preview", () => {
       },
     ]);
     const recheck = { ...query, expectedRevision: reviewed.revision };
+    const destination = hostDestination(reviewed);
     const recover = async (access: Parameters<typeof previewBoardBranches>[1]) =>
       assessBranchIntegrationProgress(
         await reviewBoardBranches(recheck, access),
         structuredClone(progress),
+        destination,
       );
     expect(await recover(fixture().access)).toEqual({ kind: "remaining", step: 2, head: commit });
     const changed = "9".repeat(40);
     expect(
-      assessBranchIntegrationProgress(await reviewBoardBranches(recheck, fixture().access), {
-        ...progress,
-        steps: progress.steps.map((step) => ({ ...step, tree: changed, reviewedTree: changed })),
-      }),
+      assessBranchIntegrationProgress(
+        await reviewBoardBranches(recheck, fixture().access),
+        {
+          ...progress,
+          steps: progress.steps.map((step) => ({ ...step, tree: changed, reviewedTree: changed })),
+        },
+        destination,
+      ),
     ).toEqual({ kind: "refused", reason: "evidence", step: 1 });
     const { access, observeIntegrationSource } = fixture();
     const moved = {

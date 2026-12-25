@@ -34,6 +34,8 @@ export interface AgentHierarchyInputEntry {
   /** The effort the run was asked to use, when the host recorded one. */
   readonly normalizedReasoning?: string;
   readonly recoveryReason?: string;
+  /** The tool step a working run is on, or took last; absent when the host sent none. */
+  readonly latestStep?: { readonly toolName: string; readonly summary?: string | undefined };
   /** How the host settled delivering this result to the parent; absent while owed. */
   readonly resultDeliveryOutcome?: "delivered" | "consumed" | "invalidated" | "failed";
   /** The normalized limit fact the host journaled when the run last waited. */

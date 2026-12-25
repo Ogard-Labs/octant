@@ -371,6 +371,12 @@ describe("suites split across machines", () => {
     expect(shards("packages")).toEqual(Array.from({ length: count }, (_, index) => index + 1));
     expect(body).toContain(`for ((i = SHARD - 1; i < \${#all[@]}; i += ${count})); do`);
     expect(body).toContain(`const total = ${count};`);
+    // The phone's suite is halved over the first two; the rest go to the third.
+    expect(count).toBe(3);
+    expect(body).toContain('if [[ "$SHARD" == "1" || "$SHARD" == "2" ]]; then');
+    expect(body).toContain("mobile_shard=${SHARD}/2");
+    expect(body).toContain("if (shard === 1 || shard === 2) {");
+    expect(body).toContain("mobileShard = `${shard}/2`;");
     expect(body).toContain(`/${count})\n`);
   });
 

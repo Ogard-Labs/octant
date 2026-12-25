@@ -3,6 +3,7 @@ import type { CloudDocumentEntry } from "@octant/contracts/cloud-documents";
 import { useState, type ReactNode } from "react";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PaneBar } from "../shell/PaneBar";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Cloud, Mail, Plus } from "../ui/icons";
@@ -25,6 +26,7 @@ export function CloudDocumentsView(props: {
 }) {
   const { documents, localKey } = props;
   const hiding = useHideAccountIdentities();
+  const display = useFileDisplay();
   const [showCloud, setShowCloud] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const [creating, setCreating] = useState(false);
@@ -89,16 +91,19 @@ export function CloudDocumentsView(props: {
                       )}
                       <span className="min-w-0">
                         <span>
-                          {location.label} · {hiding ? "Account " + (index + 1) : location.account}
+                          {rootLabel(location, display)} ·{" "}
+                          {hiding || display.enabled ? "Account " + (index + 1) : location.account}
                         </span>
-                        <span className="oct-meta block">{rootDetail(location)}</span>
+                        <span className="oct-meta block">{display.text(rootDetail(location))}</span>
                       </span>
                     </OctantButton>
-                    {hiding && <MaskedIdentity kind="account" value={location.account} />}
+                    {hiding && !display.enabled && (
+                      <MaskedIdentity kind="account" value={location.account} />
+                    )}
                   </li>
                 ))}
               </ul>
-              {creations.available.length > 0 && (
+              {creations.available.length > 0 && !display.enabled && (
                 <div>
                   <OctantButton variant="outline" onClick={() => setCreating(true)}>
                     <Plus size={16} aria-hidden="true" />
@@ -112,6 +117,18 @@ export function CloudDocumentsView(props: {
       </div>
     </>
   );
+}
+
+function rootLabel(root: CloudRoot, display: ReturnType<typeof useFileDisplay>) {
+  // A SharePoint label can be the entire opaque library ID, with no prefix.
+  if (
+    display.enabled &&
+    root.service === "files" &&
+    root.route === "Microsoft" &&
+    root.label !== "OneDrive"
+  )
+    return "SharePoint";
+  return display.text(root.label);
 }
 
 function rootDetail(root: CloudRoot) {
@@ -128,15 +145,23 @@ function CloudBrowser(props: {
   readonly onBack: () => void;
 }) {
   const { root, documents } = props;
+  const display = useFileDisplay();
   const [path, setPath] = useState<ReadonlyArray<BrowseLocation>>([]);
   const current = path.at(-1);
   const entry = current?.entry;
   const back = () => (path.length ? setPath(path.slice(0, -1)) : props.onBack());
   const choose = (next: CloudDocumentEntry) => setPath([...path, { entry: next, query: "" }]);
   const [rootQuery, setRootQuery] = useState("");
+  const label = rootLabel(root, display);
   const detail = (
     <>
-      {root.label} · <MaskedIdentity kind="account" value={root.account} /> · {rootDetail(root)}
+      {label} ·{" "}
+      {display.enabled ? (
+        "Account " + (documents.roots.indexOf(root) + 1)
+      ) : (
+        <MaskedIdentity kind="account" value={root.account} />
+      )}{" "}
+      · {display.text(rootDetail(root))}
     </>
   );
   if (entry && entry.kind !== "folder") {
@@ -153,11 +178,7 @@ function CloudBrowser(props: {
     );
   }
   return (
-    <CloudPane
-      key={entry?.opaqueRef ?? root.opaqueRef}
-      title={entry?.title ?? root.label}
-      onBack={back}
-    >
+    <CloudPane key={entry?.opaqueRef ?? root.opaqueRef} title={entry?.title ?? label} onBack={back}>
       <p className="oct-meta">{detail}</p>
       <CloudFolder
         client={documents.client}

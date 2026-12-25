@@ -492,6 +492,12 @@ describe("PreviewService.readChunks", () => {
       text: "B2*10",
     },
     {
+      fileName: "identity.xlsx",
+      build: buildReviewWorkbookFixture,
+      field: "sheetId",
+      text: '"sheetId"',
+    },
+    {
       fileName: "frozen.xlsx",
       build: () =>
         buildXlsxFixture([["Plan"], ["Budget"]], {

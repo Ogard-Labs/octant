@@ -35,6 +35,12 @@ const create = {
   format: "xlsx",
 } as const;
 const original = at(mail, { kind: "attachment", message: "m-1", item: "att-1" });
+const copy = {
+  ...create,
+  kind: "copy",
+  original: selected,
+  expectedVersion: item.eTag,
+} as const;
 
 describe("Graph mutation gating", () => {
   it("never dispatches an unverified, session-start-only, revoked, Plan or wildcard replacement", async () => {
@@ -139,26 +145,47 @@ describe("Graph mutation gating", () => {
     }
     expect(calls).toHaveLength(0);
   });
-  it("refuses a retired source grant before sending any copy and keeps the original untouched on collision", async () => {
-    const copy = {
-      ...create,
-      kind: "copy",
-      original: selected,
-      expectedVersion: item.eTag,
-    } as const;
+  it("requires the selected source and a fresh strong ETag before uploading a copy", async () => {
     const denied = graph(
       () => Response.json(item),
       (access) => access.source.item !== selected.source.item,
     );
     expect(await denied.adapter.write(copy, signal)).toEqual({ outcome: "refused" });
     expect(denied.calls).toHaveLength(0);
-    const conflict = graph(() => new Response(null, { status: 409 }));
-    expect(await conflict.adapter.write(copy, signal)).toEqual({ outcome: "conflict" });
-    expect(conflict.calls.map((c) => c.method)).toEqual(["PUT"]);
-    expect(conflict.calls[0]?.url).toContain(
-      ":/Budget.xlsx:/content?@microsoft.graph.conflictBehavior=fail",
-    );
+    for (const metadata of [
+      { ...item, id: "other" },
+      { ...item, parentReference: { ...item.parentReference, driveId: "other" } },
+      { ...item, eTag: 'W/"1"' },
+    ]) {
+      const invalid = graph(() => Response.json(metadata));
+      expect(await invalid.adapter.write(copy, signal)).toEqual({ outcome: "refused" });
+      expect(invalid.calls.map((c) => c.method)).toEqual(["GET"]);
+    }
+    let live = true;
+    const revoked = graph(() => {
+      live = false;
+      return Response.json(item);
+    });
+    expect(await revoked.adapter.write({ ...copy, authorized: () => live }, signal)).toEqual({
+      outcome: "refused",
+    });
+    expect(revoked.calls.map((c) => c.method)).toEqual(["GET"]);
   });
+  it.each([409, 412])(
+    "leaves both files untouched on an exclusive copy conflict (%i)",
+    async (status) => {
+      const conflict = graph((req) =>
+        req.method === "GET" ? Response.json(item) : new Response(null, { status }),
+      );
+      expect(await conflict.adapter.write(copy, signal)).toEqual({ outcome: "conflict" });
+      expect(conflict.calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
+      expect(conflict.calls[0]?.url).toContain("/drives/b!work/items/book!1?");
+      expect(conflict.calls[1]?.headers.has("If-Match")).toBe(false);
+      expect(conflict.calls[1]?.url).toContain(
+        ":/Budget.xlsx:/content?@microsoft.graph.conflictBehavior=fail",
+      );
+    },
+  );
 });
 
 function serviceWithGraph(reply: Parameters<typeof graph>[0]) {

@@ -17,6 +17,7 @@ import {
   decodePreviewSelection,
   decodePreviewSourceVersion,
   decodePreviewTarget,
+  decodePreviewTextRequest,
   decodePreviewViewerState,
 } from "./previews";
 
@@ -72,6 +73,28 @@ describe("PreviewTarget", () => {
   it("rejects a target with an unknown kind", () => {
     expect(() => decodePreviewTarget({ ...fileTarget, kind: "remote-url" })).toThrow();
   });
+});
+
+it("accepts a bounded workbook cell identity without accepting paths or partial selectors", () => {
+  const target = { ...fileTarget, displayName: "Review.xlsx" };
+  const workbookCell = { worksheet: 2, sheetId: 37, worksheetName: "Costs", row: 3, column: 1 };
+  const request = { target, workbookCell, change: { revision: sha256, text: "1\n2\n3" } };
+  expect(decodePreviewTextRequest(request)).toEqual(request);
+  for (const invalid of [
+    { worksheet: 0 },
+    { worksheet: 257 },
+    { sheetId: 0 },
+    { sheetId: 2.1 },
+    { worksheetName: "" },
+    { row: 100_001 },
+    { column: 1_001 },
+    { path: "xl/worksheets/sheet2.xml" },
+  ]) {
+    expect(() =>
+      decodePreviewTextRequest({ target, workbookCell: { ...workbookCell, ...invalid } }),
+    ).toThrow();
+  }
+  expect(() => decodePreviewTextRequest({ target, workbookCell: { worksheet: 2 } })).toThrow();
 });
 
 describe("PreviewSourceVersion", () => {

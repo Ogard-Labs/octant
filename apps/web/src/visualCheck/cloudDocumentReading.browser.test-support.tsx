@@ -15,12 +15,17 @@ const root = createRoot(host);
 
 declare global {
   interface Window {
-    showCloudDocument: (mode: "work" | "code", title: string, content: CloudDocumentEdit) => void;
+    showCloudDocument: (
+      mode: "work" | "code",
+      title: string,
+      content: CloudDocumentEdit,
+      conflict?: "source" | "name",
+    ) => void;
   }
 }
 
 // Only a second open of the exact selection returns the long paragraph or shape.
-window.showCloudDocument = (mode, title, content) => {
+window.showCloudDocument = (mode, title, content, conflict) => {
   const bytes = content.kind === "bytes";
   const refused = async () => ({ outcome: "refused" }) as const;
   const documents: CloudDocuments = {
@@ -32,10 +37,12 @@ window.showCloudDocument = (mode, title, content) => {
         route: bytes ? "Microsoft" : "Personal",
         account: "Lea",
         service: "files",
-        access: "read-only",
+        access: conflict ? "read-write" : "read-only",
       },
     ],
-    destinations: [],
+    destinations: conflict
+      ? [{ opaqueRef: "reports", label: "Reports", account: "Lea", formats: ["xlsx"] }]
+      : [],
     client: {
       browse: async ({ opaqueRef }) =>
         opaqueRef === "files"
@@ -59,7 +66,21 @@ window.showCloudDocument = (mode, title, content) => {
                   text: "Overview",
                 },
           canSave: false,
-          canCopy: false,
+          canCopy: !!conflict,
+          ...(conflict &&
+            bytes && {
+              copyFormat: "xlsx" as const,
+              draft: {
+                outcome: "conflict" as const,
+                sourceChanged: conflict === "source",
+                revision: "40000000-0000-4000-8000-000000000004",
+                operationId: "50000000-0000-4000-8000-000000000005",
+                edit:
+                  conflict === "name"
+                    ? content
+                    : { kind: "bytes" as const, base64: "UEsDBBQAAAAI" },
+              },
+            }),
         };
       },
       save: refused,

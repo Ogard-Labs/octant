@@ -157,6 +157,9 @@ export function PreviewTextEditor(props: {
       if (mounted.current) setBusy(false);
     }
   };
+  // A display change can retain this reader. Keep separately authorized
+  // source, drafts and conflict models outside the masked preview.
+  if (display.enabled) return props.children;
   return (
     <section
       className="code-editor-pane"

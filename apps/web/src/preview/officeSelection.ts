@@ -1,9 +1,10 @@
+import type { PreviewWorkbookCell } from "@octant/contracts/previews";
+
 export type OfficeSelection =
   | { readonly kind: "document"; readonly index: number; readonly text: string }
   | {
       readonly kind: "workbook";
-      readonly row: number;
-      readonly column: number;
+      readonly workbookCell: PreviewWorkbookCell;
       readonly address: string;
     }
   | { readonly kind: "slides"; readonly slide: number; readonly notes: string };
@@ -13,7 +14,7 @@ export function selectionLabel(selection: OfficeSelection): string {
     case "document":
       return "paragraph " + (selection.index + 1);
     case "workbook":
-      return selection.address;
+      return selection.address + " on sheet " + selection.workbookCell.worksheet;
     case "slides":
       return "slide " + selection.slide;
   }
@@ -38,13 +39,13 @@ function cell(source: string, selection: Extract<OfficeSelection, { kind: "workb
     const ch = source[i];
     if (ch === '"') quoted = !quoted;
     if (quoted || (ch !== "," && ch !== "\n" && ch !== undefined)) continue;
-    if (row === selection.row && column === selection.column) {
+    if (row === selection.workbookCell.row && column === selection.workbookCell.column) {
       const raw = source.slice(start, i);
       const value = raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw;
       return [{ label: selection.address, start, end: i, value }];
     }
     if (ch === "\n") {
-      if (row === selection.row) break;
+      if (row === selection.workbookCell.row) break;
       row++;
       column = 1;
     } else column++;
