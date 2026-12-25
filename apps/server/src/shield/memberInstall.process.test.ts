@@ -1112,6 +1112,75 @@ describe("permanent installation from the SSH review", () => {
     expect(setup.store.memberComputers()).toEqual([]);
   });
 
+  it("requires a new review if the SSH login changes its data folder before confirmation", async () => {
+    const setup = setUp();
+    const { client, plan } = await offlineAdoption(setup);
+    const { connection, calls, state } = setup.server;
+    const run = connection.run.bind(connection);
+    vi.spyOn(connection, "run").mockImplementation((server, input) =>
+      run(server, { ...input, script: 'export XDG_DATA_HOME="$HOME/other data"\n' + input.script }),
+    );
+    expect(
+      await client.ask(
+        { kind: "confirm-member-install", planId: plan.planId, listenAddress: "100.101.102.103" },
+        409,
+      ),
+    ).toMatchObject({ reason: "identity-mismatch" });
+    expect(setup.records()).toEqual([]);
+    expect(existsSync(state)).toBe(false);
+    expect(calls()).toBe("");
+  });
+
+  it("refuses to resume a proven service under another login configuration folder", async () => {
+    const setup = setUp();
+    const { client, plan } = await offlineAdoption(setup);
+    const { home, connection, calls } = setup.server;
+    writeFileSync(join(home, "listen-fails"), "");
+    const first = await client.confirm(plan.planId);
+    expect(first.steps.find(({ step }) => step === "listen")?.state).toBe("failed");
+    const before = calls();
+    const run = connection.run.bind(connection);
+    const probe = vi.spyOn(connection, "run").mockImplementation((server, input) =>
+      run(server, {
+        ...input,
+        script: 'export XDG_CONFIG_HOME="$HOME/other config"\n' + input.script,
+      }),
+    );
+    expect(await client.ask(client.adopt, 409)).toMatchObject({ reason: "incompatible-existing" });
+    expect(calls()).toBe(before);
+    probe.mockRestore();
+    expect(planOf(await client.ask(client.adopt)).installRoot).toBe(plan.installRoot);
+  });
+
+  it.each([
+    ["install", 4, "XDG_STATE_HOME"],
+    ["start", 1, "XDG_DATA_HOME"],
+    ["listen", 3, "XDG_STATE_HOME"],
+  ] as const)(
+    "stops before %s if a login folder changes after review",
+    async (step, index, variable) => {
+      const setup = setUp();
+      const { client, plan } = await offlineAdoption(setup);
+      const { connection, calls } = setup.server;
+      const run = connection.run.bind(connection);
+      vi.spyOn(connection, "run").mockImplementation((server, input) =>
+        run(
+          server,
+          input.args?.[index] === "ssh-adoption"
+            ? { ...input, script: `export ${variable}="$HOME/another folder"\n${input.script}` }
+            : input,
+        ),
+      );
+      const progress = await client.confirm(plan.planId);
+      expect(progress.steps.find((entry) => entry.step === step)?.state).toBe("failed");
+      const command = { install: "server install", start: "server start", listen: "server status" };
+      expect(calls()).not.toContain(command[step]);
+      expect(calls()).not.toContain("listener enable");
+      expect(setup.store.memberComputers()).toEqual([]);
+      if (step === "install") expect(existsSync(plan.installRoot)).toBe(false);
+    },
+  );
+
   it.each([
     "user service",
     "chosen directory",

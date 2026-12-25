@@ -101,17 +101,23 @@ const UNPROVEN_SERVICE_MESSAGE =
   "Octant could not verify the original user service. Check it with its existing manager, then inspect again.";
 
 /** A fresh SSH adoption must not switch another copy or replace its user service. */
-const ADOPTION_TARGET = `default_location() {
+const ADOPTION_TARGET = `case "$(uname -s)" in
+  Darwin) state="$HOME/Library/Application Support/Octant" ;;
+  *) state="\${XDG_STATE_HOME:-$HOME/.local/state}/octant" ;;
+esac
+default_location() {
   [ -z "\${OCTANT_DATA_DIR:-}" ] && [ -z "\${OCTANT_INSTALL_ROOT:-}" ] &&
     [ ! -e "$HOME/.octant/data-location.json" ] && [ ! -L "$HOME/.octant/data-location.json" ] || return 1
   case "$(uname -s)" in
     Darwin)
       manager=launchd
       data="$HOME/Library/Application Support/Octant"
+      config="$data/config"
       unit="$HOME/Library/LaunchAgents/app.octant.server.plist" ;;
     *)
       manager=systemd
       data="\${XDG_DATA_HOME:-$HOME/.local/share}/octant"
+      config="\${XDG_CONFIG_HOME:-$HOME/.config}/octant"
       unit="$HOME/.config/systemd/user/octant.service"
       for file in /opt/octant-headless /usr/bin/octant /usr/lib/systemd/user/octant.service \\
         /usr/local/lib/systemd/user/octant.service /etc/systemd/user/octant.service \\
@@ -120,6 +126,12 @@ const ADOPTION_TARGET = `default_location() {
       done ;;
   esac
   receipt="$data/run/owner.json"
+}
+folder_proof() {
+  default_location || return 1
+  digest=$(printf '%s\\000' "$state" "$data" "$config" "$unit" |
+    if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi) || return 1
+  printf '%s' "\${digest%% *}"
 }
 service_present() {
   default_location || return 0
@@ -150,6 +162,7 @@ const VERIFY_SERVICE = `${ADOPTION_TARGET}
 refuse() { echo "${UNPROVEN_SERVICE_MESSAGE}" >&2; exit 1; }
 # Another installation can change current between SSH calls while the original service stays ready.
 verify_selection() {
+  [ -n "$4" ] && [ "$(folder_proof)" = "$4" ] || refuse
   root="\${1%/current/bin/octant}"
   [ ! -L "$root" ] && physical=$(cd -- "$root" && pwd -P) &&
     [ "$(readlink "$root/current")" = "$physical/versions/$version" ] &&
@@ -177,12 +190,9 @@ verify_service() {
 const PROBE_SCRIPT = `exec 2>/dev/null
 ${ADOPTION_TARGET}
 printf 'system=%s\\n' "$(uname -sm)"
-case "$(uname -s)" in
-  Darwin) state="$HOME/Library/Application Support/Octant" ;;
-  *) state="\${XDG_STATE_HOME:-$HOME/.local/state}/octant" ;;
-esac
 printf 'state=%s\\n' "$state"
 if [ "$1" = ssh-adoption ]; then
+  printf 'folders=%s\\n' "$(folder_proof)"
   if ! default_location; then echo occupied=custom
   elif install_present "$state/install"; then
     echo occupied=yes
@@ -230,7 +240,10 @@ const INSTALL_SCRIPT = `${ADOPTION_TARGET}
 supports_creation() {
   usage=$("$1/bin/octant" --help) && printf '%s\\n' "$usage" | grep -Fxq '  octant server start --create-service'
 }
-if [ "$4" = resume ] && { [ "$5" != ssh-adoption ] || [ ! -L "$2" ]; } &&
+if [ "$5" = ssh-adoption ] && { [ -z "$6" ] || [ "$(folder_proof)" != "$6" ]; }; then
+  echo "${UNPROVEN_SERVICE_MESSAGE}" >&2
+  code=1
+elif [ "$4" = resume ] && { [ "$5" != ssh-adoption ] || [ ! -L "$2" ]; } &&
   cmp -s -- "$1/octant-artifact.json" "$2/current/octant-artifact.json" &&
   cmp -s -- "$1/octant-artifact.sig" "$2/current/octant-artifact.sig"; then
   echo "This build is already installed."
@@ -253,7 +266,7 @@ exit $code`;
 const START_SCRIPT = `${VERIFY_SERVICE}
 if [ "$2" = ssh-adoption ]; then
   version=$3
-  verify_selection "$1" "$5" "$6"
+  verify_selection "$1" "$5" "$6" "$7"
   if [ -n "$4" ]; then
     # Only the original service instance may resume. Never start or enable it again.
     [ "$(service_proof)" = "$4" ] || refuse
@@ -273,16 +286,17 @@ const LISTEN_SCRIPT = `${VERIFY_SERVICE}
 if [ "$4" = ssh-adoption ]; then
   version=$5
   [ -n "$6" ] && [ "$(service_proof)" = "$6" ] || refuse
-  verify_selection "$1" "$7" "$8"
+  verify_selection "$1" "$7" "$8" "$9"
   status=$("$1" server status) || refuse
   verify_service
   [ "$proof" = "$6" ] || refuse
-  verify_selection "$1" "$7" "$8"
+  verify_selection "$1" "$7" "$8" "$9"
 fi
 "$1" listener enable --hostname "$2" --port "$3"`;
 
 /** What the server reported, parsed. */
 interface ServerFacts {
+  readonly folders: string;
   readonly system: string;
   readonly target: MemberInstallTarget;
   readonly stateRoot: string;
@@ -293,6 +307,7 @@ interface ServerFacts {
 }
 
 interface PreparedPlan {
+  readonly folders: string;
   readonly plan: MemberInstallPlan;
   readonly server: ServerAddress;
   readonly stateRoot: string;
@@ -305,6 +320,7 @@ interface PreparedPlan {
 }
 
 interface InterruptedInstall {
+  readonly folders: string;
   readonly buildPath: string;
   readonly sha256: string;
   readonly version: string;
@@ -419,7 +435,12 @@ export class MemberInstallService {
         ? JSON.stringify([serverId, server.user, server.alias])
         : adoptionKey(adoptionBinding, facts.facts.stateRoot);
     const previous = this.#installedBefore.get(retryKey);
-    if (occupied && (!previous?.proof || previous.proof !== facts.facts.proof))
+    if (
+      occupied &&
+      (!previous?.proof ||
+        previous.proof !== facts.facts.proof ||
+        previous.folders !== facts.facts.folders)
+    )
       return refused("incompatible-existing", EXISTING_INSTALL_MESSAGE);
     const buildPath = occupied
       ? previous?.buildPath
@@ -463,6 +484,7 @@ export class MemberInstallService {
     this.#forgetExpiredPlans();
     this.#plans.set(String(plan.planId), {
       plan,
+      folders: facts.facts.folders,
       server: address,
       stateRoot: facts.facts.stateRoot,
       buildPath,
@@ -511,7 +533,11 @@ export class MemberInstallService {
     if (prepared.adoptionBinding !== undefined) {
       const current = await this.#inspect(server, prepared.adoptionBinding);
       if (current.kind === "member-install-refused") return current;
-      if (current.facts.stateRoot !== prepared.stateRoot || current.facts.system !== plan.system) {
+      if (
+        current.facts.stateRoot !== prepared.stateRoot ||
+        current.facts.system !== plan.system ||
+        current.facts.folders !== prepared.folders
+      ) {
         return refused(
           "identity-mismatch",
           "The SSH destination changed. Review the installation again.",
@@ -617,7 +643,9 @@ export class MemberInstallService {
     let serviceProof: string | undefined;
     const mode = adoptionBinding === undefined ? "install" : "ssh-adoption";
     const selection =
-      adoptionBinding === undefined ? [] : [build.manifestSha256, build.signatureSha256];
+      adoptionBinding === undefined
+        ? []
+        : [build.manifestSha256, build.signatureSha256, prepared.folders];
     const steps: Readonly<
       Record<(typeof MEMBER_INSTALL_STEPS)[number], () => Promise<StepOutcome>>
     > = {
@@ -660,7 +688,14 @@ export class MemberInstallService {
       install: async () => {
         const call = await this.#call(prepared, {
           script: INSTALL_SCRIPT,
-          args: [unpacked, plan.installRoot, work, resume ? "resume" : "fresh", mode],
+          args: [
+            unpacked,
+            plan.installRoot,
+            work,
+            resume ? "resume" : "fresh",
+            mode,
+            prepared.folders,
+          ],
           timeoutMs: STEP_TIMEOUT_MS,
         });
         if (!call.ok) return call;
@@ -764,6 +799,7 @@ export class MemberInstallService {
       );
       if (installed && (adoptionBinding === undefined || serviceProof))
         this.#installedBefore.set(prepared.retryKey, {
+          folders: prepared.folders,
           buildPath: prepared.buildPath,
           sha256: build.sha256,
           version: build.version,
@@ -817,6 +853,9 @@ export class MemberInstallService {
           ? `${server.alias} did not answer \`uname -sm\`, so Octant cannot tell which build it needs. Octant computers run macOS on Apple silicon or Linux on x64 or arm64; Windows is not supported.`
           : `${server.alias} runs ${facts.system}. Octant computers run macOS on Apple silicon or Linux on x64 or arm64.`,
       );
+    }
+    if (adoptionBinding !== undefined && !/^[a-f0-9]{64}$/.test(facts.facts.folders)) {
+      return refused("incompatible-existing", EXISTING_INSTALL_MESSAGE);
     }
     return facts;
   }
@@ -1045,6 +1084,7 @@ function readServerFacts(
       stateRoot,
       startsAtBoot: values.get("linger") === "yes",
       occupied: values.get("occupied") !== "no",
+      folders: values.get("folders") ?? "",
       proof: values.get("proof"),
       addresses: privateAddresses(at === -1 ? "" : text.slice(at)),
     },

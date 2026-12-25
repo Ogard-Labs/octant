@@ -5424,7 +5424,11 @@ inspection when ready. No connection starts from inspection alone.
   `confirm-member-install` with the plan and an offered private address can
   start work. Check the registered SSH login, sign-in method and pinned host
   keys again before dispatch. Recheck the system, state directory, address and
-  signed build at confirmation. Replacing another installation or user service
+  signed build at confirmation. Separate SSH commands can inherit different
+  login environments. Bind adoption and retry to the same state, data,
+  configuration and service paths. Recheck them before installation, service
+  creation, status and listener enablement so a reviewed plan cannot configure
+  a different profile. Replacing another installation or user service
   would transfer control of a persistent host. Refuse a fresh adoption when
   the install root, service descriptor, Linux system package or runtime
   receipts already exist, including when they appear during upload. An
