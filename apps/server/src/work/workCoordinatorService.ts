@@ -699,7 +699,12 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     const designation =
       caller === undefined ? undefined : this.#options.projection.readDesignation(caller.projectId);
     const fixedWorkerLevel =
-      designation?.kind === "designated" ? designation.workerLevel : undefined;
+      designation?.kind === "designated" &&
+      caller !== undefined &&
+      !this.#isProjectConversation(caller) &&
+      String(designation.coordinatorThreadId) === String(caller.id)
+        ? designation.workerLevel
+        : undefined;
     const decision = decideWorkCoordinatorStart({
       caller:
         caller === undefined
@@ -765,6 +770,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
               current.access === caller.access &&
               (this.#isProjectConversation(current) ||
                 (designationNow?.kind === "designated" &&
+                  String(designationNow.coordinatorThreadId) === String(current.id) &&
                   designationNow.workerLevel === fixedWorkerLevel)) &&
               (decision.level !== "full-access" ||
                 fixedWorkerLevel !== undefined ||

@@ -1292,6 +1292,13 @@ export class WorkThreadService {
    * with a turn running or waiting on the person, unfinished child work, an
    * open follow-up, or a resume the usage limit armed, is left alone.
    */
+  #isProjectConversation(thread: WorkThread): boolean {
+    return (
+      (this.#projection.projectConversationId(thread.projectId) ??
+        workProjectConversationId(this.#persistence.journal, thread.projectId)) === thread.id
+    );
+  }
+
   async settleInactiveThread(
     threadId: WorkThreadId,
     input: InactiveSettleInput,
@@ -1299,6 +1306,7 @@ export class WorkThreadService {
     this.#assertReady();
     const current = this.#projection.read(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
+    if (this.#isProjectConversation(current)) return { status: "skipped", reason: "not-due" };
     if (
       !inactiveSettleDue({
         lifecycle: current.lifecycle,
@@ -1335,6 +1343,7 @@ export class WorkThreadService {
     if (latest === undefined || latest.version !== current.version || this.#moveHeld?.(threadId)) {
       return { status: "skipped", reason: "busy" };
     }
+    if (this.#isProjectConversation(latest)) return { status: "skipped", reason: "not-due" };
     if (
       !inactiveSettleDue({
         lifecycle: latest.lifecycle,
@@ -1368,6 +1377,7 @@ export class WorkThreadService {
       this.#moveHeld?.(threadId) ||
       this.#unfinishedWork?.(threadId) ||
       this.#openFollowUps?.(threadId) ||
+      this.#isProjectConversation(current) ||
       this.#coordinatorThreadIds?.().includes(threadId)
     )
       return false;
@@ -1755,8 +1765,7 @@ export class WorkThreadService {
         throw this.#failure("invalid", "Work thread was not found.");
       }
       if (
-        (this.#projection.projectConversationId(current.projectId) ??
-          workProjectConversationId(this.#persistence.journal, current.projectId)) === current.id &&
+        this.#isProjectConversation(current) &&
         [
           "change-work-thread-lifecycle",
           "complete-work-thread",
@@ -3260,6 +3269,7 @@ export class WorkThreadService {
   ): CompletedThreadArchiveOutcome {
     const current = this.#projection.read(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
+    if (this.#isProjectConversation(current)) return { status: "skipped", reason: "not-due" };
     if (
       !completedThreadArchiveDue({
         lifecycle: current.lifecycle,
@@ -3422,6 +3432,7 @@ export class WorkThreadService {
       bindingRevisionId: latestBinding.revisionId,
       workingDirectory,
       access,
+      autoSettle: "never",
       messageWake: true,
       ...(access === "full-access" && defaultFullAccessSandboxFor({ project, settings })
         ? { fullAccessSandbox: true }

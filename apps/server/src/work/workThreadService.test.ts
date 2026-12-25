@@ -5695,6 +5695,22 @@ describe("open-work-project-conversation", () => {
         throw new Error("expected work-project-conversation-opened");
       }
       expect(first.thread.projectId).toBe(ids.project);
+      expect(first.thread.autoSettle).toBe("never");
+
+      // Host automatic inactivity settlement and archival never settle or archive it.
+      await expect(
+        fixture.service.settleInactiveThread(first.thread.id, {
+          afterDays: 1,
+          now: "2027-06-01T00:00:00.000Z",
+          readLastActivityAt: () => now,
+        }),
+      ).resolves.toEqual({ status: "skipped", reason: "not-due" });
+      expect(
+        fixture.service.archiveCompletedThread(first.thread.id, {
+          afterDays: 1,
+          now: "2027-06-01T00:00:00.000Z",
+        }),
+      ).toEqual({ status: "skipped", reason: "not-due" });
 
       const second = await fixture.service.execute(ids.window, {
         kind: "open-work-project-conversation",
