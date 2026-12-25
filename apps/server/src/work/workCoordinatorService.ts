@@ -109,6 +109,7 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 export interface WorkCoordinatorServiceOptions {
   readonly linkedWorkers?: () => LinkedWorkerPort | undefined;
   readonly isProjectConversation?: (thread: WorkThread) => boolean;
+  readonly hasProjectConversations?: () => boolean;
   readonly journal: {
     readonly append: (request: {
       readonly aggregate: {
@@ -258,6 +259,14 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
 
     const timestamp = decodeTimestamp(this.#options.clock());
     if (command.kind === "designate-work-coordinator-thread") {
+      const targetThread = this.#options.readThread(command.threadId);
+      if (targetThread !== undefined && this.#isProjectConversation(targetThread)) {
+        return {
+          status: "refused",
+          reason: "coordinator-already-designated",
+          message: "The Project conversation already coordinates this Project.",
+        };
+      }
       const existingThread =
         currentDesignation?.kind === "designated"
           ? this.#options.readThread(currentDesignation.coordinatorThreadId)
@@ -908,7 +917,15 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
    * state notices when a worker settles, waits on the person, or finishes.
    */
   async sweep(): Promise<void> {
-    if (this.#sweeping || this.#options.projection.designatedThreadIds().length === 0) return;
+    if (
+      this.#sweeping ||
+      (this.#options.projection.designatedThreadIds().length === 0 &&
+        !(
+          this.#options.hasProjectConversations?.() ??
+          this.#options.isProjectConversation !== undefined
+        ))
+    )
+      return;
     this.#sweeping = true;
     try {
       const threads = this.#options.readThreads();

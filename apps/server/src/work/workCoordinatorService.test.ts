@@ -956,15 +956,35 @@ describe("WorkCoordinatorService", () => {
   });
 
   it("recognizes a bound Work Project conversation as an active coordinator without consuming designation", async () => {
+    const notices: Array<{ coordinatorThreadId: WorkThreadId; workerThreadId: WorkThreadId }> = [];
     const h = harness({ coordinatorAccess: "ask-first" });
     const service = new WorkCoordinatorService({
       ...h.options,
       isProjectConversation: (thread) => String(thread.id) === String(ids.coordinator),
+      hasProjectConversations: () => true,
+      onWorkerNotice: (notice) => {
+        notices.push({
+          coordinatorThreadId: notice.coordinatorThreadId,
+          workerThreadId: notice.workerThreadId,
+        });
+      },
     });
     expect(service.isCoordinator(String(ids.coordinator))).toBe(true);
     expect(service.designatedThreadIds()).toContain(ids.coordinator);
     const context = service.contextFor(String(ids.coordinator));
     expect(context).toContain("This is the lasting Work Project conversation.");
+
+    // Refuses manually designating the lasting Project conversation.
+    const designated = await service.execute(ids.window, {
+      kind: "designate-work-coordinator-thread",
+      projectId: ids.project,
+      threadId: ids.coordinator,
+      expectedVersion: decodeAggregateVersion(0),
+    });
+    expect(designated).toMatchObject({
+      status: "refused",
+      reason: "coordinator-already-designated",
+    });
 
     const proposed = await service.start({
       callerThreadId: String(ids.coordinator),
@@ -978,5 +998,20 @@ describe("WorkCoordinatorService", () => {
     });
     expect(proposed.isError).toBe(false);
     expect(proposed.result).toMatchObject({ status: "proposed" });
+
+    // Sweeps workers of the lasting Project conversation even with no manual designation.
+    const workerId = decodeWorkThreadId("20000000-0000-4000-8000-000000000077");
+    h.threads.set(
+      String(workerId),
+      makeThread(workerId, {
+        title: "Checklist worker",
+        coordinatorThreadId: ids.coordinator,
+      }),
+    );
+    h.threadStates.set(String(workerId), "working");
+    await service.sweep();
+    h.threadStates.set(String(workerId), "idle");
+    await service.sweep();
+    expect(notices).toEqual([{ coordinatorThreadId: ids.coordinator, workerThreadId: workerId }]);
   });
 });

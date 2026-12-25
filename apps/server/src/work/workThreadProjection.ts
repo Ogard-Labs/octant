@@ -46,6 +46,10 @@ export class WorkThreadProjection {
     return this.#projectConversations.get(projectId);
   }
 
+  hasProjectConversations(): boolean {
+    return this.#projectConversations.size > 0;
+  }
+
   applyProjectConversationBound(binding: WorkProjectConversationBound): void {
     const decoded = decodeWorkProjectConversationBound(binding);
     this.#projectConversations.set(decoded.projectId, decoded.threadId);
