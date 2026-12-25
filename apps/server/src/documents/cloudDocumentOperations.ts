@@ -342,6 +342,10 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
         anchorOf(change.edit) === anchorOf(content),
     );
     let proposal = retained && asDraft(retained);
+    if (retained && proposal?.outcome === "conflict" && proposal.edit.kind === "bytes") {
+      // Compare host versions, even when a metadata-only change left the bytes identical.
+      proposal = { ...proposal, sourceChanged: retained.change.version !== version };
+    }
     if (retained && proposal && retained.change.version && retained.change.format === format) {
       const previous = selections.get(proposal.revision);
       if (
@@ -658,19 +662,12 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
         return retain(change, "copy-only") ? { outcome: "copy-only" } : refused;
       }
       const baseline = await read(scope, opaqueRef, original, selection.anchor);
-      if (
-        !baseline ||
-        !authorized() ||
-        baseline.format !== selection.format ||
-        (destination ? !baseline.canCopy : !baseline.canSave)
-      )
+      if (!baseline || !authorized() || (destination ? !baseline.canCopy : !baseline.canSave))
         return refused;
-      if (
-        baseline.version !== selection.version &&
-        (!destination || edit.kind !== "bytes" || original.source.kind === "attachment")
-      ) {
+      if (baseline.version !== selection.version) {
         return retain(change, "conflict") ? conflict : refused;
       }
+      if (baseline.format !== selection.format) return refused;
       if (original.source.kind === "attachment" && !matchesEdit(baseline.content, edit))
         return refused;
       const request = { target, operationId, authorized, expectedVersion: selection.version, edit };

@@ -568,6 +568,73 @@ describe("cloud documents in the Document tool", () => {
     });
   });
 
+  it.each([
+    ["work", true],
+    ["code", false],
+  ] as const)(
+    "recovers a OneDrive copy in %s without resending it (source changed: %s)",
+    async (mode, sourceChanged) => {
+      const { user, client, documents, dock } = setup();
+      const original = { kind: "bytes", base64: btoa("Original") };
+      const current = sourceChanged ? { kind: "bytes", base64: btoa("Updated") } : original;
+      const officeFile = { ...opened, canSave: false, content: original, copyFormat: "docx" };
+      client.open.mockResolvedValueOnce(officeFile).mockImplementation(async () => ({
+        ...officeFile,
+        revision: next,
+        content: current,
+        draft: {
+          operationId: client.saveCopy.mock.calls[0]?.[0].operationId,
+          edit: original,
+          revision,
+          outcome: "conflict",
+          sourceChanged,
+        },
+      }));
+      client.saveCopy.mockResolvedValueOnce({
+        outcome: sourceChanged ? "conflict" : "unconfirmed",
+      });
+      client.reconcile.mockResolvedValueOnce({ outcome: "conflict" });
+      render(dock(documents, mode));
+      await user.click(button(/OneDrive/));
+      await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+      async function copy(name: string) {
+        await user.click(await screen.findByRole("button", { name: /^Save a copy/ }));
+        await user.click(screen.getByRole("combobox", { name: "Destination" }));
+        await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+        await user.type(screen.getByRole("textbox", { name: "Name" }), name);
+        await user.click(button("Create copy"));
+      }
+      await copy("Forecast.docx");
+      if (sourceChanged) {
+        expect(await screen.findByText(/The original changed/)).toBeVisible();
+        expect(screen.getByText("Original")).toBeVisible();
+        expect(screen.getByText("Updated")).toBeVisible();
+        expect(screen.queryByRole("button", { name: /^Save a copy/ })).toBeNull();
+        await user.click(button("Use current version"));
+        expect(screen.queryByText("Original")).toBeNull();
+      } else {
+        await user.click(await screen.findByRole("button", { name: "Check result" }));
+        expect(await screen.findByText(/different name or destination/)).toBeVisible();
+        expect(screen.queryByText(/original changed/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Use current version" })).toBeNull();
+      }
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      expect(client.saveCopy).toHaveBeenCalledTimes(1);
+      await copy("New.docx");
+      expect(await screen.findByText("Copy saved")).toBeVisible();
+      expect(client.saveCopy).toHaveBeenCalledTimes(2);
+      const second = client.saveCopy.mock.calls[1]?.[0];
+      expect(second.operationId).not.toBe(client.saveCopy.mock.calls[0]?.[0].operationId);
+      expect(second).toMatchObject({
+        revision: sourceChanged ? next : revision,
+        edit: current,
+        destinationRef: "folder-1",
+        name: "New.docx",
+      });
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
   it("renders mail as inert text, never follows references and only offers copies of attachments", async () => {
     const message = { kind: "message", title: "Quarterly plan", opaqueRef: "m1" } as const;
     const { user, client, documents, dock } = setup([message]);

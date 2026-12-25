@@ -1954,6 +1954,13 @@ fill in a preview. Let Tab reach the text and Shift+Tab return to the
 controls. Wrap long lines and scroll within the reading area. With the
 plain-text preview focused, Home and End move to its first and last lines.
 
+After an Office copy conflict, show the **Earlier version** and **Current
+version** with the same read-only preview limits if the source changed.
+**Use current version** selects the freshly opened bytes and revision
+without sending them. **Save a copy** still requires an explicit name and
+destination. If the source version is unchanged, suggest a different name
+or destination. Never silently attach earlier bytes to a newer revision.
+
 Show an opened Google Sheets range as a read-only table. Use only the
 returned anchor and text. Typing another address or moving between cells
 does not open a selection. Keep the original column letters and row numbers,

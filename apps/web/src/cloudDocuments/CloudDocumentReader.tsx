@@ -133,8 +133,16 @@ export function CloudDocumentReader(props: ReaderProps) {
         const pending =
           opened.pendingOperationId ??
           (opened.draft?.outcome === "unconfirmed" ? opened.draft.operationId : undefined);
+        // Only the host can compare the original version with this fresh read.
+        const comparedFile =
+          draft?.edit.kind === "bytes" &&
+          draft.outcome === "conflict" &&
+          opened.draft?.operationId === draft.operationId &&
+          opened.draft.outcome === "conflict";
         const proposal =
-          pending && pending !== draft?.operationId ? opened.draft : (draft ?? opened.draft);
+          (pending && pending !== draft?.operationId) || comparedFile
+            ? opened.draft
+            : (draft ?? opened.draft);
         if (
           (anchor && (!("anchor" in content) || content.anchor !== anchor)) ||
           (entry.kind === "message") !== (content.kind === "message") ||
@@ -243,6 +251,8 @@ function Selection(
   const outcome = draft?.outcome;
   const conflict = outcome === "conflict";
   const compare = conflict && edit.kind !== "bytes";
+  const sourceChanged = draft?.sourceChanged;
+  const reviewFile = conflict && edit.kind === "bytes" && sourceChanged !== false;
   const pendingId =
     opened.pendingOperationId ?? (outcome === "unconfirmed" ? draft?.operationId : undefined);
   const pending = pendingId !== undefined;
@@ -310,7 +320,14 @@ function Selection(
     } else setDraft(next);
   }
   function save(destination?: CloudDocumentDestination) {
-    if (pending || busy || changedAnchor || (destination ? !canCopy : !canSave || !dirty)) return;
+    if (
+      pending ||
+      busy ||
+      changedAnchor ||
+      reviewFile ||
+      (destination ? !canCopy : !canSave || !dirty)
+    )
+      return;
     const operationId = globalThis.crypto.randomUUID();
     // Only the explicit comparison in the copy form can adopt the displayed revision.
     const revision = destination && compare ? base.revision : (draft?.revision ?? base.revision);
@@ -335,7 +352,10 @@ function Selection(
     >
       <p className="oct-meta">{props.detail}</p>
       {edit.kind === "bytes" ? (
-        <FileBytes base64={edit.base64} />
+        <>
+          {reviewFile && <h3 className="oct-meta">Earlier version</h3>}
+          <FileBytes base64={edit.base64} />
+        </>
       ) : (
         <NativeSelection
           edit={edit}
@@ -414,7 +434,38 @@ function Selection(
         </>
       ) : (
         <>
-          {conflict && (
+          {conflict && base.content.kind === "bytes" && (
+            <>
+              <OctantAlert layout="row" tone="warning">
+                {sourceChanged === false
+                  ? "No copy was created. Choose a different name or destination."
+                  : sourceChanged
+                    ? "The original changed. No copy was created."
+                    : "No copy was created. Review the current version and choose a different name or destination."}
+              </OctantAlert>
+              {reviewFile && (
+                <>
+                  <h3 className="oct-meta">Current version</h3>
+                  <FileBytes base64={base.content.base64} />
+                  {canCopy && (
+                    <div>
+                      <OctantButton
+                        variant="outline"
+                        onClick={() => {
+                          setEdit(base.content);
+                          setDraft(undefined);
+                          setChecked(undefined);
+                        }}
+                      >
+                        Use current version
+                      </OctantButton>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          {compare && (
             <>
               <OctantAlert layout="row" tone="warning">
                 The original changed. Your edits are still here.
@@ -456,7 +507,7 @@ function Selection(
                   Save
                 </OctantButton>
               )}
-              {canCopy && (
+              {canCopy && !reviewFile && (
                 <OctantButton
                   variant="outline"
                   disabled={busy || changedAnchor}
