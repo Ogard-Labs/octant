@@ -798,10 +798,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     () =>
       countProjectThreads({
         modeThreads: [...(workThreads ?? []), ...(codeThreads ?? [])],
-        codeNavigationRows,
+        navigationRows: [...workNavigationRows, ...codeNavigationRows],
         chatRows: chatThreadRows ?? [],
       }),
-    [chatThreadRows, codeNavigationRows, codeThreads, workThreads],
+    [chatThreadRows, codeNavigationRows, codeThreads, workNavigationRows, workThreads],
   );
 
   const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);

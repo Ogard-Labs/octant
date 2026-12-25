@@ -10235,6 +10235,57 @@ describe("App", () => {
     expect(JSON.stringify(vi.mocked(shellApi.execute).mock.calls)).toContain("Launch plan");
   });
 
+  it("shows the thread a search hit opens instead of leaving Home over it", async () => {
+    const user = userEvent.setup();
+    const threadSearchClient = {
+      search: vi.fn(async () => ({
+        status: "ready" as const,
+        search: {
+          query: "retry",
+          scope: "all" as const,
+          truncated: false,
+          unavailable: [],
+          hits: [
+            {
+              mode: "code" as const,
+              threadId: codeThreadId,
+              field: "title" as const,
+              title: "Controller foundation",
+              lifecycle: "active" as const,
+              projectId,
+              updatedAt: "2026-11-15T10:00:00.000Z",
+              snippet: "Controller retry foundation",
+            },
+          ],
+        },
+      })),
+    };
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+        threadSearchClient={threadSearchClient}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+
+    await openThreadSearchFromPalette(user);
+    await user.type(screen.getByRole("combobox", { name: "Search threads" }), "retry");
+    await user.click(await screen.findByRole("option", { name: /Controller foundation/ }));
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    expect(
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
+    ).toBeVisible();
+  });
+
   it("opens a palette thread command from a non-active Project with the thread's own Project", async () => {
     const user = userEvent.setup();
     const bound = codeShellBootstrap();
@@ -13868,6 +13919,61 @@ describe("prompt links", () => {
       text: "Fix these",
       reviewFindingReferences: references,
     });
+  });
+
+  it("keeps a Work Project's conversation out of the sidebar and the palette", async () => {
+    const user = userEvent.setup();
+    const thread = {
+      id: workThreadId,
+      projectId: workProjectId,
+      title: "Draft brief",
+      lifecycle: "active",
+      providerInstanceId: "90000000-0000-4000-8000-000000000001",
+      modelId: "gpt-5",
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+      workingDirectory: ".",
+      version: 1,
+      createdAt: "2026-07-26T09:30:00.000Z",
+      updatedAt: "2026-07-26T09:30:00.000Z",
+    };
+    const conversation = decodeWorkThread({
+      ...thread,
+      id: "20000000-0000-4000-8000-0000000000c1",
+      title: "Whole Project conversation",
+    });
+    render(
+      <App
+        contextClient={contextClient()}
+        workThreadClient={
+          {
+            bootstrap: vi.fn(async () => ({
+              threads: [decodeWorkThread(thread), conversation],
+              projectConversationIds: [conversation.id],
+            })),
+            execute: vi.fn(),
+          } as never
+        }
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workShellBootstrap())}
+      />,
+    );
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    expect((await sidebar.findAllByRole("button", { name: /Draft brief/ }))[0]).toBeVisible();
+    expect(sidebar.queryByText("Whole Project conversation")).toBeNull();
+
+    await user.keyboard("{Control>}k{/Control}");
+    await user.keyboard("Draft brief");
+    expect((await screen.findAllByRole("option", { name: /Draft brief/ }))[0]).toBeVisible();
+    const query = screen.getByRole("combobox", { name: "Search threads, Projects and commands" });
+    await user.clear(query);
+    await user.type(query, "Whole Project conversation");
+    await waitFor(() => expect(screen.queryByRole("option", { name: /Draft brief/ })).toBeNull());
+    expect(screen.queryByRole("option", { name: /Whole Project conversation/ })).toBeNull();
   });
 
   it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {

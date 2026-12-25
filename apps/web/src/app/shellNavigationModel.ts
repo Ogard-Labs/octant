@@ -12,7 +12,8 @@ export interface ShellNavigationModel {
     string,
     NonNullable<ChatThreadNavigationItem["hiddenWorkers"]>
   >;
-  readonly unreadCodeProjects: ReadonlySet<string>;
+  /** Projects whose own conversation holds something unread, for the Project's mark. */
+  readonly unreadProjects: ReadonlySet<string>;
   readonly codeProjectThreads: ReadonlyArray<ChatThreadNavigationItem>;
   /** The Code rows the sidebar lists: workers hidden by Show workers are left out. */
   readonly codeSidebarThreads: ReadonlyArray<ChatThreadNavigationItem>;
@@ -27,5 +28,11 @@ export interface ShellNavigationModel {
     NonNullable<ChatThreadNavigationItem["awaitingKind"]>
   >;
   readonly withProviderMark: (thread: ChatThreadNavigationItem) => ChatThreadNavigationItem;
+  /**
+   * The Work rows every list and count reads. A Project's own conversation
+   * belongs to its Project, so it is not among them.
+   */
   readonly workProjectThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  /** Every Work row, with the Project conversations a pane may show or be asked about. */
+  readonly workPaneThreads: ReadonlyArray<ChatThreadNavigationItem>;
 }

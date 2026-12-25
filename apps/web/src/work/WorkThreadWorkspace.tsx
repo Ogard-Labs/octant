@@ -1,5 +1,6 @@
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
+import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
 import { replyBeatDelay } from "../transcript/replyBeat";
 import {
   appendToResultQuoteDraft,
@@ -931,6 +932,8 @@ export interface WorkThreadWorkspaceProps {
   readonly onOpenWorkThread?: (thread: WorkThread) => void;
   /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
   readonly coordinatorWorkers?: ReactNode;
+  /** The thread is its Project's conversation, so an empty one says what that is for. */
+  readonly projectConversation?: boolean;
   /** Coordinator proposal cards and worker asks shown in the stack above the composer. */
   readonly coordinatorAsks?: ReactNode;
   /** Opens a file cited in a reply in this thread's Files tool. */
@@ -3931,7 +3934,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 if (row.kind === "empty") {
                   return (
                     <p className="work-thread-workspace__opening">
-                      Describe what to make. Files stay in this thread’s folder.
+                      {props.projectConversation === true
+                        ? PROJECT_COORDINATOR_INTRO
+                        : "Describe what to make. Files stay in this thread’s folder."}
                     </p>
                   );
                 }

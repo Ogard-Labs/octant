@@ -764,6 +764,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
     const files = activityFiles(rows);
     const kindCounts = countToolKinds(toolNames);
+    // One kind is all of the calls, counted already; the kind with no icon of
+    // its own would only repeat the line's.
+    const onlyKind = kindCounts.length === 1 ? kindCounts[0]?.kind : undefined;
     const summary = settledTurnActivitySummary({ rows, reasoning: "" });
     const groupName = toolNames.length === 0 ? summary : toolCallsAccessibleName(toolNames);
     const open = disclosures.isOpen(
@@ -798,14 +801,14 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
               {files}
             </span>
           )}
-          {kindCounts.length === 0 ? null : (
+          {kindCounts.length === 0 || onlyKind === "other" ? null : (
             <span aria-hidden="true" className="turn-activity__name turn-activity__kinds">
               {kindCounts.slice(0, GROUP_KINDS_SHOWN).map(({ kind, count }) => {
                 const Icon = TOOL_KIND_ICONS[kind];
                 return (
                   <span className="turn-activity__kind-count" key={kind}>
                     <Icon className="turn-activity__kind-icon" size={16} />
-                    {count}
+                    {onlyKind === undefined ? count : null}
                   </span>
                 );
               })}

@@ -32,12 +32,21 @@ export interface CoordinatorBranchPreviewContext {
   readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
 }
 
+/** What has a result to combine; a failed worker can be added by hand. */
+const TICKED_AT_FIRST: ReadonlySet<CoordinatorWorkerState> = new Set([
+  "finished",
+  "idle",
+  "in-review",
+]);
+
 function workerBranchChoices(
   coordinatorThreadId: string,
   context: CoordinatorBranchPreviewContext | undefined,
+  rows: ReadonlyArray<CoordinatorWorkerRow>,
 ): ReadonlyArray<Choice> {
   if (context === undefined) return [];
   const checkoutById = new Map(context.checkouts.map((item) => [String(item.id), item] as const));
+  const stateOf = new Map(rows.map((row) => [row.threadId, row.state] as const));
   const items: Choice[] = [];
   for (const thread of context.threads) {
     if (
@@ -55,6 +64,7 @@ function workerBranchChoices(
     ) {
       continue;
     }
+    const standing = stateOf.get(String(thread.id));
     items.push({
       threadId: thread.id,
       projectId: thread.projectId,
@@ -64,6 +74,7 @@ function workerBranchChoices(
       worktree: checkout.kind === "managed-worktree" ? "Managed worktree" : "Project worktree",
       head: checkout.head.oid,
       idle: thread.markedDoneAt === undefined,
+      ...(standing === undefined ? {} : { standing }),
       kind: checkout.kind,
     });
   }
@@ -209,8 +220,8 @@ export default function CoordinatorWorkersPanel(props: {
     (row) => row.state === "in-review" || row.state === "settled",
   ).length;
   const branchChoices = useMemo(
-    () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview),
-    [props.coordinatorThreadId, props.branchPreview],
+    () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview, props.source.rows),
+    [props.coordinatorThreadId, props.branchPreview, props.source.rows],
   );
   const previewFn = props.branchPreview?.codeClient.previewBranches;
   const canOpenInlinePreview =
@@ -254,7 +265,9 @@ export default function CoordinatorWorkersPanel(props: {
               props.branchPreview.coordinatorThread.deliveryTarget.proposedBaseBranch
             }
             initialProject={props.branchPreview.projectId}
-            initialSources={branchChoices.slice(0, 6)}
+            initialSources={branchChoices
+              .filter((row) => row.standing === undefined || TICKED_AT_FIRST.has(row.standing))
+              .slice(0, 6)}
             onChecked={() => undefined}
             onClose={() => setBranchDialogOpen(false)}
             onIntegrateWithCoordinator={async (plan) => {

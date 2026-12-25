@@ -223,6 +223,15 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   const chatThreads = chatController.bootstrap?.threads;
   const workThreads = workNavigation.bootstrap?.threads;
   const codeThreads = codeController.bootstrap?.threads;
+  // A Project's own conversation is the Project's, not one of its threads, so
+  // no list of threads offers it. Its own restrictions stay reachable, by name.
+  const isProjectConversation = (threadId: string) =>
+    [codeController, workNavigation].some(
+      ({ bootstrap }) =>
+        bootstrap?.projectConversationIds?.some((id) => String(id) === threadId) === true,
+    );
+  const sandboxScopeLabelOf = (thread: { readonly id: string; readonly title: string }) =>
+    `${isProjectConversation(String(thread.id)) ? "Project conversation" : "Session"} · ${thread.title}`;
   const codeProjects = useMemo(
     () =>
       allProjects
@@ -379,12 +388,12 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       sandboxScopes={[
         ...(codeThreads ?? []).map((thread) => ({
           id: String(thread.id),
-          label: `Session · ${thread.title}`,
+          label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
         ...(workThreads ?? []).map((thread) => ({
           id: String(thread.id),
-          label: `Session · ${thread.title}`,
+          label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
         ...allProjects
@@ -429,6 +438,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       workThreads={(workThreads ?? []).map((thread) => ({
         id: String(thread.id),
         title: thread.title,
+        ...(isProjectConversation(String(thread.id)) ? { projectConversation: true as const } : {}),
       }))}
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}

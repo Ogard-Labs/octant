@@ -390,7 +390,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     activeMode === "code"
       ? codeProjectThreads
       : activeMode === "work"
-        ? navigation.workProjectThreads
+        ? navigation.workPaneThreads
         : navigation.markedChatNavigation;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
   const openCitedFileForThread = actions.openCitedFileForThread;

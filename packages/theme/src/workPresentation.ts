@@ -48,12 +48,14 @@ export type RunPresentationState = keyof typeof RUN_STATUS_PRESENTATION;
 /**
  * Where a coordinator's worker stands. It is a thread, so it says what a thread
  * says, and beside it that its pull request is open, that it was settled, or
- * that nothing runs and nothing is new.
+ * that nothing runs and nothing is new. A worker whose latest turn failed says
+ * so in every list, as its report does.
  */
 export const WORKER_STATE_PRESENTATION = {
   "needs-you": WORK_GROUP_PRESENTATION["needs-you"],
   working: WORK_GROUP_PRESENTATION.working,
   finished: WORK_GROUP_PRESENTATION.finished,
+  failed: THREAD_STATUS_PRESENTATION.failed,
   idle: { tone: "neutral", glyph: "dot", label: "Idle" },
   "in-review": { tone: "neutral", glyph: "pull-request", label: "In review" },
   settled: { tone: "neutral", glyph: "check", label: "Settled" },

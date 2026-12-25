@@ -40,7 +40,9 @@ Questions are answered inline. Distinct executable assignments use separate
 workers, and revisions go to the original worker. Each confirmed assignment
 links to the worker. Propose for approval uses the ordinary coordinator cards,
 with one-click **Approve all** and **Decline all** batch actions when two or
-more proposals wait. A replayed start resolves its original assignment. The
+more proposals wait. Once the last card is answered the message field takes the
+focus and the result is said aloud ("3 workers started"); the word about an
+earlier decision never stands above a proposal that came after it. A replayed start resolves its original assignment. The
 Project coordinator carries a read-only, untainted Project-wide summary of
 other active coordinators' workers and active standalone threads (references,
 states, and cached PR/check or changed-file counts, never titles) and cannot

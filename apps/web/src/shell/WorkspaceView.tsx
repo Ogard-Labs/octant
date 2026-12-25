@@ -3211,9 +3211,9 @@ function renderNonCodeTab(
     );
     const workRows = props.workNavigationRows ?? [];
     const workRow = workRows.find((row) => row.threadId === String(tab.threadId));
-    const isWorkCoordinator =
-      workRow?.coordinator === true ||
+    const isWorkProjectConversation =
       props.workProjectConversationIds?.some((id) => String(id) === String(tab.threadId)) === true;
+    const isWorkCoordinator = workRow?.coordinator === true || isWorkProjectConversation;
     const workWorkerRows = isWorkCoordinator
       ? workCoordinatorWorkerRows(workRows, String(tab.threadId), (row) =>
           row.modelId === undefined || row.providerInstanceId === undefined
@@ -3375,6 +3375,7 @@ function renderNonCodeTab(
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
                   <WorkThreadWorkspace
                     transfer={transfer}
+                    {...(isWorkProjectConversation ? { projectConversation: true } : {})}
                     projects={props.projects}
                     {...(props.workDefaultStrict === true ? { workDefaultStrict: true } : {})}
                     {...(props.revealTurn?.mode === "work" &&

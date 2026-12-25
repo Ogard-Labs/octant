@@ -600,6 +600,10 @@ describe("TurnActivityRows", () => {
     rerender(<TurnActivityRows activity={activity} running={false} settled />);
     expect(screen.getByText("Check the failing suite first.")).toBeVisible();
     expect(disclosure("1 tool call: 1 command").open).toBe(false);
+    // Calls of one kind are counted once.
+    expect(screen.getByRole("button", { name: "1 tool call: 1 command" })).toHaveTextContent(
+      /^1 tool call$/,
+    );
   });
 
   it("keeps a waiting approval row visible outside the settled fold", () => {

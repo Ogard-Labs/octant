@@ -1797,6 +1797,10 @@ function LaunchedShell(
     findText?: string,
     message?: ContinuationMessage,
   ): void => {
+    // A hit means "show me this thread", as a sidebar row does: Home, the Inbox
+    // or another page in front would otherwise stay over the thread it opened.
+    if (zen.active) zen.exitZen();
+    closeWorkspaceReaders();
     const hitProjectId = hit.projectId === undefined ? undefined : decodeProjectId(hit.projectId);
     const find = {
       ...(findText === undefined ? {} : { findText }),
@@ -3932,6 +3936,10 @@ function LaunchedShell(
     () => codeController.navigation.filter((thread) => thread.projectConversation !== true),
     [codeController.navigation],
   );
+  const listedWorkThreads = useMemo(
+    () => workNavigation.navigation.filter((thread) => thread.projectConversation !== true),
+    [workNavigation.navigation],
+  );
   const navigationThreads = useMemo(
     () => [
       ...codeController.navigation.map((thread) => ({
@@ -4598,7 +4606,7 @@ function LaunchedShell(
           ? []
           : [
               { mode: "chat", rows: chatController.navigation },
-              { mode: "work", rows: workNavigation.navigation },
+              { mode: "work", rows: listedWorkThreads },
               { mode: "code", rows: listedCodeThreads },
               ...remoteTodoData.threadRows.flatMap((host) => [
                 { hostId: host.hostId, mode: "chat" as const, rows: host.chat },
@@ -4611,7 +4619,7 @@ function LaunchedShell(
       todosOpen,
       todoThisHostId,
       chatController.navigation,
-      workNavigation.navigation,
+      listedWorkThreads,
       listedCodeThreads,
       remoteTodoData.threadRows,
     ],
@@ -7857,14 +7865,15 @@ function LaunchedShell(
     // Work rows rest the same way Code rows do; the host's runtime says when a
     // thread waits on the person, which the builder already turned into
     // "attention".
-    const workProjectThreads: ReadonlyArray<ChatThreadNavigationItem> =
-      workNavigation.navigation.map((thread) => ({
-        ...thread,
-        ...threadRest(thread, {
-          now: snoozeClockNow,
-          awaitingInput: thread.activity === "attention",
-        }),
-      }));
+    const restingWorkThread = (thread: ChatThreadNavigationItem): ChatThreadNavigationItem => ({
+      ...thread,
+      ...threadRest(thread, {
+        now: snoozeClockNow,
+        awaitingInput: thread.activity === "attention",
+      }),
+    });
+    const workProjectThreads = listedWorkThreads.map(restingWorkThread);
+    const workPaneThreads = workNavigation.navigation.map(restingWorkThread);
     // Workers the person has not asked to see in the sidebar stay out of the
     // list but still count on their coordinator's row. Everything else that
     // reads Code threads (Needs you, search, the Agents dock) keeps the full list.
@@ -7873,16 +7882,10 @@ function LaunchedShell(
       codeController.bootstrap?.settings,
       codeController.bootstrap?.projectConversationIds,
     );
-    const workConversationIds = new Set(
-      (workNavigation.bootstrap?.projectConversationIds ?? []).map(String),
-    );
-    const workSidebarThreads = workProjectThreads.filter(
-      (thread) => thread.projectConversation !== true && !workConversationIds.has(thread.threadId),
-    );
     const sidebarThreadGroups = sidebarThreadGroupsForMode({
       activeMode,
       codeThreads: coordinatorFilter ? coordinatorThreads(codeSidebarThreads) : codeSidebarThreads,
-      workThreads: workSidebarThreads,
+      workThreads: workProjectThreads,
     });
 
     // A row names its provider by mark, not by model, so the instance id every
@@ -7917,7 +7920,7 @@ function LaunchedShell(
     for (const thread of codeProjectThreads.map(withProviderMark)) {
       rememberThreadProvider(thread);
     }
-    for (const thread of workProjectThreads.map(withProviderMark)) {
+    for (const thread of workPaneThreads.map(withProviderMark)) {
       rememberThreadProvider(thread);
     }
     const markedThreadGroups =
@@ -7950,7 +7953,7 @@ function LaunchedShell(
       string,
       NonNullable<ChatThreadNavigationItem["awaitingKind"]>
     >();
-    for (const rows of [codeProjectThreads, workProjectThreads, markedChatNavigation]) {
+    for (const rows of [codeProjectThreads, workPaneThreads, markedChatNavigation]) {
       for (const thread of rows) {
         if (thread.activity === "working") runningThreadIds.add(thread.threadId);
         else if (thread.activity === "attention" && thread.awaitingKind !== undefined) {
@@ -7959,11 +7962,14 @@ function LaunchedShell(
       }
     }
     return {
-      unreadCodeProjects: new Set(
-        codeController.navigation
+      unreadProjects: new Set([
+        ...codeController.navigation
           .filter((t) => t.projectConversation === true && (t.unread || t.unreadProjectReports))
           .map((t) => String(t.projectId)),
-      ),
+        ...workNavigation.navigation
+          .filter((t) => t.projectConversation === true && t.unread === true)
+          .map((t) => String(t.projectId)),
+      ]),
       codeProjectThreads,
       codeSidebarThreads,
       hiddenProjectWorkers,
@@ -7974,6 +7980,7 @@ function LaunchedShell(
       runningThreadIds,
       needsPersonByThreadId,
       withProviderMark,
+      workPaneThreads,
       workProjectThreads,
     };
   }, [
@@ -7984,11 +7991,11 @@ function LaunchedShell(
     codeController.navigation,
     codeController.status,
     listedCodeThreads,
+    listedWorkThreads,
     codeProviderRequestsByThreadId,
     coordinatorFilter,
     snoozeClockNow,
     providerController.instances,
-    workNavigation.bootstrap?.projectConversationIds,
     workNavigation.navigation,
   ]);
   const chooseNavigatorModelRef = useRef((model: NavigatorAssistantModelRef) => {
@@ -9524,6 +9531,13 @@ function LaunchedShell(
     ? lastTurnTimes(codeController.bootstrap?.activity ?? [])
     : undefined;
   const workSearchLastTurns = searchOpen ? workLastTurnTimes(workNavigation.bootstrap) : undefined;
+  // A Project's own conversation belongs to its Project, not to the thread lists.
+  const projectConversationIds = new Set(
+    [
+      ...(codeController.bootstrap?.projectConversationIds ?? []),
+      ...(workNavigation.bootstrap?.projectConversationIds ?? []),
+    ].map(String),
+  );
   // Only assemble the cross-Project list while the dialog is open. The
   // archive reads take precedence over earlier bootstrap lifecycle data.
   const threadSearchThreads: ReadonlyArray<ThreadSearchThread> = !searchOpen
@@ -9557,18 +9571,20 @@ function LaunchedShell(
                   (thread) => [String(thread.id), thread],
                 ),
               ).values(),
-            ].map((thread) => ({
-              mode: "work" as const,
-              threadId: String(thread.id),
-              title: thread.title,
-              ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-              lifecycle: thread.lifecycle,
-              updatedAt: threadActivityTime<string>({
-                updatedAt: thread.updatedAt,
-                quietUpdate: thread.quietUpdate,
-                lastTurnAt: workSearchLastTurns?.get(String(thread.id)),
-              }),
-            }))
+            ]
+              .filter((thread) => !projectConversationIds.has(String(thread.id)))
+              .map((thread) => ({
+                mode: "work" as const,
+                threadId: String(thread.id),
+                title: thread.title,
+                ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+                lifecycle: thread.lifecycle,
+                updatedAt: threadActivityTime<string>({
+                  updatedAt: thread.updatedAt,
+                  quietUpdate: thread.quietUpdate,
+                  lastTurnAt: workSearchLastTurns?.get(String(thread.id)),
+                }),
+              }))
           : []),
         ...[
           ...new Map(
@@ -9576,29 +9592,32 @@ function LaunchedShell(
               (thread) => [String(thread.id), thread],
             ),
           ).values(),
-        ].map((thread) => ({
-          mode: "code" as const,
-          threadId: String(thread.id),
-          title: thread.title,
-          ...(thread.coordinatorThreadId === undefined
-            ? {}
-            : {
-                workerOf:
-                  codeController.bootstrap?.threads.find(
-                    (candidate) => String(candidate.id) === String(thread.coordinatorThreadId),
-                  )?.title ?? "its coordinator",
-              }),
-          ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-          // A Code thread also reports run states (`interrupted`, `waiting`).
-          // Search only distinguishes live from archived, so a running thread
-          // stays listed as active rather than being hidden or mislabelled.
-          lifecycle: thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
-          updatedAt: threadActivityTime({
-            updatedAt: thread.updatedAt,
-            quietUpdate: thread.quietUpdate,
-            lastTurnAt: codeSearchLastTurns?.get(String(thread.id)),
-          }),
-        })),
+        ]
+          .filter((thread) => !projectConversationIds.has(String(thread.id)))
+          .map((thread) => ({
+            mode: "code" as const,
+            threadId: String(thread.id),
+            title: thread.title,
+            ...(thread.coordinatorThreadId === undefined
+              ? {}
+              : {
+                  workerOf:
+                    codeController.bootstrap?.threads.find(
+                      (candidate) => String(candidate.id) === String(thread.coordinatorThreadId),
+                    )?.title ?? "its coordinator",
+                }),
+            ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+            // A Code thread also reports run states (`interrupted`, `waiting`).
+            // Search only distinguishes live from archived, so a running thread
+            // stays listed as active rather than being hidden or mislabelled.
+            lifecycle:
+              thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
+            updatedAt: threadActivityTime({
+              updatedAt: thread.updatedAt,
+              quietUpdate: thread.quietUpdate,
+              lastTurnAt: codeSearchLastTurns?.get(String(thread.id)),
+            }),
+          })),
       ];
   const threadSearchListing = combinedThreadListing([
     threadSearchListingForStatus(codeController.status),
@@ -9632,7 +9651,8 @@ function LaunchedShell(
   const contextSidebarWidth = previewContextWidth ?? controller.settings.contextSidebarWidth;
   const sidebarWidth = previewSidebarWidth ?? controller.settings.sidebarWidth;
 
-  const { codeProjectThreads, markedChatNavigation, workProjectThreads } = navigationModel;
+  const { codeProjectThreads, markedChatNavigation, workPaneThreads, workProjectThreads } =
+    navigationModel;
 
   // Work has no controller of its own for thread metadata: a rest command
   // goes straight to the client with the version the sidebar last saw, and
@@ -9685,7 +9705,7 @@ function LaunchedShell(
       mode === "code"
         ? navigationModel.codeProjectThreads
         : mode === "work"
-          ? navigationModel.workProjectThreads
+          ? navigationModel.workPaneThreads
           : chatController.status === "ready"
             ? navigationModel.markedChatNavigation
             : [];
@@ -9705,7 +9725,7 @@ function LaunchedShell(
   }
 
   function wakeWorkThreadIfDue(navigationId: string) {
-    if (workProjectThreads.find((row) => row.threadId === navigationId)?.woke === true) {
+    if (workPaneThreads.find((row) => row.threadId === navigationId)?.woke === true) {
       void runWorkRestCommand(navigationId, "wake the thread", (expectedVersion) => ({
         kind: "wake-work-thread",
         threadId: decodeWorkThreadId(navigationId),
@@ -12676,7 +12696,10 @@ function LaunchedShell(
       : {}),
     // The palette opens independently of Search. Its live rows already
     // carry their own Project, even when another Project is in front.
-    threads: navigationThreads.filter((thread) => searchableModes.includes(thread.mode)),
+    threads: navigationThreads.filter(
+      (thread) =>
+        searchableModes.includes(thread.mode) && !projectConversationIds.has(thread.threadId),
+    ),
     onOpenThread: openCommandThread,
     projects: projectController.projects
       .filter(

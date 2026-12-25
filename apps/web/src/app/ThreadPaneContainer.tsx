@@ -659,7 +659,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   // coordinator and the way back. Code reads Code threads; Work reads Work threads.
   const threadHeader = (surface: WorkspaceTab): ReactNode => {
     if (surface.kind === "work-thread") {
-      const rows = navigation.workProjectThreads;
+      const rows = navigation.workPaneThreads;
       const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
       if (row === undefined) return undefined;
       if (row.coordinator === true) {
@@ -1198,7 +1198,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                             workProjectConversationIds:
                               workNavigation.bootstrap.projectConversationIds,
                           })}
-                      workNavigationRows={navigation.workProjectThreads}
+                      workNavigationRows={navigation.workPaneThreads}
                       onRefreshWorkThreads={() => void workNavigation.refresh()}
                       onWorkThreadUpdated={workNavigation.applyThread}
                       workTurnClient={workTurnClient}

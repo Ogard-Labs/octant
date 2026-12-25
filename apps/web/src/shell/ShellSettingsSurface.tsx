@@ -135,7 +135,11 @@ export interface ShellSettingsSurfaceProps {
   readonly replicaMembershipClient?: ReplicaMembershipClient;
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
   readonly folderBrowseClient?: Pick<FolderBrowseClient, "browse">;
-  readonly workThreads?: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  readonly workThreads?: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly projectConversation?: true;
+  }>;
   readonly hostFederationLifecycle?: HostFederationLifecycle;
   readonly hostFederationTransports?: HostFederationTransports;
   readonly hostBridge?: OctantHostBridge;

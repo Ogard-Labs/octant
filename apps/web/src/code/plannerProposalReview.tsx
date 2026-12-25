@@ -43,7 +43,10 @@ export interface PlannerState {
   readonly busy: boolean;
   readonly notice: string | undefined;
   readonly refresh: () => void;
-  /** Sends one designation or decline through the versioned planner routes. */
+  /**
+   * Sends one designation or decline through the versioned planner routes. The
+   * notice says the reply's own message, or that the decision was recorded.
+   */
   readonly mutate: (
     action: () => Promise<{ readonly status: string; readonly message?: string }>,
   ) => Promise<void>;
@@ -71,11 +74,21 @@ export function usePlannerState(props: {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<{
+    readonly text: string;
+    /** For a recorded decision, the proposals that were open when it was made. */
+    readonly decidedAmong?: ReadonlySet<string>;
+  }>();
   const view =
     state?.client === client && String(state.projectId) === String(props.projectId)
       ? state.view
       : undefined;
+  // A proposal that arrives later has no decision yet, so the word about an
+  // earlier one does not stand above it.
+  const decidedAmong = notice?.decidedAmong;
+  const noticeStands =
+    decidedAmong === undefined ||
+    openProposalIds(view).every((proposalId) => decidedAmong.has(proposalId));
   const refresh = () => setRevision((value) => value + 1);
 
   useEffect(() => {
@@ -144,7 +157,7 @@ export function usePlannerState(props: {
     current: ready && view !== undefined && state?.failure === undefined,
     failure: state?.failure,
     busy,
-    notice,
+    notice: noticeStands ? notice?.text : undefined,
     refresh,
     mutate: async (action) => {
       if (!(ready && view !== undefined && state?.failure === undefined) || inFlight.current)
@@ -156,13 +169,16 @@ export function usePlannerState(props: {
         const result = await plannerReply(action());
         setNotice(
           result.status === "refused"
-            ? (result.message ?? "The decision was refused.")
-            : "Decision recorded.",
+            ? { text: result.message ?? "The decision was refused." }
+            : {
+                text: result.message ?? "Decision recorded.",
+                decidedAmong: new Set(openProposalIds(view)),
+              },
         );
       } catch {
-        setNotice(
-          "The decision reply was lost. Refresh and inspect current proposals before trying again; nothing is retried automatically.",
-        );
+        setNotice({
+          text: "The decision reply was lost. Refresh and inspect current proposals before trying again; nothing is retried automatically.",
+        });
       } finally {
         inFlight.current = false;
         setBusy(false);
@@ -183,6 +199,12 @@ export function usePlannerState(props: {
       }
     },
   };
+}
+
+function openProposalIds(view: CodePlannerView | undefined): ReadonlyArray<string> {
+  return (view?.proposals ?? [])
+    .filter((entry) => entry.proposal.status === "pending")
+    .map((entry) => String(entry.proposal.id));
 }
 
 /**

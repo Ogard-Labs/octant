@@ -422,7 +422,11 @@ export interface SettingsViewProps {
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
   /** The host's folder browser, for choosing a synced folder. */
   readonly folderBrowseClient?: Pick<FolderBrowseClient, "browse">;
-  readonly workThreads?: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  readonly workThreads?: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly projectConversation?: true;
+  }>;
   readonly hostFederationLifecycle?: HostFederationLifecycle;
   readonly hostFederationTransports?: HostFederationTransports;
   readonly githubClient?: GithubClient;
@@ -2085,7 +2089,7 @@ function ActiveSectionContent({
               client={hostControlClient}
               dataFolder={rows}
               dataFolderNotice={notice}
-              threads={privacyThreadsFromSettings(props)}
+              threads={privacyThreadsFromSettings(props, { conversations: false })}
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             >
               {kept}
@@ -3996,22 +4000,38 @@ function nativeHarnessRolesUsing(
   };
 }
 
-function privacyThreadsFromSettings(props: SettingsViewProps): ReadonlyArray<PrivacyTarget> {
+/**
+ * The threads Settings knows by name. A list to choose from leaves a Project's
+ * own conversation out: it is erased with its Project, not as one thread.
+ */
+function privacyThreadsFromSettings(
+  props: SettingsViewProps,
+  options: { readonly conversations: boolean } = { conversations: true },
+): ReadonlyArray<PrivacyTarget> {
+  const codeConversations = new Set(
+    options.conversations
+      ? []
+      : (props.codeController?.bootstrap?.projectConversationIds ?? []).map(String),
+  );
   return [
     ...(props.chatController?.bootstrap?.threads ?? []).map((thread) => ({
       id: String(thread.id),
       title: thread.title,
       mode: "chat" as const,
     })),
-    ...(props.workThreads ?? []).map((thread) => ({
-      id: String(thread.id),
-      title: thread.title,
-      mode: "work" as const,
-    })),
-    ...(props.codeController?.bootstrap?.threads ?? []).map((thread) => ({
-      id: String(thread.id),
-      title: thread.title,
-      mode: "code" as const,
-    })),
+    ...(props.workThreads ?? [])
+      .filter((thread) => options.conversations || thread.projectConversation !== true)
+      .map((thread) => ({
+        id: String(thread.id),
+        title: thread.title,
+        mode: "work" as const,
+      })),
+    ...(props.codeController?.bootstrap?.threads ?? [])
+      .filter((thread) => !codeConversations.has(String(thread.id)))
+      .map((thread) => ({
+        id: String(thread.id),
+        title: thread.title,
+        mode: "code" as const,
+      })),
   ];
 }

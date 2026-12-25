@@ -1,4 +1,8 @@
 import type { CodeBranchPreview } from "@octant/contracts/code-branch-preview";
+import {
+  WORKER_STATE_PRESENTATION,
+  type WorkerPresentationState,
+} from "@octant/theme/work-presentation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { BranchDialogProps, Choice } from "./BoardBranchPreview";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -10,6 +14,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { ArrowDown, ArrowUp } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
 import "./board-branch-preview.css";
 
 function sameSource(left: Choice, right: Choice) {
@@ -22,6 +27,18 @@ function sameSource(left: Choice, right: Choice) {
     left.checkoutRevision === right.checkoutRevision &&
     left.head === right.head
   );
+}
+
+/** Why the host would refuse a worker's branch, or nothing when it can be combined. */
+const HELD_WORKER: Partial<Record<WorkerPresentationState, string>> = {
+  "needs-you": "is still waiting for you",
+  working: "is still working",
+  settled: "is settled",
+};
+
+function heldReason(row: Choice): string | undefined {
+  const held = row.standing === undefined ? undefined : HELD_WORKER[row.standing];
+  return held === undefined ? undefined : `${row.title} ${held}.`;
 }
 
 export default function BoardBranchDialog(props: BranchDialogProps) {
@@ -55,7 +72,7 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
     setPicked(selected);
     setResult({
       kind: "refused",
-      message: "Selected branches changed or became unavailable. Review the source order again.",
+      message: "Selected branches changed or became unavailable. Review the order again.",
     });
   }, [changed, selected]);
   const remaining = candidates.filter(
@@ -64,19 +81,26 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
   const snapshot = result?.kind === "preview" ? result : undefined;
   const baseBranch = base.trim();
   const acceptanceCriteria = criteria.trim();
+  const held = selected.map(heldReason).find((each) => each !== undefined);
   const reason = !props.ready
     ? "Wait for the Board to refresh."
     : selected.length < 2
       ? "Choose two to six branches."
-      : !baseBranch
-        ? "Enter the local base branch."
-        : selected.some((row) => row.branch === baseBranch)
-          ? "Choose a separate base branch."
-          : !acceptanceCriteria
-            ? "Describe how to verify the result."
-            : new TextEncoder().encode(acceptanceCriteria).length > 4096
-              ? "Shorten the acceptance criteria."
-              : undefined;
+      : held !== undefined
+        ? held
+        : !baseBranch
+          ? "Enter the local base branch."
+          : selected.some((row) => row.branch === baseBranch)
+            ? "Choose a separate base branch."
+            : !acceptanceCriteria
+              ? "Describe how to verify the result."
+              : new TextEncoder().encode(acceptanceCriteria).length > 4096
+                ? "Shorten the acceptance criteria."
+                : undefined;
+  // The host refuses one source by its place in the order; a person knows it
+  // by its thread.
+  const refusedSource =
+    result?.kind === "refused" && result.step !== undefined ? selected[result.step - 1] : undefined;
 
   // Once a combination is checked and a coordinator can take it, sending the
   // plan is the dialog's step and checking again stands beside the way out.
@@ -149,7 +173,7 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
         title="Preview branches"
         titleId={titleId}
         descriptionId={descriptionId}
-        description="This preview changes nothing. Integration needs separate authorization."
+        description="This only checks. Nothing is merged."
       />
       <div className="board-branch-preview__fields">
         <label>
@@ -207,7 +231,7 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
         />
       </label>
       <div className="board-branch-preview__count" aria-live="polite">
-        Source order · {selected.length} of 6 selected
+        Order to combine · {selected.length} selected, up to 6
       </div>
       <ol aria-label="Source branches" className="board-branch-preview__rows">
         {[...selected, ...remaining].map((row, index) => {
@@ -230,7 +254,11 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
                   <OctantCheckbox
                     checked={checked}
                     disabled={
-                      !checked && (selected.length === 6 || duplicate || row.branch === baseBranch)
+                      !checked &&
+                      (selected.length === 6 ||
+                        duplicate ||
+                        row.branch === baseBranch ||
+                        heldReason(row) !== undefined)
                     }
                     aria-label={`Select ${row.branch} from ${row.title}`}
                     onChange={() =>
@@ -243,7 +271,7 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
                   />
                   <span>
                     {checked ? `${index + 1}. ` : ""}
-                    {row.branch}
+                    {row.title}
                     {pin && (
                       <span className="board-branch-preview__state">
                         {pin.state === "included" ? " · Already included" : " · Clean"}
@@ -274,22 +302,32 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
                 )}
               </div>
               <div className="board-branch-preview__detail">
-                {props.onOpenThread ? (
-                  <OctantButton
-                    variant="link"
-                    size="sm"
-                    onClick={() => {
-                      props.onClose();
-                      props.onOpenThread?.({ threadId: row.threadId, projectId: row.projectId });
-                    }}
-                  >
-                    {row.title}
-                  </OctantButton>
-                ) : (
-                  row.title
+                {row.standing === undefined ? null : (
+                  <span className="board-branch-preview__standing">
+                    <StatusMark state={WORKER_STATE_PRESENTATION[row.standing]} />
+                    {WORKER_STATE_PRESENTATION[row.standing].label}
+                    {" · "}
+                  </span>
                 )}
+                {row.branch}
                 {" · "}
                 {row.worktree}
+                {props.onOpenThread ? (
+                  <>
+                    {" · "}
+                    <OctantButton
+                      aria-label={`Open ${row.title}`}
+                      variant="link"
+                      size="sm"
+                      onClick={() => {
+                        props.onClose();
+                        props.onOpenThread?.({ threadId: row.threadId, projectId: row.projectId });
+                      }}
+                    >
+                      Open thread
+                    </OctantButton>
+                  </>
+                ) : null}
                 {pin && <code>{pin.commit}</code>}
               </div>
             </li>
@@ -298,12 +336,14 @@ export default function BoardBranchDialog(props: BranchDialogProps) {
       </ol>
       {result?.kind === "refused" && (
         <OctantAlert layout="row" tone="warning">
-          {result.message}
+          {refusedSource === undefined
+            ? result.message
+            : `${refusedSource.title}: ${result.message}`}
         </OctantAlert>
       )}
       {snapshot && (
         <OctantAlert layout="row" tone="success">
-          No conflicts in this order. Criteria still need testing.
+          No conflicts in this order. The acceptance criteria still need testing.
         </OctantAlert>
       )}
       {planError && (

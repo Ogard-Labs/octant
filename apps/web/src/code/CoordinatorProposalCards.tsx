@@ -5,7 +5,7 @@ import {
   type CoordinatorProposalNotStartedWorker,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { WORKER_ROLE_NAMES } from "@octant/domain";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
@@ -33,6 +33,34 @@ export function CoordinatorProposalCards(
   const { client } = props.controller;
   const planner = usePlannerState({ controller: props.controller, projectId: props.projectId });
   const [review, setReview] = useState<PlannerProposalReview>();
+  // The control the person last pressed, and the composer below it.
+  const pressed = useRef<{ readonly control: HTMLElement; readonly composer?: HTMLElement }>(
+    undefined,
+  );
+  const deciding = !planner.current || planner.busy;
+  useEffect(() => {
+    if (pressed.current === undefined || deciding) return;
+    const { control, composer } = pressed.current;
+    const focused = document.activeElement;
+    // The review dialog a press opens holds the focus until it is answered.
+    if (review !== undefined && (focused === control || focused?.closest("[role='dialog']")))
+      return;
+    pressed.current = undefined;
+    if (focused !== null && focused !== document.body) return;
+    // The decision took the focus with it. A control that is still here gets it
+    // back; when its card is gone the composer takes it, never the page.
+    (control.isConnected ? control : composer)?.focus({ preventScroll: true });
+  });
+  const press = () => {
+    const control = document.activeElement;
+    if (!(control instanceof HTMLElement) || control === document.body) return;
+    const composer = composerBelow(control);
+    pressed.current = { control, ...(composer === undefined ? {} : { composer }) };
+  };
+  const decide = (action: Parameters<typeof planner.mutate>[0]) => {
+    press();
+    void planner.mutate(action);
+  };
   const [batchNotStartedState, setBatchNotStartedState] = useState<{
     readonly coordinatorThreadId: string;
     readonly workers: ReadonlyArray<CoordinatorProposalNotStartedWorker>;
@@ -54,7 +82,14 @@ export function CoordinatorProposalCards(
     review === undefined
       ? undefined
       : proposals.find((entry) => String(entry.proposal.id) === String(review.proposal.id));
-  if (proposals.length === 0 && batchNotStarted.length === 0) return null;
+  const nothingAsks = proposals.length === 0 && batchNotStarted.length === 0;
+  // With the last card gone, what was decided is still said once, unseen.
+  if (nothingAsks)
+    return planner.notice === undefined ? null : (
+      <p role="status" className="visually-hidden">
+        {planner.notice}
+      </p>
+    );
   const disabled = !planner.current || planner.busy || props.creating === true;
   const coordinatorThread = props.controller.bootstrap?.threads.find(
     (candidate) => String(candidate.id) === String(props.coordinatorThreadId),
@@ -119,8 +154,9 @@ export function CoordinatorProposalCards(
         >
           <OctantButton
             disabled={disabled}
+            focusableWhenDisabled
             onClick={() =>
-              void planner.mutate(async () => {
+              decide(async () => {
                 if (
                   client.executePlannerProposal === undefined ||
                   coordinatorThread === undefined
@@ -163,7 +199,13 @@ export function CoordinatorProposalCards(
                     message: `Created ${String(created)} workers, but ${String(outcome.notStarted)} did not start. Open each affected worker to retry its first turn.`,
                   };
                 }
-                return { status: "confirmed" };
+                return {
+                  status: "confirmed",
+                  message:
+                    outcome.approved === 1
+                      ? "1 worker started."
+                      : `${String(outcome.approved)} workers started.`,
+                };
               })
             }
             size="sm"
@@ -174,8 +216,9 @@ export function CoordinatorProposalCards(
           </OctantButton>
           <OctantButton
             disabled={disabled}
+            focusableWhenDisabled
             onClick={() =>
-              void planner.mutate(async () => {
+              decide(async () => {
                 if (client.executePlannerProposal === undefined) {
                   return { status: "refused", message: "Proposal decisions are unavailable." };
                 }
@@ -213,7 +256,7 @@ export function CoordinatorProposalCards(
                     client.executePlannerProposal === undefined
                   }
                   onClick={() =>
-                    void planner.mutate(async () =>
+                    decide(async () =>
                       client.executePlannerProposal === undefined
                         ? { status: "refused", message: "Proposal decisions are unavailable." }
                         : client.executePlannerProposal({
@@ -241,7 +284,7 @@ export function CoordinatorProposalCards(
                       client.executePlannerProposal === undefined
                     }
                     onClick={() =>
-                      void planner.mutate(async () =>
+                      decide(async () =>
                         client.executePlannerProposal === undefined
                           ? { status: "refused", message: "Proposal decisions are unavailable." }
                           : client.executePlannerProposal({
@@ -263,7 +306,10 @@ export function CoordinatorProposalCards(
                     props.onCreateThread === undefined ||
                     client.executePlannerProposal === undefined
                   }
-                  onClick={() => setReview(entry)}
+                  onClick={() => {
+                    press();
+                    setReview(entry);
+                  }}
                   tone="proceed"
                 >
                   Review and approve
@@ -312,6 +358,19 @@ export function CoordinatorProposalCards(
       </OctantDialogPresence>
     </>
   );
+}
+
+/** The message field of the composer the stack of cards stands above. */
+function composerBelow(control: HTMLElement): HTMLElement | undefined {
+  let place = control.closest(".ask-stack")?.parentElement;
+  while (place !== undefined && place !== null) {
+    const field = place.querySelector<HTMLElement>(
+      ".composer-frame :is(textarea, [contenteditable='true'])",
+    );
+    if (field !== null) return field;
+    place = place.parentElement;
+  }
+  return undefined;
 }
 
 /**

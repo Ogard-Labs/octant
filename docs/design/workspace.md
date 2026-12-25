@@ -808,8 +808,12 @@ Work list opens in Chat
 The pane's header names the Code or Work Project and offers Conversation and
 Overview after the name, where a thread's title stands
 ([Navigation and Projects](#navigation-and-projects)).
-The conversation stays outside thread lists (the Project page's Threads among
-them), status buckets, and the Board.
+The conversation, on Code and on Work alike, stays outside every list and count
+of threads: the sidebar, the palette, thread search by title, the Project page's
+Threads, finished threads, the thread lists in Settings, status buckets, and the
+Board. Its Project opens it, and the Project's row says when it holds something
+new. Search in transcripts still finds what was said in it, and a sandbox
+restriction on it is named "Project conversation" in Settings.
 Opening Conversation gets or creates the Project’s permanent coordinator on
 demand (Code Projects default to Conversation; Work Projects default to
 Overview until switched). Its pane header keeps **Workers** beside
@@ -822,20 +826,30 @@ Code it shows **New coordinator**, worker activity, pending decisions, the Proje
 closed line says how workers start and whether they are reviewed on their own;
 opening it loads the model roles in use by name, the Project's and the
 orchestration instructions, and the Project's memory, with **Edit in
-Settings** after them.
+Settings** after them; with none of the last three it says there is no memory or
+instructions yet. An empty conversation says what the Project coordinator is
+for, in the same words on Code and Work.
 
 A report reads from top to bottom: the worker with **Open beside** and its
 coordinator; the outcome in the shared run words, with Needs you while the
-worker waits, the files and lines it changed and any linked pull request chip;
+worker waits, Settled once it is and Review requested once one was asked for
+here, then the files and lines it changed and any linked pull request chip;
 what the worker said; then **Follow up**, **Request review** and **Settle**
-where each applies. A follow-up is written in place and keeps its words when
-it is refused, and a refused action says so under its own report. Two or more
-reports can be filtered (_All_, _Needs you_, _This conversation_, _Other
-coordinators_), and a filter that matches none offers **Show all**.
+where each applies. A review is asked for in a turn that names the worker by its
+title. A follow-up is written in place and keeps its words when
+it is refused, and a refused action says so under its own report. Focus stays
+with the report: in the follow-up field when it opens, on Follow up when it
+closes or is sent, and on the report when the pressed action goes away. Two or
+more reports can be filtered (_All_, _Needs you_, _This conversation_, _Other
+coordinators_). Needs you also lists a worker that waits before its first
+report, so it never contradicts the count above it, and a filter that matches
+none offers **Show all**.
 
 From a coordinator's **Workers** panel, **Preview branches** opens the
-[branch preview](#boards-and-integrations) on its workers' branches. Once the
-order is checked, **Send integration plan to coordinator** is the dialog's
+[branch preview](#boards-and-integrations) on its workers' branches, each with
+the worker's state. Finished, Idle and In review workers start selected; one
+that needs a person, is still working or is settled cannot be selected, and a
+selection that comes to hold one says who it is. Once the order is checked, **Send integration plan to coordinator** is the dialog's
 step, and it starts an ordinary turn that the coordinator's own approvals
 govern. A report from another active
 coordinator links there, one from this conversation says so, and a former or
@@ -980,7 +994,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   at a local window, changes it.
 - **Workers panel.** A Code coordinator’s pane header keeps **Workers**
   visible with its count and an accessible count of workers needing a decision.
-  It opens a panel beside the transcript or a sheet on a narrow window. The
+  It opens a panel beside the transcript, or over it when the pane is narrow,
+  as it is beside an open tool. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
   **Wake when a message arrives**. **Model routing…** opens a dialog with this
@@ -1005,9 +1020,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). If
   the panel or the dialog cannot load, its slot says so in one line with
   **Retry**, and the rest of the pane keeps working.
-  Sections, in order: **Needs you**, **Working**, **Finished** (its turn ended
+  Sections, in order: **Needs you**, **Failed** (its latest turn failed, looked
+  at or not), **Working**, **Finished** (its turn ended
   and nobody has looked at it), **Idle** (nothing runs and nothing is new, or
-  its latest turn failed or met a usage limit), **In review**
+  its latest turn met a usage limit), **In review**
   (a pull request of its own is still open) and **Settled** (folded as
   "Settled · N" with **Show more**). A closed or merged pull request alone does
   not put a worker in Settled, and stays visible on the row. The
@@ -2175,8 +2191,8 @@ the tabs read as one more tab, so it moves into the handle's tooltip ("Project
 carries its own thread's state in place of its provider mark: a spinner while
 it runs, and the ask's own glyph in the warning ink while it waits on the person.
 At phone width (680px and below) the title row drops both chips so the title
-stays readable; the branch is a glyph in the composer's strip there, with its
-name for assistive technology and in its tooltip.
+stays readable; the branch's name is in the composer's strip there, cut with an
+ellipsis where the strip is full and whole in its tooltip.
 The model stays in the composer, not the title row. The tile holds its glyph
 so a later per-environment icon can replace it in place. Tab
 geometry and close-control presentation are shared with dock tools under
@@ -3403,11 +3419,13 @@ provides no assurance that all branches fit together.
 **Preview branches** appears when the visible Code cards offer at least
 two different local branches in one Project. Choose a Project, enter its
 local base branch and acceptance criteria, and select two to six sources.
-Use the up and down buttons to change their order. Each row identifies
-the worktree and opens the source thread by title. **Check branches**
+Use the up and down buttons to change their order. Each row leads with the
+thread's title, with its branch and worktree and **Open thread** below. The
+dialog says that this only checks and merges nothing. **Check branches**
 shows the full base and source commits, steps already included and
 dependencies between selected commits, including a parent selected after
-its descendant. A conflict stops the preview at its step. The Project
+its descendant. A conflict stops the preview at its step, and a refusal of one
+source names its thread. The Project
 must be open in this window for the host to read its checkouts.
 **Recheck** checks the same selection again. An edit clears the result,
 including a reply still in flight. A Board refresh keeps the draft and
@@ -3741,7 +3759,8 @@ empty result under the notice.
 
 Create-from-issue is implemented. The composer `Create from…` popup is one
 fixed 420 by 400 frame with provider tabs (GitHub, Linear, Terminal), a search
-field and a scrolling list, opened from the composer's plus menu; the lists are
+field and a scrolling list, opened from the composer's plus menu or from its own name in a start screen's
+strip; the lists are
 read when the start composer mounts
 or the Project changes, kept per host
 connection and shown at once on open while they refresh behind the rows. The

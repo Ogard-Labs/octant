@@ -56,13 +56,15 @@ export interface CoordinatorWorkerRow {
 
 /**
  * A Code worker's standing, as every list of workers reads it. A turn that
- * failed or met a usage limit is not Finished, however unread it is.
+ * failed is Failed, and one that met a usage limit is not Finished, however
+ * unread it is.
  */
 export function coordinatorWorkerState(thread: CoordinatorWorkerSource): CoordinatorWorkerState {
   const activity = codeThreadActivity(thread);
   return workerStanding({
     activity: activity === "unread" && hasTurnStop(thread) ? "idle" : activity,
     settled: thread.completedAt !== undefined || thread.markedDone === true,
+    failed: thread.latestTurnFailed === true,
     pullRequests: thread.pullRequestSummaries?.items,
   });
 }
@@ -107,6 +109,7 @@ export function coordinatorWorkerRows(
 /** The panel's sections, in order; the last one is folded. */
 export const COORDINATOR_WORKER_SECTION_ORDER = [
   "needs-you",
+  "failed",
   "working",
   "finished",
   "idle",
