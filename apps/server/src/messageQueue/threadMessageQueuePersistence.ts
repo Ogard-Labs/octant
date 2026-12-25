@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   MentionableThreadId,
   MAX_THREAD_MESSAGE_QUEUE_ITEMS,
+  MessageSender,
   AggregateVersion,
   ThreadMessageQueueScope,
   ThreadMessageQueueItem,
@@ -22,6 +23,7 @@ import {
   type EventEnvelope,
   type ThreadMessageQueueSnapshot,
 } from "@octant/contracts";
+import { readableMessageSender } from "@octant/domain/message-sender-policy";
 import { Schema, Struct } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
@@ -33,7 +35,7 @@ import type { ThreadMessageQueueResource } from "./threadMessageQueuePort";
 
 export const THREAD_MESSAGE_QUEUE_CHANGED = "thread.message-queue-changed@1";
 const MetadataItem = Schema.Struct({
-  ...ThreadMessageQueueItem.mapFields(Struct.omit(["payload"])).fields,
+  ...ThreadMessageQueueItem.mapFields(Struct.omit(["payload", "sender"])).fields,
   codeOperationId: Schema.optional(CodeOperationId),
   /**
    * The window or paired device whose authority this message waits under: the
@@ -240,6 +242,7 @@ const Content = Schema.Struct({
   scope: ThreadMessageQueueScope,
   messageId: ThreadQueueMessageId,
   payload: Schema.Unknown,
+  sender: Schema.optional(MessageSender),
   binding: Schema.String,
   privateContextJson: Schema.optional(Schema.String),
 });
@@ -353,6 +356,7 @@ export class ThreadMessageQueuePersistence {
       messageId: decoded.messageId,
       binding: decoded.binding,
       payload: decodeThreadMessageQueuePayload(decoded.payload),
+      ...(decoded.sender === undefined ? {} : { sender: decoded.sender }),
       ...(decoded.privateContextJson === undefined
         ? {}
         : { privateContextJson: decoded.privateContextJson }),
@@ -369,7 +373,13 @@ export class ThreadMessageQueuePersistence {
       items: state.items.map((item) => {
         const content = this.content(item.messageId);
         const { codeOperationId: _codeOperationId, queuedBy: _queuedBy, ...visible } = item;
-        return { ...visible, ...(content === undefined ? {} : { payload: content.payload }) };
+        return {
+          ...visible,
+          ...(content === undefined ? {} : { payload: content.payload }),
+          ...(content?.sender === undefined
+            ? {}
+            : { sender: readableMessageSender(content.sender, content.payload.prompt) }),
+        };
       }),
     });
   }

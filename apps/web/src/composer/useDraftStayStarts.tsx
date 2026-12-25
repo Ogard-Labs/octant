@@ -2,7 +2,6 @@ import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { lazyOr } from "../lib/lazyOr";
-import { OctantButton } from "../ui/base/OctantButton";
 import type { ComposerNoticeItem } from "./ComposerNotice";
 import type { DraftStartResultsProps } from "./DraftStartResults";
 import {
@@ -94,8 +93,17 @@ export interface DraftStayStartsController {
     run: RunBatch,
     restoreWhenEmpty?: (state: DraftStayRestoreState) => void,
   ) => void;
-  /** Notice card listing outcomes of background starts, or `undefined` when none. */
+  /** The outcomes of background starts, or `undefined` when none. */
   readonly notice: ComposerNoticeItem | undefined;
+}
+
+function startResultsTitle(started: number, refused: number): string {
+  if (refused === 0) return started === 1 ? "Thread started" : `${String(started)} threads started`;
+  if (started === 0)
+    return refused === 1
+      ? "Couldn't start the thread"
+      : `Couldn't start ${String(refused)} threads`;
+  return `${String(started)} started, ${String(refused)} couldn't start`;
 }
 
 /**
@@ -154,6 +162,7 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
           const createFrom = drafts.readCreateFrom(scope);
           const mentions = drafts.readMentionChips(scope);
           const extensions = drafts.readExtensionReceipts(scope);
+          const access = drafts.readAccessMode(scope);
           const store = await import("./firstSendStore");
           const target = (model: ModelPickerSelection | undefined) => ({
             identity: newIdentity(submission),
@@ -198,6 +207,8 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
                   drafts.writeMentionChips(scope, []);
                 if (drafts.readExtensionReceipts(scope) === extensions)
                   drafts.writeExtensionReceipts(scope, []);
+                if (drafts.readAccessMode(scope) === access)
+                  drafts.writeAccessMode(scope, undefined);
                 composerTextReplaced(newTaskTypedScope(scope), "");
                 drafts.write(scope, "");
                 drafts.writeImages(scope, []);
@@ -269,31 +280,35 @@ export function useDraftStayStarts(options: UseDraftStayStartsOptions): DraftSta
     [drafts, draftScope, options.fallbackSelection],
   );
 
+  const refused = results.flatMap(({ outcome }) =>
+    outcome.status === "refused" ? [outcome.reason] : [],
+  );
   const notice: ComposerNoticeItem | undefined =
     results.length === 0
       ? undefined
       : {
           key: "start-results",
-          tone: results.some((result) => result.outcome.status === "refused")
-            ? "warning"
-            : "neutral",
+          tone: refused.length > 0 ? "warning" : "neutral",
           role: "status",
-          text: (
-            <LazyDraftStartResults
-              results={results.map((result) => ({
-                label: draftStartModelLabel(
-                  options.providerGroups,
-                  result.selection ?? options.fallbackSelection,
+          title: startResultsTitle(results.length - refused.length, refused.length),
+          // One refusal says why on the line itself. Anything else is a list,
+          // each start with its way to the thread, so it stands in the popover.
+          ...(results.length === 1 && refused.length === 1
+            ? { text: refused[0] }
+            : {
+                more: (
+                  <LazyDraftStartResults
+                    results={results.map((result) => ({
+                      label: draftStartModelLabel(
+                        options.providerGroups,
+                        result.selection ?? options.fallbackSelection,
+                      ),
+                      outcome: result.outcome,
+                    }))}
+                  />
                 ),
-                outcome: result.outcome,
-              }))}
-            />
-          ),
-          action: (
-            <OctantButton onClick={() => setResults([])} size="sm" type="button" variant="ghost">
-              Dismiss
-            </OctantButton>
-          ),
+              }),
+          onDismiss: () => setResults([]),
         };
 
   return { enqueue, notice, reserving: busy };

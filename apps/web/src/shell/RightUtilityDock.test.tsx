@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FLEXIBLE_DOCK_MIN_WIDTH, RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 import { setEnvironmentCardHost } from "./environmentCardHost";
 import { RightUtilityDock, type RightUtilityDockProps } from "./RightUtilityDock";
+import { BehindSettings } from "./SettingsStage";
 import { quietPanel } from "./sidePanel.test-support";
 
 function dockSurface(
@@ -383,6 +384,51 @@ describe("RightUtilityDock beside the Environment card", () => {
       },
     };
   }
+
+  it.each([false, true])(
+    "leaves the screen with its card under Settings, and keeps what was typed in both (narrow: %s)",
+    async (isNarrow) => {
+      const user = userEvent.setup();
+      const release = withCardPlace();
+      const files = dockSurface("files");
+      const view = (covered: boolean, inspect: boolean) => (
+        <BehindSettings covered={covered}>
+          <RightUtilityDock
+            {...props({
+              activeTabId: "files",
+              isNarrow,
+              renderTab: (tab) => (
+                <input aria-label={tab.surface.id === "environment" ? "Name" : "Find file"} />
+              ),
+              resolution: { kind: "surface", surface: files },
+              tabs: inspect ? [files, environment] : [files],
+            })}
+          />
+        </BehindSettings>
+      );
+      const { rerender } = render(view(false, false));
+      const search = screen.getByLabelText("Find file");
+      await user.type(search, "Thread.tsx");
+      rerender(view(true, false));
+      expect(search).not.toBeVisible();
+      rerender(view(false, false));
+      expect(screen.getByLabelText("Find file")).toBe(search);
+      expect(search).toBeVisible();
+      expect(search).toHaveValue("Thread.tsx");
+
+      rerender(view(false, true));
+      const name = await screen.findByLabelText("Name");
+      await user.type(name, "Nightly check");
+      rerender(view(true, true));
+      expect(name).not.toBeVisible();
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+      rerender(view(false, true));
+      expect(screen.getByLabelText("Name")).toBe(name);
+      expect(name).toBeVisible();
+      expect(name).toHaveValue("Nightly check");
+      release();
+    },
+  );
 
   it("returns to the same Files view after inspecting Environment from a narrow sheet", async () => {
     const user = userEvent.setup();

@@ -1,14 +1,18 @@
 import { decodeProjectId } from "@octant/contracts/projects";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { readerPresentation, useWorkspaceReaders } from "./useWorkspaceReaders";
 
-afterEach(cleanup);
+const closeSettings = vi.fn();
+afterEach(() => {
+  cleanup();
+  closeSettings.mockClear();
+});
 
 function useReaderWindow() {
   const [homeOpen, setHomeOpen] = useState(false);
-  return useWorkspaceReaders(homeOpen, setHomeOpen);
+  return useWorkspaceReaders(homeOpen, setHomeOpen, closeSettings);
 }
 
 it("opens each page exclusively and ignores late dismissals from another page", () => {
@@ -57,6 +61,31 @@ it("forgets a dock review on page navigation and keeps newer destinations on lat
   expect(result.current.destination).toEqual({ page: "projects" });
   act(() => actions.closeWorkspaceReaders());
   expect(result.current.destination).toEqual({ page: "workspace" });
+});
+
+it("leaves Settings for every destination, and stays there when a page closes behind it", () => {
+  const { result } = renderHook(useReaderWindow);
+  const { actions } = result.current;
+  for (const go of [
+    () => actions.showHome(),
+    () => actions.setInboxOpen(true),
+    () => actions.setInboxOpen(true),
+    () => actions.setRailPlaceholder({ title: "Plugin page", message: "Not ready" }),
+    () => actions.closeWorkspaceReaders(),
+  ]) {
+    closeSettings.mockClear();
+    act(go);
+    expect(closeSettings).toHaveBeenCalled();
+  }
+  act(() => actions.setInboxOpen(true));
+  closeSettings.mockClear();
+  act(() => {
+    actions.setInboxOpen(false);
+    actions.setGithubIssuesOpen(false);
+    actions.setRailPlaceholder(undefined);
+  });
+  expect(result.current.destination.page).toBe("workspace");
+  expect(closeSettings).not.toHaveBeenCalled();
 });
 
 it("keeps coverage, history and the selected sidebar row in agreement", () => {

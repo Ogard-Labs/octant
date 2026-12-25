@@ -33,6 +33,7 @@ import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { buildChatMarkdownExport } from "./chatMarkdownExport";
+import { useChatTurnSender } from "./chatTurnSender";
 import { MoveToAccountDialog, type MoveToAccountDialogProps } from "./MoveToAccountDialog";
 import { MoveToProjectDialog, type MoveToProjectDialogProps } from "./MoveToProjectDialog";
 import "./chat-thread-actions.css";
@@ -111,6 +112,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
   const [refusal, setRefusal] = useState<string>();
   const [moveOpen, setMoveOpen] = useState(false);
   const [accountMoveOpen, setAccountMoveOpen] = useState(false);
+  const senderOf = useChatTurnSender();
   const handOffClient = useMemo(
     () =>
       resolveThreadHandOffClient({
@@ -146,6 +148,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
     }
     return buildChatMarkdownExport({
       view,
+      senderOf,
       ...(props.connectionStatus === undefined ? {} : { connectionStatus: props.connectionStatus }),
     });
   }

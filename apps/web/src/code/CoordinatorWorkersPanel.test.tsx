@@ -374,6 +374,8 @@ describe("branch combination preview from Workers panel", () => {
     const checkoutCoord = "30000000-0000-4000-8000-000000000001";
     const checkoutA = "30000000-0000-4000-8000-000000000002";
     const checkoutB = "30000000-0000-4000-8000-000000000003";
+    const workerCId = "20000000-0000-4000-8000-000000000004";
+    const checkoutC = "30000000-0000-4000-8000-000000000004";
     const bindingId = "40000000-0000-4000-8000-000000000001";
     const providerId = "50000000-0000-4000-8000-000000000001";
     const repoId = `repo_${"a".repeat(64)}`;
@@ -414,25 +416,28 @@ describe("branch combination preview from Workers panel", () => {
     const coordinatorThread = makeThread(coordinatorId, checkoutCoord, "Backlog", "octant/coord");
     const workerA = makeThread(workerAId, checkoutA, "API changes", "octant/api", coordinatorId);
     const workerB = makeThread(workerBId, checkoutB, "UI changes", "octant/ui", coordinatorId);
-    const previewBranches = vi.fn(async () => ({
-      kind: "preview" as const,
-      revision: "rev-1",
-      base: { branch: "main", commit: "1111111111111111111111111111111111111111" },
-      sources: [
-        {
-          branch: "octant/api",
-          commit: "2222222222222222222222222222222222222222",
-          state: "clean" as const,
-          dependsOn: [],
-        },
-        {
-          branch: "octant/ui",
-          commit: "3333333333333333333333333333333333333333",
-          state: "clean" as const,
-          dependsOn: [],
-        },
-      ],
-    }));
+    const workerC = makeThread(workerCId, checkoutC, "Docs", "octant/docs", coordinatorId);
+    const previewBranches = vi.fn(
+      async (): Promise<unknown> => ({
+        kind: "preview" as const,
+        revision: "rev-1",
+        base: { branch: "main", commit: "1111111111111111111111111111111111111111" },
+        sources: [
+          {
+            branch: "octant/api",
+            commit: "2222222222222222222222222222222222222222",
+            state: "clean" as const,
+            dependsOn: [],
+          },
+          {
+            branch: "octant/ui",
+            commit: "3333333333333333333333333333333333333333",
+            state: "clean" as const,
+            dependsOn: [],
+          },
+        ],
+      }),
+    );
     const putEvidence = vi.fn(async () => ({
       contentId: "60000000-0000-4000-8000-000000000001",
       digest: "b".repeat(64),
@@ -458,7 +463,7 @@ describe("branch combination preview from Workers panel", () => {
           projectName: "Octant",
           coordinatorThread,
           codeClient: { previewBranches, putEvidence, executeOperation } as never,
-          threads: [coordinatorThread, workerA, workerB],
+          threads: [coordinatorThread, workerA, workerB, workerC],
           checkouts: [
             {
               id: workerA.checkoutId,
@@ -486,13 +491,30 @@ describe("branch combination preview from Workers panel", () => {
               ownershipReceiptId: "70000000-0000-4000-8000-000000000002" as never,
               observedAt: ts as never,
             },
+            {
+              id: workerC.checkoutId,
+              repositoryId: repoId as never,
+              kind: "managed-worktree",
+              availability: "available",
+              head: {
+                kind: "branch",
+                name: "octant/docs" as never,
+                oid: "4444444444444444444444444444444444444444" as never,
+              },
+              ownershipReceiptId: "70000000-0000-4000-8000-000000000003" as never,
+              observedAt: ts as never,
+            },
           ],
         }}
         coordinatorThreadId={coordinatorId}
         coordinatorTitle="Backlog"
         now={NOW}
         source={{
-          rows: [row(workerAId, "in-review"), row(workerBId, "in-review")],
+          rows: [
+            row(workerAId, "in-review"),
+            row(workerBId, "finished"),
+            row(workerCId, "working"),
+          ],
           onOpenWorker: vi.fn(),
         }}
       />,
@@ -503,6 +525,25 @@ describe("branch combination preview from Workers panel", () => {
     await user.type(
       within(dialog).getByLabelText("Acceptance criteria"),
       "bun run test passes cleanly",
+    );
+    // A worker still running cannot be combined, so it is listed with its state
+    // and left out; the ones with a result are chosen.
+    expect(within(dialog).getByLabelText("Select octant/api from API changes")).toBeChecked();
+    expect(within(dialog).getByLabelText("Select octant/ui from UI changes")).toBeChecked();
+    const running = within(dialog).getByLabelText("Select octant/docs from Docs");
+    expect(running).not.toBeChecked();
+    expect(running).toBeDisabled();
+    expect(within(dialog).getByText(/^Working/)).toBeVisible();
+
+    // The host refuses a place in the order; the dialog names the worker.
+    previewBranches.mockResolvedValueOnce({
+      kind: "refused",
+      step: 2,
+      message: "This branch conflicts with the base branch.",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Check branches" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "UI changes: This branch conflicts with the base branch.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Check branches" }));
 

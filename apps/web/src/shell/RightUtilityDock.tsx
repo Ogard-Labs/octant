@@ -15,6 +15,7 @@ import { useTypographyProjection } from "../theme/TypographyProvider";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import type { PageIconState } from "./PageFavicon";
+import { useBehindSettings } from "./SettingsStage";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import {
   dockColumnIsFixed,
@@ -111,6 +112,7 @@ function useSheetFocus(
 
 export function RightUtilityDock(props: RightUtilityDockProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  const covered = useBehindSettings();
   // Maximized, the panel covers the thread column and keeps no handle: there
   // is nothing beside it to resize against.
   const maximized = useContext(PaneDockToolsContext)?.sidePanelMaximized === true;
@@ -299,7 +301,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
         aria-label="Side panel"
         className="right-utility-dock"
         data-sheet="true"
-        hidden={inspecting || undefined}
+        hidden={inspecting || covered || undefined}
         id="right-utility-dock"
         onKeyDown={closeOnEscape}
         ref={dock}
@@ -316,6 +318,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       className="right-utility-dock"
       data-dock-card-only={cardOnly ? "true" : undefined}
       data-maximized={maximized ? "true" : undefined}
+      hidden={covered || undefined}
       id="right-utility-dock"
       ref={dock}
     >

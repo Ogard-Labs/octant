@@ -277,8 +277,9 @@ import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
   applicationExists,
-  detectOpenInApplications,
+  applicationIconReader,
   launchFileInApplication,
+  listOpenInApplications,
   printedPathKind,
   launchOpenInApplication,
   openTerminalPathInApplicationFromServer,
@@ -4698,9 +4699,10 @@ function installIpcHandlers(): void {
     | {
         readonly at: number;
         readonly pathEnv: string | undefined;
-        readonly apps: ReturnType<typeof detectOpenInApplications>;
+        readonly apps: ReturnType<typeof listOpenInApplications>;
       }
     | undefined;
+  const readApplicationIcon = applicationIconReader((path) => app.getFileIcon(path));
   ipcMain.handle(IPC_CHANNELS.listOpenInApplications, (event) => {
     ownedWindowContext(event);
     const now = Date.now();
@@ -4712,10 +4714,11 @@ function installIpcHandlers(): void {
     ) {
       return openInApplicationsCache.apps;
     }
-    const apps = detectOpenInApplications({
+    const apps = listOpenInApplications({
       exists: applicationExists,
       homeDirectory: homedir(),
       platform: process.platform,
+      readIcon: readApplicationIcon,
       ...(pathEnv === undefined ? {} : { pathEnv }),
     });
     openInApplicationsCache = { at: now, pathEnv, apps };

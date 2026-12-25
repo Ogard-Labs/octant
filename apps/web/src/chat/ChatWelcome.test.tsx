@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fitAttachmentImage } from "../composer/attachmentImageFit";
 import { writeComposerSendKey } from "../composer/composerSendKey";
+import { noticePill, openNotices, shownNotice } from "../composer/composerNotices.test-support";
 import type { DraftStartStay } from "../composer/draftStartStay";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import {
@@ -431,6 +432,37 @@ describe("ChatWelcome", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The host is offline.");
   });
 
+  it("lets a failure be put away, down to the connection it also lost", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ChatWelcome errorMessage="The chat could not be created." onCreateChat={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("The chat could not be created.")).toBeNull();
+    rerender(
+      <ChatWelcome
+        errorMessage="The chat could not be created."
+        onCreateChat={vi.fn()}
+        onRetry={vi.fn()}
+        status="disconnected"
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Connection lost.");
+    expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
+  });
+
+  it("says the connection is lost before a file it could not take", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ChatWelcome onCreateChat={vi.fn()} status="ready" />);
+    await user.upload(
+      screen.getByLabelText("Choose attachment file"),
+      new File([], "empty.txt", { type: "text/plain" }),
+    );
+    expect(shownNotice()).toHaveTextContent("empty.txt is empty.");
+    rerender(<ChatWelcome onCreateChat={vi.fn()} status="disconnected" />);
+    expect(shownNotice()).toHaveTextContent("Connection lost.");
+  });
+
   it("disables creation and offers to reconnect when the host gives no error message", async () => {
     const user = userEvent.setup();
     const onCreateChat = vi.fn();
@@ -475,7 +507,7 @@ describe("ChatWelcome", () => {
     expect(onCreateChat.mock.calls[0]?.[4]).toMatchObject({ report: expect.any(Function) });
     expect(prompt).toHaveValue("");
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
-    expect(await screen.findByText(/started\./)).toBeInTheDocument();
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Thread started"));
 
     // A second start right away gets listed beside the first.
     await user.type(prompt, "Draft second topic");
@@ -483,10 +515,12 @@ describe("ChatWelcome", () => {
     await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(2));
     expect(onCreateChat.mock.calls[1]?.[0]).toBe("Draft second topic");
     expect(onCreateChat.mock.calls[1]?.[3]).toBeUndefined();
-    await waitFor(() => expect(screen.getAllByText(/started\./)).toHaveLength(2));
+    await waitFor(() => expect(noticePill()).toHaveTextContent("2 threads started"));
+    const messages = await openNotices(user);
+    await waitFor(() => expect(within(messages).getAllByText(/started\./)).toHaveLength(2));
 
-    await user.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText(/started\./)).toBeNull();
+    await user.click(within(messages).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/started/)).toBeNull();
   });
 
   it("with ⌘↩ always, ⌘⇧↩ starts a Chat thread and stays while Enter breaks the line", async () => {
@@ -558,8 +592,10 @@ describe("ChatWelcome", () => {
     await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(2));
     await user.type(prompt, "Next topic");
     await act(async () => refuse());
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Couldn't start 2 threads"));
+    const messages = await openNotices(user);
     await waitFor(() =>
-      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(2),
+      expect(within(messages).getAllByText(/The provider is not signed in\./)).toHaveLength(2),
     );
     expect(prompt).toHaveValue("Next topic");
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();

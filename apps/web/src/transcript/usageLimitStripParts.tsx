@@ -3,7 +3,6 @@ import type { ProviderUsageLimit, UsageResumeThreadState } from "@octant/contrac
 import { OctantButton } from "../ui/base/OctantButton";
 import { resetClock } from "./resetClock";
 import type { UsageLimitStripInput } from "./usageLimitStrip";
-import "./usage-limit-strip.css";
 
 // The strip's line and its actions, loaded with the first strip a thread
 // shows rather than with the window: a usage limit is rare, and the initial
@@ -94,7 +93,7 @@ export function usageLimitStripText(input: {
  * The time a strip part reads. A part given a fixed `now` (tests) keeps it;
  * otherwise it moves every 30 seconds and once more the moment the reset
  * arrives, so a countdown and the offers that need a reset still ahead never
- * outlive it while the strip sits parked above the composer.
+ * outlive it while the message stands at the composer.
  */
 function useStripNow(fixed: number | undefined, resetsAt: string | undefined): number {
   const [tick, setTick] = useState(() => Date.now());
@@ -118,7 +117,7 @@ function useStripNow(fixed: number | undefined, resetsAt: string | undefined): n
 const clockedReset = (limit: ProviderUsageLimit): string | undefined =>
   limit.kind === "billing" ? undefined : limit.resetsAt;
 
-/** The line itself, kept moving while it sits above the composer. */
+/** The line itself, kept moving while it stands at the composer. */
 export function UsageLimitStripLine(props: {
   readonly limit: ProviderUsageLimit;
   readonly provider: string;
@@ -128,7 +127,7 @@ export function UsageLimitStripLine(props: {
 }) {
   const now = useStripNow(props.now, clockedReset(props.limit));
   return (
-    <span className="usage-limit-strip">
+    <>
       {usageLimitStripText({
         limit: props.limit,
         provider: props.provider,
@@ -136,62 +135,73 @@ export function UsageLimitStripLine(props: {
         workflow: props.workflow,
         now,
       })}
-    </span>
+    </>
   );
 }
 
 /**
- * The strip's ways on, decided against the moving clock: Resume at reset and
- * Snooze leave the moment the reset passes, since the host would refuse both.
+ * The way on the line itself offers: the run that owns the turn, or the turn
+ * again now. A run's turn is continued from the run, never with a resume of
+ * the person's own, which the host refuses or which would supersede it. A
+ * billing stop offers nothing: no clock clears it, and nothing is there to
+ * resume.
  */
-export function UsageLimitStripActions(props: { readonly input: UsageLimitStripInput }) {
+export function UsageLimitStripFirstAction(props: { readonly input: UsageLimitStripInput }) {
+  const input = props.input;
+  if (input.ownerPending === true) return null;
+  if (input.onOpenRun !== undefined) {
+    return (
+      <OctantButton onClick={input.onOpenRun} size="sm" type="button" variant="secondary">
+        Open run
+      </OctantButton>
+    );
+  }
+  if (
+    input.limit.kind === "billing" ||
+    input.usageResume?.status === "dispatched" ||
+    input.onResumeNow === undefined
+  )
+    return null;
+  return (
+    <OctantButton onClick={input.onResumeNow} size="sm" type="button" variant="secondary">
+      Resume now
+    </OctantButton>
+  );
+}
+
+/**
+ * The other ways on, in the popover, decided against the moving clock: Resume
+ * at reset and Snooze leave the moment the reset passes, since the host would
+ * refuse both.
+ */
+export function UsageLimitStripMoreActions(props: { readonly input: UsageLimitStripInput }) {
   const input = props.input;
   const now = useStripNow(input.now, clockedReset(input.limit));
   if (input.ownerPending === true) return null;
-  const resume = input.usageResume;
   const ahead = resetIsAhead(input.limit, now);
-  if (input.onOpenRun !== undefined) {
-    // The run owns the turn: the person continues it from the run, never with
-    // a resume of their own, which the host refuses or which would supersede it.
-    return (
-      <span className="usage-limit-strip__actions">
-        <OctantButton onClick={input.onOpenRun} size="sm" type="button">
-          Open run
+  const status = input.usageResume?.status;
+  const waits = input.onOpenRun === undefined && input.limit.kind !== "billing";
+  return (
+    <>
+      {waits && status === "scheduled" && input.onCancelResume !== undefined ? (
+        <OctantButton onClick={input.onCancelResume} size="sm" type="button" variant="secondary">
+          Cancel resume
         </OctantButton>
-        {ahead && input.onSnoozeAtReset !== undefined ? (
-          <OctantButton onClick={input.onSnoozeAtReset} size="sm" type="button">
-            Snooze until reset
-          </OctantButton>
-        ) : null}
-      </span>
-    );
-  }
-  // A billing stop offers nothing: no clock clears it, and nothing to resume.
-  if (input.limit.kind === "billing") return null;
-  const scheduled = resume?.status === "scheduled";
-  const dispatched = resume?.status === "dispatched";
-  const actions = [
-    !dispatched && input.onResumeNow !== undefined ? (
-      <OctantButton key="now" onClick={input.onResumeNow} size="sm" type="button">
-        Resume now
-      </OctantButton>
-    ) : null,
-    scheduled && input.onCancelResume !== undefined ? (
-      <OctantButton key="cancel" onClick={input.onCancelResume} size="sm" type="button">
-        Cancel resume
-      </OctantButton>
-    ) : ahead && !scheduled && !dispatched && input.onScheduleResume !== undefined ? (
-      <OctantButton key="at-reset" onClick={input.onScheduleResume} size="sm" type="button">
-        Resume at reset
-      </OctantButton>
-    ) : null,
-    ahead && !dispatched && input.onSnoozeAtReset !== undefined ? (
-      <OctantButton key="snooze" onClick={input.onSnoozeAtReset} size="sm" type="button">
-        Snooze until reset
-      </OctantButton>
-    ) : null,
-  ].filter((action) => action !== null);
-  return actions.length === 0 ? null : (
-    <span className="usage-limit-strip__actions">{actions}</span>
+      ) : null}
+      {waits &&
+      ahead &&
+      status !== "scheduled" &&
+      status !== "dispatched" &&
+      input.onScheduleResume !== undefined ? (
+        <OctantButton onClick={input.onScheduleResume} size="sm" type="button" variant="secondary">
+          Resume at reset
+        </OctantButton>
+      ) : null}
+      {ahead && (!waits || status !== "dispatched") && input.onSnoozeAtReset !== undefined ? (
+        <OctantButton onClick={input.onSnoozeAtReset} size="sm" type="button" variant="secondary">
+          Snooze until reset
+        </OctantButton>
+      ) : null}
+    </>
   );
 }

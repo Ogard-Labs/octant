@@ -9,6 +9,7 @@ import { WorkThreadClientFailure } from "@octant/client-runtime/work-thread-clie
 import { applyWorkspaceOperation } from "@octant/domain";
 import {
   decodeMentionableThreadId,
+  decodeWorkSettingsUpdated,
   decodeWorkThread,
   decodeWorkThreadId,
   type AggregateVersion,
@@ -27,6 +28,7 @@ import type { ShellBootstrap } from "@octant/contracts/shell";
 import { decodeWindowId, decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { shownNotice } from "./composer/composerNotices.test-support";
 import {
   backFromLaunchHome,
   bootstrap,
@@ -66,6 +68,7 @@ import {
 } from "./composer/composerStashDraft";
 import * as stashStorage from "./composer/composerStashStore";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
+import { chooseFromPlus } from "./composer/plusMenuTestSupport";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
@@ -392,7 +395,10 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(prompt).toHaveValue(text));
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toEqual(["Another plan"]);
-    await user.click(welcome.getByRole("button", { name: "Saved drafts" }));
+    // With words in the box its one drafts button saves them; what was kept
+    // before is in the plus menu.
+    expect(welcome.queryByRole("button", { name: "Saved drafts" })).toBeNull();
+    await chooseFromPlus(user, "Saved drafts");
     const picker = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
     await user.click(picker.getByRole("button", { name: /Delete saved draft .*Another plan/ }));
     const confirm = await screen.findByRole("dialog", { name: "Delete this saved draft?" });
@@ -1183,6 +1189,46 @@ describe("New thread's drafts", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
   });
 
+  it("keeps the level picked for a Code draft with it in Saved drafts, and starts the next at its Project's", async () => {
+    const user = userEvent.setup();
+    const codeClient = codesRecordingCreates();
+    const directory = projectBootstrap();
+    render(
+      <App
+        codeClient={codeClient}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({
+          ...directory,
+          active: directory.active.map((project) => ({
+            ...project,
+            defaultPermissionMode: "ask-first" as const,
+          })),
+          availability: [],
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeDraftShellBootstrap(projectId))}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const access = () => screen.findByRole("button", { name: /^Access:/ });
+    const prompt = () => screen.getByRole("textbox", { name: "First message" });
+    await user.click(await access());
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Plan/ }));
+    await user.type(prompt(), "Read the parser");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(disk.saved.size).toBe(1));
+    await waitFor(() => expect(prompt()).toHaveValue(""));
+    await waitFor(async () => expect(await access()).toHaveAccessibleName("Access: Ask first"));
+    const saved = within(await screen.findByRole("region", { name: "Saved drafts" }));
+    await user.click(saved.getByRole("button", { name: /^Draft: Read the parser/ }));
+    await waitFor(() => expect(prompt()).toHaveValue("Read the parser"));
+    await waitFor(async () => expect(await access()).toHaveAccessibleName("Access: Plan"));
+  });
+
   it("keeps the draft on Save draft and opens a new one in the same Project", async () => {
     const user = userEvent.setup();
     render(
@@ -1774,7 +1820,10 @@ describe("New thread's drafts", () => {
       }),
     );
     const composer = await screen.findByRole("textbox", { name: "First message" });
-    await user.type(composer, "Half a thought");
+    // Typing goes on in the prompt, not on the button that opened the list.
+    await waitFor(() => expect(composer).toHaveFocus());
+    await user.keyboard("Half a thought");
+    expect(composer).toHaveValue("Half a thought");
 
     await user.click(
       await screen.findByRole("button", {
@@ -2112,6 +2161,163 @@ describe("Work scratch folders and Turn into project", () => {
       expect.objectContaining({ kind: "create-work-thread", projectId: workProjectId }),
     );
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  const workSettings = decodeWorkSettingsUpdated({
+    kind: "settings-updated",
+    settings: {
+      defaultAccess: "auto-accept-edits",
+      version: 1,
+      updatedAt: "2026-07-26T09:45:00.000Z",
+    },
+  }).settings;
+
+  it("starts a Work thread at the level chosen for it, and leaves the next one at its Project's", async () => {
+    const user = userEvent.setup();
+    const { workThreadClient, workTurnClient } = makeWorkClients();
+    render(
+      <App
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects({
+          active: [
+            workProjectSummary({
+              bindingRevisionId: scratchBindingRevisionId,
+              defaultPermissionMode: "ask-first",
+            }),
+          ],
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workDraftShellBootstrap())}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.click(await screen.findByRole("button", { name: "Access: Ask first" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Plan" }));
+    await user.type(prompt, "Read the plan");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(workThreadClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-work-thread",
+          projectId: workProjectId,
+          access: "plan",
+        }),
+      ),
+    );
+    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
+    await pressCompose(user, "New thread");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /Strategy Docs/,
+      }),
+    );
+    expect(await screen.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Ask first",
+    );
+  });
+
+  it("keeps the level picked for a Work draft with it: in Saved drafts, after a refused start and back", async () => {
+    const user = userEvent.setup();
+    const { workThreadClient, workTurnClient } = makeWorkClients();
+    workThreadClient.execute.mockRejectedValueOnce(
+      new WorkThreadClientFailure("Work Project binding changed.", 409),
+    );
+    render(
+      <App
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects({
+          active: [
+            workProjectSummary({
+              bindingRevisionId: scratchBindingRevisionId,
+              defaultPermissionMode: "ask-first",
+            }),
+          ],
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workDraftShellBootstrap())}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const access = () => screen.findByRole("button", { name: /^Access:/ });
+    const prompt = () => screen.getByRole("textbox", { name: "First message" });
+    const text = "Read the plan";
+    await user.click(await access());
+    await user.click(await screen.findByRole("menuitemradio", { name: "Plan" }));
+    await user.type(prompt(), text);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(disk.saved.size).toBe(1));
+    // The draft took its level along; the next one starts at its Project's.
+    await waitFor(() => expect(prompt()).toHaveValue(""));
+    await waitFor(async () => expect(await access()).toHaveAccessibleName("Access: Ask first"));
+
+    const openSaved = async () => {
+      const saved = within(await screen.findByRole("region", { name: "Saved drafts" }));
+      await user.click(saved.getByRole("button", { name: `Draft: ${text}, in Strategy Docs` }));
+      await waitFor(() => expect(prompt()).toHaveValue(text));
+      await waitFor(async () => expect(await access()).toHaveAccessibleName("Access: Plan"));
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+    };
+    await openSaved();
+    await restoreToSavedDrafts(user, "work", text);
+    await openSaved();
+    await waitFor(() => expect(workThreadClient.execute).toHaveBeenCalledTimes(2));
+    for (const [command] of workThreadClient.execute.mock.calls)
+      expect(command).toMatchObject({ kind: "create-work-thread", access: "plan" });
+  });
+
+  it("sends the default the Work composer shows, and starts nothing before it is known", async () => {
+    const user = userEvent.setup();
+    const { workThreadClient, workTurnClient } = makeWorkClients();
+    const settings = Promise.withResolvers<typeof workSettings>();
+    render(
+      <App
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects({
+          active: [workProjectSummary({ bindingRevisionId: scratchBindingRevisionId })],
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workDraftShellBootstrap())}
+        workThreadClient={{ ...workThreadClient, settings: () => settings.promise } as never}
+        workTurnClient={workTurnClient as never}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+    await user.type(prompt, "Read the plan");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(shownNotice()).toHaveTextContent(
+        "Threads are still loading on this computer. Try again in a moment.",
+      ),
+    );
+    expect(workThreadClient.execute).not.toHaveBeenCalled();
+    expect(prompt).toHaveValue("Read the plan");
+
+    await act(async () => settings.resolve(workSettings));
+    expect(await screen.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
+      "Access: Accept edits",
+    );
+    await user.click(screen.getByRole("button", { name: "Retry creating thread" }));
+    await waitFor(() =>
+      expect(workThreadClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "create-work-thread", access: "auto-accept-edits" }),
+      ),
+    );
   });
 
   it("starts a Work thread with No Project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {

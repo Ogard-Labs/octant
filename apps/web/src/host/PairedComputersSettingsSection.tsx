@@ -647,6 +647,8 @@ function PairedComputers({
       setCode(event.target.value);
       setCodeProblem(undefined);
     },
+    // Settings kept out of sight with typed text still in it empties this field.
+    "data-secret": "",
     placeholder: "Paste the pairing code",
     spellCheck: false,
     value: code,

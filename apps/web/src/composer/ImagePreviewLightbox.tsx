@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { DialogPresenceContext } from "../ui/base/OctantDialogPresence";
 import "./image-preview.css";
 
 export interface PreviewImage {
@@ -36,9 +37,11 @@ export default function ImagePreviewLightbox(props: ImagePreviewDialogProps) {
   const current = index === undefined ? undefined : images[index];
   const open = current !== undefined;
   const frame = useRef<HTMLDivElement>(null);
+  // Put away with its page under Settings, it leaves the window's keys alone.
+  const shown = useContext(DialogPresenceContext).open;
 
   useEffect(() => {
-    if (index === undefined) return;
+    if (index === undefined || !shown) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (images.length < 2) return;
       if (event.key === "ArrowRight") {
@@ -51,7 +54,7 @@ export default function ImagePreviewLightbox(props: ImagePreviewDialogProps) {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [images.length, index, onIndexChange]);
+  }, [images.length, index, onIndexChange, shown]);
 
   return (
     <OctantDialog

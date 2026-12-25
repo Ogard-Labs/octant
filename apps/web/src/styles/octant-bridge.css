@@ -123,7 +123,7 @@
   --oct-dur-fast: 0.1s;
   --oct-ease-color: cubic-bezier(0.4, 0, 0.2, 1);
   --oct-ease-motion: cubic-bezier(0.22, 1, 0.36, 1);
-  /* The spring a large surface settles on: Settings' sheet, a dialog, the
+  /* The spring a large surface settles on: a sheet, a dialog, the
      sidebar's slide, and nothing else. A damped spring (damping ratio 0.9)
      sampled into linear(): the spring is 90% of the way by 38% of the time
      and 99% by 57% (the stops, within a point or so of it), and never more
@@ -308,8 +308,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
    navigation row from 32px to 28px, the Settings section row from 52px to
-   44px (and a row's padding with it), the thread's gutter from 40px to 32px, and the composer's
-   prompt padding from 12px to 8px. Controls stay 28px: density changes room,
+   44px (and a row's padding with it), and the thread's gutter from 40px to
+   32px. Controls stay 28px: density changes room,
    never what is pressed. The values hang on properties so a feature stylesheet
    reads one name and never a density. */
 html[data-octant-density="compact"] {
@@ -317,7 +317,6 @@ html[data-octant-density="compact"] {
   --oct-thread-gutter: 32px;
   --oct-settings-section-row-h: 44px;
   --oct-settings-row-pad: 8px;
-  --oct-composer-prompt-pad: 8px;
 }
 
 html[data-octant-density="spacious"] {
@@ -325,7 +324,6 @@ html[data-octant-density="spacious"] {
   --oct-thread-gutter: 48px;
   --oct-settings-section-row-h: 60px;
   --oct-settings-row-pad: 16px;
-  --oct-composer-prompt-pad: 16px;
 }
 
 /* ─── text smoothing ────────────────────────────────────────────────

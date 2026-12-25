@@ -516,6 +516,11 @@ describe("the Code launch port's send", () => {
       operationId: claim.identity.operationId,
       sessionId: claim.identity.sessionId,
     });
+    // The turn is the workflow's, by the name its run started with.
+    expect(s.code.starts[0]?.options.sender).toEqual({
+      kind: "automation",
+      name: h.run(runId).started.workflow,
+    });
 
     // Code took up an existing session: its start names another one, and the turn is still the claim's.
     s.code.records.set(claim.identity.operationId, [

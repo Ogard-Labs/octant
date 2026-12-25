@@ -10,6 +10,7 @@ import type {
   ThreadExportOmission,
 } from "@octant/contracts/thread-export";
 import { canvasPublicTextDraftBytes } from "@octant/domain/canvas-share-policy";
+import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
 import { Schema } from "effect";
 
 const MAX_MESSAGES = 200;
@@ -33,7 +34,7 @@ function changeBlocks(changes: string): string[] {
 /** Takes only already-redacted export text. No evidence objects enter the Canvas. */
 export function buildThreadSnapshot(input: {
   readonly title: string;
-  readonly entries: readonly Pick<ThreadExportTranscriptEntry, "role" | "text">[];
+  readonly entries: readonly Pick<ThreadExportTranscriptEntry, "role" | "text" | "sender">[];
   readonly changes?: string;
   readonly omissions?: readonly ThreadExportOmission[];
 }) {
@@ -55,8 +56,14 @@ export function buildThreadSnapshot(input: {
   });
   if (input.title.trim().length > title.length) notes.push("Title truncated.");
   if (!input.entries.length) notes.push("No readable messages.");
-  const messages = input.entries.slice(-MAX_MESSAGES).map(({ role, text }) => {
-    const line = (role === "user" ? "You" : "Assistant") + "\n" + text;
+  const messages = input.entries.slice(-MAX_MESSAGES).map(({ role, text, sender }) => {
+    const speaker =
+      role !== "user"
+        ? "Assistant"
+        : sender === undefined
+          ? "You"
+          : MESSAGE_SENDER_KIND_LABELS[sender];
+    const line = speaker + "\n" + text;
     const mark = "… [message truncated]";
     return line.length <= CANVAS_MAX_TEXT_LENGTH
       ? line

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
 import { describe, expect, it, vi } from "vitest";
+import { ThreadPane } from "../shell/threadNotices.test-support";
 import { TerminalBrowserApprovalPrompt } from "./TerminalBrowserApprovalPrompt";
 
 const threadId = "11111111-1111-4111-8111-111111111111";
@@ -269,10 +270,12 @@ describe("TerminalBrowserApprovalPrompt", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says so when the request had already ended by the time the person answered", async () => {
+  it("says so in the thread's pill when the request had already ended by the time the person answered", async () => {
     const browser = client([approval()], false);
     render(
-      <TerminalBrowserApprovalPrompt client={browser} threadId={threadId} threadTitle="Thread" />,
+      <ThreadPane threadId={threadId}>
+        <TerminalBrowserApprovalPrompt client={browser} threadId={threadId} threadTitle="Thread" />
+      </ThreadPane>,
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
@@ -282,8 +285,10 @@ describe("TerminalBrowserApprovalPrompt", () => {
         decision: "denied",
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "The terminal's request to open https://example.com had already ended",
-    );
+    expect(
+      await screen.findByText(
+        /The terminal's request to open https:\/\/example\.com had already ended/,
+      ),
+    ).toBeVisible();
   });
 });

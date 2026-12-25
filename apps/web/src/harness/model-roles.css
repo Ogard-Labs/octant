@@ -21,7 +21,8 @@
 
 /* The roles stack by the width of the place that lists them, not the window's. */
 .native-harness-panel,
-.project-model-roles__role {
+.project-model-roles__role,
+.review-flow__role {
   container: model-roles / inline-size;
 }
 
@@ -353,7 +354,7 @@
   color: var(--muted-foreground);
 }
 
-@media (max-width: 640px) {
+@container model-roles (max-width: 640px) {
   .model-role__rank {
     flex-basis: 100%;
   }

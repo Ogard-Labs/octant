@@ -32,6 +32,7 @@ it.each([true, false])("keeps the folder opt-in with other edits %s", async (oth
             visible: true,
             busy: false,
             removedTurns: 2,
+            returnsMessage: true,
             onClose: vi.fn(),
             onRewind,
             files: {

@@ -1,16 +1,29 @@
 import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
-import { Mic, Stop, X } from "../ui/icons";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useComposerNoticeSink } from "../composer/ComposerNotice";
+import type { ComposerInputElement } from "../composer/ComposerInput";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { Mic, Stop } from "../ui/icons";
+import { appendTranscript } from "./appendTranscript";
+import {
+  ComposerDictationContext,
+  preloadDictationPill,
+  type ComposerDictation,
+} from "./composerDictation";
 import { useSpeechCapability } from "./SpeechCapabilityContext";
 import { useDictationShortcut } from "./useDictationShortcut";
-import { formatRecordingDuration, MAX_VOICE_RECORDING_MS, useVoiceRecorder } from "./voiceRecorder";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { MAX_VOICE_RECORDING_MS, useVoiceRecorder } from "./voiceRecorder";
 
 export interface ComposerVoiceButtonProps {
-  /** Receives the transcript; the caller appends it to its draft. Nothing is sent. */
-  readonly onTranscript: (transcript: string) => void;
+  /**
+   * The draft the words are for. A dictation belongs to it: when the composer
+   * turns to another thread or draft, the microphone stops and nothing lands.
+   */
+  readonly scope: string;
+  /** Receives what puts the words at the end of a draft. Nothing is sent. */
+  readonly onTranscript: (append: (draft: string) => string) => void;
   readonly disabled?: boolean | undefined;
   /** Optional BCP-47 hint forwarded to transcription. */
   readonly language?: string | undefined;
@@ -22,17 +35,25 @@ type Phase =
   | { readonly kind: "failed"; readonly message: string };
 
 /**
- * The microphone beside a composer's attach control. It exists only while the
- * host reports transcription `ready` and this browser can record; otherwise
- * the composer looks exactly as it did before voice shipped. A finished clip
- * goes to the host and comes back as text the caller appends — the person
- * still reads it and presses send.
+ * The microphone, just before Send. It exists only while the host reports
+ * transcription `ready` and this browser can record; otherwise the composer
+ * looks exactly as it did before voice shipped. Pressed again it stops: the
+ * finished clip goes to the host and comes back as text for the draft, and the
+ * person still reads it and presses send. Meanwhile the composer's pill says
+ * how it goes and Send waits, both through {@link ComposerDictationContext}.
  */
 export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
+  return <VoiceButton key={props.scope} {...props} />;
+}
+
+function VoiceButton(props: ComposerVoiceButtonProps) {
   const speech = useSpeechCapability();
   const recorder = useVoiceRecorder();
+  const { state } = recorder;
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
   const [dismissedFailure, setDismissedFailure] = useState<string | undefined>(undefined);
+  const [refusedSends, setRefusedSends] = useState(0);
+  const [outcome, setOutcome] = useState("");
   const requestId = useRef(0);
   const anchor = useRef<HTMLSpanElement>(null);
   const onTranscript = useRef(props.onTranscript);
@@ -42,22 +63,36 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
   const ready = speech.status.transcription.status === "ready" && client !== undefined;
 
   const finish = async () => {
-    const recording = await recorder.stop();
-    if (recording === undefined || client === undefined) return;
     const id = ++requestId.current;
+    // Said before the clip is closed, so Send never comes back in between.
     setPhase({ kind: "transcribing" });
+    const recording = await recorder.stop();
+    if (id !== requestId.current) return;
+    if (recording === undefined || client === undefined) {
+      setPhase({ kind: "ready" });
+      return;
+    }
     try {
       const transcript = await client.transcribe({
         audio: recording.audio,
         ...(props.language === undefined ? {} : { language: props.language }),
       });
       if (id !== requestId.current) return;
-      setPhase({ kind: "ready" });
       if (transcript.text.trim().length === 0) {
         setPhase({ kind: "failed", message: "Nothing was heard in that recording." });
         return;
       }
-      onTranscript.current(transcript.text);
+      const prompt = promptBeside(anchor.current);
+      const away = keyboardLeftWithDictation(anchor.current);
+      const follows = away || (prompt?.selectionEnd ?? 0) >= (prompt?.value.length ?? 0);
+      flushSync(() => {
+        setPhase({ kind: "ready" });
+        setOutcome(wordsAdded(transcript.text));
+        onTranscript.current((draft) => appendTranscript(props.scope, draft, transcript.text));
+      });
+      // The person goes on after the words, not before them.
+      if (follows) prompt?.setSelectionRange(prompt.value.length, prompt.value.length);
+      if (away) prompt?.focus();
     } catch (error) {
       if (id !== requestId.current) return;
       setPhase({
@@ -72,8 +107,7 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
 
   // The recorder stops a forgotten dictation itself; the clip is still
   // transcribed, because the words spoken before the limit were meant.
-  const overLimit =
-    recorder.state.kind === "recording" && recorder.elapsedMs >= MAX_VOICE_RECORDING_MS;
+  const overLimit = state.kind === "recording" && recorder.elapsedMs >= MAX_VOICE_RECORDING_MS;
   useEffect(() => {
     if (overLimit) void finish();
     // `finish` closes over the current recorder and client; re-running on
@@ -89,22 +123,22 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
       setPhase({ kind: "ready" });
     }
   }, [ready]);
+  // Nor in the draft another thread's composer holds by then.
+  useEffect(
+    () => () => {
+      requestId.current += 1;
+    },
+    [],
+  );
 
-  // Inside a thread composer the failure is said in its notice card, where it
-  // wraps; standing alone the control says it beside itself.
   const rawFailure =
     phase.kind === "failed"
       ? phase.message
-      : recorder.state.kind === "unavailable"
-        ? recorder.state.reason
+      : state.kind === "unavailable"
+        ? state.reason
         : undefined;
-  const failure =
-    rawFailure !== undefined && rawFailure !== dismissedFailure ? rawFailure : undefined;
-  const dismissFailure = () => {
-    setPhase((current) => (current.kind === "failed" ? { kind: "ready" } : current));
-    if (rawFailure !== undefined) setDismissedFailure(rawFailure);
-  };
-  const said = useComposerNoticeSink(
+  const failure = rawFailure === dismissedFailure ? undefined : rawFailure;
+  useComposerNoticeSink(
     "dictation",
     failure === undefined || !ready || !recorder.supported
       ? undefined
@@ -112,98 +146,159 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
           key: "dictation",
           tone: "warning",
           role: "alert",
+          title: "Couldn't dictate",
           text: failure,
-          action: (
-            <OctantButton onClick={dismissFailure} size="sm" type="button" variant="secondary">
-              Dismiss
-            </OctantButton>
-          ),
+          onDismiss: () => {
+            setPhase((current) => (current.kind === "failed" ? { kind: "ready" } : current));
+            setDismissedFailure(failure);
+          },
         },
   );
 
-  const recording = recorder.state.kind === "recording";
-  const busy = recorder.state.kind === "requesting" || phase.kind === "transcribing";
+  const recording = phase.kind !== "transcribing" && state.kind === "recording";
+  const starting = state.kind === "requesting";
+  const dictating =
+    phase.kind === "transcribing"
+      ? "transcribing"
+      : recording
+        ? "recording"
+        : starting
+          ? "starting"
+          : undefined;
+  const { cancel: cancelRecording, listen } = recorder;
+  const cancel = useCallback(() => {
+    if (keyboardLeftWithDictation(anchor.current)) promptBeside(anchor.current)?.focus();
+    requestId.current += 1;
+    cancelRecording();
+    setPhase({ kind: "ready" });
+    setOutcome("Dictation cancelled");
+  }, [cancelRecording]);
+  const refuseSend = useCallback(() => setRefusedSends((count) => count + 1), []);
   const begin = () => {
+    preloadDictationPill();
     setDismissedFailure(undefined);
     setPhase({ kind: "ready" });
+    setRefusedSends(0);
+    setOutcome("");
     void recorder.start();
   };
-  const cancel = () => {
-    requestId.current += 1;
-    recorder.cancel();
-    setPhase({ kind: "ready" });
-  };
+
+  const publish = useContext(ComposerDictationContext);
+  const startedAt = state.kind === "recording" ? state.startedAt : undefined;
+  useLayoutEffect(() => {
+    if (dictating === undefined) return undefined;
+    publish?.({
+      phase: dictating,
+      refusedSends,
+      refuseSend,
+      cancel,
+      ...(dictating === "recording" ? { startedAt, listen } : {}),
+    });
+    return () => publish?.(undefined);
+  }, [publish, dictating, startedAt, listen, refusedSends, refuseSend, cancel]);
+
   useDictationShortcut({
-    enabled: ready && recorder.supported && props.disabled !== true && !busy,
+    enabled: ready && recorder.supported && props.disabled !== true && dictating === undefined,
     recording,
-    starting: recorder.state.kind === "requesting",
+    starting,
+    active: dictating !== undefined,
     anchor,
     start: begin,
     stop: () => void finish(),
     cancel,
+    refuseSend,
   });
 
   if (!ready || !recorder.supported) return null;
-  const label = recording
-    ? "Stop dictating"
-    : phase.kind === "transcribing"
-      ? "Transcribing…"
-      : recorder.state.kind === "requesting"
-        ? "Starting microphone…"
-        : "Dictate message";
-
   return (
     <span className="composer-voice" ref={anchor}>
-      {recording ? (
-        <>
-          <OctantButton
-            aria-label="Cancel dictating"
-            className="composer-voice__cancel"
-            onClick={cancel}
-            size="icon-sm"
-            title="Cancel dictating (Esc)"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" size={16} />
-          </OctantButton>
-          <span aria-live="off" className="composer-voice__timer">
-            {formatRecordingDuration(recorder.elapsedMs)}
-          </span>
-        </>
-      ) : null}
-      <OctantButton
-        aria-label={label}
-        aria-pressed={recording}
-        className="composer-voice__button"
-        data-recording={recording ? "true" : undefined}
-        disabled={!recording && (props.disabled === true || busy)}
-        onClick={() => {
-          if (recording) {
-            void finish();
-            return;
-          }
-          begin();
+      <MicrophoneButton
+        disabled={props.disabled === true}
+        onPress={() => {
+          if (recording) void finish();
+          else begin();
         }}
-        size="icon"
-        title={label}
-        type="button"
-        variant={recording ? "destructive" : "ghost"}
-      >
-        {busy ? (
-          <OctantSpinner />
-        ) : recording ? (
-          <Stop aria-hidden="true" size={16} weight="fill" />
-        ) : (
-          <Mic aria-hidden="true" size={16} />
-        )}
-      </OctantButton>
-      {failure === undefined || said ? null : (
-        /* ui-boundary-exception: compact-status */
-        <span className="composer-voice__error" role="alert">
-          {failure}
-        </span>
-      )}
+        phase={dictating}
+      />
+      <span className="sr-only" role="status">
+        {outcome}
+      </span>
     </span>
+  );
+}
+
+/**
+ * The control itself: a microphone, the stop while one records, and a spinner
+ * while it starts or its clip is read. The keyboard stays on it while it waits.
+ */
+export function MicrophoneButton({
+  phase,
+  disabled = false,
+  onPress,
+}: {
+  readonly phase: ComposerDictation["phase"] | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly onPress: () => void;
+}) {
+  const recording = phase === "recording";
+  const waiting = phase === "starting" || phase === "transcribing";
+  const label = recording
+    ? "Stop dictating"
+    : phase === "transcribing"
+      ? "Turning speech into text…"
+      : phase === "starting"
+        ? "Starting microphone…"
+        : "Dictate message";
+  return (
+    <OctantButton
+      aria-label={label}
+      aria-pressed={recording}
+      className="composer-voice__button"
+      data-recording={recording ? "true" : undefined}
+      disabled={waiting || (!recording && disabled)}
+      focusableWhenDisabled={waiting}
+      onClick={onPress}
+      size="icon"
+      title={label}
+      type="button"
+      variant="ghost"
+    >
+      {waiting ? (
+        <OctantSpinner />
+      ) : recording ? (
+        <Stop aria-hidden="true" size={16} weight="fill" />
+      ) : (
+        <Mic aria-hidden="true" size={16} />
+      )}
+    </OctantButton>
+  );
+}
+
+/** What was added, for a person who cannot see it land in the prompt. */
+function wordsAdded(transcript: string): string {
+  if (typeof Intl.Segmenter !== "function") return "Words added";
+  const segments = new Intl.Segmenter(undefined, { granularity: "word" }).segment(transcript);
+  const count = [...segments].filter((segment) => segment.isWordLike === true).length;
+  return `Added ${String(count)} ${count === 1 ? "word" : "words"}`;
+}
+
+function promptBeside(anchor: HTMLElement | null): ComposerInputElement | undefined {
+  const composer = anchor?.closest(".composer");
+  return composer?.querySelector<ComposerInputElement>(".composer-input") ?? undefined;
+}
+
+/**
+ * Whether the keyboard is on a control that ends with the dictation, or on
+ * nothing: it then goes to the prompt, where the words are read and sent. A
+ * finger is left alone, since focus would raise the on-screen keyboard.
+ */
+function keyboardLeftWithDictation(anchor: HTMLElement | null): boolean {
+  if (globalThis.matchMedia?.("(pointer: coarse)").matches === true) return false;
+  const at = document.activeElement;
+  return (
+    at === null ||
+    at === document.body ||
+    anchor?.contains(at) === true ||
+    at.closest(".dictation-pill") !== null
   );
 }

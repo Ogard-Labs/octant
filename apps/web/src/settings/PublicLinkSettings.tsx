@@ -153,6 +153,7 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
             {...(addressProblem === undefined
               ? {}
               : { "aria-describedby": `${urlId}-error`, "aria-invalid": true })}
+            data-text-saved={!changedUrl}
             disabled={busy}
             id={urlId}
             onChange={(event) => {

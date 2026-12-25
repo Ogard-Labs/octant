@@ -199,12 +199,14 @@ import {
   type PullRequestTemplateRead,
 } from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
   type CodeConversationWindowRead,
   type CodeTurnStepsRead,
   type CodeOperationEventAuthor,
+  type CodeStopRequester,
 } from "./codeOperationEventStore";
 import { chooseCodeForkPoint, codeThreadTurns } from "./codeForkPoint";
 import {
@@ -261,6 +263,9 @@ import {
   type CodeToolAskAnswer,
   type CodeTurnPendingRequest,
 } from "./codeOperationService";
+import type { olderFollowUpSenders } from "../automation/automationMessageSender";
+import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
+import { turnsWithReadableSenders } from "./codeTurnSenders";
 import type { CodeAttachmentStore } from "./codeAttachmentStore";
 import type { PullRequestWatchPort } from "./pullRequestWatchPort";
 import type { PullRequestCiPort, PullRequestCiRerunPlanSummary } from "./pullRequestCiPort";
@@ -514,6 +519,8 @@ export interface CodeOperationRuntimeOptions {
     readonly threadId: string;
     readonly operationId: string;
   }) => CodeOperationOwnership;
+  /** Who sent a follow-up turn journaled before a turn kept its sender. */
+  readonly olderFollowUpSenders?: ReturnType<typeof olderFollowUpSenders>;
   readonly projectHooksBeforeCommit?: CodeOperationServiceOptions["projectHooksBeforeCommit"];
   readonly onProjectHookTurnSettled?: (input: {
     readonly windowId: WindowId;
@@ -2095,6 +2102,15 @@ export function createCodeOperationRuntime(
   });
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    stoppedTurn: (threadId) => {
+      const latest = options.persistence
+        .readCodeRuntimeWorks(threadId)
+        .filter(({ work }) => work.kind === "provider-turn")
+        .at(-1);
+      return latest?.work.state === "waiting"
+        ? readCodeProviderTurnRecordedState(options.persistence.journal, String(latest.work.id))
+        : undefined;
+    },
     ...(options.repositoryHost === undefined ? {} : { repositoryHost: options.repositoryHost }),
     ...(options.admittedGithubHosts === undefined
       ? {}
@@ -3722,26 +3738,42 @@ export function createCodeOperationRuntime(
       if (!(await options.windowAccess.canAccessProject(windowId, thread.projectId))) {
         throw new CodeOperationServiceError("unauthorized");
       }
-      return events.conversation({
+      const page = events.conversation({
         threadId,
         afterCursor,
         limit,
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
       });
+      return {
+        ...page,
+        turns: turnsWithReadableSenders(
+          page.turns,
+          options.evidence,
+          options.olderFollowUpSenders?.(String(threadId)),
+        ),
+      };
     },
     conversationForHostExport: async (threadId, afterCursor, limit) => {
       const thread = options.persistence.readCodeThread(threadId);
       if (thread === undefined || thread.id !== threadId) {
         throw new CodeOperationServiceError("invalid");
       }
-      return events.conversation({
+      const page = events.conversation({
         threadId,
         afterCursor,
         limit,
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
       });
+      return {
+        ...page,
+        turns: turnsWithReadableSenders(
+          page.turns,
+          options.evidence,
+          options.olderFollowUpSenders?.(String(threadId)),
+        ),
+      };
     },
     conversationWindow: async (windowId, threadId, request) => {
       const thread = options.persistence.readCodeThread(threadId);
@@ -3751,7 +3783,7 @@ export function createCodeOperationRuntime(
       if (!(await options.windowAccess.canAccessProject(windowId, thread.projectId))) {
         throw new CodeOperationServiceError("unauthorized");
       }
-      return events.conversationWindow({
+      const read = events.conversationWindow({
         threadId,
         limit: request.limit,
         ...(request.before === undefined ? {} : { before: request.before }),
@@ -3759,6 +3791,19 @@ export function createCodeOperationRuntime(
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
       });
+      return read.status !== "ok"
+        ? read
+        : {
+            ...read,
+            window: {
+              ...read.window,
+              turns: turnsWithReadableSenders(
+                read.window.turns,
+                options.evidence,
+                options.olderFollowUpSenders?.(String(threadId)),
+              ),
+            },
+          };
     },
     turnSteps: async (windowId, threadId, operationId, request) => {
       const thread = options.persistence.readCodeThread(threadId);
@@ -4636,8 +4681,8 @@ interface ActiveTurn {
   asked?: boolean;
   /** Includes completed and automatic asks that leave nothing to settle. */
   hostAsked?: boolean;
-  /** A person's Stop preceded shutdown, even if its best-effort journal marker failed. */
-  stopRequestedByPerson?: true;
+  /** A Stop command preceded shutdown, even if its best-effort journal marker failed. */
+  stopRequested?: true;
   /** Set when the host's shutdown stopped the turn; it journals no outcome of its own. */
   shutDown?: boolean;
   /**
@@ -8687,17 +8732,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
-   * Journals that the person asked to stop this turn, so the `interrupted`
-   * that follows reads as their cancellation and not a cut-off. A lost marker
-   * must never hold back the Stop itself.
+   * Journals that someone asked to stop this turn, so the `interrupted` that
+   * follows reads as a cancellation and not a cut-off. A lost marker must never
+   * hold back the Stop itself.
    */
   #journalTurnStopRequested(
     active: ActiveTurn,
-    requestedBy: "person" | undefined,
+    requestedBy: CodeStopRequester | undefined,
     requestedAs: CodeOperationEventAuthor | undefined,
   ): void {
-    if (requestedBy !== "person") return;
-    active.stopRequestedByPerson = true;
+    if (requestedBy === undefined) return;
+    active.stopRequested = true;
     try {
       const frame = this.#appendTurnEvent(active, {
         event: { kind: "conversation-turn-stop-requested" },
@@ -8705,7 +8750,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       });
       active.cursor = frame.cursor;
     } catch {
-      // Best effort only: the person's Stop still proceeds.
+      // Best effort only: the Stop still proceeds.
     }
   }
 
@@ -8713,7 +8758,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     readonly thread: CodeThread;
     readonly checkoutRoot: string;
     readonly turnOperationId: CodeOperationId;
-    readonly stopRequestedBy?: "person";
+    readonly stopRequestedBy?: CodeStopRequester;
     readonly stopRequestedAs?: CodeOperationEventAuthor;
   }) {
     const active = this.#owned(input.thread, input.checkoutRoot);
@@ -8743,7 +8788,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     if (this.#owned(input.thread, input.checkoutRoot) !== active) return turnState("interrupted");
     const lostText = this.#flushBeforeStop(active);
-    const forcedMessage = "The provider attempt was stopped by force.";
+    const forcedMessage =
+      input.stopRequestedBy === "person"
+        ? "The provider attempt was stopped by force."
+        : STOPPED_BY_ANOTHER;
     active.interruptMessage =
       lostText === undefined ? forcedMessage : `${forcedMessage} ${lostText}`;
     active.state = "interrupted";
@@ -8779,6 +8827,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       });
     }
     this.#journalTurnStopRequested(active, input.stopRequestedBy, input.stopRequestedAs);
+    // The runner's own sentence for a cancelled turn is the person's Stop.
+    if (input.stopRequestedBy !== "person") active.interruptMessage ??= STOPPED_BY_ANOTHER;
     const lostText = this.#flushBeforeStop(active);
     if (lostText !== undefined) {
       active.interruptMessage =
@@ -11253,10 +11303,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   ): void {
     if (active.shutDown === true) {
       if (this.#settleJournaledOutcome(active)) return;
-      // The runner can confirm a person's Stop without a provider event, then
+      // The runner can confirm a Stop without a provider event, then
       // wait for changed files while the host quits. Keep that answer. An
       // interruption caused by shutdown alone must remain restartable.
-      if (active.stopRequestedByPerson !== true || outcome !== "interrupted") return;
+      if (active.stopRequested !== true || outcome !== "interrupted") return;
     }
     if (outcome === "completed" && active.deltaFlushFailure !== undefined) {
       outcome = "failed";
@@ -11774,6 +11824,7 @@ function normalizedOperationEvent(
       ...(event.status === "completed" && event.routine !== undefined
         ? { routine: event.routine }
         : {}),
+      ...(event.sentMessages === undefined ? {} : { sentMessages: event.sentMessages }),
       ...(event.status === "completed" && event.canvasPreview !== undefined
         ? { canvasPreview: event.canvasPreview }
         : {}),

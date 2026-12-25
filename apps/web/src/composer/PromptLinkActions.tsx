@@ -17,10 +17,7 @@ export function isNightlyWindow(): boolean {
  * composer's + menu. Only the words travel; in a thread's composer the
  * Project, provider and model are the thread's.
  */
-export function usePromptLinkActions(binding: ComposerStashBinding): {
-  readonly alone: ReturnType<typeof action>;
-  readonly withProject: ReturnType<typeof action>;
-} {
+export function usePromptLinkActions(binding: ComposerStashBinding): void {
   const { projects, instances } = useContext(PromptLinkScopeContext);
   // Why the last Copy made no link, and for which words: the notice leaves
   // once the words change.
@@ -81,19 +78,21 @@ export function usePromptLinkActions(binding: ComposerStashBinding): {
       onSelect: () => void copy(input),
     };
   }
-  const aloneAction = action("Copy prompt link", alone);
-  const withProjectAction = action("Copy prompt link with Project and model", withProject);
-  useRegisterComposerMenuAction("composer-prompt-link", aloneAction);
-  useRegisterComposerMenuAction("composer-prompt-link-with-project", withProjectAction);
+  useRegisterComposerMenuAction("composer-prompt-link", action("Copy prompt link", alone));
+  useRegisterComposerMenuAction(
+    "composer-prompt-link-with-project",
+    action("Copy prompt link with Project and model", withProject),
+  );
   useComposerNoticeSink(
     "composer-prompt-link",
     refused !== undefined && refused.words === words
       ? {
           key: "composer-prompt-link",
+          title: "Couldn't copy the link",
           text: refused.text,
           tone: "warning",
+          onDismiss: () => setRefused(undefined),
         }
       : undefined,
   );
-  return { alone: aloneAction, withProject: withProjectAction };
 }

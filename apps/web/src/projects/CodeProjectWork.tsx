@@ -7,12 +7,18 @@ import type { CodeProjectReportPage, CodeThread, CodeThreadId } from "@octant/co
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
-import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
+import {
+  decodeMentionableThreadId,
+  type MentionableThreadId,
+  type ThreadBoardPullRequestIdentity,
+} from "@octant/contracts";
+import { formatThreadMentionChip } from "@octant/domain";
 import { modelRoleNamesFor } from "@octant/domain/model-role-names";
 import {
   RUN_STATUS_PRESENTATION,
   WORKER_STATE_PRESENTATION,
 } from "@octant/theme/work-presentation";
+import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
 import { coordinatorWorkerState } from "../code/coordinatorWorkerPanel";
 import { PullRequestChip } from "../code/PullRequestChip";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
@@ -84,7 +90,10 @@ async function dispatchCodeTurnPrompt(
   client: CodeClient,
   target: Pick<CodeThread, "id" | "checkoutId">,
   prompt: string,
-  options?: { readonly typedByPerson?: boolean },
+  options?: {
+    readonly typedByPerson?: boolean;
+    readonly threadMentionIds?: ReadonlyArray<MentionableThreadId>;
+  },
 ): Promise<void> {
   const reference = await client.putEvidence(target.id, prompt);
   const outcome = await client.executeOperation({
@@ -95,6 +104,9 @@ async function dispatchCodeTurnPrompt(
     checkoutId: target.checkoutId,
     sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
     prompt: reference,
+    ...(options?.threadMentionIds === undefined
+      ? {}
+      : { threadMentionIds: options.threadMentionIds }),
   });
   if (outcome.kind === "operation-failed") {
     throw new Error(outcome.failure.message || "The message was refused.");
@@ -184,6 +196,21 @@ export function CodeProjectWork(props: {
     readonly reportId: string;
     readonly message: string;
   }>();
+  // The reports a review was asked for from this view; the reviewer's own
+  // report is what stays.
+  const [reviewRequested, setReviewRequested] = useState<ReadonlySet<string>>(new Set());
+  // A keyboard user's place: when the control they pressed goes away, the
+  // report it stood on takes the focus instead of the page.
+  const articles = useRef(new Map<string, HTMLElement>());
+  const pressed = useRef<{ readonly control: HTMLElement; readonly reportId: string }>(undefined);
+  const followUpButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (pressed.current === undefined || pressed.current.control.isConnected) return;
+    const { reportId } = pressed.current;
+    pressed.current = undefined;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    articles.current.get(reportId)?.focus({ preventScroll: true });
+  });
   const request = useRef<AbortController>(null);
 
   const loaded = useRef({ projectId, sequence: reportSequence, pages: 1 });
@@ -286,17 +313,28 @@ export function CodeProjectWork(props: {
   );
   const byId = new Map(projectThreads.map((thread) => [thread.threadId, thread]));
   const workers = projectThreads.filter((thread) => thread.coordinatorThreadId !== undefined);
-  const needsYou = workers.filter((worker) => worker.awaitingInput === true).length;
-  const working = workers.filter((worker) => worker.executing === true).length;
+  const needsPerson = (worker: CodeThreadNavigationItem | undefined): boolean =>
+    worker !== undefined && coordinatorWorkerState(worker) === "needs-you";
+  const needsYou = workers.filter(needsPerson).length;
+  const working = workers.filter((worker) => coordinatorWorkerState(worker) === "working").length;
   const filteredReports = reports.filter((report) => {
     if (reportFilter === "all") return true;
     const worker = byId.get(report.workerId);
-    if (reportFilter === "needs-you") return worker?.awaitingInput === true;
+    if (reportFilter === "needs-you") return needsPerson(worker);
     if (reportFilter === "mine") return worker?.coordinatorThreadId === conversationId;
     return (
       worker?.coordinatorThreadId !== undefined && worker.coordinatorThreadId !== conversationId
     );
   });
+  // A worker can wait before it has reported anything, so the filter lists it
+  // by itself: the line above counts it, and an empty list contradicted that.
+  const waitingWithoutReport =
+    reportFilter === "needs-you"
+      ? workers.filter(
+          (worker) =>
+            needsPerson(worker) && !reports.some((report) => report.workerId === worker.threadId),
+        )
+      : [];
   function coordinatorFor(workerId: CodeThreadId, place: "roster" | "report") {
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === conversationId)
@@ -381,10 +419,20 @@ export function CodeProjectWork(props: {
           await dispatchCodeTurnPrompt(
             props.client,
             owner,
-            `Start a cross-provider Reviewer worker reviewing "${String(workerId)}@${String(props.projectId)}" for "${title}" and report findings back here.`,
+            `Start a Reviewer worker from another provider to review ${formatThreadMentionChip(title)}, and report its findings here.`,
+            { threadMentionIds: [decodeMentionableThreadId(String(workerId))] },
           );
         }
       : undefined);
+  // The button that opened the field takes the focus back, unless the person
+  // went on somewhere else while the message was being sent.
+  function closeFollowUp() {
+    const report = followUpButton.current?.closest("article");
+    const focused = document.activeElement;
+    if (focused === document.body || report?.contains(focused)) followUpButton.current?.focus();
+    setFollowUpTarget(undefined);
+    setFollowUpText("");
+  }
   const links = (id: CodeThreadId, title: string) => (
     <>
       <OctantButton onClick={() => props.onOpen(id, title)} size="sm" title={title} variant="ghost">
@@ -400,15 +448,26 @@ export function CodeProjectWork(props: {
       </OctantButton>
     </>
   );
+  const workerRow = (worker: CodeThreadNavigationItem) => {
+    const standing = WORKER_STATE_PRESENTATION[coordinatorWorkerState(worker)];
+    return (
+      <li className="project-work__worker" key={worker.threadId}>
+        {links(worker.threadId, worker.title)}
+        <span className="project-work__worker-state oct-meta">
+          <StatusMark state={standing} />
+          <span>
+            {standing.label} · {coordinatorFor(worker.threadId, "roster")}
+          </span>
+        </span>
+      </li>
+    );
+  };
   return (
     <section className="project-work thread-column" aria-label="Project work">
       <div className="project-work__intro">
-        <p className="oct-row-detail">
-          The Project coordinator answers questions here, delegates work and gathers reports from
-          across the Project.
-        </p>
+        <p className="oct-row-detail">{PROJECT_COORDINATOR_INTRO}</p>
         {props.onNewCoordinator === undefined ? null : (
-          <OctantButton size="sm" variant="ghost" onClick={props.onNewCoordinator}>
+          <OctantButton size="sm" variant="outline" onClick={props.onNewCoordinator}>
             New coordinator
           </OctantButton>
         )}
@@ -429,22 +488,7 @@ export function CodeProjectWork(props: {
           }
           summaryClassName="oct-row-detail"
         >
-          <ul className="project-work__workers">
-            {workers.map((worker) => {
-              const standing = WORKER_STATE_PRESENTATION[coordinatorWorkerState(worker)];
-              return (
-                <li className="project-work__worker" key={worker.threadId}>
-                  {links(worker.threadId, worker.title)}
-                  <span className="project-work__worker-state oct-meta">
-                    <StatusMark state={standing} />
-                    <span>
-                      {standing.label} · {coordinatorFor(worker.threadId, "roster")}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <ul className="project-work__workers">{workers.map(workerRow)}</ul>
         </OctantCollapsible>
       )}
       {reports.length > 0 && (
@@ -468,7 +512,12 @@ export function CodeProjectWork(props: {
               </OctantToggleGroup>
             ) : null}
           </div>
-          {filteredReports.length === 0 ? (
+          {waitingWithoutReport.length === 0 ? null : (
+            <ul aria-label="Workers that need you" className="project-work__workers">
+              {waitingWithoutReport.map(workerRow)}
+            </ul>
+          )}
+          {filteredReports.length === 0 && waitingWithoutReport.length === 0 ? (
             <p className="oct-row-detail project-work__no-match">
               No reports match this filter.{" "}
               <OctantButton
@@ -484,13 +533,18 @@ export function CodeProjectWork(props: {
             filteredReports.map((report, index) => {
               const reportId = String(report.operationId);
               const worker = byId.get(report.workerId);
+              const settled = worker?.completedAt !== undefined || worker?.markedDone === true;
+              const answers = [
+                ...(needsPerson(worker) ? [WORKER_STATE_PRESENTATION["needs-you"].label] : []),
+                ...(settled ? [WORKER_STATE_PRESENTATION.settled.label] : []),
+                ...(reviewRequested.has(reportId) ? ["Review requested"] : []),
+              ];
               const pr = worker?.pullRequestSummaries?.items[0];
               const canSettle =
                 props.onSettleWorker !== undefined &&
                 worker !== undefined &&
                 worker.coordinatorThreadId === conversationId &&
-                worker.completedAt === undefined &&
-                worker.markedDone !== true &&
+                !settled &&
                 worker.executing !== true &&
                 report.state === "completed";
               const canFollowUp =
@@ -498,6 +552,8 @@ export function CodeProjectWork(props: {
               const canRequestReview =
                 requestReview !== undefined &&
                 worker !== undefined &&
+                !settled &&
+                !reviewRequested.has(reportId) &&
                 worker.executing !== true &&
                 report.state === "completed" &&
                 (props.onRequestReview !== undefined
@@ -505,7 +561,15 @@ export function CodeProjectWork(props: {
                   : reviewCoordinatorFor(report.workerId) !== undefined);
               const followUpOpen = followUpTarget === reportId;
               return (
-                <article key={report.operationId} ref={index === 0 ? latestResult : undefined}>
+                <article
+                  key={report.operationId}
+                  ref={(element) => {
+                    if (element === null) articles.current.delete(reportId);
+                    else articles.current.set(reportId, element);
+                    if (index === 0) latestResult.current = element;
+                  }}
+                  tabIndex={-1}
+                >
                   <header>
                     {links(report.workerId, report.title)}
                     <span className="oct-meta min-w-0 max-w-full">
@@ -513,16 +577,14 @@ export function CodeProjectWork(props: {
                     </span>
                   </header>
                   <div className="project-work__facts">
-                    <span className="project-work__outcome">
+                    <span aria-live="polite" className="project-work__outcome">
                       {report.state === "ambiguous" ? null : (
                         <StatusMark state={RUN_STATUS_PRESENTATION[report.state]} />
                       )}
                       {report.state === "ambiguous"
                         ? "Outcome unknown"
                         : RUN_STATUS_PRESENTATION[report.state].label}
-                      {worker?.awaitingInput === true
-                        ? ` · ${WORKER_STATE_PRESENTATION["needs-you"].label}`
-                        : ""}
+                      {answers.map((answer) => ` · ${answer}`).join("")}
                     </span>
                     <ReportChanges evidence={report.evidence} />
                     {pr === undefined ? null : (
@@ -542,10 +604,12 @@ export function CodeProjectWork(props: {
                       {canFollowUp ? (
                         <OctantButton
                           aria-expanded={followUpOpen}
-                          onClick={() => {
+                          onClick={(event) => {
+                            pressed.current = { control: event.currentTarget, reportId };
                             setFollowUpTarget(followUpOpen ? undefined : reportId);
                             setFollowUpText("");
                           }}
+                          ref={followUpOpen ? followUpButton : undefined}
                           size="sm"
                           type="button"
                           variant="ghost"
@@ -556,10 +620,15 @@ export function CodeProjectWork(props: {
                       {canRequestReview ? (
                         <OctantButton
                           disabled={reviewingId === String(report.workerId)}
-                          onClick={() => {
+                          focusableWhenDisabled
+                          onClick={(event) => {
+                            pressed.current = { control: event.currentTarget, reportId };
                             setReviewingId(String(report.workerId));
                             setActionError(undefined);
                             void Promise.resolve(requestReview?.(report.workerId, report.title))
+                              .then(() =>
+                                setReviewRequested((current) => new Set(current).add(reportId)),
+                              )
                               .catch((error: unknown) =>
                                 setActionError({
                                   reportId,
@@ -578,7 +647,9 @@ export function CodeProjectWork(props: {
                       {canSettle ? (
                         <OctantButton
                           disabled={settlingId === String(report.workerId)}
-                          onClick={() => {
+                          focusableWhenDisabled
+                          onClick={(event) => {
+                            pressed.current = { control: event.currentTarget, reportId };
                             setSettlingId(String(report.workerId));
                             setActionError(undefined);
                             void Promise.resolve(props.onSettleWorker?.(report.workerId))
@@ -610,10 +681,7 @@ export function CodeProjectWork(props: {
                         setSendingFollowUp(true);
                         setActionError(undefined);
                         void Promise.resolve(sendFollowUp?.(report.workerId, trimmed))
-                          .then(() => {
-                            setFollowUpTarget(undefined);
-                            setFollowUpText("");
-                          })
+                          .then(closeFollowUp)
                           .catch((error: unknown) =>
                             setActionError({
                               reportId,
@@ -625,27 +693,26 @@ export function CodeProjectWork(props: {
                     >
                       <OctantInput
                         aria-label={`Follow-up for ${report.title}`}
+                        autoFocus
                         onChange={(event) => setFollowUpText(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                          event.stopPropagation();
+                          closeFollowUp();
+                        }}
                         placeholder={`Send a follow-up to ${report.title}`}
                         value={followUpText}
                       />
                       <OctantButton
                         disabled={sendingFollowUp || followUpText.trim().length === 0}
+                        focusableWhenDisabled
                         size="sm"
                         type="submit"
                         variant="secondary"
                       >
                         Send
                       </OctantButton>
-                      <OctantButton
-                        onClick={() => {
-                          setFollowUpTarget(undefined);
-                          setFollowUpText("");
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
+                      <OctantButton onClick={closeFollowUp} size="sm" type="button" variant="ghost">
                         Cancel
                       </OctantButton>
                     </form>
@@ -741,6 +808,12 @@ function ProjectBrief(props: {
       summaryClassName="oct-row-detail"
     >
       {loading ? <p className="oct-meta">Loading the brief</p> : null}
+      {details !== undefined &&
+      !details.projectInstructions &&
+      !details.orchestrationInstructions &&
+      (details.memoryItems ?? []).length === 0 ? (
+        <p className="oct-meta">No memory or instructions yet.</p>
+      ) : null}
       <dl className="project-work__brief-facts">
         {details?.modelRoles === undefined || details.modelRoles.length === 0 ? null : (
           <>

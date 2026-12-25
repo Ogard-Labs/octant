@@ -38,13 +38,13 @@ export interface BoardBranchAccess {
 }
 
 function refused(message: string, step?: number): Extract<CodeBranchPreview, { kind: "refused" }> {
-  return step === undefined
-    ? { kind: "refused", message }
-    : { kind: "refused", step, message: `Source ${step} — ${message}` };
+  return { kind: "refused", message, ...(step === undefined ? {} : { step }) };
 }
 
-const unavailable =
-  "This selection is no longer available. Refresh the Board and select the branches again.";
+const unavailable = "This selection is no longer available. Choose the branches again.";
+/** Said of one source, whose thread the dialog names before it. */
+const sourceUnavailable =
+  "This branch is no longer available to combine. Its thread is busy or settled, or its checkout changed.";
 
 function reviewRefusal({
   message,
@@ -171,7 +171,7 @@ export async function reviewBoardBranches(
   const sourceReceipts = new Map<CodeCheckoutId, WorktreeReceiptId | null>();
   for (const [index, source] of sources.entries()) {
     const entry = boardBranchEntry(projectId, source, listed.get(source.threadId), access);
-    if (!entry) return refused(unavailable, index + 1);
+    if (!entry) return refused(sourceUnavailable, index + 1);
     const { thread, checkout } = entry;
     const first = entries[0]?.thread;
     if (
@@ -224,7 +224,7 @@ export async function reviewBoardBranches(
             other.rootIdentity.inode === root.rootIdentity.inode),
       )
     )
-      return refused(unavailable, roots.length + 1);
+      return refused(sourceUnavailable, roots.length + 1);
     roots.push(root);
   }
 
@@ -328,10 +328,14 @@ export async function reviewBoardBranches(
   const stillListed = new Map((await access.listed()).map((thread) => [thread.id, thread]));
   if (!current()) return refused(unavailable);
   for (const [index, entry] of entries.entries()) {
-    if (!boardBranchStillListed(entry, stillListed, access)) return refused(unavailable, index + 1);
+    if (!boardBranchStillListed(entry, stillListed, access))
+      return refused(sourceUnavailable, index + 1);
   }
   if (ordered.kind === "conflict")
-    return refused("This branch conflicts with the base or an earlier source.", ordered.step);
+    return refused(
+      "This branch conflicts with the base branch or with one before it in the order.",
+      ordered.step,
+    );
   if (
     resolution
       ? ordered.kind !== "resolved" ||

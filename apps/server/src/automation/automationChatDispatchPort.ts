@@ -5,12 +5,14 @@ import {
   type AggregateVersion,
   type AutomationThreadRun,
   type ChatThreadId,
+  type MessageSender,
   type ProviderInstanceId,
   type ProviderModelId,
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
 import { ChatServiceError } from "../chat/chatService";
+import { automationMessageSender } from "./automationMessageSender";
 import { automationChatSubmissionId } from "./automationRunIdentity";
 import type {
   AutomationChatDispatchPort,
@@ -38,7 +40,11 @@ export interface AutomationChatService {
    */
   readonly execute: (
     command: unknown,
-    context?: { readonly hostRun: true; readonly windowId?: WindowId },
+    context?: {
+      readonly hostRun: true;
+      readonly windowId?: WindowId;
+      readonly sender?: MessageSender;
+    },
   ) => Promise<{ readonly kind: string }>;
 }
 
@@ -169,20 +175,22 @@ async function startOrRecover(
         };
       }
     }
+    const prompt =
+      input.run.occurrence.kind === "thread-finished"
+        ? automationThreadFinishedTurnPrompt(
+            snapshot.taskPrompt,
+            automationThreadFinishedTargetReference(input.run.occurrence),
+          )
+        : inItsThread
+          ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
+          : snapshot.taskPrompt;
+    const sender = automationMessageSender(input.run, prompt, snapshot.taskPrompt);
     await options.chat.execute(
       {
         kind: "send-chat-turn",
         threadId: input.threadId,
         expectedVersion: thread.version,
-        prompt:
-          input.run.occurrence.kind === "thread-finished"
-            ? automationThreadFinishedTurnPrompt(
-                snapshot.taskPrompt,
-                automationThreadFinishedTargetReference(input.run.occurrence),
-              )
-            : inItsThread
-              ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
-              : snapshot.taskPrompt,
+        prompt,
         submissionId: automationChatSubmissionId(input.run),
         // A routine that starts each run fresh asks for a clean session in
         // its thread, with none of the thread's earlier conversation.
@@ -192,8 +200,8 @@ async function startOrRecover(
       // `hostRun` so turn admission sees the person while Chat still restricts
       // the routine to its host-run tool set (no window/proposal tools).
       input.windowId === undefined
-        ? { hostRun: true }
-        : { hostRun: true, windowId: input.windowId },
+        ? { hostRun: true, sender }
+        : { hostRun: true, sender, windowId: input.windowId },
     );
     return {
       kind: "accepted",

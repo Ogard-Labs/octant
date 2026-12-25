@@ -5,6 +5,7 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunConversationEntry } from "@octant/contracts";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import type { ChildRunInteractionsClient } from "./ChildRunRequests";
+import { noticePill } from "../composer/composerNotices.test-support";
 import { SubagentThread } from "./SubagentThread";
 
 const parentThreadId = decodeAgentRunParentThreadId("11111111-1111-4111-8111-111111111111");
@@ -219,7 +220,9 @@ describe("SubagentThread", () => {
 
   it("offers Retry for an interrupted subagent, as the Agents page does", async () => {
     view(client("interrupted"));
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(noticePill()).toContainElement(retry);
+    expect(noticePill()).toHaveTextContent("This agent stopped");
   });
 
   it("opens a subagent the provider runs read-only, with no composer", async () => {
@@ -228,6 +231,44 @@ describe("SubagentThread", () => {
       await screen.findByText("Runs inside the provider. Octant can read it but not steer it."),
     ).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
+    // The same pill as a composer's, standing alone at the thread's foot.
+    expect(noticePill().parentElement).toHaveClass("composer-notices--alone");
+  });
+
+  it("says on the quiet line of a read-only subagent that its stream is read again", async () => {
+    const runs = client("running", { executionKind: "provider-native" });
+    // The stream ends before the run does, so it is read again by itself.
+    runs.subscribeConversation = async function* () {
+      yield {
+        kind: "snapshot",
+        runId,
+        parentThreadId,
+        executionKind: "provider-native",
+        modelId: "test-model" as never,
+        lifecycleStatus: "running",
+        status: "live",
+        entries: [],
+        truncated: false,
+      };
+    };
+    view(runs);
+    const line = await screen.findByText("Reconnecting. Showing what it reported so far.");
+    expect(line).toHaveClass("composer-progress__line");
+    expect(line.closest("[role=status]")).not.toBeNull();
+    expect(line.closest(".thread-pill")).toBeNull();
+    expect(noticePill()).toHaveTextContent("Runs inside the provider.");
+  });
+
+  it("says in its pill that a note was refused and keeps what was typed", async () => {
+    const runs = client("running");
+    vi.mocked(runs.steer).mockRejectedValueOnce(new Error("offline"));
+    view(runs);
+    const field = await screen.findByRole("textbox", { name: "Steering note" });
+    // Docked at the thread's foot at every composer's width.
+    expect(field.closest(".composer")).toHaveClass("thread-composer");
+    await userEvent.type(field, "Skip the docs{Enter}");
+    await waitFor(() => expect(noticePill()).toHaveAttribute("data-tone", "danger"));
+    expect(field).toHaveTextContent("Skip the docs");
   });
 });
 
@@ -270,7 +311,11 @@ describe("a subagent waiting on its person", () => {
       />,
     );
 
-    expect(await screen.findByText("Which branch should I rebase onto?")).toBeVisible();
+    const asked = await screen.findByText("Which branch should I rebase onto?");
+    expect(asked).toBeVisible();
+    // It stands in the one stack every thread has, at its width, and folds there.
+    expect(asked.closest(".ask-stack.thread-pending-requests")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Fold this request" })).toBeVisible();
     expect(screen.queryByText("Someone else's question")).not.toBeInTheDocument();
     // The header and the composer say the same as the card: it waits on the person.
     const heading = screen.getByRole("heading", { name: "Find the flaky test" });

@@ -7,6 +7,7 @@ import type {
 } from "@octant/contracts";
 import { automationFollowUpTurnPrompt } from "@octant/contracts";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
+import { automationMessageSender } from "./automationMessageSender";
 import { ChatServiceError } from "../chat/chatService";
 import {
   createAutomationChatDispatchPort,
@@ -30,6 +31,12 @@ const chatAuthority = {
   executionPolicy: "approval-gated",
   permissionPersistence: "current-session",
 } as const;
+
+/** The routine by name, with its task apart from the heading over a follow-up. */
+function followUpSender(run: AutomationThreadRun) {
+  const { taskPrompt } = run.definitionSnapshot;
+  return automationMessageSender(run, automationFollowUpTurnPrompt(taskPrompt), taskPrompt);
+}
 
 function chatRun(overrides: Partial<AutomationThreadDefinition> = {}): AutomationThreadRun {
   return automationRunForDefinition(
@@ -204,7 +211,10 @@ describe("createAutomationChatDispatchPort", () => {
       expectedVersion: 2,
     });
     expect(sent[2]?.submissionId).toBe(sent[3]?.submissionId);
-    expect(execute.mock.calls[2]?.[1]).toEqual({ hostRun: true });
+    expect(execute.mock.calls[2]?.[1]).toEqual({
+      hostRun: true,
+      sender: { kind: "automation", name: run.definitionSnapshot.displayName },
+    });
   });
 
   it("sends a follow-up into its own thread under the scheduled heading as the host's own turn, leaving the thread's model alone", async () => {
@@ -231,7 +241,7 @@ describe("createAutomationChatDispatchPort", () => {
     expect(sent[0]?.prompt).toBe(automationFollowUpTurnPrompt(run.definitionSnapshot.taskPrompt));
     // Sent as the host with no window, so the turn takes Chat's host-run
     // tools (the Canvas on the thread's own Project) rather than none.
-    expect(execute.mock.calls[0]?.[1]).toEqual({ hostRun: true });
+    expect(execute.mock.calls[0]?.[1]).toEqual({ hostRun: true, sender: followUpSender(run) });
   });
 
   it("accepts and runs a recurring routine in a Chat thread", async () => {
@@ -260,7 +270,7 @@ describe("createAutomationChatDispatchPort", () => {
       threadId,
       prompt: automationFollowUpTurnPrompt(run.definitionSnapshot.taskPrompt),
     });
-    expect(execute.mock.calls[0]?.[1]).toEqual({ hostRun: true });
+    expect(execute.mock.calls[0]?.[1]).toEqual({ hostRun: true, sender: followUpSender(run) });
   });
 
   it("starts a fresh-session Chat run on a clean provider session with no handoff", async () => {
@@ -379,6 +389,7 @@ describe("createAutomationChatDispatchPort", () => {
 
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "send-chat-turn" }), {
       hostRun: true,
+      sender: { kind: "automation", name: "Weekly summary" },
       windowId,
     });
   });

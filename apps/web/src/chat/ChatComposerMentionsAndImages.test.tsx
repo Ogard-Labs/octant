@@ -27,8 +27,7 @@ function renderComposer(overrides: Partial<ChatComposerProps> = {}) {
     onFileSelected: vi.fn(() => ({ status: "accepted" as const })),
     onModelChange: vi.fn(),
     onProviderChange: vi.fn(),
-    onResearchEnabledChange: vi.fn(),
-    onResearchRoutingChange: vi.fn(),
+    onResearchChange: vi.fn(),
     onSend: vi.fn(async () => true),
     provider: { options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" },
     research: { backend: { kind: "disabled" }, enabled: false, routing: "automatic" },
@@ -54,8 +53,7 @@ function renderControlled(overrides: Partial<ChatComposerProps> = {}) {
     onFileSelected: vi.fn(() => ({ status: "accepted" as const })),
     onModelChange: vi.fn(),
     onProviderChange: vi.fn(),
-    onResearchEnabledChange: vi.fn(),
-    onResearchRoutingChange: vi.fn(),
+    onResearchChange: vi.fn(),
     onSend: vi.fn(async () => true),
     provider: { options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" },
     research: {
@@ -148,8 +146,7 @@ describe("ChatComposer thread mentions", () => {
           onFileSelected={vi.fn(() => ({ status: "accepted" as const }))}
           onModelChange={vi.fn()}
           onProviderChange={vi.fn()}
-          onResearchEnabledChange={vi.fn()}
-          onResearchRoutingChange={vi.fn()}
+          onResearchChange={vi.fn()}
           onSend={vi.fn(async () => true)}
           provider={{ options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" }}
           research={{ backend: { kind: "disabled" }, enabled: false, routing: "automatic" }}
@@ -336,8 +333,7 @@ describe("ChatComposer thread mentions", () => {
           onFileSelected={vi.fn(() => ({ status: "accepted" as const }))}
           onModelChange={vi.fn()}
           onProviderChange={vi.fn()}
-          onResearchEnabledChange={vi.fn()}
-          onResearchRoutingChange={vi.fn()}
+          onResearchChange={vi.fn()}
           onSend={vi.fn(async () => true)}
           provider={{ options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" }}
           research={{ backend: { kind: "disabled" }, enabled: false, routing: "automatic" }}

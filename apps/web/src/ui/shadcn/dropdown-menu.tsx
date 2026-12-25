@@ -10,6 +10,7 @@ import {
 } from "react";
 import { menuChoiceList, menuChoiceRow, menuGroupLabel, menuRow, menuSeparator } from "./menu-row";
 import { useFloat } from "./float";
+import { useOpenMenu } from "./open-menus";
 import { cn } from "./utils";
 
 /** Whether the open in progress came from the keyboard, set by the root, read by the popup. */
@@ -20,11 +21,14 @@ export function DropdownMenu({
   ...props
 }: ComponentProps<typeof MenuPrimitive.Root>) {
   const openedByKeyboard = useRef(false);
+  const { actionsRef, noteOpen } = useOpenMenu();
   return (
     <OpenedByKeyboard.Provider value={openedByKeyboard}>
       <MenuPrimitive.Root
+        actionsRef={actionsRef}
         data-slot="dropdown-menu"
         onOpenChange={(open, details) => {
+          noteOpen(open);
           const event = details.event;
           openedByKeyboard.current =
             open &&

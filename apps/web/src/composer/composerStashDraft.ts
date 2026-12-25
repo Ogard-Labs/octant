@@ -1,6 +1,7 @@
 import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
 import type { CodeReviewFindingReference } from "@octant/contracts/code-operations";
 import type { PreviewContextSelection } from "@octant/contracts/previews";
+import type { PermissionMode } from "@octant/contracts/providers";
 import type { SideChatDraftReturnReference } from "@octant/contracts/side-chat-return";
 import type { ThreadMentionChip } from "../chat/ThreadMentionPicker";
 import type { ComposerExtensionSelection } from "./composerExtensionSelection";
@@ -64,6 +65,8 @@ export interface ComposerStashDraft {
    * moved to another composer) is still the person's own words.
    */
   readonly typed?: true;
+  /** The level the person picked for the thread this new-task draft starts. */
+  readonly access?: PermissionMode | undefined;
   readonly caret: number;
   readonly files: ReadonlyArray<File>;
   readonly context: ReadonlyArray<ComposerStashContext>;

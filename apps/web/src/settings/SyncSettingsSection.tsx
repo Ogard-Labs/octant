@@ -665,6 +665,7 @@ function BucketForm(props: {
       <form
         aria-label="Bucket connection"
         className="setgroup sync-settings__bucket-form"
+        data-text-saved={unchanged && accessKeyId === ""}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();

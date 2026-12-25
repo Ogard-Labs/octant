@@ -84,6 +84,8 @@ export async function queueRestartContinuation(
       messageId,
       payload: { mode: input.mode, prompt },
     }),
+    // The person asked for it, and the words are Octant's own.
+    { kind: "wake", confirmedByPerson: true },
   );
   if (enqueued.status === "refused")
     return refused(`Could not queue the continuation: ${enqueued.reason}.`);

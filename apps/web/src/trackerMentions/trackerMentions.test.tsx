@@ -78,8 +78,7 @@ function Composer(props: {
       onFileSelected={vi.fn(() => ({ status: "accepted" as const }))}
       onModelChange={vi.fn()}
       onProviderChange={vi.fn()}
-      onResearchEnabledChange={vi.fn()}
-      onResearchRoutingChange={vi.fn()}
+      onResearchChange={vi.fn()}
       onSend={vi.fn(async () => true)}
       provider={{ options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" }}
       research={{ backend: { kind: "disabled" }, enabled: false, routing: "automatic" }}

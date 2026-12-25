@@ -47,8 +47,8 @@ export interface CodeAttachments {
   /** Answers the reason nothing was attached, or undefined when an image was. */
   readonly attach: (files: ReadonlyArray<File>) => Promise<string | undefined>;
   readonly prepareDraftFiles: (files: ReadonlyArray<File>) => Promise<PreparedComposerStash>;
-  /** Refuse an attachment the composer itself knows this turn cannot carry. */
-  readonly refuse: (message: string) => void;
+  /** Refuse an attachment the composer itself knows this turn cannot carry; undefined puts the reason away. */
+  readonly refuse: (message: string | undefined) => void;
   readonly remove: (attachmentId: CodeAttachmentId) => void;
   /** Detach the current images for a message that is waiting to start. */
   readonly detachForSend: () => ReadonlyArray<StagedCodeAttachment>;

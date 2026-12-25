@@ -116,6 +116,66 @@ describe("Code message search", () => {
     }
   });
 
+  it("gives a visitor another thread's message as that thread's, in its own words", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Shared", now);
+      store.turn(ids.thread, operation(1), "Fix the parser", []);
+      store.turn(ids.thread, operation(2), "From thread 8f2c: Run the tests", [], {
+        kind: "thread",
+        threadId: ids.otherThread,
+        textAt: { start: 18, end: 31 },
+      });
+      const read = visitorThreadSource(
+        () => store.connection,
+        () => ({}),
+      ).read("code", ids.thread);
+
+      expect(read.status === "found" && read.messages).toEqual([
+        { role: "person", text: "Fix the parser" },
+        { role: "agent", text: "Another thread:\nRun the tests" },
+      ]);
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it("gives a visitor each message sent into a running turn as its own sender's", () => {
+    const store = openStore();
+    try {
+      const framed = `Message from thread ${ids.otherThread} on "Office laptop":\nRun the tests`;
+      const agent = {
+        kind: "computer",
+        threadId: ids.otherThread,
+        computer: "Office laptop",
+        textAt: { start: framed.length - "Run the tests".length, end: framed.length },
+      };
+      store.thread(ids.thread, "Shared", now);
+      store.turn(ids.thread, operation(1), "Fix the parser", ["On it."]);
+      store.steered("code", ids.thread, operation(1), 1, framed, agent);
+      store.steered("code", ids.thread, operation(1), 2, "Then stop.");
+      store.turn(ids.thread, operation(2), framed, [], agent);
+      store.steered("code", ids.thread, operation(2), 3, "No, wait for me.");
+      store.turn(ids.thread, operation(3), "Continued on Client account.", [], { kind: "wake" });
+      const read = visitorThreadSource(
+        () => store.connection,
+        () => ({}),
+      ).read("code", ids.thread);
+
+      expect(read.status === "found" && read.messages).toEqual([
+        { role: "person", text: "Fix the parser" },
+        { role: "agent", text: "An agent on another computer:\nRun the tests" },
+        { role: "person", text: "Then stop." },
+        { role: "agent", text: "On it." },
+        { role: "agent", text: "An agent on another computer:\nRun the tests" },
+        { role: "person", text: "No, wait for me." },
+        { role: "agent", text: "Octant:\nCarried this thread on." },
+      ]);
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("WAL frames written per burst at part 200 are within 1.5× of part 2", () => {
     const store = openStore();
     try {
@@ -479,13 +539,20 @@ function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (o
         },
       });
     },
-    turn(threadId: string, operationId: string, prompt: string, reply: ReadonlyArray<string>) {
+    turn(
+      threadId: string,
+      operationId: string,
+      prompt: string,
+      reply: ReadonlyArray<string>,
+      sender?: unknown,
+    ) {
       frame(threadId, operationId, 1, {
         kind: "conversation-turn-started",
         providerInstanceId: ids.provider,
         modelId: "model-a",
         sessionId: ids.session,
         prompt: evidence.put(prompt),
+        ...(sender === undefined ? {} : { sender }),
       });
       reply.forEach((part, index) => this.burst(threadId, operationId, index + 1, part));
     },
@@ -497,7 +564,14 @@ function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (o
         content: evidence.put(text),
       });
     },
-    steered(mode: "work" | "code", threadId: string, turnKey: string, index: number, body: string) {
+    steered(
+      mode: "work" | "code",
+      threadId: string,
+      turnKey: string,
+      index: number,
+      body: string,
+      sender?: unknown,
+    ) {
       append(
         {
           aggregateType: "thread-message-steering",
@@ -513,6 +587,7 @@ function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (o
           messageId: `86000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`,
           body,
           steeredAt: now,
+          ...(sender === undefined ? {} : { sender }),
         },
       );
     },

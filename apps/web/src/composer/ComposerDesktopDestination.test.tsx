@@ -1,6 +1,6 @@
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import { decodeDesktopPaneAnswer } from "@octant/contracts/desktop-lease";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -8,6 +8,7 @@ import {
   notifyDesktopLeasesChanged,
   useThreadDesktopDestination,
 } from "./ComposerDesktopDestination";
+import { ThreadComposer } from "./ThreadComposer";
 
 const THREAD_ID = "90000000-0000-4000-8000-000000000001";
 const LEASE_A = "90000000-0000-4000-8000-0000000000a1";
@@ -44,18 +45,35 @@ function Harness(props: {
     enabled: true,
   });
   return (
-    <div>
-      <ComposerDesktopDestination state={destination} />
-      <button type="button" onClick={() => props.onSend(destination.selectionForSend)}>
-        Send
-      </button>
-    </div>
+    <ThreadComposer
+      input={<textarea aria-label="Message" className="composer-input" />}
+      presentation="follow-up"
+      row={{
+        extras: <ComposerDesktopDestination state={destination} />,
+        actions: {
+          kind: "send",
+          send: { ariaLabel: "Send", onSend: () => props.onSend(destination.selectionForSend) },
+        },
+      }}
+    />
   );
 }
 
+/** Opens Computer destination in the plus menu and answers what it offers. */
+async function openDestinations(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Thread actions" }));
+  await user.click(await screen.findByRole("menuitem", { name: /^Computer destination/ }));
+  return screen.findAllByRole("menuitemradio");
+}
+
+/** What the strip says about the destination, or nothing at the default. */
+function strip() {
+  return within(screen.getByRole("group", { name: "Where and how the thread runs" }));
+}
+
 describe("ComposerDesktopDestination", () => {
-  it("shows This Mac by default on a Mac with a screen and lets a person select a ready lease", async () => {
-    const user = userEvent.setup();
+  it("works on This Mac until a person picks a ready lease in the plus menu, then names it in the strip", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
     const onSend = vi.fn();
     const client = {
       request: vi.fn<DesktopPaneClient["request"]>(async () =>
@@ -70,22 +88,36 @@ describe("ComposerDesktopDestination", () => {
     };
     render(<Harness client={client} onSend={onSend} />);
 
+    await waitFor(() => expect(client.request).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenLastCalledWith(undefined);
+    expect(strip().queryByRole("button")).not.toBeInTheDocument();
+
+    const choices = await openDestinations(user);
+    expect(choices.map((choice) => choice.textContent)).toEqual(["This Mac", "Desktop · E2B"]);
+    expect(choices[0]).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(choices[1] as HTMLElement);
+    await screen.findByText("Desktop · E2B");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenLastCalledWith({ kind: "desktop-lease", leaseId: LEASE_A });
+
+    // The strip names what is on, and pressing it goes back to the default.
+    await user.click(
+      strip().getByRole("button", {
+        name: "Computer destination: Desktop · E2B. Go back to the default",
+      }),
+    );
+    expect(strip().queryByRole("button")).not.toBeInTheDocument();
+    // The mark left with the keyboard on it, so the keyboard is on the plus.
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Computer destination" })).toHaveTextContent(
-        "This Mac",
-      ),
+      expect(screen.getByRole("button", { name: "Thread actions" })).toHaveFocus(),
     );
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(onSend).toHaveBeenLastCalledWith(undefined);
-
-    await user.click(screen.getByRole("combobox", { name: "Computer destination" }));
-    await user.click(await screen.findByRole("option", { name: "Desktop · E2B" }));
-    await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(onSend).toHaveBeenLastCalledWith({ kind: "desktop-lease", leaseId: LEASE_A });
   });
 
   it("preserves the single-lease headless default and disambiguates two simultaneous leases", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
     const onSend = vi.fn();
     let leases = [readyLease(LEASE_A, "host-local", "2026-12-11T14:00:00.000Z")];
     const client = {
@@ -101,11 +133,12 @@ describe("ComposerDesktopDestination", () => {
     render(<Harness client={client} onSend={onSend} />);
 
     // Single ready lease on headless host: Auto default sends undefined so server binds it automatically.
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Computer destination" })).toHaveTextContent(
-        "Auto (Desktop · This host)",
-      ),
-    );
+    const alone = await openDestinations(user);
+    expect(alone.map((choice) => choice.textContent)).toEqual([
+      "Auto (Desktop · This host)",
+      "Desktop · This host",
+    ]);
+    await user.keyboard("{Escape}{Escape}");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(onSend).toHaveBeenLastCalledWith(undefined);
 
@@ -115,24 +148,17 @@ describe("ComposerDesktopDestination", () => {
       readyLease(LEASE_B, "e2b", "2026-12-11T14:05:00.000Z"),
     ];
     act(() => notifyDesktopLeasesChanged(THREAD_ID));
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Computer destination" })).toHaveTextContent(
-        "Choose desktop",
-      ),
-    );
-    await user.click(screen.getByRole("combobox", { name: "Computer destination" }));
-    await user.click(await screen.findByRole("option", { name: "Desktop 2 · E2B" }));
+    await waitFor(() => expect(client.request).toHaveBeenCalledTimes(2));
+    await openDestinations(user);
+    expect(await screen.findByRole("menuitemradio", { name: "Choose desktop" })).toBeVisible();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Desktop 2 · E2B" }));
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(onSend).toHaveBeenLastCalledWith({ kind: "desktop-lease", leaseId: LEASE_B });
 
     // Lease B is released before send: keeps stale selection visible and sends its leaseId so the server refuses visibly.
     leases = [readyLease(LEASE_A, "host-local", "2026-12-11T14:00:00.000Z")];
     act(() => notifyDesktopLeasesChanged(THREAD_ID));
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Computer destination" })).toHaveTextContent(
-        "Desktop 2 · E2B (ended)",
-      ),
-    );
+    expect(await strip().findByText("Desktop 2 · E2B (ended)")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(onSend).toHaveBeenLastCalledWith({ kind: "desktop-lease", leaseId: LEASE_B });
   });

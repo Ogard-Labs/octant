@@ -53,6 +53,11 @@ export interface SceneMeta {
    */
   readonly tolerance?: number;
   /**
+   * The scene is drawn as a person without reduced motion sees it: what it
+   * shows draws another way when motion is reduced, as every other scene is.
+   */
+  readonly motion?: boolean;
+  /**
    * Window sizes the scene is also measured at for layout faults, with no
    * picture taken: the sizes a fault was seen at that the pictures' own two
    * widths do not reach.
@@ -80,6 +85,12 @@ export const GROUND_TOLERANCE = 6;
  */
 const READER_READY =
   ".shell-frame:has(.rail-usage-ring):has(.inbox-page [role='tab'][data-unseen='true'])";
+
+/**
+ * The last of Environment's Open in buttons, drawn once the desktop app has
+ * answered which applications it found.
+ */
+export const OPEN_IN_MENU = "[aria-label='Choose the application to open in']";
 
 export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
@@ -110,6 +121,16 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A thread's composer holding a Markdown prompt, drawn as it will read once
   // the fenced block's colours have landed.
   { id: "thread-composer-markdown", waitFor: "[data-composer-token]" },
+  // A running thread's strip with everything it can hold: the branch, a
+  // computer that was chosen, the model, its level and Full access.
+  { id: "thread-composer-strip", narrow: true, measureAt: [{ width: 390, height: 844 }] },
+  // Messages the person did not write, received and sent, with the first open.
+  {
+    id: "thread-message-senders",
+    open: ".sender-line__pill",
+    narrow: true,
+    measureAt: [{ width: 390, height: 844 }],
+  },
   // The picker on a thread's composer with three models and with seven, in one
   // frame size; the seven open with the last one, the chosen one, in view. Each
   // scene opens its picker itself, so neither names a control to click.
@@ -143,8 +164,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "new-thread-tools-off",
     narrow: true,
-    open: 'button[aria-label="Tools off"]',
-    waitFor: 'button[aria-label="Tools off"][aria-pressed="true"]',
+    waitFor: 'button[aria-label="Tools off, turn tools on"]',
   },
   {
     id: "new-thread-environment",
@@ -169,7 +189,6 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: '[data-setting-id="next-message-suggestions-work"]',
   },
-  { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
     id: "settings-background-custom",
     open: ".settings-app-background__adjust > summary",
@@ -338,6 +357,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".thread-pending-requests [data-ask-kind='proposal']:not([hidden])",
   },
   // Decline with a reason, its field open on the first of two approvals.
+  // The same stack folded to one line over the composer: the kind, the
+  // question, that it waits, and where it stands among the others.
+  {
+    id: "ask-stack-folded",
+    narrow: true,
+    waitFor: ".thread-pending-requests > .ask-fold",
+    measureAt: [{ width: 390, height: 844 }],
+  },
   { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
   // Visit the second request, where session access is the only grant.
   {
@@ -368,7 +395,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "helper-question-thread",
     narrow: true,
-    waitFor: ".subagent-thread__footer .child-requests .ask-card",
+    waitFor: ".subagent-thread .child-requests .ask-card",
   },
   {
     id: "helper-question-thread-answered",
@@ -489,9 +516,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // column keeps clear of the card at both.
   { id: "shell-collapsed-plain", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-hidden-no-rail", waitFor: ".project-action-buttons" },
-  { id: "shell-open-no-rail", waitFor: ".environment-open-in__menu" },
+  { id: "shell-open-no-rail", waitFor: OPEN_IN_MENU },
   // The Inbox reads its sources after it mounts: wait for the unseen source tab.
   { id: "shell-reader", waitFor: READER_READY },
+  { id: "shell-settings", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
   {
     id: "shell-search",
@@ -514,7 +542,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
   // Environment pinned to the thread: the flush column on the pane's line,
   // beside `shell-open-no-rail`, which draws the same window's unpinned card.
-  { id: "shell-environment-pinned", waitFor: ".environment-open-in__menu" },
+  { id: "shell-environment-pinned", waitFor: OPEN_IN_MENU },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
   // The sidebar's default three-line rows, flat and with headings on, at both
@@ -526,8 +554,38 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // the thread with Environment's card open.
   { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
-  // A thread's notice standing above its composer, as a failed link does.
+  // What a thread says about itself, in the pill at its composer: one message,
+  // three with the most serious shown and the rest counted, and all three in
+  // full in the popover the count opens.
   { id: "thread-notice-composer" },
+  {
+    id: "thread-notice-count",
+    narrow: true,
+    measureAt: [{ width: 390, height: 844 }],
+  },
+  {
+    id: "thread-notice-popover",
+    narrow: true,
+    open: ".composer-notice__more",
+    waitFor: ".composer-notice-popup .composer-notice-list__item",
+  },
+  // A dictation in the pill's place, over the messages that wait: its bars at a
+  // fixed level, and the longest it reads, near the end of a silent recording.
+  {
+    id: "thread-dictation",
+    motion: true,
+    narrow: true,
+    waitFor: ".dictation-pill",
+    measureAt: [{ width: 390, height: 844 }],
+  },
+  {
+    id: "thread-dictation-silent",
+    narrow: true,
+    waitFor: ".dictation-pill__words",
+    measureAt: [{ width: 390, height: 844 }],
+  },
+  // On a start screen the pill stands under the box.
+  { id: "new-thread-notice", narrow: true, measureAt: [{ width: 390, height: 844 }] },
   // Linear and Issues on the one list, each with its first issue open beside
   // it (in the list's place at 760): rows whose long titles wrap, the named
   // filters, and a description, a table and comments in the reading column.
@@ -578,6 +636,8 @@ export interface VisualShot {
   readonly tolerance: number;
   /** Whether the drawing is compared with the base's, or only measured. */
   readonly picture: boolean;
+  /** Whether it is drawn with motion as a person has it, not reduced. */
+  readonly motion: boolean;
   /** More window sizes this drawing is measured at once it is taken. */
   readonly measureAt: ReadonlyArray<WindowSize>;
 }
@@ -618,6 +678,7 @@ export function picturesOf(scenes: ReadonlyArray<SceneMeta>): ReadonlyArray<Visu
         size,
         tolerance: scene.tolerance ?? CHANNEL_TOLERANCE,
         picture: true,
+        motion: scene.motion === true,
         // Once a scene, not once a picture of it.
         measureAt: scheme === "light" && position === 0 ? (scene.measureAt ?? []) : [],
       })),
@@ -639,6 +700,7 @@ export function visualShots(chosen?: ReadonlyArray<string>): ReadonlyArray<Visua
     size: WIDE,
     tolerance: CHANNEL_TOLERANCE,
     picture: false,
+    motion: false,
     measureAt: scene.measureAt ?? [],
   }));
   return [

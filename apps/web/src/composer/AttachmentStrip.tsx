@@ -16,6 +16,7 @@ import { ImagePreviewDialog } from "./ImagePreviewDialog";
 import type { PreviewImage } from "./ImagePreviewLightbox";
 import type { AttachmentFileDialogProps } from "./AttachmentFileDialog";
 import { attachmentOpenKind, type AttachmentOpenKind } from "./attachmentOpenKind";
+import { useKeyboardHome } from "./useKeyboardHome";
 import "./attachment-strip.css";
 
 // A window left open across an update asks for a chunk the new build no longer
@@ -94,6 +95,9 @@ export function AttachmentStrip(props: {
   const owned = useRef(new Set<string>());
   const gone = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
+  // A removed file takes the button the keyboard was on with it. In the prompt
+  // the next Enter would send the message, so it stays here while files do.
+  const keyboard = useKeyboardHome(".chip-x:enabled");
   useEffect(() => {
     const urls = owned.current;
     gone.current = false;
@@ -183,6 +187,7 @@ export function AttachmentStrip(props: {
         props.className === undefined ? "attachment-strip" : `attachment-strip ${props.className}`
       }
       data-placement={props.placement}
+      {...keyboard}
     >
       <ul aria-label={props.label} className="attachment-strip__list">
         {props.attachments.map((attachment, index) => {

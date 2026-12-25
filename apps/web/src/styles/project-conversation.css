@@ -19,20 +19,7 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  container: project-conversation / inline-size;
-}
-/* Beside an open tool the pane is too narrow for both, however wide the window
-   is: there the panel lies over the conversation, as it does in a narrow
-   window. */
-@container project-conversation (max-width: 720px) {
-  .project-conversation > .coordinator-workers-panel {
-    position: absolute;
-    z-index: 5;
-    inset-block: 0;
-    inset-inline-end: 0;
-    width: min(100%, 360px);
-    flex-basis: auto;
-  }
+  container: project-conversation coordinator-pane / inline-size;
 }
 /* The switch between a Project's Conversation and Overview, in the pane's
    header where a thread's title stands: two 24px segments in a 28px well, so
@@ -199,9 +186,6 @@
 }
 .project-work article header > span:not(:has(> button)) {
   padding-inline-start: var(--oct-space-2);
-}
-.project-work__intro > button {
-  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 .project-work__outcome {
   display: inline-flex;

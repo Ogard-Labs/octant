@@ -14,6 +14,7 @@ import {
   THREAD_RETENTION_EVENT_NAMES,
   type CommittedAppend,
   type EventActor,
+  type MessageSender,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueHoldReason,
   type ThreadMessageQueueReadResult,
@@ -24,9 +25,11 @@ import {
   type ThreadQueueMessageId,
   type WindowId,
 } from "@octant/contracts";
+import { messageSenderAfterEdit } from "@octant/domain/message-sender-policy";
 import { Schema } from "effect";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import type { Journal } from "../persistence/journal";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -213,7 +216,7 @@ export class ThreadMessageQueueService {
     if (admit === undefined || (command.kind !== "enqueue" && command.kind !== "edit")) {
       return { kind: "admitted", command };
     }
-    const prompt = command.kind === "enqueue" ? command.payload.prompt : command.prompt;
+    const prompt = promptOf(command);
     const outcome = admit({
       mode: command.scope.mode,
       threadId: String(command.scope.threadId),
@@ -243,6 +246,12 @@ export class ThreadMessageQueueService {
   async execute(
     windowId: WindowId,
     raw: ThreadMessageQueueCommand,
+    /**
+     * Who wrote the message when it was not the person here, as the route or
+     * the caller inside the host knew it. Kept with the content and passed on
+     * when the message is sent; no command carries it.
+     */
+    sentBy?: MessageSender,
   ): Promise<ThreadMessageQueueResult> {
     let command: ThreadMessageQueueCommand;
     try {
@@ -261,6 +270,19 @@ export class ThreadMessageQueueService {
         message: admitted.message,
       };
     }
+    const recorded = recordableSender(sentBy);
+    if (recorded.kind === "unrecordable") {
+      return {
+        status: "refused",
+        requestId: command.requestId,
+        reason: "admission-refused",
+        message: MESSAGE_SENDER_UNRECORDED,
+      };
+    }
+    const sender =
+      recorded.sender === undefined || admitted.command === command
+        ? recorded.sender
+        : messageSenderAfterEdit(recorded.sender, promptOf(command), promptOf(admitted.command));
     command = admitted.command;
     return this.#serial(command.scope, async () => {
       const refused = (
@@ -351,6 +373,7 @@ export class ThreadMessageQueueService {
           scope: command.scope,
           messageId: command.messageId,
           payload: command.payload,
+          ...(sender === undefined ? {} : { sender }),
           binding: inspection.binding,
           ...(inspection.privateContextJson === undefined
             ? {}
@@ -419,8 +442,17 @@ export class ThreadMessageQueueService {
             const typed =
               earlier === true &&
               (command.prompt === content.payload.prompt || command.typedByPerson === true);
+            // A writer the host names takes the message over. Anyone else's
+            // change leaves its sender.
+            const { sender: before, ...rest } = content;
+            const after =
+              sender ??
+              (before === undefined || command.prompt === content.payload.prompt
+                ? before
+                : messageSenderAfterEdit(before, content.payload.prompt, command.prompt));
             updated = {
-              ...content,
+              ...rest,
+              ...(after === undefined ? {} : { sender: after }),
               payload: decodeThreadMessageQueuePayload({
                 ...kept,
                 prompt: command.prompt,
@@ -968,7 +1000,14 @@ export class ThreadMessageQueueService {
     void (async () => {
       let outcome: "steered" | "refused" | "unavailable";
       try {
-        outcome = await steer({ scope, messageId, payload: content.payload, windowId, asking });
+        outcome = await steer({
+          scope,
+          messageId,
+          payload: content.payload,
+          ...(content.sender === undefined ? {} : { sender: content.sender }),
+          windowId,
+          asking,
+        });
       } catch {
         outcome = "refused";
       }
@@ -1244,6 +1283,11 @@ function authorization(
       ? { acknowledgedTail: inspection.tail.id }
       : {}),
   };
+}
+/** The prompt a command stores; a command that stores none has no words. */
+function promptOf(command: ThreadMessageQueueCommand): string {
+  if (command.kind === "enqueue") return command.payload.prompt;
+  return command.kind === "edit" ? command.prompt : "";
 }
 function validContent(content: QueueContent): boolean {
   if (

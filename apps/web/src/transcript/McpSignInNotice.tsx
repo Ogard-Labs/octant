@@ -4,6 +4,7 @@ import type { ThreadMessageQueueItem } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { lazy, Suspense } from "react";
 import type { ComposerExtensionSelection } from "../composer/composerExtensionSelection";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 
 const McpSignInNotices = lazy(() =>
   import("./McpSignInNotices").then(({ McpSignInNotices }) => ({ default: McpSignInNotices })),
@@ -23,12 +24,14 @@ export interface McpSignInNoticeProps {
   /** Resolves a composer reference again, for one refused before the sign-in. */
   readonly onResolveReference: (reference: string) => Promise<unknown>;
   readonly turnActive: boolean;
-  readonly className?: string;
+  /** Hands the thread's composer what to say; an empty list once nothing waits. */
+  readonly onNotices: (notices: ReadonlyArray<ComposerNoticeItem>) => void;
 }
 
 /**
- * The sign-in an MCP server of this thread is waiting for, in the thread. Only
- * a client that may sign in asks, so every other device loads and shows nothing.
+ * The sign-in an MCP server of this thread is waiting for, said by the thread's
+ * composer. It draws nothing itself. Only a client that may sign in asks, so
+ * every other device loads and says nothing.
  */
 export function McpSignInNotice(props: McpSignInNoticeProps) {
   const { client, threadId } = props;

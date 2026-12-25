@@ -176,9 +176,23 @@ describe("ThemeAppearanceEditor", () => {
     expect(sample).toHaveAttribute("data-octant-depth", "flat");
     expect(sample).toHaveAttribute("data-glass", "off");
     await user.click(preview.getByRole("button", { name: "Thread" }));
-    for (const text of ["Environment", "Files", "Ask first", "Run device tests?", "Context 32%"]) {
+    for (const text of ["Environment", "Files", "Run device tests?"]) {
       expect(preview.getByText(text)).toBeVisible();
     }
+    // The composer is drawn as it stands: the field, then its strip's own parts
+    // in the strip's order.
+    const strip = () => {
+      const groups = preview.getByText("Ask first").closest("div")?.parentElement?.children ?? [];
+      return [...groups]
+        .flatMap((group) => [...group.children])
+        .map((part) => part.getAttribute("aria-label") ?? part.lastElementChild?.textContent);
+    };
+    expect(preview.getByText("Reply…")).toBeVisible();
+    expect(strip()).toEqual(["main", "Claude Opus", "High", "Ask first", "Context 32%"]);
+    await user.click(preview.getByRole("button", { name: "Start screen" }));
+    expect(preview.getByText("Ask anything…")).toBeVisible();
+    expect(strip()).toEqual(["Octant", "main", "Claude Opus", "High", "Ask first"]);
+    await user.click(preview.getByRole("button", { name: "Thread" }));
     // It follows the page's own choices, so it has no scheme, glass or tint of
     // its own to answer to.
     for (const name of ["Light", "Dark", "Glass", "Opaque"]) {

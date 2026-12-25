@@ -29,6 +29,7 @@ import {
   THREAD_WAKEUP_AGGREGATE,
   THREAD_WAKEUP_CHANGED,
   THREAD_WAKEUP_CHANGED_V2,
+  type MessageSender,
   THREAD_WAKEUP_TURN_HEADING,
   UtcTimestamp,
   WorkThreadUpdated,
@@ -217,6 +218,23 @@ const REPLAY_PAGE = 1_000;
  */
 function threadWakeupTurnPrompt(prompt: string): string {
   return `${THREAD_WAKEUP_TURN_HEADING}\n\n${prompt}`;
+}
+
+/**
+ * Who a wake-up's turn says sent it: Octant, with the words the thread's own
+ * agent left for itself. A turn that opens with what the wake-up waited for
+ * shows its whole text, and one with no wake-up in it is Octant's own.
+ */
+export function threadWakeupSender(threadId: string, prompt: string): MessageSender {
+  const heading = `${THREAD_WAKEUP_TURN_HEADING}\n\n`;
+  if (!prompt.includes(heading)) return { kind: "wake" };
+  return {
+    kind: "wake",
+    threadId,
+    ...(prompt.startsWith(heading) && prompt.length > heading.length
+      ? { textAt: { start: heading.length, end: prompt.length } }
+      : {}),
+  };
 }
 
 interface Held {

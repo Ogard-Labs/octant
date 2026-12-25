@@ -8,7 +8,7 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { useSayInThread } from "../shell/threadNotices";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
@@ -38,6 +38,7 @@ export function NavigatorProposalPrompt(props: {
   const [proposals, setProposals] = useState<ReadonlyArray<NavigatorProposal>>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const sayInThread = useSayInThread();
   const revision = useThreadActivityRevision("toolApprovals");
 
   useEffect(() => {
@@ -69,18 +70,7 @@ export function NavigatorProposalPrompt(props: {
   );
 
   const pending = proposals[0];
-  if (client === undefined) return null;
-  // With the card gone the failure still says why where the card was.
-  if (pending === undefined) {
-    return message === undefined ? null : (
-      <OctantAlert
-        {...(props.className === undefined ? {} : { className: props.className })}
-        tone="danger"
-      >
-        {message}
-      </OctantAlert>
-    );
-  }
+  if (client === undefined || pending === undefined) return null;
 
   async function decide(decision: "confirm" | "decline") {
     if (pending === undefined || client === undefined || busy) return;
@@ -89,11 +79,17 @@ export function NavigatorProposalPrompt(props: {
     try {
       const outcome = await client.decideProposal({ proposalId: pending.proposalId, decision });
       // Every answer takes the ask off the host's list, whatever came of it;
-      // one the host could not carry out still says so where the card was.
+      // the thread's pill says it when the host could not carry one out.
       setProposals((current) =>
         current.filter((proposal) => proposal.proposalId !== pending.proposalId),
       );
-      if (outcome.kind === "navigator-proposal-not-applied") setMessage(outcome.message);
+      if (outcome.kind === "navigator-proposal-not-applied" && threadId !== undefined) {
+        sayInThread?.(threadId, {
+          tone: "danger",
+          title: "Navigator couldn't do that",
+          text: outcome.message,
+        });
+      }
     } catch {
       setMessage("Your answer could not be sent. Navigator is still waiting; try again.");
     } finally {
@@ -177,7 +173,7 @@ function summary(action: NavigatorProposal["action"]): string {
 function detail(action: NavigatorProposal["action"]): string {
   switch (action.kind) {
     case "message-thread":
-      return "It is sent as your own message and starts a turn there, at that thread's own level.";
+      return "It is sent from Navigator with your confirmation and starts a turn there, at that thread's own level.";
     case "stop-thread":
       return "Its running turn stops, with the agents it started.";
     case "start-thread":

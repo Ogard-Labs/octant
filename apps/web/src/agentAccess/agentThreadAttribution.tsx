@@ -1,4 +1,6 @@
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
+import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
+import type { MessageSender } from "@octant/contracts/message-sender";
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 
@@ -73,19 +75,6 @@ export function useAgentThreadName(threadId: string | undefined): string | undef
   return threadId === undefined ? undefined : names.threads.get(threadId);
 }
 
-/**
- * "Sent by <agent>" under a prompt an outside agent sent, so it is not read as
- * the person's own words. Renders nothing for the person's prompts.
- */
-export function AgentTurnSender(props: { readonly agentName: string | undefined }) {
-  if (props.agentName === undefined) return null;
-  return (
-    <span className="oct-meta agent-turn-sender" title={`Sent by ${props.agentName}`}>
-      {`Sent by ${props.agentName}`}
-    </span>
-  );
-}
-
 function sameNames(left: ReadonlyMap<string, string>, right: ReadonlyMap<string, string>): boolean {
   if (left.size !== right.size) return false;
   for (const [threadId, name] of right) if (left.get(threadId) !== name) return false;
@@ -93,31 +82,42 @@ function sameNames(left: ReadonlyMap<string, string>, right: ReadonlyMap<string,
 }
 
 /**
- * A lookup from a thread and a turn id (the id the turn's record keeps: a Code
- * operation id, a Chat submission id, a Work turn id) to the outside agent that
- * sent that turn. Read once in a transcript and used for every turn in it; a
- * fork's inherited turns are looked up under the thread that ran them.
+ * Who sent a turn when it was not the person: the sender its record keeps, with
+ * an outside agent named as its grant is now. A turn from before turns kept a
+ * sender has the grant list's word, else what the host wrote round its
+ * `prompt`. The list knows a turn by its thread
+ * and the id the turn's record keeps (a Code operation id, a Chat submission
+ * id, a Work turn id). Read once in a transcript and used for every turn in it;
+ * a fork's inherited turns are looked up under the thread that ran them.
  *
  * A prompt copied into a Chat branch keeps its submission id but not the
  * thread it was sent in (a branch of a branch names only its direct source),
  * so a `copied` turn is matched by its id alone. Ids are random UUIDs, and the
  * worst a match can do is name an agent under a prompt, never hide one.
  */
-export function useAgentTurnSenders(): (
+export function useTurnSenders(): (
+  recorded: MessageSender | undefined,
   threadId: string | undefined,
   turnKey: string | undefined,
+  prompt: string | undefined,
   copied?: boolean,
-) => string | undefined {
+) => MessageSender | undefined {
   const names = useContext(AgentThreadNamesContext);
   return useCallback(
-    (threadId, turnKey, copied = false) =>
-      turnKey === undefined
-        ? undefined
-        : copied
-          ? names.turnKeys.get(turnKey)
-          : threadId === undefined
-            ? undefined
-            : names.turns.get(turnName(threadId, turnKey)),
+    (recorded, threadId, turnKey, prompt, copied = false) => {
+      if (recorded !== undefined && recorded.kind !== "outside-agent") return recorded;
+      const name =
+        turnKey === undefined
+          ? undefined
+          : copied
+            ? names.turnKeys.get(turnKey)
+            : threadId === undefined
+              ? undefined
+              : names.turns.get(turnName(threadId, turnKey));
+      return name === undefined
+        ? messageSenderOf(recorded, prompt)
+        : { ...recorded, kind: "outside-agent", name };
+    },
     [names],
   );
 }

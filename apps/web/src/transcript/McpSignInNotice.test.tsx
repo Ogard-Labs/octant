@@ -5,8 +5,12 @@ import {
   type ExtensionClient,
 } from "@octant/client-runtime/extension-client";
 import type { McpServerConnection, McpServerSignInView } from "@octant/contracts/extension-rpc";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComposerExtensionSelection } from "../composer/composerExtensionSelection";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerNotices } from "../composer/composerNotices.test-support";
+import "../composer/ComposerNoticeList";
 import { McpSignInNotice } from "./McpSignInNotice";
 // Loaded up front: the first load of the lazy half can outlast a findBy wait.
 import "./McpSignInNotices";
@@ -87,13 +91,23 @@ function host(
   return { client: client as unknown as ExtensionClient, calls: client, state };
 }
 
+/** The thread's composer, saying what the notice hands it. */
+function Thread(props: Omit<Parameters<typeof McpSignInNotice>[0], "onNotices">) {
+  const [notices, setNotices] = useState<ReadonlyArray<ComposerNoticeItem>>([]);
+  return (
+    <>
+      <McpSignInNotice {...props} onNotices={setNotices} />
+      <ComposerNotices notices={notices} />
+    </>
+  );
+}
+
 function notice(
   client: ExtensionClient | undefined,
-  overrides: Partial<Parameters<typeof McpSignInNotice>[0]> = {},
+  overrides: Partial<Omit<Parameters<typeof McpSignInNotice>[0], "onNotices">> = {},
 ) {
   return (
-    <McpSignInNotice
-      className="thread-column"
+    <Thread
       client={client}
       mode="code"
       onResolveReference={async () => true}
@@ -107,14 +121,25 @@ function notice(
   );
 }
 
-const card = () => screen.findByRole("status", { name: "Linear needs sign-in" });
+const said = () => screen.findByRole("status", { name: "Linear needs sign-in" });
+
+/** Opens the pill's popover, where the sign-in itself stands. */
+async function openSignIn(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: /^Sign in\. / }));
+  return screen.findByRole("group", { name: "Linear needs sign-in" });
+}
+
+const nothingSaid = (container: HTMLElement) =>
+  expect(container.querySelector(".composer-notices")).toBeEmptyDOMElement();
 
 describe("signing in to a server from the thread", () => {
   it("names the server the thread needs and offers the existing sign-in", async () => {
+    const user = userEvent.setup();
     const { client, calls } = host();
     render(notice(client, { receipts: [receipt] }));
-    const shown = await card();
-    expect(shown).toHaveTextContent("Linear needs sign-in");
+    expect(await said()).toHaveTextContent("Linear needs sign-in");
+    expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+    const shown = await openSignIn(user);
     expect(await within(shown).findByRole("button", { name: "Sign in again" })).toBeEnabled();
     expect(calls.mcpServersAwaitingSignIn).toHaveBeenCalledWith(
       { mode: "code", threadId, selections: [receipt.selection], references: [] },
@@ -140,6 +165,7 @@ describe("signing in to a server from the thread", () => {
       status: { kind: "blocked", reason: "unavailable" },
     } as const;
     render(notice(client, { receipts: [refused], onResolveReference }));
+    await openSignIn(user);
     await user.click(await screen.findByRole("button", { name: "Sign in again" }));
     expect(calls.mcpServersAwaitingSignIn).toHaveBeenCalledWith(
       { mode: "code", threadId, selections: [], references: ["@linear"] },
@@ -158,7 +184,7 @@ describe("signing in to a server from the thread", () => {
     const { client, calls } = host({ unused: true });
     const { container } = render(notice(client));
     await waitFor(() => expect(calls.mcpServersAwaitingSignIn).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    nothingSaid(container);
     expect(calls.mcpServerSignIn).not.toHaveBeenCalled();
   });
 
@@ -168,7 +194,7 @@ describe("signing in to a server from the thread", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(restricted.calls.mcpServersAwaitingSignIn).not.toHaveBeenCalled();
     rerender(notice(undefined));
-    expect(container).toBeEmptyDOMElement();
+    nothingSaid(container);
   });
 
   it("finishes a paired device's sign-in by pasting the address back, then says the next message can use it", async () => {
@@ -183,6 +209,7 @@ describe("signing in to a server from the thread", () => {
       } as never,
     });
     render(notice(client));
+    await openSignIn(user);
     await user.click(await screen.findByRole("button", { name: "Sign in again" }));
     await user.type(
       await screen.findByRole("textbox", { name: "Callback address" }),
@@ -193,7 +220,7 @@ describe("signing in to a server from the thread", () => {
     expect(
       await screen.findByText("Signed in to Linear. You can use it from the next message."),
     ).toBeVisible();
-    expect(screen.queryByText("Linear needs sign-in")).toBeNull();
+    expect(screen.queryByText(/^Linear needs sign-in/)).toBeNull();
   });
 
   it("clears when the server is signed in elsewhere, and selects a refused name again", async () => {
@@ -205,11 +232,11 @@ describe("signing in to a server from the thread", () => {
       status: { kind: "blocked", reason: "unavailable" },
     } as const;
     const { rerender } = render(notice(client, { receipts: [refused], onResolveReference }));
-    await card();
+    await said();
     expect(onResolveReference).not.toHaveBeenCalled();
     state.signedIn = true;
     rerender(notice(client, { receipts: [refused], onResolveReference, turnActive: true }));
-    await waitFor(() => expect(screen.queryByText("Linear needs sign-in")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^Linear needs sign-in/)).toBeNull());
     // The card clears before the name is selected again, so wait for that too.
     await waitFor(() => expect(onResolveReference).toHaveBeenCalledExactlyOnceWith("@linear"));
   });
@@ -241,24 +268,24 @@ describe("signing in to a server from the thread", () => {
       }) as const;
     const receipts = [refused("@linear"), refused("@docs")];
     const { rerender } = render(notice(client, { receipts, onResolveReference }));
-    await card();
+    await said();
     linearSignedIn = true;
     rerender(notice(client, { receipts, onResolveReference, turnActive: true }));
-    await waitFor(() => expect(screen.queryByText("Linear needs sign-in")).toBeNull());
-    expect(screen.getByText("Docs needs sign-in")).toBeVisible();
+    await waitFor(() => expect(screen.queryByText(/^Linear needs sign-in/)).toBeNull());
+    expect(screen.getByText(/^Docs needs sign-in/)).toBeVisible();
     // The card clears before the name is selected again, so wait for that too.
     await waitFor(() => expect(onResolveReference).toHaveBeenCalledExactlyOnceWith("@linear"));
   });
 
   it("offers Check sign-in when the control's first read fails", async () => {
+    const user = userEvent.setup();
     const { client, calls } = host();
     calls.mcpServerSignIn.mockRejectedValueOnce(new TypeError("offline"));
     render(notice(client));
-    expect(
-      await within(await card()).findByRole("button", { name: "Check sign-in" }),
-    ).toBeEnabled();
+    const shown = await openSignIn(user);
+    expect(await within(shown).findByRole("button", { name: "Check sign-in" })).toBeEnabled();
     // No attempt is known, so Cancel would sign out the account the server holds.
-    expect(within(await card()).queryByRole("button", { name: "Cancel sign-in" })).toBeNull();
+    expect(within(shown).queryByRole("button", { name: "Cancel sign-in" })).toBeNull();
   });
 
   it("counts a queued message until it starts running, and each selection once", async () => {
@@ -274,7 +301,7 @@ describe("signing in to a server from the thread", () => {
         queued: [queued("accepted"), queued("queued"), queued("dispatching")] as never,
       }),
     );
-    await card();
+    await said();
     expect(calls.mcpServersAwaitingSignIn).toHaveBeenCalledWith(
       { mode: "code", threadId, selections: [receipt.selection], references: [] },
       expect.any(AbortSignal),
@@ -284,44 +311,43 @@ describe("signing in to a server from the thread", () => {
   it("stays through a read that could not reach the host, and goes when the host refuses it", async () => {
     const { client, calls, state } = host();
     const { rerender } = render(notice(client));
-    await card();
+    await said();
     state.read = "unreachable";
     rerender(notice(client, { turnActive: true }));
     await waitFor(() => expect(calls.mcpServersAwaitingSignIn).toHaveBeenCalledTimes(2));
-    expect(screen.getByText("Linear needs sign-in")).toBeVisible();
+    expect(screen.getByText(/^Linear needs sign-in/)).toBeVisible();
     state.read = "refused";
     rerender(notice(client, { turnActive: false }));
-    await waitFor(() => expect(screen.queryByText("Linear needs sign-in")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^Linear needs sign-in/)).toBeNull());
   });
 
   it("stays dismissed in this thread until the thread stops waiting on it and then does again", async () => {
     const user = userEvent.setup();
     const { client, calls, state } = host();
     const first = render(notice(client));
-    await user.click(
-      within(await card()).getByRole("button", { name: "Dismiss the Linear sign-in notice" }),
-    );
-    expect(screen.queryByText("Linear needs sign-in")).toBeNull();
+    await said();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/^Linear needs sign-in/)).toBeNull();
     first.unmount();
 
     const { rerender } = render(notice(client));
     await waitFor(() => expect(calls.mcpServersAwaitingSignIn).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText("Linear needs sign-in")).toBeNull();
+    expect(screen.queryByText(/^Linear needs sign-in/)).toBeNull();
 
     state.signedIn = true;
     rerender(notice(client, { turnActive: true }));
     await waitFor(() => expect(calls.mcpServersAwaitingSignIn).toHaveBeenCalledTimes(3));
     state.signedIn = false;
     rerender(notice(client, { turnActive: false }));
-    expect(await card()).toBeVisible();
+    expect(await said()).toBeVisible();
   });
 
   it("starts clean when the pane shows another thread", async () => {
     const { client, calls } = host();
     const { rerender } = render(notice(client));
-    await card();
+    await said();
     calls.mcpServersAwaitingSignIn.mockResolvedValue({ servers: [] });
     rerender(notice(client, { threadId: "46000000-0000-4000-8000-000000000999" }));
-    expect(screen.queryByText("Linear needs sign-in")).toBeNull();
+    expect(screen.queryByText(/^Linear needs sign-in/)).toBeNull();
   });
 });

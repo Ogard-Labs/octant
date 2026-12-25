@@ -130,6 +130,40 @@ export function installFakeMicrophone(options: { readonly deny?: boolean } = {})
   return { getUserMedia, stopTrack };
 }
 
+/** Every reader of a fake microphone's level, newest last, and how loud it hears each sample. */
+export interface FakeVoiceLevel {
+  /** Every sample's strength from here on, 0 (nothing) to 1 (full scale). */
+  strength: number;
+  readonly readers: Array<{ readonly stream: unknown; closed: boolean }>;
+}
+
+/** Stands in for the browser's audio graph; `uninstallFakeMicrophone` takes it away again. */
+export function installFakeVoiceLevel(): FakeVoiceLevel {
+  const level: FakeVoiceLevel = { strength: 0, readers: [] };
+  class FakeAudioContext {
+    state = "running";
+    readonly #reader = { stream: undefined as unknown, closed: false };
+    createAnalyser() {
+      return {
+        fftSize: 32,
+        getFloatTimeDomainData: (samples: Float32Array) => samples.fill(level.strength),
+      };
+    }
+    createMediaStreamSource(stream: unknown) {
+      this.#reader.stream = stream;
+      level.readers.push(this.#reader);
+      return { connect: () => undefined };
+    }
+    async close() {
+      if (this.state === "closed") throw new Error("The audio context is already closed.");
+      this.state = "closed";
+      this.#reader.closed = true;
+    }
+  }
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  return level;
+}
+
 export function uninstallFakeMicrophone() {
   vi.unstubAllGlobals();
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });

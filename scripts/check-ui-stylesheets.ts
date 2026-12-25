@@ -495,7 +495,6 @@ export const DIALOG_WIDTH_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   [".canvas-design-player", "a design played over the whole window"],
   [".image-preview-dialog", "a picture as large as the window allows"],
   [".design-studio-dialog", "a workspace of its own over the window"],
-  [".settings-view__drawer", "the narrow window's list of sections, a drawer"],
 ]);
 /** A dialog's own class: the popup's, or one a dialog family names itself by. */
 const DIALOG_CLASS = /\.octant-dialog__popup(?![\w-])|\.[a-z][\w-]*-dialog(?![\w-])/;
@@ -561,7 +560,7 @@ function springScopeProblem(
         ?.trim()
         .split(/[\s>+~]+/)
         .pop() ?? selector;
-    return `${property} moves ${subject} on the spring, which only Settings' sheet, a dialog and the sidebar's slide may use`;
+    return `${property} moves ${subject} on the spring, which only a sheet, a dialog and the sidebar's slide may use`;
   }
   if (!headers.some((header) => MOTION_WANTED_MEDIA.test(header.trim()))) {
     return `${property} reads the spring outside @media (prefers-reduced-motion: no-preference), so the system's Reduce motion would not stop it`;

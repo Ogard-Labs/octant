@@ -11,16 +11,30 @@
 import {
   decodeChatThreadId,
   decodeCodeThreadId,
+  decodeMessageSender,
   decodeWorkThreadId,
   type ChatAttemptOutcome,
   type CodeRuntimeWorkState,
   type CodeThread,
   type CodeThreadId,
+  type MessageSender,
+  type ThreadMessageSteered,
   type WorkThread,
   type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
+import {
+  copiedTurnSender,
+  MESSAGE_SENDER_KIND_LABELS,
+  sharedMessageWords,
+  steeredMessageSender,
+} from "@octant/domain/message-sender-policy";
+import {
+  THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+  threadMessagesSteeredInto,
+  threadMessageSteeredFrom,
+} from "../messageQueue/threadMessageSteeredRecord";
 import { readChatThread, readChatThreadView } from "../persistence/chatProjection";
 import { readCodeThread } from "../persistence/codeProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
@@ -32,6 +46,24 @@ const MAX_MESSAGES = 200;
 const MISSING = { status: "missing" } as const;
 
 type Message = { readonly role: "person" | "agent"; readonly text: string };
+
+/**
+ * A message as a visitor reads it. One the owner did not send never stands as
+ * theirs: it is an agent's, with the kind of sender above the sender's own
+ * words. The host's frame stays out, because it can name another thread or
+ * computer. The kind is part of the text, because the hub that shows the page
+ * may be older and refuses an answer with a field it does not know.
+ */
+function asked(text: string, sender: MessageSender | undefined): Message {
+  if (sender === undefined) return { role: "person", text };
+  const from = MESSAGE_SENDER_KIND_LABELS[sender.kind];
+  const words = sharedMessageWords(sender, text);
+  return {
+    role: "agent",
+    text: words === undefined ? `${from} sent a message.` : `${from}:\n${words}`,
+  };
+}
+
 type VisitorThreadState = Extract<VisitorThreadRead, { status: "found" }>["state"];
 
 /**
@@ -118,6 +150,7 @@ export interface WorkVisitorThreads {
   readonly turns: (threadId: WorkThreadId) => ReadonlyArray<{
     readonly requestId: WorkTurnState["requestId"];
     readonly turnId: string;
+    readonly sender?: MessageSender | undefined;
     readonly status: WorkTurnState["status"];
     readonly failure?: { readonly usageLimit?: unknown } | undefined;
     readonly transcript: ReadonlyArray<{
@@ -169,10 +202,10 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
     return transcript
       .filter((entry) => entry.text.trim() !== "")
       .map(
-        (entry): Message => ({
-          role: entry.role === "user" ? "person" : "agent",
-          text: entry.text,
-        }),
+        (entry): Message =>
+          entry.role === "user"
+            ? asked(entry.text, copiedTurnSender(turn))
+            : { role: "agent", text: entry.text },
       );
   });
   const latest = turns.at(-1);
@@ -193,6 +226,37 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
   };
 }
 
+/** The thread's newest steered messages, oldest first; no more of them could be shown. */
+function codeMessagesSteered(
+  connection: SqliteConnection,
+  threadId: string,
+): ReadonlyArray<ThreadMessageSteered> {
+  const rows = connection
+    .prepare(`
+      SELECT event_name, event_version, payload_json
+      FROM event_journal
+      WHERE aggregate_type = ?
+        AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
+      ORDER BY global_sequence DESC
+      LIMIT ?
+    `)
+    .all(THREAD_MESSAGE_STEERING_AGGREGATE_TYPE, threadId, MAX_MESSAGES) as ReadonlyArray<{
+    readonly event_name: string;
+    readonly event_version: number;
+    readonly payload_json: string;
+  }>;
+  return rows
+    .flatMap((row) => {
+      const record = threadMessageSteeredFrom({
+        eventName: row.event_name,
+        eventVersion: row.event_version,
+        payload: JSON.parse(row.payload_json),
+      });
+      return record === undefined ? [] : [record];
+    })
+    .reverse();
+}
+
 function readCode(
   connection: SqliteConnection,
   activity: CodeTurnActivity,
@@ -207,25 +271,39 @@ function readCode(
   const thread = readCodeThread(connection, id);
   if (thread === undefined) return MISSING;
   // Each row carries its turn's work state: the turn runs under the operation
-  // whose id names that record.
+  // whose id names that record. A prompt row's own text also holds what was
+  // sent into the turn while it ran, so the message that started the turn is
+  // read from its evidence, and the others from their records.
   flushDerivedViews(connection);
   const rows = connection
     .prepare(`
-      SELECT search.content_role, ${codeTranscriptText("search", "body_text")} AS body_text,
-        work.state AS turn_state
+      SELECT search.operation_id, search.content_role,
+        CASE search.content_role WHEN 'user' THEN coalesce(prompt.body_text, '')
+          ELSE ${codeTranscriptText("search", "body_text")} END AS body_text,
+        work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender,
+        json_type(started.payload_json, '$.event.delivery') AS delivery
       FROM code_transcript_search_projection AS search
       LEFT JOIN code_runtime_projection AS work
         ON work.runtime_work_id = search.operation_id
         AND work.thread_id = search.thread_id
         AND work.work_kind = 'provider-turn'
+      LEFT JOIN event_journal AS started
+        ON started.global_sequence = search.start_sequence
+        AND search.content_role = 'user'
+      LEFT JOIN code_evidence_content_store AS prompt
+        ON prompt.content_id = json_extract(started.payload_json, '$.event.prompt.contentId')
+        AND prompt.digest = json_extract(started.payload_json, '$.event.prompt.digest')
       WHERE search.thread_id = ? AND search.rewound = 0
       ORDER BY search.start_sequence DESC, search.content_role ASC
       LIMIT ?
     `)
     .all(threadId, MAX_MESSAGES) as ReadonlyArray<{
+    readonly operation_id: string;
     readonly content_role: "user" | "assistant";
     readonly body_text: string;
     readonly turn_state: CodeRuntimeWorkState | null;
+    readonly sender: string | null;
+    readonly delivery: string | null;
   }>;
   const turnActivity = activity(id);
   const running = turnActivity.executing === true || turnActivity.awaitingInput === true;
@@ -239,17 +317,27 @@ function readCode(
     (row === newest
       ? running || row.turn_state !== "completed"
       : row.turn_state !== null && row.turn_state !== "completed");
+  const steered = codeMessagesSteered(connection, threadId);
   // A completed turn's prompt and reply share a sequence. Newest first, the
-  // reply comes before its prompt here, so the reversal below puts the prompt first.
+  // reply comes before its prompt here, so the reversal puts the prompt first.
   const messages: Message[] = rows
-    .map(
-      (row): Message => ({
-        role: row.content_role === "user" ? "person" : "agent",
-        text: unfinished(row) ? finishedWords(row.body_text) : row.body_text,
-      }),
-    )
+    .toReversed()
+    .flatMap((row): ReadonlyArray<Message> => {
+      if (row.content_role === "assistant") {
+        const text = unfinished(row) ? finishedWords(row.body_text) : row.body_text;
+        return [{ role: "agent", text }];
+      }
+      const sender =
+        typeof row.sender === "string" ? decodeMessageSender(JSON.parse(row.sender)) : undefined;
+      return [
+        asked(row.body_text, copiedTurnSender({ sender, delivery: row.delivery ?? undefined })),
+        ...threadMessagesSteeredInto(steered, row.operation_id).map((message) =>
+          asked(message.body, steeredMessageSender(message)),
+        ),
+      ];
+    })
     .filter((message) => message.text.trim() !== "")
-    .reverse();
+    .slice(-MAX_MESSAGES);
   return {
     status: "found",
     title: thread.title,
@@ -286,8 +374,8 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
   const lastAttemptId = lastAttempt === undefined ? undefined : String(lastAttempt.id);
   const lastStopReleased = parkedStopReleased(view.thread, lastAttemptId);
   for (const turn of turns) {
-    const asked = textOf(String(turn.userMessageRef.contentId), "user");
-    if (asked !== undefined) messages.push({ role: "person", text: asked });
+    const prompt = textOf(String(turn.userMessageRef.contentId), "user");
+    if (prompt !== undefined) messages.push(asked(prompt, copiedTurnSender(turn)));
     const latest = turn.attempts.at(-1);
     const reply = (latest?.responseRefs ?? [])
       .map((ref) => textOf(String(ref.contentId), "assistant"))

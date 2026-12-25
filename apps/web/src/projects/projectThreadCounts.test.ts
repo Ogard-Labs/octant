@@ -5,7 +5,7 @@ describe("countProjectThreads", () => {
   it("counts the threads the Chat sidebar lists under a Chat Project", () => {
     const counts = countProjectThreads({
       modeThreads: [],
-      codeNavigationRows: [],
+      navigationRows: [],
       chatRows: [
         { projectId: "chat-project" },
         { projectId: "chat-project" },
@@ -23,11 +23,14 @@ describe("countProjectThreads", () => {
       modeThreads: [
         { id: "work-a", lifecycle: "active", projectId: "work-project" },
         { id: "work-b", lifecycle: "archived", projectId: "work-project" },
+        { id: "work-conversation", lifecycle: "active", projectId: "work-project" },
         { id: "code-a", lifecycle: "active", projectId: "code-project" },
         { id: "code-conversation", lifecycle: "active", projectId: "code-project" },
         { id: "loose", lifecycle: "active" },
       ],
-      codeNavigationRows: [
+      navigationRows: [
+        { threadId: "work-a" },
+        { threadId: "work-conversation", projectConversation: true },
         { threadId: "code-a" },
         { threadId: "code-conversation", projectConversation: true },
       ],

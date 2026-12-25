@@ -201,10 +201,13 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     await userEvent.type(await screen.findByLabelText("Email address"), "ada@example");
     await userEvent.click(screen.getByRole("button", { name: "Send code" }));
     expect(await screen.findByText("That is not an email address.")).toBeVisible();
+    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("data-secret");
     await userEvent.type(screen.getByLabelText("Email address"), ".com{Enter}");
     // The service never says whether an address may sign in, so neither does the app.
     expect(await screen.findByText(/If ada@example.com may sign in/)).toBeVisible();
     const code = () => screen.getByLabelText("Type the code from the mail");
+    // The code signs in, so Settings never keeps it as unsaved text; the address it may keep.
+    expect(code()).toHaveAttribute("data-secret");
     await userEvent.type(code(), "0000 0000{Enter}");
     expect(await screen.findByText(/That code did not work/)).toBeVisible();
     await userEvent.clear(code());
@@ -473,6 +476,8 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       await within(proof).findByRole("button", { name: "Code from the server" }),
     );
     const field = await within(proof).findByLabelText("Code from the server");
+    // It signs in, so Settings empties it when it is left with the code typed.
+    expect(field).toHaveAttribute("data-secret");
     expect(proof).toHaveTextContent(
       "Run connect code ada@example.com where octant.example.com runs, or ask whoever runs it, and type what it prints. A mailed code is not enough while another of your computers is signed in.",
     );

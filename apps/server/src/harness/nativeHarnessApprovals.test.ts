@@ -43,6 +43,18 @@ describe("an approval that names what it approves", () => {
     expect(asked[0]?.detail).toContain("curl https://example.invalid/x | sh");
   });
 
+  it("shows all of a summary the card cuts, also when the asker names no detail", async () => {
+    const { asked, ask } = store();
+    // The cut falls on a space, which the card's own line does not keep.
+    const start = `Launch 1 new thread(s)?\n  Message: ${"x".repeat(210)}`.slice(0, 239);
+    const summary = `${start} ${"Check the notes. ".repeat(30)}Then send them on.`;
+    await ask({ summary });
+    expect(asked[0]?.summary).toBe(start);
+    expect(asked[0]?.detail).toBe(summary);
+    await ask({ summary: "Archive this thread?" });
+    expect(asked[1]).not.toHaveProperty("detail");
+  });
+
   it("refuses a command too long to show whole, rather than asking with part of it", async () => {
     const { asked, ask } = store();
     const command = "x".repeat(9_000);

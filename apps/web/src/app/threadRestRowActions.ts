@@ -147,6 +147,7 @@ export type ThreadRestShellActions = Pick<
   | "tryWorkRestCommand"
   | "setWindowNotice"
   | "threadRestRow"
+  | "threadInFront"
 >;
 
 /**

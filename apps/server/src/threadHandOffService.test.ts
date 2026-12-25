@@ -87,8 +87,15 @@ function setup(input: {
 
 describe("handing off a thread", () => {
   it("writes the document with the thread's provider and keeps it as a Canvas of the thread", async () => {
-    const { service, complete, save } = setup({ exported: bundle() });
+    const { service, exportThread, complete, save } = setup({ exported: bundle() });
     const outcome = await service.handOff(windowId, "local-window", { mode: "code", threadId });
+    // The provider reads what the host stored: only its frame says an agent wrote a message.
+    expect(exportThread).toHaveBeenCalledWith(
+      windowId,
+      "local-window",
+      { mode: "code", threadId },
+      { storedPrompts: true },
+    );
     expect(outcome).toEqual({
       kind: "handed-off",
       canvasId: "30000000-0000-4000-8000-000000000001",

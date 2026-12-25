@@ -11,7 +11,9 @@ import type { ChatThreadView } from "@octant/contracts/chat";
 import type { SideChatSidecar } from "@octant/contracts";
 import { decodeWorkspaceTab } from "@octant/contracts/shell";
 import { act, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ThreadNoticeProvider, useThreadNoticeStore } from "../shell/threadNotices";
 import { SideChatWorkspaceTab } from "./SideChatWorkspaceTab";
 import { createChatReadCursorStore } from "./useChatController";
 
@@ -111,6 +113,12 @@ function mentionClientStub(resolvedSidecarThreadId = sidecarThreadId): ThreadMen
 }
 
 const readCursorStore = createChatReadCursorStore();
+
+/** The window around the tab, which hands each thread's composer what is said about it. */
+function Window({ children }: { readonly children: ReactNode }) {
+  const { slot } = useThreadNoticeStore();
+  return <ThreadNoticeProvider value={slot}>{children}</ThreadNoticeProvider>;
+}
 
 describe("SideChatWorkspaceTab", () => {
   it("reopens the sidecar the restored tab names and renders it as ordinary Chat", async () => {
@@ -342,6 +350,7 @@ it("returns one selected finished answer to the source's editable saved draft wi
       tab={sideChatTab()}
       threadMentionClient={returnClient}
     />,
+    { wrapper: Window },
   );
   await screen.findByText("Chosen answer");
   await user.click(screen.getByRole("button", { name: "Reply actions" }));
@@ -493,6 +502,7 @@ it("bounds a held prepare read, permits explicit retry and suppresses its late a
       tab={sideChatTab()}
       threadMentionClient={{ ...mentionClientStub(), execute: prepare }}
     />,
+    { wrapper: Window },
   );
   try {
     await screen.findByText("Chosen answer");

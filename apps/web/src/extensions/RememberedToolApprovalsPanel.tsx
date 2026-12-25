@@ -157,7 +157,7 @@ export function RememberedToolApprovalsPanel(props: {
         <SettingsState kind="loading">Loading remembered tool approvals…</SettingsState>
       ) : loaded.kind === "failed" ? (
         <SettingsState kind="error">
-          Octant could not load remembered tool approvals. Close Settings and open it again to
+          Octant could not load remembered tool approvals. Leave Settings and open it again to
           retry.
         </SettingsState>
       ) : byProject.length === 0 ? (

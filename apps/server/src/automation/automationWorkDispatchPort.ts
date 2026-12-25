@@ -5,6 +5,7 @@ import {
   automationTurnTask,
 } from "./automationFileContext";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
+import { automationMessageSender } from "./automationMessageSender";
 import { automationWorkTurnId } from "./automationRunIdentity";
 import {
   automationFollowUpTurnPrompt,
@@ -55,7 +56,7 @@ export interface AutomationWorkTurnService {
     command: unknown,
     options?: Pick<
       WorkTurnStartOptions,
-      "accessCeiling" | "runLevel" | "externalData" | "admissionCurrent" | "routineRun"
+      "accessCeiling" | "runLevel" | "externalData" | "admissionCurrent" | "routineRun" | "sender"
     >,
   ) => Promise<{
     readonly kind: string;
@@ -314,6 +315,13 @@ async function startOrRecover(
         runId: input.run.id,
         ...(snapshot.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true } : {}),
       },
+      sender: automationMessageSender(
+        input.run,
+        command.prompt,
+        input.run.occurrence.kind === "thread-finished"
+          ? snapshot.taskPrompt
+          : automationTurnTask(input.run),
+      ),
       ...(fileContext === undefined
         ? {}
         : {

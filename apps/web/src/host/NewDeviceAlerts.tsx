@@ -73,7 +73,7 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
               ? null
               : `${display.text(alert.privateAddress, "host")} · `}
             {alert.kind === "hub-member" ? alert.role : "paired device"} · device key{" "}
-            <code className="oct-meta--mono">
+            <code className="setrow-hint__key oct-meta--mono">
               {display.text(
                 alert.kind === "hub-member"
                   ? alert.identityKeyFingerprint

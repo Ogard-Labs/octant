@@ -29,6 +29,7 @@ import { ThreadRoutineReceipt } from "./threadRoutineReceipt";
 import { ThreadBoardFinishedMark } from "./finishedReceipt";
 import { PullRequestCheckItem } from "./threadBoardPullRequests";
 import { DescribedTurnImages } from "./imageDescription";
+import { MessageSender, ThreadSentMessageReceipts } from "./messageSender";
 import { Schema } from "effect";
 import {
   AgentResultsSteeredIntoTurn,
@@ -2431,6 +2432,7 @@ export const CodeConversationStep = Schema.Union([
     published: Schema.optional(ThreadPublishedPage),
     outsideContent: Schema.optional(ToolOutsideContentMark),
     routine: Schema.optional(ThreadRoutineReceipt),
+    sentMessages: Schema.optional(ThreadSentMessageReceipts),
     canvasPreview: Schema.optional(ThreadCanvasPreviewReceipt),
     connectorApp: Schema.optional(ThreadConnectorAppReceipt),
     /** Present only on a completed step whose bounds were trusted. */
@@ -2594,7 +2596,14 @@ export const CodeConversationTurn = Schema.Struct({
    * attribute the message to the report rather than to the person.
    */
   delivery: Schema.optional(ThreadDeliveryMark),
+  /** Who sent this turn's message when it was not the person here. */
+  sender: Schema.optional(MessageSender),
   status: Schema.Literals(["waiting", "completed", "interrupted", "failed", "incomplete"]),
+  /**
+   * The person asked to stop this turn, so an `interrupted` one ended by their
+   * choice, whatever had been written by then. Absent on every other turn.
+   */
+  stopRequested: Schema.optional(Schema.Literal(true)),
   /**
    * Why a failed turn failed, or the usage limit a waiting turn stopped at, as
    * the provider or the host reported it. Absent on a turn that did neither,

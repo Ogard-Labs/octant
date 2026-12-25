@@ -185,7 +185,7 @@ export function createAgentSession(input: {
         signal,
       });
       const response = await deps
-        .dispatch({ request: product, principal, abortSignal: signal })
+        .dispatch({ request: product, principal, agentName: grant.name, abortSignal: signal })
         .catch(() => undefined);
       if (response === undefined) return refusal(404, "Octant does not offer that here.");
       const text = await response.text().catch(() => "");

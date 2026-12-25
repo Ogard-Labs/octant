@@ -31,7 +31,7 @@ describe("composerPopupOffset", () => {
     document.body.replaceChildren();
   });
 
-  it("opens a popup from the composer's bottom row 8px above the composer's top edge", () => {
+  it("opens a popup from the composer's strip 8px above the composer's top edge", () => {
     const { surface, button } = composerWithButton();
     place(surface, window.innerHeight - 90, 82);
     place(button, window.innerHeight - 40, 28);

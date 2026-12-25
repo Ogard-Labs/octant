@@ -138,7 +138,7 @@ let revealTitles: Set<String> = [
     "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.",
     "Advanced", "It takes no key",
     "It takes no key Only for a server on this computer, such as one at 127.0.0.1.",
-    "Check and add", "Continue and verify tools (1 request)", "Back to app",
+    "Check and add", "Continue and verify tools (1 request)",
     "New thread", "Choose a folder"
 ]
 

@@ -19,6 +19,8 @@ export interface RewindSheetProps {
   readonly onClose: () => void;
   /** Turns the rewind removes; undefined while the host is asked. */
   readonly removedTurns: number | undefined;
+  /** Whether the first message it removes is the person's, and so comes back to edit. */
+  readonly returnsMessage: boolean;
   readonly files: RewindSheetFiles;
   /** How the conversation continues after it, when the host said. */
   readonly rollback?: "native" | "handoff";
@@ -144,7 +146,7 @@ export function RewindSheet(props: RewindSheetProps) {
             ? MOBILE_COPY.rewindReading
             : !takesConversation
               ? "Your conversation stays as it is. Selected files go back to how they were before this message."
-              : `This removes ${removed === 1 ? "this message and its reply" : `this message and the ${removed - 1} after it`} from the conversation. ${MOBILE_COPY.rewindComposerNote}`}
+              : `This removes ${removed === 1 ? "this message and its reply" : `this message and the ${removed - 1} after it`} from the conversation. ${props.returnsMessage ? MOBILE_COPY.rewindComposerNote : MOBILE_COPY.rewindModelNote}`}
         </Text>
         {scopes.length > 1 ? (
           <View accessibilityRole="radiogroup" style={styles.scopes}>

@@ -2,6 +2,7 @@ import { X } from "../ui/icons";
 import { useContext, useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { DockUtilityLauncher } from "./DockUtilityLauncher";
 import { IconButton } from "./IconButton";
+import { useBehindSettings } from "./SettingsStage";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import { MAX_BOTTOM_PANEL_HEIGHT, MIN_BOTTOM_PANEL_HEIGHT } from "./useShellPresentation";
 import type {
@@ -41,6 +42,7 @@ export interface BottomUtilityPanelProps {
  * not require another panel model.
  */
 export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
+  const covered = useBehindSettings();
   // The bottom panel's Terminal is the thread's own shell; its tab names the
   // program running there, as every Terminal tab does.
   const runningPrograms = useRunningPrograms();
@@ -103,6 +105,7 @@ export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
     <section
       aria-label="Bottom panel"
       className="bottom-utility-panel window-no-drag"
+      hidden={covered || undefined}
       id="bottom-utility-panel"
       ref={panel}
       style={{ "--octant-bottom-panel-height": `${props.height}px` } as CSSProperties}

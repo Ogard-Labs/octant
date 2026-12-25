@@ -1,9 +1,10 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ComposerNotices } from "../composer/composerNotices.test-support";
 import {
   onAnotherComputer,
-  ThreadConnectionNotice,
+  useThreadConnectionNotice,
   WindowConnectionContext,
 } from "../transcript/ThreadConnectionNotice";
 import { HostConnectionNotice, useHostConnectionReports } from "./HostConnectionNotice";
@@ -24,6 +25,16 @@ function Window(props: { readonly children: React.ReactNode }) {
   );
 }
 
+/** A thread's pane: what it says about its connection stands in its composer's pill. */
+function Pane(props: Parameters<typeof useThreadConnectionNotice>[0]) {
+  const notice = useThreadConnectionNotice(props);
+  return (
+    <div data-testid="pane">
+      <ComposerNotices notices={notice === undefined ? [] : [notice]} />
+    </div>
+  );
+}
+
 afterEach(() => vi.useRealTimers());
 
 describe("the window's lost-connection notice", () => {
@@ -33,29 +44,35 @@ describe("the window's lost-connection notice", () => {
     const second = vi.fn();
     render(
       <Window>
-        <ThreadConnectionNotice connected={false} onRetry={first} />
-        <ThreadConnectionNotice connected={false} onRetry={second} />
+        <Pane connected={false} onRetry={first} />
+        <Pane connected={false} onRetry={second} />
       </Window>,
     );
 
     const stack = screen.getByTestId("stack");
     expect(within(stack).getAllByText("Can't reach this computer")).toHaveLength(1);
-    expect(screen.queryByTestId("thread-connection-notice")).toBeNull();
+    for (const pane of screen.getAllByTestId("pane"))
+      expect(within(pane).queryByText("Can't reach this computer")).toBeNull();
     await user.click(within(stack).getByRole("button", { name: "Retry now" }));
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
   });
 
-  it("keeps a thread on another computer's own notice in its pane", () => {
+  it("keeps a thread on another computer's own message in its composer, with Retry", async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
     render(
       <Window>
-        <ThreadConnectionNotice anotherComputer connected={false} onRetry={vi.fn()} />
+        <Pane anotherComputer connected={false} onRetry={retry} />
       </Window>,
     );
 
-    expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
-      "Can't reach this computer",
+    const pane = screen.getByTestId("pane");
+    expect(within(pane).getByRole("alert")).toHaveTextContent(
+      "Can't reach this computer. Reconnecting. Your draft is kept.",
     );
+    await user.click(within(pane).getByRole("button", { name: "Retry now" }));
+    expect(retry).toHaveBeenCalledOnce();
     expect(within(screen.getByTestId("stack")).queryByText("Can't reach this computer")).toBeNull();
   });
 
@@ -63,7 +80,7 @@ describe("the window's lost-connection notice", () => {
     vi.useFakeTimers();
     const view = (connected: boolean) => (
       <Window>
-        <ThreadConnectionNotice connected={connected} />
+        <Pane connected={connected} />
       </Window>
     );
     const { rerender } = render(view(false));
@@ -75,9 +92,7 @@ describe("the window's lost-connection notice", () => {
   });
 
   it("says nothing when the only pane closes during an outage", () => {
-    const view = (open: boolean) => (
-      <Window>{open ? <ThreadConnectionNotice connected={false} /> : null}</Window>
-    );
+    const view = (open: boolean) => <Window>{open ? <Pane connected={false} /> : null}</Window>;
     const { rerender } = render(view(true));
     expect(
       within(screen.getByTestId("stack")).getByText("Can't reach this computer"),

@@ -630,11 +630,15 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     click (maintainer decision, 2026-10-31). A Plan answer starts new Work
     threads in Plan too (maintainer decision, 2026-11-21; before, it left
     them at Ask first). A new Work thread takes its Project's mode, else
-    Work's default, decided on the host; a Project override can be Auto, Ask
-    first, Accept edits, Plan, or Full access, and a device the host's own
-    person did not pair cannot pick Full access for it. A routine in a
-    Project whose start mode is Plan asks first. A Work thread
-    moves to Plan from its own access picker, as a Code thread does.
+    Work's default. Its start screen shows that level and starts the thread at
+    it ([Access](start-screen.md#the-composer-on-home)), and the person may pick
+    another there for that one thread; where nothing names one, the host decides
+    by the same rule. A level picked for a Code start is that one draft's too,
+    never the next one's. A Project override
+    can be Auto, Ask first, Accept edits, Plan, or Full access, and a device the
+    host's own person did not pair cannot pick Full access for it. A routine in
+    a Project whose start mode is Plan asks first. A Work thread moves to Plan
+    from its own access picker, as a Code thread does.
   - **How the picker shows them.** The composer's Access menu lists the levels
     under an **Access** caption, one row each with what happens next under its
     name: Auto by who reviews it, Ask first "You approve each command and

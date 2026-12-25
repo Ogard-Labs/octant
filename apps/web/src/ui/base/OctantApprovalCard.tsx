@@ -11,8 +11,10 @@ import {
 } from "react";
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleHelp,
   Copy,
   KeyRound,
@@ -122,9 +124,9 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
 }
 
 /**
- * The card's head: the kind of ask with its glyph in the quiet ink, and
- * this card's place in the stack at the trailing edge when more than one
- * waits. A card whose root is its own form or section (a question set) draws
+ * The card's head: the kind of ask with its glyph in the quiet ink, this
+ * card's place in the stack at the trailing edge when more than one waits, and
+ * the way to fold the stack to one line after it. A card whose root is its own form or section (a question set) draws
  * the same head through this part, with the place `useAskPlace` reads for its
  * root.
  */
@@ -153,30 +155,44 @@ export function AskCardHead(props: {
         <span className="ask-card__kind">{kind.label}</span>
       </span>
       {props.meta === undefined ? null : <span className="ask-card__meta">{props.meta}</span>}
-      {place === undefined || place.total < 2 ? null : (
-        // Read straight after the kind, the bare count said "Question 1 of 2",
-        // the words a question set uses for its own progress; it is spoken as
-        // a count of what waits, in the words the phone's stack uses.
+      {place === undefined ? null : (
         <span className="ask-card__place">
+          {place.total < 2 ? null : (
+            // Read straight after the kind, the bare count said "Question 1
+            // of 2", the words a question set uses for its own progress; it is
+            // spoken as a count of what waits, in the words the phone's stack
+            // uses.
+            <>
+              <OctantIconButton
+                disabled={place.index === 1}
+                label="Previous request"
+                onClick={() => place.show(place.index - 1)}
+                size="icon-sm"
+                type="button"
+              >
+                <ChevronLeft aria-hidden="true" size={16} />
+              </OctantIconButton>
+              <span aria-hidden="true">{`${place.index} of ${place.total}`}</span>
+              <span className="visually-hidden">{`${place.index} of ${place.total} waiting on you`}</span>
+              <OctantIconButton
+                disabled={place.index === place.total}
+                label="Next request"
+                onClick={() => place.show(place.index + 1)}
+                size="icon-sm"
+                type="button"
+              >
+                <ChevronRight aria-hidden="true" size={16} />
+              </OctantIconButton>
+            </>
+          )}
           <OctantIconButton
-            disabled={place.index === 1}
-            label="Previous request"
-            onClick={() => place.show(place.index - 1)}
+            className="ask-card__fold"
+            label="Fold this request"
+            onClick={place.fold}
             size="icon-sm"
             type="button"
           >
-            <ChevronLeft aria-hidden="true" size={16} />
-          </OctantIconButton>
-          <span aria-hidden="true">{`${place.index} of ${place.total}`}</span>
-          <span className="visually-hidden">{`${place.index} of ${place.total} waiting on you`}</span>
-          <OctantIconButton
-            disabled={place.index === place.total}
-            label="Next request"
-            onClick={() => place.show(place.index + 1)}
-            size="icon-sm"
-            type="button"
-          >
-            <ChevronRight aria-hidden="true" size={16} />
+            <ChevronDown aria-hidden="true" size={16} />
           </OctantIconButton>
         </span>
       )}
@@ -311,6 +327,16 @@ interface AskStackStore {
   readonly subscribe: (listener: () => void) => () => void;
   readonly place: (element: HTMLElement) => AskPlace;
   readonly reorder: () => void;
+  /** The request standing on the folded line; undefined while the cards show. */
+  readonly folded: () => FoldedAsk | undefined;
+  /** Shows the cards again. The person's own press moves focus to the card. */
+  readonly open: (focus: boolean) => void;
+}
+
+interface FoldedAsk {
+  readonly card: HTMLElement;
+  readonly index: number;
+  readonly total: number;
 }
 
 const AskStackContext = createContext<AskStackStore | undefined>(undefined);
@@ -321,21 +347,36 @@ function createAskStackStore(): AskStackStore {
   let places = new Map<HTMLElement, AskPlace>();
   let ordered: ReadonlyArray<HTMLElement> = [];
   let selected: HTMLElement | undefined;
+  // Folded, every card is hidden and stays mounted, so an answer half written
+  // in one is there when it opens. Only the person folds the stack.
+  let folded: FoldedAsk | undefined;
+  let isFolded = false;
   const show = (index: number) => {
     const element = ordered[index - 1];
     if (element !== undefined && element !== selected) publish(element, true);
   };
+  const fold = () => {
+    isFolded = true;
+    publish(selected);
+  };
   function publish(active: HTMLElement | undefined, focus = false) {
     selected = active;
+    // The last request settled: the next one to come is a card.
+    if (active === undefined) isFolded = false;
+    folded =
+      isFolded && active !== undefined
+        ? { card: active, index: ordered.indexOf(active) + 1, total: ordered.length }
+        : undefined;
     places = new Map(
       ordered.map((element, index) => [
         element,
         {
           index: index + 1,
           total: ordered.length,
-          hidden: element !== active,
+          hidden: isFolded || element !== active,
           focus: focus && element === active,
           show,
+          fold,
         },
       ]),
     );
@@ -373,6 +414,12 @@ function createAskStackStore(): AskStackStore {
     },
     place: (element) => places.get(element),
     reorder,
+    folded: () => folded,
+    open(focus) {
+      if (!isFolded) return;
+      isFolded = false;
+      publish(selected, focus);
+    },
   };
 }
 
@@ -386,6 +433,8 @@ export type AskPlace =
       readonly hidden: boolean;
       readonly focus: boolean;
       readonly show: (index: number) => void;
+      /** Folds the stack to one line, with this request on it. */
+      readonly fold: () => void;
     }
   | undefined;
 
@@ -417,11 +466,19 @@ export function AskStack(props: {
   readonly children: ReactNode;
   readonly className?: string;
   readonly label?: string;
+  /**
+   * Which thread the stack stands in, and each time it is opened. A folded
+   * stack opens again when this changes: folding is for reading what is behind
+   * the card now, not for putting a request out of sight.
+   */
+  readonly opening?: string | undefined;
 }) {
   const store = useRef<AskStackStore | null>(null);
   store.current ??= createAskStackStore();
   const root = useRef<HTMLDivElement>(null);
   const current = store.current;
+  const folded = useSyncExternalStore(current.subscribe, current.folded, NOT_FOLDED);
+  useLayoutEffect(() => current.open(false), [current, props.opening]);
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null || typeof MutationObserver === "undefined") return;
@@ -441,9 +498,71 @@ export function AskStack(props: {
         className={cn("ask-stack", props.className)}
         ref={root}
         role="group"
+        {...(folded === undefined ? {} : { "data-folded": "true" })}
       >
         {props.children}
+        {folded === undefined ? null : (
+          <FoldedRequest ask={folded} onOpen={() => current.open(true)} />
+        )}
       </div>
     </AskStackContext.Provider>
   );
+}
+
+const NOT_FOLDED = () => undefined;
+
+/**
+ * The request the person folded away, as one line in the card's place: what
+ * kind it is, the question cut at its end, and that it still waits. It has no
+ * answers and cannot be dismissed; the whole line opens the card. A request
+ * that comes or settles meanwhile changes the count, which is said aloud.
+ */
+function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => void }) {
+  const { card, index, total } = props.ask;
+  const line = useRef<HTMLButtonElement>(null);
+  // The press that folded the card was on a control the fold hides.
+  useLayoutEffect(() => line.current?.focus(), []);
+  const kind = ASK_KIND[askKindOf(card)];
+  const Icon = kind.icon;
+  const question = card.querySelector(".ask-card__title")?.textContent?.trim() ?? "";
+  const asked = /[.?!]$/.test(question) ? question : `${question}.`;
+  const count = total < 2 ? undefined : `${String(index)} of ${String(total)}`;
+  return (
+    <>
+      <OctantButton
+        aria-expanded={false}
+        aria-label={`${kind.label}. ${asked} Waiting for you${count === undefined ? "" : `, ${count}`}`}
+        className="thread-pill ask-fold"
+        onClick={props.onOpen}
+        ref={line}
+        title={question}
+        type="button"
+        variant="bare"
+      >
+        <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
+        <span className="ask-fold__kind">{kind.label}</span>
+        <span className="thread-pill__words">{question}</span>
+        {/* The question has the room first: these words leave the line whole
+            where both do not fit, and the button's name goes on saying them. */}
+        <span className="ask-fold__waiting">
+          <span>Waiting for you</span>
+        </span>
+        {count === undefined ? null : <span className="ask-fold__count">{count}</span>}
+        <ChevronUp aria-hidden="true" size={16} />
+      </OctantButton>
+      <span className="visually-hidden" role="status">
+        {total === 1 ? "1 request waiting for you" : `${String(total)} requests waiting for you`}
+      </span>
+    </>
+  );
+}
+
+/** The kind a card's root names; a permission, as on the card, when it names none. */
+function askKindOf(card: HTMLElement): AskKind {
+  const kind = card.dataset["askKind"];
+  return kind !== undefined && isAskKind(kind) ? kind : "permission";
+}
+
+function isAskKind(kind: string): kind is AskKind {
+  return Object.hasOwn(ASK_KIND, kind);
 }

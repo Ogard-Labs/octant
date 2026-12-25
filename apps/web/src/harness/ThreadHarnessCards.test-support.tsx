@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { ComposerNotices } from "../composer/composerNotices.test-support";
 import { ThreadHarnessAsks } from "./ThreadHarnessAsks";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "./ThreadHarnessCards";
 
@@ -12,7 +13,9 @@ export function ThreadHarnessCards(
   return (
     <ThreadHarnessSession {...props}>
       <ThreadHarnessAsks />
-      <ThreadHarnessNotes />
+      <ComposerNotices>
+        <ThreadHarnessNotes />
+      </ComposerNotices>
     </ThreadHarnessSession>
   );
 }

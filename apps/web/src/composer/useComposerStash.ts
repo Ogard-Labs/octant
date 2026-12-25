@@ -87,6 +87,7 @@ function restoreTypedNote(draft: ComposerStashDraft, scope: string | undefined):
 function sameDraft(left: ComposerStashDraft, right: ComposerStashDraft): boolean {
   return (
     left.text === right.text &&
+    left.access === right.access &&
     left.files.length === right.files.length &&
     left.files.every((file, index) => file === right.files[index]) &&
     JSON.stringify(left.context) === JSON.stringify(right.context)
@@ -114,6 +115,9 @@ type ComposerStashNotice = {
   readonly text: string;
   readonly tone: "success" | "warning";
 };
+
+/** How long "Draft saved" stands: news that passes, and untrue over the next words. */
+const SAVED_NOTICE_MS = 5_000;
 
 export function useComposerStash(
   binding: ComposerStashBinding,
@@ -152,6 +156,12 @@ export function useComposerStash(
   function report(text: string, tone: ComposerStashNotice["tone"] = "warning") {
     if (mounted.current) setNotice({ text, tone });
   }
+
+  useEffect(() => {
+    if (notice?.tone !== "success") return;
+    const timer = setTimeout(() => setNotice(undefined), SAVED_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     mounted.current = true;
@@ -570,6 +580,7 @@ export function useComposerStash(
 
   return {
     notice,
+    dismissNotice: () => setNotice(undefined),
     entries,
     busy,
     move,

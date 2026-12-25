@@ -4776,6 +4776,7 @@ describe("forking a Work thread from one of its turns", () => {
         prompt,
         ...(requestId === first
           ? {
+              sender: { kind: "thread" as const, threadId: String(second) },
               threadMentionIds: ["release-notes-thread" as never],
               attachments: [
                 {
@@ -4861,6 +4862,8 @@ describe("forking a Work thread from one of its turns", () => {
     // A carried copy names its source turn and none of the source's session.
     expect(carried[0]?.carriedFrom).toEqual({ threadId: ids.thread, requestId: first });
     expect(carried[0]?.threadMentionIds).toEqual(["release-notes-thread"]);
+    // An agent's message does not read as the person's in the copy.
+    expect(carried[0]?.sender).toMatchObject({ kind: "thread", threadId: String(second) });
     expect(carried[0]?.attachments?.[0]).toMatchObject({
       displayName: "Original.png",
       source: {

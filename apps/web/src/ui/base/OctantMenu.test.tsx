@@ -1,9 +1,11 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { OctantContextMenu } from "./OctantContextMenu";
 import { OctantDialog } from "./OctantDialog";
 import {
+  closeOpenMenus,
   OctantMenu,
   OctantMenuCheckboxItem,
   OctantMenuChoiceItem,
@@ -341,5 +343,41 @@ describe("menus in the desktop app", () => {
     );
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(onValueChange).toHaveBeenCalledWith("delete");
+  });
+
+  it("closes whichever menu is open for a page that takes its place, and tells its owner", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <OctantMenuRoot onOpenChange={onOpenChange}>
+          <OctantMenuTrigger>Sort</OctantMenuTrigger>
+          <OctantMenuPortal>
+            <OctantMenuPositioner>
+              <OctantMenuPopup>
+                <OctantMenuCheckboxItem checked>By name</OctantMenuCheckboxItem>
+              </OctantMenuPopup>
+            </OctantMenuPositioner>
+          </OctantMenuPortal>
+        </OctantMenuRoot>
+        <OctantContextMenu items={[{ label: "Rename", value: "rename" }]} onValueChange={vi.fn()}>
+          <p>A thread</p>
+        </OctantContextMenu>
+      </>,
+    );
+    // With nothing open there is nothing to close.
+    act(closeOpenMenus);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Sort" }));
+    expect(await screen.findByRole("menu")).toBeVisible();
+    act(closeOpenMenus);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, expect.anything());
+
+    fireEvent.contextMenu(screen.getByText("A thread"));
+    expect(await screen.findByRole("menuitem", { name: "Rename" })).toBeVisible();
+    act(closeOpenMenus);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 });

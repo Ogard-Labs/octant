@@ -10,8 +10,11 @@ import {
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
+import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
+import { SceneDictation } from "./sceneDictation";
 import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
 import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
@@ -31,6 +34,7 @@ import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
 import { OctantConnectQuestionScene, OctantConnectScene } from "./octantConnectScene";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { GitBranch, Monitor } from "../ui/icons";
 import {
   browserFallbackNotice,
   ThreadNoticeProvider,
@@ -55,7 +59,10 @@ import { initialRoutineScheduleState } from "../automation/RoutineScheduleFields
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
-import { ThreadComposer } from "../composer/ThreadComposer";
+import { ComposerAttachButton } from "../composer/ComposerAttachButton";
+import { ComposerMark } from "../composer/ComposerMark";
+import { ComposerPlace } from "../composer/ComposerPlace";
+import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
@@ -64,8 +71,8 @@ import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { SettingsView } from "../shell/SettingsView";
 import { SplitWorkspace } from "../shell/SplitWorkspace";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
-import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
+import { OctantButton } from "../ui/base/OctantButton";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
@@ -291,7 +298,7 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
  * and at the page's foot the line of counts and the way to Home. With
  * `prompt`, that text waits in the box, as a row on Home hands it over.
  */
-function NewThreadScene(props: { readonly prompt?: string }) {
+function NewThreadScene(props: { readonly prompt?: string; readonly errorMessage?: string }) {
   const groups = modelPickerGroups();
   const chosen = groups[0];
   const model = chosen?.sections[0]?.models[0]?.model.id;
@@ -311,14 +318,22 @@ function NewThreadScene(props: { readonly prompt?: string }) {
         {...(chosen === undefined ? {} : { selectedProviderInstanceId: chosen.instance.id })}
         {...(model === undefined ? {} : { selectedModelId: model })}
         {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
+        {...(props.errorMessage === undefined ? {} : { errorMessage: props.errorMessage })}
       />
     </PlanUsageProvider>
   );
 }
 
-function FolderlessDraftScene() {
-  const [drafts] = useState(() => createNewTaskDrafts());
+function FolderlessDraftScene(props: { readonly toolsOff?: boolean }) {
   const groups = modelPickerGroups();
+  const [drafts] = useState(() => {
+    const store = createNewTaskDrafts();
+    if (props.toolsOff === true) {
+      const selection = firstSelectableProviderSelection(toolsOffGroups(groups));
+      store.writeToolsOff(newThreadDraftScope("code"), selection ? { selection } : {});
+    }
+    return store;
+  });
   return (
     <NewTaskDraftsContext.Provider value={drafts}>
       <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
@@ -464,7 +479,7 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
  * beside it rather than a live conversation.
  */
 /**
- * A thread; with `modelPicker`, its composer row also carries the model
+ * A thread; with `modelPicker`, its composer strip also carries the model
  * picker, with `asks`, those cards stand in the stack above its composer
  * in place of the one approval, and with `prompt`, the composer holds it.
  */
@@ -474,14 +489,54 @@ const THREAD_NOTICE_SLOT = {
   held: new Map([
     [
       NOTICE_THREAD_ID,
-      {
-        id: 1,
-        ...browserFallbackNotice(noop),
-      },
+      [
+        {
+          id: 1,
+          ...browserFallbackNotice(noop),
+        },
+      ],
     ],
   ]),
+  say: () => undefined,
   dismiss: () => undefined,
 };
+
+/**
+ * Three things one composer has to say: the refusal is the one shown, and the
+ * answers that grant access stand only in the popover.
+ */
+const COMPOSER_MESSAGES: ReadonlyArray<ComposerNoticeItem> = [
+  {
+    key: "attachment",
+    tone: "danger",
+    title: "Couldn't attach forecast.mov",
+    text: "The model reads images and PDF files. Convert it, or choose a model that takes video.",
+    onDismiss: noop,
+  },
+  {
+    key: "sandbox",
+    tone: "warning",
+    title: "Blocked by sandbox",
+    text: "The last command tried to write to ~/Library/Caches, outside this thread's folder.",
+    more: (
+      <>
+        <OctantButton onClick={noop} size="sm" type="button" variant="outline">
+          Allow for this session
+        </OctantButton>
+        <OctantButton onClick={noop} size="sm" type="button" variant="outline">
+          Keep blocked
+        </OctantButton>
+      </>
+    ),
+    moreLabel: "Review",
+  },
+  {
+    key: "account",
+    tone: "neutral",
+    text: "The next message goes to your second account.",
+    onDismiss: noop,
+  },
+];
 
 function ThreadNoticeScene() {
   const notices = useThreadNotices(NOTICE_THREAD_ID);
@@ -500,6 +555,10 @@ function ThreadScene(props: {
   readonly sent?: ReactNode;
   /** What this thread said about itself, above its composer. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
+  /** Where the thread runs, leading its composer's strip. */
+  readonly place?: ReactNode;
+  /** What the strip holds in place of the scene's own controls. */
+  readonly strip?: Partial<ThreadComposerRow>;
   /** Many earlier turns, so the transcript is several windows long. */
   readonly long?: boolean;
 }) {
@@ -550,6 +609,9 @@ function ThreadScene(props: {
       <ThreadComposer
         className="thread-composer code-thread-workspace__composer thread-column"
         {...(props.chips === undefined ? {} : { chips: props.chips })}
+        {...(props.place === undefined
+          ? {}
+          : { context: props.place, presentation: "follow-up" as const })}
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -562,12 +624,13 @@ function ThreadScene(props: {
         notices={props.notices ?? []}
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
-          approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+          access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
           ...(props.picker !== undefined
-            ? { trailing: props.picker }
+            ? { model: props.picker }
             : props.modelPicker === true
-              ? { trailing: <ThreadModelPicker /> }
+              ? { model: <ThreadModelPicker /> }
               : {}),
+          ...props.strip,
         }}
       />
     </section>
@@ -721,6 +784,7 @@ function ThreadEnvironmentScene() {
       project={CODE_PROJECT}
       projectClient={codeProjectClient()}
       tab={CODE_TAB}
+      threadMove={{ hostName: "Studio", isThisComputer: true }}
       usageDashboardClient={threadUsageClient()}
     >
       {null}
@@ -905,7 +969,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
   { id: "new-thread-no-project", render: () => <FolderlessDraftScene /> },
-  { id: "new-thread-tools-off", render: () => <FolderlessDraftScene /> },
+  { id: "new-thread-tools-off", render: () => <FolderlessDraftScene toolsOff /> },
   { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
   { id: "new-thread-environment", render: () => <NewThreadEnvironmentScene /> },
   { id: "new-thread-model-picker", render: () => <NewThreadScene /> },
@@ -1025,6 +1089,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
                   sourceClient={codeSourceClient()}
                   sources={CODE_SOURCES}
                   tab={CODE_TAB}
+                  threadMove={{ hostName: "Studio", isThisComputer: true }}
                   threadPullRequests={CODE_THREAD_PULL_REQUESTS}
                   usageDashboardClient={threadUsageClient()}
                 >
@@ -1080,28 +1145,6 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         sidebarVibrancySupported
         themeController={themeController()}
       />
-    ),
-  },
-  {
-    // Exercise the full window, including the native titlebar inset and page return.
-    id: "settings-sheet-sidebar",
-    render: () => (
-      <OctantSheet fullPage className="shell" label="Settings" onClose={noop} open>
-        <SettingsView
-          initialDeepLink={{ section: "sidebar", setting: "sidebar-activity-rows" }}
-          nativeBoundsAvailable
-          onBack={noop}
-          onResetLayout={noop}
-          onResetNativeBounds={noop}
-          onSearchChange={noop}
-          onSettingsChange={noop}
-          reservesTitlebarInset
-          search=""
-          settings={defaultShellSettings()}
-          sidebarVibrancySupported
-          themeController={themeController()}
-        />
-      </OctantSheet>
     ),
   },
   {
@@ -1438,7 +1481,66 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),
-  ...shellRenderers(() => <ThreadScene />),
+  ...shellRenderers(
+    () => <ThreadScene />,
+    () => (
+      <SettingsView
+        initialDeepLink={{ section: "sidebar" }}
+        nativeBoundsAvailable
+        onBack={noop}
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  ),
+  {
+    id: "thread-notice-count",
+    render: () => <ThreadScene asks={null} notices={COMPOSER_MESSAGES} />,
+  },
+  {
+    id: "thread-notice-popover",
+    render: () => <ThreadScene asks={null} notices={COMPOSER_MESSAGES} />,
+  },
+  {
+    id: "thread-dictation",
+    render: () => (
+      <ThreadScene
+        asks={null}
+        notices={COMPOSER_MESSAGES}
+        prompt="Add a test for the case where"
+        strip={{
+          attach: <ComposerAttachButton onFileSelected={noop} />,
+          dictate: <SceneDictation seconds={7} />,
+        }}
+      />
+    ),
+  },
+  {
+    id: "thread-dictation-silent",
+    render: () => (
+      <ThreadScene
+        asks={null}
+        notices={COMPOSER_MESSAGES}
+        prompt="Add a test for the case where two people edit the same line at once, and keep the older one passing while you work on it"
+        strip={{
+          attach: <ComposerAttachButton onFileSelected={noop} />,
+          dictate: <SceneDictation seconds={106} silent />,
+        }}
+      />
+    ),
+  },
+  {
+    id: "new-thread-notice",
+    render: () => (
+      <NewThreadScene errorMessage="That Project could not be selected. Choose it again before starting." />
+    ),
+  },
   {
     id: "thread-notice-composer",
     render: () => (
@@ -1448,6 +1550,41 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   { id: "thread-composer-markdown", render: () => <ThreadScene prompt={MARKDOWN_PROMPT} /> },
+  {
+    id: "thread-composer-strip",
+    render: () => (
+      <ThreadScene
+        asks={null}
+        place={
+          <ComposerPlace
+            group="branch"
+            icon={<GitBranch aria-hidden="true" size={16} />}
+            kind="Branch"
+            name="feature/composer-focus"
+          />
+        }
+        strip={{
+          attach: <ComposerAttachButton onFileSelected={noop} />,
+          extras: (
+            <ComposerMark
+              icon={<Monitor aria-hidden="true" size={16} />}
+              label="Computer destination: Studio desktop. Go back to the default"
+              name="Studio desktop"
+              onPress={noop}
+            />
+          ),
+          model: <CatalogModelPicker count={3} />,
+          access: <PermissionModePicker autoSupported onChange={noop} value="full-access" />,
+          actions: {
+            kind: "send-or-stop",
+            sending: true,
+            send: { ariaLabel: "Queue follow-up", empty: true },
+            stop: { ariaLabel: "Stop turn", onStop: noop },
+          },
+        }}
+      />
+    ),
+  },
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
   ...askRenderers((asks, shape) => <ThreadScene asks={asks} long={shape?.long === true} />),
@@ -1472,6 +1609,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...SURFACE_RENDERERS,
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
+  ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,
   ...WORKFLOW_RUN_RENDERERS,

@@ -611,7 +611,10 @@ describe("Code routine threads", () => {
       Record<string, unknown>,
       unknown,
     ];
-    expect(options).toEqual({ routineRun: { automationId: run.automationId, runId: run.id } });
+    expect(options).toEqual({
+      routineRun: { automationId: run.automationId, runId: run.id },
+      sender: { kind: "automation", name: run.definitionSnapshot.displayName },
+    });
     expect(command).not.toHaveProperty("routineRun");
     const refused = await dispatch.startOrRecoverFirstTurn({
       run,

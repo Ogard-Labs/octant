@@ -8,7 +8,7 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { useSayInThread } from "../shell/threadNotices";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { browserApprovalDetail, browserApprovalSummary } from "../browser/browserProfileCopy";
 
@@ -43,7 +43,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
   const [approvals, setApprovals] = useState<ReadonlyArray<BrowserToolApproval>>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
-  const [ended, setEnded] = useState<string>();
+  const sayInThread = useSayInThread();
   const listApprovals = props.client.listApprovals;
 
   const revision = useThreadActivityRevision("toolApprovals");
@@ -64,7 +64,6 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
             approval.mode === "code" && String(approval.threadId) === String(props.threadId),
         );
         setApprovals((current) => (samePollingData(current, mine) ? current : mine));
-        if (mine.length > 0) setEnded(undefined);
       } catch {
         if (!signal.aborted) setApprovals([]);
       }
@@ -80,19 +79,12 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
   );
 
   const pending = approvals[0];
-  if (pending === undefined || props.client.decideApproval === undefined) {
-    return ended === undefined ? null : (
-      <OctantAlert {...(props.className === undefined ? {} : { className: props.className })}>
-        {ended}
-      </OctantAlert>
-    );
-  }
+  if (pending === undefined || props.client.decideApproval === undefined) return null;
 
   const decide = async (decision: "approved" | "denied", remember?: "site" | "profile") => {
     if (busy || props.client.decideApproval === undefined) return;
     setBusy(true);
     setMessage(undefined);
-    setEnded(undefined);
     try {
       const settled = await props.client.decideApproval({
         approvalId: pending.approvalId,
@@ -104,17 +96,20 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
         current.filter((approval) => approval.approvalId !== pending.approvalId),
       );
       if (!settled) {
-        setEnded(
-          pending.secretInput !== undefined
-            ? `The agent's request to fill “${pending.secretInput.label}” on ${pending.origin} had already ended, so nothing was typed.`
-            : pending.signIn !== undefined
-              ? `The agent's sign-in request for ${pending.origin} had already ended.`
-              : pending.upload !== undefined
-                ? `The agent's upload to ${pending.origin} had already ended, so nothing was sent.`
-                : pending.download !== undefined
-                  ? `The agent's download from ${pending.origin} had already ended, so nothing was saved.`
-                  : `The terminal's request to open ${pending.origin} had already ended, so nothing was let through.`,
-        );
+        // The card is gone with the request, so the thread's pill says it.
+        sayInThread?.(props.threadId, {
+          tone: "neutral",
+          text:
+            pending.secretInput !== undefined
+              ? `The agent's request to fill “${pending.secretInput.label}” on ${pending.origin} had already ended, so nothing was typed.`
+              : pending.signIn !== undefined
+                ? `The agent's sign-in request for ${pending.origin} had already ended.`
+                : pending.upload !== undefined
+                  ? `The agent's upload to ${pending.origin} had already ended, so nothing was sent.`
+                  : pending.download !== undefined
+                    ? `The agent's download from ${pending.origin} had already ended, so nothing was saved.`
+                    : `The terminal's request to open ${pending.origin} had already ended, so nothing was let through.`,
+        });
       } else if (decision === "approved" && remember !== undefined) {
         announceShellSettingsWritten();
       }

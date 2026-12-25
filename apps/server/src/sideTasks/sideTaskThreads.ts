@@ -128,6 +128,7 @@ export async function continueInThread(
         messageId: ports.uuid(),
         payload: { mode: input.mode, prompt: input.prompt },
       }),
+      input.sender,
     );
     if (enqueued.status === "refused") return refused(queueRefusal(enqueued.reason));
     if (enqueued.status !== "conflict") return { kind: "queued" };

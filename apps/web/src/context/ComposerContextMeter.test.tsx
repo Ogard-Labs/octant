@@ -308,7 +308,7 @@ describe("ComposerContextMeter", () => {
     expect(inspect).not.toHaveBeenCalled();
   });
 
-  it.each(["octant-sheet__popup", "octant-page"])(
+  it.each(["octant-sheet__popup", "settings-layer"])(
     "opens from its chord only after %s uncovers the workspace",
     async (cover) => {
       render(
@@ -391,6 +391,38 @@ describe("ComposerContextMeter", () => {
   it("does not render on a composer the active pane does not own", () => {
     render(<Harness visible={false} />);
     expect(screen.queryByRole("button", { name: /context usage/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps the ring's place in a pane that rests, so choosing the pane moves nothing in its strip", () => {
+    const place = () => document.querySelector(".composer-context-meter");
+    const { rerender } = render(<Harness />);
+    expect(place()).not.toBeNull();
+    rerender(<Harness visible={false} />);
+    expect(place()).toHaveClass("composer-context-meter--place");
+    rerender(<Harness />);
+    expect(screen.getByRole("button", { name: /context usage/i })).toBeVisible();
+  });
+
+  it("goes on keeping the place of a ring that has nothing to show yet once its pane is chosen", () => {
+    const pane = (enabled: boolean | undefined) => (
+      <ComposerContextMeterProvider status="not-planned" subjectKey="chat-thread:a">
+        <ComposerContextMeterGate enabled={enabled}>
+          <ComposerContextMeter />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>
+    );
+    const place = () => document.querySelector(".composer-context-meter--place");
+    const beside = render(pane(false));
+    expect(place()).not.toBeNull();
+    beside.rerender(pane(true));
+    expect(place()).not.toBeNull();
+    beside.unmount();
+    // Alone, or with no ring of its own, a composer has no empty place.
+    const alone = render(pane(true));
+    expect(place()).toBeNull();
+    alone.unmount();
+    render(pane(undefined));
+    expect(place()).toBeNull();
   });
 
   it("opens the context inspector from the usage popover so pin, exclude, and rebuild stay reachable", async () => {
@@ -1349,7 +1381,10 @@ describe("Compact session", () => {
         <ThreadComposer
           presentation="follow-up"
           input={<textarea aria-label="Message" className="composer-input" />}
-          row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
+          row={{
+            model: <span>Model A</span>,
+            actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
+          }}
         />
       </CompactionHarness>,
     );
@@ -1525,15 +1560,11 @@ describe("Compact session", () => {
         </CompactionHarness>,
       );
 
-      expect(
-        screen.getByText(
-          "The cache for this thread has expired. Compacting first makes this message and the ones after it cheaper.",
-        ),
-      ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Compact first" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
+      // Compacting is what Send will do; the one button is the other choice.
+      expect(screen.getByRole("status", { name: "Cache expired" })).toHaveTextContent(
+        "Cache expired. Your next message compacts the thread first, which makes it and the ones after it cheaper.",
       );
+      expect(screen.getByRole("button", { name: "Keep full history" })).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Send" }));
       // The message waits in the queue behind the compaction it started.
       await waitFor(() => expect(routes).toEqual(["compacting"]));
@@ -1553,7 +1584,7 @@ describe("Compact session", () => {
           <ReturnComposer routes={[]} />
         </CompactionHarness>,
       );
-      expect(screen.queryByRole("button", { name: "Compact first" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Cache expired/)).not.toBeInTheDocument();
     });
 
     it("keeps the full history for one send when the person chooses Keep, and switches back before sending", async () => {
@@ -1569,22 +1600,20 @@ describe("Compact session", () => {
           <ReturnComposer routes={routes} />
         </CompactionHarness>,
       );
-      const compactFirst = screen.getByRole("button", { name: "Compact first" });
-      const keep = screen.getByRole("button", { name: "Keep full history" });
+      const offer = () => screen.getByRole("status", { name: "Cache expired" });
 
-      await user.click(keep);
-      expect(keep).toHaveAttribute("aria-pressed", "true");
-      await user.click(compactFirst);
-      expect(compactFirst).toHaveAttribute("aria-pressed", "true");
-      await user.click(keep);
+      await user.click(screen.getByRole("button", { name: "Keep full history" }));
+      expect(offer()).toHaveTextContent("Your next message is sent with the full history.");
+      await user.click(screen.getByRole("button", { name: "Compact first" }));
+      expect(offer()).toHaveTextContent("Your next message compacts the thread first");
+      await user.click(screen.getByRole("button", { name: "Keep full history" }));
       await user.click(screen.getByRole("button", { name: "Send" }));
 
       await waitFor(() => expect(routes).toEqual(["send"]));
       expect(controller.compactFirst).not.toHaveBeenCalled();
       // The choice was for that send; the next one starts at Compact first.
-      expect(screen.getByRole("button", { name: "Compact first" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
+      await waitFor(() =>
+        expect(offer()).toHaveTextContent("Your next message compacts the thread first"),
       );
     });
 
@@ -1607,7 +1636,7 @@ describe("Compact session", () => {
       await waitFor(() => expect(routes).toEqual(["send"]));
       expect(
         await screen.findByText(
-          "Couldn't compact: a spend ceiling has been reached. Your message was sent with the full history.",
+          /Couldn't compact: a spend ceiling has been reached\. Your message was sent with the full history\./,
         ),
       ).toBeInTheDocument();
     });
@@ -1626,7 +1655,10 @@ describe("Compact session", () => {
         <ThreadComposer
           presentation="follow-up"
           input={<textarea aria-label="Message" className="composer-input" />}
-          row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
+          row={{
+            model: <span>Model A</span>,
+            actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
+          }}
         />
       </CompactionHarness>,
     );
@@ -1634,6 +1666,7 @@ describe("Compact session", () => {
     // Send is no longer held on the window's account; the host still refuses
     // a turn while it compacts.
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    await screen.findByRole("button", { name: /Show context usage/i });
     await openPopover(user);
     expect(screen.getByRole("dialog", { name: "Context window" })).toHaveTextContent(
       "This computer stopped answering, so compaction status is unknown.",

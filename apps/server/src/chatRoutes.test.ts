@@ -635,6 +635,50 @@ describe("Chat routes", () => {
     }
   });
 
+  it("names an outside agent as the sender of its message whichever way it is answered", async () => {
+    const accepted = { kind: "thread-updated", thread: threadFixture };
+    const execute = vi.fn(
+      async (
+        _command: unknown,
+        context: { readonly onTurnAccepted?: (result: unknown) => void },
+      ) => {
+        context.onTurnAccepted?.(accepted);
+        return accepted;
+      },
+    );
+    const route = routeFixture({ execute });
+    const target = { threadId: threadFixture.id, expectedVersion: 1 };
+    const post = (command: unknown, headers: Record<string, string> = {}) =>
+      request("/api/chat/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(command),
+      });
+    const senderOf = async (message: Request) => {
+      expect((await route(message))?.status).toBe(200);
+      return (execute.mock.lastCall?.[1] as { readonly sender?: unknown } | undefined)?.sender;
+    };
+    const message = { kind: "send-chat-turn", ...target, prompt: "Book the venue." };
+
+    for (const headers of [{}, { prefer: "respond-async" }]) {
+      expect(await senderOf(asDevice(post(message, headers), "agent", "Release bot"))).toEqual({
+        kind: "outside-agent",
+        name: "Release bot",
+      });
+      // A window and the person's own device send the person's words.
+      expect(await senderOf(post(message, headers))).toBeUndefined();
+      expect(await senderOf(asDevice(post(message, headers), "host-person"))).toBeUndefined();
+    }
+    // A retry runs the stored message again, which keeps the sender it has.
+    const retry = {
+      kind: "retry-chat-turn",
+      ...target,
+      turnId: "73000000-0000-4000-8000-000000000061",
+      attemptId: "73000000-0000-4000-8000-000000000062",
+    };
+    expect(await senderOf(asDevice(post(retry), "agent", "Release bot"))).toBeUndefined();
+  });
+
   it("still reports a message the host refuses to a client that asked for the early answer", async () => {
     const route = routeFixture({
       execute: async () => {
@@ -1432,7 +1476,11 @@ function postToolsOff(command: unknown, path = "/api/chat/commands") {
   });
 }
 
-function asDevice(request: Request, caller: "host-person" | "hub-roster" | "agent") {
+function asDevice(
+  request: Request,
+  caller: "host-person" | "hub-roster" | "agent",
+  agentName?: string,
+) {
   bindPrincipalRouteContext(request, {
     principal: createRemoteDevicePrincipal({
       hostId: decodeStableHostId("73000000-0000-4000-8000-000000000050"),
@@ -1445,6 +1493,7 @@ function asDevice(request: Request, caller: "host-person" | "hub-roster" | "agen
       ...(caller === "agent" ? {} : { admittedBy: caller }),
     }),
     scopeId: windowId,
+    ...(agentName === undefined ? {} : { agentName }),
     abortSignal: new AbortController().signal,
   });
   return request;

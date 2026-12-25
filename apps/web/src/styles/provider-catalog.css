@@ -140,7 +140,7 @@
 
 /* At phone width a fact's value moves under its name, and the summary sits on
    its own line under the introduction. */
-@media (max-width: 640px) {
+@container settings-content (max-width: 640px) {
   .provider-catalog__fact {
     grid-template-columns: minmax(0, 1fr);
   }

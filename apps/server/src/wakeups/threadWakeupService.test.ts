@@ -29,6 +29,7 @@ import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { wakeupTurnOutcome } from "../work/workTurnService";
 import {
   ThreadWakeupService,
+  threadWakeupSender,
   type ThreadWakeupLimits,
   type ThreadWakeupModePort,
   type ThreadWakeupServiceOptions,
@@ -480,6 +481,22 @@ describe("thread wake-ups", () => {
     );
     expect(wakeups.list("code", threadId)).toEqual([]);
     expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+  });
+
+  it("says a wake-up's turn is Octant's, with the words the agent left apart from the heading", () => {
+    const words = "Check whether the build finished.";
+    const heading = `${THREAD_WAKEUP_TURN_HEADING}\n\n`;
+    expect(threadWakeupSender(threadId, `${heading}${words}`)).toEqual({
+      kind: "wake",
+      threadId,
+      textAt: { start: heading.length, end: heading.length + words.length },
+    });
+    // What the wake-up waited for comes first here, so the whole text is shown.
+    expect(threadWakeupSender(threadId, `The checks passed.\n\n${heading}${words}`)).toEqual({
+      kind: "wake",
+      threadId,
+    });
+    expect(threadWakeupSender(threadId, "Octant restarted.")).toEqual({ kind: "wake" });
   });
 
   it("lets the person cancel a waiting wake-up so it never fires", async () => {

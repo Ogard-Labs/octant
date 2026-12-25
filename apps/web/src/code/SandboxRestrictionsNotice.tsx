@@ -5,11 +5,15 @@ import {
   publishSandboxRestrictionsSnapshot,
   useSandboxRestrictionsSnapshot,
 } from "./useSandboxRestrictionsSnapshot";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
 
-/** One grouped refusal at the work, with grants made only by the person's controls. */
-export function SandboxRestrictionsNotice() {
+/**
+ * What the sandbox last refused in this thread, for the composer's pill. Every
+ * answer stands in the popover, under the words that say what it grants, and
+ * only the person's press grants anything.
+ */
+export function useSandboxRestrictionsNotice(): ComposerNoticeItem | undefined {
   const context = useContext(TaskAccessContext);
   const client = context?.sandboxRestrictionsClient;
   const threadId = context?.subject.aggregateId;
@@ -20,7 +24,7 @@ export function SandboxRestrictionsNotice() {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const denial = snapshot?.denials[0];
-  if (client === undefined || snapshot === undefined || denial === undefined) return null;
+  if (client === undefined || snapshot === undefined || denial === undefined) return undefined;
   async function answer(duration?: "session" | "project") {
     if (client === undefined || snapshot === undefined || denial === undefined) return;
     setBusy(true);
@@ -46,57 +50,69 @@ export function SandboxRestrictionsNotice() {
       setBusy(false);
     }
   }
-  return (
-    <OctantAlert
-      tone="warning"
-      title="Blocked by sandbox"
-      className="composer-notice"
-      action={
-        <>
-          {denial.grantable ? (
-            <>
-              <OctantButton disabled={busy} onClick={() => void answer("session")}>
-                Allow for this session
-              </OctantButton>
-              <OctantButton
-                disabled={busy}
-                variant="outline"
-                onClick={() => void answer("project")}
-              >
-                Remember for this Project
-              </OctantButton>
-            </>
-          ) : null}
-          <OctantButton disabled={busy} variant="ghost" onClick={() => void answer()}>
-            Keep blocked
+  return {
+    key: "sandbox-restrictions",
+    tone: "warning",
+    title: "Blocked by sandbox",
+    text: [
+      denial.count > 1 ? `${denial.message} (${denial.count} attempts)` : denial.message,
+      denial.grantable
+        ? `Allow ${denial.operation} access to ${denial.resource}. Applies next turn.`
+        : denial.remedy,
+      denial.localService === undefined
+        ? undefined
+        : "The named service then acts with its own access. Other services on this computer stay blocked.",
+      snapshot.denials.length > 1
+        ? `${snapshot.denials.length - 1} more blocked actions in Sandbox restrictions.`
+        : undefined,
+      problem,
+    ]
+      .filter((part) => part !== undefined)
+      .join(" "),
+    moreLabel: "Review",
+    more: (
+      <>
+        {context?.onOpenSandboxRestrictions === undefined ? null : (
+          <OctantButton
+            onClick={context.onOpenSandboxRestrictions}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Sandbox restrictions…
           </OctantButton>
-          {context?.onOpenSandboxRestrictions === undefined ? null : (
-            <OctantButton variant="ghost" onClick={context.onOpenSandboxRestrictions}>
-              Sandbox restrictions…
+        )}
+        <OctantButton
+          disabled={busy}
+          onClick={() => void answer()}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Keep blocked
+        </OctantButton>
+        {denial.grantable ? (
+          <>
+            <OctantButton
+              disabled={busy}
+              onClick={() => void answer("project")}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Remember for this Project
             </OctantButton>
-          )}
-        </>
-      }
-    >
-      <p>
-        {denial.message}
-        {denial.count > 1 ? ` (${denial.count} attempts)` : ""}
-      </p>
-      <p>
-        {denial.grantable
-          ? `Allow ${denial.operation} access to ${denial.resource}. Applies next turn.`
-          : denial.remedy}
-      </p>
-      {denial.localService === undefined ? null : (
-        <p>
-          This permits the named service's effects as a separate authority; other ambient host
-          services stay blocked.
-        </p>
-      )}
-      {snapshot.denials.length > 1 ? (
-        <p>{snapshot.denials.length - 1} more blocked actions in Sandbox restrictions.</p>
-      ) : null}
-      {problem === undefined ? null : <p>{problem}</p>}
-    </OctantAlert>
-  );
+            <OctantButton
+              disabled={busy}
+              onClick={() => void answer("session")}
+              size="sm"
+              type="button"
+            >
+              Allow for this session
+            </OctantButton>
+          </>
+        ) : null}
+      </>
+    ),
+  };
 }

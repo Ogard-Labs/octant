@@ -9,7 +9,10 @@ import type {
 import { decodeDesktopLeaseId } from "@octant/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktopWhere, providerName } from "../desktop/desktopPaneModel";
-import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
+import type { OctantSelectOption } from "../ui/base/OctantSelect";
+import { Monitor } from "../ui/icons";
+import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
+import { ComposerMark } from "./ComposerMark";
 
 /** Custom window event fired by DesktopPane when a lease starts or ends. */
 export const DESKTOP_LEASES_CHANGED_EVENT = "octant-desktop-leases-changed";
@@ -182,20 +185,39 @@ export function useThreadDesktopDestination(input: {
   };
 }
 
+/**
+ * The computer this thread's computer use works on. It is chosen in the +
+ * menu; while the person has chosen one the strip names it, and a press there
+ * goes back to the default.
+ */
 export function ComposerDesktopDestination(props: {
   readonly state: ThreadDesktopDestinationState;
   readonly disabled?: boolean;
 }) {
-  if (!props.state.visible) return null;
+  const { state } = props;
+  const disabled = props.disabled === true;
+  useRegisterComposerMenuAction(
+    "computer-destination",
+    state.visible
+      ? {
+          label: "Computer destination",
+          icon: <Monitor aria-hidden="true" size={16} />,
+          disabled,
+          onSelect: () => undefined,
+          choices: { value: state.value, options: state.options, onChange: state.onChange },
+        }
+      : undefined,
+  );
+  if (!state.visible || state.value === DEFAULT_CHOICE) return null;
+  const name = state.options.find((option) => option.id === state.value)?.label ?? "Desktop";
   return (
-    <OctantSelectField
-      aria-label="Computer destination"
-      disabled={props.disabled === true}
-      onValueChange={props.state.onChange}
-      options={props.state.options}
-      {...(props.state.stale ? { triggerClassName: "text-destructive" } : {})}
-      value={props.state.value}
-      variant="bare"
+    <ComposerMark
+      disabled={disabled}
+      failed={state.stale}
+      icon={<Monitor aria-hidden="true" size={16} />}
+      label={`Computer destination: ${name}. Go back to the default`}
+      name={name}
+      onPress={() => state.onChange(DEFAULT_CHOICE)}
     />
   );
 }

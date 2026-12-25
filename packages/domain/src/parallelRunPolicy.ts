@@ -236,7 +236,10 @@ type BranchIntegrationRefusal = {
   readonly kind: "refused";
   readonly reason: keyof typeof integrationRefusals;
   readonly message: string;
-  /** One-based position in the reviewed order for a source failure. */
+  /**
+   * One-based position in the reviewed order for a source failure. The message
+   * leaves the position out: whoever shows it names the thread instead.
+   */
   readonly step?: number;
 };
 
@@ -246,9 +249,7 @@ export type BranchIntegrationPreflight =
 
 function refuse(reason: keyof typeof integrationRefusals, step?: number): BranchIntegrationRefusal {
   const message = integrationRefusals[reason];
-  return step === undefined
-    ? { kind: "refused", reason, message }
-    : { kind: "refused", reason, step, message: `Source ${step} — ${message}` };
+  return { kind: "refused", reason, message, ...(step === undefined ? {} : { step }) };
 }
 
 function sameScope(reviewed: IntegrationScope, current: IntegrationScope): boolean {

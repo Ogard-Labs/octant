@@ -142,7 +142,7 @@ describe("Zen takeover shell restore", () => {
     expect(screen.getByTestId("shell-tab")).toHaveTextContent("Controller foundation");
   });
 
-  it("exits Zen when opening Settings on a narrow viewport so Settings is never hidden behind Zen", async () => {
+  it("hands the Settings page Navigator asks for to the window", async () => {
     const exitZen = vi.fn();
     const openSettings = vi.fn(async () => undefined);
     const makeZenStub = () =>
@@ -210,25 +210,17 @@ describe("Zen takeover shell restore", () => {
       zenLiveThreadClients: {} as never,
     };
 
-    const { rerender } = render(
-      <ZenContainer {...baseProps} isNarrow={false}>
+    render(
+      <ZenContainer {...baseProps}>
         <div data-testid="shell-settings">Settings shell</div>
       </ZenContainer>,
     );
 
-    const wideButton = await screen.findByRole("button", { name: "Open Navigator settings" });
-    fireEvent.click(wideButton);
-    expect(openSettings).toHaveBeenCalledWith({ section: "navigator", setting: "default-model" });
-    expect(exitZen).not.toHaveBeenCalled();
-
-    rerender(
-      <ZenContainer {...baseProps} isNarrow>
-        <div data-testid="shell-settings">Settings shell</div>
-      </ZenContainer>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Open Navigator settings" }));
-    expect(openSettings).toHaveBeenCalledTimes(2);
-    expect(exitZen).toHaveBeenCalledOnce();
+    // The window leaves Zen as it opens Settings, and comes back to it after.
+    fireEvent.click(await screen.findByRole("button", { name: "Open Navigator settings" }));
+    expect(openSettings).toHaveBeenCalledExactlyOnceWith({
+      section: "navigator",
+      setting: "default-model",
+    });
   });
 });

@@ -310,7 +310,7 @@ describe("Add MCP server", () => {
       resolve(process.cwd(), "src/styles/extensions-settings.css"),
       "utf8",
     ).replace(/\s+/g, " ");
-    const narrow = /@media \(max-width: 640px\) \{(.*?)\} \}/.exec(
+    const narrow = /@container settings-content \(max-width: 640px\) \{(.*?)\} \}/.exec(
       styles.slice(styles.indexOf(".mcp-server-values__row")),
     )?.[1];
     expect(narrow).toMatch(

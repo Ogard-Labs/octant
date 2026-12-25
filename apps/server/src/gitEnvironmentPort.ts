@@ -12,8 +12,10 @@ import {
   parseNumstat,
   parseStatus,
   parseTreeNumstat,
+  type GitStatusEntry,
   type GitTreeChange,
 } from "./code/gitObservationPort";
+import { countNewFileLines, type NewFileLines } from "./newFileLines";
 
 export type GitEnvironmentResult =
   | {
@@ -27,6 +29,8 @@ export type GitEnvironmentResult =
       /** Absent when the counts could not be read, which is not the same as zero. */
       readonly insertions?: number;
       readonly deletions?: number;
+      /** `insertions` leaves out the lines of some new files. */
+      readonly newFilesUncounted?: true;
       readonly changedFileCount?: number;
       readonly commitsAhead?: number;
       /**
@@ -45,7 +49,7 @@ export const MAX_GIT_ENVIRONMENT_CHANGED_FILES = 200;
 export interface GitEnvironmentChangedFile {
   readonly path: string;
   readonly change: "modified" | "added" | "deleted" | "renamed" | "untracked" | "conflicted";
-  /** Absent for a path Git does not diff against HEAD, such as an untracked file. */
+  /** Absent for a path whose lines were not counted, such as a new file past the bound. */
   readonly insertions?: number;
   readonly deletions?: number;
   readonly binary?: boolean;
@@ -79,6 +83,8 @@ export interface GitEnvironmentDependencies {
 }
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 5_000;
+/** Listing the files inside new folders walks them, so it gives up sooner. */
+const NEW_FILE_LISTING_TIMEOUT_MS = 1_000;
 
 const liveDependencies: GitEnvironmentDependencies = {
   realpath,
@@ -450,10 +456,31 @@ export class GitEnvironmentPort {
       // count is reported as absent rather than as zero.
       const lineCounts = numstat.exitCode === 0 ? parseNumstat(numstat.stdout) : undefined;
       const { body: statusBody, commitsAhead } = splitBranchStatusHeader(status.stdout);
-      const changedFiles = listChangedFiles(
+      const entries = await this.#withFilesInNewFolders(
+        canonicalRoot,
         statusBody,
-        numstat.exitCode === 0 ? numstat.stdout : undefined,
+        parseStatus(statusBody),
+        signal,
       );
+      // `git diff` never names a file nobody has added yet, so the lines of new
+      // files are read here and join the same totals.
+      const newFiles =
+        entries === undefined || lineCounts === undefined
+          ? undefined
+          : await countNewFileLines(
+              worktreeRoot,
+              entries.filter(isUntracked).map((entry) => entry.path),
+              signal,
+            );
+      const newLines = [...(newFiles?.values() ?? [])];
+      const changedFiles =
+        entries === undefined
+          ? undefined
+          : listChangedFiles(
+              entries,
+              numstat.exitCode === 0 ? numstat.stdout : undefined,
+              newFiles,
+            );
       return {
         status: "ready",
         repositoryRoot,
@@ -462,7 +489,16 @@ export class GitEnvironmentPort {
         changes: statusBody.trim() ? "dirty" : "clean",
         ...(lineCounts === undefined
           ? {}
-          : { insertions: lineCounts.insertions, deletions: lineCounts.deletions }),
+          : {
+              insertions: newLines.reduce(
+                (total, file) => total + (file.kind === "lines" ? file.lines : 0),
+                lineCounts.insertions,
+              ),
+              deletions: lineCounts.deletions,
+              ...(newLines.some((file) => file.kind === "uncounted")
+                ? { newFilesUncounted: true as const }
+                : {}),
+            }),
         ...(changedFiles === undefined
           ? {}
           : { changedFileCount: changedFiles.total, changedFiles }),
@@ -473,12 +509,58 @@ export class GitEnvironmentPort {
     }
   }
 
-  async #run(args: readonly string[], observationSignal: AbortSignal): Promise<CommandResult> {
+  /**
+   * Status names a new folder once however many files it holds. This puts the
+   * files in its place, so they are counted as a turn's own list counts them.
+   * A folder too large to list in time stays the one entry it was.
+   */
+  async #withFilesInNewFolders(
+    root: string,
+    statusBody: string,
+    entries: ReadonlyArray<GitStatusEntry> | undefined,
+    signal: AbortSignal,
+  ): Promise<ReadonlyArray<GitStatusEntry> | undefined> {
+    const holdsNewFolder = statusBody
+      .split("\0")
+      .some((field) => field.startsWith("?? ") && field.endsWith("/"));
+    if (entries === undefined || !holdsNewFolder) return entries;
+    const listed = await this.#run(
+      [
+        "-C",
+        root,
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "--full-name",
+        "-z",
+        "--",
+        // From the top of the checkout, as status is, also when the root is a
+        // folder inside it.
+        ":/",
+      ],
+      signal,
+      Math.min(this.#commandTimeoutMs, NEW_FILE_LISTING_TIMEOUT_MS),
+    );
+    if (listed.exitCode !== 0) return entries;
+    const files = listed.stdout
+      .split("\0")
+      .filter((path) => path !== "")
+      .map((path) => ({ path: path.replace(/\/$/, ""), index: "?", worktree: "?" }));
+    return [...entries.filter((entry) => !isUntracked(entry)), ...files].sort((left, right) =>
+      left.path.localeCompare(right.path),
+    );
+  }
+
+  async #run(
+    args: readonly string[],
+    observationSignal: AbortSignal,
+    timeoutMs = this.#commandTimeoutMs,
+  ): Promise<CommandResult> {
     if (observationSignal.aborted) return { exitCode: -1, stdout: "" };
     const command = new AbortController();
     const abort = () => command.abort();
     observationSignal.addEventListener("abort", abort, { once: true });
-    const timeout = setTimeout(abort, this.#commandTimeoutMs);
+    const timeout = setTimeout(abort, timeoutMs);
     const aborted = new Promise<CommandResult>((resolve) => {
       command.signal.addEventListener("abort", () => resolve({ exitCode: -1, stdout: "" }), {
         once: true,
@@ -494,7 +576,7 @@ export class GitEnvironmentPort {
           );
         }
         // Every command this port runs reads: rev-parse, worktree list,
-        // symbolic-ref, status and diff, with GIT_OPTIONAL_LOCKS=0 so even
+        // symbolic-ref, status, ls-files and diff, with GIT_OPTIONAL_LOCKS=0 so even
         // the index stays untouched. It therefore takes the launch's
         // read-only default and never receives the out-of-root write grant.
         const launch = prepareGitSeatbeltLaunch({
@@ -528,19 +610,22 @@ export class GitEnvironmentPort {
   }
 }
 
+function isUntracked(entry: GitStatusEntry): boolean {
+  return entry.index === "?" && entry.worktree === "?";
+}
+
 /**
  * Join status (which paths differ, including untracked ones a diff never
- * names) with numstat (how many lines each tracked path changed against HEAD).
- * Status is the list: a file nobody has added yet is still an uncommitted
- * change. A numstat that failed or did not parse leaves the counts absent
- * rather than zero.
+ * names) with numstat (how many lines each tracked path changed against HEAD)
+ * and the lines read from new files. Status is the list: a file nobody has
+ * added yet is still an uncommitted change. A numstat that failed or did not
+ * parse leaves the counts absent rather than zero.
  */
 function listChangedFiles(
-  statusOutput: string,
+  entries: ReadonlyArray<GitStatusEntry>,
   numstatOutput: string | undefined,
-): GitEnvironmentChangedFiles | undefined {
-  const entries = parseStatus(statusOutput);
-  if (entries === undefined) return undefined;
+  newFiles: ReadonlyMap<string, NewFileLines> | undefined,
+): GitEnvironmentChangedFiles {
   const counts = new Map(
     (numstatOutput === undefined ? [] : (parseTreeNumstat(numstatOutput) ?? [])).map((row) => [
       row.path,
@@ -551,8 +636,9 @@ function listChangedFiles(
     // Numstat runs with --no-renames, so a rename arrives as an insertion row
     // for the new path and a deletion row for the old one. Reading only the
     // new path dropped the deletions the checkout's totals still count.
-    const count =
-      entry.index === "R" && entry.originalPath !== undefined
+    const count = isUntracked(entry)
+      ? newFileCount(entry.path, newFiles?.get(entry.path))
+      : entry.index === "R" && entry.originalPath !== undefined
         ? combineCounts(counts.get(entry.path), counts.get(entry.originalPath))
         : counts.get(entry.path);
     return {
@@ -568,6 +654,16 @@ function listChangedFiles(
     } satisfies GitEnvironmentChangedFile;
   });
   return { files, total: entries.length, truncated: files.length < entries.length };
+}
+
+function newFileCount(path: string, read: NewFileLines | undefined): GitTreeChange | undefined {
+  if (read === undefined || read.kind === "uncounted") return undefined;
+  return {
+    path,
+    insertions: read.kind === "lines" ? read.lines : 0,
+    deletions: 0,
+    binary: read.kind === "binary",
+  };
 }
 
 function combineCounts(

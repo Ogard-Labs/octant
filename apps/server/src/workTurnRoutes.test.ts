@@ -586,7 +586,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
     expect((await route(rewindReq(otherThreadId, "host-person")))?.status).toBe(200);
   });
 
-  it("reserves the dispatch wait for a local window and trusts typed input only from the person", async () => {
+  it("reserves the dispatch wait for a local window, trusts typed input only from the person and names an outside agent", async () => {
     const startFirstTurn = vi.fn(
       async (_window: unknown, _command: unknown, _options?: unknown) => ({
         kind: "accepted" as const,
@@ -608,7 +608,14 @@ describe("Work turn Stop from a hub-introduced device", () => {
       });
     const from = (
       body: string,
-      principal: { readonly origin: string; readonly admittedBy?: "host-person" | "hub-roster" },
+      {
+        agentName,
+        ...principal
+      }: {
+        readonly origin: string;
+        readonly admittedBy?: "host-person" | "hub-roster";
+        readonly agentName?: string;
+      },
     ) => {
       const remote = post(body);
       bindPrincipalRouteContext(remote, {
@@ -622,6 +629,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
           ...principal,
         }),
         scopeId: remoteDeviceId as never,
+        ...(agentName === undefined ? {} : { agentName }),
       });
       return remote;
     };
@@ -631,6 +639,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
         | {
             readonly typedByPerson?: true;
             readonly waitForDispatch?: true;
+            readonly sender?: { readonly kind: string; readonly name?: string };
           }
         | undefined;
     };
@@ -653,6 +662,16 @@ describe("Work turn Stop from a hub-introduced device", () => {
       expect((await sent(from(turn(true), outsider)))?.typedByPerson).toBeUndefined();
     }
     expect((await sent(post(turn(false))))?.typedByPerson).toBeUndefined();
+
+    // Only an outside agent's message is named: the person's own window and
+    // device send their words.
+    expect((await sent(post(turn(false))))?.sender).toBeUndefined();
+    expect((await sent(from(turn(false), paired)))?.sender).toBeUndefined();
+    const agent = { origin: AGENT_ACCESS_ORIGIN, agentName: "Release bot" } as const;
+    expect((await sent(from(turn(false), agent)))?.sender).toEqual({
+      kind: "outside-agent",
+      name: "Release bot",
+    });
   });
 });
 

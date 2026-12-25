@@ -164,6 +164,8 @@ export function ConnectProveDialog(props: {
                 : { "aria-describedby": `${id}-error`, "aria-invalid": true })}
               autoComplete="off"
               autoFocus
+              // It signs in, and Settings keeps no typed secret once it is left.
+              data-secret=""
               id={`${id}-code`}
               onChange={(event) => {
                 setCode(event.target.value);

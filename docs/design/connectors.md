@@ -155,8 +155,8 @@
   thread** when it is created, so marking or unmarking one later never changes
   a saved thread's tool set and never asks for this choice by itself. Chat and Work refuse before accepting the draft. Code parks the
   recorded, unsent turn and restores the draft. **Continue with updated tools**
-  appears as a single composer notice card directly above the composer box
-  (never inside it and never full-bleed at the top of the pane) and explicitly
+  stands in the composer's pill
+  (never inside the box and never full-bleed at the top of the pane) and explicitly
   sends that draft in a fresh session through the existing bounded, journaled
   conversation text handoff. The previous native session and full task history
   remain preserved; hidden reasoning and tool activity do not transfer, and

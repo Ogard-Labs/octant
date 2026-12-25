@@ -3,7 +3,11 @@ import {
   cleanedUpWorktreeSentence,
   type CleanedUpWorktreeStanding,
 } from "@octant/domain/code-worktree-cleanup-policy";
+import { messageSenderAfterEdit } from "@octant/domain/message-sender-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
+import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
+import type { CodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
 import { BACKGROUND_FETCH_TIME_LIMIT_MS } from "@octant/domain/code-checkout-fetch-policy";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import type { ApprovalAnswerOffers, EventActor, ProviderDriverKind } from "@octant/contracts";
@@ -13,7 +17,7 @@ import {
   type CodeChangesSinceMessageQuery,
   type CodeChangesSinceMessageResult,
 } from "@octant/contracts/code-changes-since-message";
-import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
+import type { CodeOperationEventAuthor, CodeStopRequester } from "./codeOperationEventStore";
 import type { ConnectorHistoryHandoffSource } from "../extensions/connectorHistoryHandoff";
 import {
   attachedFilesMessage,
@@ -126,6 +130,7 @@ import {
   type AgentRun,
   type AgentRunId,
   type MentionableThreadId,
+  type MessageSender,
   type PendingApprovalSubject,
   type PendingRequest,
   type ProjectId,
@@ -1447,8 +1452,8 @@ export interface CodeOperationTurnPort {
     readonly thread: CodeThread;
     readonly checkoutRoot: string;
     readonly turnOperationId: CodeOperationId;
-    /** `"person"` only on the person's own Stop command; cleanup callers omit it. */
-    readonly stopRequestedBy?: "person";
+    /** Who gave the Stop command; the host's own interrupts and cleanup omit it. */
+    readonly stopRequestedBy?: CodeStopRequester;
     /** Who the Stop's marker on the turn names, when `stopRequestedBy` is set. */
     readonly stopRequestedAs?: CodeOperationEventAuthor;
   }) => Promise<CodeOperationTurnResult>;
@@ -1457,8 +1462,8 @@ export interface CodeOperationTurnPort {
     readonly checkoutRoot: string;
     /** When set, only this turn may be stopped; a different live turn is left running. */
     readonly turnOperationId?: CodeOperationId;
-    /** `"person"` only on the person's own Stop command; cleanup callers omit it. */
-    readonly stopRequestedBy?: "person";
+    /** Who gave the Stop command; the host's own interrupts and cleanup omit it. */
+    readonly stopRequestedBy?: CodeStopRequester;
     /** Who the Stop's marker on the turn names, when `stopRequestedBy` is set. */
     readonly stopRequestedAs?: CodeOperationEventAuthor;
   }) => Promise<
@@ -1601,6 +1606,12 @@ export interface CodeOperationExecuteOptions {
    * and an agent grant never carry it.
    */
   readonly typedByPerson?: true;
+  /**
+   * Who wrote the message when it was not the person here, as the caller
+   * inside the host or the route knew it. Journaled with the turn's start and
+   * read by no decision. Host-only: the wire command cannot carry it.
+   */
+  readonly sender?: MessageSender;
   readonly connectorTransferSignal?: AbortSignal;
   /** A local window's lesson request, after a newly resolved finding is recorded. */
   readonly onFindingResolved?: (
@@ -1654,6 +1665,8 @@ export interface CodeOperationExecuteOptions {
 export type CodeRoutineRun = AutomationRunReference & { readonly autoApprove?: true };
 
 export interface CodeOperationServiceOptions {
+  /** How the thread's newest turn stands while it waits, with who sent it. */
+  readonly stoppedTurn?: (threadId: CodeThreadId) => CodeProviderTurnRecordedState | undefined;
   /**
    * The host's check of a turn's words before the turn is admitted: a
    * leading artifact command becomes the request it stands for, or is
@@ -2095,8 +2108,8 @@ interface StartingTurn {
   /** What the start's operation reads as once it was stopped. */
   readonly stopped: CodeOperationResult;
   cancelled: boolean;
-  /** `"person"` when the person's own Stop released the start; nothing else sets it. */
-  stopRequestedBy: "person" | undefined;
+  /** Who gave the Stop command that released the start; nothing else sets it. */
+  stopRequestedBy: CodeStopRequester | undefined;
   /** Who that Stop's marker names: the stopping request's actor, not the start's. */
   stopRequestedAs: CodeOperationEventAuthor | undefined;
   /**
@@ -2393,6 +2406,15 @@ export class CodeOperationService {
     command: CodeOperationCommand,
     options: CodeOperationExecuteOptions,
   ): Promise<CodeOperationResult> {
+    const recorded = recordableSender(options.sender);
+    if (recorded.kind === "unrecordable")
+      return this.#failed(command.operationId, "invalid", MESSAGE_SENDER_UNRECORDED, "refused");
+    const { sender } = recorded;
+    const turnSender =
+      sender ??
+      (command.kind === "start-provider-turn" && command.delivery === undefined
+        ? this.#stoppedTurnSender(command.threadId, command.prompt)
+        : undefined);
     const hunkCommand = isSelectedHunkCommand(command);
     let hunkAdmissionCurrent: (() => boolean) | undefined;
     if (hunkCommand && options.admissionCurrent?.() !== true)
@@ -2552,7 +2574,16 @@ export class CodeOperationService {
           this.#failed(command.operationId, admitted.category, admitted.message, "refused"),
         );
       if (admitted.kind === "rewritten")
-        return this.#executeDecoded(windowId, { ...command, prompt: admitted.prompt }, options);
+        return this.#executeDecoded(
+          windowId,
+          { ...command, prompt: admitted.prompt },
+          sender === undefined
+            ? options
+            : {
+                ...options,
+                sender: messageSenderAfterEdit(sender, admitted.sent, admitted.rewritten),
+              },
+        );
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
     const existing = replay.frames.find(
@@ -3064,6 +3095,7 @@ export class CodeOperationService {
                         options.continuesHeldTurn !== undefined,
                       ),
                       ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
+                      ...(turnSender === undefined ? {} : { sender: turnSender }),
                       ...(starting.attachments.length === 0
                         ? {}
                         : { attachments: starting.attachments }),
@@ -3147,7 +3179,7 @@ export class CodeOperationService {
               // Stop or a Disable that landed while the controller took the
               // turn on would otherwise find `running` journaled and the turn
               // launched after it.
-              if (startingTurn.cancelled && startingTurn.stopRequestedBy === "person") {
+              if (startingTurn.cancelled && startingTurn.stopRequestedBy !== undefined) {
                 this.#journalStoppedStart(startingTurn);
                 journaledByStop = startingTurn.stopped;
               } else {
@@ -3418,11 +3450,11 @@ export class CodeOperationService {
         );
         if (page.frames.length < 256) break;
       }
-      // The person's Stop reads as their cancellation: the marker goes on
+      // A Stop command reads as a cancellation: the marker goes on
       // record ahead of the interrupted result, the same order the runtime's
       // own marker takes on a live turn. A runtime that had taken the start
       // on already wrote it when the same Stop reached it.
-      if (starting.stopRequestedBy === "person" && !marked) {
+      if (starting.stopRequestedBy !== undefined && !marked) {
         this.#options.events.append({
           threadId: starting.thread.id,
           operationId: starting.operationId,
@@ -3438,7 +3470,16 @@ export class CodeOperationService {
         threadId: starting.thread.id,
         operationId: starting.operationId,
         expectedCursor: cursor,
-        event: { kind: "operation-result", result: starting.stopped },
+        event: {
+          kind: "operation-result",
+          result:
+            starting.stopRequestedBy === "person" || starting.stopped.kind !== "provider-turn-state"
+              ? starting.stopped
+              : {
+                  ...starting.stopped,
+                  failure: { category: "failed", message: STOPPED_BY_ANOTHER },
+                },
+        },
       });
       starting.journaled = true;
     } catch {
@@ -5114,7 +5155,13 @@ export class CodeOperationService {
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
   ): Promise<
     | { readonly kind: "as-sent" }
-    | { readonly kind: "rewritten"; readonly prompt: CodeEvidenceReference }
+    | {
+        readonly kind: "rewritten";
+        readonly prompt: CodeEvidenceReference;
+        /** The words as they were sent, and as the turn gets them. */
+        readonly sent: string;
+        readonly rewritten: string;
+      }
     | {
         readonly kind: "refused";
         readonly category: "invalid" | "unavailable";
@@ -5144,7 +5191,12 @@ export class CodeOperationService {
     const prompt = outcome.kind === "send" ? outcome.prompt : outcome.request;
     if (prompt === text) return { kind: "as-sent" };
     try {
-      return { kind: "rewritten", prompt: evidence.put(prompt) };
+      return {
+        kind: "rewritten",
+        prompt: evidence.put(prompt),
+        sent: text,
+        rewritten: prompt,
+      };
     } catch {
       return {
         kind: "refused",
@@ -5152,6 +5204,21 @@ export class CodeOperationService {
         message: "The message could not be stored. Try again.",
       };
     }
+  }
+
+  /**
+   * Who sent the turn a usage limit stopped, when Resume now sends its exact
+   * prompt again. The person asked for the retry and did not write the words,
+   * so the new turn names the same sender.
+   */
+  #stoppedTurnSender(
+    threadId: CodeThreadId,
+    prompt: CodeEvidenceReference,
+  ): MessageSender | undefined {
+    const stopped = this.#options.stoppedTurn?.(threadId);
+    return stopped?.evidence?.digest === prompt.digest && stopped.failure?.usageLimit !== undefined
+      ? stopped.sender
+      : undefined;
   }
 
   #replay(
@@ -6480,7 +6547,7 @@ export class CodeOperationService {
                 thread,
                 checkoutRoot: root.checkoutRoot,
                 turnOperationId: command.turnOperationId,
-                stopRequestedBy: "person",
+                stopRequestedBy: initiator === "user" ? "person" : "another",
                 stopRequestedAs: requestedAs,
               }),
         );
@@ -6488,6 +6555,7 @@ export class CodeOperationService {
         // A turn still preparing is not the runtime's yet, so the runtime
         // cannot stop it; releasing it here is what lets a refused restore
         // through, as the refusal promised.
+        const stopRequestedBy = initiator === "user" ? "person" : "another";
         const stoppedStarts: StartingTurn[] = [];
         for (const starting of this.#startingTurns) {
           if (
@@ -6497,7 +6565,7 @@ export class CodeOperationService {
               String(starting.operationId) === String(command.turnOperationId))
           ) {
             starting.cancelled = true;
-            starting.stopRequestedBy = "person";
+            starting.stopRequestedBy = stopRequestedBy;
             starting.stopRequestedAs = requestedAs;
             this.#startingTurns.delete(starting);
             stoppedStarts.push(starting);
@@ -6506,7 +6574,7 @@ export class CodeOperationService {
         const cancelled = await this.#options.turns.cancel({
           thread,
           checkoutRoot: root.checkoutRoot,
-          stopRequestedBy: "person",
+          stopRequestedBy,
           stopRequestedAs: requestedAs,
           ...(command.turnOperationId === undefined
             ? {}

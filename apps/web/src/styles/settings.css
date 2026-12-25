@@ -1,19 +1,26 @@
-/* The frame clips rather than hides its overflow: a box with overflow hidden
+/* Settings is a page in the window's stage: its page list and the open page,
+   side by side, beside the sidebar and the threads. How much room it has
+   depends on the sidebar, the panels and a split, so its own width decides
+   whether the two share it and the window's never does. A container cannot
+   ask about itself, so what it lays out is one element inside it.
+
+   The frame clips rather than hides its overflow: a box with overflow hidden
    can still be scrolled by scrollIntoView, and a section jump slid the whole
-   page up, rail and title with it. Only the navigation list and the page scroll. */
+   page up, list and title with it. Only the page list and the page scroll. */
 .settings-view {
-  display: grid;
   width: 100%;
-  max-width: 100vw;
-  height: 100vh;
+  height: 100%;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: var(--octant-sidebar-width, 248px) minmax(0, 1fr);
   overflow: clip;
+  /* The list's line runs on over the stage's 2px, to the window's top. */
+  overflow-clip-margin: var(--octant-stage-top, 0px);
+  container: settings-frame / inline-size;
   color: var(--octant-text-primary);
-  background: var(--octant-app-background);
+  /* Opaque under Glass too: the covered thread never shows through. */
+  background: var(--octant-panel-opaque, var(--octant-app-background));
   font-family: var(--oct-font-display);
-  --oct-settings-gutter: clamp(32px, 5vw, 64px);
+  --oct-settings-gutter: var(--oct-space-6);
   --oct-settings-reading-width: 760px;
   --oct-settings-control: 180px;
   --oct-settings-control-height: 28px;
@@ -34,22 +41,44 @@
   --oct-settings-row-bleed: 0px;
 }
 
-.settings-view__sidebar {
-  /* Settings navigation is chrome like the sidebar it replaces: a drag across
-     it must not select the section labels. Its own search field opts back in. */
+.settings-view__columns {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: max(224px, 16rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: clip;
+  overflow-clip-margin: var(--octant-stage-top, 0px);
+}
+
+/* The page list stands on the page's own ground with one line after it. On
+   the sidebar's it read as a second sidebar beside the first. */
+.settings-view__list {
+  /* The list is chrome like the sidebar: a drag across it must not select the
+     section labels. Its own search field opts back in. */
   user-select: none;
   -webkit-user-select: none;
   display: flex;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
+  margin-top: calc(-1 * var(--octant-stage-top, 0px));
+  padding-top: var(--octant-stage-top, 0px);
   overflow: clip;
-  background: var(--octant-sidebar-opaque);
-  border-right: 1px solid var(--octant-border);
+  border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+  --settings-list-inset: var(--oct-space-3);
 }
 
+/* With the sidebar hidden the window's controls float over this corner, and
+   the list is too narrow to start beside them, so it starts under them. */
+.shell--sidebar-collapsed .settings-view__list {
+  padding-top: calc(var(--octant-stage-top, 0px) + var(--oct-pane-header-h));
+}
+
+/* A paired browser's list of computers: a page with no list beside it. */
 .settings-view.settings-view--paired {
-  display: block;
+  height: 100dvh;
   overflow: auto;
 }
 
@@ -68,7 +97,7 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
-.settings-view__sidebar
+.settings-view__list
   :is(input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]) {
   user-select: text;
   -webkit-user-select: text;
@@ -89,84 +118,8 @@
   -webkit-user-select: text;
 }
 
-/* Full-window Settings uses the workspace base even under Glass, so the
-   covered thread never shows through. The drawer keeps its own float. */
-.octant-page .settings-view--narrow,
-.octant-page .settings-view--narrow :is(.settings-view__workspace, .settings-view__mobile-header) {
-  background: var(--octant-panel-opaque);
-}
-
-.settings-view__sidebar-titlebar,
-.settings-view__workspace-titlebar {
-  height: var(--oct-toolbar-h);
-  min-height: var(--oct-toolbar-h);
-}
-
-@media (min-width: 681px) {
-  .settings-view:not(.settings-view--narrow) {
-    background: var(--octant-panel-opaque, var(--octant-workspace-base));
-    grid-template-columns: max(232px, 11em) minmax(0, 1fr);
-  }
-
-  /* The window's own frame: the navigation on the sidebar's ground, the page on
-     its own, and one line between them the window's height. */
-  .settings-view:not(.settings-view--narrow) > .settings-view__sidebar {
-    border-right: 1px solid var(--octant-pane-line, var(--octant-border-soft));
-  }
-
-  .settings-view:not(.settings-view--narrow) > .settings-view__workspace {
-    grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
-    margin: 0;
-    background: var(--octant-panel-opaque);
-    border: 0;
-    border-radius: 0;
-  }
-
-  /* The native band matches the page's toolbar, so the two read as one band
-     across the window. */
-  .settings-view:not(.settings-view--narrow) .settings-view__sidebar-titlebar,
-  .settings-view:not(.settings-view--narrow) .settings-view__workspace-titlebar {
-    height: var(--oct-toolbar-h);
-    min-height: var(--oct-toolbar-h);
-    border-bottom-color: var(--oct-border);
-  }
-
-  /* Start the title at the same height as other workspace destinations. */
-  .settings-view:not(.settings-view--narrow) .settings-view__content-inner {
-    padding-top: var(--oct-space-6);
-  }
-
-  .settings-view:not(.settings-view--narrow) .settings-view__sidebar-content {
-    padding: var(--oct-space-3) var(--oct-space-2) 12px;
-  }
-}
-
-.settings-view__sidebar-titlebar {
-  display: flex;
-  align-items: stretch;
-  padding: 0 12px;
-}
-
-.settings-view__traffic-light-space {
-  width: 72px;
-  flex: 0 0 72px;
-}
-
-.settings-view__drag-space {
-  flex: 1 1 auto;
-}
-
-.settings-view__sidebar-content {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  padding: 8px 12px 12px;
-  overflow: clip;
-}
-
 /* The page list fades at an edge only while more of it lies past that edge:
-   cut off hard at the sheet's foot, "Limits" read as the last page rather
+   cut off hard at the window's foot, "Limits" read as the last page rather
    than as a list that scrolls (maintainer request, 2026-11-29). A scroll
    timeline drives each fade, so a list that fits draws none, and the top one
    comes in only once the list has moved. */
@@ -185,7 +138,7 @@
 .settings-view__navigation-scroll {
   min-height: 0;
   flex: 1 1 auto;
-  padding-bottom: var(--oct-space-6);
+  padding: 0 var(--settings-list-inset) var(--oct-space-6);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
@@ -222,50 +175,35 @@
   }
 }
 
-.settings-view__sidebar-footer {
-  flex: 0 0 auto;
-  padding-top: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-  border-top: 1px solid var(--octant-border-soft);
-}
-
-/* "Back to app" borrows the .setnav-item recipe; it only needs its slot. */
-.settings-view__back {
-  min-height: 32px;
-  width: 100%;
-  margin: 0;
-  padding-inline: 8px;
-}
-
-.settings-view__workspace {
+/* The first row stands beside the window's own controls and is as tall as a
+   pane's header. It holds only the Saved mark, so the title starts under it,
+   where every other page's does. The shell gives the row no height at phone
+   width, where its own bar stands over the page, and the mark then lies over
+   the title's end. */
+.settings-view__page {
+  position: relative;
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
+  grid-template-rows: var(--settings-window-row, var(--oct-pane-header-h)) minmax(0, 1fr);
   overflow: clip;
-  background: var(--octant-app-background);
 }
 
-.settings-view--narrow {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.settings-view--narrow .settings-view__workspace {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.settings-view__workspace-titlebar {
+.settings-view__page-bar {
+  position: absolute;
+  z-index: 1;
   display: flex;
+  height: var(--oct-pane-header-h);
   align-items: center;
-  /* The page's own gutter at both ends, so the band's first and last control
-     stand on the edges the content below stands on. */
+  inset: 0 0 auto;
   padding: 0 var(--oct-settings-gutter);
+  pointer-events: none;
 }
 
 /* The page head is a preference window's: the title at the section-label
    scale, at most one line under it, and an optional ghost action at the far
    edge, with the "On this page" row under it on a page of four sections or
-   more. The rail already names the page, so the head only has to anchor it. */
+   more. The list already names the page, so the head only has to anchor it. */
 .settings-view__page-head {
   display: grid;
   gap: var(--oct-space-3);
@@ -290,6 +228,11 @@
   flex: 0 0 auto;
 }
 
+/* A page's own layer, which only puts it out of sight. */
+.settings-view__one-page:not([hidden]) {
+  display: contents;
+}
+
 /* The description is one line where the page has the width and wraps where it
    does not, so a narrow window reads it whole; the scope mark stays in view
    after it. */
@@ -312,6 +255,14 @@
 
 .settings-view__description > :not(.settings-view__description-text) {
   flex: 0 0 auto;
+}
+
+/* On a narrow page it wraps as the line under it does. Cut, its end stood only
+   in a tooltip. */
+@container settings-content (max-width: 720px) {
+  .settings-view__description {
+    white-space: normal;
+  }
 }
 
 /* The slot a long page keeps for its links whether or not they are drawn, so
@@ -439,9 +390,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
+  background: var(--octant-panel-opaque, var(--octant-app-background));
 }
 
-/* The row that changed carries the mark, so the rail only speaks it. */
+/* The row that changed carries the mark, so the row over the page only speaks it. */
 .settings-view__saved[data-on-row="true"] > [role="status"] {
   position: absolute;
   inline-size: 1px;
@@ -480,18 +432,17 @@
   }
 }
 
-/* Align the rail heading with the search icon and section labels. */
-.settings-view__rail-head {
+/* The name stands over the search icon and the section labels. */
+.settings-view__list-head {
   display: flex;
-  min-height: 32px;
+  min-height: var(--oct-pane-header-h);
   flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
-  padding-inline: var(--oct-space-2) 0;
-  margin-bottom: var(--oct-space-2);
+  gap: var(--oct-space-2);
+  padding-inline: calc(var(--settings-list-inset) + var(--oct-space-2)) var(--settings-list-inset);
 }
 
-.settings-view__rail-title {
+.settings-view__list-title {
   margin: 0;
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
@@ -500,15 +451,16 @@
   line-height: var(--oct-leading-snug);
 }
 
-/* flex: none, because the sidebar is a scrolling flex column: when the nav
+/* flex: none, because the list is a scrolling flex column: when the nav
    overflows, a shrinkable search row is the first thing squeezed to zero
    height, leaving its input painted over the labels above it. */
 .settings-view__field.settings-view__field--search {
   position: relative;
   display: flex;
+  min-height: 0;
   flex: 0 0 auto;
   align-items: center;
-  margin: 0 0 12px;
+  margin: var(--oct-space-2) var(--settings-list-inset) 12px;
   padding: 0;
   border: 0;
 }
@@ -584,123 +536,18 @@
   min-height: 26px;
 }
 
-.settings-view__mobile-header {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding: 0 12px 12px;
-  background: var(--octant-app-background);
-  border-bottom: 1px solid var(--octant-border-soft);
+/* "Back to Settings", before a page's title where the page has replaced the
+   list. Its glyph hangs 6px out, so it stands on the content's left edge as
+   on every page that has one. */
+.settings-view .settings-view__back {
+  display: none;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-inline: -6px calc(-1 * var(--oct-space-2));
 }
 
-.settings-view__mobile-titlebar {
-  display: grid;
-  min-width: 0;
-  min-height: 44px;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.settings-view__mobile-titlebar[data-native-inset] {
-  padding-inline-start: var(--octant-native-traffic-light-leading-width, 80px);
-}
-
-.settings-view__mobile-back,
-.settings-view__mobile-sections {
-  min-height: 32px;
-  padding-inline: var(--oct-space-2);
-}
-
-/* Keep a fixed slot for save feedback. On compact windows only the check
-   is visible, with the announcement still available to assistive technology. */
-@media (max-width: 680px) {
-  .settings-view__mobile-label,
-  .settings-view__mobile-titlebar .settings-view__saved [role="status"] > span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .settings-view__mobile-titlebar .settings-view__saved {
-    width: 16px;
-  }
-
-  .settings-view__mobile-titlebar {
-    gap: var(--oct-space-1);
-  }
-}
-
-.settings-view__mobile-title {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-view__mobile-search {
-  width: 100%;
-  margin: 0;
-}
-
-.octant-dialog__popup.settings-view__drawer {
-  position: fixed;
-  top: 8px;
-  bottom: 8px;
-  left: 8px;
-  width: min(320px, calc(100vw - 16px));
-  max-width: min(320px, calc(100vw - 16px));
-  height: auto;
-  max-height: none;
-  padding: 0;
-  overflow: hidden;
-}
-
-html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer {
-  top: var(--oct-toolbar-h);
-}
-
-.settings-view__drawer-header {
-  display: flex;
-  min-height: 52px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  padding: 8px 12px 8px 16px;
-  border-bottom: 1px solid var(--octant-border);
-}
-
-.settings-view__drawer-header h2 {
-  margin: 0;
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.settings-view__drawer-body {
-  height: calc(100% - 52px);
-  padding: 12px;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
-}
-
-/* The legacy compact `.setnav` recipe hides group labels below 720px. The
-   Settings drawer still needs those labels to preserve the desktop hierarchy. */
-.settings-view__drawer .setnav-section {
-  display: block;
-}
-
-/* The nav items are .setnav-item, but the column itself is the app's
-   sidebar rather than the design system's .setnav (which brings its own
-   border and background). Each group wraps its .setnav-section label, so
-   the label's own first-child margin logic never separates groups —
-   the grid gap does it instead. */
+/* Each group wraps its .setnav-section label, so the label's own first-child
+   margin never parts two groups: the grid's gap does. */
 .settings-navigation {
   display: grid;
   gap: var(--oct-space-2);
@@ -714,16 +561,15 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 /* The group label is what separates one group of pages from the next; a
    hairline on top of it drew two dividers where the eye needs one. The label
-   was screen-reader-only here, which left the rail as one undifferentiated
-   list of eleven pages. Twenty-six pages now: the group gap and row height
-   are kept tight so most of the list fits without scrolling. */
-.settings-view__sidebar .settings-navigation__group + .settings-navigation__group {
+   was once for screen readers only, which left one undifferentiated list. The
+   group gap and row height are kept tight so most of it fits without
+   scrolling. */
+.settings-navigation__group + .settings-navigation__group {
   padding-top: var(--oct-space-2);
 }
 
 .settings-navigation .setnav-section,
-.settings-navigation .setnav-item,
-.settings-view .settings-view__back {
+.settings-navigation .setnav-item {
   height: auto;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -749,7 +595,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 .settings-navigation ul {
   display: grid;
-  gap: 2px;
+  gap: 0;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -758,18 +604,13 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 /* Product navigation is edge-aligned. The shared button recipe centers its
    contents, so this scoped rule must own the final alignment instead of
    relying on utility ordering. */
-.settings-navigation .setnav-item,
-.settings-view__back {
+.settings-navigation .setnav-item {
   min-height: 28px;
   justify-content: flex-start;
 }
 
 /* Keep destination names distinct from quieter group labels and icons. */
-:is(.settings-navigation .setnav-item, .settings-view__back):not(
-  :hover,
-  :focus-visible,
-  [aria-current="page"]
-) {
+.settings-navigation .setnav-item:not(:hover, :focus-visible, [aria-current="page"]) {
   color: var(--oct-fg);
 }
 
@@ -783,9 +624,108 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   color: currentColor;
 }
 
-.settings-navigation .setnav-item > .icon,
-.settings-view__back > .icon {
+.settings-navigation .setnav-item > .icon {
   color: var(--octant-text-muted);
+}
+
+/* Under 920px the page list and the page take turns: the list is Settings'
+   index, a page replaces it, and a search shows the field with what it found.
+   Two columns would leave the text less than 650px. */
+@container settings-frame (max-width: 919px) {
+  .settings-view__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-view[data-view="page"] .settings-view__list,
+  .settings-view[data-view="index"] .settings-view__page,
+  .settings-view[data-view="search"] .settings-view__navigation-scroll {
+    display: none;
+  }
+
+  .settings-view[data-view="search"] .settings-view__columns {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-view[data-view="search"] .settings-view__page {
+    --settings-window-row: 0px;
+  }
+
+  /* The field above the results already says this is a search. The page's name
+     stays for a screen reader. */
+  .settings-view[data-view="search"] .settings-view__page-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The index is a page: its column is the pages' own, its name a page's
+     title, and its rows as tall as a list's. */
+  .settings-view__list {
+    --settings-list-inset: max(
+      var(--oct-settings-gutter),
+      (100% - var(--oct-settings-reading-width)) / 2
+    );
+    border-inline-end: 0;
+  }
+
+  .settings-view .settings-view__list {
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  /* Its name stands where a page's title does. */
+  .settings-view__list-head {
+    min-height: 0;
+    padding-top: calc(var(--settings-window-row, var(--oct-pane-header-h)) + var(--oct-space-6));
+    padding-inline-start: var(--settings-list-inset);
+  }
+
+  .settings-view__list-title {
+    font-size: var(--oct-text-xl);
+    letter-spacing: var(--oct-tracking-snug);
+    line-height: var(--oct-rail-button-h);
+  }
+
+  .settings-navigation .setnav-item {
+    min-height: 36px;
+  }
+
+  /* Its words stand on the title's edge; only a row's wash reaches past. */
+  .settings-navigation {
+    margin-inline: calc(-1 * var(--oct-space-2));
+  }
+
+  /* A search still shows its field above what it found, so there is nothing
+     to go back to. */
+  .settings-view[data-view="page"] .settings-view__back {
+    display: inline-flex;
+  }
+}
+
+/* A finger's rows, field and way back. The arrow keeps its place. */
+@media (pointer: coarse) {
+  .settings-navigation .setnav-item,
+  .settings-view .settings-view__field--search .settings-view__text-input {
+    min-height: 44px;
+  }
+
+  .settings-view .settings-view__back.shell-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -8px;
+    margin-inline: -14px calc(-1 * var(--oct-space-4));
+  }
+}
+
+/* A phone's page keeps its text off the edges and no more. */
+@container settings-frame (max-width: 560px) {
+  .settings-view__columns,
+  .settings-view--paired > .settings-view__content-inner {
+    --oct-settings-gutter: var(--oct-space-5);
+  }
 }
 
 /* --- Settings primitives: open routine groups, raised discrete objects --- */
@@ -880,7 +820,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   padding: 0;
 }
 
-@media (max-width: 720px) {
+@container settings-content (max-width: 720px) {
   .settings-fact-list__row {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
@@ -972,6 +912,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="skill-folders-added"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
+.setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles)) {
   grid-template-columns: minmax(0, 1fr);
@@ -992,6 +933,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
   > .setrow-control,
+.setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta) > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
 .setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles))
   > .setrow-control {
@@ -1071,7 +1013,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 /* Where a row stacks its control under its sentence, its add form stacks too
    and its line breaks, and so does a tray of choices: beside the name the form
    ran over the sentence, and a fifth choice ended past the window. */
-@media (max-width: 560px) {
+@container settings-content (max-width: 560px) {
   .setrow:has(> .setrow-control > .setadd) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
@@ -1308,6 +1250,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 .settings-view__content {
   container: settings-content / inline-size;
+  grid-row: 2;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -1332,7 +1275,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   max-width: calc(
     var(--oct-settings-reading-width) + var(--oct-settings-gutter) + var(--oct-settings-gutter)
   );
-  padding: var(--oct-space-12) var(--oct-settings-gutter) var(--oct-space-12);
+  padding: var(--oct-space-6) var(--oct-settings-gutter) var(--oct-space-12);
   margin: 0 auto;
 }
 
@@ -2113,7 +2056,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    plain recipe fields drew 15.08px. Every Settings field and select reads at
    the detail size, the one buttons already use. The plain recipe selectors
    carry no weight from the page's own class, so a field with a size of its
-   own (the sheet's search field) keeps it. */
+   own (the list's search field) keeps it. */
 .settings-view__select,
 .settings-view__text-input,
 .settings-view__textarea,
@@ -2237,7 +2180,8 @@ textarea.settings-view__text-input {
 
 .settings-appearance-preview__bar,
 .settings-appearance-preview__request,
-.settings-appearance-preview__composer,
+.settings-appearance-preview__field,
+.settings-appearance-preview__strip,
 .settings-appearance-preview__tabs,
 .settings-appearance-preview__tabs > span,
 .settings-appearance-preview__inspector > span {
@@ -2390,8 +2334,12 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__request,
-.settings-appearance-preview__composer {
+.settings-appearance-preview__field {
   padding: var(--oct-space-3);
+}
+
+.settings-appearance-preview__request,
+.settings-appearance-preview__composer {
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
@@ -2402,19 +2350,93 @@ textarea.settings-view__text-input {
   background: var(--octant-decision-surface, var(--octant-card));
 }
 
+/* The composer's own two parts: the field, and the strip a step back under it. */
 .settings-appearance-preview__composer {
-  flex-wrap: wrap;
+  container: appearance-sample-composer / inline-size;
+  overflow: hidden;
   color: var(--oct-muted);
   background: var(--oct-composer-tint);
+}
+
+.settings-appearance-preview__strip {
+  gap: var(--oct-space-2) var(--oct-space-4);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+  background: var(--oct-composer-strip);
+}
+
+.settings-appearance-preview__where,
+.settings-appearance-preview__how {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-4);
+  min-width: 0;
+}
+
+/* The model's name gives way before the place does, as in the real strip. */
+.settings-appearance-preview__where {
+  flex: 1 0 auto;
+}
+
+.settings-appearance-preview__how {
+  flex: 0 1 auto;
+}
+
+/* A name is cut at its end when the line is short, the access level never. */
+.settings-appearance-preview__part {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--oct-composer-mark-gap);
+  min-width: 0;
+}
+
+.settings-appearance-preview__part > svg,
+.settings-appearance-preview__part > .project-mark {
+  flex: none;
+}
+
+.settings-appearance-preview__part > span:last-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-appearance-preview__part[data-part] {
+  flex: none;
+}
+
+/* Short of room, the reasoning goes first, as in the composer's own strip. */
+@container appearance-sample-composer (max-width: 440px) {
+  .settings-appearance-preview__part[data-part="level"] {
+    display: none;
+  }
+}
+
+/* A phone's width: a start screen's strip is two lines, where and then how. A
+   thread's stays one, its place cut at its end. */
+@container appearance-sample-composer (max-width: 360px) {
+  .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__strip {
+    flex-wrap: wrap;
+  }
+
+  .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__where {
+    flex-basis: 100%;
+  }
 }
 
 .settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__composer {
   background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
 }
 
-.settings-appearance-preview__composer > svg {
-  margin-inline-start: auto;
+.settings-appearance-preview__field > svg {
+  flex: none;
   color: var(--oct-fg);
+}
+
+.settings-appearance-preview__field > svg:last-child {
+  margin-inline-start: auto;
 }
 
 .settings-appearance-preview__inspector {
@@ -2488,7 +2510,7 @@ textarea.settings-view__text-input {
 }
 
 /* Stack the full sample only on request. The saved scheme stays within reach
-   on a short window even when the Settings rail is still open. */
+   on a short window even beside the list of pages. */
 @container (width <= max(680px, 48em)) {
   .settings-appearance-preview__expand {
     display: inline-flex;
@@ -2514,7 +2536,7 @@ textarea.settings-view__text-input {
   }
 
   .settings-appearance-preview__body[data-expanded="false"]
-    :is(.settings-appearance-preview__request, .settings-appearance-preview__composer) {
+    :is(.settings-appearance-preview__request, .settings-appearance-preview__field) {
     padding-block: var(--oct-space-2);
   }
 }
@@ -2588,6 +2610,7 @@ textarea.settings-view__text-input {
   gap: 0;
   height: auto;
   padding: 0;
+  align-content: start;
   align-items: stretch;
   justify-content: stretch;
   justify-items: stretch;
@@ -2893,7 +2916,7 @@ textarea.settings-view__text-input {
 
 /* Where the page's rows stack, these do too: beside a 288px field the hint
    stood one word to a line and the label ran under the field. */
-@media (max-width: 560px) {
+@container settings-content (max-width: 560px) {
   .settings-view .profile-editor__field {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3065,34 +3088,6 @@ textarea.settings-view__text-input {
   }
 }
 
-@media (max-width: 720px) {
-  .settings-view:not(.settings-view--narrow) {
-    --oct-settings-gutter: 28px;
-  }
-
-  .settings-view__sidebar-content {
-    padding-inline: var(--oct-space-2);
-  }
-
-  .settings-view__content-inner {
-    width: 100%;
-    padding-top: 24px;
-  }
-}
-
-@media (max-width: 560px) {
-  .settings-view__sidebar-titlebar,
-  .settings-view__workspace-titlebar {
-    height: 40px;
-    min-height: 40px;
-  }
-
-  .settings-view__content-inner {
-    width: 100%;
-    padding: var(--oct-space-6) 20px 48px;
-  }
-}
-
 /* Keep the Glass fallback note and card contrast in reduced transparency. */
 @media (prefers-reduced-transparency: reduce) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
@@ -3165,7 +3160,7 @@ html[data-octant-increased-contrast="true"]
 
 /* A long value wraps at the row's end; it never squeezes its label into a
    column of single words ("Last memory relief" on three lines). */
-@media (min-width: 561px) {
+@container settings-content (min-width: 561px) {
   .setrow.setrow--fact {
     grid-template-columns: max-content minmax(0, 1fr);
   }
@@ -3373,7 +3368,7 @@ html[data-octant-increased-contrast="true"]
   border-top: 1px solid var(--oct-hairline);
 }
 
-@media (max-width: 720px) {
+@container settings-content (max-width: 720px) {
   .host-data-map .settings-fact-list__row {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
@@ -4344,14 +4339,7 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-text-detail);
 }
 
-@container provider-settings (max-width: 640px) {
-  .provider-card__edit,
-  .provider-card__discovery {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 680px) {
+@container settings-content (max-width: 680px) {
   .provider-card__edit,
   .provider-card__discovery {
     grid-template-columns: 1fr;
@@ -4484,7 +4472,7 @@ html[data-octant-increased-contrast="true"]
 :is(.settings-view, .first-run)
   .settings-card-section--open
   > :is(.setgroup, .settings-fact-list)
-  > :last-child {
+  > :last-child:not(.octant-card) {
   border-end-start-radius: inherit;
   border-end-end-radius: inherit;
 }
@@ -4704,16 +4692,31 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* A group a search target wraps is still the section's group. */
-.settings-view .settings-card-section--open > [data-setting-id] > .setgroup {
+.settings-view .settings-card-section--open > [data-setting-id] > .setgroup,
+.settings-view .settings-card-section--open > [data-setting-id] > section > .setgroup {
   border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-view
   .settings-card-section--open
   > [data-setting-id="access-activity"]
-  > .setgroup
+  .setgroup
   > .setrow {
   padding-inline: var(--oct-settings-row-inset);
+}
+
+/* The changes that wait for an answer end before the history begins. */
+.settings-view
+  .settings-card-section--open
+  > [data-setting-id="access-activity"]
+  > section
+  + .setgroup {
+  margin-top: var(--oct-space-5);
+}
+
+/* A device's key has no place to break, and all of it is read to compare it. */
+.setrow-hint__key {
+  overflow-wrap: anywhere;
 }
 
 /* A failure is the one line that keeps a box of its own, so it stands clear of
@@ -5321,7 +5324,14 @@ html[data-octant-increased-contrast="true"]
   }
 }
 
-@media (pointer: coarse), (max-width: 560px) {
+@media (pointer: coarse) {
+  .settings-accent__swatch {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@container settings-content (max-width: 560px) {
   .settings-accent__swatch {
     width: 44px;
     height: 44px;
@@ -5460,19 +5470,6 @@ html[data-octant-increased-contrast="true"]
 .skill-folder-settings__list code {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.settings-view__mobile-section-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-view__mobile-title--nightly {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
 }
 
 .remote-setup__choices {

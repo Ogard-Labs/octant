@@ -12,7 +12,9 @@ import {
 import { useArtifactCommandStep } from "../composer/artifactCommands";
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
-import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { ComposerNoticePill } from "../composer/ComposerNoticePill";
+import { draftKeepNotices } from "../composer/draftKeepNotices";
+import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import "../styles/code-thread.css";
@@ -27,7 +29,7 @@ import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-w
 import type { RemoteProductPort } from "../remote/remoteProductClients";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
+import { useTurnSenders } from "../agentAccess/agentThreadAttribution";
 import {
   ProjectMemoryProposalPrompt,
   type ProjectMemoryProposalClient,
@@ -55,7 +57,11 @@ import type { AutoReview } from "./autoReview";
 import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
-import type { ProviderModelOptionValues, ThreadDocumentDelivery } from "@octant/contracts";
+import type {
+  MessageSender,
+  ProviderModelOptionValues,
+  ThreadDocumentDelivery,
+} from "@octant/contracts";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import {
   MAX_CODE_THREAD_TITLE_LENGTH,
@@ -90,7 +96,7 @@ import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import {
   ThreadConnectionLostContext,
   onAnotherComputer,
-  ThreadConnectionNotice,
+  useThreadConnectionNotice,
   useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
@@ -118,7 +124,6 @@ import {
 import type { ComposerStashBinding, ComposerStashSubmission } from "../composer/useComposerStash";
 import { MAX_CODE_ATTACHMENT_BYTES, MAX_CODE_TURN_ATTACHMENTS } from "@octant/contracts";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
-import { appendTranscript } from "../voice/appendTranscript";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type {
   ImageGenerationClient,
@@ -149,12 +154,8 @@ import {
 import { CodeNativeSession } from "./CodeNativeSession";
 import { createCodeSessionClient, type CodeSessionClient } from "./codeSessionClient";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
-import {
-  applyComposerCaret,
-  COMPOSER_STAGED_DROPPED_NOTE,
-} from "../composer/composerThreadDraftStore";
+import { applyComposerCaret } from "../composer/composerThreadDraftStore";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
 import { PullRequestBabysitDialog } from "./PullRequestBabysitDialog";
@@ -171,16 +172,13 @@ import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWa
 import { serverCodeThreadProviderGroups } from "./composer/serverCodeComposer";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
+import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
-import { AgentThreadMessageCard } from "../agents/AgentThreadMessageCard";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
-import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
-import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
-import { ScheduledFollowUpMark } from "../automation/ScheduledFollowUpMark";
 import { InlineThreadPlan } from "../plan/InlineThreadPlan";
 import { ThreadPlanProposal } from "../plan/ThreadPlanProposal";
 import { useThreadPlan } from "../plan/ThreadPlanContext";
@@ -255,11 +253,7 @@ import {
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
-import {
-  stoppedByPerson,
-  turnWorkedFor,
-  withoutPersonStop,
-} from "@octant/domain/turn-outcome-words";
+import { turnWorkedFor, withoutPersonStop } from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { SideTaskInline } from "../followUps/SideTaskCards";
 import {
@@ -745,7 +739,24 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A Code turn keeps the operation id its sender chose, which is how a turn
   // an outside agent sent is named for that agent. A fork's inherited turns,
   // however many forks back, are named under the thread that ran them.
-  const agentTurnSender = useAgentTurnSenders();
+  const senderOf = useTurnSenders();
+  const messageSender = useCallback(
+    (message: CodeConversationMessage): MessageSender | undefined =>
+      message.role !== "user" || message.delivery !== undefined
+        ? undefined
+        : senderOf(
+            message.sender,
+            String(message.sourceThreadId ?? props.threadId),
+            message.operationId === undefined ? undefined : String(message.operationId),
+            message.text,
+          ),
+    [props.threadId, senderOf],
+  );
+  const outlinePreview = useCallback(
+    (messages: ReadonlyArray<CodeConversationMessage>, index: number) =>
+      codeTurnPreview(messages, index, messageSender),
+    [messageSender],
+  );
   // User edits are counted separately from the internal clear performed when
   // an acknowledged message leaves the composer, so an async mention lookup cannot
   // erase a newer draft typed while that lookup is pending.
@@ -925,7 +936,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // message (which returns to the composer), and what the host previewed.
   const [rewind, setRewind] = useState<{
     readonly fromOperationId: NonNullable<CodeConversationMessage["operationId"]>;
-    readonly prompt: string;
+    /** Absent when the person did not write the message, so nothing returns. */
+    readonly prompt: string | undefined;
     readonly removedTurns?: number;
     readonly files: RewindFilesPreview;
     readonly rollback?: "native" | "handoff";
@@ -1308,16 +1320,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             message.delivery === undefined &&
             (message.sourceThreadId === undefined ||
               String(message.sourceThreadId) === String(props.threadId)) &&
-            // A routine's scheduled follow-up is the host's, and another
-            // thread's message its agent's; neither is the person's.
-            parseAutomationFollowUpTurnPrompt(message.text) === undefined &&
-            parseAgentThreadMessage(message.text) === undefined
+            // Only what the person wrote comes back to their composer.
+            messageSender(message) === undefined
               ? { id: String(message.operationId ?? message.id), text: message.text }
               : undefined,
           ),
       ),
     [
       conversation,
+      messageSender,
       props.threadId,
       attachments.staged.length,
       attachments.busy,
@@ -1355,6 +1366,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const connectionLost = props.controller.status === "disconnected";
   const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
+  const connectionNotice = useThreadConnectionNotice({
+    anotherComputer,
+    connected: !connectionLost,
+    onRetry: props.controller.retry,
+  });
+  const failure = useDismissibleMessage(props.controller.errorMessage);
+  const turnFailure = useDismissibleMessage(props.controller.turnError);
+  const access = useDismissibleMessage(props.controller.accessNotice);
+  const [signInNotices, setSignInNotices] = useState<ReadonlyArray<ComposerNoticeItem>>([]);
   useDocumentComposer({
     mode: "code",
     threadId: String(props.threadId),
@@ -1488,11 +1508,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const providerTurnOperationId = props.controller.latestProviderTurnOperationId;
 
   // A waiting turn tells its error in its own status row. A terminal turn is
-  // already in the transcript with its reason, so a second notice above it said
-  // the same thing louder; the callout stays for a history the host cannot
+  // already in the transcript with its reason, so a second notice said the
+  // same thing louder; the composer says it for a history the host cannot
   // read, where the retry offer lives, and for a send the host refused before
   // any turn existed to carry the reason.
-  const turnErrorCallout =
+  const turnErrorUnsaid =
     props.controller.turnStatus !== "waiting" &&
     props.controller.turnError !== undefined &&
     !(
@@ -2313,7 +2333,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     const fromOperationId = from.operationId;
     if (client === undefined || nextUuid === undefined || fromOperationId === undefined) return;
     if (view === undefined) return;
-    setRewind({ fromOperationId, prompt: from.text, files: { kind: "loading" }, busy: false });
+    setRewind({
+      fromOperationId,
+      // Only what the person wrote comes back to their composer.
+      prompt:
+        from.delivery === undefined && messageSender(from) === undefined ? from.text : undefined,
+      files: { kind: "loading" },
+      busy: false,
+    });
     try {
       const preview = await client.executeOperation({
         kind: "preview-code-rewind",
@@ -2423,9 +2450,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           ? "Files were put back to before that message."
           : result.files === "restored"
             ? "Rewound the conversation and put the files back."
-            : "Rewound the conversation. Your message is back in the composer.",
+            : open.prompt === undefined
+              ? "Rewound the conversation."
+              : "Rewound the conversation. Your message is back in the composer.",
       );
-      if (result.scope !== "files") {
+      if (result.scope !== "files" && open.prompt !== undefined) {
         const next = composerAfterRewind(open.prompt, draft);
         draftRevisionRef.current += 1;
         setDraft(next);
@@ -2561,9 +2590,46 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
   }
 
-  // A refused send sets both messages from one failure; the turn callout in the
-  // transcript already says it, so this one does not repeat the sentence.
+  const historyUnreadable = props.controller.conversationHistory === "unavailable";
+  // A refused send sets both messages from one failure, so it is said once.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(connectionNotice === undefined ? [] : [connectionNotice]),
+    ...(turnErrorUnsaid && turnFailure.message !== undefined
+      ? [
+          {
+            key: "turn-error",
+            tone: "danger" as const,
+            role: "alert" as const,
+            text: turnFailure.message,
+            ...(historyUnreadable
+              ? {
+                  action: (
+                    <OctantButton
+                      onClick={props.controller.retry}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Retry
+                    </OctantButton>
+                  ),
+                }
+              : { onDismiss: turnFailure.dismiss }),
+          },
+        ]
+      : []),
+    ...(thread.lifecycle === "waiting" || thread.lifecycle === "interrupted"
+      ? [
+          {
+            key: "lifecycle",
+            tone: "warning" as const,
+            text:
+              thread.lifecycle === "waiting"
+                ? "This thread is waiting for you, or for Octant to recover it."
+                : "This thread was interrupted and requires an explicit retry.",
+          },
+        ]
+      : []),
     ...(props.transfer?.forkNotice === undefined
       ? []
       : [{ key: "personal-move-fork", tone: "neutral" as const, text: props.transfer.forkNotice }]),
@@ -2571,15 +2637,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       ? []
       : [{ key: "personal-move", tone: "neutral" as const, text: props.transfer.notice }]),
     ...(connectionLost ||
-    props.controller.errorMessage === undefined ||
-    (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
+    failure.message === undefined ||
+    (turnErrorUnsaid && failure.message === props.controller.turnError)
       ? []
       : [
           {
             key: "error",
             tone: "danger" as const,
             role: "alert" as const,
-            text: props.controller.errorMessage,
+            text: failure.message,
+            onDismiss: failure.dismiss,
           },
         ]),
     ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
@@ -2603,11 +2670,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           className="code-thread-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
-          <ThreadConnectionNotice
-            anotherComputer={anotherComputer}
-            connected={!connectionLost}
-            onRetry={props.controller.retry}
-          />
           {/* In the pane's header where one is drawn; where none is (a Zen
               card), the button keeps this row above the transcript, as a
               Chat thread's does. */}
@@ -2670,28 +2732,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 ) : null}
               </div>
             ) : // A parked turn whose stop is a usage limit or a changed tool
-            // catalogue is told once, by the record below and the notice card
-            // directly above the composer; the generic waiting row has nothing
-            // honest to add.
+            // catalogue is told once, by the record below and the composer's
+            // own notice; the generic waiting row has nothing honest to add.
             null
-          ) : !turnErrorCallout ? null : (
-            <OctantAlert
-              onRetry={
-                props.controller.conversationHistory === "unavailable"
-                  ? props.controller.retry
-                  : undefined
-              }
-              className="thread-column code-thread-workspace__callout"
-              tone="warning"
-            >
-              <p>{props.controller.turnError}</p>
-            </OctantAlert>
-          )}
+          ) : null}
 
           {/* The transcript row repeats the failure's own sentence; only this
           one-line record carries what the provider reported about the limit
-          itself — its kind and any reset time. The ways on live in the strip
-          above the composer while the stop is current. */}
+          itself — its kind and any reset time. The ways on live in the
+          composer's notice while the stop is current. */}
           {props.controller.turnUsageLimit === undefined ? null : (
             <div className="thread-column">
               <UsageLimitNotice
@@ -2704,16 +2753,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               />
             </div>
           )}
-
-          {thread.lifecycle === "waiting" || thread.lifecycle === "interrupted" ? (
-            <OctantAlert className="thread-column code-thread-workspace__callout" tone="warning">
-              <p>
-                {thread.lifecycle === "waiting"
-                  ? "This thread is waiting for you, or for Octant to recover it."
-                  : "This thread was interrupted and requires an explicit retry."}
-              </p>
-            </OctantAlert>
-          ) : null}
 
           {messages.length === 0 && pendingMessage === null && props.projectReport !== undefined ? (
             <TranscriptWindow
@@ -2869,7 +2908,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 awaitingRefresh={props.controller.conversationHistory === "loading"}
                 items={messages}
                 outlineMarks={opensCodeTurn}
-                outlinePreview={codeTurnPreview}
+                outlinePreview={outlinePreview}
                 loadResultRow={() => {
                   if (earlierConversation === "idle") loadEarlierConversation();
                   return earlierConversation === "idle" || earlierConversation === "loading";
@@ -3058,24 +3097,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.role === "user" && message.delivery?.kind === "helper-question";
                   const hostDelivered =
                     delivered || reportDelivery || remoteDelivery || questionDelivery;
-                  const sentBy =
-                    message.role !== "user" || hostDelivered || message.operationId === undefined
-                      ? undefined
-                      : agentTurnSender(
-                          String(message.sourceThreadId ?? props.threadId),
-                          String(message.operationId),
-                        );
-                  // A follow-up's turn is marked the same way, by the host's heading.
-                  const followUpPrompt =
-                    message.role === "user"
-                      ? parseAutomationFollowUpTurnPrompt(message.text)
-                      : undefined;
-                  // So is a message another thread's agent sent, by the host's words around it.
-                  const threadMessage =
-                    message.role === "user" && !hostDelivered
-                      ? parseAgentThreadMessage(message.text)
-                      : undefined;
-                  const stopped = stoppedByPerson(message);
+                  const sentBy = messageSender(message);
+                  const stopped = message.stoppedByPerson === true;
                   const replyText = stopped ? withoutPersonStop(message.text) : message.text;
                   // Only the newest turn can stand on the open card; an older
                   // one the host parked waits on nothing the person can answer.
@@ -3142,8 +3165,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             </div>
                           ))
                         : null}
-                      <article
-                        aria-label={
+                      <MessageArticle
+                        label={
                           delivered
                             ? "Agent results"
                             : reportDelivery
@@ -3152,17 +3175,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 ? "Results from agents on other members"
                                 : questionDelivery
                                   ? "Questions from agents"
-                                  : threadMessage !== undefined
-                                    ? "Message from another thread"
-                                    : followUpPrompt !== undefined
-                                      ? "Scheduled follow-up"
-                                      : message.role === "user"
-                                        ? sentBy === undefined
-                                          ? "Your message"
-                                          : `Message from ${sentBy}`
-                                        : "Assistant message"
+                                  : message.role === "user"
+                                    ? "Your message"
+                                    : "Assistant message"
                         }
-                        className={`code-thread-workspace__message ${hostDelivered || threadMessage !== undefined ? "turn-child-result" : message.role === "user" ? "turn-user" : "turn-agent"}`}
+                        sender={sentBy}
+                        className={`code-thread-workspace__message ${hostDelivered ? "turn-child-result" : sentBy !== undefined ? "turn-sender" : message.role === "user" ? "turn-user" : "turn-agent"}`}
                       >
                         <TurnActionMenu
                           location={
@@ -3222,8 +3240,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                     !serverCheckout &&
                                     !hostDelivered &&
                                     sentBy === undefined &&
-                                    followUpPrompt === undefined &&
-                                    threadMessage === undefined &&
                                     message.sourceThreadId === undefined &&
                                     message.role === "user" &&
                                     message.operationId !== undefined,
@@ -3291,21 +3307,19 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             <RemoteHelperResultCards text={message.text} />
                           ) : questionDelivery ? (
                             <HelperQuestionCards text={message.text} />
-                          ) : threadMessage !== undefined ? (
-                            <>
+                          ) : sentBy !== undefined ? (
+                            <SenderMessage at={message.at} prompt={message.text} sender={sentBy}>
                               {gallery}
-                              <AgentThreadMessageCard message={threadMessage} />
-                            </>
+                            </SenderMessage>
                           ) : message.role === "user" ? (
                             <>
                               {/* What the user typed stays exactly as they typed it,
                             in the shared bubble, with the time beneath it. */}
-                              {followUpPrompt === undefined ? null : <ScheduledFollowUpMark />}
                               <div className="bubble">
                                 {gallery}
                                 {message.text.length > 0 ? (
                                   <SentMessageText
-                                    text={followUpPrompt ?? message.text}
+                                    text={message.text}
                                     threadMentionIds={message.threadMentionIds}
                                     trackerMentions={message.trackerMentions}
                                   />
@@ -3318,7 +3332,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   linkMode="code"
                                 />
                               )}
-                              <AgentTurnSender agentName={sentBy} />
                             </>
                           ) : (
                             <>
@@ -3693,7 +3706,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             />
                           )}
                         </TurnActionMenu>
-                      </article>
+                      </MessageArticle>
                       {message === firstUserMessage ? launchProgress : null}
                       <SteeredChildResults
                         rowKey={message.id}
@@ -3761,6 +3774,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 }}
                 onRewind={(scope, fileScope) => void runRewind(scope, fileScope)}
                 open
+                returnsMessage={rewind?.prompt !== undefined}
                 removedTurns={rewind?.removedTurns}
                 {...(rewind?.rollback === undefined ? {} : { rollback: rewind.rollback })}
               />
@@ -3807,13 +3821,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             scopeId={decodeImageGenerationScopeId(String(props.threadId))}
             threadKind="code-thread"
           />
-          {/* A server's sign-in is a notice beside the stack, not a card in it:
-              nothing waits on the answer, and dismissing it asks the host
-              nothing. */}
+          {/* A server's sign-in is a notice of the composer's, not a card in
+              the stack: nothing waits on the answer, and dismissing it asks
+              the host nothing. */}
           <McpSignInNotice
-            className="thread-column"
             client={readOnly ? undefined : props.extensionClient}
             mode="code"
+            onNotices={setSignInNotices}
             onResolveReference={extensionDraft.resolveReference}
             receipts={extensionDraft.receipts}
             queued={messageQueue.snapshot?.items}
@@ -3962,7 +3976,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
-          {readOnly ? <ComposerNoticeCard idPrefix="code-read-only" notices={paneNotices} /> : null}
+          {readOnly ? (
+            <ComposerNoticePill alone idPrefix="code-read-only" notices={paneNotices} />
+          ) : null}
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
@@ -4005,9 +4021,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 />
                 <ThreadMessageQueue
                   interrupted={props.controller.turnStatus === "interrupted"}
-                  stopped={stoppedByPerson(
-                    messages.findLast((message) => message.role === "assistant") ?? { text: "" },
-                  )}
+                  // The host holds the queue before the turn's own end arrives.
+                  stopped={
+                    busy ||
+                    messages.findLast((message) => message.role === "assistant")
+                      ?.stoppedByPerson === true
+                  }
                   connectionLost={connectionLost}
                   foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}
@@ -4159,20 +4178,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 />
               </ThreadInfo>
             }
-            // The Environment panel names the Project, branch, folder and pull
-            // requests of a local checkout, so the row under the box does not. A
-            // thread on a server has no checkout there to read: the row keeps
-            // saying where it runs, and its Git.
             context={
-              serverProject === undefined ? undefined : (
-                <CodeCheckoutBar
-                  {...(props.onCreatePullRequest === undefined
-                    ? {}
-                    : { onCreatePullRequest: props.onCreatePullRequest })}
-                  serverLocation={serverProject.location}
-                  {...(props.onOpenGit === undefined ? {} : { onOpenServerGit: props.onOpenGit })}
-                />
-              )
+              <CodeCheckoutBar
+                serverLocation={serverProject?.location}
+                {...(serverProject === undefined
+                  ? {}
+                  : {
+                      onCreatePullRequest: props.onCreatePullRequest,
+                      onOpenServerGit: props.onOpenGit,
+                    })}
+              />
             }
             className="thread-composer code-thread-workspace__composer thread-column"
             chips={
@@ -4345,7 +4360,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               )
             }
             row={{
-              ariaLabel: "Thread context",
               attach: (
                 <ComposerAttachButton
                   busy={attachments.busy}
@@ -4358,7 +4372,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   onFileSelected={(file) => void attachFiles([file])}
                 />
               ),
-              leading: (
+              extras: (
                 <>
                   {props.imageGenerationClient === undefined ||
                   props.imageGenerationProfiles === undefined ? null : (
@@ -4367,7 +4381,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       {...(props.onOpenImageSettings === undefined
                         ? {}
                         : { onOpenSettings: props.onOpenImageSettings })}
-                      presentation="icon"
+                      presentation="menu"
                       profiles={props.imageGenerationProfiles}
                       scopeId={decodeImageGenerationScopeId(String(thread.id))}
                       threadKind="code-thread"
@@ -4388,87 +4402,78 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   </OctantDialogPresence>
                 </>
               ),
-              // How the turn runs sits at the row's trailing edge, beside send:
-              // the model's name, the approval control, then the context ring.
-              approval: (
-                <>
-                  <PermissionModePicker
-                    autoSupported={props.harnessAutoReviewSupported === true}
-                    autoReview={props.autoReview}
-                    disabled={accessChanging}
-                    onChange={(next) => void changeMode(next)}
-                    onRegisterOpener={registerModeMenuOpener}
-                    {...(profileName === undefined ? {} : { profileName })}
-                    warningScope={{ projectId: String(thread.projectId) }}
-                    value={permissionModeOf(thread)}
-                    strict={
-                      thread.strict ??
-                      (thread.fullAccessSandbox === true && thread.executionPolicy === "full-access"
-                        ? true
-                        : props.strictDefault === true)
-                    }
-                    legacyStrict={thread.strict === undefined && thread.fullAccessSandbox === true}
-                    fullAccessSandboxSupported={threadKeepsFullAccessSandbox(
-                      providerGroups,
-                      thread.providerInstanceId,
-                    )}
-                    driverKind={threadProviderDriverKind(providerGroups, thread.providerInstanceId)}
-                    appliesFromNextMessage={runningTurnKeepsNarrowerMode({
-                      turnRunning:
-                        props.controller.turnStatus === "running" ||
-                        props.controller.turnStatus === "waiting",
-                      turnPolicy: messages.findLast((message) => message.role === "user")
-                        ?.executionPolicy,
-                      threadPolicy: thread.executionPolicy,
-                    })}
-                    onStrictChange={(strict) => void changeStrict(strict)}
-                  />
-                </>
+              access: (
+                <PermissionModePicker
+                  autoSupported={props.harnessAutoReviewSupported === true}
+                  autoReview={props.autoReview}
+                  disabled={accessChanging}
+                  onChange={(next) => void changeMode(next)}
+                  onRegisterOpener={registerModeMenuOpener}
+                  {...(profileName === undefined ? {} : { profileName })}
+                  warningScope={{ projectId: String(thread.projectId) }}
+                  value={permissionModeOf(thread)}
+                  strict={
+                    thread.strict ??
+                    (thread.fullAccessSandbox === true && thread.executionPolicy === "full-access"
+                      ? true
+                      : props.strictDefault === true)
+                  }
+                  legacyStrict={thread.strict === undefined && thread.fullAccessSandbox === true}
+                  fullAccessSandboxSupported={threadKeepsFullAccessSandbox(
+                    providerGroups,
+                    thread.providerInstanceId,
+                  )}
+                  driverKind={threadProviderDriverKind(providerGroups, thread.providerInstanceId)}
+                  appliesFromNextMessage={runningTurnKeepsNarrowerMode({
+                    turnRunning:
+                      props.controller.turnStatus === "running" ||
+                      props.controller.turnStatus === "waiting",
+                    turnPolicy: messages.findLast((message) => message.role === "user")
+                      ?.executionPolicy,
+                    threadPolicy: thread.executionPolicy,
+                  })}
+                  onStrictChange={(strict) => void changeStrict(strict)}
+                />
               ),
-              trailing: (
-                <>
-                  <ComposerModelPicker
-                    threadId={String(thread.id)}
-                    projectScope={{ mode: "code", projectId: thread.projectId }}
-                    ariaLabel="Provider and model"
-                    disabled={busy}
-                    groups={threadModelGroups}
-                    {...(thread.modelOptionValues === undefined
-                      ? {}
-                      : { modelOptionValues: thread.modelOptionValues })}
-                    onModelOptionChange={(id, value) => {
-                      const remaining = Object.fromEntries(
-                        Object.entries(thread.modelOptionValues ?? {}).filter(
-                          ([key]) => key !== id,
-                        ),
-                      );
-                      void changeModelOptions(
-                        value === undefined ? remaining : { ...remaining, [id]: value },
-                      );
-                    }}
-                    onSelect={changeProvider}
-                    // A server's providers are set up on the server.
-                    onOpenSettings={serverCheckout ? undefined : props.onOpenSettings}
-                    agentsChoice={agentsChoice}
-                    selectedModelId={thread.modelId}
-                    selectedProviderInstanceId={thread.providerInstanceId}
-                  />
-                </>
+              model: (
+                <ComposerModelPicker
+                  threadId={String(thread.id)}
+                  projectScope={{ mode: "code", projectId: thread.projectId }}
+                  ariaLabel="Provider and model"
+                  disabled={busy}
+                  groups={threadModelGroups}
+                  {...(thread.modelOptionValues === undefined
+                    ? {}
+                    : { modelOptionValues: thread.modelOptionValues })}
+                  onModelOptionChange={(id, value) => {
+                    const remaining = Object.fromEntries(
+                      Object.entries(thread.modelOptionValues ?? {}).filter(([key]) => key !== id),
+                    );
+                    void changeModelOptions(
+                      value === undefined ? remaining : { ...remaining, [id]: value },
+                    );
+                  }}
+                  onSelect={changeProvider}
+                  // A server's providers are set up on the server.
+                  onOpenSettings={serverCheckout ? undefined : props.onOpenSettings}
+                  agentsChoice={agentsChoice}
+                  selectedModelId={thread.modelId}
+                  selectedProviderInstanceId={thread.providerInstanceId}
+                />
               ),
               dictate: (
                 <ComposerVoiceButton
-                  disabled={busy}
-                  onTranscript={(transcript) => {
-                    const next = appendTranscript(typedScope, draft, transcript);
+                  onTranscript={(append) => {
+                    const next = append(draft);
                     draftRevisionRef.current += 1;
                     setDraft(next);
                     props.controller.setPendingDraft?.(next, next.length);
                   }}
+                  scope={typedScope}
                 />
               ),
               actions: {
                 kind: "send-or-stop",
-                cellClassName: "composer-actions",
                 sending: busy,
                 send: {
                   ariaLabel: !queueFollowUp
@@ -4554,32 +4559,31 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     {
                       key: "worktree-restore-problem",
                       tone: "danger" as const,
+                      title: "Couldn't restore the worktree",
                       text: restoreProblem,
-                      action: (
-                        <OctantButton
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setRestoreProblem(undefined)}
-                        >
-                          Dismiss
-                        </OctantButton>
-                      ),
+                      onDismiss: () => setRestoreProblem(undefined),
                     },
                   ]),
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
               ...(attachments.message === undefined
                 ? []
-                : [{ key: "attachment", tone: "warning" as const, text: attachments.message }]),
+                : [
+                    {
+                      key: "attachment",
+                      tone: "warning" as const,
+                      text: attachments.message,
+                      onDismiss: () => attachments.refuse(undefined),
+                    },
+                  ]),
               ...(props.controller.draftReviewFindingReferencesInvalid ||
               (props.controller.draftReviewFindingReferences?.length ?? 0) > 0
                 ? [
                     {
                       key: "review-findings",
-                      tone: props.controller.draftReviewFindingReferencesInvalid
-                        ? ("warning" as const)
-                        : ("neutral" as const),
+                      ...(props.controller.draftReviewFindingReferencesInvalid
+                        ? { tone: "warning" as const, holdsSend: true as const }
+                        : { tone: "neutral" as const }),
                       text: props.controller.draftReviewFindingReferencesInvalid
                         ? "A saved review reference is unavailable. Clear the draft and select the findings again in Review."
                         : `This editable draft includes ${props.controller.draftReviewFindingReferences?.length ?? 0} local review finding references. Nothing is sent or approved until you send it.`,
@@ -4604,31 +4608,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   ]
                 : []),
               ...(sideChatNotice === undefined ? [] : [sideChatNotice]),
-              ...(props.controller.draftStagedDropped === true
-                ? [
-                    {
-                      key: "staged-dropped",
-                      tone: "neutral" as const,
-                      text: COMPOSER_STAGED_DROPPED_NOTE,
-                    },
-                  ]
-                : []),
-              ...(props.controller.draftPersistError === undefined
-                ? []
-                : [
-                    {
-                      key: "persist-error",
-                      tone: "warning" as const,
-                      text: props.controller.draftPersistError,
-                    },
-                  ]),
-              ...(props.controller.accessNotice === undefined
+              ...draftKeepNotices({
+                stagedDropped: props.controller.draftStagedDropped,
+                persistError: props.controller.draftPersistError,
+              }),
+              ...(access.message === undefined
                 ? []
                 : [
                     {
                       key: "access",
                       tone: "neutral" as const,
-                      text: props.controller.accessNotice,
+                      text: access.message,
+                      onDismiss: access.dismiss,
                     },
                   ]),
               // A restore point outlives the message that announced it, so the
@@ -4643,7 +4634,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       tone: "neutral" as const,
                       text: restoreMessage ?? "Files were restored to an earlier point.",
                       ...(restoreUndo === undefined
-                        ? {}
+                        ? { onDismiss: () => setRestoreMessage(undefined) }
                         : {
                             action: (
                               <OctantButton
@@ -4652,7 +4643,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   void undoRestore();
                                 }}
                                 size="sm"
-                                variant="ghost"
+                                type="button"
+                                variant="secondary"
                               >
                                 Undo restore
                               </OctantButton>
@@ -4668,14 +4660,29 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       tone: "warning" as const,
                       role: "alert" as const,
                       text: forkMessage,
+                      onDismiss: () => setForkMessage(undefined),
                     },
                   ]),
               ...(mergeMessage === undefined
                 ? []
-                : [{ key: "merge", tone: "neutral" as const, text: mergeMessage }]),
+                : [
+                    {
+                      key: "merge",
+                      tone: "neutral" as const,
+                      text: mergeMessage,
+                      onDismiss: () => setMergeMessage(undefined),
+                    },
+                  ]),
               ...(imageSaveMessage === undefined
                 ? []
-                : [{ key: "image-save", tone: "neutral" as const, text: imageSaveMessage }]),
+                : [
+                    {
+                      key: "image-save",
+                      tone: "neutral" as const,
+                      text: imageSaveMessage,
+                      onDismiss: () => setImageSaveMessage(undefined),
+                    },
+                  ]),
               ...(sendNotice === undefined
                 ? []
                 : [
@@ -4684,8 +4691,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       tone: "danger" as const,
                       role: "alert" as const,
                       text: sendNotice,
+                      onDismiss: () => setSendNotice(undefined),
                     },
                   ]),
+              ...signInNotices,
             ]}
           />
         </section>
@@ -5028,14 +5037,17 @@ function opensCodeTurn(message: CodeConversationMessage): boolean {
 function codeTurnPreview(
   messages: ReadonlyArray<CodeConversationMessage>,
   index: number,
+  messageSender: (message: CodeConversationMessage) => MessageSender | undefined,
 ): TranscriptOutlinePreview {
-  const prompt = messages[index]?.text ?? "";
+  const opening = messages[index];
+  const sender = opening === undefined ? undefined : messageSender(opening);
+  const sent = { prompt: sender?.text ?? opening?.text ?? "", sender };
   for (let next = index + 1; next < messages.length; next += 1) {
     const message = messages[next];
     if (message === undefined || message.role === "user") break;
-    if (message.text.trim() !== "") return { prompt, reply: message.text };
+    if (message.text.trim() !== "") return { ...sent, reply: message.text };
   }
-  return { prompt };
+  return sent;
 }
 
 function codeMessageKey(message: CodeConversationMessage): string {

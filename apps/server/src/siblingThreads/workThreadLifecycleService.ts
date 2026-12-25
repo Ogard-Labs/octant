@@ -10,6 +10,7 @@ import {
   decodeUtcTimestamp,
   decodeWorkThreadId,
   type ForkWorkThreadCommand,
+  type MessageSender,
   type ProviderModelOption,
   type ProviderModelOptionValues,
   type ThreadMessageQueueCommand,
@@ -35,7 +36,11 @@ import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
-import { formatAgentAuthoredPrompt, pairLaunchModels } from "./threadLifecycleService";
+import {
+  agentAuthoredPrompt,
+  agentMessageSender,
+  pairLaunchModels,
+} from "./threadLifecycleService";
 import {
   NOT_AVAILABLE_IN_WORK,
   type ThreadLifecycleToolOutcome,
@@ -110,6 +115,8 @@ export interface WorkThreadLifecycleDeps {
       readonly threadId: WorkThreadId;
       readonly prompt: string;
       readonly attachmentIds?: ReadonlyArray<string>;
+      /** Who wrote the message, for the turn's record. */
+      readonly sender?: MessageSender;
     },
   ) => Promise<"started" | "busy" | "refused">;
   /** Stops the thread's running turn; `idle` when none runs. */
@@ -124,7 +131,11 @@ export interface WorkThreadLifecycleDeps {
   ) => ForkWorkThreadCommand["throughRequestId"] | undefined;
   readonly queue?: {
     readonly read: (scope: ThreadMessageQueueScope) => Promise<ThreadMessageQueueSnapshot>;
-    readonly execute: (command: ThreadMessageQueueCommand) => Promise<ThreadMessageQueueResult>;
+    readonly execute: (
+      command: ThreadMessageQueueCommand,
+      /** Who wrote the message; the queue keeps it and passes it to the turn. */
+      sender?: MessageSender,
+    ) => Promise<ThreadMessageQueueResult>;
   };
   readonly questions?: {
     readonly list: (threadId: WorkThreadId) => ReadonlyArray<WorkPendingQuestion>;
@@ -179,6 +190,8 @@ interface ActingCaller {
   readonly projectId: string;
   readonly own: WorkThread | undefined;
   readonly fromComputer?: string;
+  /** The coordinator that started the caller, when it is a worker. */
+  readonly coordinatorThreadId?: string;
 }
 
 /**
@@ -285,7 +298,14 @@ export function createWorkThreadLifecyclePort(
     const own = read(callerThreadId);
     return own === undefined
       ? undefined
-      : { id: String(own.id), projectId: String(own.projectId), own };
+      : {
+          id: String(own.id),
+          projectId: String(own.projectId),
+          own,
+          ...(own.coordinatorThreadId === undefined
+            ? {}
+            : { coordinatorThreadId: String(own.coordinatorThreadId) }),
+        };
   };
   // A target in another Project reaches here only after the tool admitted it
   // with `siblingThreadActionable`: the window reaches that Project, its
@@ -315,8 +335,10 @@ export function createWorkThreadLifecyclePort(
     readonly target: WorkThread;
     readonly body: string;
     readonly referencePrefix: string;
+    /** The person was shown this very text and approved it, as Strict asks. */
+    readonly confirmed?: boolean;
   }):
-    | { readonly ok: true; readonly text: string }
+    | { readonly ok: true; readonly text: string; readonly sender: MessageSender }
     | { readonly ok: false; readonly response: ThreadLifecycleToolOutcome } => {
     if (String(input.target.id) !== String(input.caller.id)) {
       if (deps.recordExternalContentIngestion === undefined) {
@@ -345,18 +367,23 @@ export function createWorkThreadLifecyclePort(
         };
       }
     }
+    const prompt = agentAuthoredPrompt({
+      callerThreadId: input.caller.id,
+      callerProjectId: input.caller.projectId,
+      ...(input.caller.fromComputer === undefined
+        ? {}
+        : { fromComputer: input.caller.fromComputer }),
+      targetProjectId: String(input.target.projectId),
+      sentAt: deps.clock(),
+      body: input.body,
+    });
     return {
       ok: true,
-      text: formatAgentAuthoredPrompt({
-        callerThreadId: input.caller.id,
-        callerProjectId: input.caller.projectId,
-        ...(input.caller.fromComputer === undefined
-          ? {}
-          : { fromComputer: input.caller.fromComputer }),
-        targetProjectId: String(input.target.projectId),
-        sentAt: deps.clock(),
-        body: input.body,
-      }),
+      text: prompt.text,
+      sender: {
+        ...agentMessageSender(input.caller, input.target, prompt.textAt),
+        ...(input.confirmed === true ? { confirmedByPerson: true as const } : {}),
+      },
     };
   };
 
@@ -458,6 +485,7 @@ export function createWorkThreadLifecyclePort(
     target: WorkThread,
     prompt: string,
     timing: "next-turn" | undefined,
+    sender: MessageSender,
   ): Promise<ThreadLifecycleToolOutcome> => {
     const queue = deps.queue;
     if (queue === undefined) return fail("queue-unavailable");
@@ -465,15 +493,18 @@ export function createWorkThreadLifecyclePort(
     const snapshot = await readQueue(queue, scope);
     if ("refused" in snapshot) return fail("queue-unavailable", snapshot.refused);
     const messageId = decodeQueueMessageId(deps.uuid());
-    const queued = await queue.execute({
-      kind: "enqueue",
-      scope,
-      requestId: decodeQueueRequestId(deps.uuid()),
-      expectedVersion: decodeAggregateVersion(snapshot.version),
-      messageId,
-      payload: { mode: "work", prompt },
-      ...(timing === undefined ? {} : { timing }),
-    });
+    const queued = await queue.execute(
+      {
+        kind: "enqueue",
+        scope,
+        requestId: decodeQueueRequestId(deps.uuid()),
+        expectedVersion: decodeAggregateVersion(snapshot.version),
+        messageId,
+        payload: { mode: "work", prompt },
+        ...(timing === undefined ? {} : { timing }),
+      },
+      sender,
+    );
     if (queued.status === "refused") {
       return fail(queued.reason, queued.message ?? "The thread's message queue refused it.");
     }
@@ -611,9 +642,14 @@ export function createWorkThreadLifecyclePort(
           target,
           body: spec.message,
           referencePrefix: "agent-thread-launch",
+          confirmed: input.strict || raisesLevel,
         });
         const started = prepared.ok
-          ? await startTurn(input.windowId, { threadId, prompt: prepared.text })
+          ? await startTurn(input.windowId, {
+              threadId,
+              prompt: prepared.text,
+              sender: prepared.sender,
+            })
           : "refused";
         launched.push({
           title: spec.title,
@@ -653,10 +689,15 @@ export function createWorkThreadLifecyclePort(
         target,
         body: input.message,
         referencePrefix: "agent-thread-send",
+        confirmed: input.strict,
       });
       if (!prepared.ok) return prepared.response;
-      if (input.mode === "queue") return await enqueue(target, prepared.text, "next-turn");
-      if (input.mode === "steer") return await enqueue(target, prepared.text, undefined);
+      if (input.mode === "queue") {
+        return await enqueue(target, prepared.text, "next-turn", prepared.sender);
+      }
+      if (input.mode === "steer") {
+        return await enqueue(target, prepared.text, undefined, prepared.sender);
+      }
       if (input.mode === "restart") {
         const stopped = await cancelRunningTurn(input.windowId, target.id);
         if (typeof stopped !== "string") return fail("interrupt-refused", stopped.refused);
@@ -664,11 +705,12 @@ export function createWorkThreadLifecyclePort(
       const started = await startTurn(input.windowId, {
         threadId: target.id,
         prompt: prepared.text,
+        sender: prepared.sender,
       });
       // A stopped turn settles after the stop returns, so a restart that
       // still finds the thread busy waits for it in the queue, as auto does.
       if (started === "busy" && deps.queue !== undefined) {
-        return await enqueue(target, prepared.text, "next-turn");
+        return await enqueue(target, prepared.text, "next-turn", prepared.sender);
       }
       if (started !== "started") {
         return turnRefusal(started, "The thread is running a turn; send with mode queue or steer.");
@@ -1009,6 +1051,7 @@ export function createWorkThreadLifecyclePort(
         expectedVersion: decodeAggregateVersion(snapshot.version),
       };
       let command: ThreadMessageQueueCommand;
+      let sender: MessageSender | undefined;
       if (input.action === "edit") {
         if (input.text === undefined || input.text.trim().length === 0 || scoped?.ok !== true) {
           return fail("invalid-input", "text is required for queue edit.");
@@ -1018,9 +1061,11 @@ export function createWorkThreadLifecyclePort(
           target,
           body: input.text,
           referencePrefix: "agent-queue-edit",
+          confirmed: input.strict,
         });
         if (!prepared.ok) return prepared.response;
         command = { kind: "edit", ...base, messageId, prompt: prepared.text };
+        sender = prepared.sender;
       } else if (input.action === "cancel") {
         command = { kind: "remove", ...base, messageId };
       } else if (input.action === "reorder") {
@@ -1037,7 +1082,7 @@ export function createWorkThreadLifecyclePort(
       } else {
         command = { kind: "send-now", ...base, messageId };
       }
-      const outcome = await queue.execute(command);
+      const outcome = await queue.execute(command, sender);
       if (outcome.status === "refused") {
         return fail(outcome.reason, outcome.message ?? "The thread's message queue refused it.");
       }
@@ -1209,6 +1254,7 @@ export function createWorkThreadLifecyclePort(
         threadId: target.id,
         prompt: prepared.text,
         attachmentIds,
+        sender: prepared.sender,
       });
       if (started !== "started") {
         // The files were staged for this turn alone; none is left behind.

@@ -11,6 +11,7 @@ import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ExtensionSelection } from "./extensions";
 import { FileMentionPathInput, MAX_FILE_MENTIONS_PER_TURN } from "./fileMention";
+import { MessageSender } from "./messageSender";
 import { OctantMode } from "./modes";
 import { ProviderExecutionPolicy } from "./providers";
 import { MentionableThreadId, MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
@@ -147,6 +148,8 @@ export const ThreadMessageQueueItem = Schema.Struct({
   createdAt: UtcTimestamp,
   /** Missing private content is explicit; metadata cannot recreate it. */
   payload: Schema.optional(ThreadMessageQueuePayload),
+  /** Who sent the message when it was not the person here; kept with its content. */
+  sender: Schema.optional(MessageSender),
   /**
    * The message is offered to the thread's running turn and its runtime has
    * not answered yet, so it cannot be edited, removed or moved until it either

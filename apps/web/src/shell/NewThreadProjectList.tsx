@@ -14,7 +14,7 @@ import {
   OctantListboxOption,
   useOctantListbox,
 } from "../ui/base/OctantListbox";
-import { CircleDashed, Plus, Search } from "../ui/icons";
+import { Plus, Search } from "../ui/icons";
 
 /** One Project New thread can start in: its name, the computer it is on and its folder. */
 export interface NewThreadProjectChoice {
@@ -254,7 +254,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                   {row.kind === "project" ? (
                     <ProjectMark name={row.project.name} projectId={String(row.project.id)} />
                   ) : row.kind === "no-project" ? (
-                    <CircleDashed size={16} />
+                    <ProjectMark name={NO_PROJECT_LABEL} />
                   ) : (
                     <Plus size={16} />
                   )}

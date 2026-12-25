@@ -9,12 +9,13 @@ import {
 
 const secret = "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD";
 
-it("keeps the most recent visible prompts once, without replies, empty words or secrets", () => {
-  const turns = ["First", "Second", secret, " ", "First"].map(
+it("keeps the person's most recent visible prompts once, without replies, empty words or secrets", () => {
+  const turns = ["First", "Second", "Third", secret, " ", "First"].map(
     (prompt, index): MobileCodeConversationTurn => ({
       operationId: String(index),
       status: "completed",
       prompt,
+      ...(prompt === "Third" ? { sender: { kind: "thread" } } : {}),
       reply: "Answer",
       steps: [],
       stepsTruncated: false,

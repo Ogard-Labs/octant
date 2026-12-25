@@ -39,9 +39,8 @@
   min-width: 0;
 }
 
-/* Inside the composer, above the box: the notice after a restart and the
-   questionnaires already answered. Neither asks, so neither is a card. */
-.thread-harness-recovery,
+/* Inside the composer, above the box: the questionnaires already answered.
+   They no longer ask, so they are not cards. */
 .thread-harness-answers {
   display: flex;
   flex-direction: column;
@@ -66,6 +65,7 @@
 .thread-harness-steering__input {
   flex: 1 1 12rem;
   min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .native-harness-question__detail {

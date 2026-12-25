@@ -96,6 +96,7 @@ import {
   type ReplyDetailSource,
   type ReplyDetailThread,
 } from "../transcript/replyDetail";
+import { ThreadNoticesWithoutWindow } from "../shell/threadNotices";
 import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteHarnessQuestions = lazy(() => import("./RemoteHarnessQuestions"));
@@ -246,7 +247,9 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
           <ReplyDetailContext.Provider value={replyDetail.reading.defaultLevel}>
             <ToolCallRecordsClientContext.Provider value={toolCallRecordsClient}>
               <ComposerStashScopeContext.Provider value={props.stashScope}>
-                <RemoteModeSurface {...props} selected={selected} onSelect={setSelected} />
+                <ThreadNoticesWithoutWindow>
+                  <RemoteModeSurface {...props} selected={selected} onSelect={setSelected} />
+                </ThreadNoticesWithoutWindow>
               </ComposerStashScopeContext.Provider>
             </ToolCallRecordsClientContext.Provider>
           </ReplyDetailContext.Provider>

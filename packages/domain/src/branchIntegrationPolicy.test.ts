@@ -300,6 +300,8 @@ describe("branch integration preflight", () => {
         step: 2,
         message: expect.stringMatching(/untracked/i),
       });
+      // The step is a field; the words leave naming the source to who shows them.
+      expect(result).not.toMatchObject({ message: expect.stringMatching(/source \d/i) });
       expect(result).not.toHaveProperty("sources");
     },
   );

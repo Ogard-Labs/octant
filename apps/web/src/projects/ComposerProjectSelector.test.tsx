@@ -56,6 +56,24 @@ describe("ComposerProjectSelector", () => {
     });
   });
 
+  it("puts the keyboard back in the prompt once a Project is chosen, and leaves it here without a choice", async () => {
+    const user = userEvent.setup();
+    render(
+      <div className="composer">
+        <ComposerProjectSelector entries={entries} onAddFolder={() => {}} onSelect={() => {}} />
+        <textarea aria-label="First message" className="composer-input" />
+      </div>,
+    );
+    await user.click(openTrigger());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(openTrigger()).toHaveFocus());
+    await user.click(openTrigger());
+    await user.click(screen.getByRole("option", { name: /^My Project/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus(),
+    );
+  });
+
   it("shows Code's refused default folder with its whole reason, dimmed, and refuses the start", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

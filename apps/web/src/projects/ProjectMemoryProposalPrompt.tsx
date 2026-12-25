@@ -8,7 +8,7 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { useSayInThread } from "../shell/threadNotices";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
@@ -38,6 +38,7 @@ export function ProjectMemoryProposalPrompt(props: {
   const [proposals, setProposals] = useState<ReadonlyArray<ProjectMemoryProposal>>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const sayInThread = useSayInThread();
   const revision = useThreadActivityRevision("toolApprovals");
 
   useEffect(() => {
@@ -69,18 +70,7 @@ export function ProjectMemoryProposalPrompt(props: {
   );
 
   const pending = proposals[0];
-  if (client === undefined) return null;
-  // With the card gone the failure still says why where the card was.
-  if (pending === undefined) {
-    return message === undefined ? null : (
-      <OctantAlert
-        {...(props.className === undefined ? {} : { className: props.className })}
-        tone="danger"
-      >
-        {message}
-      </OctantAlert>
-    );
-  }
+  if (client === undefined || pending === undefined) return null;
 
   async function decide(decision: "confirm" | "decline") {
     if (pending === undefined || client === undefined || busy) return;
@@ -92,13 +82,17 @@ export function ProjectMemoryProposalPrompt(props: {
         decision,
       });
       // Every answer takes the proposal off the host's list, whatever came
-      // of it; the agent's tool result says what happened. A confirmed
-      // change the memory command refused still says so where the card was.
+      // of it; the agent's tool result says what happened, and the thread's
+      // pill says it when the memory command refused a confirmed change.
       setProposals((current) =>
         current.filter((proposal) => proposal.proposalId !== pending.proposalId),
       );
-      if (outcome.kind === "project-memory-proposal-not-applied") {
-        setMessage(outcome.message);
+      if (outcome.kind === "project-memory-proposal-not-applied" && threadId !== undefined) {
+        sayInThread?.(threadId, {
+          tone: "danger",
+          title: "Couldn't change the Project's memory",
+          text: outcome.message,
+        });
       }
     } catch {
       setMessage("Your answer could not be sent. The change is still waiting; try again.");

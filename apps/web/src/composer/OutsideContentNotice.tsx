@@ -51,7 +51,7 @@ const OutsideContentMarkContext = createContext<OutsideContentMark | undefined>(
 
 /**
  * Owns the mark of the thread a pane shows, for the two places that say it
- * (the Environment panel's row and the icon in the composer's row) and for the
+ * (the Environment panel's row and the mark in the composer's strip) and for the
  * one review dialog both open. Server-owned: this only reads the mark and
  * sends the person's clear. Any session the host does not take as its own
  * person is refused the read, so it never shows a mark.
@@ -171,9 +171,9 @@ const MARK_TOOLTIP =
   "This thread read content from outside Octant, such as a web page, a tool's result or an issue. Text like that can carry instructions aimed at the agent. Click to review.";
 
 /**
- * The mark in the composer's trailing control cluster while the mark has
- * effect: the neutral status chip with the outside-content glyph and the words
- * "Outside content". It was amber once, which read as a wait on the person,
+ * The mark in the composer's strip while it has effect: a quiet control like
+ * the strip's others, the outside-content glyph with the words "Outside
+ * content". It was amber once, which read as a wait on the person,
  * and its whole tooltip was its name; its name is now short and the tooltip
  * says why. At Full access nothing shows. Callers that own the full-access
  * state may pass `fullAccess` directly; otherwise the mark reads the reported
@@ -194,14 +194,14 @@ export function ComposerOutsideContentMark(props: { readonly fullAccess?: boolea
     <OctantTooltip label={MARK_TOOLTIP}>
       <OctantButton
         aria-label="Outside content, review"
-        className="octant-status-chip outside-content-mark"
-        data-tone="neutral"
+        className="composer-mark window-no-drag"
         onClick={(event) => mark.review(event.currentTarget)}
+        size="sm"
         type="button"
-        variant="bare"
+        variant="ghost"
       >
-        <OutsideContent aria-hidden="true" className="outside-content-mark__icon" size={16} />
-        <span className="outside-content-mark__label">Outside content</span>
+        <OutsideContent aria-hidden="true" size={16} />
+        <span className="composer-mark__name">Outside content</span>
       </OctantButton>
     </OctantTooltip>
   );

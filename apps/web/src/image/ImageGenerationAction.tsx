@@ -10,6 +10,7 @@ import type {
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import { Image as ImageIcon } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
+import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ImageGenerationSheet, type ImageGenerationDraft } from "./ImageGenerationSheet";
 
@@ -22,12 +23,11 @@ export interface ImageGenerationActionProps {
   readonly parentArtifactRef?: ImageArtifactRef;
   readonly disabled?: boolean;
   /**
-   * A composer row shows the action as an icon beside attach and dictate; the
-   * Image generator surface has room for the labelled button. The icon form
-   * keeps the accessible name and, with no way to reach Settings, offers
-   * nothing rather than a disabled dead end.
+   * In a composer the action is a row of the + menu; the Image generator
+   * surface has room for the labelled button. The menu offers it only once a
+   * profile is ready, rather than a disabled dead end.
    */
-  readonly presentation?: "labelled" | "icon";
+  readonly presentation?: "labelled" | "menu";
 }
 
 export function ImageGenerationAction(props: ImageGenerationActionProps) {
@@ -49,7 +49,7 @@ export function ImageGenerationContent(
   const threadAvailable = props.scopeId !== undefined;
   const mountedRef = useRef(true);
   const pollGenerationRef = useRef(0);
-  const iconOnly = props.presentation === "icon";
+  const inMenu = props.presentation === "menu";
 
   useEffect(() => {
     mountedRef.current = true;
@@ -126,48 +126,57 @@ export function ImageGenerationContent(
     }
   }
 
+  function start() {
+    if (workspace !== undefined) {
+      workspace.open(
+        `image-generation:${props.threadKind}:${props.scopeId}:${props.parentArtifactRef?.attachmentId ?? "new"}`,
+        props.parentArtifactRef === undefined ? "Create image" : "Revise image",
+        (close) => <ImageGenerationContent {...props} onCloseWorkspace={close} />,
+      );
+      return;
+    }
+    setOpen(true);
+    setJob(undefined);
+    setErrorMessage(undefined);
+  }
+  useRegisterComposerMenuAction(
+    "create-image",
+    inMenu && ready && props.onCloseWorkspace === undefined
+      ? {
+          label: "Create image…",
+          icon: <ImageIcon aria-hidden="true" size={16} />,
+          disabled: props.disabled === true,
+          onSelect: start,
+        }
+      : undefined,
+  );
+
   return (
     <>
-      {props.onCloseWorkspace !== undefined ? null : ready ? (
+      {props.onCloseWorkspace !== undefined || inMenu ? null : ready ? (
         <OctantButton
           aria-label="Create image"
           disabled={props.disabled === true}
-          onClick={() => {
-            if (workspace !== undefined) {
-              workspace.open(
-                `image-generation:${props.threadKind}:${props.scopeId}:${props.parentArtifactRef?.attachmentId ?? "new"}`,
-                props.parentArtifactRef === undefined ? "Create image" : "Revise image",
-                (close) => <ImageGenerationContent {...props} onCloseWorkspace={close} />,
-              );
-              return;
-            }
-            setOpen(true);
-            setJob(undefined);
-            setErrorMessage(undefined);
-          }}
-          size={iconOnly ? "icon" : "sm"}
-          {...(iconOnly ? { title: "Create image…" } : {})}
+          onClick={start}
+          size="sm"
           type="button"
           variant="ghost"
         >
           <ImageIcon aria-hidden="true" size={16} />
-          {iconOnly ? null : <span>Create image…</span>}
+          <span>Create image…</span>
         </OctantButton>
-      ) : iconOnly ? null : (
-        // A composer offers no image button until a profile is ready: a dimmed
-        // icon that only opened Settings sat among the working controls of
-        // every thread. Settings search finds image profiles.
+      ) : (
         <OctantButton
           aria-label="Create image unavailable. Open Settings to add an image profile."
           disabled={props.onOpenSettings === undefined}
           onClick={props.onOpenSettings}
-          size={iconOnly ? "icon" : "sm"}
+          size="sm"
           title="Open Settings to add an image profile."
           type="button"
           variant="ghost"
         >
           <ImageIcon aria-hidden="true" size={16} />
-          {iconOnly ? null : <span>Create image…</span>}
+          <span>Create image…</span>
         </OctantButton>
       )}
       <ImageGenerationSheet

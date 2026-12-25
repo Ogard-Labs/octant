@@ -1014,13 +1014,18 @@ that reason. The per-turn detail says "Cut off at the output limit". The
 transcript shows a quiet note with Continue, which drafts a follow-up into
 the composer and sends nothing until the person does.
 
-An interrupted Code turn says who stopped it by one record. The person's Stop
+An interrupted Code turn says who stopped it by one record. A Stop command
 journals `conversation-turn-stop-requested` ahead of the `interrupted` result,
 whether it reached a live turn or a start still preparing, and it is written
-once even when the runtime had already taken that start on. The host's own
-interrupt of a turn a workflow step claimed writes no marker, so the
-transcript and the step both read it as cut off by its owner
-([Interrupted and usage-limited turns](#interrupted-and-usage-limited-turns)).
+once even when the runtime had already taken that start on. The record's actor
+is whoever stopped the turn. Only a person's record, from this computer or a
+device of theirs, reads as "You stopped this turn". For a Stop that an agent's
+tool, Navigator or the host gave, the turn's own reason says that Octant, an
+agent or another computer stopped it. A running turn's stream carries the
+record without its actor, so that sentence wins over it. The host's own
+interrupt of a turn a workflow step claimed writes no marker, so the transcript
+and the step both read it as cut off by its owner ([Interrupted and
+usage-limited turns](#interrupted-and-usage-limited-turns)).
 
 Mistral Vibe reports usage from 3.0.3, with later releases unverified.
 An older release reports `unsupported` and its turns stay unreported.

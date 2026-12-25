@@ -355,11 +355,11 @@ describe("GitHubConnectionSettings", () => {
     );
 
     expect(factStyles).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*?\.settings-fact-list__row\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+      /@container settings-content \(max-width: 720px\)[\s\S]*?\.settings-fact-list__row\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(factStyles).toContain("overflow-wrap: anywhere");
     expect(rowStyles).toMatch(
-      /@media \(max-width: 560px\) \{(?:[^{}]|\{[^{}]*\})*?\.setrow \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+      /@container settings-content \(max-width: 560px\) \{(?:[^{}]|\{[^{}]*\})*?\.setrow \{\s*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(githubStyles).not.toContain("animation");
   });

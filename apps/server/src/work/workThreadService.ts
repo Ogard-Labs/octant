@@ -78,6 +78,7 @@ import {
 } from "../persistence/transcriptSearchText";
 import { Schema } from "effect";
 import { unsupportedModelOptionValues } from "@octant/domain/chat-policy";
+import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { selectCompletionReceiptId } from "@octant/domain/finished-receipt-policy";
 import {
   defaultFullAccessSandboxFor,
@@ -3607,6 +3608,11 @@ export class WorkThreadService {
         prompt: turn.prompt,
         ...(turn.threadMentionIds === undefined ? {} : { threadMentionIds: turn.threadMentionIds }),
         ...(turn.trackerMentions === undefined ? {} : { trackerMentions: turn.trackerMentions }),
+        // Copied with the words: a fork must not make an agent's message read
+        // as the person's.
+        ...(turn.sender === undefined
+          ? {}
+          : { sender: copiedMessageSender(turn.sender, turn.prompt) }),
         ...(turn.attachments === undefined
           ? {}
           : {

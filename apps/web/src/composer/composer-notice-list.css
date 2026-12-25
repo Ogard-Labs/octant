@@ -1,0 +1,71 @@
+/* The pill's popover: every message whole, one under the other, with its
+   buttons at the end of its own words. A long list scrolls. */
+.composer-notice-popup {
+  width: min(440px, var(--available-width));
+  max-height: min(420px, var(--available-height));
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.composer-notice-list {
+  display: grid;
+}
+.composer-notice-list__item {
+  --composer-notice-tone: var(--oct-meta);
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-3);
+  min-width: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-body);
+}
+.composer-notice-list__item + .composer-notice-list__item {
+  border-top: 1px solid var(--oct-hairline);
+}
+.composer-notice-list__item[data-tone="warning"] {
+  --composer-notice-tone: var(--oct-fg-strong);
+}
+.composer-notice-list__item[data-tone="danger"] {
+  --composer-notice-tone: var(--oct-danger-fg);
+}
+.composer-notice-list__item > svg {
+  margin-top: calc((1lh - 16px) / 2);
+  color: var(--composer-notice-tone);
+}
+.composer-notice-list__item > :not(svg) {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0;
+}
+.composer-notice-list__title {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+.composer-notice-list__text {
+  color: var(--oct-fg);
+  overflow-wrap: anywhere;
+}
+.composer-notice-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+/* A control with a field or a list of its own takes a row of its own. */
+.composer-notice-list__actions > :not(button) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.composer-notice-list__actions:not(:empty) {
+  margin-top: var(--oct-space-1);
+}
+.composer-notice-list__actions:empty {
+  display: none;
+}
+@media (pointer: coarse) {
+  .composer-notice-list__actions button {
+    min-height: 44px;
+  }
+}

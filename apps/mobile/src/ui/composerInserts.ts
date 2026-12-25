@@ -3,6 +3,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import type { KeptThreadPage } from "../inbox/keptPages";
 import { buildMobileThreadDeepLink } from "../notifications/deepLinks";
@@ -47,7 +48,10 @@ export function reusableText(text: string) {
   return text.trim().length > 0 && redactSecretsInValue(text) === text;
 }
 
-/** Only the transcript already on screen. No history index or reads of other conversations. */
+/**
+ * Only the transcript already on screen, and only what the person wrote in it.
+ * No history index or reads of other conversations.
+ */
 export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<string> {
   if (!page) return [];
   const prompts =
@@ -56,8 +60,14 @@ export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<s
           content.role === "user" && targets?.rewindPrompt !== undefined ? [content.body] : [],
         )
       : page.mode === "work"
-        ? page.turns.flatMap((turn) => (turn.delivery || turn.externalInput ? [] : [turn.prompt]))
-        : page.conversation.turns.map((turn) => turn.prompt);
+        ? page.turns.flatMap((turn) =>
+            turn.delivery || turn.externalInput || messageSenderOf(turn.sender, turn.prompt)
+              ? []
+              : [turn.prompt],
+          )
+        : page.conversation.turns.flatMap((turn) =>
+            turn.delivery || messageSenderOf(turn.sender, turn.prompt) ? [] : [turn.prompt],
+          );
   const recent = new Set<string>();
   for (const prompt of prompts.reverse()) {
     if (reusableText(prompt)) recent.add(prompt.trim());

@@ -27,7 +27,7 @@
 
 .board-branch-preview__fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: var(--oct-space-3);
 }
 
@@ -96,12 +96,27 @@
   padding-inline-start: calc(var(--oct-icon-sm) + var(--oct-space-2));
 }
 
+.board-branch-preview__standing {
+  white-space: nowrap;
+}
+
+.board-branch-preview__standing .status-mark {
+  margin-inline-end: var(--oct-space-1);
+  vertical-align: text-bottom;
+}
+
 .board-branch-preview__detail button {
   display: inline;
   text-align: start;
   padding: 0;
   height: auto;
   white-space: normal;
+}
+
+/* The dialog's words stand on a taller line than the mark, which shares the
+   first line's middle. */
+.board-branch-preview > .callout--row > svg {
+  margin-top: calc((1lh - var(--oct-icon-sm)) / 2);
 }
 
 .board-branch-preview code {

@@ -7,17 +7,18 @@ import {
 import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ComposerInput } from "../composer/ComposerInput";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerNoticePill } from "../composer/ComposerNoticePill";
 import { ThreadComposer, type ThreadComposerActions } from "../composer/ThreadComposer";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
-import { AskStack } from "../ui/base/OctantApprovalCard";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { StatusMark } from "../ui/StatusMark";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
+import { PendingRequests } from "../transcript/PendingRequests";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { AgentRunResults } from "./AgentRunResults";
 import { ChildRunRequests, type ChildRunInteractionsClient } from "./ChildRunRequests";
@@ -33,6 +34,9 @@ const ACTIVE_REFRESH_MS = 2_000;
 const IDLE_REFRESH_MS = 30_000;
 /** The longest message a run's steer, follow-up or resume command carries. */
 const MAX_MESSAGE_CHARACTERS = 4_096;
+const NOTE_DELIVERED = "Steering note delivered.";
+/** How long the line that a note was delivered stays. */
+const DELIVERED_MS = 4_000;
 
 /**
  * A subagent opened as a thread of its own. It reads like any thread: what it
@@ -70,6 +74,7 @@ export function SubagentThread(props: {
   const [draft, setDraft] = useState("");
   const sendKeys = useComposerSendKeys();
   const [sending, setSending] = useState(false);
+  // How the last steering note goes, on the composer's quiet line.
   const [notice, setNotice] = useState<string>();
   // What the request card above the composer asks for; the header, the held
   // step and the composer's hint say so too.
@@ -146,6 +151,11 @@ export function SubagentThread(props: {
   );
   const controls = useAgentRunControlCommands(props.client, readSummary);
   const connectionLost = useContext(ThreadConnectionLostContext);
+  useEffect(() => {
+    if (notice !== NOTE_DELIVERED) return;
+    const timer = window.setTimeout(() => setNotice(undefined), DELIVERED_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const ownEntries = useMemo(
     () => entries.filter((entry) => String(entry.runId) === props.runId),
     [entries, props.runId],
@@ -233,7 +243,7 @@ export function SubagentThread(props: {
       return;
     }
     setDraft("");
-    setNotice(canSteer ? "Steering note delivered." : undefined);
+    setNotice(canSteer ? NOTE_DELIVERED : undefined);
   };
 
   const disabledReason =
@@ -250,7 +260,6 @@ export function SubagentThread(props: {
   const actions: ThreadComposerActions = canSteer
     ? {
         kind: "send-or-stop",
-        cellClassName: "subagent-thread__actions",
         sending: true,
         send: {
           ariaLabel: "Send steering note",
@@ -281,6 +290,83 @@ export function SubagentThread(props: {
           onSend: () => void send(),
         },
       };
+
+  const readOnly = row.nativeReadOnly || !managed;
+  const notices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(errorMessage === undefined
+      ? []
+      : [
+          {
+            key: "error",
+            tone: "danger" as const,
+            text: errorMessage,
+            onDismiss: () => setErrorMessage(undefined),
+          },
+        ]),
+    ...(conversation.errorMessage === undefined || !conversation.stalled
+      ? []
+      : [
+          {
+            key: "conversation",
+            tone: "warning" as const,
+            title: "Couldn't read all of its work",
+            text: conversation.errorMessage,
+          },
+        ]),
+    ...(tooLong === undefined
+      ? []
+      : [
+          {
+            key: "too-long",
+            tone: "warning" as const,
+            role: "status" as const,
+            holdsSend: true as const,
+            text: tooLong,
+          },
+        ]),
+    ...(!canRetry || readOnly
+      ? []
+      : [
+          {
+            key: "stopped",
+            tone: "neutral" as const,
+            role: "status" as const,
+            title: "This agent stopped",
+            text: canResume
+              ? "Send a message to continue it, or start it again."
+              : "It cannot pick up where it left off.",
+            ...(canResume ? {} : { holdsSend: true as const }),
+            action: (
+              <OctantButton
+                onClick={() => {
+                  void controls.retry(command).then((refusal) => {
+                    if (refusal !== undefined) setErrorMessage(refusal);
+                  });
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Retry
+              </OctantButton>
+            ),
+          },
+        ]),
+    ...(readOnly
+      ? [
+          {
+            key: "read-only",
+            tone: "neutral" as const,
+            text: "Runs inside the provider. Octant can read it but not steer it.",
+          },
+        ]
+      : []),
+  ];
+  // Its stream is read again by itself, so that is the quiet line, not a pill.
+  const passing =
+    conversation.reconnecting && !conversation.stalled
+      ? "Reconnecting. Showing what it reported so far."
+      : notice;
 
   return (
     <section aria-label="Agent" className="subagent-thread">
@@ -360,109 +446,62 @@ export function SubagentThread(props: {
           )}
         </ol>
       </div>
-      <footer className="subagent-thread__footer thread-column">
-        {props.requests === undefined || !active ? null : (
-          <AskStack>
-            <ChildRunRequests
-              client={props.requests}
-              disconnected={connectionLost || conversation.reconnecting}
-              entries={ownEntries}
-              onAsksChange={setAsks}
-              threadId={String(props.parentThreadId)}
-            />
-          </AskStack>
-        )}
-        {conversation.reconnecting ? (
-          <OctantAlert layout="row" tone="neutral">
-            Reconnecting. Showing what it reported so far.
-          </OctantAlert>
-        ) : null}
-        {conversation.errorMessage === undefined ? null : (
-          <OctantAlert tone="warning">{conversation.errorMessage}</OctantAlert>
-        )}
-        {errorMessage === undefined ? null : (
-          <OctantAlert role="alert" tone="danger">
-            {errorMessage}
-          </OctantAlert>
-        )}
-        {tooLong === undefined ? null : (
-          <p className="subagent-thread__note" role="status">
-            {tooLong}
-          </p>
-        )}
-        {notice === undefined ? null : (
-          <p className="subagent-thread__note" role="status">
-            {notice}
-          </p>
-        )}
-        {row.nativeReadOnly || !managed ? (
-          <p className="subagent-thread__read-only" role="note">
-            Runs inside the provider. Octant can read it but not steer it.
-          </p>
-        ) : (
-          <>
-            {canRetry ? (
-              <div className="subagent-thread__retry">
-                <span>
-                  {canResume
-                    ? "It stopped. Send a message to continue it, or start it again."
-                    : "It stopped and cannot pick up where it left off."}
-                </span>
-                <OctantButton
-                  onClick={() => {
-                    void controls.retry(command).then((refusal) => {
-                      if (refusal !== undefined) setErrorMessage(refusal);
-                    });
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Retry
-                </OctantButton>
-              </div>
-            ) : null}
-            <form
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                void send();
-              }}
-            >
-              <ThreadComposer
-                ariaLabel="Message this agent"
-                input={
-                  <ComposerInput
-                    aria-label={canSteer ? "Steering note" : "Message to continue it"}
-                    className="composer-input"
-                    disabled={sending || disabledReason !== undefined}
-                    onChange={(event) => setDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (sendKeys.intentOf(event, draft) !== undefined) {
-                        event.preventDefault();
-                        void send();
-                      }
-                    }}
-                    placeholder={
-                      canSteer
-                        ? asks === undefined
-                          ? "Steer it while it works"
-                          : "Answer above, or reply"
-                        : canResume
-                          ? "Ask it to continue"
-                          : heldBeforeStart
-                            ? "You can message it once it starts"
-                            : "It cannot take a message now"
-                    }
-                    value={draft}
-                  />
+      {props.requests === undefined || !active ? null : (
+        <PendingRequests>
+          <ChildRunRequests
+            client={props.requests}
+            disconnected={connectionLost || conversation.reconnecting}
+            entries={ownEntries}
+            onAsksChange={setAsks}
+            threadId={String(props.parentThreadId)}
+          />
+        </PendingRequests>
+      )}
+      {readOnly ? (
+        <ComposerNoticePill
+          alone
+          idPrefix="subagent"
+          notices={
+            passing === undefined
+              ? notices
+              : [...notices, { key: "passing", tone: "neutral", transient: true, text: passing }]
+          }
+        />
+      ) : (
+        <ThreadComposer
+          ariaLabel="Message this agent"
+          className="thread-composer thread-column"
+          input={
+            <ComposerInput
+              aria-label={canSteer ? "Steering note" : "Message to continue it"}
+              className="composer-input"
+              disabled={sending || disabledReason !== undefined}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (sendKeys.intentOf(event, draft) !== undefined) {
+                  event.preventDefault();
+                  void send();
                 }
-                row={{ actions }}
-              />
-            </form>
-          </>
-        )}
-      </footer>
+              }}
+              placeholder={
+                canSteer
+                  ? asks === undefined
+                    ? "Steer it while it works"
+                    : "Answer above, or reply"
+                  : canResume
+                    ? "Ask it to continue"
+                    : heldBeforeStart
+                      ? "You can message it once it starts"
+                      : "It cannot take a message now"
+              }
+              value={draft}
+            />
+          }
+          notices={notices}
+          {...(passing === undefined ? {} : { progress: { text: passing } })}
+          row={{ actions }}
+        />
+      )}
     </section>
   );
 }

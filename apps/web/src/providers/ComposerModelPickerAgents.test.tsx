@@ -8,10 +8,11 @@ import {
   type ThreadHelperModel,
 } from "@octant/contracts";
 import { buildModelPickerGroups } from "@octant/domain";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { requestThreadControl } from "../composer/threadControlNavigation";
 import { AgentsModelSettingsContext, type AgentsModelSettings } from "./agentsModelSettings";
 import { ComposerModelPicker } from "./ComposerModelPicker";
 
@@ -110,7 +111,7 @@ describe("the Agents row of a thread's model picker", () => {
     expect(agentsRow()).toHaveTextContent("AgentsUse Settings (the thread's model)");
   });
 
-  it("stands above the model's own settings, and leaves the composer's trigger reading the model and its level", async () => {
+  it("stands above the model's own settings, and leaves the composer's row reading the model and its level", async () => {
     const user = userEvent.setup();
     render(
       <Picker
@@ -125,18 +126,19 @@ describe("the Agents row of a thread's model picker", () => {
         settings={switchOn}
       />,
     );
-    expect(screen.getByRole("button", { name: "Provider and model" })).toHaveTextContent(
-      "Model One · High",
-    );
+    const readsModelAndLevel = () => {
+      const model = screen.getByRole("button", { name: "Provider and model" });
+      expect(model.textContent).toBe("Model One");
+      expect(screen.getByRole("button", { name: "Reasoning: High" })).toBeVisible();
+    };
+    readsModelAndLevel();
     await openPicker(user);
     const footer = screen.getByRole("group", { name: "Model settings" });
     const follows = (later: HTMLElement) =>
       (agentsRow().compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     expect(follows(within(footer).getByRole("group", { name: "Effort" }))).toBe(true);
     expect(follows(within(footer).getByRole("button", { name: "Verbosity: Low" }))).toBe(true);
-    expect(screen.getByRole("button", { name: "Provider and model" })).toHaveTextContent(
-      "Model One · High",
-    );
+    readsModelAndLevel();
   });
 
   it("names Use Settings with what Settings says now, and offers Model roles only once roles are set up", async () => {
@@ -273,6 +275,19 @@ describe("the Agents row of a thread's model picker", () => {
       providerInstanceId: providerA,
       modelId: modelOne,
     });
+  });
+
+  it("shows the thread's own models when something else asks for its provider while the agents' list is open", async () => {
+    const user = userEvent.setup();
+    render(<Picker picker={{ threadId: "asked-thread" }} settings={switchOn} />);
+    await openPicker(user);
+    await user.click(agentsRow());
+    await user.click(await screen.findByRole("menuitemradio", { name: "Choose a model…" }));
+    expect(await findAgentsList()).toBeVisible();
+
+    act(() => requestThreadControl("asked-thread", "provider"));
+    expect(await screen.findByRole("dialog", { name: "Choose provider and model" })).toBeVisible();
+    expect(agentsList()).toBeNull();
   });
 
   it("opens and leaves the Agents' model list by keyboard, returning focus to the row", async () => {

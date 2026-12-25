@@ -39,6 +39,7 @@ function shellActions() {
     setWindowNotice: vi.fn(),
     offerThreadRestUndo: vi.fn(),
     threadRestRow: vi.fn(() => undefined),
+    threadInFront: vi.fn(() => undefined),
   };
 }
 

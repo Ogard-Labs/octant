@@ -190,6 +190,40 @@ describe("a Work turn's steered child results and messages", () => {
     ]);
   });
 
+  it("name who sent the turn and each message, with the words apart from what the host put round them", () => {
+    const words = "Skip the generated files.";
+    const framed = `Message from another thread:\n\n${words}`;
+    const sender = {
+      kind: "thread",
+      threadId: "44444444-4444-4444-8444-444444444444",
+      textAt: { start: framed.length - words.length, end: framed.length },
+    } as const;
+    const [accepted, , message] = rows;
+    if (accepted === undefined || message === undefined) throw new Error("Expected both rows");
+    const recorded = [
+      { ...accepted, payload: { ...accepted.payload, prompt: framed, sender } },
+      { ...message, payload: { ...message.payload, body: framed, sender } },
+    ];
+    const projection = new WorkTurnProjection();
+    expect(
+      hydrateWorkTurnProjectionFromJournal({
+        replay: (cursor) =>
+          recorded.filter(
+            (row) =>
+              row.globalSequence > cursor.afterSequence &&
+              (cursor.aggregateType === undefined || row.aggregateType === cursor.aggregateType),
+          ),
+        projection,
+      }),
+    ).toBe("ok");
+
+    const turn = projection.lookup(decodeWorkTurnRequestId(ids.request));
+    const read = { kind: "thread", threadId: sender.threadId, text: words };
+    expect(turn?.prompt).toBe(framed);
+    expect(turn?.sender).toEqual(read);
+    expect(turn?.steeredMessages?.[0]?.sender).toEqual(read);
+  });
+
   it("replays loop and stall notice events onto a Work turn and keeps them across settlement", () => {
     const firstRow = rows[0];
     if (firstRow === undefined) throw new Error("Expected accepted row");

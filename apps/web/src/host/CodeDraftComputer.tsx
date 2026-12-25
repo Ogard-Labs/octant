@@ -20,6 +20,7 @@ import {
   AddRepositoryToComputerContext,
   type CodeDraftComputers,
 } from "../projects/addRepositoryToComputerContext";
+import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -35,7 +36,7 @@ import {
   OctantMenuSeparator,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
-import { Check, ChevronDown, Monitor, Plus } from "../ui/icons";
+import { Check, Monitor, Plus } from "../ui/icons";
 import { createBootstrapTargetForBridge } from "./useBootstrapDestinations";
 import { useHostFederationStack, type HostFederationStack } from "./useHostFederationLifecycle";
 import { canLinkProjects, ThreadPlacementContext } from "./useThreadPlacement";
@@ -272,67 +273,81 @@ export default function CodeDraftComputer(props: {
     localHostDisplayName();
   const selected = props.hosts.find((host) => host.hostId === props.selectedHostId);
   const name = selected?.displayName ?? local;
+  // With one computer there is none to choose, so the strip does not name it.
+  // The way to a second one is in the plus menu until there is one.
+  const several = props.hosts.length > 1 || snapshots?.some((host) => host.kind !== "local");
+  useRegisterComposerMenuAction(
+    "draft-pair-computer",
+    several === true
+      ? undefined
+      : {
+          about: "draft",
+          disabled: props.busy,
+          icon: <Monitor size={16} />,
+          label: "Pair another computer…",
+          onSelect: () => setPairing(true),
+        },
+  );
   return (
     <>
-      <OctantMenuRoot open={open} onOpenChange={setOpen}>
-        <OctantMenuTrigger
-          ref={trigger}
-          disabled={props.busy}
-          aria-label={`Run on ${name}`}
-          render={
-            <OctantButton size="sm" variant="ghost" className="composer-tray__item max-w-[14rem]" />
-          }
-        >
-          <Monitor size={16} aria-hidden="true" />
-          <span className="truncate">{name}</span>
-          <ChevronDown size={12} aria-hidden="true" />
-        </OctantMenuTrigger>
-        <OctantMenuPortal>
-          <OctantMenuPositioner align="start">
-            <OctantMenuPopup className="window-no-drag min-w-[min(17rem,calc(100vw-1rem))] max-w-[min(26rem,calc(100vw-1rem))]">
-              <OctantMenuGroup>
-                <OctantMenuGroupLabel className="truncate">
-                  {props.project ? `Run ${props.project.name} on` : "Run on"}
-                </OctantMenuGroupLabel>
-                <ComputerRow
-                  name={local}
-                  detail="This computer"
-                  current={!selected || selected.hostId === LOCAL_HOST_ID}
-                  onClick={() => props.onSelectHost?.(LOCAL_HOST_ID)}
-                />
-                {props.hasLocalContext ? (
-                  <p className="max-w-[18rem] px-2 py-1 text-sm text-muted-foreground">
-                    Remove attachments and selected context to switch computers.
-                  </p>
-                ) : null}
-                {stack &&
-                  open &&
-                  snapshots?.map((host) =>
-                    host.kind === "local" ? null : (
-                      <Destination
-                        key={host.hostId}
-                        host={host}
-                        stack={stack}
-                        computers={props.computers}
-                        project={props.project}
-                        capable={props.hosts.some(
-                          (item) =>
-                            item.hostId === host.hostId && item.capabilities.includes("code"),
-                        )}
-                        blocked={props.hasLocalContext}
-                      />
-                    ),
-                  )}
-              </OctantMenuGroup>
-              <OctantMenuSeparator />
-              <OctantMenuItem onClick={() => setPairing(true)}>
-                <Plus size={16} aria-hidden="true" />
-                Pair another computer…
-              </OctantMenuItem>
-            </OctantMenuPopup>
-          </OctantMenuPositioner>
-        </OctantMenuPortal>
-      </OctantMenuRoot>
+      {several !== true ? null : (
+        <OctantMenuRoot open={open} onOpenChange={setOpen}>
+          <OctantMenuTrigger
+            ref={trigger}
+            disabled={props.busy}
+            aria-label={`Run on ${name}`}
+            render={<OctantButton size="sm" variant="ghost" className="composer-mark" />}
+          >
+            <Monitor size={16} aria-hidden="true" />
+            <span className="composer-mark__name">{name}</span>
+          </OctantMenuTrigger>
+          <OctantMenuPortal>
+            <OctantMenuPositioner align="start">
+              <OctantMenuPopup className="window-no-drag min-w-[min(17rem,calc(100vw-1rem))] max-w-[min(26rem,calc(100vw-1rem))]">
+                <OctantMenuGroup>
+                  <OctantMenuGroupLabel className="truncate">
+                    {props.project ? `Run ${props.project.name} on` : "Run on"}
+                  </OctantMenuGroupLabel>
+                  <ComputerRow
+                    name={local}
+                    detail="This computer"
+                    current={!selected || selected.hostId === LOCAL_HOST_ID}
+                    onClick={() => props.onSelectHost?.(LOCAL_HOST_ID)}
+                  />
+                  {props.hasLocalContext ? (
+                    <p className="max-w-[18rem] px-2 py-1 text-sm text-muted-foreground">
+                      Remove attachments and selected context to switch computers.
+                    </p>
+                  ) : null}
+                  {stack &&
+                    open &&
+                    snapshots?.map((host) =>
+                      host.kind === "local" ? null : (
+                        <Destination
+                          key={host.hostId}
+                          host={host}
+                          stack={stack}
+                          computers={props.computers}
+                          project={props.project}
+                          capable={props.hosts.some(
+                            (item) =>
+                              item.hostId === host.hostId && item.capabilities.includes("code"),
+                          )}
+                          blocked={props.hasLocalContext}
+                        />
+                      ),
+                    )}
+                </OctantMenuGroup>
+                <OctantMenuSeparator />
+                <OctantMenuItem onClick={() => setPairing(true)}>
+                  <Plus size={16} aria-hidden="true" />
+                  Pair another computer…
+                </OctantMenuItem>
+              </OctantMenuPopup>
+            </OctantMenuPositioner>
+          </OctantMenuPortal>
+        </OctantMenuRoot>
+      )}
       <OctantDialogPresence>
         {pairing ? (
           <OctantDialog

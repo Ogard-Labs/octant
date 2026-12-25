@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { SettingsNavigation, type SettingsNavigationItem } from "./SettingsNavigation";
@@ -68,7 +69,7 @@ describe("SettingsNavigation", () => {
 
   it("keeps every settings row aligned to the navigation edge", () => {
     expect(settingsStyles).toMatch(
-      /\.settings-navigation \.setnav-item,\s*\.settings-view__back\s*\{[^}]*justify-content:\s*flex-start;/s,
+      /\.settings-navigation \.setnav-item\s*\{[^}]*justify-content:\s*flex-start;/s,
     );
   });
 
@@ -82,7 +83,7 @@ describe("SettingsNavigation", () => {
     );
     expect(screen.getByRole("button", { name: "General" })).toHaveClass("rounded-lg");
     expect(settingsStyles).not.toMatch(
-      /\.settings-navigation \.setnav-item,\s*\.settings-view__back\s*\{[^}]*border-radius:/s,
+      /\.settings-navigation \.setnav-item\s*\{[^}]*border-radius:/s,
     );
     expect(settingsStyles).toMatch(
       /\.setgroup\s*\{[^}]*border-radius:\s*0;[^}]*box-shadow:\s*none;/s,
@@ -152,6 +153,51 @@ describe("SettingsNavigation", () => {
     ).toEqual(["Computer use"]);
   });
 
+  it("is one Tab stop that the arrow keys walk and Enter opens", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <>
+        <SettingsNavigation
+          sections={[
+            { id: "general", label: "General" },
+            { id: "appearance", label: "Appearance" },
+            { id: "text", label: "Text" },
+            { id: "browser", label: "Browser" },
+          ]}
+          activeSection="appearance"
+          onSelect={onSelect}
+        />
+        <button type="button">The page</button>
+      </>,
+    );
+    const row = (name: string) => screen.getByRole("button", { name });
+
+    // Tab enters on the open page, across the groups.
+    await user.tab();
+    expect(row("Appearance")).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(row("Text")).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(row("Browser")).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(row("General")).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(row("Browser")).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(row("Text")).toHaveFocus();
+    // Moving opens nothing; Enter does.
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("text");
+
+    await user.tab();
+    expect(row("The page")).toHaveFocus();
+    // Coming back starts on the open page again.
+    await user.tab({ shift: true });
+    expect(row("Appearance")).toHaveFocus();
+  });
+
   it("stays absent when search leaves no implemented section", () => {
     const { container } = render(
       <SettingsNavigation sections={[]} activeSection="general" onSelect={vi.fn()} />,
@@ -161,18 +207,16 @@ describe("SettingsNavigation", () => {
 });
 
 describe("the Settings frame", () => {
-  it("cannot be scrolled by a section jump, so the rail and title stay put while the page moves", () => {
+  it("cannot be scrolled by a section jump, so the list and title stay put while the page moves", () => {
     // `overflow: hidden` still lets scrollIntoView slide a box; a chip click
-    // pushed the whole sheet up, rail and title with it. `clip` cannot scroll.
-    const dock = readFileSync(resolve(process.cwd(), "src/styles/dock.css"), "utf8");
+    // pushed the whole page up, list and title with it. `clip` cannot scroll.
     const rule = (css: string, selector: string) =>
       new RegExp(`(?:^|\\n)${selector.replaceAll(".", "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
-    expect(rule(dock, ".octant-sheet__popup")).toContain("overflow: clip;");
     for (const frame of [
       ".settings-view",
-      ".settings-view__sidebar",
-      ".settings-view__sidebar-content",
-      ".settings-view__workspace",
+      ".settings-view__columns",
+      ".settings-view__list",
+      ".settings-view__page",
     ]) {
       expect(rule(settingsStyles, frame), frame).toContain("overflow: clip;");
     }

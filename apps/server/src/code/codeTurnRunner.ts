@@ -26,6 +26,7 @@ import {
   type ThreadCanvasPreviewReceipt,
   type ThreadConnectorAppReceipt,
   type ThreadRoutineReceipt,
+  type ThreadSentMessageReceipts,
   type ToolOutsideContentMark,
   type TurnLoopNotice,
   type TurnStallNotice,
@@ -242,6 +243,8 @@ export interface CodeTurnEvent {
   readonly outsideContent?: ToolOutsideContentMark;
   /** The routine the finished call created. */
   readonly routine?: ThreadRoutineReceipt;
+  /** The messages the call sent to other threads, refused ones too. */
+  readonly sentMessages?: ThreadSentMessageReceipts;
   /** The Canvas version the finished call previewed. */
   readonly canvasPreview?: ThreadCanvasPreviewReceipt;
   /** The connector app the finished call's tool named. */
@@ -1076,6 +1079,9 @@ export class CodeTurnRunner {
                       ...(answer.isError || execution.routine === undefined
                         ? {}
                         : { routine: execution.routine }),
+                      ...(execution.sentMessages === undefined
+                        ? {}
+                        : { sentMessages: execution.sentMessages }),
                       ...(answer.isError || execution.canvasPreview === undefined
                         ? {}
                         : { canvasPreview: execution.canvasPreview }),

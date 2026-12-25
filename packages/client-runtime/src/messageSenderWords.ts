@@ -1,0 +1,250 @@
+// What a person reads where a message was not theirs: who sent it, and that an
+// agent wrote it. The window and the phone say it in the same words.
+
+import type { ThreadMessageSteeredIntoTurn } from "@octant/contracts";
+import type {
+  MessageSender,
+  MessageSenderKind,
+  ThreadSentMessageReceipt,
+} from "@octant/contracts/message-sender";
+import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
+import {
+  messageFirstWords,
+  messageSenderIsAgent,
+  steeredMessageSender as recordedSteeredSender,
+} from "@octant/domain/message-sender-policy";
+
+export { messageSenderIsAgent };
+
+/**
+ * Who sent a message: the host's record, which always wins, else what the
+ * host's own words round a message say. Those words stand in the prompt of
+ * every message another thread sent before the host kept senders. A prompt
+ * that is not exactly in the host's form has no sender here and reads as what
+ * was typed. A routine's heading is one line anyone can type, so it names no
+ * sender: the host matches an older follow-up to the run that started it.
+ */
+export function messageSenderOf(
+  recorded: MessageSender | undefined,
+  prompt: string | undefined,
+): MessageSender | undefined {
+  if (recorded !== undefined || prompt === undefined) return recorded;
+  const message = parseAgentThreadMessage(prompt);
+  if (message === undefined) return undefined;
+  const { senderThreadId: threadId } = message;
+  if (message.kind === "wake") return { kind: "wake", threadId, textNotKept: true };
+  return message.fromComputer === undefined
+    ? { kind: "thread", threadId, text: message.text }
+    : { kind: "computer", threadId, computer: message.fromComputer, text: message.text };
+}
+
+/** Who a message taken into a running turn is from, read as messageSenderOf reads one. */
+export function steeredMessageSender(
+  entry: Pick<ThreadMessageSteeredIntoTurn, "body" | "sender" | "sentBy">,
+): MessageSender | undefined {
+  return messageSenderOf(entry.sender, entry.body) ?? recordedSteeredSender(entry);
+}
+
+/**
+ * What the host asked the agent for after the sender's words, such as a
+ * structured result. It is the host's only where the sender's words end inside
+ * the frame: an agent can write text in the host's form, and such a message is
+ * its own words from end to end.
+ */
+export function messageHostNote(
+  sender: MessageSender,
+  prompt: string | undefined,
+): string | undefined {
+  if (prompt === undefined || !messageSenderIsAgent(sender)) return undefined;
+  const message = parseAgentThreadMessage(prompt);
+  return message?.kind === "message" && message.text === sender.text ? message.hostNote : undefined;
+}
+
+/** A thread as this client lists it now; a renamed thread reads by its new title. */
+export interface SenderThread {
+  readonly title: string;
+  readonly projectId?: string | undefined;
+  readonly projectName?: string | undefined;
+}
+
+/** What a sender's name is read against: the thread that wrote, and the one being read. */
+export interface SenderPlace {
+  /**
+   * The sending thread; absent when this client does not list it. An agent on
+   * another computer sends its thread's id as its own word, so for one this is
+   * only ever a thread that another computer lists, never one of this one's.
+   */
+  readonly thread?: SenderThread | undefined;
+  /** The Project of the thread the message is in, which its own Project's threads do not repeat. */
+  readonly projectId?: string | undefined;
+}
+
+/** The sentence every message an agent wrote carries on its closed line. */
+export const OUTSIDE_CONTENT_SENTENCE = "Outside content: written by an agent, not by you";
+/** What the opened line says of a mailbox message, whose text goes at delivery. */
+export const SENDER_TEXT_NOT_KEPT = "The agent received this text. Octant no longer keeps it.";
+export const SENDER_THREAD_UNLISTED = "Another thread";
+
+/** The words the names below are made of, and the dot that parts them. */
+const READS_AS_OCTANTS_OWN =
+  /[·•‧∙⋅]|you confirmed|^\s*(?:(?:navigator|octant woke|an (?:outside )?agent|another thread|a thread on)\b|(?:coordinator|worker|automation)\s*$)/iu;
+
+/**
+ * The sending thread's title, with its Project where that differs from the
+ * reader's. An agent can name its own thread, so a title that would read as
+ * one of Octant's own names stands in quotation marks.
+ */
+function threadName(place: SenderPlace): string | undefined {
+  const { thread } = place;
+  if (thread === undefined) return undefined;
+  const title = READS_AS_OCTANTS_OWN.test(thread.title) ? `“${thread.title}”` : thread.title;
+  return thread.projectName === undefined || thread.projectId === place.projectId
+    ? title
+    : `${title} · ${thread.projectName}`;
+}
+
+function after(kind: string, name: string | undefined): string {
+  return name === undefined ? kind : `${kind} · ${name}`;
+}
+
+/** The name at the start of the line. */
+export function messageSenderTitle(sender: MessageSender, place: SenderPlace): string {
+  const thread = threadName(place);
+  switch (sender.kind) {
+    case "thread":
+      return thread ?? SENDER_THREAD_UNLISTED;
+    case "coordinator":
+      return after("Coordinator", thread);
+    case "worker":
+      return after("Worker", thread);
+    case "navigator":
+      return sender.confirmedByPerson === true ? "Navigator · you confirmed this" : "Navigator";
+    case "automation":
+      return after("Automation", sender.name);
+    case "computer":
+      if (sender.computer === undefined) return "An agent on another computer";
+      if (sender.threadId === undefined) return `An agent on ${sender.computer}`;
+      return `${thread ?? "A thread"} on ${sender.computer}`;
+    case "outside-agent":
+      return sender.name === undefined ? "An outside agent" : `${sender.name} · outside agent`;
+    case "wake":
+      return sender.textNotKept === true
+        ? `Octant woke this thread · ${thread ?? "another thread"} left a message`
+        : sender.threadId !== undefined
+          ? "Octant woke this thread · it asked to be woken"
+          : "Octant woke this thread";
+  }
+}
+
+/** The line over the opened text: who wrote it, that the person did not, and the time. */
+export function messageSenderMeta(sender: MessageSender, time?: string | undefined): string {
+  const parts: string[] = [];
+  if (messageSenderIsAgent(sender)) {
+    parts.push(
+      sender.confirmedByPerson === true
+        ? "Written by an agent, and you confirmed it"
+        : "Written by an agent, not by you",
+      "Outside content",
+    );
+  } else {
+    parts.push(
+      sender.kind === "automation"
+        ? "Sent by an automation, not by you"
+        : "Sent by Octant, not by you",
+    );
+  }
+  if (time !== undefined && time !== "") parts.push(time);
+  return parts.join(" · ");
+}
+
+/** The article one of Octant's own names starts with, which inside a sentence is no capital. */
+const OWN_NAME_ARTICLE = /^(?:An?|Another) (?=(?:outside )?(?:agent|thread)\b)/u;
+
+/** The message, named by who sent it. A wake's title already says what happened. */
+export function messageSenderFrom(sender: MessageSender, title: string): string {
+  return sender.kind === "wake"
+    ? title
+    : `Message from ${title.replace(OWN_NAME_ARTICLE, (article) => article.toLowerCase())}`;
+}
+
+/** What a screen reader hears for the closed line: who, that an agent wrote it, then how it begins. */
+export function messageSenderLabel(
+  sender: MessageSender,
+  title: string,
+  firstWords: string | undefined,
+): string {
+  const from = messageSenderFrom(sender, title);
+  const who = messageSenderIsAgent(sender)
+    ? `${from}, written by an agent. Outside content.`
+    : `${from}, not written by you.`;
+  return firstWords === undefined ? who : `${who} ${firstWords}`;
+}
+
+/** How the closed line's message begins, from the sender's words or the prompt that held them. */
+export function messageSenderFirstWords(
+  sender: MessageSender,
+  text: string | undefined,
+): string | undefined {
+  return sender.textNotKept === true || text === undefined ? undefined : messageFirstWords(text);
+}
+
+/**
+ * The words the sender wrote, as the record gives them, else the whole stored
+ * prompt. A record without them never has them read out of the prompt: what
+ * stands after a frame the sender wrote itself would then go unseen.
+ */
+export function messageSenderText(
+  sender: MessageSender,
+  prompt: string | undefined,
+): string | undefined {
+  if (sender.textNotKept === true) return undefined;
+  return sender.text ?? prompt;
+}
+
+/**
+ * Whether two messages in a row are from the same sender, so a run of them
+ * folds into one line. One the person confirmed never lends that to the rest.
+ */
+export function sameMessageSender(left: MessageSender, right: MessageSender): boolean {
+  return (
+    left.kind === right.kind &&
+    left.threadId === right.threadId &&
+    left.computer === right.computer &&
+    left.name === right.name &&
+    left.confirmedByPerson === right.confirmedByPerson
+  );
+}
+
+/** The thread that wrote the message, or whose message a wake is about: the one to open from it. */
+export function messageSenderThreadId(sender: MessageSender): string | undefined {
+  const opens: ReadonlyArray<MessageSenderKind> = [
+    "thread",
+    "coordinator",
+    "worker",
+    "computer",
+    "wake",
+  ];
+  return opens.includes(sender.kind) ? sender.threadId : undefined;
+}
+
+/** "Sent to <thread>", for a message this thread's own tool call sent. */
+export function sentMessageTitle(receipt: ThreadSentMessageReceipt, place: SenderPlace): string {
+  const verb = receipt.state === "refused" ? "Not sent to" : "Sent to";
+  return receipt.computer === undefined
+    ? `${verb} ${threadName(place) ?? "a thread you cannot open here"}`
+    : `${verb} a thread on ${receipt.computer}`;
+}
+
+/** What became of the message, as the host said at the call. */
+export function sentMessageState(receipt: ThreadSentMessageReceipt): string {
+  switch (receipt.state) {
+    case "delivered":
+      return "Delivered";
+    case "sent":
+      return "Sent";
+    case "next-turn":
+      return "Left for its next turn";
+    case "refused":
+      return "Refused";
+  }
+}

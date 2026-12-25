@@ -226,6 +226,18 @@ describe("LinearConnectionSettings", () => {
     );
   });
 
+  it("drops a typed key when its disclosure is folded away", async () => {
+    render(<LinearConnectionSettings client={makeClient()} />);
+    await screen.findByText("ogard-labs");
+    await openLinear();
+    const disclosure = screen.getByRole("button", { name: "Personal API key" });
+    fireEvent.click(disclosure);
+    fireEvent.change(screen.getByLabelText("Personal API key"), { target: { value: "lin_api_1" } });
+    fireEvent.click(disclosure);
+    fireEvent.click(disclosure);
+    expect(screen.getByLabelText("Personal API key")).toHaveValue("");
+  });
+
   it("shows connected user, linked project count, stored-key hint, and project mapping controls", async () => {
     const onProjectLinearTargetChange = vi.fn(async () => true);
     const snapshot: IntegrationAuthenticationSnapshot = {

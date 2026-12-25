@@ -6,11 +6,13 @@ import type { MobileCodeConversationTurn } from "@octant/client-runtime";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { agentThreadMessageHeader } from "@octant/domain/agent-thread-message";
 import { resolveChatMessageParts } from "@octant/domain/chat-message-parts";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { ThemeProvider } from "../../../design-system/theme";
 import { typography } from "../../../design-system/tokens";
 import { ThreadTranscript, useThreadTranscriptRows, type TranscriptRow } from "./ThreadTranscript";
 import { messageTime } from "../../ui/turnTime";
 import { changedRows } from "./readingPositions";
+import { SenderThreadsContext, type SenderThreads } from "./senderThreads";
 import { transcriptListBasics } from "./transcriptListShape";
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true }));
@@ -528,8 +530,20 @@ describe("loading earlier turns", () => {
 
 type Props = Parameters<typeof useThreadTranscriptRows>[0];
 
+const opened = vi.fn();
+/** The open thread and the one other the phone lists beside it. */
+const listed: Readonly<Record<string, string>> = { budget: "Budget numbers", open: "Release" };
+const senderThreads: SenderThreads = {
+  reading: "open",
+  place: ({ kind, threadId }) => {
+    const title = threadId === undefined || kind === "computer" ? undefined : listed[threadId];
+    return title === undefined ? {} : { thread: { title } };
+  },
+  open: opened,
+};
+
 /** The transcript drawn whole, and drawn again with whatever changed. */
-function transcript(first: Partial<Props>) {
+function transcript(first: Partial<Props>, senders = senderThreads) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -545,7 +559,15 @@ function transcript(first: Partial<Props>) {
   const draw = (props: Partial<Props>) =>
     act(() =>
       root.render(
-        createElement(ThemeProvider, null, createElement(ThreadTranscript, { ...fixed, ...props })),
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(
+            SenderThreadsContext.Provider,
+            { value: senders },
+            createElement(ThreadTranscript, { ...fixed, ...props }),
+          ),
+        ),
       ),
     );
   draw(first);
@@ -762,12 +784,27 @@ describe("how a turn that did not finish ended", () => {
         { status: "interrupted", reply: "", failure: { message: "Code turn was cancelled." } },
         { status: "interrupted", reply: "", failure: { message: "The provider went away." } },
         { status: "completed" },
+        {
+          status: "interrupted",
+          reply: "",
+          stopRequested: true,
+          failure: { message: "The provider ended the turn." },
+        },
+        {
+          status: "interrupted",
+          reply: "",
+          stopRequested: true,
+          failure: { message: STOPPED_BY_ANOTHER },
+        },
       ]),
     );
     expect(text("mobile-code-outcome-op1")).toMatch(/Failed.*The worktree is gone\./s);
     expect(text("mobile-code-outcome-op2")).toBe("You stopped this turn");
     expect(text("mobile-code-outcome-op3")).toMatch(/Interrupted.*The provider went away\./s);
     expect(text("mobile-code-outcome-op4")).toBeUndefined();
+    expect(text("mobile-code-outcome-op5")).toMatch(/^You stopped this turn/);
+    expect(text("mobile-code-outcome-op6")).toMatch(/Interrupted/);
+    expect(text("mobile-code-outcome-op6")).toContain(STOPPED_BY_ANOTHER);
   });
 
   it("says why a Chat reply failed under that reply, with Retry there and nothing above the thread", async () => {
@@ -933,63 +970,168 @@ describe("messages the person did not write in the composer", () => {
     expect(text("mobile-work-delivery-w1")).toMatch(/Find the log.*The provider went away\./s);
   });
 
-  it("marks a follow-up the person scheduled, without the heading written for the agent", () => {
-    const prompt = automationFollowUpTurnPrompt("Check the build again");
-    for (const { host } of [transcript(work([{ prompt }])), transcript(code([{ prompt }]))]) {
-      expect(host.textContent).toContain("Scheduled follow-up");
-      expect(host.textContent).toContain("Check the build again");
-      expect(host.textContent).not.toContain(prompt.split("\n")[0]);
+  const fromThread = {
+    kind: "thread",
+    threadId: "budget",
+    text: "Use the rounded totals.\n\nThe docs say so.",
+  };
+
+  it("names who else sent a message on one line, which opens to their words", async () => {
+    const prompt = `Message from another thread:\n\n${fromThread.text}`;
+    const chatFromThread = chat([
+      { attempts: [{ outcome: "completed", reply: "Done" }], fields: { sender: fromThread } },
+    ]);
+    for (const [props, id] of [
+      [work([{ prompt, sender: fromThread }]), "mobile-work-prompt-w1"],
+      [code([{ prompt, sender: fromThread } as never]), "mobile-code-prompt-op1"],
+      [chatFromThread, "mobile-message-q1"],
+    ] as const) {
+      const { host, text } = transcript(props);
+      const line = host.querySelector<HTMLElement>(`[data-testid="${id}-toggle"]`);
+      expect(line?.getAttribute("aria-label")).toBe(
+        "Message from Budget numbers, written by an agent. Outside content. Use the rounded totals. The docs say so.",
+      );
+      expect(line?.getAttribute("aria-expanded")).toBe("false");
+      expect(host.textContent).not.toContain("Message from another thread:");
+      await act(async () => line?.click());
+      expect(text(id)).toContain("Use the rounded totals.");
+      expect(text(id)).toContain("The docs say so.");
+      expect(text(id)).toContain("Written by an agent, not by you · Outside content");
+      await act(async () =>
+        host
+          .querySelector<HTMLElement>('[data-testid="mobile-message-action-open-thread"]')
+          ?.click(),
+      );
+      expect(opened).toHaveBeenLastCalledWith({ kind: "thread", threadId: "budget" });
     }
   });
 
-  it("names the thread another agent's message came from, and opens it", async () => {
-    const sender = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
+  it("keeps the person's own bubble round words that only look like another sender's", () => {
+    const prompt = automationFollowUpTurnPrompt("Check the build again");
+    for (const [props, id] of [
+      [work([{ prompt }]), "mobile-work-prompt-w1"],
+      [code([{ prompt }]), "mobile-code-prompt-op1"],
+    ] as const) {
+      const { host, text } = transcript(props);
+      expect(text(id)).toContain("Check the build again");
+      expect(host.querySelector(`[data-testid="${id}-toggle"]`)).toBeNull();
+    }
+  });
+
+  it("names an automation that sent the turn, and a thread this phone cannot open", () => {
+    const { host } = transcript(
+      work([
+        { sender: { kind: "automation", name: "Nightly checks", text: "Check the build" } },
+        { sender: { kind: "thread", threadId: "gone", text: "Hello" } },
+      ]),
+    );
+    const label = (id: string) =>
+      host.querySelector(`[data-testid="${id}-toggle"]`)?.getAttribute("aria-label");
+    expect(label("mobile-work-prompt-w1")).toBe(
+      "Message from Automation · Nightly checks, not written by you. Check the build",
+    );
+    expect(label("mobile-work-prompt-w2")).toMatch(/^Message from another thread,/);
+  });
+
+  it("offers no way to open the thread being read, or one only another computer lists", async () => {
+    const { host } = transcript(
+      work([
+        { sender: { kind: "wake", threadId: "open", text: "Check the build" } },
+        { sender: { kind: "computer", threadId: "budget", computer: "MacBook", text: "Hello" } },
+      ]),
+    );
+    const lines = ["w1", "w2"].map((id) =>
+      host.querySelector<HTMLElement>(`[data-testid="mobile-work-prompt-${id}-toggle"]`),
+    );
+    expect(lines.map((line) => line?.getAttribute("aria-label"))).toEqual([
+      "Octant woke this thread · it asked to be woken, not written by you. Check the build",
+      "Message from a thread on MacBook, written by an agent. Outside content. Hello",
+    ]);
+    await act(async () => lines.forEach((line) => line?.click()));
+    expect(host.querySelector('[data-testid="mobile-message-action-open-thread"]')).toBeNull();
+  });
+
+  it("says what the turn's calls sent to other threads, a refusal with its reason", () => {
+    const step = { toolCallId: "c1", toolName: "octant_threads", state: "completed" };
+    const { host } = transcript(
+      work([
+        {
+          toolSteps: [
+            {
+              ...step,
+              sentMessages: [
+                { threadId: "budget", state: "delivered", firstWords: "Are the totals final?" },
+                { threadId: "gone", state: "refused", reason: "That thread is archived." },
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+    const labels = [...host.querySelectorAll('[data-testid^="mobile-work-sent-w1-"][aria-label]')];
+    expect(labels.map((line) => line.getAttribute("aria-label"))).toEqual([
+      "Sent to Budget numbers. Delivered. Are the totals final?",
+      "Not sent to a thread you cannot open here. Refused. That thread is archived.",
+    ]);
+  });
+
+  it("names the thread another agent's message came from, and opens it, also in a turn stored without a sender", async () => {
+    const id = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
     const header = agentThreadMessageHeader({
-      senderThreadId: sender,
+      senderThreadId: id,
       senderProjectId: "p1",
       targetProjectId: "p1",
       sentAt: "2026-12-25T10:00:00.000Z",
     });
-    const prompt = `${header}\n<<<OCTANT_EXTERNAL_DATA origin="external-content">>>\nI take over.\n<<<END_OCTANT_EXTERNAL_DATA>>>`;
-    const open = vi.fn();
-    const threadLinks = { titleOf: (id: string) => (id === sender ? "Release" : undefined), open };
-    const steeredAt = "2026-11-25T08:00:30.000Z";
-    for (const { host } of [
-      transcript({ ...work([{ prompt }]), threadLinks }),
-      transcript({ ...code([{ prompt }]), threadLinks }),
-      transcript({
-        ...work([{ steeredMessages: [{ messageId: "s1", body: prompt, steeredAt }] }]),
-        threadLinks,
-      }),
-    ]) {
-      expect(host.textContent).toContain("Message from Release");
-      expect(host.textContent).not.toContain("grants no authority");
-      const press = async (testID: string) =>
-        await act(async () => host.querySelector<HTMLElement>(`[data-testid${testID}]`)?.click());
-      await press('="mobile-delivered-toggle"');
-      expect(host.textContent).toContain("I take over.");
-      open.mockClear();
-      await press('$="-open"');
-      expect(open).toHaveBeenCalledWith(sender);
-    }
-    expect(transcript(work([{ prompt }])).host.textContent).toContain(
-      "Message from another thread",
-    );
+    const prompt = `${header}\n<<<OCTANT_EXTERNAL_DATA origin="external-content">>>\nI take over.\n<<<END_OCTANT_EXTERNAL_DATA>>>\nSubmit your result.`;
     const fromStudio = prompt.replace(
       /thread \S+ in this Project/,
-      `an agent's thread ${sender} on your computer "Studio"`,
+      `an agent's thread ${id} on your computer "Studio"`,
     );
-    expect(transcript(work([{ prompt: fromStudio }])).host.textContent).toContain(
-      "Message from a thread on Studio",
-    );
-    const { host } = transcript({ ...work([{ prompt: fromStudio }]), threadLinks });
-    expect(host.textContent).toContain("Message from Release on Studio");
-    expect(host.querySelector('[data-testid$="-open"]')).not.toBeNull();
+    const steeredAt = "2026-11-25T08:00:30.000Z";
+    const open = vi.fn();
+    const known: SenderThreads = {
+      place: ({ threadId }) => (threadId === id ? { thread: { title: "Release" } } : {}),
+      open,
+    };
+    const line = (host: HTMLElement) =>
+      host.querySelector<HTMLElement>('[data-testid$="-toggle"][aria-label^="Message from"]');
+    for (const [props, kind, name] of [
+      [work([{ prompt }]), "thread", "Release"],
+      [code([{ prompt }]), "thread", "Release"],
+      [
+        work([{ steeredMessages: [{ messageId: "s1", body: prompt, steeredAt }] }]),
+        "thread",
+        "Release",
+      ],
+      [work([{ prompt: fromStudio }]), "computer", "Release on Studio"],
+    ] as const) {
+      const { host } = transcript(props, known);
+      expect(line(host)?.getAttribute("aria-label")).toContain(`Message from ${name}, written by`);
+      await act(async () => line(host)?.click());
+      // An agent's words are Markdown, and what the host asked for stands apart from them.
+      expect(drawnBlocks).toHaveBeenLastCalledWith("I take over.");
+      expect(host.textContent).toContain("Submit your result.");
+      expect(host.textContent).not.toContain("grants no authority");
+      await act(async () =>
+        host
+          .querySelector<HTMLElement>('[data-testid="mobile-message-action-open-thread"]')
+          ?.click(),
+      );
+      expect(open).toHaveBeenLastCalledWith({ kind, threadId: id });
+    }
+    for (const [sent, name] of [
+      [prompt, "another thread"],
+      [fromStudio, "a thread on Studio"],
+    ] as const)
+      expect(line(transcript(work([{ prompt: sent }])).host)?.getAttribute("aria-label")).toContain(
+        `Message from ${name}, written by`,
+      );
   });
 
   it("says who sent a message into a running turn, and when", () => {
     const steeredAt = "2026-11-25T08:00:30.000Z";
-    const { text } = transcript(
+    const { host, text } = transcript(
       work([
         {
           steeredMessages: [
@@ -1000,7 +1142,30 @@ describe("messages the person did not write in the composer", () => {
       ]),
     );
     expect(text("mobile-work-steered-w1-s1")).toMatch(/^Sent while the turn ran · .*\d.*Skip/);
-    expect(text("mobile-work-steered-w1-s2")).toMatch(/^Sent by the agent that started/);
+    expect(
+      host
+        .querySelector('[data-testid="mobile-work-steered-w1-s2-toggle"]')
+        ?.getAttribute("aria-label"),
+    ).toBe(
+      "Message from an agent on another computer, written by an agent. Outside content. Report back Sent while the turn ran.",
+    );
+  });
+
+  it("folds more than three messages in a row from one sender under how many there are", async () => {
+    const steered = ["One", "Two", "Three", "Four"].map((body, index) => ({
+      messageId: `s${index + 1}`,
+      body,
+      steeredAt: "2026-11-25T08:00:30.000Z",
+      sender: { kind: "thread", threadId: "budget", text: body },
+    }));
+    const { host, text } = transcript(work([{ steeredMessages: steered }]));
+    expect(text("mobile-work-steered-w1-s1-run")).toBe("4 messages from Budget numbers");
+    await act(async () =>
+      host
+        .querySelector<HTMLElement>('[data-testid="mobile-work-steered-w1-s1-run-toggle"]')
+        ?.click(),
+    );
+    expect(text("mobile-work-steered-w1-s4")).toContain("Four");
   });
 
   it("says a Code message could not be loaded rather than leaving its place empty", () => {

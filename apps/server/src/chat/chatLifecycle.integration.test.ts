@@ -781,96 +781,119 @@ describe("Chat lifecycle integration", () => {
     fixture.close();
   });
 
-  it("keeps a restored waiting question answerable after restart and continues with the person's answer", async () => {
-    const fixture = createFixture({ providerA: ["question", "complete"] });
-    const created = await fixture.service.execute({
-      kind: "create-chat-thread",
-      hostId: "local",
-      title: "Waiting question",
-    });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+  it.each([
+    {
+      who: "the person",
+      context: { initiator: "user" },
+      confirmed: true,
+    },
+    {
+      who: "an outside agent",
+      context: { initiator: "agent", fromOutsideAgent: true },
+      confirmed: undefined,
+    },
+  ] as const)(
+    "keeps a restored waiting question answerable after restart and continues with the answer of $who",
+    async ({ context, confirmed }) => {
+      const fixture = createFixture({ providerA: ["question", "complete"] });
+      const created = await fixture.service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Waiting question",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
 
-    // The send parks on the provider's question and stays open on purpose —
-    // the turn never settles before the restart.
-    const pendingSend = fixture.service.execute({
-      kind: "send-chat-turn",
-      threadId: created.thread.id,
-      expectedVersion: created.thread.version,
-      prompt: "Ask the question.",
-    });
-    void pendingSend.catch(() => undefined);
-    await until(() => {
-      const attempt = fixture.service.read(created.thread.id).turns[0]?.attempts[0];
-      return attempt?.outcome === "waiting" && attempt.pendingQuestion !== undefined;
-    });
-
-    await fixture.restart();
-    // Startup reaping retains a waiting attempt instead of settling it interrupted.
-    const reaped = await fixture.service.reapStaleProviderSessions({ staleAfterMs: 0 });
-    expect(reaped.reaped).toBe(0);
-
-    const restored = fixture.service.read(created.thread.id);
-    const turn = restored.turns[0];
-    const attempt = turn?.attempts[0];
-    if (turn === undefined || attempt === undefined)
-      throw new Error("Expected the waiting attempt after restart.");
-    expect(attempt.outcome).toBe("waiting");
-    expect(attempt.pendingQuestion?.requestId).toBe("q-parked");
-    expect(fixture.service.listPendingQuestions()).toEqual([
-      expect.objectContaining({
-        mode: "chat",
-        kind: "question",
+      // The send parks on the provider's question and stays open on purpose —
+      // the turn never settles before the restart.
+      const pendingSend = fixture.service.execute({
+        kind: "send-chat-turn",
         threadId: created.thread.id,
-        text: "Approve the plan?",
-        answer: expect.objectContaining({
+        expectedVersion: created.thread.version,
+        prompt: "Ask the question.",
+      });
+      void pendingSend.catch(() => undefined);
+      await until(() => {
+        const attempt = fixture.service.read(created.thread.id).turns[0]?.attempts[0];
+        return attempt?.outcome === "waiting" && attempt.pendingQuestion !== undefined;
+      });
+
+      await fixture.restart();
+      // Startup reaping retains a waiting attempt instead of settling it interrupted.
+      const reaped = await fixture.service.reapStaleProviderSessions({ staleAfterMs: 0 });
+      expect(reaped.reaped).toBe(0);
+
+      const restored = fixture.service.read(created.thread.id);
+      const turn = restored.turns[0];
+      const attempt = turn?.attempts[0];
+      if (turn === undefined || attempt === undefined)
+        throw new Error("Expected the waiting attempt after restart.");
+      expect(attempt.outcome).toBe("waiting");
+      expect(attempt.pendingQuestion?.requestId).toBe("q-parked");
+      expect(fixture.service.listPendingQuestions()).toEqual([
+        expect.objectContaining({
+          mode: "chat",
+          kind: "question",
           threadId: created.thread.id,
+          text: "Approve the plan?",
+          answer: expect.objectContaining({
+            threadId: created.thread.id,
+            turnId: turn.id,
+            attemptId: attempt.id,
+            requestId: "q-parked",
+          }),
+        }),
+      ]);
+      expect(fixture.service.navigationRow(created.thread.id)).toMatchObject({
+        awaitingInput: true,
+        awaitingKind: "user-input",
+      });
+
+      const answered = await fixture.service.execute(
+        {
+          kind: "answer-chat-turn-question",
+          threadId: created.thread.id,
+          expectedVersion: restored.thread.version,
           turnId: turn.id,
           attemptId: attempt.id,
           requestId: "q-parked",
-        }),
-      }),
-    ]);
-    expect(fixture.service.navigationRow(created.thread.id)).toMatchObject({
-      awaitingInput: true,
-      awaitingKind: "user-input",
-    });
+          answer: "Yes",
+        },
+        context,
+      );
+      expect(answered).toMatchObject({
+        kind: "attempt-updated",
+        attempt: {
+          id: attempt.id,
+          outcome: "interrupted",
+          answeredQuestions: [
+            expect.objectContaining({
+              requestId: "q-parked",
+              prompt: "Approve the plan?",
+              answer: "Yes",
+            }),
+          ],
+        },
+      });
 
-    const answered = await fixture.service.execute({
-      kind: "answer-chat-turn-question",
-      threadId: created.thread.id,
-      expectedVersion: restored.thread.version,
-      turnId: turn.id,
-      attemptId: attempt.id,
-      requestId: "q-parked",
-      answer: "Yes",
-    });
-    expect(answered).toMatchObject({
-      kind: "attempt-updated",
-      attempt: {
-        id: attempt.id,
-        outcome: "interrupted",
-        answeredQuestions: [
-          expect.objectContaining({
-            requestId: "q-parked",
-            prompt: "Approve the plan?",
-            answer: "Yes",
-          }),
-        ],
-      },
-    });
-
-    await until(
-      () => fixture.service.read(created.thread.id).turns[1]?.attempts[0]?.outcome === "completed",
-    );
-    const afterContinue = fixture.service.read(created.thread.id);
-    expect(afterContinue.turns[0]?.attempts[0]?.failure).toBeUndefined();
-    expect(afterContinue.turns[0]?.attempts[0]?.pendingQuestion).toBeUndefined();
-    expect(afterContinue.turns[1]?.attempts[0]?.outcome).toBe("completed");
-    expect(fixture.sentTurns.at(-1)?.prompt).toContain("Approve the plan?");
-    expect(fixture.sentTurns.at(-1)?.prompt).toContain("Answer: Yes");
-    expect(fixture.service.listPendingQuestions()).toEqual([]);
-    fixture.close();
-  });
+      await until(
+        () =>
+          fixture.service.read(created.thread.id).turns[1]?.attempts[0]?.outcome === "completed",
+      );
+      const afterContinue = fixture.service.read(created.thread.id);
+      expect(afterContinue.turns[0]?.attempts[0]?.failure).toBeUndefined();
+      expect(afterContinue.turns[0]?.attempts[0]?.pendingQuestion).toBeUndefined();
+      expect(afterContinue.turns[1]?.attempts[0]?.outcome).toBe("completed");
+      expect(fixture.sentTurns.at(-1)?.prompt).toContain("Approve the plan?");
+      expect(fixture.sentTurns.at(-1)?.prompt).toContain("Answer: Yes");
+      // The words around the answer are Octant's, so the turn does not read as a
+      // message the person typed, and only their own answer reads as confirmed.
+      const sender = afterContinue.turns[1]?.sender;
+      expect(sender?.kind).toBe("wake");
+      expect(sender?.confirmedByPerson).toBe(confirmed);
+      expect(fixture.service.listPendingQuestions()).toEqual([]);
+      fixture.close();
+    },
+  );
 
   it("resumes a provider-owned session cleanly when answering a waiting question after restart", async () => {
     const fixture = createFixture({

@@ -537,6 +537,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             <OctantFieldLabel htmlFor={applePrivateKeyId}>Private key (.p8 file)</OctantFieldLabel>
             <OctantTextarea
               autoComplete="off"
+              data-secret=""
               id={applePrivateKeyId}
               onChange={(event) => setAppleDraft({ ...appleDraft, privateKey: event.target.value })}
               rows={4}
@@ -564,6 +565,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             <OctantFieldLabel htmlFor={googleAccountId}>Service account (JSON)</OctantFieldLabel>
             <OctantTextarea
               autoComplete="off"
+              data-secret=""
               id={googleAccountId}
               onChange={(event) => setGoogleDraft(event.target.value)}
               rows={4}

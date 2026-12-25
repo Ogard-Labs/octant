@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { rememberSavedRow } from "./settingsText";
 
 /** How long the Saved mark stays after a setting change resolves. */
 export const SETTINGS_SAVED_MS = 2000;
@@ -52,6 +53,7 @@ export function useSettingsSaved(): {
       clear();
       const shown = row?.isConnected === true ? row : undefined;
       shown?.setAttribute("data-saved", "true");
+      if (shown !== undefined) rememberSavedRow(shown);
       marked.current = shown;
       setMarkedRow(shown !== undefined);
       setSaved(true);

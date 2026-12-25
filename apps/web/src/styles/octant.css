@@ -25,6 +25,12 @@
     color-mix(in srgb, var(--octant-workspace-base) 10%, white),
     color-mix(in srgb, var(--octant-workspace-base) 93.8%, white)
   );
+  /* The strip under the field stands a step back from it: under a white field
+     that is a little ink, under a dark one a little of the page. */
+  --oct-composer-strip: light-dark(
+    color-mix(in srgb, var(--octant-text-strong) 4%, transparent),
+    color-mix(in srgb, var(--octant-workspace-base) 35%, transparent)
+  );
   --oct-bg: light-dark(#ffffff, #121214);
   --oct-surface: light-dark(#fcfcfb, #1b1b1e);
   --oct-surface-warm: light-dark(#f0f0ef, #222226);
@@ -246,10 +252,10 @@
   --oct-radius-sm: 8px;
   --oct-radius-md: 12px;
   --oct-radius-lg: 16px;
-  /* A dialog, the Settings sheet and the prompt: one step above a menu's 16px. */
+  /* A dialog, a sheet and the prompt: one step above a menu's 16px. */
   --oct-radius-xl: 20px;
-  /* The soft shadow a floating object casts: the picker pinned to the
-     composer, a notice card. Ink at 7% on light, black at 30% on dark. */
+  /* The soft shadow a floating object casts, as the side panel's sheet and
+     Design Studio's bars do. Ink at 7% on light, black at 30% on dark. */
   --oct-shadow-float: 0 6px 24px -10px rgb(0 0 0 / 30%);
   /* The composer's box, the one resting object that casts a shadow: the
      float's own ink, drawn closer and shorter, so the box sits on the page
@@ -267,7 +273,7 @@
   --oct-motion-base: 200ms;
   /* The sidebar sliding open or shut, the one motion long enough to be watched. */
   --oct-motion-panel: 300ms;
-  /* A dialog or Settings' sheet settling into place on the spring. Its fade
+  /* A dialog or a sheet settling into place on the spring. Its fade
      keeps --oct-motion-fast; most of the travel is done in the first 140ms and
      the rest is the spring coming to rest. */
   --oct-motion-spring-surface: 240ms;
@@ -357,12 +363,21 @@
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
   --oct-icon-lg: 20px;
-  /* The composer's columns. The box's attach and send buttons are one cell, the
-     row under it repeats that cell, and the prompt's text and the row's first
-     text start the same distance in: inset + cell + gap + gap. */
+  /* The composer's measures. Its controls are one 28px cell in the field and in
+     the strip under it; Send is 32px in a field 52px tall, and the strip is
+     36px. A finger gets 44px of each, and the field and the strip grow to hold
+     it (.composer, below). */
   --oct-composer-cell: 28px;
   --oct-composer-inset: var(--oct-space-2);
   --oct-composer-gap: var(--oct-space-1);
+  /* The strip's icon to its word, a step tighter than two controls stand. */
+  --oct-composer-mark-gap: 6px;
+  /* What stands above a thread's composer: a card that asks, the line it folds
+     to and the composer's one message. A step narrower than the composer they
+     stand over, and as wide as it where there is no room for the step. The
+     percentage is the container's, so a split's panes and the page follow one
+     rule with no breakpoint. */
+  --oct-foot-width: min(100%, 50% + 240px);
   --oct-icon-mark: 32px;
 
   --oct-avatar-sm: 24px;
@@ -667,6 +682,13 @@ svg :focus-visible {
 .octant-preview-card:focus-visible,
 .model-picker__listbox:focus-visible,
 .settings-search-results:focus-visible,
+:is(
+  .settings-view,
+  .settings-view__navigation-scroll,
+  .settings-view__content,
+  .settings-view__list-title,
+  #settings-heading
+):focus-visible,
 .right-utility-dock__tool:focus-visible,
 .environment-git-group__state:focus-visible,
 .zen-surface:focus-visible {
@@ -1198,9 +1220,8 @@ html {
    dot behind the icon, for any tone, so a warning or an error reads as part
    of the interface and not as a generic alert box.
    The words are the primary ink; a second part (a reset time) is secondary.
-   The action is a small secondary button at the trailing edge. A notice above
-   the composer and one inside a thread are this same card; only those two also
-   lift on a soft shadow and rise in. */
+   The action is a small secondary button at the trailing edge. What a composer
+   has to say is not one of these but the pill at its box (`.thread-pill`). */
 .callout {
   --callout-tone: var(--oct-meta);
   display: flex;
@@ -1271,9 +1292,6 @@ html {
 }
 .callout--row .callout__actions {
   margin-inline-start: 0;
-}
-.callout .callout__second {
-  color: var(--oct-fg-2);
 }
 
 /* ─── thread column ─────────────────────────────────────────────────────
@@ -2325,6 +2343,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   animation: none;
 }
 
+/* Forced colours drop a fill, and the dot is one. */
+@media (forced-colors: active) {
+  .octant-status-dot[data-tone] {
+    background: CanvasText;
+  }
+}
+
 /* ─── skeleton ──────────────────────────────────────────────────────── */
 .skeleton {
   background: var(--oct-fg-soft);
@@ -2892,17 +2917,6 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   width: 100%;
   justify-items: end;
   gap: 4px;
-}
-/* Over a turn the host sent at a scheduled time: says so before the bubble,
-   right-aligned with it, in the meta tone. */
-.turn-scheduled-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-self: end;
-  gap: var(--oct-space-1);
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
 }
 .turn-user .bubble {
   width: auto;
@@ -4628,9 +4642,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* ─── composer ────────────────────────────────────────────────────────
-   The message input. The textarea grows with its content via field-sizing
-   where supported, and the row underneath carries the pickers rather than
-   floating them over the text. */
+   The message input: one line to write in, which grows with its content, over
+   a strip that says where the thread runs and how. */
 /* The composer is a flat box, one step from the surface behind it, with one
    hairline. The hairline is an inset outline: it follows the rounded corner,
    stays out of layout, and leaves the box without a shadow. */
@@ -4644,6 +4657,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   box-shadow: none;
   outline: 1px solid var(--oct-border);
   outline-offset: -1px;
+  --oct-composer-send: 32px;
+  --oct-composer-pad: 10px;
+  --oct-composer-strip-h: 36px;
+}
+@media (pointer: coarse) {
+  .composer {
+    --oct-composer-cell: 44px;
+    --oct-composer-send: 44px;
+    --oct-composer-pad: var(--oct-space-1);
+    --oct-composer-strip-h: 44px;
+  }
 }
 .composer[data-drop-target="true"] .thread-composer__surface {
   position: relative;
@@ -4685,13 +4709,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* Every composer, on a start screen or under a thread, in Chat, Work, and
    Code, has this one prompt: the same insets and the transcript's own type,
    so a message reads the same in the box as in the bubble it becomes. The
-   empty prompt keeps room for two lines everywhere (its 4px and 8px insets
-   counted in) and grows past them as the person types: one line read as a
-   field too small to write in. */
+   empty prompt is one line, centred on the controls beside it, and grows as
+   the person types. */
 .composer-input {
-  /* The prompt's line in whole pixels (to the nearest even one), so the box and
-     the 28px controls centred in it land on whole pixels at any transcript
-     size. Small uses an 18px prompt line, Medium and Large use 22px. */
+  /* The prompt's line in whole pixels (to the nearest even one), so the field
+     and the controls centred in it land on whole pixels at any transcript size. */
   --oct-composer-line: round(
     nearest,
     calc(var(--oct-transcript-font-size) * var(--oct-leading-meta)),
@@ -4699,9 +4721,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   );
   display: block;
   width: 100%;
-  min-height: calc(2 * var(--oct-composer-line) + var(--oct-space-3));
+  min-height: var(--oct-composer-send);
   max-height: 180px;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
+  padding: calc((var(--oct-composer-send) - var(--oct-composer-line)) / 2) var(--oct-space-1);
   border: 0;
   border-radius: 0;
   background: none;
@@ -4737,7 +4759,7 @@ octant-composer-input.composer-input {
 }
 octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
-  inset-inline: var(--oct-space-2);
+  inset-inline: var(--oct-space-1);
   overflow: hidden;
   color: var(--octant-text-secondary);
   content: attr(placeholder);
@@ -4752,9 +4774,9 @@ octant-composer-input.composer-input[disabled] {
   cursor: default;
   opacity: var(--oct-disabled-opacity);
 }
-/* The box's one line: attach, the prompt, the microphone, send. The
-   controls ride the prompt's last line, so they stay put as the prompt grows
-   upward. */
+/* The box's one line: the plus, the prompt, the drafts button on a start
+   screen, the microphone, Send. The controls ride the prompt's last line, so
+   they stay put as the prompt grows upward. */
 .composer-field {
   --oct-composer-line: round(
     nearest,
@@ -4765,8 +4787,14 @@ octant-composer-input.composer-input[disabled] {
   align-items: flex-end;
   gap: var(--oct-composer-gap);
   min-width: 0;
-  padding-inline: var(--oct-composer-inset);
-  padding-top: var(--oct-space-2);
+  padding: var(--oct-composer-pad) var(--oct-composer-pad) var(--oct-composer-pad)
+    var(--oct-composer-inset);
+}
+/* The hairline over the strip turns up at both ends with the field's own
+   corner, so the field reads as one shape resting on the strip. */
+.composer-field:has(~ .composer-row) {
+  border-bottom: 1px solid var(--oct-hairline);
+  border-radius: 0 0 var(--oct-radius-xl) var(--oct-radius-xl);
 }
 .composer-field__prompt {
   flex: 1 1 auto;
@@ -4781,43 +4809,31 @@ octant-composer-input.composer-input[disabled] {
   flex: 0 0 auto;
   align-items: center;
   gap: var(--oct-space-1);
+  height: var(--oct-composer-send);
   /* The prompt's own type, so a line here measures what a line of the prompt
      does, whatever transcript size the person chose. */
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-composer-line);
-  margin-bottom: 0;
 }
-/* The microphone's failure is said in the notice card above the box, where it
-   wraps; beside the control it was cut to fit, and a cut failure is not read.
-   The buttons keep their size and the cell gives way before the prompt does. */
-.composer-field__actions {
-  flex: 0 1 auto;
-  min-width: 0;
+/* A composer whose controls put nothing in the menu has no plus. Where one is
+   on its way the cell is kept, so the prompt does not step aside. */
+.composer-field__attach:empty {
+  display: none;
 }
-.composer-field__actions > :is(button, [role="button"]),
-.composer-field__actions .composer-voice > :is(button, [role="button"]) {
+.composer-field__attach[data-held="true"]:empty {
+  display: inline-flex;
+  width: var(--oct-composer-cell);
+}
+/* The buttons keep their size: a long prompt wraps beside them. */
+.composer-field__actions > :is(button, [role="button"], .composer-voice) {
   flex: none;
 }
-.composer-field__actions .composer-voice {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-/* The controls stand where the prompt's gutter was, so the prompt keeps only
-   a small inset beside them. */
-.composer-field__attach--held {
-  width: var(--oct-composer-cell);
-  height: var(--oct-composer-cell);
-}
-.composer-field__prompt .composer-input {
-  padding-inline-end: var(--oct-space-1);
-}
-/* The composer's attach, microphone, send and stop are 28px controls with
-   concentric 8px corners (--oct-radius-sm) inset 8px inside the 16px composer
-   box. Attach is a quiet fill (ink 6%) with a hover step; the microphone is a
-   ghost with a hover fill; send is the ink as its fill and the page colour as
-   its arrow, and a quiet ink-8% tile with a secondary-ink arrow when there is
-   nothing to send ("not yet", not broken); it grows a hair on hover (not under
-   reduced motion). */
+/* The field's controls are quiet marks on 28px tiles with a fill under the
+   pointer or while open; Send, and Stop in its place, is the one that is
+   filled: 32px, round, the ink as its fill and the page colour as its mark,
+   and a quiet ink-8% tile with a secondary-ink arrow when there is nothing to
+   send ("not yet", not broken). It grows a hair on hover, not under reduced
+   motion. */
 .composer-field__attach :is(button, [role="button"]),
 .composer-field__actions :is(button, [role="button"]) {
   min-height: var(--oct-composer-cell);
@@ -4826,23 +4842,22 @@ octant-composer-input.composer-input[disabled] {
   border-radius: var(--oct-radius-sm);
   box-shadow: none;
 }
-.composer-field__attach :is(button, [role="button"]) {
-  background: color-mix(in oklab, var(--octant-text-strong) 6%, transparent);
-}
-.composer-field__attach :is(button, [role="button"]):hover:not(:disabled) {
-  background: color-mix(in oklab, var(--octant-text-strong) 11%, transparent);
-}
-.composer-field__attach :is(button, [role="button"]):active:not(:disabled) {
-  background: var(--oct-fill-1);
-}
-
-.composer-field__actions :is(button, [role="button"])[data-variant="ghost"]:hover:not(:disabled) {
+/* The plus is named by its cell: as a menu's trigger it carries no variant,
+   and the wash missed it. */
+.composer-field
+  :is(
+    .composer-field__attach :is(button, [role="button"]),
+    .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]
+  ):is(:hover:not(:disabled), [aria-expanded="true"]) {
   background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
 }
-.composer-field__actions :is(button, [role="button"])[data-variant="ghost"]:active:not(:disabled) {
+.composer-field
+  :is(
+    .composer-field__attach :is(button, [role="button"]),
+    .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]
+  ):active:not(:disabled) {
   background: var(--oct-fill-1);
 }
-
 .composer-field__actions button[data-variant="default"] {
   background: var(--octant-text-strong);
   color: var(--octant-workspace);
@@ -4850,10 +4865,13 @@ octant-composer-input.composer-input[disabled] {
     transform var(--oct-motion-fast) var(--oct-ease-standard),
     opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
-.composer-field__actions button[data-variant="default"]:hover:not(:disabled) {
+.composer-field__actions
+  button[data-variant="default"]:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--octant-text-strong);
   transform: scale(1.06);
 }
+/* Held while a dictation runs, it looks as it does with nothing to send. */
+.composer-field__actions button[data-variant="default"][aria-disabled="true"],
 .composer-field__actions button[data-variant="default"]:disabled {
   background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
   color: var(--octant-text-secondary);
@@ -4868,174 +4886,195 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     transform: none;
   }
 }
-.composer-field__attach button[data-size="icon"],
+/* The plus is a menu's trigger, which names no size: it is the one thing here. */
+.composer-field__attach :is(button, [role="button"]),
 .composer-field__actions button[data-size="icon"] {
   width: var(--oct-composer-cell);
   min-width: var(--oct-composer-cell);
   padding: 0;
 }
-/* Checkout context and thread info live under the box only when present; on
-   an ordinary thread the bar lives inside the unified two-row box so this
-   strip collapses cleanly with no dead space. */
-.composer-under {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+.composer-field__actions button[data-size="icon"][data-variant="default"] {
+  width: var(--oct-composer-send);
+  min-width: var(--oct-composer-send);
+  height: var(--oct-composer-send);
+  min-height: var(--oct-composer-send);
 }
-/* Anchor the panel above the writing surface. A held thread has only the
-   context row, so it keeps the row as its containing block. */
-.composer-frame:not(.composer-frame--held)
-  > .composer-under:has(.thread-info__panel:not([hidden])) {
-  position: static;
-}
-/* The frame is the container the row's width rules ask (a container cannot be
-   restyled by its own query). */
+/* The frame is the container the strip's width rules ask (a container cannot
+   be restyled by its own query). */
 .composer-frame:not(.composer-frame--held) {
   container: composer-under / inline-size;
 }
-.composer-under:empty {
-  display: none;
-}
-/* The Project's control: an icon in the attach button's cell, then its name.
-   Where the thread's info hangs from it, it is the button; otherwise it is
-   plain text. */
-.composer-place {
+/* The strip under the field, in every composer: where the thread runs from
+   the left, how it runs at the right, and between them whatever is on that a
+   person would otherwise forget. It is one line; the place gives way first,
+   then the model's name, and the access level never. */
+.composer-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: calc(var(--oct-composer-gap) * 2);
+  gap: var(--oct-space-1);
   min-width: 0;
+  min-height: var(--oct-composer-strip-h);
+  padding-inline: var(--oct-composer-inset);
+  border-radius: 0 0 var(--oct-radius-xl) var(--oct-radius-xl);
+  background: var(--oct-composer-strip);
+  color: var(--oct-meta);
 }
-.composer-place__icon {
-  display: inline-flex;
-  flex: 0 0 var(--oct-composer-cell);
+/* The strip's ground runs up behind the field's two lower corners. */
+.composer-row::before,
+.composer-row::after {
+  position: absolute;
+  bottom: 100%;
+  width: var(--oct-radius-xl);
+  height: var(--oct-radius-xl);
+  content: "";
+  pointer-events: none;
+}
+.composer-row::before {
+  inset-inline-start: 0;
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent calc(var(--oct-radius-xl) - 0.5px),
+    var(--oct-composer-strip) var(--oct-radius-xl)
+  );
+}
+.composer-row::after {
+  inset-inline-end: 0;
+  background: radial-gradient(
+    circle at 0 0,
+    transparent calc(var(--oct-radius-xl) - 0.5px),
+    var(--oct-composer-strip) var(--oct-radius-xl)
+  );
+}
+@media (forced-colors: active) {
+  .composer-row::before,
+  .composer-row::after {
+    content: none;
+  }
+}
+.composer-row__where,
+.composer-row__how {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: var(--oct-composer-cell);
-  height: var(--oct-composer-cell);
-}
-.composer-place__name,
-.composer-place__folder {
-  overflow: hidden;
+  gap: var(--oct-space-1);
   min-width: 0;
+}
+.composer-row__where {
+  flex: 1 1 0;
+}
+.composer-row__how {
+  flex: 0 1 auto;
+}
+/* A start screen's places: each shows its start and an ellipsis when they do
+   not all fit, the folder's details before the Project's name. The details start
+   from no width and take what the name leaves: starting from their own, a
+   hundredth of the rest came off the name, and "Octant" was cut to "Octa…". */
+.composer-row__where > * {
+  min-width: 0;
+}
+.composer-row__where .composer-folder-selector__trigger {
+  flex: 0 1 auto;
+}
+.composer-row__where .code-where__trigger {
+  flex: 1 1 0;
+  max-width: max-content;
+}
+/* A mark the thread's own controls draw stands among the others. */
+.composer-row__notes,
+.composer-mark-place {
+  display: contents;
+}
+/* A place the strip only names (a server's folder, a fixed model). */
+.composer-place {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--oct-composer-mark-gap);
+  min-width: 0;
+  padding-inline: var(--oct-space-2);
   color: var(--oct-meta);
   font-weight: var(--oct-weight-regular);
+  white-space: nowrap;
+}
+.composer-place > svg,
+.composer-mark > svg {
+  flex: none;
+}
+.composer-place > span,
+.composer-mark__name {
+  overflow: hidden;
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.composer-place__folder {
-  font-family: var(--oct-font-mono);
+.composer-row .composer-mark {
+  flex: 0 1 auto;
+  min-width: var(--oct-composer-cell);
 }
-/* At a phone's width the row cannot be one line. A thread on a server, which
-   names where it runs, is then two: that place and under it the row of
-   controls, whose trailing cells stay under send. */
-@container composer-under (max-width: 440px) {
-  .composer-under {
-    flex-wrap: wrap;
-    height: auto;
-    row-gap: 0;
-  }
-  .thread-composer__context {
-    flex: 1 1 0;
-    max-width: none;
-  }
+/* An offer with nothing set yet (Create from…): read whole or not at all, so
+   the places before it give way first, and in a strip short of room it is the
+   plus menu's alone. */
+.composer-row .composer-mark[data-standing="true"] {
+  flex: none;
 }
-/* Unified bottom control bar inside the composer box: leading controls
-   (attach, start context or model + approvals) on the left; trailing status
-   (outside-content pill, context %, voice, send/stop) on the right. Stays on
-   one row on desktop so long branch names truncate instead of adding a third
-   row; wraps cleanly inside narrow panes. */
-.composer-row {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-  min-height: var(--oct-composer-cell);
-  gap: var(--oct-space-2);
-  border-top: 0;
+.composer-row .composer-mark[data-failed="true"] > * {
+  color: var(--oct-danger-fg);
 }
-/* Integrated top context strip on start screens: separates host, project,
-   branch, and worktree/create-from controls from the prompt and bottom bar
-   with a quiet hairline inside the composer card. */
-.composer-top-context {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: var(--oct-space-1) var(--oct-composer-inset);
-  border-bottom: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-lg) var(--oct-radius-lg) 0 0;
-  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
+/* Words a person must act on: what the thread's info waits for. */
+.composer-row .thread-info__trigger,
+.composer-frame--held .thread-info__trigger {
+  flex: none;
 }
-.composer-top-context > .composer-tray--start {
-  flex: 1 1 auto;
-  justify-content: space-between;
+.composer-row .thread-info__trigger > *,
+.composer-frame--held .thread-info__trigger > * {
+  color: var(--octant-warning-text);
 }
-.composer-top-context button,
-.composer-top-context [role="button"],
-.composer-top-context [role="combobox"] {
-  min-height: var(--oct-composer-cell);
-  height: var(--oct-composer-cell);
-  border-color: transparent;
-  border-radius: var(--oct-radius-sm);
-  box-shadow: none;
-}
-
-.thread-composer__surface > .composer-row {
-  margin: var(--oct-space-1) var(--oct-composer-inset) var(--oct-composer-inset);
-}
-.composer-row__leading {
-  display: inline-flex;
-  flex: 1 1 0;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--oct-space-1);
-  min-width: 0;
-  overflow: hidden;
-}
-@container composer-under (max-width: 520px) {
-  .composer-row {
-    flex-wrap: wrap;
-    row-gap: var(--oct-space-1);
-  }
-  /* Reserve Send's actual width. Only wrap a crowded toolbar when the
-     leading controls would lose their mode or provider. */
-  .composer-row__leading {
-    flex-basis: min(100%, max(216px, 13rem));
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-}
-.composer-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  min-width: 0;
-  gap: var(--oct-space-1);
-  margin-inline-start: auto;
-}
-.composer-row > .composer-actions {
-  flex: 0 0 auto;
-  min-width: 0;
-}
-/* A narrow column shortens the model's name before anything else moves, and
-   when even that is not enough the row wraps cleanly inside the box. */
 .composer-row .composer-model-picker {
   display: flex;
-  min-width: 0;
-  max-width: min(100%, 220px);
   flex: 0 1 auto;
+  gap: var(--oct-space-1);
+  min-width: 0;
+  max-width: none;
 }
 .composer-row .composer-model-picker__trigger {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 100%;
+  max-width: 220px;
+}
+.composer-row .composer-model-picker__level {
+  flex: none;
+}
+/* Where the strip is short of room its marks are glyphs: each keeps its name
+   for assistive technology and on hover. */
+@container composer-under (max-width: 600px) {
+  .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name,
+  .composer-row .composer-mark[data-standing="true"] {
+    display: none;
+  }
+}
+/* A phone's width. A thread's strip stays one line: its place keeps its name,
+   cut at its end, with room for its first words beside a long model name, and
+   the level is in the model's menu. A start screen's strip is two: where the
+   thread will run, then how. */
+@container composer-under (max-width: 440px) {
+  .composer-row:not([data-start]) .composer-model-picker__level {
+    display: none;
+  }
+  .composer-row:not([data-start])
+    .composer-row__where:has(.composer-place, .composer-mark[data-place]) {
+    min-width: 6.5rem;
+  }
+  .composer-row[data-start] {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .composer-row[data-start] > div {
+    flex: 1 1 100%;
+    min-height: var(--oct-composer-strip-h);
+  }
+  .composer-row[data-start] > .composer-row__where:empty {
+    display: none;
+  }
 }
 /* One control size and one label size across the whole row. Measured before
    this rule, a single row carried heights of 26, 28 and 29 and label sizes of
@@ -5065,6 +5104,41 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   border-color: transparent;
   box-shadow: none;
 }
+/* Every control in the strip is one quiet treatment across Chat, Work and
+   Code: the meta ink, no fill, no chevron, and a wash with the reading ink
+   under the pointer and while what it opens is open. A surface may position
+   them, never restyle them. A filled button in the strip (Set up a provider)
+   is the one thing the person has to do, and keeps its fill. */
+.composer-row :is(button:not([data-variant="default"]), [role="combobox"]) {
+  gap: var(--oct-composer-mark-gap);
+  padding-inline: var(--oct-space-2);
+  background: transparent;
+  color: var(--oct-meta);
+  font-family: var(--oct-font-display);
+  font-weight: var(--oct-weight-regular);
+}
+.composer-row
+  :is(button:not([data-variant="default"]), [role="combobox"]):is(
+    :hover:not(:disabled),
+    [aria-expanded="true"]
+  ) {
+  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  color: var(--oct-fg);
+}
+/* For a finger the strip is as tall as a target, so the fill stands inside it
+   and the target reaches past the fill to the strip's edges. */
+@media (pointer: coarse) {
+  .composer-row button[data-variant="default"] {
+    position: relative;
+    height: var(--oct-space-8);
+    min-height: var(--oct-space-8);
+  }
+  .composer-row button[data-variant="default"]::after {
+    position: absolute;
+    inset: calc((var(--oct-composer-cell) - var(--oct-space-8)) / -2) 0;
+    content: "";
+  }
+}
 /* An icon control in the row is a square tile with the control corner, as
    controls on the page are; Send and Stop alone take the round pill. */
 .composer-row button[data-size="icon"],
@@ -5080,116 +5154,53 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"]) {
   border-radius: var(--oct-radius-pill);
 }
-/* Controls riding the composer row are one treatment across Chat, Work, and
-   Code; a surface may position them, never restyle them. Selects
-   are quiet until pointed at; the provider/model picker trigger is the small
-   bordered picker, opening from the row's left edge. */
 .composer-row [role="combobox"] {
   width: auto;
   min-width: 0;
   max-width: 190px;
-  min-height: var(--oct-composer-cell);
-  padding-inline: 8px;
-  border-color: transparent;
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-meta);
-  background: transparent;
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
 }
-/* The select trigger wears the pane title's own recipe — meta ink at rest,
-   fg ink over the soft fill when pointed at — so the frame's controls and the
-   pane's header above them read as one system. The model picker is a button
-   recipe and keeps the recipe's own hover; a product class may not repaint
-   it (ui:check counts that as a repaint). */
-/* Approval trigger always names its mode beside its icon so the control never
-   reads as a mystery glyph; Full access keeps warning/danger emphasis. */
-.composer-row .code-composer-choice__trigger {
-  gap: var(--oct-space-1);
-  padding-inline: var(--oct-space-2);
-  color: var(--oct-meta);
-}
-.composer-row .code-composer-choice__trigger:hover:not(:disabled),
-.composer-row .code-composer-choice__trigger[aria-expanded="true"] {
+/* The one thing left to choose before sending: the Project, in the reading
+   ink. */
+.composer-row button[data-needed="true"] {
   color: var(--oct-fg);
+}
+/* The access level is a safety fact: its word stands at every width. */
+.composer-row .code-composer-choice__trigger {
+  flex: none;
+  max-width: none;
 }
 .code-composer-choice__word {
   color: inherit;
   font-weight: var(--oct-weight-regular);
   white-space: nowrap;
 }
+/* Full access is the danger ink, word and mark, with no fill until the
+   pointer is on it. Kept to Octant's sandbox its word is the strong ink. */
 .composer-row .code-composer-choice__trigger[data-mode="full-access"] {
-  background: color-mix(in oklab, var(--oct-danger-fg) 10%, transparent);
-}
-.composer-row .code-composer-choice__trigger[data-mode="full-access"]:hover:not(:disabled),
-.composer-row .code-composer-choice__trigger[data-mode="full-access"][aria-expanded="true"] {
-  background: color-mix(in oklab, var(--oct-danger-fg) 16%, transparent);
+  color: var(--oct-danger-fg);
 }
 .composer-row
-  .code-composer-choice__trigger[data-mode="full-access"]:has(
-    .code-composer-choice__word[data-sandboxed="true"]
+  .code-composer-choice__trigger[data-mode="full-access"]:is(
+    :hover:not(:disabled),
+    [aria-expanded="true"]
   ) {
-  background: color-mix(in oklab, var(--oct-fg) 5%, transparent);
-}
-.composer-row .code-composer-choice__trigger[data-mode="full-access"] .code-composer-choice__word {
+  background: color-mix(in oklab, var(--oct-danger-fg) 12%, transparent);
   color: var(--oct-danger-fg);
-  font-weight: var(--oct-weight-medium);
 }
 .composer-row
   .code-composer-choice__trigger[data-mode="full-access"]
   .code-composer-choice__word[data-sandboxed="true"] {
   color: var(--oct-fg-strong);
 }
-.composer-row .code-composer-choice__trigger[data-mode="full-access"] > svg {
-  color: var(--oct-danger-fg);
-}
-.composer-row .code-composer-choice__chevron,
-.composer-row .composer-model-picker__chevron {
-  flex: none;
-  color: var(--oct-meta);
-  opacity: 0.72;
-}
 /* No control in the row carries a chevron: a label opens its menu without one. */
+.composer-row .code-composer-choice__chevron,
+.composer-row .composer-model-picker__chevron,
 .composer-row [role="combobox"] > svg,
 .composer-row [role="combobox"] > [aria-hidden="true"] {
   display: none;
 }
-.composer-row [role="combobox"]:hover {
-  color: var(--oct-fg);
-  background: var(--oct-fg-soft);
-}
 .composer-row [role="combobox"]:active:not(:has(:is(button, a, [role="button"]):active)) {
   background: var(--oct-wash-pressed);
-}
-
-/* Inside an active thread's unified composer bar, the model pill wears a quiet
-   resting fill so it anchors the leading controls beside the prompt. */
-.composer-row .composer-model-picker__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  min-height: var(--oct-composer-cell);
-  padding-block: 0;
-  padding-inline: var(--oct-space-2);
-  color: var(--oct-meta);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
-  text-align: left;
-  border-radius: var(--oct-radius-sm);
-}
-/* Work's Project chooser stands in this row: it wears the fill the tray's
-   chooser does (surface.css), never bare beside a filled model pill. */
-.composer-row .composer-model-picker__trigger,
-.composer-row .composer-folder-selector__trigger {
-  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
-  color: var(--oct-fg);
-}
-.composer-row .composer-model-picker__trigger:hover:not(:disabled),
-.composer-row .composer-model-picker__trigger[aria-expanded="true"],
-.composer-row .composer-folder-selector__trigger:hover:not(:disabled),
-.composer-row .composer-folder-selector__trigger[aria-expanded="true"] {
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 
 /* A thread whose model cannot change (a completed one) is still a fact the
@@ -5201,9 +5212,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   opacity: 1;
 }
 
-/* An unavailable provider is still a toolbar item, not a second outlined
-   field inside the raised prompt. The disabled trigger keeps the truthful
-   state and settings route while the row keeps one continuous surface. */
+/* With no provider to run on, setting one up is the strip's one filled
+   control, in the model's place. */
 .composer-row .composer-model-picker--empty {
   min-height: var(--oct-composer-cell);
   padding: 0;
@@ -5238,9 +5248,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   bottom: auto;
 }
 /* The surface's blur makes it a layer of its own, so the typeahead's z-index
-   counts only inside it; the row under the box comes later and painted
-   through a typeahead opened below (New thread's project and model over the
-   menu's first rows). Raised, the open box covers that row. */
+   counts only inside it; what stands under the box comes later and painted
+   through a typeahead opened below. Raised, the open box covers it. */
 .thread-composer__surface:has(
   > :is(.thread-mention__typeahead, .chat-composer__command-typeahead)
 ) {
@@ -5272,6 +5281,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
    split's width is published below the shell. */
 .composer.thread-composer,
 .composer-stack,
+.composer-notices--alone,
 .ask-stack,
 .welcome {
   --oct-composer-width: min(
@@ -5280,10 +5290,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   );
 }
 
-/* Every composer keeps the message surface distinct from the thread's facts:
-   the rows beside it (where the thread runs, its controls) are quiet lines on
-   the page, and only the surface where the person types is raised. Feedback
-   appears only when there is something to act on. */
+/* Every composer keeps the message surface distinct from what stands around
+   it: only the box is raised. Feedback appears only when there is something to
+   act on. */
 .composer.composer--carded {
   display: grid;
   gap: var(--oct-space-1);
@@ -5292,11 +5301,8 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   box-shadow: none;
   outline: 0;
 }
-/* The frame groups the start row, the box and the line under it, and
-   draws nothing: the box is the one raised thing, and the rows are quiet
-   lines beside it, as the figures of the last turn are. Drawn as a tray
-   around all three, the composer was a block three rows tall with the box a
-   box inside a box. */
+/* The frame groups the cards, the box and a start screen's usage line, and
+   draws nothing: the box is the one raised thing. */
 .composer-frame {
   display: grid;
   gap: var(--oct-space-1);
@@ -5306,8 +5312,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .composer-frame--held {
   display: contents;
 }
-/* A row starts where the box's first control does. */
-.composer-frame:not(.composer-frame--held) > :is(.composer-start, .composer-under) {
+.composer-frame:not(.composer-frame--held) > .composer-start {
   padding-inline: var(--oct-composer-inset);
 }
 /* A neutral writing surface, independent of the denser approval cards.
@@ -5337,7 +5342,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     /* Defocus the moving start artwork behind the writing line. Keep
        the lighter glass for a thread that scrolls under its composer. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .thread-composer__surface:has(> .composer-top-context) {
+      .thread-composer__surface:has(> .composer-row[data-start]) {
       background-color: color-mix(in srgb, var(--oct-composer-tint) 64%, transparent);
       -webkit-backdrop-filter: blur(18px) saturate(110%);
       backdrop-filter: blur(18px) saturate(110%);
@@ -5348,14 +5353,15 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     .shell--app-backdrop .thread-composer__surface {
       background-image: linear-gradient(
         to top,
-        color-mix(in srgb, var(--oct-composer-tint) 80%, transparent) 32px,
+        color-mix(in srgb, var(--oct-composer-tint) 80%, transparent) 36px,
         transparent 66px
       );
     }
 
     /* Only an unobstructed prompt can take text beneath it. Empty pending
        request and reference slots stay mounted between the two. The 24px
-       gap and 64px of the field keep the fade inside even a short prompt. */
+       gap and 44px of the field: the text is gone before the strip, whose
+       words would otherwise be read over it. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       :is(.transcript-scroll, .chat-workspace__conversation:has(> .chat-transcript)):has(
         ~ .thread-composer
@@ -5364,9 +5370,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
           + .composer-notices:empty
           + .thread-composer__surface
       ):not(:has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)) {
-      --oct-composer-overlap: 88px;
+      --oct-composer-overlap: 68px;
       --oct-composer-fade:
-        color-mix(in srgb, currentColor 40%, transparent) calc(100% - 64px), transparent;
+        color-mix(in srgb, currentColor 40%, transparent) calc(100% - 44px), transparent;
       margin-bottom: calc(-1 * var(--oct-composer-overlap));
     }
   }
@@ -5381,25 +5387,8 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
     box-shadow: none;
   }
 }
-/* Unified two-row layout: the prompt always owns the top row while controls
-   live in the bottom `.composer-row`, so there is no single-row pill jump. */
-.thread-composer__surface[data-shape="box"] .composer-field {
-  display: flex;
-  align-items: flex-end;
-}
-.thread-composer__surface[data-shape="box"] .composer-input {
-  padding-inline: var(--oct-space-2);
-}
-/* The notice card: what the composer has to say about its thread or about
-   sending, as the system's callout directly above the box, in the box's
-   width. A tinted bar inside the box fought its corner (a rounded bar in a
-   rounded box, with thin uneven gaps), made the box a tall lopsided shape and
-   read as part of what was being typed. The card has the callout's own corner,
-   a step down from the box's, and each notice is a card of its own, most
-   severe first, so three notices stay three short rows. The frame's gap and
-   this margin make the 8px between the last card and the box. */
 /* Passing progress (sending, a response streaming, a provider check) is one
-   quiet line of meta ink, never a card. It is placed in the transcript's
+   quiet line of meta ink, never a pill. It is placed in the transcript's
    bottom padding directly above the notice group and takes no layout room, so
    nothing moves when it appears or goes. The region itself stays mounted: it
    is the prompt's description and where status is announced. */
@@ -5447,61 +5436,48 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
 .composer-handoff > .transcript-handoff {
   margin: 0;
 }
-.composer-notices {
-  display: grid;
-  /* Each card is as wide as the box, as every card above the composer is. */
-  justify-items: stretch;
-  gap: var(--oct-space-2);
+/* The one shape for everything at a thread's foot that is a single line: what
+   the composer has to say, and a request the person folded away. The request
+   card's fill and one hairline, flat, 36px high with round ends, centred, as
+   wide as its words and never wider than a card that asks. The words are cut
+   at their end; what they say in full is one press away. */
+.thread-pill {
+  display: flex;
+  box-sizing: border-box;
+  width: fit-content;
   min-width: 0;
-  margin-bottom: var(--oct-space-2);
-}
-.composer-notices:empty {
-  display: none;
-}
-/* A notice above the box is one of the cards above the composer: as wide as
-   the box and 8px clear of it, the family's inset, its tone's icon on the
-   family's 28px tile, lifting on the soft float shadow, and entering with a
-   short fade and a 4px rise, not at all under reduced motion. Hugging its own
-   words at the box's left edge, no wider than 480px, it read as a toast that
-   had lost its corner beside a full-width approval (maintainer request,
-   2026-11-29: one family). */
-.callout.composer-notice,
-.thread-column > .callout {
-  gap: var(--oct-space-2) var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  /* The in-page card's fill, frosted as the composer under it is. */
-  backdrop-filter: var(--octant-float-blur);
-  -webkit-backdrop-filter: var(--octant-float-blur);
-  /* Its edge is the in-page card's hairline (`.octant-card`) and it lifts
-     on the soft float shadow alone: a top line lit under Glass made it the
-     one surface still reading as glass beside the menus (2026-12-09). */
-  box-shadow: var(--oct-shadow-float);
+  max-width: var(--oct-foot-width);
+  height: 36px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline: auto;
+  padding-inline: var(--oct-space-3);
+  color: var(--octant-text-secondary);
+  background: var(--octant-decision-surface);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-pill);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-body);
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
-/* The tone's icon on the family's tile: 16px on a 28px square of the tone at
-   16%. A neutral notice's tone is the neutral ink, so its tile is the same
-   ink wash a request's is; only a tone that means something tints it. The
-   glyph is the tile here, so the 6px around it is a step of the spacing scale
-   inside and a 2px spread of the same wash outside, which forced colours drop
-   with every shadow (a clear border would be forced to a visible edge). The
-   half-step margin gives the spread its room, so the words start where a
-   request's title does. The 16px are the glyph's own, so the box is the
-   content's: with the page's border box the padding was taken out of them and
-   left an 8px glyph on a 20px tile. */
-.callout.composer-notice > svg,
-.thread-column > .callout > svg {
-  --composer-card-tile: color-mix(in oklab, var(--callout-tone) 16%, transparent);
-  box-sizing: content-box;
-  margin: calc(var(--oct-space-1) / 2);
-  padding: var(--oct-space-1);
-  border-radius: calc(var(--oct-radius-sm) - 2px);
-  background: var(--composer-card-tile);
-  box-shadow: 0 0 0 2px var(--composer-card-tile);
+.thread-pill > :is(svg, button) {
+  flex: none;
 }
-/* The words take the room beside the icon and wrap there, instead of dropping
-   the icon onto a line of its own when the message is long. */
-.callout:is(.composer-notice, .thread-column) > .callout__body {
-  flex: 1 1 16ch;
+.thread-pill__words {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-pill__title {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+/* A plain sentence with no leading words is read in the reading ink. */
+.composer-notice > .thread-pill__words:not(:has(> .thread-pill__title)) {
+  color: var(--oct-fg);
 }
 @keyframes composer-notice-in {
   from {
@@ -5509,12 +5485,87 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
     transform: translateY(4px);
   }
 }
-html[data-octant-reduced-motion="true"] .callout {
+html[data-octant-reduced-motion="true"] .thread-pill {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .callout {
+  .thread-pill {
     animation: none;
+  }
+}
+html[data-octant-increased-contrast="true"] .thread-pill {
+  border-color: var(--octant-border-strong);
+}
+@media (forced-colors: active) {
+  .thread-pill {
+    border-color: CanvasText;
+  }
+}
+/* The composer's one message, 8px clear of the box: this margin and the
+   frame's 4px gap. Its tone is its glyph's ink and nothing else, and its
+   controls sit 4px inside the pill's round end, as round as it is. */
+.composer-notices {
+  min-width: 0;
+  margin-bottom: var(--oct-space-1);
+}
+.composer-notices:empty {
+  display: none;
+}
+/* At the foot of a thread that is only read, where the composer would be. */
+.composer-notices--alone {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
+  margin: var(--oct-space-2) auto var(--oct-space-3);
+}
+/* Under a start screen's box, where nothing stands above it. */
+.thread-composer__surface + .composer-notices {
+  margin-block: var(--oct-space-1) 0;
+}
+.composer-notice {
+  --composer-notice-tone: var(--oct-meta);
+}
+.composer-notice[data-tone="warning"] {
+  --composer-notice-tone: var(--oct-fg-strong);
+}
+.composer-notice[data-tone="danger"] {
+  --composer-notice-tone: var(--oct-danger-fg);
+}
+.composer-notice > svg {
+  color: var(--composer-notice-tone);
+}
+.composer-notice:has(> button:last-child) {
+  padding-inline-end: 4px;
+}
+.composer-notice > button {
+  min-width: 26px;
+  height: 26px;
+  border-radius: var(--oct-radius-pill);
+}
+.composer-notice > button + button {
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+}
+.composer-notice__more {
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-1);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* A message behind the count means more trouble than the one shown. */
+.composer-notice__worse {
+  color: var(--oct-danger-fg);
+}
+/* A finger gets 44px of each control round the 36px line. */
+@media (pointer: coarse) {
+  .composer-notice > button {
+    position: relative;
+    min-width: 40px;
+  }
+  .composer-notice > button::after {
+    position: absolute;
+    inset: -9px -2px;
+    content: "";
   }
 }
 /* The empty prompt's offer of the reply's suggested next message: the mark,
@@ -5526,8 +5577,8 @@ html[data-octant-reduced-motion="true"] .callout {
 }
 .composer-suggestion {
   position: absolute;
-  top: var(--oct-space-1);
-  inset-inline: var(--oct-space-2);
+  top: calc((var(--oct-composer-send) - var(--oct-composer-line)) / 2);
+  inset-inline: var(--oct-space-1);
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
@@ -5563,39 +5614,28 @@ html[data-octant-reduced-motion="true"] .callout {
     display: none;
   }
 }
-.thread-composer__context {
+/* The thread's info panel, opened from the plus menu, above the composer's
+   leading edge. Its rows (access details, credential commands, provider cloud
+   sessions, continuing elsewhere) used to sit at four places on the thread
+   page, two of them outside the reading column. Neither wrapper draws a box:
+   the panel is placed on the frame, and its button stands in the strip. */
+.composer-info,
+.thread-info {
+  display: contents;
+}
+/* A held thread has no strip, so what waits for the person stands on a line of
+   its own. */
+.composer-frame--held > .composer-info {
+  position: relative;
   display: flex;
-  flex: 0 1 auto;
-  max-width: 60%;
   align-items: center;
-  height: var(--oct-composer-cell);
   min-width: 0;
-  padding: 0;
+  padding-inline: var(--oct-composer-inset);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
-.thread-composer__context > .code-checkout-bar,
-.thread-composer__context > .composer-place {
-  width: auto;
-  min-width: 0;
-}
-/* A surface's context can be a wrapper with nothing in it yet (a Code thread
-   whose checkout has not been read): it then holds no place in the line. */
-.thread-composer__context:empty,
-.thread-composer__context:has(> :only-child:empty) {
+.composer-frame--held > .composer-info:empty {
   display: none;
-}
-/* The thread's info panel: the Project's own button, or where the surface
-   has none a quiet icon after it, and one menu above it. What it holds (access level, credential commands, provider
-   cloud sessions, continuing elsewhere) used to sit at four places on the
-   thread page, two of them outside the reading column. */
-.thread-info {
-  position: static;
-  display: inline-flex;
-  flex: 0 0 auto;
-}
-.thread-info__attention {
-  color: var(--octant-warning-text);
 }
 /* The panel is the menu every other control in the line opens: the same
    edge, corner, inset and row. As a padded card of loose text links it read
@@ -5606,9 +5646,8 @@ html[data-octant-reduced-motion="true"] .callout {
   bottom: calc(100% + var(--oct-space-1));
   z-index: 5;
   display: grid;
-  /* Never wider than the line it opens from: it is anchored to that line's
-     trailing edge, and at a phone's width a card measured against the pane
-     ran off the leading edge and lost the start of every row. */
+  /* Never wider than the composer: at a phone's width a card measured against
+     the pane ran off its edge and lost the start of every row. */
   width: min(288px, 100cqi);
   max-height: min(60vh, 520px);
   overflow-y: auto;
@@ -5960,83 +5999,12 @@ html[data-octant-reduced-motion="true"] .callout {
   background: var(--oct-wash-pressed);
 }
 
-/* ─── settings layout ─────────────────────────────────────────────────
-   Nav rail plus a scrolling body. Collapses to stacked on a narrow window. */
-.settings {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  min-height: 0;
-}
-.settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--oct-space-3) var(--oct-space-2);
-  border-right: 1px solid var(--oct-border);
-  overflow: auto;
-  scrollbar-width: thin;
-}
-.settings-body {
-  min-width: 0;
-  overflow: auto;
-  padding: var(--oct-space-6);
-  scrollbar-width: thin;
-}
-.settings-group {
-  max-width: 620px;
-  margin-bottom: var(--oct-space-8);
-}
-.settings-group > h3 {
-  margin: 0 0 var(--oct-space-1);
-  font-size: var(--oct-text-lg);
-}
-.settings-group > .settings-note {
-  margin: 0 0 var(--oct-space-5);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
 /* A Nightly client's Octant-only page: one quiet line, no controls. */
 .settings-managed-in-octant {
   margin: 0;
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
 }
-/* label left, control right, description under the label */
-.settings-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--oct-space-4);
-  align-items: center;
-  padding: var(--oct-space-4) 0;
-  border-top: 1px solid var(--oct-border-soft);
-}
-.settings-item:first-of-type {
-  border-top: 0;
-}
-.settings-item .settings-label {
-  font-size: var(--oct-text-base);
-  color: var(--oct-fg);
-}
-.settings-item .settings-hint {
-  margin: 2px 0 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-@media (max-width: 720px) {
-  .settings {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .settings-nav {
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--oct-border);
-  }
-  .settings-item {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ══════════════════════════════════════════════════════════════════════
    CHARTS
 
@@ -7508,33 +7476,7 @@ html[data-octant-desktop-window="true"]
   font-variant-numeric: tabular-nums;
 }
 
-/* ─── settings ────────────────────────────────────────────────────────
-   The settings screen is a pane inside the shell, not a modal over it.
-   An agent's settings are grants of authority and spending limits, and
-   people arrive at them mid-task to check what a thread is allowed to
-   do — a dialog that has to be dismissed to look at the work is the
-   wrong shape for that.
-
-   The layout is a nav column and one scrolling pane. Two columns, never
-   three: a settings screen deep enough to need a third is a settings
-   screen that needs fewer settings. */
-.settings {
-  display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
-  min-height: 0;
-  flex: 1;
-}
-.setnav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: var(--oct-space-4) var(--oct-space-2);
-  border-right: 1px solid var(--oct-border);
-  background: var(--oct-surface);
-  overflow: hidden auto;
-  scrollbar-width: thin;
-}
+/* ─── settings ──────────────────────────────────────────────────────── */
 .setnav-section {
   margin-top: var(--oct-space-4);
   padding: var(--oct-space-1) var(--oct-space-2);
@@ -7578,27 +7520,6 @@ html[data-octant-desktop-window="true"]
 .setnav-item[aria-current="page"] {
   background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
   color: var(--oct-fg);
-}
-
-.setpane {
-  min-width: 0;
-  padding: var(--oct-space-6);
-  overflow: hidden auto;
-  scrollbar-width: thin;
-}
-.setpane-title {
-  margin: 0;
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-lg);
-  color: var(--oct-fg);
-}
-/* measured, not decorative: settings prose is read once and has to land,
-   so it gets a real line length rather than the width of the pane */
-.setpane-note {
-  max-width: 64ch;
-  margin: var(--oct-space-2) 0 var(--oct-space-6);
-  font-size: var(--oct-text-sm);
-  color: var(--oct-muted);
 }
 
 .setgroup-head {
@@ -7834,50 +7755,17 @@ html[data-octant-desktop-window="true"]
 .provrow[data-enabled="false"] .prov-models {
   opacity: 0.68;
 }
-/* ── settings, narrow ─────────────────────────────────────────────────
-   Below the medium breakpoint the nav and the pane are fighting over a
-   few hundred pixels, and the nav wins by being a fixed width — at phone
-   width it took 196 of 273 and left a pane too narrow to hold a single
-   setting row. Worse, .app clips, so it failed silently rather than
-   spilling where anyone would see it.
-
-   So the nav stops being a column and becomes a strip above the pane,
-   scrolling sideways. Its group headings go: they are headings for a
-   column, and laid out on one line among the items they read as items
-   you could press. */
-@media (max-width: 720px) {
-  .settings {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .setnav {
-    flex-direction: row;
-    padding: var(--oct-space-2);
-    border-right: 0;
-    border-bottom: 1px solid var(--oct-border);
-    overflow: auto hidden;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-  .setnav::-webkit-scrollbar {
-    display: none;
-  }
-  /* width:100% is right for a column and nonsense in a row — it made
-     every item as wide as the whole strip, so eight of them measured
-     1990px and the current one could never be scrolled fully into view */
-  .setnav .setnav-item {
-    flex: 0 0 auto;
-    width: auto;
-  }
-  .setnav .setnav-section {
-    display: none;
-  }
-  .setpane {
-    padding: var(--oct-space-4);
-  }
+/* Rows ask how wide the page they stand on is, never the window: beside the
+   sidebar a page is far narrower than its window. Settings names its own page
+   column. Everywhere else the window is the page, so its root carries the name,
+   and so does the frame a dialog or a sheet fills it with. */
+#root,
+.octant-dialog__viewport,
+.octant-sheet__viewport {
+  container: settings-content / inline-size;
 }
 
-@media (max-width: 560px) {
+@container settings-content (max-width: 560px) {
   /* the control stops being a right-hand column and sits under the text
      it belongs to, rather than squeezing a label into three lines */
   .setrow {

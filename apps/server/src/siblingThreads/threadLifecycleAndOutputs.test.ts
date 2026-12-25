@@ -4608,7 +4608,7 @@ describe("thread actions across Projects", () => {
       }),
     };
     const started: Array<Record<string, unknown>> = [];
-    const sent: Array<{ readonly threadId: string; readonly prompt: string }> = [];
+    const sent: Array<Parameters<CrossProjectLaunchDeps["send"]>[1]> = [];
     const askApproval = vi.fn(
       async (_summary: string): Promise<"approved" | "denied"> => "approved",
     );
@@ -4726,7 +4726,31 @@ describe("thread actions across Projects", () => {
     });
     expect(lowerNewThread.started[0]).toMatchObject({ level: "auto" });
 
-    // A level named above the caller's asks, and nothing starts on a decline.
+    // A level named above the caller's asks, and the message then says the
+    // person confirmed it, which one sent without asking never does.
+    const input = {
+      windowId,
+      callerThreadId: String(threadId),
+      callerProjectId: String(projectId),
+      projectId: String(workProjectId),
+      mode: "work",
+      strict: false,
+    } as const;
+    const allowed = launchHost("auto");
+    await createCrossProjectLaunch(allowed.deps("auto"))({
+      ...input,
+      threads: [{ title: "Three", level: "full-access", message: "Gather the invoices." }],
+    });
+    expect(allowed.askApproval).toHaveBeenCalledTimes(1);
+    expect(allowed.sent[0]?.sender).toMatchObject({ kind: "thread", confirmedByPerson: true });
+    const unasked = launchHost("auto");
+    await createCrossProjectLaunch(unasked.deps("auto"))({
+      ...input,
+      threads: [{ title: "Four", message: "Gather the invoices." }],
+    });
+    expect(unasked.sent[0]?.sender).not.toHaveProperty("confirmedByPerson");
+
+    // Nothing starts on a decline.
     const above = launchHost("auto");
     above.askApproval.mockImplementation(async () => "denied");
     const declined = await createCrossProjectLaunch(above.deps("auto"))({

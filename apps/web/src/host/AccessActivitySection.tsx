@@ -36,7 +36,7 @@ export function AccessActivitySection({
   if (accessActivityClient === undefined || accessActivity === undefined) return null;
   return (
     <SettingsSection
-      description="Devices added, removed or given another level, newest first, and who did it. Changes a paired device or an agent made to a thread's level or a provider key are listed above it, with Undo."
+      description="Devices added, removed or given another level, and who did it."
       title="Access activity"
     >
       <SettingAnchor landsOn="section" settingId="access-activity">

@@ -9,6 +9,8 @@ import {
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { noticePill } from "../composer/composerNotices.test-support";
 import {
   createNewTaskDrafts,
   discardNewThreadDraft,
@@ -35,6 +37,7 @@ import type {
 } from "@octant/contracts";
 import type { CodeSettings } from "@octant/contracts/code";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
+import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 
 const codeProjectId = "00000000-0000-4000-8000-000000000111" as ProjectId;
 const workProjectId = "00000000-0000-4000-8000-000000000112" as ProjectId;
@@ -169,11 +172,12 @@ describe("DraftThreadWorkspace", () => {
     const view = render(draft(true));
     const field = () => screen.getByRole("textbox", { name: "First message" });
     await user.type(field(), "Plan a ski trip");
-    await user.click(screen.getByRole("button", { name: "Tools off" }));
-    expect(screen.getByRole("button", { name: "Tools off" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    // Off is a choice in the plus menu, and the strip says it only while it is on.
+    expect(screen.queryByRole("button", { name: /Tools off/ })).toBeNull();
+    await chooseFromPlus(user, "Turn tools off");
+    expect(await screen.findByRole("button", { name: "Tools off, turn tools on" })).toBeVisible();
+    // The strip names the place as it did a moment ago, folder glyph and all.
+    expect(document.querySelector(".composer-place .project-mark[data-neutral]")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Project:/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreate).toHaveBeenCalledWith("Plan a ski trip", drafts.readToolsOff(scope)?.selection);
@@ -185,11 +189,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("button", { name: "Create thread" })).toBeDisabled();
     expect(drafts.read(scope)).toBe("Plan a ski trip");
     restored.rerender(draft(true));
-    expect(screen.getByRole("button", { name: "Tools off" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(screen.getByRole("button", { name: "Tools off" }));
+    await user.click(await screen.findByRole("button", { name: "Tools off, turn tools on" }));
     expect(drafts.readToolsOff(scope)).toBeUndefined();
     expect(drafts.read(scope)).toBe("Plan a ski trip");
   });
@@ -372,7 +372,7 @@ describe("DraftThreadWorkspace", () => {
       expect(screen.queryByText(/Project overrides/)).toBeNull();
     });
 
-    it("refreshes the draft's model roles after editing them in the Settings sheet", async () => {
+    it("refreshes the draft's model roles after editing them in Settings", async () => {
       const { props, coordinator, modelRouting } = draft(settings());
       const { rerender } = render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
       expect(await screen.findByText(/coordinator’s model by default/)).toBeVisible();
@@ -427,29 +427,21 @@ describe("DraftThreadWorkspace", () => {
         .compareDocumentPosition(screen.getByRole("group", { name: "Suggested prompts" })),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
-  it("puts the context chips in the integrated top strip and the model in the bottom row inside the composer card", () => {
+  it("names the Project and the model in one strip under the prompt, inside the composer's box", () => {
     const { container } = render(<DraftThreadWorkspace {...baseProps} />);
-    const surface = container.querySelector(".thread-composer__surface");
-    const topContext = surface?.querySelector(".composer-top-context") ?? null;
-    const row = surface?.querySelector(".composer-row") ?? null;
-    const contextBar = container.querySelector(".composer-tray");
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus();
-    expect(
-      screen.getByRole("button", { name: "Provider and model" }).closest(".composer-row"),
-    ).toBe(row);
-    expect(contextBar).not.toBeNull();
-    // Destination context sits in the hairline-divided top strip above the
-    // prompt, and the model sits in the bottom control bar inside the card.
-    expect(surface).toContainElement(contextBar as HTMLElement);
-    expect(topContext).toContainElement(contextBar as HTMLElement);
-    expect(
-      contextBar?.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(
-      contextBar?.compareDocumentPosition(
-        screen.getByRole("button", { name: "Provider and model" }),
-      ),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const surface = container.querySelector<HTMLElement>(".thread-composer__surface");
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    const project = screen.getByRole("button", { name: /^Project:/ });
+    const model = screen.getByRole("button", { name: "Provider and model" });
+    expect(prompt).toHaveFocus();
+    expect(surface).toContainElement(strip);
+    expect(strip).toContainElement(project);
+    expect(strip).toContainElement(model);
+    expect(strip).not.toContainElement(prompt);
+    // Where it runs reads before how it runs, and both follow the prompt.
+    expect(prompt.compareDocumentPosition(strip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(project.compareDocumentPosition(model)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("uses the shared welcome question on a Chat draft", () => {
@@ -605,7 +597,7 @@ describe("DraftThreadWorkspace", () => {
     }
   });
 
-  it("draws New thread as a heading, a composer, its scope row and four suggestions, and no list or card", async () => {
+  it("draws New thread as a heading, a composer with its strip and four suggestions, and no list or card", async () => {
     const { container } = render(
       <DraftThreadWorkspace
         {...baseProps}
@@ -629,7 +621,7 @@ describe("DraftThreadWorkspace", () => {
     expect(column[0]?.querySelector("button")).toBeNull();
     expect(column[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
     expect(column[1]).toContainElement(
-      screen.getByRole("group", { name: "Where the thread runs" }),
+      screen.getByRole("group", { name: "Where and how the thread runs" }),
     );
     const suggestions = screen.getByRole("group", { name: "Suggested prompts" });
     expect(
@@ -892,7 +884,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByRole("region", { name: "Environment details" })).toBeNull();
   });
 
-  it("shows project context in the context strip", async () => {
+  it("shows the Project, the branch and the access in the strip", async () => {
     const user = userEvent.setup();
     render(
       <DraftThreadWorkspace
@@ -902,7 +894,6 @@ describe("DraftThreadWorkspace", () => {
         projects={[{ ...projects[0], id: codeProjectId, name: "my-repo" } as ProjectSummary]}
         projectName="my-repo"
         branchName="feature/test"
-        approvalLabel="Approval gated"
       />,
     );
     expect(screen.getAllByText("my-repo").length).toBeGreaterThan(0);
@@ -1139,6 +1130,42 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
   });
 
+  it.each(["chat", "work", "code"] as const)(
+    "says a %s refusal again when Send meets the same one after it was dismissed",
+    async (mode) => {
+      const user = userEvent.setup();
+      const refusal = "This computer cannot start a thread here.";
+      // The window takes its last message back and refuses in one step.
+      function Window() {
+        const [error, setError] = useState<string>();
+        return (
+          <DraftThreadWorkspace
+            {...baseProps}
+            {...(error === undefined ? {} : { errorMessage: error })}
+            mode={mode}
+            onCreateThread={() => {
+              setError(undefined);
+              setError(refusal);
+              return false;
+            }}
+            projects={projects}
+            {...(mode === "chat"
+              ? {}
+              : { projectId: projects.find((project) => project.type === mode)?.id as ProjectId })}
+          />
+        );
+      }
+      render(<Window />);
+      await user.type(screen.getByRole("textbox", { name: "First message" }), "Start this{Enter}");
+      expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+      await user.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      await user.type(screen.getByRole("textbox", { name: "First message" }), "{Enter}");
+      expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+    },
+  );
+
   it.each(["code", "work"] as const)(
     "preserves the %s first prompt and exposes retry plus Project choices after a failed first turn",
     async (mode) => {
@@ -1192,15 +1219,14 @@ describe("DraftThreadWorkspace", () => {
         />,
       );
 
-      // The first turn's status is a card above the box, with its Cancel.
+      // The first turn's status is the pill under the box, with its Cancel.
       // It is shown for the whole first turn (one mount, one unmount per
-      // creation) and carries an action, so it stays a named card.
+      // creation) and carries an action, so it is named and not the line.
       const status = screen.getByRole("status", { name: "First-turn status" });
       expect(status).toHaveTextContent("Checking the authoritative receipt");
-      const card = status.closest(".composer-notices");
-      expect(card).not.toBeNull();
-      expect(card).toContainElement(screen.getByRole("button", { name: "Cancel first turn" }));
-      expect(card?.nextElementSibling).toHaveClass("thread-composer__surface");
+      const slot = status.closest(".composer-notices");
+      expect(slot).toContainElement(screen.getByRole("button", { name: "Cancel first turn" }));
+      expect(slot?.previousElementSibling).toHaveClass("thread-composer__surface");
       expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Pending draft");
       await user.click(screen.getByRole("button", { name: "Cancel first turn" }));
       expect(onCancelFirstTurn).toHaveBeenCalledOnce();
@@ -1220,7 +1246,7 @@ describe("DraftThreadWorkspace", () => {
         />,
       );
 
-      // Passing by itself and with no action: the line, not a card, and the
+      // Passing by itself and with no action: the line, not the pill, and the
       // status region still carries its name.
       const status = screen.getByRole("status", { name: "First-turn status" });
       expect(status).toHaveTextContent("Checking the authoritative receipt…");
@@ -1283,9 +1309,8 @@ describe("DraftThreadWorkspace", () => {
     const view = render(<DraftThreadWorkspace {...props} projects={[]} />);
     const provider = screen.getByRole("button", { name: "Set up a provider" });
     expect(provider).toHaveAttribute("data-variant", "default");
-    expect(screen.getByRole("button", { name: "Project: Choose a Project" })).toHaveAttribute(
-      "data-variant",
-      "ghost",
+    expect(screen.getByRole("button", { name: "Project: Choose a Project" })).not.toHaveAttribute(
+      "data-needed",
     );
     expect(screen.queryByRole("button", { name: "Add a folder" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Suggested prompts" })).toBeNull();
@@ -1308,7 +1333,9 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByText(/Choose a Project before sending/)).toBeVisible();
     expect(screen.queryByRole("group", { name: "Suggested prompts" })).toBeNull();
     const selector = screen.getByRole("button", { name: "Project: Choose a Project" });
-    expect(selector).toHaveAttribute("data-variant", "outline");
+    // With a model at hand the Project is what is left to choose.
+    expect(selector).toHaveAttribute("data-variant", "ghost");
+    expect(selector).toHaveAttribute("data-needed");
     await user.click(selector);
     expect(screen.getByText(/A Git repository is required/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Threads settings" }));
@@ -2062,7 +2089,7 @@ describe("DraftThreadWorkspace", () => {
     };
   }
 
-  it("keeps Project on the tray and offers GitHub inside the Project menu", async () => {
+  it("keeps Project in the strip and offers GitHub inside the Project menu", async () => {
     const user = userEvent.setup();
     render(
       <DraftThreadWorkspace
@@ -2100,7 +2127,9 @@ describe("DraftThreadWorkspace", () => {
 
     const project = screen.getByRole("button", { name: "Project: Octant" });
     expect(screen.getByRole("heading", { level: 1 })).not.toContainElement(project);
-    expect(project.closest(".composer-tray")).not.toBeNull();
+    expect(screen.getByRole("group", { name: "Where and how the thread runs" })).toContainElement(
+      project,
+    );
 
     await user.click(project);
     await user.click(screen.getByRole("option", { name: "Add Project from folder…" }));
@@ -2192,11 +2221,12 @@ describe("DraftThreadWorkspace", () => {
         })}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Create from…" }));
-    expect(screen.getByRole("tab", { name: "GitHub" })).toBeVisible();
+    await chooseFromPlus(user, "Create from…");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "GitHub" })).toBeVisible());
   });
 
   it("hides Create from when the GitHub plugin is disabled", async () => {
+    const user = userEvent.setup();
     render(
       <DraftThreadWorkspace
         {...baseProps}
@@ -2210,10 +2240,11 @@ describe("DraftThreadWorkspace", () => {
         githubPluginEnabled={false}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Create from…" })).toBeNull();
+    expect(await plusMenuRows(user)).not.toContain("Create from…");
   });
 
   it("hides Create from when issues-read is unavailable", async () => {
+    const user = userEvent.setup();
     render(
       <DraftThreadWorkspace
         {...baseProps}
@@ -2222,7 +2253,7 @@ describe("DraftThreadWorkspace", () => {
         })}
       />,
     );
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Create from…" })).toBeNull());
+    await waitFor(async () => expect(await plusMenuRows(user)).not.toContain("Create from…"));
   });
 
   it("shows the Create from Linear tab when list-issues is available", async () => {
@@ -2234,11 +2265,12 @@ describe("DraftThreadWorkspace", () => {
         linearPluginEnabled={true}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Create from…" }));
-    expect(screen.getByRole("tab", { name: "Linear" })).toBeVisible();
+    await chooseFromPlus(user, "Create from…");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Linear" })).toBeVisible());
   });
 
   it("hides Create from when the Linear plugin is disabled even if a client exists", async () => {
+    const user = userEvent.setup();
     render(
       <DraftThreadWorkspace
         {...baseProps}
@@ -2246,7 +2278,7 @@ describe("DraftThreadWorkspace", () => {
         linearPluginEnabled={false}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Create from…" })).toBeNull();
+    expect(await plusMenuRows(user)).not.toContain("Create from…");
   });
 
   it("attaches only a Linear node id when creating from a Linear issue", async () => {
@@ -2260,7 +2292,7 @@ describe("DraftThreadWorkspace", () => {
         onCreateThread={onCreateThread}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Create from…" }));
+    await chooseFromPlus(user, "Create from…");
     await user.click(await screen.findByRole("tab", { name: "Linear" }));
     await user.click(
       await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
@@ -2340,7 +2372,7 @@ describe("DraftThreadWorkspace", () => {
           windowCapability="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         />,
       );
-      await user.click(await screen.findByRole("button", { name: "Create from…" }));
+      await chooseFromPlus(user, "Create from…");
       await user.click(await screen.findByRole("tab", { name: "Terminal" }));
       await user.click(
         await screen.findByRole("button", { name: /Changelog for the release.*Codex · 2h ago/ }),
@@ -2384,7 +2416,7 @@ describe("DraftThreadWorkspace", () => {
         linearPluginEnabled={true}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Create from…" }));
+    await chooseFromPlus(user, "Create from…");
     await user.click(await screen.findByRole("tab", { name: "Linear" }));
     await user.click(
       await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
@@ -2413,7 +2445,7 @@ describe("DraftThreadWorkspace", () => {
       </NewTaskDraftsContext.Provider>
     );
     const rendered = render(view);
-    await user.click(await screen.findByRole("button", { name: "Create from…" }));
+    await chooseFromPlus(user, "Create from…");
     await user.click(await screen.findByRole("tab", { name: "Linear" }));
     await user.click(
       await screen.findByRole("button", { name: /ENG-12 Browse issues in the workspace/ }),
@@ -2565,7 +2597,7 @@ describe("Chat draft reasoning", () => {
     expect(onCreateThread.mock.calls[0]?.[13]).toMatchObject({ report: expect.any(Function) });
     expect(prompt).toHaveValue("");
     expect(screen.getByRole("button", { name: "Project: Audit Chat" })).toBeVisible();
-    expect(await screen.findByText(/started\./)).toBeInTheDocument();
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Thread started"));
 
     // Normal Send still omits the stay callback so the window navigates to the thread.
     await user.type(prompt, "Open this chat");

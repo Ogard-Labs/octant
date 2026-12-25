@@ -25,6 +25,7 @@ import {
   type CoordinatorWorkerState,
   type CreateWorkThreadCommand,
   type EventActor,
+  type MessageSender,
   type Project,
   type ProjectId,
   type ProviderExecutionPolicy,
@@ -76,6 +77,7 @@ import {
   type CoordinatorTurn,
   type WorkerOutcome,
 } from "../coordinator/workerOutcome";
+import { coordinatorSender } from "../messageSender/messageSender";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
@@ -161,6 +163,7 @@ export interface WorkCoordinatorServiceOptions {
   readonly startHostTurn: (
     threadId: WorkThreadId,
     prompt: string,
+    sender: MessageSender,
   ) => Promise<
     | { readonly status: "started"; readonly turnId: string }
     | { readonly status: "refused"; readonly message: string }
@@ -1094,7 +1097,11 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     if (created.kind !== "thread-created") {
       return refusedAnswer("unavailable", "The worker thread could not be created.");
     }
-    const started = await this.#options.startHostTurn(created.thread.id, input.call.prompt);
+    const started = await this.#options.startHostTurn(
+      created.thread.id,
+      input.call.prompt,
+      coordinatorSender(input.caller),
+    );
     return {
       result: {
         status: "started",

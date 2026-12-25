@@ -1,4 +1,5 @@
 import type {
+  MessageSender,
   ThreadMessageQueueCommand,
   ThreadMessageQueueHoldReason,
   ThreadMessageQueuePayload,
@@ -52,6 +53,8 @@ export interface ThreadMessageQueueResource {
   readonly scope: ThreadMessageQueueScope;
   readonly messageId: ThreadQueueMessageId;
   readonly payload: ThreadMessageQueuePayload;
+  /** Who wrote the message when it was not the person here; it grants nothing. */
+  readonly sender?: MessageSender;
   readonly privateContextJson?: string;
 }
 
@@ -94,6 +97,8 @@ export interface ThreadMessageQueueModePort {
     readonly messageId: ThreadQueueMessageId;
     readonly codeOperationId?: CodeOperationId;
     readonly payload: ThreadMessageQueuePayload;
+    /** Passed on to the turn, which records it. */
+    readonly sender?: MessageSender;
     readonly binding: string;
     readonly windowId: WindowId;
     readonly privateContextJson?: string;
@@ -118,6 +123,8 @@ export interface ThreadMessageQueueModePort {
     readonly scope: ThreadMessageQueueScope;
     readonly messageId: ThreadQueueMessageId;
     readonly payload: ThreadMessageQueuePayload;
+    /** Passed on to the record of the steered message. */
+    readonly sender?: MessageSender;
     readonly windowId: WindowId;
     /**
      * Called once every check passed and the running turn's runtime is about

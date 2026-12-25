@@ -46,6 +46,7 @@ import { HarnessRetryEventFields } from "./harnessRetry";
 import { personDecides } from "./hostAnswer";
 import { OwnerUnlockPrincipal } from "./hubAndSpokes";
 import { DescribedImageName, ImageDescribedBy } from "./imageDescription";
+import { MessageSender, ThreadSentMessageReceipts } from "./messageSender";
 import {
   ProviderChildActivityEvent,
   ProviderContextBreakdown,
@@ -154,6 +155,8 @@ const ConversationTurnStartedEvent = Schema.Struct({
    * never mint a second turn.
    */
   delivery: Schema.optional(ThreadDeliveryMark),
+  /** Who sent the message, as the host knew it at the start; the person when absent. */
+  sender: Schema.optional(MessageSender),
 });
 
 const ContentEvent = Schema.Struct({
@@ -200,6 +203,8 @@ const ToolEvent = Schema.Struct({
   outsideContent: Schema.optional(ToolOutsideContentMark),
   /** The routine the call set up; the transcript shows what was created. */
   routine: Schema.optional(ThreadRoutineReceipt),
+  /** The messages the call sent to other threads, and what became of each. */
+  sentMessages: Schema.optional(ThreadSentMessageReceipts),
   /** The Canvas version the call previewed; the row draws that version. */
   canvasPreview: Schema.optional(ThreadCanvasPreviewReceipt),
   /** The connector app the call's tool named; the row draws it under the call. */
@@ -502,10 +507,11 @@ const NativeSessionAdoptedEvent = Schema.Struct({
 });
 
 /**
- * The person asked to stop this turn, journaled at the request so a later
- * `interrupted` reads as their cancellation rather than a cut-off. Only an
- * authorized `cancel-provider-turn`/`force-stop-provider-turn` writes it —
- * restart reconciliation and runtime cleanup never do.
+ * Someone asked to stop this turn, journaled at the request so a later
+ * `interrupted` reads as a cancellation rather than a cut-off. Its envelope's
+ * actor says who: the person, or the host for an agent. Only an authorized
+ * `cancel-provider-turn`/`force-stop-provider-turn` writes it — restart
+ * reconciliation and runtime cleanup never do.
  */
 const ConversationTurnStopRequestedEvent = Schema.Struct({
   kind: Schema.Literal("conversation-turn-stop-requested"),

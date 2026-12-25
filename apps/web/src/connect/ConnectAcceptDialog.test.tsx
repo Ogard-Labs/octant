@@ -87,6 +87,8 @@ describe("accepting a device by its code", () => {
       answer: accepts("482 915", { name: "Android device", computer: false }),
     });
     expect(field).toHaveFocus();
+    // The code lets a device in, so Settings never keeps it as unsaved text.
+    expect(field).toHaveAttribute("data-secret");
     expect(within(dialog).getByText("It asked 2 minutes ago.")).toBeVisible();
     await userEvent.type(field, "48291");
     expect(commands).toEqual([]);

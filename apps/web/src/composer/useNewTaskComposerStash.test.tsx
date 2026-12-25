@@ -171,6 +171,20 @@ describe("a new-task composer's stash", () => {
     expect(composerTextWasTyped(result.current.scope, result.current.prompt)).toBe(true);
   });
 
+  it("says a draft was saved for a moment, not over the next message", async () => {
+    vi.useFakeTimers();
+    try {
+      const result = composer("I prefer tabs");
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      await act(async () => result.current.stash.move());
+      expect(result.current.stash.notice?.text).toBe("Draft saved");
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(result.current.stash.notice).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives a draft a button wrote no claim when it is restored", async () => {
     const result = composer("I prefer tabs");
     await stashAndRestore(result);

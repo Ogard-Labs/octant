@@ -47,7 +47,12 @@ describe("ThreadDialogueService", () => {
         threadId: targetThreadId,
         prompt: 'Message from Chat thread "Source Chat":\n\nCheck the parser and report back.',
       }),
-      { windowId, coordinationDepth: 1 },
+      expect.objectContaining({
+        windowId,
+        coordinationDepth: 1,
+        // The words apart from the heading over them, by where they stand in it.
+        sender: { kind: "thread", threadId: sourceThreadId, textAt: { start: 41, end: 74 } },
+      }),
     );
   });
 

@@ -33,7 +33,6 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface UsageDashboardProps {
   readonly client: UsageClient;
-  readonly isNarrow?: boolean;
   readonly showHeading?: boolean;
   readonly sourceControl?: ReactNode;
 }
@@ -258,43 +257,44 @@ export function UsageDashboard(props: UsageDashboardProps) {
             <ChevronDown aria-hidden="true" size={16} />
           )}
         </OctantButton>
-        <span className="surface-toolbar__spacer" />
-        {/* When it was read and how to take it away share the tabs' one
-            toolbar; as a section and a footer line they sat loose between
-            the tables and the delete group. */}
-        <span className="oct-meta usage-dashboard__queried" title={queriedAtLabel(data.queryAt)}>
-          Updated {relativeTimeLabel(data.queryAt)}
-          {data.hasMore ? " · More data available" : ""}
-        </span>
-        <OctantMenu
-          align="end"
-          items={[
-            { label: "Export CSV", value: "csv" },
-            { label: "Export JSON", value: "json" },
-          ]}
-          onValueChange={(value) =>
-            setConfirmAction({ kind: "export", format: value === "json" ? "json" : "csv" })
-          }
-          selectionMode="action"
-          trigger={
-            <>
-              <Download aria-hidden="true" size={16} />
-              <span>Export</span>
-            </>
-          }
-          triggerClassName={octantButtonClassName({ variant: "ghost" })}
-          triggerLabel="Export usage"
-          value=""
-        />
-        <OctantButton
-          aria-label="Refresh usage data"
-          onClick={() => void load()}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <RefreshCw aria-hidden="true" size={16} />
-        </OctantButton>
+        <div className="usage-toolbar__end">
+          {/* When it was read and how to take it away share the tabs' one
+              toolbar; as a section and a footer line they sat loose between
+              the tables and the delete group. */}
+          <span className="oct-meta usage-dashboard__queried" title={queriedAtLabel(data.queryAt)}>
+            Updated {relativeTimeLabel(data.queryAt)}
+            {data.hasMore ? " · More data available" : ""}
+          </span>
+          <OctantMenu
+            align="end"
+            items={[
+              { label: "Export CSV", value: "csv" },
+              { label: "Export JSON", value: "json" },
+            ]}
+            onValueChange={(value) =>
+              setConfirmAction({ kind: "export", format: value === "json" ? "json" : "csv" })
+            }
+            selectionMode="action"
+            trigger={
+              <>
+                <Download aria-hidden="true" size={16} />
+                <span>Export</span>
+              </>
+            }
+            triggerClassName={octantButtonClassName({ variant: "ghost" })}
+            triggerLabel="Export usage"
+            value=""
+          />
+          <OctantButton
+            aria-label="Refresh usage data"
+            onClick={() => void load()}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <RefreshCw aria-hidden="true" size={16} />
+          </OctantButton>
+        </div>
       </div>
 
       <UsageFilters filter={filter} onChange={setFilter} open={filtersOpen} />
@@ -341,7 +341,6 @@ export function UsageDashboard(props: UsageDashboardProps) {
 
       {data.turnMetrics === undefined || data.turnMetrics.turns.length === 0 ? null : (
         <UsageThreadMetrics
-          isNarrow={props.isNarrow ?? false}
           scopedToThread={filter.subjectAggregateId !== undefined}
           summary={data.turnMetrics}
         />
@@ -381,7 +380,6 @@ export function UsageDashboard(props: UsageDashboardProps) {
             view={activityView}
             onViewChange={setActivityView}
             series={activitySeries}
-            isNarrow={props.isNarrow ?? false}
           />
 
           {data.topConsumers.length > 0 ? (
@@ -790,7 +788,6 @@ interface ActivitySectionProps {
     readonly output: number;
     readonly requests: number;
   }>;
-  readonly isNarrow: boolean;
 }
 
 function ActivityChart({
@@ -895,7 +892,7 @@ function ActivityChart({
   );
 }
 
-function ActivitySection({ view, onViewChange, series, isNarrow }: ActivitySectionProps) {
+function ActivitySection({ view, onViewChange, series }: ActivitySectionProps) {
   return (
     <section aria-label="Activity" className="surface-section usage-dashboard__section">
       <div className="usage-dashboard__section-header">
@@ -915,10 +912,7 @@ function ActivitySection({ view, onViewChange, series, isNarrow }: ActivitySecti
       </div>
       <div className="usage-dashboard__table-card">
         <ActivityChart series={series} view={view} />
-        <table
-          aria-label={`${view} activity`}
-          className={`usage-dashboard__table${isNarrow ? " usage-dashboard__table--narrow" : ""}`}
-        >
+        <table aria-label={`${view} activity`} className="usage-dashboard__table">
           <thead>
             <tr>
               <th scope="col">{view === "weekly" ? "Week of" : "Date"}</th>

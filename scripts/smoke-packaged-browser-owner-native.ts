@@ -55,12 +55,10 @@ export const endpointContinueReady = (snapshot: string): boolean =>
 // Add endpoint opens Add provider on its endpoint choices, where Next stays
 // off until a card is chosen. A press on it while off is refused, not retried.
 export const endpointNextReady = (snapshot: string): boolean => singleReadyButton(snapshot, "Next");
-// The sidebar can already be visible while the Settings sheet is leaving
-// the tree. Wait for the sheet or narrow Settings page to close before input.
+// Settings stands beside the threads, so New thread is there while it is open
+// and leaves it.
 export const newThreadEntryReady = (snapshot: string): boolean =>
-  namedControlRows(snapshot, "AXButton", (name) => name === "New thread").length === 1 &&
-  !snapshot.includes("| Close Settings |") &&
-  !snapshot.includes("Back to app");
+  namedControlRows(snapshot, "AXButton", (name) => name === "New thread").length === 1;
 // The rail's foot is the person's face. It opens a menu, so it reads as a
 // pop-up button, and its aria-label names it.
 export const accountMenuName = (snapshot: string): string | undefined => {
@@ -1175,20 +1173,6 @@ end run`;
             (s) => !s.includes("Check and add") && !hasNamedControl(s, "AXButton", "Continue"),
           );
           if (projectPickerDiscovery) {
-            // Settings is a sheet over the app in a wide window, left by its
-            // own "Close Settings" control; in a narrow window it is still the
-            // page with "Back to app". The route waited for "Back to app"
-            // alone and never settled once Settings opened as a sheet.
-            const settings = await wait(
-              "leave-settings",
-              (s) => s.includes("| Close Settings |") || s.includes("Back to app"),
-            );
-            if (settings.includes("| Close Settings |")) {
-              await native("click", "Close Settings");
-            } else {
-              await native("reveal", "Back to app");
-              await native("click", "Back to app");
-            }
             await wait("new-thread-entry", newThreadEntryReady);
             await native("reveal", "New thread");
             await native("click", "New thread");

@@ -31,6 +31,7 @@ import {
   type WindowId,
   type WorkThread,
   type WorkTurnState,
+  type MessageSender,
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import {
@@ -55,6 +56,13 @@ import {
   type ImageJob,
 } from "@octant/contracts";
 import { browserCaptureExportAttachments, generatedImageExportAttachments } from "@octant/domain";
+import {
+  copiedTurnSender,
+  HOST_CARRIED_ON,
+  readableMessageSender,
+  sharedMessageWords,
+  steeredMessageSender,
+} from "@octant/domain/message-sender-policy";
 import { redactHostSecretsInValue } from "./process/secretRedaction";
 
 import { buildThreadSnapshot, MAX_CHANGE_BYTES } from "./threadShareSnapshot";
@@ -63,17 +71,52 @@ const IN_PROGRESS = new Set(["queued", "streaming", "waiting", "running", "accep
 const MAX_CODE_EXPORT_CONVERSATION_PAGES = 100;
 const decodeCut = Schema.decodeUnknownSync(UtcTimestamp);
 
+/** A message as an export writes it, from what sent it and the prompt the host stored. */
+type WriteMessage = (
+  sender: MessageSender | undefined,
+  prompt: string,
+) => Pick<ThreadExportTranscriptEntry, "text" | "sender">;
+
 /**
- * The person's messages a running turn took in, as that turn's user lines at
- * the times they were sent. They are journaled beside the turn, not in it, so
- * an export that read only the turn would leave out what the person said.
+ * For the person's own file: another sender's own words, without the frame the
+ * host put them in, and what sent them, never as the person's. The sentence
+ * for a message whose text the host never kept names the thread that left it.
+ */
+const sentWords: WriteMessage = (sender, prompt) =>
+  sender === undefined
+    ? { text: prompt }
+    : {
+        text:
+          sender.textNotKept === true
+            ? HOST_CARRIED_ON
+            : (readableMessageSender(sender, prompt).text ?? prompt),
+        sender: sender.kind,
+      };
+
+/** For a copy other people read: as above, without a sentence of the host's own. */
+const sharedWords: WriteMessage = (sender, prompt) =>
+  sender === undefined
+    ? { text: prompt }
+    : { text: sharedMessageWords(sender, prompt) ?? prompt, sender: sender.kind };
+
+/**
+ * For a model, and for a thread that moves to another computer: the prompt as
+ * the host stored it. Its frame is all that says an agent wrote the words.
+ */
+const storedPrompt: WriteMessage = (_sender, prompt) => ({ text: prompt });
+
+/**
+ * The messages a running turn took in, as that turn's user lines at the times
+ * they were sent. They are journaled beside the turn, not in it, so
+ * an export that read only the turn would leave them out.
  */
 function steeredEntries(
   steered: WorkTurnState["steeredMessages"],
+  write: WriteMessage,
 ): ReadonlyArray<ThreadExportTranscriptEntry> {
   return (steered ?? []).map((message) => ({
     role: "user",
-    text: message.body,
+    ...write(steeredMessageSender(message), message.body),
     occurredAt: message.steeredAt,
     status: "completed",
   }));
@@ -244,10 +287,15 @@ export class ThreadExportService {
     this.#toolCalls = options.toolCalls;
   }
 
+  /**
+   * `storedPrompts` writes each message as the host stored it, for a hand-off
+   * a model writes and a thread that moves, instead of as a person reads it.
+   */
   async exportThread(
     windowId: WindowId,
     actorKind: ThreadExportActorKind,
     input: unknown,
+    options: { readonly storedPrompts?: true } = {},
   ): Promise<ThreadExportOutcome> {
     const authorization = authorizeThreadExportActor(actorKind);
     if (authorization.kind === "denied") {
@@ -257,7 +305,8 @@ export class ThreadExportService {
     // tool-call records, so an export it asks for must not carry their page
     // addresses and titles, or what a tool was given and returned, either.
     const withCaptures = actorKind === "local-window";
-    return this.#export(windowId, input, withCaptures, false);
+    const write = options.storedPrompts === true ? storedPrompt : sentWords;
+    return this.#export(windowId, input, withCaptures, false, write);
   }
 
   /**
@@ -275,7 +324,7 @@ export class ThreadExportService {
     if (actorKind !== "local-window") {
       return decodeThreadExportOutcome({ kind: "refused", reason: "unauthorized" });
     }
-    return this.#export(windowId, input, true, true);
+    return this.#export(windowId, input, true, true, sentWords);
   }
 
   async shareSnapshot(windowId: WindowId, input: unknown) {
@@ -283,8 +332,8 @@ export class ThreadExportService {
     const changes: string[] = [];
     const source =
       request.mode === "code"
-        ? await this.#assembleCode(windowId, request.threadId, false, false, changes)
-        : await this.#assemble(windowId, request, false, false);
+        ? await this.#assembleCode(windowId, request.threadId, false, false, sharedWords, changes)
+        : await this.#assemble(windowId, request, false, false, sharedWords);
     if (!source) return undefined;
     const bundle = buildThreadExportBundle(redactHostSecretsInValue(source));
     if (threadExportContainsForbiddenKey(bundle)) return undefined;
@@ -306,6 +355,7 @@ export class ThreadExportService {
     input: unknown,
     withCaptures: boolean,
     hostExportScope: boolean,
+    write: WriteMessage,
   ): Promise<ThreadExportOutcome> {
     let request: ThreadExportRequest;
     try {
@@ -313,7 +363,7 @@ export class ThreadExportService {
     } catch {
       return decodeThreadExportOutcome({ kind: "refused", reason: "not-found" });
     }
-    const source = await this.#assemble(windowId, request, withCaptures, hostExportScope);
+    const source = await this.#assemble(windowId, request, withCaptures, hostExportScope, write);
     return this.#bundle(source);
   }
 
@@ -321,7 +371,15 @@ export class ThreadExportService {
   // reviewed text. They must never become part of an ordinary export.
   async codeForMove(windowId: WindowId, threadId: CodeThreadId) {
     const turns: Array<CodeConversationPage["turns"][number]> = [];
-    const source = await this.#assembleCode(windowId, threadId, true, false, undefined, turns);
+    const source = await this.#assembleCode(
+      windowId,
+      threadId,
+      true,
+      false,
+      storedPrompt,
+      undefined,
+      turns,
+    );
     return { exported: this.#bundle(source), turns };
   }
 
@@ -376,19 +434,21 @@ export class ThreadExportService {
     request: ThreadExportRequest,
     withCaptures: boolean,
     hostExportScope: boolean,
+    write: WriteMessage,
   ): Promise<ThreadExportSource | undefined> {
     if (request.mode === "chat")
-      return this.#assembleChat(request.threadId, withCaptures, hostExportScope);
+      return this.#assembleChat(request.threadId, withCaptures, hostExportScope, write);
     if (request.mode === "work") {
-      return this.#assembleWork(windowId, request.threadId, withCaptures, hostExportScope);
+      return this.#assembleWork(windowId, request.threadId, withCaptures, hostExportScope, write);
     }
-    return this.#assembleCode(windowId, request.threadId, withCaptures, hostExportScope);
+    return this.#assembleCode(windowId, request.threadId, withCaptures, hostExportScope, write);
   }
 
   #assembleChat(
     threadId: ThreadExportId,
     withCaptures: boolean,
     hostExportScope = false,
+    write: WriteMessage = sentWords,
   ): ThreadExportSource | undefined {
     const chat = hostExportScope ? (this.#hostExportChat ?? this.#chat) : this.#chat;
     const view = chat.read(threadId);
@@ -420,7 +480,7 @@ export class ThreadExportService {
       } else {
         entries.push({
           role: "user",
-          text: user.body,
+          ...write(copiedTurnSender(turn), user.body),
           occurredAt: turn.createdAt,
           status: "completed",
         });
@@ -443,7 +503,7 @@ export class ThreadExportService {
           status: transcriptStatus(attempt.outcome, missing),
         });
       }
-      entries.push(...steeredEntries(turn.steeredMessages));
+      entries.push(...steeredEntries(turn.steeredMessages, write));
     }
     const attachments: ThreadExportAttachment[] = [
       ...view.attachments.map((attachment) => ({
@@ -504,6 +564,7 @@ export class ThreadExportService {
     threadId: ThreadExportId,
     withCaptures: boolean,
     hostExportScope: boolean,
+    write: WriteMessage,
   ): Promise<ThreadExportSource | undefined> {
     const read =
       hostExportScope && this.#hostExportWork !== undefined
@@ -521,11 +582,11 @@ export class ThreadExportService {
       if (turn.transcript.length === 0) {
         entries.push({
           role: "user",
-          text: turn.prompt,
+          ...write(copiedTurnSender(turn), turn.prompt),
           occurredAt: turn.acceptedAt,
           status: "completed",
         });
-        entries.push(...steeredEntries(turn.steeredMessages));
+        entries.push(...steeredEntries(turn.steeredMessages, write));
         if (turn.response !== undefined && turn.response.length > 0) {
           entries.push({
             role: "assistant",
@@ -541,16 +602,18 @@ export class ThreadExportService {
       for (const line of turn.transcript) {
         entries.push({
           role: line.role,
-          text: line.text,
+          ...(line.role === "user"
+            ? write(copiedTurnSender(turn), line.text)
+            : { text: line.text }),
           occurredAt: line.role === "user" ? turn.acceptedAt : turn.updatedAt,
           status: transcriptStatus(line.status ?? turn.status, false),
         });
         if (!steered && line.role === "user") {
-          entries.push(...steeredEntries(turn.steeredMessages));
+          entries.push(...steeredEntries(turn.steeredMessages, write));
           steered = true;
         }
       }
-      if (!steered) entries.push(...steeredEntries(turn.steeredMessages));
+      if (!steered) entries.push(...steeredEntries(turn.steeredMessages, write));
     }
     const attachments = this.#threadAttachments(threadId, withCaptures);
     const completion =
@@ -588,6 +651,7 @@ export class ThreadExportService {
     threadId: ThreadExportId,
     withCaptures: boolean,
     hostExportScope: boolean,
+    write: WriteMessage,
     changes?: string[],
     moveTurns?: Array<CodeConversationPage["turns"][number]>,
   ): Promise<ThreadExportSource | undefined> {
@@ -605,6 +669,7 @@ export class ThreadExportService {
       windowId,
       decodeCodeThreadId(threadId),
       hostCode,
+      write,
       changes,
       moveTurns,
     );
@@ -652,6 +717,7 @@ export class ThreadExportService {
     windowId: WindowId,
     threadId: CodeThreadId,
     hostCode: ThreadExportHostCodePort | undefined,
+    write: WriteMessage,
     changes?: string[],
     collected: Array<CodeConversationPage["turns"][number]> = [],
   ): Promise<{
@@ -703,12 +769,12 @@ export class ThreadExportService {
       else {
         entries.push({
           role: "user",
-          text: prompt,
+          ...write(copiedTurnSender(turn), prompt),
           occurredAt: turn.startedAt,
           status: "completed",
         });
       }
-      entries.push(...steeredEntries(turn.steeredMessages));
+      entries.push(...steeredEntries(turn.steeredMessages, write));
       if (turn.status !== "completed") continue;
       const response = await this.#readEvidenceText(
         windowId,

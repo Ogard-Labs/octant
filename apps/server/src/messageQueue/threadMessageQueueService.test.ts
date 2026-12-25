@@ -235,6 +235,8 @@ describe("durable ordinary thread queue", () => {
     const queued = await snapshot(before.service);
     expect(queued.items).toHaveLength(1);
     expect(queued.items[0]?.payload?.prompt).toContain("Do not blindly repeat operations");
+    // Octant wrote the words, though the person asked for the turn.
+    expect(queued.items[0]?.sender).toMatchObject({ kind: "wake", confirmedByPerson: true });
     const path = before.database;
     before.close();
     const after = fixture(port(), path);
@@ -420,6 +422,58 @@ describe("durable ordinary thread queue", () => {
     expect(
       f.connection.prepare("SELECT message_id FROM thread_message_queue_content").all(),
     ).toEqual([]);
+  });
+  it("keeps who sent a queued message through an edit and passes it on with the message", async () => {
+    const steer = vi.fn<NonNullable<ThreadMessageQueueModePort["steer"]>>(async () => "steered");
+    const f = fixture({ ...port(), steer });
+    f.p.setInspection({
+      status: "busy",
+      binding: "authorized-target",
+      tail: { id: "running", status: "active" },
+    });
+    const words = "Skip the drafts.";
+    const framed = `From another thread:\n\n${words}`;
+    const sender = {
+      kind: "thread",
+      threadId: randomUUID(),
+      textAt: { start: framed.length - words.length, end: framed.length },
+    } as const;
+    const first = { ...enqueue(0, randomUUID(), framed), timing: "next-turn" as const };
+    await f.service.execute(windowId, first, sender);
+    await f.service.execute(windowId, { ...enqueue(1), timing: "next-turn" as const });
+    const [fromThread, fromPerson] = (await snapshot(f.service)).items;
+    expect(fromThread?.sender).toEqual({
+      kind: "thread",
+      threadId: sender.threadId,
+      text: words,
+    });
+    expect(fromPerson).not.toHaveProperty("sender");
+
+    // The edit box holds the framed prompt: the frame does not become their words.
+    await f.service.execute(
+      windowId,
+      command("edit", 2, { messageId: first.messageId, prompt: `${framed} Then lint.` }),
+    );
+    expect((await snapshot(f.service)).items[0]?.sender?.text).toBe(`${words} Then lint.`);
+    await f.service.execute(
+      windowId,
+      command("edit", 3, { messageId: first.messageId, prompt: "Skip them all." }),
+    );
+    expect((await snapshot(f.service)).items[0]?.sender?.text).toBe("Skip them all.");
+    await f.service.execute(windowId, command("send-now", 4, { messageId: first.messageId }));
+    await f.service.tick();
+    await vi.waitFor(() => expect(steer).toHaveBeenCalledOnce());
+    expect(steer.mock.calls[0]?.[0].sender).toEqual({
+      kind: "thread",
+      threadId: sender.threadId,
+    });
+  });
+  it("queues nothing when it cannot record who sent the message", async () => {
+    const f = fixture();
+    await expect(
+      f.service.execute(windowId, enqueue(), { kind: "thread", threadId: "no thread" }),
+    ).resolves.toMatchObject({ status: "refused", reason: "admission-refused" });
+    expect((await snapshot(f.service)).items).toEqual([]);
   });
   it("stores the request an artifact command stands for, and refuses a bare one that opens the thread's own artifact", async () => {
     let deck: { readonly canvasId: string; readonly title: string } | undefined;

@@ -106,7 +106,15 @@ export function ComposerContextMeter() {
     setOpen(true);
   }, [scope.openNonce, scope.visible]);
 
-  if (!scope.visible) return null;
+  // Beside another thread the ring's place is kept once this pane has rested:
+  // the strip ends with the ring, so without it Access and the model moved
+  // 32px between the press that chose the pane and its release.
+  const [placeKept, setPlaceKept] = useState(scope.resting);
+  if (scope.resting && !placeKept) setPlaceKept(true);
+  const place = placeKept ? (
+    <span aria-hidden="true" className="composer-context-meter composer-context-meter--place" />
+  ) : null;
+  if (!scope.visible) return scope.resting ? place : null;
 
   const windowModel = snapshot === undefined ? undefined : contextWindowModel(snapshot);
   const health = snapshot === undefined ? undefined : snapshot.next.plan.health;
@@ -135,7 +143,7 @@ export function ComposerContextMeter() {
     (fallback !== undefined && fallbackHoldsValue(fallback)) ||
     offer.kind === "available" ||
     (compaction !== undefined && compactionStatusText(compaction) !== undefined);
-  if (!holdsValue && !open && !inspecting && confirming === undefined) return null;
+  if (!holdsValue && !open && !inspecting && confirming === undefined) return place;
   const limitAlertText =
     limitAlert === undefined
       ? ""
@@ -351,7 +359,7 @@ function CompactControls(props: {
  * spinner because its track was barely visible and the arc wore the secondary
  * ink, so a short arc looked like something turning rather than filling.
  */
-function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
+export function UsageRing(props: { readonly alert: boolean; readonly usedPercent: number }) {
   const centre = RING_SIZE / 2;
   return (
     <svg

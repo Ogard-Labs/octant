@@ -16,7 +16,7 @@ export function workflowRunNotice(input: {
     tone: "neutral",
     text: `This turn belongs to the workflow run ${input.workflow}. Continue it from the run.`,
     action: (
-      <OctantButton onClick={input.onOpenRun} size="sm" type="button">
+      <OctantButton onClick={input.onOpenRun} size="sm" type="button" variant="secondary">
         Open run
       </OctantButton>
     ),

@@ -1,7 +1,9 @@
-import { act, render, screen } from "@testing-library/react";
-import { useRef, useState } from "react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useRef, useState, type RefObject } from "react";
 import { describe, expect, it } from "vitest";
-import { CardFootProvider, InCardFoot, useCardFoot } from "./cardFoot";
+import { AskStack, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { CardFootProvider, InCardFoot, useCardFoot, type CardFootSlots } from "./cardFoot";
 
 function Foot(props: { readonly card: boolean; readonly hidden?: boolean }) {
   const frame = useRef<HTMLElement>(null);
@@ -15,16 +17,39 @@ function Foot(props: { readonly card: boolean; readonly hidden?: boolean }) {
           </section>
         ) : null}
       </div>
-      <section aria-label="Composer" ref={frame}>
-        <CardFootProvider value={slots}>
-          <InCardFoot slot="note">
-            <NoteField />
-          </InCardFoot>
-          <InCardFoot slot="queue">
-            <p>2 messages in queue</p>
-          </InCardFoot>
-        </CardFootProvider>
-      </section>
+      <Composer frame={frame} slots={slots} />
+    </div>
+  );
+}
+
+function Composer(props: {
+  readonly frame: RefObject<HTMLElement | null>;
+  readonly slots: CardFootSlots | undefined;
+}) {
+  return (
+    <section aria-label="Composer" ref={props.frame}>
+      <CardFootProvider value={props.slots}>
+        <InCardFoot slot="note">
+          <NoteField />
+        </InCardFoot>
+        <InCardFoot slot="queue">
+          <p>2 messages in queue</p>
+        </InCardFoot>
+      </CardFootProvider>
+    </section>
+  );
+}
+
+/** The same foot under the stack the threads use, whose card the person can fold. */
+function FoldableFoot() {
+  const frame = useRef<HTMLElement>(null);
+  const slots = useCardFoot(frame, true);
+  return (
+    <div>
+      <AskStack>
+        <OctantApprovalCard label="Permission" summary="Run the tests?" />
+      </AskStack>
+      <Composer frame={frame} slots={slots} />
     </div>
   );
 }
@@ -54,6 +79,25 @@ describe("the rows a composer lends to the card that waits", () => {
     expect(composer).toHaveTextContent("2 messages in queue");
     rerender(<Foot card hidden />);
     expect(composer).toHaveTextContent("2 messages in queue");
+  });
+
+  it("folds the note away with the request, keeping its words, and gives the queue back to the composer", async () => {
+    const user = userEvent.setup();
+    render(<FoldableFoot />);
+    const composer = screen.getByRole("region", { name: "Composer" });
+    const card = () => screen.getByRole("group", { name: "Permission" });
+    const note = () => screen.queryByRole("textbox", { name: "Note for the agent" });
+    await waitFor(() => expect(card()).toContainElement(note()));
+    await user.type(note()!, "Skip the slow ones");
+    await user.click(screen.getByRole("button", { name: "Fold this request" }));
+    await waitFor(() => expect(composer).toHaveTextContent("2 messages in queue"));
+    // One line is left of the request: nothing to write in, for the eye or the keyboard.
+    expect(note()).toBeNull();
+    expect(screen.getByLabelText("Note for the agent")).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Waiting for you/ }));
+    await waitFor(() => expect(card()).toHaveTextContent("2 messages in queue"));
+    expect(card()).toContainElement(note());
+    expect(note()).toHaveValue("Skip the slow ones");
   });
 
   it("brings them back to the composer when the card is answered", async () => {

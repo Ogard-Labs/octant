@@ -1,5 +1,9 @@
-import { ChartNoAxesColumn, ChevronRight } from "../ui/icons";
-import { EnvironmentGroup } from "../environment/EnvironmentGroup";
+import { ChartNoAxesColumn, CircleSlash } from "../ui/icons";
+import {
+  EnvironmentGroup,
+  EnvironmentMenuMark,
+  EnvironmentTile,
+} from "../environment/EnvironmentGroup";
 import {
   USED_BY_THIS_THREAD,
   threadUsedReading,
@@ -22,7 +26,7 @@ import {
   spendCeilingRemainingPhrases,
   spendCeilingShortReading,
 } from "./spendCeilingLimits";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -32,15 +36,8 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface ThreadUsagePanelProps {
   readonly client: UsageDashboardClient | undefined;
-  readonly spendCeilingClient?: SpendCeilingClient;
-  readonly subjectType: SpendCeilingThreadType | string;
+  readonly subjectType: string;
   readonly subjectId: string;
-  readonly projectId?: string;
-  /**
-   * Whether the spend ceiling row shows when no ceiling is set. A ceiling that
-   * is set always shows, so the way to lower or clear it is never hidden.
-   */
-  readonly spendCeilingShown?: boolean;
   /** Opens the global Usage destination with this thread already filtered. */
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
 }
@@ -106,16 +103,6 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
               requestsReading(summary.totals.totalRequests, summary.requestsWithUnavailableUsage)}
           </p>
         )}
-        {props.spendCeilingClient === undefined ? null : (
-          <SpendCeilingControls
-            key={`${props.subjectType}:${props.subjectId}`}
-            client={props.spendCeilingClient}
-            subjectId={props.subjectId}
-            subjectType={props.subjectType}
-            {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
-            shown={props.spendCeilingShown === true}
-          />
-        )}
         {/* The way to the full dashboard closes the section it expands: on the
             row's head it sat after the chevron, where it read as part of the
             toggle. */}
@@ -157,40 +144,79 @@ function displayedSpendRemaining(
   return spendCeilingRemainingPhrases(remainings);
 }
 
-function SpendCeilingControls(props: {
-  readonly client: SpendCeilingClient;
+export interface SpendCeilingSubject {
+  readonly client: SpendCeilingClient | undefined;
   readonly subjectType: string;
   readonly subjectId: string;
-  readonly projectId?: string;
+  readonly projectId?: string | undefined;
+}
+
+/** The thread's ceiling as the host last answered it, and how to ask again. */
+export interface SpendCeilingState {
+  readonly client: SpendCeilingClient;
+  readonly subject: SpendCeilingSubject;
+  readonly snapshot: SpendCeilingSnapshot | undefined;
+  readonly problem: string | undefined;
+  readonly reload: () => Promise<void>;
+}
+
+/**
+ * Reads the thread's spend ceiling once, when Environment opens on it. The
+ * reading is held outside the row that shows it, because where that row stands
+ * depends on it: folded with the thread's other figures, or in view when the
+ * ceiling has refused a turn.
+ */
+export function useThreadSpendCeiling(subject: SpendCeilingSubject): SpendCeilingState | undefined {
+  const { client, projectId, subjectId, subjectType } = subject;
+  const [answer, setAnswer] = useState<{
+    readonly key: string;
+    readonly snapshot?: SpendCeilingSnapshot;
+    readonly problem?: string;
+  }>();
+  const key = [subjectType, subjectId, projectId ?? ""].join(":");
+  const current = useRef(key);
+  current.current = key;
+  const reload = useCallback(async () => {
+    if (client === undefined) return;
+    const snapshot = await client.snapshot({
+      threadId: subjectId,
+      ...(isThreadType(subjectType) ? { threadType: subjectType } : {}),
+      ...(projectId === undefined ? {} : { projectId }),
+    });
+    if (current.current === key) setAnswer({ key, snapshot });
+  }, [client, key, projectId, subjectId, subjectType]);
+  useEffect(() => {
+    void reload().catch((error: unknown) => {
+      if (current.current !== key) return;
+      setAnswer({
+        key,
+        problem: error instanceof Error ? error.message : "Spend ceiling is unavailable.",
+      });
+    });
+  }, [key, reload]);
+  if (client === undefined) return undefined;
+  const own = answer?.key === key ? answer : undefined;
+  return { client, subject, snapshot: own?.snapshot, problem: own?.problem, reload };
+}
+
+/**
+ * The spend ceiling's row and its sheet. It is there when the setting shows
+ * it, and whenever a ceiling is set (on the thread or its Project) or has
+ * refused a turn, so the way to raise or clear one is never hidden.
+ */
+export function ThreadSpendCeiling(props: {
+  readonly ceiling: SpendCeilingState;
+  /** Whether the row shows while no ceiling is set. */
   readonly shown: boolean;
 }) {
-  const threadType = isThreadType(props.subjectType) ? props.subjectType : undefined;
-  const [snapshot, setSnapshot] = useState<SpendCeilingSnapshot | undefined>(undefined);
+  const { client, snapshot, subject } = props.ceiling;
+  const threadType = isThreadType(subject.subjectType) ? subject.subjectType : undefined;
   const [budget, setBudget] = useState("");
   const [turns, setTurns] = useState("");
   const [hours, setHours] = useState("");
   const [dollars, setDollars] = useState("");
-  const [message, setMessage] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    let cancelled = false;
-    void props.client
-      .snapshot({
-        threadId: props.subjectId,
-        ...(threadType === undefined ? {} : { threadType }),
-        ...(props.projectId === undefined ? {} : { projectId: props.projectId }),
-      })
-      .then((next) => {
-        if (!cancelled) setSnapshot(next);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled)
-          setMessage(error instanceof Error ? error.message : "Spend ceiling is unavailable.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [props.client, props.projectId, props.subjectId, threadType]);
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const message = refused ?? props.ceiling.problem;
 
   const remaining = displayedSpendRemaining(snapshot);
   const refusal = snapshot?.refusal;
@@ -206,7 +232,7 @@ function SpendCeilingControls(props: {
       : ({
           kind: "thread" as const,
           threadType,
-          threadId: props.subjectId,
+          threadId: subject.subjectId,
         } as const);
 
   async function submit(kind: "set" | "raise" | "clear"): Promise<void> {
@@ -214,7 +240,7 @@ function SpendCeilingControls(props: {
     const reading =
       kind === "clear" ? undefined : spendCeilingLimits({ tokens: budget, turns, hours, dollars });
     if (reading?.status === "refused") {
-      setMessage(reading.message);
+      setRefused(reading.message);
       return;
     }
     const limits = reading?.limits ?? {};
@@ -237,21 +263,15 @@ function SpendCeilingControls(props: {
               window: { kind: "lifetime" as const },
             };
     try {
-      const result = await props.client.execute(command);
+      const result = await client.execute(command);
       if (result.kind === "refused") {
-        setMessage(result.refusal.message);
+        setRefused(result.refusal.message);
         return;
       }
-      setMessage(undefined);
-      setSnapshot(
-        await props.client.snapshot({
-          threadId: props.subjectId,
-          ...(threadType === undefined ? {} : { threadType }),
-          ...(props.projectId === undefined ? {} : { projectId: props.projectId }),
-        }),
-      );
+      setRefused(undefined);
+      await props.ceiling.reload();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Spend ceiling could not be changed.");
+      setRefused(error instanceof Error ? error.message : "Spend ceiling could not be changed.");
     }
   }
 
@@ -263,9 +283,9 @@ function SpendCeilingControls(props: {
   const value =
     remaining === undefined ? "None" : remaining.length === 0 ? "Cannot be measured" : reading;
   const [open, setOpen] = useState(false);
-  // Hidden by the setting, but the snapshot is still read: a ceiling that is
-  // set (on the thread or its Project) or has refused a turn must stay
-  // reachable, or a person who hits an exhausted ceiling has nowhere to look.
+  // Hidden by the setting, but the snapshot is still read: a ceiling in effect
+  // must stay reachable, or a person who hits an exhausted one has nowhere to
+  // look.
   const ceilingInEffect =
     snapshot?.thread !== undefined || snapshot?.project !== undefined || refusal !== undefined;
   if (!props.shown && !ceilingInEffect) return null;
@@ -297,12 +317,13 @@ function SpendCeilingControls(props: {
         title="Spend ceiling"
         trigger={
           <>
-            <span className="thread-usage__ceiling-label">Spend ceiling</span>
-            <span className="thread-usage__ceiling-value">{value}</span>
-            <ChevronRight aria-hidden="true" className="thread-usage__ceiling-chevron" size={16} />
+            <EnvironmentTile icon={CircleSlash} />
+            <span className="environment-row__title">Spend ceiling</span>
+            <span className="environment-row__detail">{value}</span>
+            <EnvironmentMenuMark />
           </>
         }
-        triggerClassName="thread-usage__ceiling-row"
+        triggerClassName="environment-row environment-link"
         triggerLabel={`Spend ceiling, ${value}`}
       >
         <div className="thread-usage__ceiling-sheet">

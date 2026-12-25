@@ -12,7 +12,7 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { useSayInThread } from "../shell/threadNotices";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import {
   automationMissedRunPolicyLabel,
@@ -23,6 +23,14 @@ import { routineScheduleLabel, threadWaitPhrase } from "./routinePresentation";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
 const IDLE_PROPOSAL_POLL_MS = 5_000;
+
+/** Why an answer did not take effect, said on the card it was given on. */
+interface AnswerFailure {
+  readonly proposalId: string;
+  readonly text: string;
+  /** The host took the answer and could not act on it, so its card may be gone. */
+  readonly refused: boolean;
+}
 
 /**
  * A routine this thread's agent proposed, waiting on the host for the person,
@@ -45,12 +53,31 @@ export function RoutineProposalPrompt(props: {
   const { client, threadId, turnActive } = props;
   const [proposals, setProposals] = useState<ReadonlyArray<RoutineAgentRequest>>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string>();
+  const [failure, setFailure] = useState<AnswerFailure>();
+  const sayInThread = useSayInThread();
   const revision = useThreadActivityRevision("toolApprovals");
 
   useEffect(() => {
     setProposals([]);
+    setFailure(undefined);
   }, [client, threadId]);
+
+  // The host can use a proposal up and still not manage what it asked for: with
+  // the card gone, the thread's pill says why.
+  const failedCardStands =
+    failure !== undefined &&
+    proposals.some((proposal) => String(proposal.proposalId) === failure.proposalId);
+  useEffect(() => {
+    if (failure === undefined || !failure.refused || failedCardStands || threadId === undefined) {
+      return;
+    }
+    setFailure(undefined);
+    sayInThread?.(threadId, {
+      tone: "danger",
+      title: "Couldn't act on your answer",
+      text: failure.text,
+    });
+  }, [failedCardStands, failure, sayInThread, threadId]);
 
   const refresh = useCallback(
     async (signal: AbortSignal) => {
@@ -77,24 +104,13 @@ export function RoutineProposalPrompt(props: {
   );
 
   const pending = proposals[0];
-  if (client === undefined) return null;
-
-  // With the card gone the failure still says why where the card was.
-  if (pending === undefined) {
-    return message === undefined ? null : (
-      <OctantAlert
-        {...(props.className === undefined ? {} : { className: props.className })}
-        tone="danger"
-      >
-        {message}
-      </OctantAlert>
-    );
-  }
+  if (client === undefined || pending === undefined) return null;
 
   async function decide(decision: "confirm" | "decline") {
     if (pending === undefined || client === undefined || busy) return;
     setBusy(true);
-    setMessage(undefined);
+    setFailure(undefined);
+    const answered = String(pending.proposalId);
     try {
       const outcome = await client.decideProposal({
         proposalId: pending.proposalId,
@@ -106,9 +122,9 @@ export function RoutineProposalPrompt(props: {
       ) {
         // The host could not record or act on the answer: the failure reads
         // on the still-answerable card, as on the phone. A proposal the host
-        // did consume leaves the list on the next refresh; the note stays
-        // where the card was.
-        setMessage(outcome.message);
+        // did consume leaves the list on the next refresh, and the failure
+        // goes to the thread's pill.
+        setFailure({ proposalId: answered, text: outcome.message, refused: true });
       } else {
         // A recorded answer takes the proposal off the host's list; the
         // agent's tool result says what happened, and a created routine
@@ -118,16 +134,21 @@ export function RoutineProposalPrompt(props: {
         );
       }
     } catch {
-      setMessage("Your answer could not be sent. The proposal is still waiting; try again.");
+      setFailure({
+        proposalId: answered,
+        text: "Your answer could not be sent. The proposal is still waiting; try again.",
+        refused: false,
+      });
     } finally {
       setBusy(false);
     }
   }
 
+  const error = failure?.proposalId === String(pending.proposalId) ? failure.text : undefined;
   const card = {
     busy,
     decide,
-    error: message,
+    error,
     ...(props.className === undefined ? {} : { className: props.className }),
   };
   if ("kind" in pending) {
@@ -184,7 +205,7 @@ export function RoutineProposalPrompt(props: {
         </>
       }
       detail={followUp ? "Follow-up here" : inThisThread ? "Runs in this thread" : "Automation"}
-      error={message}
+      error={error}
       kind="proposal"
       label={followUp ? "Follow-up proposal" : "Automation proposal"}
       summary={pending.displayName}

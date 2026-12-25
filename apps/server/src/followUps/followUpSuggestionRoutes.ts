@@ -4,6 +4,7 @@ import {
   decodeDismissThreadFollowUps,
   MAX_FOLLOW_UP_LINEAGE_LINKS,
   decodeNativeHarnessFollowUpPreview,
+  type MessageSender,
   type NativeHarnessFollowUpActivationResult,
   type NativeHarnessFollowUpCreation,
   type NativeHarnessFollowUpDelivery,
@@ -50,6 +51,8 @@ export interface FollowUpSuggestionActionDependencies {
     readonly mode: OctantMode;
     readonly threadId: string;
     readonly prompt: string;
+    /** The suggesting thread, whose agent wrote the prompt the person chose. */
+    readonly sender: MessageSender;
   }) => Promise<boolean>;
   /**
    * Gives the suggestion's prompt to the offering thread itself: its next turn
@@ -60,6 +63,8 @@ export interface FollowUpSuggestionActionDependencies {
     readonly mode: OctantMode;
     readonly threadId: string;
     readonly prompt: string;
+    /** This thread itself, whose agent wrote the prompt the person chose. */
+    readonly sender: MessageSender;
   }) => Promise<SideTaskHereOutcome>;
 }
 
@@ -80,6 +85,14 @@ export interface FollowUpSuggestionRouteDependencies extends FollowUpSuggestionA
     readonly windowId: string;
   }) => boolean | Promise<boolean>;
   readonly now?: () => number;
+}
+
+/**
+ * A suggestion's prompt is the suggesting agent's text. The person chose it by
+ * a card that cuts it at two lines, so the record does not say they confirmed it.
+ */
+function suggestedBy(threadId: string): MessageSender {
+  return { kind: "thread", threadId };
 }
 
 /** Suggestions whose thread is being created right now, so a repeat waits its turn and is refused. */
@@ -201,6 +214,7 @@ export async function settleFollowUpSuggestion(
             mode: view.mode,
             threadId: String(view.threadId),
             prompt: suggestion.prompt,
+            sender: suggestedBy(String(view.threadId)),
           })
           .catch((): SideTaskHereOutcome => ({ kind: "unconfirmed" }));
         if (delivered.kind === "unconfirmed") {
@@ -305,6 +319,7 @@ export async function settleFollowUpSuggestion(
         mode: targetMode,
         threadId: targetThreadId,
         prompt: suggestion.prompt,
+        sender: suggestedBy(input.threadId),
       }).then(
         (ok) => (ok ? "sent" : "not-sent"),
         () => "unconfirmed",

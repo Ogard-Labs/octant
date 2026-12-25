@@ -1,4 +1,5 @@
-import { decodeWindowId, type WindowId } from "@octant/contracts";
+import { decodeWindowId, type MessageSender, type WindowId } from "@octant/contracts";
+import { senderName } from "./messageSender/messageSender";
 import {
   assertNoPrincipalIdentityInPayload,
   ClientPrincipalError,
@@ -22,6 +23,11 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthori
 export interface PrincipalRouteContext {
   readonly principal: ClientPrincipal;
   readonly scopeId: WindowId;
+  /**
+   * What the person called an outside agent, on its grant's session only. It
+   * names who sent a message and is read by no authority check.
+   */
+  readonly agentName?: string;
   readonly abortSignal?: AbortSignal;
   readonly sessionNow?: () => number;
 }
@@ -32,6 +38,7 @@ export interface ResolvePrincipalRouteContextInput {
   readonly now?: number;
   readonly body?: unknown;
   readonly principal?: ClientPrincipal;
+  readonly agentName?: string;
   readonly abortSignal?: AbortSignal;
   readonly sessionNow?: () => number;
 }
@@ -50,6 +57,17 @@ export function readPrincipalRouteContext(request: Request): PrincipalRouteConte
 export function boundPrincipalIsAgent(request: Request): boolean {
   const principal = readPrincipalRouteContext(request)?.principal;
   return principal !== undefined && isAgentGrantSession(principal);
+}
+
+/**
+ * Who a message this request sends is from, when an outside agent sends it.
+ * Nothing for the person's own window or device, whose message is theirs.
+ */
+export function boundMessageSender(request: Request): { readonly sender?: MessageSender } {
+  const context = readPrincipalRouteContext(request);
+  return context === undefined || !isAgentGrantSession(context.principal)
+    ? {}
+    : { sender: { kind: "outside-agent", ...senderName(context.agentName) } };
 }
 
 /**
@@ -159,7 +177,7 @@ export function resolvePrincipalRouteContext(
 
   if (input.principal !== undefined) {
     assertNoPrincipalIdentityInPayload(input.request, input.body);
-    return makeContext(input.principal, input.abortSignal, input.sessionNow);
+    return makeContext(input.principal, input.abortSignal, input.sessionNow, input.agentName);
   }
   if (input.store === undefined || input.now === undefined) {
     throw new ClientPrincipalError("unavailable", "Authenticated route authority is unavailable.");
@@ -214,6 +232,7 @@ function makeContext(
   principal: ClientPrincipal,
   abortSignal: AbortSignal | undefined,
   sessionNow: (() => number) | undefined,
+  agentName?: string,
 ): PrincipalRouteContext {
   const scopeId = principalScopeId(principal);
   return Object.freeze({
@@ -221,6 +240,7 @@ function makeContext(
     scopeId,
     ...(abortSignal === undefined ? {} : { abortSignal }),
     ...(sessionNow === undefined ? {} : { sessionNow }),
+    ...(agentName === undefined ? {} : { agentName }),
   });
 }
 

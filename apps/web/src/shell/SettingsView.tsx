@@ -12,18 +12,21 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { settleSettingsRail } from "./settingsRailScroll";
 import type { SkillRootStatus } from "@octant/contracts/extension-rpc";
-import { ArrowLeft, Check, Menu, Search, X } from "../ui/icons";
+import { ArrowLeft, Check, Search, X } from "../ui/icons";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ServerProject } from "@octant/contracts/server-projects";
@@ -64,8 +67,6 @@ import {
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -284,6 +285,7 @@ import {
   usePairedProviderComputers,
 } from "../settings/ProviderComputerPicker";
 import { ApplicationIdentity } from "./ApplicationIdentity";
+import { SettingsPages } from "./SettingsPages";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { TerminalSettings } from "../code/TerminalSettings";
 import "../styles/settings.css";
@@ -328,13 +330,15 @@ export interface SettingsViewProps {
   readonly workSettings?: WorkSettingsController;
   readonly codeController?: CodeController;
   readonly nativeBoundsAvailable: boolean;
-  /**
-   * The native window draws its traffic lights over the top-left corner, so
-   * the Settings rail keeps a row of its own for them. Elsewhere there is no
-   * such row.
-   */
-  readonly reservesTitlebarInset?: boolean;
+  /** Leaves Settings for what it covers, on an Escape nothing inside had a use for. */
   readonly onBack?: () => void;
+  /**
+   * Counts the times Settings came on screen. It stays mounted behind another
+   * place while a form in it holds unsaved text, so coming back is not a mount.
+   */
+  readonly visit?: number;
+  /** The page last shown in this window, kept by the window; none while the index shows. */
+  readonly lastPage?: RefObject<SettingsSectionId | undefined>;
   readonly onResetLayout: () => void;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
@@ -418,7 +422,11 @@ export interface SettingsViewProps {
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
   /** The host's folder browser, for choosing a synced folder. */
   readonly folderBrowseClient?: Pick<FolderBrowseClient, "browse">;
-  readonly workThreads?: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  readonly workThreads?: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly projectConversation?: true;
+  }>;
   readonly hostFederationLifecycle?: HostFederationLifecycle;
   readonly hostFederationTransports?: HostFederationTransports;
   readonly githubClient?: GithubClient;
@@ -437,7 +445,6 @@ export interface SettingsViewProps {
   readonly pickLocalPluginFolder?: () => Promise<
     Readonly<{ receiptId: string; displayName: string }> | undefined
   >;
-  readonly isNarrow?: boolean;
   /**
    * Optional deep link applied on mount. Other app surfaces request a deep link
    * through the shell controller's `openSettings(section, setting?)`.
@@ -500,6 +507,19 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
 
 const HOST_SECTION = (): SettingsSectionEntry => findSection(octantSettingsRegistry, "host")!;
 
+/** What an Escape closes before it reaches the page: an open menu or list, and an editor's own widgets. */
+const ESCAPE_OWNERS =
+  '[aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"], .monaco-editor';
+
+/**
+ * Whether a column is drawn. The stylesheet alone decides when there is room
+ * for two (from the width Settings has, never the window's), so the page asks
+ * it instead of measuring the same thing a second time.
+ */
+function isDrawn(column: HTMLElement | null): boolean {
+  return column !== null && getComputedStyle(column).display !== "none";
+}
+
 export function SettingsView(props: SettingsViewProps) {
   const capabilities: SettingsNativeCapabilities = {
     nativeBoundsAvailable: props.nativeBoundsAvailable,
@@ -551,14 +571,24 @@ export function SettingsView(props: SettingsViewProps) {
             props.settings.workflowsEnabled,
           ),
         }),
+    initialSection: props.lastPage?.current,
   });
-  const narrow = props.isNarrow === true;
-  const contentRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLElement>(null);
   const previousSection = useRef(route.activeSection);
-  const [navigationOpen, setNavigationOpen] = useState(false);
-  if (!narrow && navigationOpen) setNavigationOpen(false);
-  const navigationTrigger = useRef<HTMLButtonElement>(null);
-  const navigationClose = useRef<HTMLButtonElement>(null);
+  const pendingDeepLink = props.pendingDeepLink;
+  // Where there is room for one column, the page list is an index and a page
+  // replaces it. With room for both this says nothing.
+  const [indexShown, setIndexShown] = useState(
+    props.initialDeepLink === undefined &&
+      pendingDeepLink === undefined &&
+      props.lastPage?.current === undefined,
+  );
+  if (pendingDeepLink !== undefined && indexShown) setIndexShown(false);
+  const listColumn = useRef<HTMLDivElement>(null);
+  const pageColumn = useRef<HTMLDivElement>(null);
+  const listTitle = useRef<HTMLHeadingElement>(null);
+  const pageTitle = useRef<HTMLHeadingElement>(null);
+  const navigationScroll = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   // A model endpoint's detail sub-page, which brings its own heading.
   const [harnessEndpoint, setHarnessEndpoint] = useState<string>();
@@ -582,18 +612,29 @@ export function SettingsView(props: SettingsViewProps) {
     setHarnessEndpoint(undefined);
     setCatalogEntry(undefined);
   }, []);
-  const [outline, setOutline] = useState<ReadonlyArray<SettingsOutlineEntry>>([]);
-  const registerSection = useCallback((entry: SettingsOutlineEntry) => {
-    setOutline((current) =>
-      [...current.filter((other) => other.element !== entry.element), entry].sort((left, right) =>
-        left.element.compareDocumentPosition(right.element) & Node.DOCUMENT_POSITION_FOLLOWING
-          ? -1
-          : 1,
-      ),
-    );
-    return () =>
-      setOutline((current) => current.filter((other) => other.element !== entry.element));
-  }, []);
+  // Each names its page, since a page kept for its unsaved text still stands
+  // behind the one in front.
+  const [outline, setOutline] = useState<
+    ReadonlyArray<SettingsOutlineEntry & { readonly page: SettingsSectionId }>
+  >([]);
+  const outlinedPage = route.activeSection;
+  const registerSection = useCallback(
+    (entry: SettingsOutlineEntry) => {
+      setOutline((current) =>
+        [
+          ...current.filter((other) => other.element !== entry.element),
+          { ...entry, page: outlinedPage },
+        ].sort((left, right) =>
+          left.element.compareDocumentPosition(right.element) & Node.DOCUMENT_POSITION_FOLLOWING
+            ? -1
+            : 1,
+        ),
+      );
+      return () =>
+        setOutline((current) => current.filter((other) => other.element !== entry.element));
+    },
+    [outlinedPage],
+  );
   const { saved, markedRow, acknowledge, rowEvents } = useSettingsSaved();
   // Handlers keep one identity across renders so a section that lists
   // `onSettingsChange` as an effect dependency does not re-run on every save.
@@ -670,7 +711,53 @@ export function SettingsView(props: SettingsViewProps) {
     ...(workSettings === undefined ? {} : { workSettings }),
   };
 
+  const { activeSection, clearFocus } = route;
+  const lastPage = props.lastPage;
+  useEffect(() => {
+    if (lastPage !== undefined) lastPage.current = indexShown ? undefined : activeSection;
+  }, [activeSection, indexShown, lastPage]);
+
+  const arrive = useEffectEvent(() => {
+    // A page seen beside the list is the page a narrower Settings goes on showing.
+    if ([listColumn, navigationScroll, pageColumn].every((column) => isDrawn(column.current))) {
+      setIndexShown(false);
+    }
+    // A link to one setting puts focus on its row.
+    if ((pendingDeepLink ?? props.initialDeepLink)?.setting !== undefined) return;
+    clearFocus();
+    // In one column the title takes it, so a phone's keyboard stays down.
+    const landing = !isDrawn(pageColumn.current)
+      ? listTitle
+      : isDrawn(listColumn.current)
+        ? searchInput
+        : pageTitle;
+    landing.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => arrive(), [props.visit]);
+
+  /**
+   * Shows a page. Where what was pressed is gone with it (the list in one
+   * column, a search's results at any width) the page's title takes focus,
+   * unless a linked setting on the page has it already.
+   */
+  const showPage = (open: () => void) => {
+    flushSync(() => {
+      setIndexShown(false);
+      open();
+    });
+    const holds = (column: HTMLElement | null) =>
+      isDrawn(column) && column?.contains(document.activeElement) === true;
+    if (holds(listColumn.current) || holds(pageColumn.current)) return;
+    pageTitle.current?.focus({ preventScroll: true });
+  };
+  const showIndex = () => {
+    flushSync(() => setIndexShown(true));
+    const row = navigationScroll.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    (row ?? listTitle.current)?.focus();
+  };
+
   const focusSearch = useCallback(() => {
+    if (!isDrawn(listColumn.current)) flushSync(() => setIndexShown(true));
     searchInput.current?.focus();
     searchInput.current?.select();
   }, []);
@@ -683,6 +770,8 @@ export function SettingsView(props: SettingsViewProps) {
       if (event.target instanceof Element && event.target.closest(".monaco-editor") !== null) {
         return;
       }
+      // Kept behind another place, Settings has nothing to find.
+      if (contentRef.current?.closest("[hidden]") != null) return;
       event.preventDefault();
       focusSearch();
     };
@@ -708,19 +797,25 @@ export function SettingsView(props: SettingsViewProps) {
     if (!sectionChanged || route.focusedSetting !== undefined) return;
     if (contentRef.current !== null) contentRef.current.scrollTop = 0;
   }, [route.activeSection, route.focusedSetting]);
+  // The page and a search's results scroll in one box. Results start at their
+  // first, and a page opened from far down them at its top: a result whose row
+  // this window does not draw left the page wherever the results had stood. In
+  // the layout phase, so a linked row still scrolls itself into view after it.
+  useLayoutEffect(() => {
+    if (contentRef.current !== null) contentRef.current.scrollTop = 0;
+  }, [props.search]);
 
   // Apply a pending deep link requested from another app surface (e.g. an
   // empty state or provider error) once, then report it consumed.
-  const appliedPendingRef = useRef(false);
-  const pendingDeepLink = props.pendingDeepLink;
+  const appliedLink = useRef<SettingsDeepLink>(undefined);
   const onDeepLinkApplied = props.onDeepLinkApplied;
   useEffect(() => {
     if (pendingDeepLink === undefined) {
-      appliedPendingRef.current = false;
+      appliedLink.current = undefined;
       return;
     }
-    if (appliedPendingRef.current) return;
-    appliedPendingRef.current = true;
+    if (appliedLink.current === pendingDeepLink) return;
+    appliedLink.current = pendingDeepLink;
     route.applyDeepLink(currentSettingsLink(pendingDeepLink, props.settings.workflowsEnabled));
     onDeepLinkApplied?.();
   }, [pendingDeepLink, route, onDeepLinkApplied]);
@@ -736,8 +831,10 @@ export function SettingsView(props: SettingsViewProps) {
   }));
 
   const handleSearchSelect = (link: SettingsDeepLink) => {
-    route.applyDeepLink(link);
-    props.onSearchChange("");
+    showPage(() => {
+      route.applyDeepLink(link);
+      props.onSearchChange("");
+    });
   };
   // Enter usually follows the last keystroke by less than the debounce, so
   // the listed results can still be the previous query's: read the query as
@@ -787,154 +884,78 @@ export function SettingsView(props: SettingsViewProps) {
   const currentSectionLabel = hasQuery
     ? "Search settings"
     : (SECTION_LABELS[route.activeSection] ?? "Settings");
-  const navigationScroll = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     if (navigationScroll.current !== null) settleSettingsRail(navigationScroll.current);
   }, [route.activeSection]);
-  const navigation = (
-    <SettingsNavigation
-      activeSection={route.activeSection}
-      onSelect={(sectionId) => {
-        if (hasQuery) props.onSearchChange("");
-        route.openSection(sectionId);
-        setNavigationOpen(false);
-      }}
-      sections={navItems}
-    />
-  );
+  // Escape goes one step at a time: what is open closes itself, then the
+  // search clears, then Settings leaves. It is read here and not from the
+  // window, so a key pressed in the sidebar beside it leaves Settings alone.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const target = event.target;
+    // A dialog or a menu a page opened stands outside this element, though its
+    // keys arrive here, and it closes itself.
+    if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
+    if (target.closest(ESCAPE_OWNERS) !== null) return;
+    if (props.search !== "") {
+      flushSync(() => props.onSearchChange(""));
+      searchInput.current?.focus();
+    } else if (props.onBack !== undefined) {
+      props.onBack();
+    } else {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   return (
     <section
       aria-label="Settings"
-      className={narrow ? "settings-view settings-view--narrow" : "settings-view"}
+      className="settings-view"
+      data-view={hasQuery ? "search" : indexShown ? "index" : "page"}
+      onKeyDown={onKeyDown}
+      // A press on a page's text or its empty ground keeps the keyboard in
+      // Settings, so Escape still leaves it. The two columns that scroll take
+      // it themselves, so the arrow keys and Page Down go on scrolling them.
+      tabIndex={-1}
     >
-      {narrow ? null : (
-        <aside aria-label="Settings sidebar" className="settings-view__sidebar">
-          {props.reservesTitlebarInset === true ? (
-            <div className="settings-view__sidebar-titlebar window-drag-region">
-              <span aria-hidden="true" className="settings-view__traffic-light-space" />
-              <span className="settings-view__drag-space" />
-            </div>
-          ) : null}
-          {props.hostBridge?.applicationIdentity !== undefined ? (
-            <div className="sidebar__application-identity">
+      <div className="settings-view__columns">
+        <div className="settings-view__list" ref={listColumn}>
+          <div className="settings-view__list-head">
+            <h2 className="settings-view__list-title" ref={listTitle} tabIndex={-1}>
+              Settings
+            </h2>
+            {props.hostBridge?.applicationIdentity === undefined ? null : (
               <ApplicationIdentity productName={props.hostBridge.applicationIdentity.productName} />
-            </div>
-          ) : null}
-          <div className="settings-view__sidebar-content">
-            <div className="settings-view__rail-head">
-              <h2 className="settings-view__rail-title">Settings</h2>
-            </div>
-            <SettingsSearchField
-              inputRef={searchInput}
-              onChange={props.onSearchChange}
-              onOpenFirst={openFirstResult}
-              value={props.search}
-            />
-            <div className="settings-view__navigation-scroll" ref={navigationScroll}>
-              {navigation}
-            </div>
-            {props.onBack === undefined ? null : (
-              <footer className="settings-view__sidebar-footer">
-                <OctantButton
-                  className="oct-nav-name setnav-item window-no-drag settings-view__back justify-start rounded-lg"
-                  onClick={props.onBack}
-                  type="button"
-                  variant="bare"
-                >
-                  <ArrowLeft aria-hidden="true" className="icon" size={16} />
-                  <span>Back to app</span>
-                  <OctantKbd className="ms-auto" decorative form="bare">
-                    Esc
-                  </OctantKbd>
-                </OctantButton>
-              </footer>
             )}
           </div>
-        </aside>
-      )}
-      <div className="settings-view__workspace">
-        {narrow ? (
-          <header className="settings-view__mobile-header">
-            <div
-              className="settings-view__mobile-titlebar window-drag-region"
-              data-native-inset={props.reservesTitlebarInset || undefined}
-            >
-              {props.onBack === undefined ? null : (
-                <OctantButton
-                  className="settings-view__mobile-back window-no-drag text-muted-foreground"
-                  onClick={props.onBack}
-                  type="button"
-                  variant="ghost"
-                >
-                  <ArrowLeft aria-hidden="true" size={16} />
-                  <span className="settings-view__mobile-label">Back to app</span>
-                </OctantButton>
-              )}
-              {/* The bar says where the window is. The page's own 22px title
-                  names the page under it; the bar repeated that name. */}
-              <span
-                className={
-                  props.hostBridge?.applicationIdentity !== undefined
-                    ? "settings-view__mobile-title settings-view__mobile-title--nightly"
-                    : "settings-view__mobile-title"
-                }
-              >
-                {props.hostBridge?.applicationIdentity !== undefined ? (
-                  <>
-                    <span className="settings-view__mobile-section-name">Settings</span>
-                    <ApplicationIdentity
-                      productName={props.hostBridge.applicationIdentity.productName}
-                    />
-                  </>
-                ) : (
-                  "Settings"
-                )}
-              </span>
-              <span
-                className="settings-view__saved window-no-drag"
-                data-on-row={markedRow ? "true" : undefined}
-              >
-                {saved ? (
-                  <span role="status">
-                    <Check aria-hidden="true" size={16} />
-                    <span>Saved</span>
-                  </span>
-                ) : null}
-              </span>
-              <OctantButton
-                aria-expanded={navigationOpen}
-                aria-haspopup="dialog"
-                className="settings-view__mobile-sections window-no-drag text-muted-foreground"
-                onClick={() => setNavigationOpen(true)}
-                ref={navigationTrigger}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <Menu aria-hidden="true" size={16} />
-                <span className="settings-view__mobile-label">Settings sections</span>
-              </OctantButton>
-            </div>
-            <SettingsSearchField
-              className="settings-view__mobile-search"
-              inputRef={searchInput}
-              onChange={props.onSearchChange}
-              onOpenFirst={openFirstResult}
-              value={props.search}
+          <SettingsSearchField
+            inputRef={searchInput}
+            onChange={props.onSearchChange}
+            onOpenFirst={openFirstResult}
+            value={props.search}
+          />
+          <div className="settings-view__navigation-scroll" ref={navigationScroll} tabIndex={-1}>
+            <SettingsNavigation
+              activeSection={route.activeSection}
+              onSelect={(sectionId) =>
+                showPage(() => {
+                  if (hasQuery) props.onSearchChange("");
+                  route.openSection(sectionId);
+                })
+              }
+              sections={navItems}
             />
-          </header>
-        ) : (
-          // No breadcrumb: the rail's selected row names the page, and a
-          // sub-page carries its own Back control.
-          <div className="settings-view__workspace-titlebar window-drag-region">
+          </div>
+        </div>
+        <div className="settings-view__page" ref={pageColumn}>
+          <div className="settings-view__page-bar">
             {/* A slot of fixed size, so the mark arriving and leaving moves
                 nothing around it. The status is inserted only while the mark
                 shows, which is what makes a screen reader announce it. */}
-            <span
-              className="settings-view__saved window-no-drag"
-              data-on-row={markedRow ? "true" : undefined}
-            >
+            <span className="settings-view__saved" data-on-row={markedRow ? "true" : undefined}>
               {saved ? (
                 <span role="status">
                   <Check aria-hidden="true" size={16} />
@@ -943,148 +964,141 @@ export function SettingsView(props: SettingsViewProps) {
               ) : null}
             </span>
           </div>
-        )}
-        <main className="settings-view__content" ref={contentRef} {...rowEvents}>
-          <div className="settings-view__content-inner">
-            {/* A sub-page brings its own heading and Back control. */}
-            <div className="settings-view__page-head" hidden={subPage !== undefined}>
-              <header className="settings-view__header">
-                <div className="settings-view__header-text">
-                  <h1 className="oct-page-title" id="settings-heading">
-                    {currentSectionLabel}
-                  </h1>
-                  {/* The page scope stands in for every matching row's own mark,
+          <main
+            aria-labelledby="settings-heading"
+            className="settings-view__content"
+            ref={contentRef}
+            tabIndex={-1}
+            {...rowEvents}
+          >
+            <div className="settings-view__content-inner">
+              {/* A sub-page brings its own heading and Back control. */}
+              <div className="settings-view__page-head" hidden={subPage !== undefined}>
+                <header className="settings-view__header">
+                  {/* Drawn only where the page has replaced the list. */}
+                  <OctantIconButton
+                    className="settings-view__back"
+                    label="Back to Settings"
+                    onClick={showIndex}
+                    type="button"
+                  >
+                    <ArrowLeft aria-hidden="true" size={16} />
+                  </OctantIconButton>
+                  <div className="settings-view__header-text">
+                    <h1
+                      className="oct-page-title"
+                      id="settings-heading"
+                      ref={pageTitle}
+                      tabIndex={-1}
+                    >
+                      {currentSectionLabel}
+                    </h1>
+                    {/* The page scope stands in for every matching row's own mark,
                       so it shows whether or not the page has a description:
                       a page without one left its host-scoped rows with no
                       scope at all. The description wraps in a narrow window and
                       the scope stands after it, so a long one never hides the
                       scope. */}
-                  {!hasQuery &&
-                  (activeSectionDescription !== undefined || activeSectionScope !== undefined) ? (
-                    <p className="settings-view__description">
-                      {activeSectionDescription === undefined ? null : (
-                        <span className="settings-view__description-text">
-                          {activeSectionDescription}
-                        </span>
-                      )}
-                      {activeSectionScope === undefined ||
-                      activePageScope?.line !== undefined ? null : (
-                        <ScopeIndicator scope={activeSectionScope} />
-                      )}
-                    </p>
-                  ) : null}
-                  {/* Only where the page's rows differ: on a page of one place
+                    {!hasQuery &&
+                    (activeSectionDescription !== undefined || activeSectionScope !== undefined) ? (
+                      <p className="settings-view__description">
+                        {activeSectionDescription === undefined ? null : (
+                          <span className="settings-view__description-text">
+                            {activeSectionDescription}
+                          </span>
+                        )}
+                        {activeSectionScope === undefined ||
+                        activePageScope?.line !== undefined ? null : (
+                          <ScopeIndicator scope={activeSectionScope} />
+                        )}
+                      </p>
+                    ) : null}
+                    {/* Only where the page's rows differ: on a page of one place
                       the line would be the same on every page. */}
-                  {hasQuery || activePageScope?.line === undefined ? null : (
-                    <p className="settings-view__description settings-view__page-scope">
-                      {activePageScope.line}
-                    </p>
-                  )}
-                </div>
-              </header>
-              {/* Links, not headings: the page already has its h1 and one h2 per
+                    {hasQuery || activePageScope?.line === undefined ? null : (
+                      <p className="settings-view__description settings-view__page-scope">
+                        {activePageScope.line}
+                      </p>
+                    )}
+                  </div>
+                </header>
+                {/* Links, not headings: the page already has its h1 and one h2 per
                   section, and this row only moves the reader between them. */}
-              {!hasQuery && SETTINGS_OUTLINE_PAGES.has(route.activeSection) ? (
-                <SettingsOutlineRow entries={outline} scrollRoot={contentRef} />
+                {!hasQuery && SETTINGS_OUTLINE_PAGES.has(route.activeSection) ? (
+                  <SettingsOutlineRow
+                    entries={outline.filter((entry) => entry.page === route.activeSection)}
+                    scrollRoot={contentRef}
+                  />
+                ) : null}
+              </div>
+              <SettingsPages page={hasQuery ? "search" : route.activeSection}>
+                {hasQuery ? (
+                  <SettingsSearchResults
+                    query={props.search}
+                    results={searchResults}
+                    sectionLabels={SECTION_LABELS}
+                    onSelect={handleSearchSelect}
+                    // The way back leaves the person in the field, to type again.
+                    onEscape={() => {
+                      props.onSearchChange("");
+                      searchInput.current?.focus();
+                    }}
+                  />
+                ) : (
+                  <SettingsOutlineRegistration.Provider value={registerSection}>
+                    <SettingsPageScope.Provider
+                      value={
+                        selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"
+                      }
+                    >
+                      <SettingsLinkedSetting.Provider value={route.focusedSetting}>
+                        <SettingsLinkedWhole.Provider value={linkedWhole}>
+                          <SecretStoresClientContext.Provider value={props.secretStoresClient}>
+                            <ActiveSectionContent
+                              activeSection={route.activeSection}
+                              capabilities={capabilities}
+                              focusedSetting={route.focusedSetting}
+                              localProviderComputerLabel={localProviderComputerLabel}
+                              onApplyDeepLink={route.applyDeepLink}
+                              onHarnessEndpointChange={setHarnessEndpoint}
+                              onCatalogEntryChange={setCatalogEntry}
+                              onSelectProviderHost={selectProviderHost}
+                              harnessEndpointOpen={subPage !== undefined}
+                              catalogEntryOpen={catalogEntry !== undefined}
+                              integrationEntryPoints={integrationEntryPoints}
+                              props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
+                              remoteProviderComputers={remoteProviderComputers}
+                              selectedProviderHostId={effectiveProviderHostId}
+                              selectedRemoteProviderHost={selectedRemoteProviderHost}
+                            />
+                          </SecretStoresClientContext.Provider>
+                        </SettingsLinkedWhole.Provider>
+                      </SettingsLinkedSetting.Provider>
+                    </SettingsPageScope.Provider>
+                  </SettingsOutlineRegistration.Provider>
+                )}
+              </SettingsPages>
+              {!hasQuery && availableSections.length === 0 ? (
+                <SettingsEmptyRow>No settings are available on this computer.</SettingsEmptyRow>
               ) : null}
             </div>
-            {hasQuery ? (
-              <SettingsSearchResults
-                query={props.search}
-                results={searchResults}
-                sectionLabels={SECTION_LABELS}
-                onSelect={handleSearchSelect}
-                // The way back leaves the person in the field, to type again.
-                onEscape={() => {
-                  props.onSearchChange("");
-                  searchInput.current?.focus();
-                }}
-              />
-            ) : (
-              <SettingsOutlineRegistration.Provider value={registerSection}>
-                <SettingsPageScope.Provider
-                  value={selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"}
-                >
-                  <SettingsLinkedSetting.Provider value={route.focusedSetting}>
-                    <SettingsLinkedWhole.Provider value={linkedWhole}>
-                      <SecretStoresClientContext.Provider value={props.secretStoresClient}>
-                        <ActiveSectionContent
-                          activeSection={route.activeSection}
-                          capabilities={capabilities}
-                          focusedSetting={route.focusedSetting}
-                          localProviderComputerLabel={localProviderComputerLabel}
-                          onApplyDeepLink={route.applyDeepLink}
-                          onHarnessEndpointChange={setHarnessEndpoint}
-                          onCatalogEntryChange={setCatalogEntry}
-                          onSelectProviderHost={selectProviderHost}
-                          harnessEndpointOpen={subPage !== undefined}
-                          catalogEntryOpen={catalogEntry !== undefined}
-                          integrationEntryPoints={integrationEntryPoints}
-                          props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
-                          remoteProviderComputers={remoteProviderComputers}
-                          selectedProviderHostId={effectiveProviderHostId}
-                          selectedRemoteProviderHost={selectedRemoteProviderHost}
-                        />
-                      </SecretStoresClientContext.Provider>
-                    </SettingsLinkedWhole.Provider>
-                  </SettingsLinkedSetting.Provider>
-                </SettingsPageScope.Provider>
-              </SettingsOutlineRegistration.Provider>
-            )}
-            {!hasQuery && availableSections.length === 0 ? (
-              <SettingsEmptyRow>No settings are available on this computer.</SettingsEmptyRow>
-            ) : null}
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
-      <OctantDialogPresence>
-        {narrow && navigationOpen ? (
-          <OctantDialog
-            className="settings-view__drawer"
-            initialFocus={navigationClose}
-            label="Settings sections"
-            onClose={() => setNavigationOpen(false)}
-            open
-            restoreFocus={navigationTrigger}
-          >
-            <header className="settings-view__drawer-header">
-              <h2>Settings sections</h2>
-              <OctantIconButton
-                label="Close Settings sections"
-                onClick={() => setNavigationOpen(false)}
-                ref={navigationClose}
-                type="button"
-              >
-                <X aria-hidden="true" size={16} />
-              </OctantIconButton>
-            </header>
-            <div className="settings-view__drawer-body">{navigation}</div>
-          </OctantDialog>
-        ) : null}
-      </OctantDialogPresence>
     </section>
   );
 }
 
 function SettingsSearchField(props: {
-  readonly className?: string;
-  readonly inputRef?: RefObject<HTMLInputElement | null>;
+  readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly onChange: (value: string) => void;
   /** Enter in the field opens the top result, so a search is type, then Enter. */
   readonly onOpenFirst: () => void;
   readonly value: string;
 }) {
-  const ownInput = useRef<HTMLInputElement>(null);
-  const input = props.inputRef ?? ownInput;
   const inputId = useId();
   return (
-    <div
-      className={
-        props.className === undefined
-          ? "settings-view__field settings-view__field--search"
-          : `settings-view__field settings-view__field--search ${props.className}`
-      }
-    >
+    <div className="settings-view__field settings-view__field--search">
       <label className="settings-view__search-label" htmlFor={inputId}>
         Search settings
       </label>
@@ -1107,16 +1121,10 @@ function SettingsSearchField(props: {
               event.preventDefault();
               results.focus();
             }
-          } else if (event.key === "Escape" && props.value !== "") {
-            // A first Escape clears the query and stops here, so the Settings
-            // page stays open. Escape on an empty field returns to the app.
-            event.preventDefault();
-            event.stopPropagation();
-            props.onChange("");
           }
         }}
         placeholder="Search settings"
-        ref={input}
+        ref={props.inputRef}
         type="search"
         value={props.value}
       />
@@ -1130,7 +1138,7 @@ function SettingsSearchField(props: {
           label="Clear settings search"
           onClick={() => {
             props.onChange("");
-            input.current?.focus();
+            props.inputRef.current?.focus();
           }}
           type="button"
         >
@@ -1830,7 +1838,6 @@ function ActiveSectionContent({
       return props.usageClient !== undefined ? (
         <UsageSettingsSection
           client={props.usageClient}
-          {...(props.isNarrow === undefined ? {} : { isNarrow: props.isNarrow })}
           focusedSetting={focusedSetting}
           onOpenProviders={openProviders}
           settings={props.settings}
@@ -2082,7 +2089,7 @@ function ActiveSectionContent({
               client={hostControlClient}
               dataFolder={rows}
               dataFolderNotice={notice}
-              threads={privacyThreadsFromSettings(props)}
+              threads={privacyThreadsFromSettings(props, { conversations: false })}
               {...(focusedSetting === undefined ? {} : { focusedSetting })}
             >
               {kept}
@@ -3565,7 +3572,6 @@ interface DiagnosticsReportsSectionProps extends SectionProps {
 function UsageSettingsSection(props: {
   readonly client: UsageClient;
   readonly historyClient?: LocalUsageHistoryClient;
-  readonly isNarrow?: boolean;
   readonly limits?: ReactNode;
   readonly providers?: ReadonlyArray<ProviderInstance>;
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
@@ -3622,12 +3628,7 @@ function UsageSettingsSection(props: {
         />
       ) : (
         <>
-          <UsageDashboard
-            client={props.client}
-            {...(props.isNarrow === undefined ? {} : { isNarrow: props.isNarrow })}
-            showHeading={false}
-            sourceControl={sourceControl}
-          />
+          <UsageDashboard client={props.client} showHeading={false} sourceControl={sourceControl} />
           {props.limits}
         </>
       )}
@@ -3999,22 +4000,38 @@ function nativeHarnessRolesUsing(
   };
 }
 
-function privacyThreadsFromSettings(props: SettingsViewProps): ReadonlyArray<PrivacyTarget> {
+/**
+ * The threads Settings knows by name. A list to choose from leaves a Project's
+ * own conversation out: it is erased with its Project, not as one thread.
+ */
+function privacyThreadsFromSettings(
+  props: SettingsViewProps,
+  options: { readonly conversations: boolean } = { conversations: true },
+): ReadonlyArray<PrivacyTarget> {
+  const codeConversations = new Set(
+    options.conversations
+      ? []
+      : (props.codeController?.bootstrap?.projectConversationIds ?? []).map(String),
+  );
   return [
     ...(props.chatController?.bootstrap?.threads ?? []).map((thread) => ({
       id: String(thread.id),
       title: thread.title,
       mode: "chat" as const,
     })),
-    ...(props.workThreads ?? []).map((thread) => ({
-      id: String(thread.id),
-      title: thread.title,
-      mode: "work" as const,
-    })),
-    ...(props.codeController?.bootstrap?.threads ?? []).map((thread) => ({
-      id: String(thread.id),
-      title: thread.title,
-      mode: "code" as const,
-    })),
+    ...(props.workThreads ?? [])
+      .filter((thread) => options.conversations || thread.projectConversation !== true)
+      .map((thread) => ({
+        id: String(thread.id),
+        title: thread.title,
+        mode: "work" as const,
+      })),
+    ...(props.codeController?.bootstrap?.threads ?? [])
+      .filter((thread) => !codeConversations.has(String(thread.id)))
+      .map((thread) => ({
+        id: String(thread.id),
+        title: thread.title,
+        mode: "code" as const,
+      })),
   ];
 }

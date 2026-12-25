@@ -31,7 +31,11 @@ import { validateExternalBrowserUrl } from "./externalBrowserUrl";
 import { writeDiagnostic } from "./diagnosticLog";
 import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
 import { centeredNativeWindowState } from "./nativeWindowState";
-import { applicationExists, detectOpenInApplications } from "./openInApplications";
+import {
+  applicationExists,
+  applicationIconReader,
+  listOpenInApplications,
+} from "./openInApplications";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import { createWindowCapture } from "./windowCapture";
 import { MACOS_FULL_DISK_ACCESS_SETTINGS_URL, macAppBundlePath } from "./safariCookieImport";
@@ -253,11 +257,13 @@ export function installNightlyClientSurfaces(options: {
   // of its own, so the open-thread report has nowhere to go.
   register(DESKTOP_IPC_CHANNELS.menuBarOpenThread, () => undefined);
 
+  const readApplicationIcon = applicationIconReader((path) => app.getFileIcon(path));
   register(DESKTOP_IPC_CHANNELS.listOpenInApplications, () =>
-    detectOpenInApplications({
+    listOpenInApplications({
       exists: applicationExists,
       homeDirectory: homedir(),
       platform,
+      readIcon: readApplicationIcon,
       ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
     }),
   );

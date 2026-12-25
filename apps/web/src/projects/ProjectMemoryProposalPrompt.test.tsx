@@ -6,6 +6,7 @@ import {
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ThreadPane } from "../shell/threadNotices.test-support";
 import {
   ProjectMemoryProposalPrompt,
   type ProjectMemoryProposalClient,
@@ -40,12 +41,14 @@ function client(proposals: ReadonlyArray<ProjectMemoryProposal>) {
 
 function renderPrompt(fake: ProjectMemoryProposalClient) {
   return render(
-    <ProjectMemoryProposalPrompt
-      className="thread-column"
-      client={fake}
-      threadId={thisThread}
-      turnActive={false}
-    />,
+    <ThreadPane threadId={thisThread}>
+      <ProjectMemoryProposalPrompt
+        className="thread-column"
+        client={fake}
+        threadId={thisThread}
+        turnActive={false}
+      />
+    </ThreadPane>,
   );
 }
 
@@ -105,7 +108,7 @@ describe("ProjectMemoryProposalPrompt", () => {
     expect(card).toHaveTextContent("Web pages");
   });
 
-  it("says why a confirmed change the command refused failed, where the card was", async () => {
+  it("says why a confirmed change the command refused failed, in the thread's pill", async () => {
     const fake = client([proposal()]);
     fake.decideMemoryProposal.mockResolvedValueOnce({
       kind: "project-memory-proposal-not-applied",
@@ -117,6 +120,8 @@ describe("ProjectMemoryProposalPrompt", () => {
     await waitFor(() =>
       expect(screen.queryByRole("group", { name: "Project memory change" })).toBeNull(),
     );
-    expect(await screen.findByText("Project memory could not be changed.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't change the Project's memory. Project memory could not be changed.",
+    );
   });
 });

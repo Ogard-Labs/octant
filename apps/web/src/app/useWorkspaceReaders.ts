@@ -1,12 +1,18 @@
 import type { CodeProjectPullRequestDetailQuery } from "@octant/contracts";
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { SidebarNavigationDescriptorId } from "../shell/navigationModel";
 import type { WindowPage } from "../shell/windowHistory";
 
 type ReaderPage =
   | Exclude<
       WindowPage,
-      "new-chat" | "new-work-thread" | "new-code-thread" | "decisions" | "plugins"
+      | "new-chat"
+      | "new-work-thread"
+      | "new-code-thread"
+      | "decisions"
+      | "plugins"
+      // Settings stands over every page here and keeps the one it covers.
+      | "settings"
     >
   | "navigator";
 type Placeholder = { readonly title: string; readonly message: string };
@@ -31,7 +37,7 @@ export function readerPresentation(
     (requested === "navigator" && !navigatorAvailable)
       ? "workspace"
       : requested;
-  const history: WindowPage | undefined =
+  const history: Exclude<ReaderPage, "navigator"> | undefined =
     page === "workspace" || page === "navigator" || page === "placeholder" ? undefined : page;
   const sidebar: SidebarNavigationDescriptorId | undefined =
     history === "review"
@@ -47,14 +53,21 @@ export function readerPresentation(
 /**
  * The reader surfaces take stable open/close callbacks. Scope every close to
  * its own page so a late capability check cannot dismiss a newer destination.
+ * Going anywhere leaves Settings, which would otherwise cover the destination;
+ * a page closing behind Settings does not.
  */
 function readerActions(
   set: Dispatch<SetStateAction<Destination>>,
   setHomeOpen: Dispatch<SetStateAction<boolean>>,
+  closeSettings: () => void,
 ) {
+  const leaveHomeAndSettings = () => {
+    setHomeOpen(false);
+    closeSettings();
+  };
   const toggle = (page: Exclude<ReaderPage, "home">) => (update: SetStateAction<boolean>) => {
     // From Home the target is always closed. Ignore a close intended for a different page.
-    if (typeof update === "function" ? update(false) : update) setHomeOpen(false);
+    if (typeof update === "function" ? update(false) : update) leaveHomeAndSettings();
     set((current) => {
       const open = current.page === page;
       const next = typeof update === "function" ? update(open) : update;
@@ -66,9 +79,10 @@ function readerActions(
     showHome() {
       set(workspace);
       setHomeOpen(true);
+      closeSettings();
     },
     closeWorkspaceReaders() {
-      setHomeOpen(false);
+      leaveHomeAndSettings();
       set(workspace);
     },
     setProjectsListOpen: toggle("projects"),
@@ -87,7 +101,7 @@ function readerActions(
     setNavigatorOpen: toggle("navigator"),
     setRailPlaceholder(update: SetStateAction<Placeholder | undefined>) {
       if ((typeof update === "function" ? update(undefined) : update) !== undefined)
-        setHomeOpen(false);
+        leaveHomeAndSettings();
       set((current) => {
         const value = current.page === "placeholder" ? current.placeholder : undefined;
         const next = typeof update === "function" ? update(value) : update;
@@ -99,7 +113,7 @@ function readerActions(
       update: SetStateAction<CodeProjectPullRequestDetailQuery | undefined>,
     ) {
       if ((typeof update === "function" ? update(undefined) : update) !== undefined)
-        setHomeOpen(false);
+        leaveHomeAndSettings();
       set((current) => {
         const value = current.page === "workspace" ? current.review : undefined;
         const next = typeof update === "function" ? update(value) : update;
@@ -115,8 +129,14 @@ function readerActions(
 export function useWorkspaceReaders(
   homeOpen: boolean,
   setHomeOpen: Dispatch<SetStateAction<boolean>>,
+  closeSettings: () => void,
 ) {
   const [destination, set] = useState<Destination>(workspace);
-  const actions = useMemo(() => readerActions(set, setHomeOpen), [setHomeOpen]);
+  const latestCloseSettings = useRef(closeSettings);
+  latestCloseSettings.current = closeSettings;
+  const actions = useMemo(
+    () => readerActions(set, setHomeOpen, () => latestCloseSettings.current()),
+    [setHomeOpen],
+  );
   return { destination: homeOpen ? { page: "home" as const } : destination, actions };
 }

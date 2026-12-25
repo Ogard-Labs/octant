@@ -6,11 +6,13 @@ import {
   type ChatThreadId,
   type ChatThreadView,
   type MentionableThreadId,
+  type MessageSender,
   type ProviderToolDefinition,
   type ThreadDialogueResult,
   type WindowId,
 } from "@octant/contracts";
 import { decideThreadDialogueAsk } from "@octant/domain";
+import { senderOfWords, sentMessageReceipt } from "../messageSender/messageSender";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
 const THREAD_DIALOGUE_TOOL = THREAD_DIALOGUE_TOOL_NAME;
@@ -30,7 +32,13 @@ export interface ThreadDialogueServiceOptions {
   readonly isChatThread: (threadId: string) => boolean;
   readonly executeChat: (
     command: unknown,
-    context: { readonly windowId: WindowId; readonly coordinationDepth: number },
+    context: {
+      readonly windowId: WindowId;
+      readonly coordinationDepth: number;
+      readonly sender: MessageSender;
+      /** Called once the other thread has the message, before its reply is written. */
+      readonly onTurnAccepted: () => void;
+    },
   ) => Promise<unknown>;
   /**
    * Whether a Chat thread is a Side Chat sidecar. A sidecar exists to read one
@@ -75,118 +83,164 @@ export class ThreadDialogueService {
     const firstTarget = chatTargetIds[0];
     if (firstTarget === undefined) return undefined;
     let sends = 0;
+    const ask = async (
+      { name, inputJson, signal }: Parameters<AppManagedToolSet["execute"]>[0],
+      asked: AskedOfThread,
+    ): Promise<Awaited<ReturnType<AppManagedToolSet["execute"]>>> => {
+      if (name !== THREAD_DIALOGUE_TOOL) {
+        return {
+          result: { status: "failed", message: "Thread dialogue tool is unknown." },
+          isError: true,
+        };
+      }
+      if (signal?.aborted) {
+        return {
+          result: failedResult(firstTarget, "Thread dialogue was interrupted."),
+          isError: true,
+        };
+      }
+      const askLimit = this.#options.messagesPerTurn?.();
+      const decision = decideThreadDialogueAsk({
+        asksThisTurn: sends,
+        strict: this.#options.strict?.(String(input.sourceThreadId)) ?? true,
+        ...(askLimit === undefined ? {} : { askLimit }),
+      });
+      if (decision.status === "refused") {
+        return {
+          result: failedResult(firstTarget, decision.message),
+          isError: true,
+        };
+      }
+      sends += 1;
+      let requestedTargetId = firstTarget;
+      let requestedTargetTitle = "Target Chat";
+      try {
+        const request = decodeThreadDialogueMessageInput(JSON.parse(inputJson));
+        requestedTargetId = request.targetThreadId;
+        asked.threadId = String(request.targetThreadId);
+        asked.message = request.message;
+        // Checked again at call time, before anything reaches the target:
+        // the tool set may outlive the turn that resolved it, and neither a
+        // sidecar nor a message into one may ever start a turn.
+        if (
+          this.#isSideChat(String(input.sourceThreadId)) ||
+          this.#isSideChat(String(request.targetThreadId))
+        ) {
+          return {
+            result: refusedResult(
+              request.targetThreadId,
+              "A Side Chat can read threads but cannot send them messages.",
+            ),
+            isError: true,
+          };
+        }
+        const target = (await this.#options.resolveChatTargets(input.windowId, chatTargetIds)).find(
+          (candidate) => String(candidate.threadId) === String(request.targetThreadId),
+        );
+        if (target === undefined || String(target.threadId) === String(input.sourceThreadId)) {
+          return {
+            result: refusedResult(
+              request.targetThreadId,
+              "That Chat thread is not available for dialogue.",
+            ),
+            isError: true,
+          };
+        }
+        requestedTargetTitle = target.title;
+        const targetThreadId = decodeChatThreadId(String(target.threadId));
+        const targetView = this.#options.readChatThread(targetThreadId);
+        const prompt = `Message from Chat thread "${input.sourceTitle}":\n\n${request.message}`;
+        const result = await this.#options.executeChat(
+          {
+            kind: "send-chat-turn",
+            threadId: targetThreadId,
+            expectedVersion: targetView.thread.version,
+            prompt,
+          },
+          {
+            windowId: input.windowId,
+            coordinationDepth: 1,
+            onTurnAccepted: () => {
+              asked.accepted = true;
+            },
+            sender: senderOfWords(
+              { kind: "thread", threadId: String(input.sourceThreadId) },
+              prompt,
+              request.message,
+            ),
+          },
+        );
+        const turnId = turnIdFromResult(result);
+        if (turnId === undefined) {
+          return {
+            result: failedResult(
+              request.targetThreadId,
+              "The target Chat did not accept the message.",
+            ),
+            isError: true,
+          };
+        }
+        const reply = extractReply(this.#options.readChatThread(targetThreadId), turnId);
+        if (reply === undefined) {
+          return {
+            result: failedResult(
+              request.targetThreadId,
+              "The target Chat completed without a readable reply.",
+            ),
+            isError: true,
+          };
+        }
+        return {
+          result: decodeThreadDialogueResult({
+            status: "completed",
+            targetThreadId: request.targetThreadId,
+            targetTitle: target.title,
+            response: reply.slice(0, MAX_THREAD_DIALOGUE_REPLY_LENGTH),
+          }),
+        };
+      } catch (error) {
+        if (isWaiting(error)) {
+          return {
+            result: waitingResult(requestedTargetId, requestedTargetTitle, error.message),
+            isError: true,
+          };
+        }
+        return { result: failedResult(requestedTargetId, errorMessage(error)), isError: true };
+      }
+    };
     return {
       definitions: [THREAD_DIALOGUE_TOOL_DEFINITION],
-      execute: async ({ name, inputJson, signal }) => {
-        if (name !== THREAD_DIALOGUE_TOOL) {
-          return {
-            result: { status: "failed", message: "Thread dialogue tool is unknown." },
-            isError: true,
-          };
-        }
-        if (signal?.aborted) {
-          return {
-            result: failedResult(firstTarget, "Thread dialogue was interrupted."),
-            isError: true,
-          };
-        }
-        const askLimit = this.#options.messagesPerTurn?.();
-        const decision = decideThreadDialogueAsk({
-          asksThisTurn: sends,
-          strict: this.#options.strict?.(String(input.sourceThreadId)) ?? true,
-          ...(askLimit === undefined ? {} : { askLimit }),
-        });
-        if (decision.status === "refused") {
-          return {
-            result: failedResult(firstTarget, decision.message),
-            isError: true,
-          };
-        }
-        sends += 1;
-        let requestedTargetId = firstTarget;
-        let requestedTargetTitle = "Target Chat";
-        try {
-          const request = decodeThreadDialogueMessageInput(JSON.parse(inputJson));
-          requestedTargetId = request.targetThreadId;
-          // Checked again at call time, before anything reaches the target:
-          // the tool set may outlive the turn that resolved it, and neither a
-          // sidecar nor a message into one may ever start a turn.
-          if (
-            this.#isSideChat(String(input.sourceThreadId)) ||
-            this.#isSideChat(String(request.targetThreadId))
-          ) {
-            return {
-              result: refusedResult(
-                request.targetThreadId,
-                "A Side Chat can read threads but cannot send them messages.",
-              ),
-              isError: true,
+      execute: async (call) => {
+        const asked: AskedOfThread = { accepted: false };
+        const outcome = await ask(call, asked);
+        // The call's own row says what this thread asked, refused asks too.
+        return asked.threadId === undefined
+          ? outcome
+          : {
+              ...outcome,
+              sentMessages: [
+                sentMessageReceipt({
+                  threadId: asked.threadId,
+                  state: asked.accepted || outcome.isError !== true ? "delivered" : "refused",
+                  reason: refusalMessage(outcome.result),
+                  message: asked.message,
+                }),
+              ],
             };
-          }
-          const target = (
-            await this.#options.resolveChatTargets(input.windowId, chatTargetIds)
-          ).find((candidate) => String(candidate.threadId) === String(request.targetThreadId));
-          if (target === undefined || String(target.threadId) === String(input.sourceThreadId)) {
-            return {
-              result: refusedResult(
-                request.targetThreadId,
-                "That Chat thread is not available for dialogue.",
-              ),
-              isError: true,
-            };
-          }
-          requestedTargetTitle = target.title;
-          const targetThreadId = decodeChatThreadId(String(target.threadId));
-          const targetView = this.#options.readChatThread(targetThreadId);
-          const result = await this.#options.executeChat(
-            {
-              kind: "send-chat-turn",
-              threadId: targetThreadId,
-              expectedVersion: targetView.thread.version,
-              prompt: `Message from Chat thread "${input.sourceTitle}":\n\n${request.message}`,
-            },
-            { windowId: input.windowId, coordinationDepth: 1 },
-          );
-          const turnId = turnIdFromResult(result);
-          if (turnId === undefined) {
-            return {
-              result: failedResult(
-                request.targetThreadId,
-                "The target Chat did not accept the message.",
-              ),
-              isError: true,
-            };
-          }
-          const reply = extractReply(this.#options.readChatThread(targetThreadId), turnId);
-          if (reply === undefined) {
-            return {
-              result: failedResult(
-                request.targetThreadId,
-                "The target Chat completed without a readable reply.",
-              ),
-              isError: true,
-            };
-          }
-          return {
-            result: decodeThreadDialogueResult({
-              status: "completed",
-              targetThreadId: request.targetThreadId,
-              targetTitle: target.title,
-              response: reply.slice(0, MAX_THREAD_DIALOGUE_REPLY_LENGTH),
-            }),
-          };
-        } catch (error) {
-          if (isWaiting(error)) {
-            return {
-              result: waitingResult(requestedTargetId, requestedTargetTitle, error.message),
-              isError: true,
-            };
-          }
-          return { result: failedResult(requestedTargetId, errorMessage(error)), isError: true };
-        }
       },
     };
   }
+}
+
+/** What one call asked of which thread, and whether that thread's turn took it. */
+interface AskedOfThread {
+  threadId?: string;
+  message?: string;
+  accepted: boolean;
+}
+
+function refusalMessage(result: unknown): string | undefined {
+  return isRecord(result) && typeof result.message === "string" ? result.message : undefined;
 }
 
 export const THREAD_DIALOGUE_TOOL_DEFINITION: ProviderToolDefinition = {

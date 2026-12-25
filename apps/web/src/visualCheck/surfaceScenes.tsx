@@ -329,7 +329,7 @@ function CodeTranscriptScene() {
         notices={[]}
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
-          approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+          access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
         }}
       />
     </section>
@@ -574,7 +574,7 @@ function MessageQueueScene() {
         queue={<ThreadMessageQueue interrupted queue={HELD_QUEUE} />}
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
-          approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+          access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
         }}
       />
     </section>

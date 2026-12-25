@@ -209,6 +209,7 @@ export interface SidebarContainerProps {
     | "loadPendingChecks"
     | "snoozeCodeThread"
     | "threadRestRow"
+    | "threadInFront"
     | "tryWorkRestCommand"
     | "updateSettings"
     | "wakeChatThread"
@@ -224,8 +225,8 @@ export interface SidebarContainerProps {
   readonly homeActive: boolean;
   /** Whether any page is open over the workspace, so the rail marks the page and no Project. */
   readonly pageOpen: boolean;
-  /** Whether the Archive, opened from the account menu, is open. */
-  readonly archiveActive?: boolean;
+  /** Whether a page of the account menu (the Archive or Settings) is open. */
+  readonly accountPageOpen?: boolean;
   readonly activeWorkThreadId?: string;
   readonly allProjects: ProjectController["allProjects"];
   readonly availabilityByProject: ProjectController["availabilityByProject"];
@@ -721,8 +722,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     },
     [actions, readyModes],
   );
+  // Settings and the Archive cover the thread they opened over, so no row
+  // looks like the page on screen.
+  const accountPageOpen = props.accountPageOpen === true;
   const activeThreadId =
-    activeSidebarDestination !== undefined || !readyModes.includes(activeMode)
+    activeSidebarDestination !== undefined || accountPageOpen || !readyModes.includes(activeMode)
       ? undefined
       : { chat: activeChatThreadId, code: activeCodeThreadId, work: activeWorkThreadId }[
           activeMode
@@ -800,8 +804,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const openThreadKey =
     activeThreadId === undefined ? undefined : sidebarThreadKey(activeMode, activeThreadId);
   const openThreadKeys = useMemo(
-    () => openSidebarThreadIds?.map((id) => sidebarThreadKey(activeMode, id)),
-    [activeMode, openSidebarThreadIds],
+    () =>
+      accountPageOpen
+        ? undefined
+        : openSidebarThreadIds?.map((id) => sidebarThreadKey(activeMode, id)),
+    [accountPageOpen, activeMode, openSidebarThreadIds],
   );
   const threadSearch: SidebarThreadSearchModel = {
     ...listing,
@@ -961,7 +968,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         }}
       />
       <ShellSidebar
-        accountCurrent={props.archiveActive === true}
+        accountCurrent={accountPageOpen}
         drafts={props.drafts}
         onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
@@ -1010,7 +1017,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               railPins: {
                 projects: railPinnedProjects.map((project) => ({
-                  unread: props.navigation.unreadCodeProjects.has(String(project.id)),
+                  unread: props.navigation.unreadProjects.has(String(project.id)),
                   id: String(project.id),
                   name: project.name,
                   active: !props.pageOpen && String(activeProjectId) === String(project.id),

@@ -548,9 +548,10 @@ describe("CodeThreadBoard", () => {
     previewBranches.mockResolvedValueOnce({ kind: "refused", step: 3, message: "Source 3 moved." });
     await user.click(dialog.getByRole("button", { name: "Recheck" }));
     expect(previewBranches.mock.calls[1]?.[0].expectedRevision).toBe("d".repeat(64));
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Source 3 moved.");
+    // The refused place in the order is said by its thread's name.
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Work on examples: Source 3 moved.");
     expect(dialog.queryByText("a".repeat(40))).toBeNull();
-    await user.click(dialog.getByRole("button", { name: "Work on parser" }));
+    await user.click(dialog.getByRole("button", { name: "Open Work on parser" }));
     expect(onOpenThread).toHaveBeenCalledWith({ projectId: projectA, threadId: rows[0]?.threadId });
   });
 
@@ -605,7 +606,7 @@ describe("CodeThreadBoard", () => {
     resolveBoard?.(view(["parser", "formatter", "another"].map(branchCard)));
     await waitFor(() => expect(dialog.getByRole("button", { name: "Recheck" })).toBeEnabled());
     expect(pin).toBeVisible();
-    expect(dialog.getByText(/1\. formatter/)).toBeVisible();
+    expect(dialog.getByText(/1\. Work on formatter/)).toBeVisible();
     loadBoard.mockResolvedValueOnce(
       view(
         rows.map((row) =>

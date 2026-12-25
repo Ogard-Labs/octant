@@ -23,8 +23,8 @@
   height: 14px;
 }
 
-/* "Model · Level": the model in the text ink and the level after it in meta,
-   on one line; the model's name gives way first. */
+/* The model's name gives way first. Where the picker cannot set the level (a
+   helper's role in Settings) it names the chosen one after the model. */
 .composer-model-picker__trigger-label {
   flex: 0 1 auto;
   min-width: 0;
@@ -38,10 +38,17 @@
   color: var(--octant-text-primary);
 }
 
-/* A locked picker's name is in the meta ink (Thread view, Model picker): the
-   composer row's rule for every trigger gave it the text ink. */
+/* A locked picker's name is in the meta ink (Thread view, Model picker). */
 .composer-model-picker__trigger--locked .composer-model-picker__trigger-label {
   color: var(--oct-meta);
+}
+
+/* In a composer's strip the name takes the strip's ink, at rest and under the
+   pointer, as every control there does. */
+.composer-row
+  .composer-model-picker__trigger:not(.composer-model-picker__trigger--locked)
+  .composer-model-picker__trigger-label {
+  color: inherit;
 }
 
 .composer-model-picker__trigger-level {
@@ -65,67 +72,14 @@
   font-size: var(--oct-text-detail);
 }
 
-@container composer-under (max-width: 520px) {
-  .composer-row
-    .composer-row__leading
-    > :is(.code-composer-adapter__context-picker, .composer-model-picker) {
-    flex: 1 1 80px;
-    max-width: fit-content;
-    min-width: 0;
-  }
-  .composer-row .composer-model-picker__setup {
-    max-width: 100%;
-    min-width: 0;
-  }
-}
-@container composer-under (max-width: 380px) {
-  .composer-model-picker__trigger-level:has(.composer-effort-bars)
-    .composer-model-picker__level-label {
-    display: none;
-  }
+.composer-row .composer-model-picker__setup {
+  min-width: 0;
+  max-width: 100%;
 }
 @container composer-under (max-width: 310px) {
   .composer-model-picker__setup-detail {
     display: none;
   }
-}
-
-.composer-effort-bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 12px;
-  flex: none;
-}
-
-.composer-effort-bars > span {
-  display: block;
-  width: 2px;
-  border-radius: 1px;
-  background: color-mix(in oklab, var(--oct-fg) 22%, transparent);
-}
-
-.composer-effort-bars > span:nth-child(1) {
-  height: 4px;
-}
-
-.composer-effort-bars > span:nth-child(2) {
-  height: 7px;
-}
-
-.composer-effort-bars > span:nth-child(3) {
-  height: 9px;
-}
-
-.composer-effort-bars > span:nth-child(4) {
-  height: 12px;
-}
-
-.composer-effort-bars[data-bars="1"] > span:nth-child(1),
-.composer-effort-bars[data-bars="2"] > span:nth-child(-n + 2),
-.composer-effort-bars[data-bars="3"] > span:nth-child(-n + 3),
-.composer-effort-bars[data-bars="4"] > span {
-  background: var(--oct-fg);
 }
 
 .composer-model-picker__trigger--locked .composer-model-picker__chevron {
@@ -273,31 +227,8 @@
   font-size: var(--oct-text-xs);
 }
 
-/* Chat's Model options: the declared model options and the pool control live
-   behind one trigger in the composer row, so the row shows a single control
-   instead of one select per option. Loaded with the picker, not at start. */
-.chat-composer__model-options {
-  display: inline-flex;
-  flex: 0 0 auto;
-}
-
-/* The active dot is positioned against the trigger's own corner. */
-.chat-composer__model-options > button {
-  position: relative;
-}
-
-/* A non-default option choice must be visible while the panel is closed;
-   the trigger icon alone cannot say the model is running off its defaults. */
-.chat-composer__model-options-dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 5px;
-  height: 5px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-accent-fg);
-}
-
+/* Chat's Model options: the declared model options and the pool control, in
+   one panel the plus menu opens. Loaded with the picker, not at start. */
 /* A menu: its rows stand on the menu's inset, as the Approvals menu's do,
    and it opens upward from the composer. */
 .chat-composer__model-options-panel {
@@ -323,22 +254,6 @@
   color: var(--oct-muted);
 }
 
-/* The approval pill beside the model pill wears the model pill's resting fill
-   (and its hover and open step), so two neighbouring pickers read as one
-   kind of control. Full access keeps its own warning fill. */
-.composer-row .code-composer-choice__trigger:not([data-mode="full-access"]) {
-  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
-  color: var(--oct-fg);
-}
-
-.composer-row
-  .code-composer-choice__trigger:not([data-mode="full-access"]):is(
-    :hover:not(:disabled),
-    [aria-expanded="true"]
-  ) {
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
-}
-
 /* One stable frame fits five models, the reveal action, seven reasoning
    choices and the tier. Both axes yield to the space the window leaves. */
 .composer-model-picker__menu {
@@ -349,10 +264,9 @@
   width: min(456px, calc(100vw - 24px));
   height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
   /* The positioner keeps itself 5px inside the window; this step past the
-     popup's end keeps the popup at least 8px from the edge it meets when it
-     opens from a side panel, as the Navigator's picker does (it touched the
-     edge). Its start stays on the trigger's. */
-  margin-inline-end: var(--oct-space-1);
+     popup's start keeps the popup at least 8px from the edge it meets at a
+     phone's width. Its end stays on the trigger's. */
+  margin-inline-start: var(--oct-space-1);
   padding: 0;
   overflow: hidden;
 }

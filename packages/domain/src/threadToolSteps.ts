@@ -7,6 +7,7 @@ import {
   type ThreadCanvasPreviewReceipt,
   type ThreadConnectorAppReceipt,
   type ThreadRoutineReceipt,
+  type ThreadSentMessageReceipts,
   type ToolOutsideContentMark,
   type ThreadToolStep,
   type ThreadToolStepList,
@@ -172,6 +173,7 @@ export function recordThreadToolStep(
           ? {}
           : { outsideContent: previous.outsideContent }),
         ...(previous?.routine === undefined ? {} : { routine: previous.routine }),
+        ...(previous?.sentMessages === undefined ? {} : { sentMessages: previous.sentMessages }),
         ...(previous?.canvasPreview === undefined ? {} : { canvasPreview: previous.canvasPreview }),
         ...(previous?.connectorApp === undefined ? {} : { connectorApp: previous.connectorApp }),
       };
@@ -193,6 +195,7 @@ export function recordThreadToolStep(
           ? {}
           : { outsideContent: previous.outsideContent }),
         ...(previous?.routine === undefined ? {} : { routine: previous.routine }),
+        ...(previous?.sentMessages === undefined ? {} : { sentMessages: previous.sentMessages }),
         ...(previous?.canvasPreview === undefined ? {} : { canvasPreview: previous.canvasPreview }),
         ...(previous?.connectorApp === undefined ? {} : { connectorApp: previous.connectorApp }),
       };
@@ -278,6 +281,28 @@ export function markThreadToolStepRoutine(
 }
 
 /**
+ * Puts what became of the messages a call sent to other threads on that call's
+ * step, refused ones too, by the same rule as a routine receipt.
+ */
+export function markThreadToolStepSentMessages(
+  current: ThreadToolSteps | undefined,
+  call: {
+    readonly toolCallId: string;
+    readonly toolName: string;
+    readonly sentMessages: ThreadSentMessageReceipts;
+  },
+  limit: number | undefined,
+): ThreadToolSteps | undefined {
+  return markThreadToolStepReceipt(
+    current,
+    call,
+    limit,
+    { sentMessages: call.sentMessages },
+    (previous) => previous.sentMessages !== undefined,
+  );
+}
+
+/**
  * Puts the Canvas version a `preview` call drew on that call's step, so the
  * transcript can show what the agent checked, by the same rule as a routine
  * receipt. Returns the same value when the step already carries it.
@@ -329,6 +354,7 @@ function markThreadToolStepReceipt(
   limit: number | undefined,
   receipt:
     | { readonly routine: ThreadRoutineReceipt }
+    | { readonly sentMessages: ThreadSentMessageReceipts }
     | { readonly canvasPreview: ThreadCanvasPreviewReceipt }
     | { readonly connectorApp: ThreadConnectorAppReceipt },
   alreadyCarries: (previous: ThreadToolStep) => boolean,

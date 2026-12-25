@@ -286,8 +286,13 @@ import {
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
 } from "./clientPrincipal";
-import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "./principalRouteContext";
+import {
+  authenticateRoutePrincipal,
+  boundMessageSender,
+  retainRouteAdmissionCurrent,
+} from "./principalRouteContext";
 import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
+import { withoutMessageRecords } from "./messageSender/streamFrameRecords";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -1647,6 +1652,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   ? "agent"
                   : operationInitiator,
               actor: callerActor,
+              ...(operation.kind === "start-provider-turn" ? boundMessageSender(request) : {}),
               // Believed only from the person's own window or paired device,
               // never from an outside agent's grant or a hub-introduced device.
               ...(operation.kind === "start-provider-turn" &&
@@ -2206,10 +2212,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               }
             }
           }
-          return ndjsonResponse(
-            answersRead.reads ? streamFrames : withoutApprovalAnswers(streamFrames),
-            origin,
+          const sent = streamFrames.map((frame) =>
+            withoutMessageRecords(frame, { sentMessages: answersRead.reads }),
           );
+          return ndjsonResponse(answersRead.reads ? sent : withoutApprovalAnswers(sent), origin);
         }
         case "conversation": {
           if (request.method !== "GET" || dependencies.service.conversation === undefined) {

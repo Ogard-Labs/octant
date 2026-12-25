@@ -89,6 +89,13 @@
   font-size: var(--oct-text-xs);
 }
 
+/* Smaller than the name, on its baseline: an empty strut at the row's size
+   makes the line as tall as the name's, so centring the two lines them up. */
+.chat-composer__command-meta::before {
+  font-size: var(--oct-text-detail);
+  content: "";
+}
+
 .chat-composer__command-empty {
   padding: var(--oct-space-2) var(--oct-space-3);
   margin: 0;

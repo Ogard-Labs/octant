@@ -145,7 +145,7 @@ export interface DockContainerProps {
   readonly bottomPanelPresentation: ReturnType<
     typeof useThreadUtilityPresentation
   >["bottomPanelPresentation"];
-  readonly bottomPanelPresentedOpen: boolean;
+  readonly bottomPanelDrawn: boolean;
   readonly bottomPanelSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly launchableBottomPanelSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly bottomPanelTabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
@@ -174,7 +174,7 @@ export interface DockContainerProps {
   /** The thread's stored tabs, dock and bottom panel; absent until its state has loaded. */
   readonly storedDockTabs?: ReadonlyArray<{ readonly id: string; readonly surface: string }>;
   readonly dockPresentationWidth: number;
-  readonly dockPresentedOpen: boolean;
+  readonly dockDrawn: boolean;
   /** The side panel's toggle asked for the panel; beside Environment's card alone it draws its bar. */
   readonly emptyPanelAsked: boolean;
   /** Environment's card shows alone over a side panel the person hid. */
@@ -316,7 +316,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     bottomPanelHeight,
     bottomPanelOpen,
     bottomPanelPresentation,
-    bottomPanelPresentedOpen,
+    bottomPanelDrawn,
     bottomPanelSurfaces,
     launchableBottomPanelSurfaces,
     bottomPanelTabs,
@@ -333,7 +333,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     codeThreadView,
     displayedDockState,
     dockPresentationWidth,
-    dockPresentedOpen,
+    dockDrawn,
     dockReferences,
     dockToolButtons,
     emptyPanelAsked,
@@ -390,7 +390,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     activeMode === "code"
       ? codeProjectThreads
       : activeMode === "work"
-        ? navigation.workProjectThreads
+        ? navigation.workPaneThreads
         : navigation.markedChatNavigation;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
   const openCitedFileForThread = actions.openCitedFileForThread;
@@ -814,7 +814,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         onCancelWidthPreview={() => actions.setPreviewContextWidth(undefined)}
         onPreviewWidth={actions.setPreviewContextWidth}
         onSelectSurface={actions.selectDockTab}
-        open={dockPresentedOpen}
+        open={dockDrawn}
         plan={
           bottomPanelOpen && activeBottomSurface?.id === "plan" ? undefined : threadUtility("plan")
         }
@@ -932,7 +932,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         }}
         width={dockPresentationWidth}
       />
-      {bottomPanelPresentedOpen && activeBottomSurface !== undefined ? (
+      {bottomPanelDrawn && activeBottomSurface !== undefined ? (
         <BottomUtilityPanel
           activeSurface={activeBottomSurface}
           content={bottomToolContent(activeBottomSurface.id)}
