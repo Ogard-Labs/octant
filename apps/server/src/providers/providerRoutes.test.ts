@@ -60,94 +60,30 @@ describe("ProviderRoutes", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a paired device adding or reconfiguring an outside chat or image driver provider or verifying tools before the service runs", async () => {
+  it("refuses an unproved paired device verifying tools before the service runs", async () => {
     const execute = vi.fn(() => ({ kind: "provider-created", instance: provider() }));
     const route = routeFixture({ execute });
     const pairedDeviceId = "80000000-0000-4000-8000-000000000030";
-    const commands = [
-      {
-        kind: "create-outside-harness-endpoint-provider",
-        instanceId,
-        expectedVersion: 0,
-        displayName: "Loopback chat",
-        configuration: {
-          kind: "outside-harness-endpoint",
-          driver: {
-            extensionId: "80000000-0000-4000-8000-000000000031",
-            packageId: "80000000-0000-4000-8000-000000000032",
-            componentId: "driver",
-            version: "0.1.0",
-            digest: `sha256:${"a".repeat(64)}`,
-          },
-          baseUrl: "http://127.0.0.1:8080/",
-          modelIds: ["local-model"],
-        },
-      },
-      { kind: "verify-model-tools", instanceId, modelId: "local-model" },
-    ];
-    const { displayName: _displayName, ...create } = commands[0] as Record<string, unknown>;
-    commands.push({
-      ...create,
-      kind: "change-outside-harness-endpoint-configuration",
-      expectedVersion: 1,
-    } as never);
-    const mediaConfiguration = {
-      driver: (create.configuration as { readonly driver: unknown }).driver,
-      baseUrl: "https://images.example.test/",
-      key: { header: "authorization", scheme: "Bearer" },
-      modelAllowlist: ["example-image-1"],
-      defaultModel: "example-image-1",
-    };
-    commands.push(
-      {
-        kind: "create-outside-image-provider",
-        instanceId,
-        expectedVersion: 0,
-        displayName: "Example images",
-        configuration: { kind: "outside-image", ...mediaConfiguration },
+    const body = JSON.stringify({ kind: "verify-model-tools", instanceId, modelId: "local-model" });
+    const remote = new Request("http://127.0.0.1/api/providers/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+    bindPrincipalRouteContext(remote, {
+      principal: {
+        kind: "remote-device",
+        hostId: "local",
+        deviceId: pairedDeviceId,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "80000000-0000-4000-8000-000000000033",
       } as never,
-      {
-        kind: "change-outside-image-configuration",
-        instanceId,
-        expectedVersion: 1,
-        configuration: { kind: "outside-image", ...mediaConfiguration },
-      } as never,
-      {
-        kind: "create-outside-video-provider",
-        instanceId,
-        expectedVersion: 0,
-        displayName: "Example video",
-        configuration: { kind: "outside-video", ...mediaConfiguration },
-      } as never,
-      {
-        kind: "change-outside-video-configuration",
-        instanceId,
-        expectedVersion: 1,
-        configuration: { kind: "outside-video", ...mediaConfiguration },
-      } as never,
-    );
-    for (const body of commands) {
-      const remote = new Request("http://127.0.0.1/api/providers/commands", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      bindPrincipalRouteContext(remote, {
-        principal: {
-          kind: "remote-device",
-          hostId: "local",
-          deviceId: pairedDeviceId,
-          credentialGeneration: 1,
-          origin: "https://remote.example",
-          protocolVersion: 1,
-          capabilityDigest: "a".repeat(64),
-          sessionId: "80000000-0000-4000-8000-000000000033",
-        } as never,
-        scopeId: pairedDeviceId as never,
-      });
-      const denied = await route(remote);
-      expect(denied?.status).toBe(401);
-    }
+      scopeId: pairedDeviceId as never,
+    });
+    expect((await route(remote))?.status).toBe(401);
     expect(execute).not.toHaveBeenCalled();
 
     // The same command from the local window reaches the service.
@@ -158,7 +94,7 @@ describe("ProviderRoutes", () => {
           "content-type": "application/json",
           "x-octant-window-capability": capability,
         },
-        body: JSON.stringify(commands[0]),
+        body,
       }),
     );
     expect(local?.status).toBe(200);

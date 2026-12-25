@@ -1359,9 +1359,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         fullAccess: () => level() === "full-access",
         strict: () => resolveThreadStrict(String(thread.id)),
         jobs: imageJobService,
-        admitsOutsideImageDriver: (
-          instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
-        ) => imageJobService.admitsOutsideDriver(instance),
         imageSources: codeImageSources,
         listInstances: () => persistence.readProviderInstances(),
         readImageGenerationCustomSources: () =>

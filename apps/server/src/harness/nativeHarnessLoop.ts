@@ -634,9 +634,7 @@ export function createNativeHarnessConnection(
       readonly journalOffset?: number;
       readonly compactionPoint?: ProviderCompactionPoint | undefined;
     }): SessionState => ({
-      // The outside driver wire cannot carry the output bound.
-      predictionsEnabled:
-        input.predictionsEnabled && options.driverKind !== "outside-harness-endpoint",
+      predictionsEnabled: input.predictionsEnabled,
       sessionId: input.sessionId,
       transcriptId: input.transcriptId,
       transcripts: input.transcripts,

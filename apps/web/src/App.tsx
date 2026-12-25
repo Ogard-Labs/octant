@@ -88,7 +88,6 @@ import {
   activePaneContext,
   defaultPermissionModeFor,
   listEligibleImageProfiles,
-  admitsListedOutsideImageDriver,
 } from "@octant/domain";
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
@@ -5654,7 +5653,6 @@ function LaunchedShell(
         : listEligibleImageProfiles(
             providerController.snapshot.instances,
             imageGenerationCustomSources ?? [],
-            admitsListedOutsideImageDriver(providerController.snapshot.outsideDrivers),
           ),
     [providerController.snapshot, imageGenerationCustomSources],
   );

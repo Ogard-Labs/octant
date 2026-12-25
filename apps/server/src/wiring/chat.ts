@@ -752,9 +752,6 @@ export function wireChat(deps: ChatDependencies) {
           offers: imageGenerationOffers,
           kept: keptImageChoices,
           jobs: imageJobService,
-          admitsOutsideImageDriver: (
-            instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
-          ) => imageJobService.admitsOutsideDriver(instance),
           imageSources: chatImageSources,
           listInstances: () => persistence.readProviderInstances(),
           readImageGenerationCustomSources: () =>

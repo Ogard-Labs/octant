@@ -7,7 +7,6 @@ export * from "./desktopProvider";
 export * from "./providerDriverCatalog";
 export * from "./languageServerPackage";
 export * from "./debugAdapterPackage";
-export * from "./outsideProviderDriver";
 
 export * from "./computerUse";
 export * from "./canvasExport";

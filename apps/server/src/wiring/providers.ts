@@ -32,10 +32,11 @@ import {
   makeProviderCliInstaller,
   makeProviderCliInstallLivePorts,
 } from "../providers/providerCliInstall";
+import { resolveHostJsRuntime } from "../process/hostJsRuntime";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { resolvePackagedWindowsConfineLauncher } from "../process/windowsConfinement";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { claudeChromeInstalled } from "../providers/claudeChrome";
 import {
   makeAccountSessionCarrier,
@@ -55,7 +56,6 @@ import {
   type DiscoveryCandidate,
   type EventActor,
   LOCAL_HOST_ID,
-  type OutsideProviderDriverReference,
   type PermissionPersistence,
   type ProviderDriverKind,
   type ProviderInstance,
@@ -115,12 +115,6 @@ import { openAiCloudSessionDriver } from "../providers/openAiCloudSessions";
 import { makeAnthropicCompatibleDriver } from "../providers/anthropicCompatibleDriver";
 import { makeAzureFoundryDriver } from "../providers/azureFoundryDriver";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
-import { OutsideDriverAdmission } from "../providers/outsideDriverAdmission";
-import {
-  OutsideDriverProcesses,
-  resolveOutsideDriverRuntime,
-  type OutsideDriverProcessesOptions,
-} from "../providers/outsideDriverProcess";
 import {
   makeCredentialBrokerClient,
   makeMcpServerCredentialBrokerClient,
@@ -356,7 +350,6 @@ import {
   providerKeepsConversation,
   providerOwnSearchOrigin,
   resolveModelContextWindow,
-  isOutsideDriverQuarantined,
 } from "@octant/domain";
 import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart, ServerStartupFailed } from "./serverShape";
@@ -452,8 +445,6 @@ export interface ConfiguredProviderDriverOptions {
    */
   readonly toolEffects?: Pick<ToolEffectLedger, "approvalAnswered">;
   readonly admittedDriverKinds?: ReadonlySet<ProviderDriverKind>;
-  /** Admits outside drivers per instance and digest; absent, every outside instance is blocked. */
-  readonly outsideDrivers?: Pick<OutsideDriverAdmission, "isAdmitted" | "endpoint">;
   readonly localUsageHistorySourceForInstance?: (
     instance: ProviderInstance,
   ) => ProviderLocalUsageHistorySource | undefined;
@@ -500,26 +491,11 @@ export function makeConfiguredProviderDriver(
     throw new ProviderDriverConfigurationError();
   }
   const admitted = options.admittedDriverKinds ?? admittedBundledProviderDriverKinds();
-  // One family kind covers every outside driver, so an outside instance is
-  // admitted at the package and digest it binds, never by its kind.
-  if (
-    instance.driverKind === "outside-harness-endpoint"
-      ? options.outsideDrivers?.isAdmitted(instance) !== true
-      : !admitted.has(instance.driverKind)
-  ) {
+  if (isOutsideDriverProviderInstance(instance) || !admitted.has(instance.driverKind)) {
     throw new Error("Provider driver plugin is not effective.");
   }
   let driver: ProviderDriver;
-  if (instance.driverKind === "outside-harness-endpoint") {
-    if (options.outsideDrivers === undefined) {
-      throw new Error("Provider driver plugin is not effective.");
-    }
-    driver = runDirectEndpointOnNativeHarness(
-      options.outsideDrivers.endpoint(instance),
-      instance,
-      options,
-    );
-  } else if (instance.driverKind === "openai-compatible") {
+  if (instance.driverKind === "openai-compatible") {
     driver = runDirectEndpointOnNativeHarness(
       makeOpenAiCompatibleDriver({
         instanceId: instance.id,
@@ -821,41 +797,6 @@ function isPathWithin(root: string, candidate: string): boolean {
   );
 }
 
-/**
- * How the host keeps an outside driver's crash-limit hold for the process
- * owner: read from the instance the journal holds, so a start at a held
- * digest is refused after a restart too, and journaled through the provider
- * service. That service is built after the owner it depends on, so the owner
- * asks for it when a driver crosses the limit, not when the owner is built.
- */
-export function journaledOutsideDriverHold(input: {
-  readonly readProviderInstance: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
-  readonly journalHold: () =>
-    | ((
-        instanceId: ProviderInstanceId,
-        digest: OutsideProviderDriverReference["digest"],
-      ) => Promise<void>)
-    | undefined;
-}): NonNullable<OutsideDriverProcessesOptions["quarantine"]> {
-  return {
-    holds: (instanceId, digest) => {
-      const instance = input.readProviderInstance(instanceId);
-      const hold =
-        instance !== undefined && isOutsideDriverProviderInstance(instance)
-          ? instance.driverQuarantine
-          : undefined;
-      return hold !== undefined && String(hold.digest) === String(digest);
-    },
-    // The owner's own hold refuses until this host stops even if the journal
-    // write fails.
-    record: (instanceId, driver) => {
-      void input
-        .journalHold()?.(instanceId, driver.digest)
-        .catch(() => undefined);
-    },
-  };
-}
-
 export type ProvidersDependencies = Pick<
   ServerStart,
   "latencyStats" | "options" | "persistence" | "version"
@@ -1078,18 +1019,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       makeAcpProcessLive({ runtimeNetwork, serverAccess, windowsCatalogUnconfined });
     const piProcess = options.piProcess ?? makePiProcessLive({ runtimeNetwork, serverAccess });
     const ohMyPiProcess = options.ohMyPiProcess ?? piProcess;
-    // An outside driver runs on the runtime that runs this server and on
-    // nothing else: Bun in development, Electron's Node in the packaged app.
-    // A server on any other runtime authorizes and starts no driver.
-    const outsideDriverRuntime = resolveOutsideDriverRuntime({
-      versions: process.versions,
-      execPath: process.execPath,
-      type: "type" in process && typeof process.type === "string" ? process.type : undefined,
-    });
     const extensionPackageStore = new ExtensionPackageStore({
+      hostRuntimePath: resolveHostJsRuntime({
+        versions: process.versions,
+        execPath: process.execPath,
+        type: "type" in process && typeof process.type === "string" ? process.type : undefined,
+      })?.path,
       dataDirectory: providerDataDirectory,
       uuid: randomUUID,
-      ...(outsideDriverRuntime === undefined ? {} : { outsideDriverRuntime }),
     });
     let recordExtensionRuntimeEvidence: ((event: ExtensionRuntimeEvidence) => void) | undefined;
     const extensionSupervisor =
@@ -1110,21 +1047,12 @@ export function wireProviders(deps: ProvidersDependencies) {
         authorizeLaunch: (input) => extensionPackageStore.authorizeRuntimeLaunch(input),
         evidence: (event) => recordExtensionRuntimeEvidence?.(event),
       });
-    // Set once the provider service exists. An uninstall stops the package's
-    // outside driver processes before the supervisor drains it, so their exits
-    // are stops the host asked for and never count toward a crash limit.
-    let stopOutsideDriversOf: ((extensionId: string) => Promise<void>) | undefined;
-    let reconcileOutsideDrivers: (() => Promise<void>) | undefined;
-    let forgetOutsidePublisherVerification: ((extensionId: string) => Promise<void>) | undefined;
     const extensionLifecycleService = new ExtensionLifecycleService({
       connection: persistence.connection,
       journal: persistence.journal,
       store: extensionPackageStore,
       supervisor: {
-        blockNewActivation: async (extensionId) => {
-          await stopOutsideDriversOf?.(extensionId);
-          await extensionSupervisor.blockNewActivation(extensionId);
-        },
+        blockNewActivation: (extensionId) => extensionSupervisor.blockNewActivation(extensionId),
         drain: (extensionId) => extensionSupervisor.drain(extensionId),
         unregister: (extensionId) => extensionSupervisor.unregister(extensionId),
         receipts: () => extensionSupervisor.receipts(),
@@ -1632,15 +1560,6 @@ export function wireProviders(deps: ProvidersDependencies) {
         // Settings has no thread authority. Drain only package/components whose
         // lifecycle state changed; unrelated in-flight MCP calls remain intact.
         await agentPluginMcpSessionManager.reconcileLifecycleSnapshot(snapshot);
-        // Re-trusting a new publisher clears what its instances verified
-        // under the old one.
-        if (command.kind === "trust-new-publisher") {
-          await forgetOutsidePublisherVerification?.(String(command.extensionId));
-        }
-        // A driver that stopped being effective (uninstall, rollback, withdrawn
-        // trust, a switch turned off) stops its processes, and its instances
-        // report the block.
-        await reconcileOutsideDrivers?.();
       },
       userAddedMcpServers: {
         owns: (sourceRef) => userAddedMcpServers.owns(sourceRef),
@@ -2349,54 +2268,6 @@ export function wireProviders(deps: ProvidersDependencies) {
           });
     const credentialResolver =
       credentialBroker === undefined ? undefined : makeProviderApiKeyPool(credentialBroker);
-    // Set once the provider service exists, which journals a crash-limit hold.
-    let quarantineOutsideDriver:
-      | ((
-          instanceId: ProviderInstanceId,
-          digest: OutsideProviderDriverReference["digest"],
-        ) => Promise<void>)
-      | undefined;
-    // An outside driver runs only under the supervisor this host owns, which
-    // builds the driver profile; an injected supervisor starts none.
-    const outsideDriverProcesses =
-      extensionSupervisor instanceof ExtensionSupervisor
-        ? new OutsideDriverProcesses({
-            supervisor: extensionSupervisor,
-            platform: process.platform,
-            ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
-            runtime: outsideDriverRuntime,
-            temporaryRoot: tmpdir(),
-            quarantine: journaledOutsideDriverHold({
-              readProviderInstance: (instanceId) => persistence.readProviderInstance(instanceId),
-              journalHold: () => quarantineOutsideDriver,
-            }),
-          })
-        : {
-            start: async () => ({ status: "refused" as const, reason: "start-failed" as const }),
-            stop: async () => undefined,
-          };
-    const outsideDriverAdmission = new OutsideDriverAdmission({
-      platform: process.platform,
-      ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
-      packages: () => extensionLifecycleService.snapshot().packages,
-      isCompatible: (packageState) =>
-        isExtensionCompatibilityCompatible(packageState.compatibility, version, process.platform),
-      entry: (driver) =>
-        extensionPackageStore.verifiedDriverEntry(
-          {
-            extensionId: String(driver.extensionId),
-            packageId: String(driver.packageId),
-            version: String(driver.version),
-            digest: String(driver.digest),
-          },
-          String(driver.componentId),
-        ),
-      processes: outsideDriverProcesses,
-      runtimeRegistry: providerRuntimeRegistry,
-      strict: () => deps.resolveHostStrict(),
-      ...(credentialResolver === undefined ? {} : { credentialResolver }),
-    });
-    stopOutsideDriversOf = (extensionId) => outsideDriverAdmission.stopPackage(extensionId);
     // The retirement reads the stored value as it is, so it asks the broker
     // and not the key pool, which answers with one key of a pool.
     void retireClaudeHelperTokens({
@@ -2569,13 +2440,6 @@ export function wireProviders(deps: ProvidersDependencies) {
       persistence,
       runtimeRegistry: providerRuntimeRegistry,
       isProviderExecutableAvailable,
-      isOutsideDriverAdmitted: (instance) => outsideDriverAdmission.isAdmitted(instance),
-      outsideDriverRebindTarget: (instance) => outsideDriverAdmission.rebindTarget(instance),
-      outsideDriverListings: () => outsideDriverAdmission.listings(),
-      outsideImageDriverModelIds: (driver) =>
-        outsideDriverAdmission.imageDriverModels(driver)?.map((model) => model.modelId),
-      outsideVideoDriverModelIds: (driver) =>
-        outsideDriverAdmission.videoDriverModels(driver)?.map((model) => String(model.modelId)),
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       clearResumeIdentities: async (instanceId) => {
@@ -2630,7 +2494,6 @@ export function wireProviders(deps: ProvidersDependencies) {
             permissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,
             onRuntimeEvent: recordProviderRuntimeUsage,
             toolEffects: deps.toolEffectLedger,
-            outsideDrivers: outsideDriverAdmission,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
             ...(subscriptionOAuth === undefined ? {} : { subscriptionOAuth }),
             ...(directoryOAuth === undefined ? {} : { directoryOAuth }),
@@ -2639,29 +2502,13 @@ export function wireProviders(deps: ProvidersDependencies) {
           () => workRequestRuntime,
         ),
     });
-    // A newly trusted digest moves its instances first, so the processes
-    // still bound to the old one stop next. Processes before the provider
-    // service: a stopped driver leaves its own closed observation, which the
-    // provider service then replaces with the block it reports.
-    const reconcileOutsideDriverState = async () => {
-      await providerService.rebindOutsideDrivers();
-      await outsideDriverAdmission.reconcile(persistence.readProviderInstances());
-      providerService.reconcileConfiguredProviders();
-    };
-    reconcileOutsideDrivers = reconcileOutsideDriverState;
-    forgetOutsidePublisherVerification = (extensionId) =>
-      providerService.forgetOutsideDriverVerification(extensionId);
-    quarantineOutsideDriver = (instanceId, digest) =>
-      providerService.quarantineOutsideDriver(instanceId, digest);
     // Names saved before the defaults dropped "CLI" are shortened here: after
     // the provider projection is read and before any scan can register a new
     // account, so a scan never meets an old name.
     yield* Effect.promise(() =>
       providerService.renameLegacyDefaultNames(LOCAL_HOST_ID as never).catch(() => undefined),
     );
-    // A host that stopped between a trust and the move it causes makes the
-    // move now; with nothing to move this journals nothing and starts nothing.
-    yield* Effect.promise(() => reconcileOutsideDriverState().catch(() => undefined));
+    providerService.reconcileConfiguredProviders();
     const probeProviderForThreads = async (
       providerInstanceId: ProviderInstance["id"],
       selection?: ProjectModelSelection,
@@ -2902,7 +2749,6 @@ export function wireProviders(deps: ProvidersDependencies) {
       runtimeRegistry: providerRuntimeRegistry,
       permissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,
       onRuntimeEvent: recordProviderRuntimeUsage,
-      outsideDrivers: outsideDriverAdmission,
       ...(credentialResolver === undefined ? {} : { credentialResolver }),
       ...(subscriptionOAuth === undefined ? {} : { subscriptionOAuth }),
       ...(directoryOAuth === undefined ? {} : { directoryOAuth }),
@@ -3265,18 +3111,6 @@ export function wireProviders(deps: ProvidersDependencies) {
       clock: () => new Date().toISOString(),
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       spendCeiling: spendCeilingService,
-      outsideImageDrivers: {
-        // A crash-limit hold journaled at the bound digest refuses before
-        // anything is reserved, and outlives a restart.
-        admits: (instance) =>
-          !isOutsideDriverQuarantined(instance) && outsideDriverAdmission.isAdmitted(instance),
-        declaredModel: (instance, modelId) =>
-          outsideDriverAdmission
-            .imageDriverModels(instance.configuration.driver)
-            ?.find((model) => model.modelId === String(modelId)),
-        adapter: (instance, ports, providerAnswered) =>
-          outsideDriverAdmission.imageAdapter(instance, ports, providerAnswered),
-      },
       resolveThreadProjectId: ({ threadType, threadId }) => {
         if (threadType === "chat-thread") {
           const projectId = persistence.readChatThread(decodeChatThreadId(threadId))?.projectId;
@@ -3297,14 +3131,6 @@ export function wireProviders(deps: ProvidersDependencies) {
       journal: persistence.journal,
       projection: persistence.videoJobProjection,
       clips: new VideoClipStore(persistence.dataDirectory),
-      outsideVideoDrivers: {
-        // A crash-limit hold journaled at the bound digest refuses before
-        // anything is reserved, and outlives a restart.
-        admits: (instance) =>
-          !isOutsideDriverQuarantined(instance) && outsideDriverAdmission.isAdmitted(instance),
-        adapter: (instance, current, ports, sends) =>
-          outsideDriverAdmission.videoAdapter(instance, current, ports, sends),
-      },
       readProviderInstance: (id) => persistence.readProviderInstance(id),
       listProviderInstances: () => persistence.readProviderInstances(),
       credentialResolver:

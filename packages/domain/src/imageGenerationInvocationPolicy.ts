@@ -12,9 +12,6 @@ import {
   type OpenAiImageQuality,
   type OpenAiImageSize,
   type ProjectImageGenerationChoice,
-  type OutsideImageProviderInstance,
-  type OutsideProviderDriverListing,
-  type OutsideVideoProviderInstance,
   type ProviderInstance,
   type ThreadExportAttachment,
 } from "@octant/contracts";
@@ -48,11 +45,6 @@ export type ImageGenerationHonoredOptions =
     }
   | {
       readonly kind: "ideogram-image-http";
-      readonly maxVariants: number;
-      readonly supportsReferences: boolean;
-    }
-  | {
-      readonly kind: "outside-image";
       readonly maxVariants: number;
       readonly supportsReferences: boolean;
     };
@@ -132,30 +124,15 @@ export function listCustomImageProfiles(
 /**
  * Image generation is bound to enabled Settings profiles. Disabled or
  * non-image instances never appear as something a composer or agent can name.
- * An outside image profile appears only while the host admits its driver
- * package (installed, trusted and enabled at the digest it binds); with no
- * answer from the host it is left out.
  */
 export function listEligibleImageProfiles(
   instances: ReadonlyArray<ProviderInstance>,
   customSources: ReadonlyArray<ImageGenerationCustomSource> = [],
-  admitsOutsideDriver: (instance: OutsideImageProviderInstance) => boolean = () => false,
 ): ReadonlyArray<ImageGenerationProfileView> {
   const profiles: Array<ImageGenerationProfileView> = [];
   for (const instance of instances) {
     if (!instance.enabled) continue;
     if (!isImageProfileDriverKind(instance.driverKind)) continue;
-    if (instance.driverKind === "outside-image") {
-      if (!admitsOutsideDriver(instance)) continue;
-      profiles.push({
-        instanceId: instance.id,
-        displayName: boundedDisplayName(instance.displayName),
-        driverKind: "outside-image",
-        modelAllowlist: instance.configuration.modelAllowlist,
-        defaultModel: instance.configuration.defaultModel,
-      });
-      continue;
-    }
     const configuration = instance.configuration;
     if (configuration.kind === "openai-image-http") {
       profiles.push({
@@ -286,61 +263,11 @@ export function imageGenerationWithoutAsking(input: {
       };
 }
 
-/**
- * The renderer's reading of which outside image profiles the host admits: the
- * host lists only the outside drivers it admits, so a profile is admitted
- * when an image listing names exactly the package, component, version and
- * digest it binds, and no crash-limit hold is journaled at that digest. The
- * host decides again before any job is reserved or sent.
- */
-export function admitsListedOutsideImageDriver(
-  listings: ReadonlyArray<OutsideProviderDriverListing> | undefined,
-): (instance: OutsideImageProviderInstance) => boolean {
-  return (instance) =>
-    listsBoundDriver(
-      instance,
-      (listings ?? []).filter((listing) => listing.imageGeneration !== undefined),
-    );
-}
-
-/** The same reading for an outside video profile. */
-export function admitsListedOutsideVideoDriver(
-  listings: ReadonlyArray<OutsideProviderDriverListing> | undefined,
-): (instance: OutsideVideoProviderInstance) => boolean {
-  return (instance) =>
-    listsBoundDriver(
-      instance,
-      (listings ?? []).filter((listing) => listing.videoGeneration !== undefined),
-    );
-}
-
-function listsBoundDriver(
-  instance: OutsideImageProviderInstance | OutsideVideoProviderInstance,
-  listings: ReadonlyArray<OutsideProviderDriverListing>,
-): boolean {
-  const bound = instance.configuration.driver;
-  if (
-    instance.driverQuarantine !== undefined &&
-    String(instance.driverQuarantine.digest) === String(bound.digest)
-  ) {
-    return false;
-  }
-  return listings.some(
-    (listing) =>
-      String(listing.driver.extensionId) === String(bound.extensionId) &&
-      String(listing.driver.packageId) === String(bound.packageId) &&
-      String(listing.driver.componentId) === String(bound.componentId) &&
-      String(listing.driver.version) === String(bound.version) &&
-      String(listing.driver.digest) === String(bound.digest),
-  );
-}
-
 export function hasEligibleImageProfile(
   instances: ReadonlyArray<ProviderInstance>,
   customSources: ReadonlyArray<ImageGenerationCustomSource> = [],
-  admitsOutsideDriver?: (instance: OutsideImageProviderInstance) => boolean,
 ): boolean {
-  return listEligibleImageProfiles(instances, customSources, admitsOutsideDriver).length > 0;
+  return listEligibleImageProfiles(instances, customSources).length > 0;
 }
 
 /**
@@ -355,8 +282,7 @@ export function honoredImageGenerationOptions(
     | "gemini-native-image-http"
     | "openai-compatible-http"
     | "bfl-image-http"
-    | "ideogram-image-http"
-    | "outside-image",
+    | "ideogram-image-http",
 ): ImageGenerationHonoredOptions {
   switch (kind) {
     case "openai-image-http":
@@ -385,11 +311,6 @@ export function honoredImageGenerationOptions(
       // Unlike BFL, Ideogram genuinely supports up to Octant's own variant
       // ceiling in one request; it has no per-call constraint below it.
       return { kind, maxVariants: MAX_IMAGE_VARIANTS, supportsReferences: false };
-    case "outside-image":
-      // An outside driver receives the references and the variant count; a
-      // model that cannot honour them answers `unsupported`, which the job
-      // records, rather than Octant guessing at a package's limits.
-      return { kind, maxVariants: MAX_IMAGE_VARIANTS, supportsReferences: true };
   }
 }
 
@@ -407,8 +328,7 @@ export function imageGenerationConfigurationKind(
   | "gemini-native-image-http"
   | "openai-compatible-http"
   | "bfl-image-http"
-  | "ideogram-image-http"
-  | "outside-image" {
+  | "ideogram-image-http" {
   switch (driverKind) {
     case "openai-image":
       return "openai-image-http";
@@ -420,8 +340,6 @@ export function imageGenerationConfigurationKind(
       return "bfl-image-http";
     case "ideogram-image":
       return "ideogram-image-http";
-    case "outside-image":
-      return "outside-image";
   }
 }
 

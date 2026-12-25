@@ -2001,9 +2001,6 @@ export function wireWork(deps: WorkDependencies) {
           fullAccess: () => runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
           strict: () => resolveThreadStrict(String(input.thread.id)),
           jobs: imageJobService,
-          admitsOutsideImageDriver: (
-            instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
-          ) => imageJobService.admitsOutsideDriver(instance),
           imageSources: workImageSources,
           listInstances: () => persistence.readProviderInstances(),
           readImageGenerationCustomSources: () =>

@@ -1,3 +1,4 @@
+import { isRetiredProviderDriverKind } from "@octant/contracts/providers";
 import type {
   ProviderCompactionOwner,
   ProviderDriverKind,
@@ -39,7 +40,6 @@ export function providerToolTransport(
     case "azure-foundry":
     case "amazon-bedrock":
     case "ollama":
-    case "outside-harness-endpoint":
       return "request-tool-calls";
     case "claude":
       return "sdk-tool-server";
@@ -58,6 +58,7 @@ export function providerToolTransport(
     case "bfl-image":
     case "ideogram-image":
     case "gemini-video":
+    case "outside-harness-endpoint":
     case "outside-image":
     case "outside-video":
       return undefined;
@@ -109,7 +110,8 @@ export function describeProviderRuntimeIntegration(
   driverKind: ProviderDriverKind,
   observed: Pick<ProviderObservedState, "readiness" | "capabilities">,
 ): ProviderRuntimeIntegration | undefined {
-  if (isMediaProfileDriverKind(driverKind)) return undefined;
+  if (isMediaProfileDriverKind(driverKind) || isRetiredProviderDriverKind(driverKind))
+    return undefined;
   const { capabilities } = observed;
   const transport = providerToolTransport(driverKind);
   const tools: ProviderRuntimeIntegration["tools"] =

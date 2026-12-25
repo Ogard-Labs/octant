@@ -2577,11 +2577,9 @@ function ProviderCatalogSection(props: {
                     onConnect: discoveryController.connect,
                   },
                 })}
-            credentialManagementAvailable={controller.credentialManagementAvailable}
             instances={controller.instances}
             {...(controller.message === undefined ? {} : { message: controller.message })}
             observedByInstance={controller.observedByInstance}
-            onAddOutsideProvider={controller.createOutsideProvider}
             {...(client === undefined
               ? {}
               : {
@@ -2590,9 +2588,6 @@ function ProviderCatalogSection(props: {
                   onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
                     stopProviderCliInstall(client, driverKind),
                 })}
-            {...(controller.snapshot?.outsideDrivers === undefined
-              ? {}
-              : { outsideDrivers: controller.snapshot.outsideDrivers })}
             onDetailChange={(entryName) => {
               setSetupOpen(entryName !== undefined);
               props.onDetailChange(entryName);

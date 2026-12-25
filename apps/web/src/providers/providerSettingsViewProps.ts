@@ -25,13 +25,6 @@ export function providerSettingsViewProps(
     onChangePiConfiguration: controller.changePiConfiguration,
     onChangeOhMyPiConfiguration: controller.changeOhMyPiConfiguration,
     onChangeOllamaConfiguration: controller.changeOllamaConfiguration,
-    onChangeOutsideHarnessEndpointConfiguration:
-      controller.changeOutsideHarnessEndpointConfiguration,
-    onChangeOutsideImageConfiguration: controller.changeOutsideImageConfiguration,
-    onChangeOutsideVideoConfiguration: controller.changeOutsideVideoConfiguration,
-    ...(controller.snapshot?.outsideDrivers === undefined
-      ? {}
-      : { outsideDrivers: controller.snapshot.outsideDrivers }),
     onChangeOpenAiCompatibleConfiguration: controller.changeOpenAiCompatibleConfiguration,
     onChangeOpenAiImageConfiguration: controller.changeOpenAiImageConfiguration,
     onChangeGeminiImageConfiguration: controller.changeGeminiImageConfiguration,

@@ -207,7 +207,6 @@ export function wireChildTools(deps: ChildToolsDependencies): {
       offers: deps.imageGenerationOffers,
       kept: deps.keptImageChoices,
       jobs: deps.imageJobService,
-      admitsOutsideImageDriver: (instance) => deps.imageJobService.admitsOutsideDriver(instance),
       listInstances: () => persistence.readProviderInstances(),
       readImageGenerationCustomSources: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration

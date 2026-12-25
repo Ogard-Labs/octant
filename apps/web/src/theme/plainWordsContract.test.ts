@@ -188,12 +188,7 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
       /^(code\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
     text: /\breach(?:es only)? the hosts\b/i,
   },
-  // HTTP header name "host" and loopback hosts for model API endpoints.
-  {
-    where:
-      /^providers\/(catalog\/OutsideDriverAddForm|configuration\/OutsideDriverConfigurationForm)\.tsx:/,
-    text: /cookie, or host\.$/,
-  },
+  // Loopback hosts for model API endpoints.
   {
     where: /^providers\/configuration\/(HttpConfigurationForms|ProviderCreateForm)\.tsx:/,
     text: /\bloopback hosts\b/i,

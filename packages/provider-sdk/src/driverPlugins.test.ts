@@ -44,8 +44,8 @@ describe("provider-driver host runtime", () => {
     ).toEqual([...ACP_AGENT_KINDS]);
   });
 
-  it("runs the outside family on its own host runtime, with no discovery descriptor", () => {
-    expect(providerDriverHostRuntime("outside-harness-endpoint")).toBe("outside-endpoint");
+  it("exposes no runtime or discovery descriptor for retired drivers", () => {
+    expect(providerDriverHostRuntime("outside-harness-endpoint")).toBeUndefined();
     expect(isAcpHostProfileDriver("outside-harness-endpoint")).toBe(false);
     expect(
       DISCOVERY_DESCRIPTORS.some(

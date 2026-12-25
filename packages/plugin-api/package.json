@@ -18,7 +18,6 @@
     "./provider-driver-catalog": "./src/providerDriverCatalog.ts",
     "./language-server-package": "./src/languageServerPackage.ts",
     "./debug-adapter-package": "./src/debugAdapterPackage.ts",
-    "./outside-provider-driver": "./src/outsideProviderDriver.ts",
     "./credential-request": "./src/credentialRequest.ts",
     "./code-tools": "./src/codeTools.ts",
     "./media-tools": "./src/mediaTools.ts",

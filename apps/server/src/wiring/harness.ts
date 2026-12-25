@@ -1177,7 +1177,6 @@ export function wireHarness(deps: HarnessDependencies) {
         const instance = persistence.readProviderInstance(scope.providerInstanceId);
         if (
           instance === undefined ||
-          instance.driverKind === "outside-harness-endpoint" ||
           !(
             isNativeHarnessDriverKind(instance.driverKind) ||
             isAcpAgentKind(instance.driverKind) ||

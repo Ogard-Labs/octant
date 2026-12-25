@@ -1,4 +1,9 @@
-import type { ProviderDriverKind, ProviderInstance, ProviderInstanceId } from "@octant/contracts";
+import {
+  isOutsideDriverProviderInstance,
+  type ProviderDriverKind,
+  type ProviderInstance,
+  type ProviderInstanceId,
+} from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 
 const PREFERRED_DRIVERS: ReadonlyArray<ProviderDriverKind> = [
@@ -47,13 +52,7 @@ export function listAutoProbeInstanceIds(
       (instance) =>
         instance.enabled &&
         !observedInstanceIds.has(instance.id) &&
-        // An outside driver's process starts only on a person's check or a
-        // turn. The host's warm pass skips it, and turning it on clears its
-        // observation, so a background check here would start it at every
-        // launch and the moment it is turned on.
-        instance.driverKind !== "outside-harness-endpoint" &&
-        instance.driverKind !== "outside-image" &&
-        instance.driverKind !== "outside-video",
+        !isOutsideDriverProviderInstance(instance),
     )
     .toSorted((left, right) => {
       const leftRank = PREFERRED_DRIVERS.indexOf(left.driverKind);

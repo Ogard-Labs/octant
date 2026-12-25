@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ExtensionPackageManifest } from "./extensions";
-import { ProviderDriverKind } from "./providers";
+import { isRetiredProviderDriverKind, ProviderDriverKind } from "./providers";
 
 /**
  * One provider driver the provider catalog lists. An entry is what a driver
@@ -11,8 +11,7 @@ import { ProviderDriverKind } from "./providers";
  * listing that could carry them could grant itself authority. Excess
  * properties are refused rather than ignored for the same reason.
  *
- * Only drivers bundled with Octant are listed for now. An entry from any other
- * source fails closed until outside drivers have their own reviewed design.
+ * Only drivers bundled with Octant can appear in the catalog.
  */
 export const ProviderDriverCatalogEntry = Schema.Struct({
   driverKind: ProviderDriverKind,
@@ -20,7 +19,7 @@ export const ProviderDriverCatalogEntry = Schema.Struct({
 }).check(
   Schema.makeFilter((entry) => {
     const { manifest } = entry;
-    if (manifest.source.kind !== "bundled") {
+    if (manifest.source.kind !== "bundled" || isRetiredProviderDriverKind(entry.driverKind)) {
       return "A provider catalog entry must come from a driver bundled with Octant.";
     }
     // A driver's capabilities are observed by a connection check, never

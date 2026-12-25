@@ -73,7 +73,7 @@ describe("provider Settings presentation", () => {
     expect(driverLabel("ideogram-image")).toBe("Ideogram Image");
   });
 
-  it("labels an outside driver as one and explains that it is not admitted, never borrowing a bundled name", () => {
+  it("explains a retired driver without suggesting installation or a retry", () => {
     expect(driverLabel("outside-harness-endpoint")).toBe("Outside driver");
     const instance = decodeProviderInstance({
       id: "80000000-0000-4000-8000-000000000094",
@@ -126,54 +126,12 @@ describe("provider Settings presentation", () => {
       reason: "driver-not-admitted",
       observedAt: "2026-07-15T10:00:00.000Z",
     });
-    expect(providerRefusalGuidance(instance, blocked)).toEqual({
-      reason: "This provider's driver package is not admitted, so it offers no models.",
-      nextStep:
-        "Octant runs this provider only once its driver package is installed, trusted, and enabled. After an update, trusting the new version moves this provider to it.",
-    });
-    expect(
-      providerRefusalGuidance(instance, {
-        ...blocked,
-        readiness: "incompatible",
-        reason: "driver-incompatible",
-      }),
-    ).toEqual({
-      reason: "This provider's driver package does not speak a protocol Octant can use.",
-      nextStep:
-        "Octant stopped the driver. Install a version of the package built for this Octant, then check the connection again.",
-    });
-    // A driver has no binary path a person could fix; Octant starts it itself.
-    expect(
-      providerRefusalGuidance(instance, {
-        ...blocked,
-        reason: "runtime-unavailable",
-      }),
-    ).toEqual({
-      reason: "Octant could not start this provider's driver, or the driver stopped.",
-      nextStep:
-        "Check the connection again. If the driver keeps stopping, Octant holds this version until you trust another version.",
-    });
-    // A journaled crash-limit hold says why, and that only another trusted
-    // version lifts it; a restart does not.
-    const held = decodeProviderInstance({
-      ...instance,
-      driverQuarantine: {
-        reason: "crash-limit",
-        digest: `sha256:${"a".repeat(64)}`,
-        quarantinedAt: "2026-07-15T10:05:00.000Z",
-      },
-    });
-    const heldGuidance = {
-      reason:
-        "This provider's driver stopped three times within a minute, so Octant holds this version of it.",
-      nextStep:
-        "Restarting Octant does not lift the hold. Install another version of the driver package and trust it; this provider moves to it.",
+    const guidance = {
+      reason: "Octant no longer supports this provider driver.",
+      nextStep: "Choose another provider for new turns.",
     };
-    expect(providerRefusalGuidance(held, { ...blocked, reason: "runtime-unavailable" })).toEqual(
-      heldGuidance,
-    );
-    // Shown from the provider's own record, even before any check has run.
-    expect(providerRefusalGuidance(held, undefined)).toEqual(heldGuidance);
+    expect(providerRefusalGuidance(instance, blocked)).toEqual(guidance);
+    expect(providerRefusalGuidance(instance, undefined)).toEqual(guidance);
   });
 
   it("turns technical readiness states into compact next-action labels", () => {

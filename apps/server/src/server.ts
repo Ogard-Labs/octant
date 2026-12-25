@@ -2745,7 +2745,6 @@ export function startOctantServer(
       localSpeechEngine,
       speechGates,
       credentialResolver,
-      imageGenerationOffers,
       serviceOffers,
       keptImageChoices,
       keptVideoChoices,

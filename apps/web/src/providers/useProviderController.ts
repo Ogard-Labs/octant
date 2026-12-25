@@ -23,9 +23,6 @@ import {
   type OpenAiImageProviderConfiguration,
   type OllamaProviderConfiguration,
   type OhMyPiProviderConfiguration,
-  type OutsideHarnessEndpointProviderConfiguration,
-  type OutsideImageProviderConfiguration,
-  type OutsideVideoProviderConfiguration,
   type PiProviderConfiguration,
   type PermissionPersistence,
   type ProviderDefaults,
@@ -694,76 +691,6 @@ export function useProviderController(options: ProviderControllerOptions) {
             }
             return false;
           }
-          try {
-            await hostBridge.addProviderApiKey(instanceId, credentialValue);
-            return true;
-          } catch (storeError) {
-            if (mounted.current) {
-              setMessage(
-                storeFailureMessage(
-                  "The provider was created, but its credential could not be stored.",
-                  storeError,
-                ),
-              );
-            }
-            return false;
-          }
-        }),
-      );
-    },
-    [client, hostBridge, install, recoverRegistryFailure],
-  );
-  /**
-   * Adds a provider from an admitted outside driver, a harness endpoint or an
-   * image generator by the configuration's kind. The host creates it off; a
-   * key the person entered goes to the host's keychain right after, and only
-   * for a provider that sends one.
-   */
-  const createOutsideProvider = useCallback(
-    (
-      displayName: string,
-      configuration:
-        | OutsideHarnessEndpointProviderConfiguration
-        | OutsideImageProviderConfiguration
-        | OutsideVideoProviderConfiguration,
-      credential: TransientProviderCredential,
-    ) => {
-      const instanceId = decodeProviderInstanceId(crypto.randomUUID());
-      return queueProviderMutation(mutationQueue, mounted, setBusy, setMessage, () =>
-        withTransientCredential(credential, async (credentialValue) => {
-          const sendsKey = configuration.key !== undefined && credentialValue.length > 0;
-          if (sendsKey && hostBridge === undefined) {
-            if (mounted.current) setMessage(BROWSER_CANNOT_SAVE_KEYS);
-            return false;
-          }
-          const current = authoritative.current;
-          if (client === undefined || current === undefined) return false;
-          try {
-            const common = {
-              instanceId,
-              expectedVersion: 0 as ProviderDefaults["version"],
-              displayName,
-            };
-            applyResult(
-              await client.execute(
-                configuration.kind === "outside-image"
-                  ? { kind: "create-outside-image-provider", ...common, configuration }
-                  : configuration.kind === "outside-video"
-                    ? { kind: "create-outside-video-provider", ...common, configuration }
-                    : {
-                        kind: "create-outside-harness-endpoint-provider",
-                        ...common,
-                        configuration,
-                      },
-              ),
-              current,
-              install,
-            );
-          } catch (error) {
-            await recoverRegistryFailure(error, "Provider configuration could not be created.");
-            return false;
-          }
-          if (!sendsKey || hostBridge === undefined) return true;
           try {
             await hostBridge.addProviderApiKey(instanceId, credentialValue);
             return true;
@@ -1646,108 +1573,6 @@ export function useProviderController(options: ProviderControllerOptions) {
         };
       }),
     [execute],
-  );
-  /**
-   * Changes an outside driver provider. The host forgets the saved key when
-   * the address changes or the provider stops sending one, so a key the
-   * person entered is stored after the change, as for adding one. A refusal
-   * (an active session, an address the host won't use, a paired device) shows
-   * the host's own message.
-   */
-  const changeOutsideConfiguration = useCallback(
-    (
-      instanceId: ProviderInstanceId,
-      configuration:
-        | OutsideHarnessEndpointProviderConfiguration
-        | OutsideImageProviderConfiguration
-        | OutsideVideoProviderConfiguration,
-      credential: TransientProviderCredential,
-    ) =>
-      queueProviderMutation(mutationQueue, mounted, setBusy, setMessage, () =>
-        withTransientCredential(credential, async (credentialValue) => {
-          const sendsKey = configuration.key !== undefined && credentialValue.length > 0;
-          if (sendsKey && hostBridge === undefined) {
-            if (mounted.current) setMessage(BROWSER_CANNOT_SAVE_KEYS);
-            return false;
-          }
-          const current = authoritative.current;
-          const instance = current === undefined ? undefined : findProvider(current, instanceId);
-          if (
-            client === undefined ||
-            current === undefined ||
-            instance?.driverKind !== configuration.kind
-          ) {
-            return false;
-          }
-          const command: ProviderRegistryCommand =
-            configuration.kind === "outside-harness-endpoint"
-              ? {
-                  kind: "change-outside-harness-endpoint-configuration",
-                  instanceId,
-                  expectedVersion: instance.version,
-                  configuration,
-                }
-              : configuration.kind === "outside-image"
-                ? {
-                    kind: "change-outside-image-configuration",
-                    instanceId,
-                    expectedVersion: instance.version,
-                    configuration,
-                  }
-                : {
-                    kind: "change-outside-video-configuration",
-                    instanceId,
-                    expectedVersion: instance.version,
-                    configuration,
-                  };
-          try {
-            applyResult(await client.execute(command), current, install);
-          } catch (error) {
-            await recoverRegistryFailure(error);
-            return false;
-          }
-          if (!sendsKey || hostBridge === undefined) return true;
-          try {
-            await hostBridge.addProviderApiKey(instanceId, credentialValue);
-            return true;
-          } catch (storeError) {
-            if (mounted.current) {
-              setMessage(
-                storeFailureMessage(
-                  "The provider was changed, but its credential could not be stored.",
-                  storeError,
-                ),
-              );
-            }
-            return false;
-          }
-        }),
-      ),
-    [client, hostBridge, install, recoverRegistryFailure],
-  );
-  const changeOutsideHarnessEndpointConfiguration = useCallback(
-    (
-      instanceId: ProviderInstanceId,
-      configuration: OutsideHarnessEndpointProviderConfiguration,
-      credential: TransientProviderCredential,
-    ) => changeOutsideConfiguration(instanceId, configuration, credential),
-    [changeOutsideConfiguration],
-  );
-  const changeOutsideImageConfiguration = useCallback(
-    (
-      instanceId: ProviderInstanceId,
-      configuration: OutsideImageProviderConfiguration,
-      credential: TransientProviderCredential,
-    ) => changeOutsideConfiguration(instanceId, configuration, credential),
-    [changeOutsideConfiguration],
-  );
-  const changeOutsideVideoConfiguration = useCallback(
-    (
-      instanceId: ProviderInstanceId,
-      configuration: OutsideVideoProviderConfiguration,
-      credential: TransientProviderCredential,
-    ) => changeOutsideConfiguration(instanceId, configuration, credential),
-    [changeOutsideConfiguration],
   );
   const changeOllamaConfiguration = useCallback(
     (instanceId: ProviderInstanceId, configuration: OllamaProviderConfiguration) =>
@@ -2849,7 +2674,6 @@ export function useProviderController(options: ProviderControllerOptions) {
     createClaude,
     createOllama,
     createOpenAiCompatible,
-    createOutsideProvider,
     createAnthropicCompatible,
     createAzureFoundry,
     createAmazonBedrock,
@@ -2866,9 +2690,6 @@ export function useProviderController(options: ProviderControllerOptions) {
     changePiConfiguration,
     changeOhMyPiConfiguration,
     changeOllamaConfiguration,
-    changeOutsideHarnessEndpointConfiguration,
-    changeOutsideImageConfiguration,
-    changeOutsideVideoConfiguration,
     changeOpenAiCompatibleConfiguration,
     changeOpenAiImageConfiguration,
     changeGeminiImageConfiguration,
@@ -3144,9 +2965,6 @@ function redactedProbeFailureMessage(error: unknown): string {
   if (failure.reason === "authentication-required") return "Provider authentication is required.";
   if (failure.reason === "runtime-unavailable") return "Provider runtime is unavailable.";
   if (failure.reason === "no-usable-model") return "No usable model is available.";
-  if (failure.reason === "driver-incompatible") {
-    return "This provider driver does not speak a protocol Octant can use.";
-  }
   if (failure.category === "unauthenticated") return "Provider authentication is required.";
   if (failure.category === "invalid-configuration") return "Provider configuration is invalid.";
   if (failure.category === "unsupported") return "Provider operation is unsupported.";
