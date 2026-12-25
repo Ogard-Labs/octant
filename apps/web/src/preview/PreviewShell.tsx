@@ -27,7 +27,8 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
   const waiting =
     display.enabled &&
     model.status === "streaming" &&
-    (model.manifestKind === "text" || model.manifestKind === "markdown");
+    model.manifestKind !== "pdf" &&
+    model.manifestKind !== "image";
   const bodyRef = useRef<HTMLDivElement>(null);
   const refreshing = model.status === "refreshing";
   const showRefresh =

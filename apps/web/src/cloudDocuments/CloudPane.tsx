@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PaneBar } from "../shell/PaneBar";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { ArrowLeft } from "../ui/icons";
@@ -9,6 +10,7 @@ export function CloudPane(props: {
   readonly busy?: boolean;
   readonly children: ReactNode;
 }) {
+  const title = useFileDisplay().text(props.title);
   return (
     <section className="dock-document-tool cloud-document" aria-label="Cloud documents">
       <PaneBar
@@ -17,8 +19,8 @@ export function CloudPane(props: {
             <OctantIconButton label="Back" disabled={props.busy} onClick={props.onBack}>
               <ArrowLeft size={16} aria-hidden="true" />
             </OctantIconButton>
-            <h3 className="pane-bar__title" title={props.title}>
-              {props.title}
+            <h3 className="pane-bar__title" title={title}>
+              {title}
             </h3>
           </>
         }

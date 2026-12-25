@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useCodeFileChangeWatch, noticeTouches } from "../code/useCodeFileChangeWatch";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { Markdown } from "../markdown/Markdown";
+import { useFileDisplay } from "../privacy/displayMask";
 
 export interface DockDocumentToolProps {
   readonly client: Pick<CodeClient, "openFile" | "content">;
@@ -47,6 +48,7 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
   const [load, setLoad] = useState<DocumentLoad>({ kind: "loading" });
   const [revision, setRevision] = useState(0);
   const { client, threadId, checkoutId, path } = props;
+  const display = useFileDisplay();
 
   useCodeFileChangeWatch({
     enabled: checkoutId !== undefined,
@@ -123,11 +125,12 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
       <ToolUnavailable reason={load.message} title={toolCannotOpen("document")} tool="document" />
     );
   }
+  const shownPath = display.text(path);
   return (
-    <article aria-label={path} className="dock-document-tool">
+    <article aria-label={shownPath} className="dock-document-tool">
       <PaneBar>
         <span className="dock-document-tool__path oct-meta oct-meta--mono">
-          <MiddleTruncatedText value={path} />
+          <MiddleTruncatedText value={shownPath} />
         </span>
         <OctantIconButton label="Open in editor" onClick={() => props.onOpenFile(load.path)}>
           <Pencil aria-hidden="true" size={16} />
@@ -138,12 +141,16 @@ export function DockDocumentTool(props: DockDocumentToolProps) {
           {load.text === "" ? (
             <p role="status">The document is empty.</p>
           ) : (
-            <Markdown body={load.text} />
+            <Markdown
+              body={display.lines(load.text)}
+              omitLinkTargets={display.enabled}
+              still={display.enabled}
+            />
           )}
         </div>
       ) : (
         <pre className="preview-viewer preview-viewer--text dock-document-tool__body">
-          {load.text === "" ? "The document is empty." : load.text}
+          {load.text === "" ? "The document is empty." : display.lines(load.text)}
         </pre>
       )}
     </article>

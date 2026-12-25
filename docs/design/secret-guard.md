@@ -427,8 +427,8 @@ drafts require their own integration.
 
 The [file and Settings scopes](../../apps/web/src/privacy/displayMask.ts)
 opt in independently. Both use only the local policy and identities already
-available in the renderer. Neither scope changes the existing account
-preference, reveals, clipboard actions, host commands or saved data.
+available in the renderer. Both leave the account preference, clipboard
+policy, host authorization and saved data intact.
 
 - Project filenames in lists, tabs, titles, fallback states and accessible
   names while keeping the original file references for navigation and
@@ -438,9 +438,31 @@ preference, reveals, clipboard actions, host commands or saved data.
   files. Suppress Markdown link targets and project HTML source before the
   existing sandbox. Markup can split sensitive text. With file masking on,
   omit the PDF source request and discard any existing drawing and selectable
-  layer. Scan extracted PDF text per page, which can miss matches across pages. Structured Office
-  and table viewers project filenames only. Editable source, image pixels
-  and embedded browser content are outside these scopes.
+  layer. Scan extracted PDF text per page, which can miss matches across pages.
+  Image pixels, embedded browser content and separate code editors remain
+  outside this scope.
+- In [structured previews](../../apps/web/src/preview/structuredDisplay.test.tsx),
+  wait for the complete authorized read. Scan Word paragraphs in reading
+  order and each worksheet or delimited table before virtualizing rows.
+  Map matches back to the original paragraphs and cells, including headers,
+  lists and nested line breaks. Scan each slide before separating the title,
+  body and tables at the original offsets. Scan notes and stored formulas
+  separately. Truncation and boundaries between sheets, slides or separate
+  fields can hide the context needed for a match.
+- Project filenames, origins, notices, worksheet tabs, grid names, cell
+  labels and the formula bar, including cached results and errors. Prefix
+  masked sheet names with their sheet number. Keep the original selection,
+  file identity and version for actions. Quote still rechecks access and
+  copies the original selection and attribution to the draft. A display
+  change cannot reopen a refused preview. Withhold the preview's source
+  editor and Office edit dialog without discarding a pending proposal.
+- In the [cloud document reader](../../apps/web/src/cloudDocuments/CloudDocumentReader.tsx),
+  show numbered accounts without a reveal control. Mask titles, selections,
+  text, range coordinates, comparisons and incomplete range fallbacks.
+  Keep projected drafts read-only. Hide copy and creation forms and block saves while
+  the person cannot review the original values. Restore the drafts only
+  within the same authorized binding. Use the original coordinates for
+  navigation and the original content for all writes.
 - Project profile fields, connected account details, server logins and
   paths, computer names and addresses, cloud rates and MCP variable and
   header values on supported Settings rows. Give computers distinct labels

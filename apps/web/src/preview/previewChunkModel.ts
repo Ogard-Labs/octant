@@ -7,6 +7,8 @@ import type {
   WorkbookFrozenPane,
   WorkbookMergedCells,
 } from "@octant/contracts/previews";
+import type { useFileDisplay } from "../privacy/displayMask";
+import { displaySlices } from "./structuredDisplay";
 
 /**
  * Accumulated PDF view model: per-page extracted text in page order.
@@ -188,7 +190,10 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
 
 // Group adjacent paragraphs after ordering all batches. Never allocate
 // padding from a supplied block, table, row, column or indentation number.
-export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): DocumentViewModel {
+export function buildDocumentViewModel(
+  chunks: ReadonlyArray<PreviewChunk>,
+  display: ReturnType<typeof useFileDisplay>,
+): DocumentViewModel {
   const paragraphs = new Map<number, Extract<PreviewChunk["payload"], { kind: "document" }>>();
   for (const chunk of chunks) {
     if (chunk.payload.kind !== "document") continue;
@@ -198,8 +203,16 @@ export function buildDocumentViewModel(chunks: ReadonlyArray<PreviewChunk>): Doc
   const blocks: DocumentViewModel["blocks"][number][] = [];
   const lists: DocumentList[] = [];
   const selectable: DocumentParagraph[] = [];
-  for (const [index, { text, structure }] of [...paragraphs].sort(([a], [b]) => a - b)) {
-    if (text.trim()) selectable.push({ index, text });
+  const ordered = [...paragraphs].sort(([a], [b]) => a - b);
+  const slice = display.enabled
+    ? displaySlices(ordered.map(([, block]) => block.text).join("\n"), display)
+    : undefined;
+  let offset = 0;
+  for (const [index, { text: original, structure }] of ordered) {
+    // Only the displayed blocks use substitutions. Quote and Edit use the original.
+    if (original.trim()) selectable.push({ index, text: original });
+    const text = slice ? slice(offset, offset + original.length) : original;
+    offset += original.length + 1;
     if (structure?.kind === "list") {
       const { level, id, ordered } = structure;
       while (lists.length && (lists.at(-1)?.level ?? 0) > level) lists.pop();

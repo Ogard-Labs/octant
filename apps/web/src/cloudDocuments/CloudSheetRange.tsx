@@ -1,5 +1,6 @@
 import { columnLettersToIndex } from "@octant/domain";
 import { memo } from "react";
+import { useFileDisplay } from "../privacy/displayMask";
 import { SheetRangeGrid } from "../preview/WorkbookViewer";
 
 // The Sheets adapter pads blank cells and refuses embedded tabs and line breaks.
@@ -27,6 +28,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   readonly anchor: string;
   readonly text: string;
 }) {
+  const display = useFileDisplay();
   const range = openedRange(props.anchor, props.text);
   if (!range) {
     return (
@@ -40,7 +42,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
           aria-label="Available range text"
           tabIndex={0}
         >
-          {props.text}
+          {display.lines(props.text)}
         </pre>
       </>
     );

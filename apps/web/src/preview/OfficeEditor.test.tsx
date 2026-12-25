@@ -209,35 +209,41 @@ it("retains the proposal beside current text after a conflict and never overwrit
   expect(text).toHaveBeenCalledTimes(3);
 });
 
-it("masks a sensitive file name in the dialog, while the file opens and once it is read", async () => {
+it("withholds the file name and source if masking starts while the editor opens", async () => {
   const user = userEvent.setup();
   const manifest = buildManifest({ kind: "document", displayName: "Ada@example.com.docx" });
   const reply = Promise.withResolvers<PreviewTextReply>();
-  render(
-    <FileDisplayMaskContext value={{ enabled: true }}>
+  const text = vi.fn(() => reply.promise);
+  const view = (enabled: boolean) => (
+    <FileDisplayMaskContext value={{ enabled }}>
       <OfficeEditorScope
         canRetry={false}
         manifest={manifest}
         reconnecting={false}
         refresh={undefined}
         scope="primary"
-        text={() => reply.promise}
+        text={text}
       >
         <OfficeEditButton
           manifest={manifest}
           selection={{ kind: "document", index: 0, text: "Draft" }}
         />
       </OfficeEditorScope>
-    </FileDisplayMaskContext>,
+    </FileDisplayMaskContext>
   );
+  const mounted = render(view(false));
   await user.click(button("Edit paragraph 1"));
   expect(screen.getByRole("status")).toHaveTextContent("Opening file…");
-  expect(screen.getByRole("dialog")).toHaveTextContent("••••");
-  expect(screen.getByRole("dialog")).not.toHaveTextContent("Ada");
+  mounted.rerender(view(true));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.body.innerHTML).not.toContain("Ada@example.com");
   await act(async () => reply.resolve({ ...ready, fileKey: manifest.sourceVersion.contentSha256 }));
-  await edit();
-  expect(screen.getByRole("dialog")).toHaveTextContent("••••");
-  expect(screen.getByRole("dialog")).not.toHaveTextContent("Ada");
+  expect(screen.queryByRole("button", { name: "Edit paragraph 1" })).toBeNull();
+  expect(document.body.innerHTML).not.toMatch(/Ada@example.com|Draft/);
+  mounted.rerender(view(false));
+  expect(await edit()).toHaveValue("Draft");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Ada@example.com.docx");
+  expect(text).toHaveBeenCalledTimes(1);
 });
 
 it("never uses an old selection against a newer package or after the active thread changes", async () => {

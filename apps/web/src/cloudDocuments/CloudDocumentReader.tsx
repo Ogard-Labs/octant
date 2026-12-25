@@ -7,6 +7,7 @@ import type {
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useFileDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -125,6 +126,7 @@ function CheckedNotice(props: {
 
 /** Reload only the same selection. Never move a draft to another revision or anchor. */
 export function CloudDocumentReader(props: ReaderProps) {
+  const display = useFileDisplay();
   const {
     entry,
     documents: { client },
@@ -211,7 +213,7 @@ export function CloudDocumentReader(props: ReaderProps) {
         )
       ) : (
         read.content.kind === "message" && (
-          <p className="whitespace-pre-wrap">{read.content.text}</p>
+          <p className="whitespace-pre-wrap">{display.lines(read.content.text)}</p>
         )
       )}
       {entry.kind === "message" && <MailAttachments {...props} />}
@@ -247,6 +249,7 @@ function Selection(
   },
 ) {
   const { documents, root, entry, opened, content } = props;
+  const display = useFileDisplay();
   const { client } = documents;
   const { opaqueRef } = entry;
   const [base, setBase] = useState({ content, revision: opened.revision });
@@ -333,6 +336,7 @@ function Selection(
   }
   function save(destination?: CloudDocumentDestination) {
     if (
+      display.enabled ||
       pending ||
       busy ||
       changedAnchor ||
@@ -463,6 +467,7 @@ function Selection(
                     <div>
                       <OctantButton
                         variant="outline"
+                        disabled={display.enabled}
                         onClick={() => {
                           setEdit(base.content);
                           setDraft(undefined);
@@ -484,8 +489,12 @@ function Selection(
               </OctantAlert>
               {base.content.kind !== "bytes" && (
                 <div className="grid min-w-0 gap-1">
-                  <h3 className="oct-meta">Current version · {base.content.anchor}</h3>
-                  {rangePreview ?? <p className="whitespace-pre-wrap">{base.content.text}</p>}
+                  <h3 className="oct-meta">
+                    Current version · {display.text(base.content.anchor)}
+                  </h3>
+                  {rangePreview ?? (
+                    <p className="whitespace-pre-wrap">{display.lines(base.content.text)}</p>
+                  )}
                   <p className="oct-meta">
                     The selection may have moved. Compare it with your edit before copying.
                   </p>
@@ -515,14 +524,14 @@ function Selection(
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               {canSave && (
-                <OctantButton disabled={!dirty || busy} onClick={() => save()}>
+                <OctantButton disabled={display.enabled || !dirty || busy} onClick={() => save()}>
                   Save
                 </OctantButton>
               )}
               {canCopy && !reviewFile && (
                 <OctantButton
                   variant="outline"
-                  disabled={busy || changedAnchor}
+                  disabled={display.enabled || busy || changedAnchor}
                   onClick={() => setCopy(true)}
                 >
                   Save a copy…
@@ -579,6 +588,8 @@ function NativeSelection(props: {
   readonly onSelect: (anchor: string) => void;
 }) {
   const { edit, anchor } = props;
+  const display = useFileDisplay();
+  const shownAnchor = display.text(edit.anchor);
   const [restoredChanges] = useState(props.dirty);
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
   const hint = {
@@ -588,13 +599,13 @@ function NativeSelection(props: {
       ? "Separate cells with tabs and rows with line breaks."
       : undefined,
   }[edit.kind];
-  const disabled = props.locked || props.dirty;
+  const disabled = display.enabled || props.locked || props.dirty;
   const id = useId();
   const field = (
     <OctantField>
       <OctantFieldLabel htmlFor={id + "-text"}>
-        {label} · {edit.anchor}
-        {props.editable ? "" : " · Read only"}
+        {label} · {shownAnchor}
+        {props.editable && !display.enabled ? "" : " · Read only"}
       </OctantFieldLabel>
       {hint && <OctantFieldDescription id={id + "-hint"}>{hint}</OctantFieldDescription>}
       <OctantTextarea
@@ -602,10 +613,12 @@ function NativeSelection(props: {
         aria-describedby={hint ? id + "-hint" : undefined}
         className={edit.kind === "formula" ? undefined : "cloud-document-text"}
         onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
-        value={edit.text}
+        value={display.lines(edit.text)}
         maxLength={65536}
-        readOnly={!props.editable || props.locked || anchor !== edit.anchor}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
+        readOnly={display.enabled || !props.editable || props.locked || anchor !== edit.anchor}
+        onChange={
+          display.enabled ? undefined : (event) => props.onChange(event.currentTarget.value)
+        }
       />
     </OctantField>
   );
@@ -623,11 +636,15 @@ function NativeSelection(props: {
           <OctantFieldLabel htmlFor={id + "-anchor"}>{selectionLabels[edit.kind]}</OctantFieldLabel>
           <OctantInput
             id={id + "-anchor"}
-            value={anchor}
+            value={display.text(anchor)}
             autoComplete="off"
             maxLength={256}
             disabled={disabled}
-            onChange={(event) => props.onAnchorChange(event.currentTarget.value)}
+            onChange={
+              display.enabled
+                ? undefined
+                : (event) => props.onAnchorChange(event.currentTarget.value)
+            }
           />
         </OctantField>
         <OctantButton type="submit" variant="outline" disabled={disabled || !anchor.trim()}>
@@ -637,7 +654,7 @@ function NativeSelection(props: {
       {props.rangePreview ? (
         <>
           <div className="grid min-w-0 gap-1">
-            <h3 className="oct-meta">Opened range · {edit.anchor}</h3>
+            <h3 className="oct-meta">Opened range · {shownAnchor}</h3>
             {props.rangePreview}
           </div>
           {(props.editable || props.dirty) && (
@@ -658,6 +675,7 @@ function NativeSelection(props: {
 
 /** Never interpret remote bytes as markup, evaluate formulas or create a download URL. */
 function FileBytes({ base64 }: { readonly base64: string }) {
+  const display = useFileDisplay();
   const size = (base64.length / 4) * 3 - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
   let text: string | undefined;
   if (size <= 65536) {
@@ -686,7 +704,7 @@ function FileBytes({ base64 }: { readonly base64: string }) {
           tabIndex={0}
           onKeyDown={navigatePreview}
         >
-          {text}
+          {display.lines(text)}
         </p>
       )}
     </>

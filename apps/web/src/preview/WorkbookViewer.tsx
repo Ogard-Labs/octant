@@ -24,6 +24,7 @@ import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { DocumentQuote } from "./DocumentQuote";
 import { buildWorkbookViewModel, type WorkbookViewModel } from "./previewChunkModel";
+import { displayGrid } from "./structuredDisplay";
 
 const WORKBOOK_VIRTUALIZE_THRESHOLD = 50;
 const WORKBOOK_ROW_ESTIMATE_PX = 32;
@@ -40,6 +41,11 @@ function formatCell(cell: WorkbookCellValue): string {
   return cell;
 }
 
+function sheetLabel(name: string, number: number, display: ReturnType<typeof useFileDisplay>) {
+  const label = display.text(name);
+  return label === name ? name : `Sheet ${number} · ${label}`;
+}
+
 function FormulaBar(props: {
   readonly address: string;
   readonly value: string;
@@ -54,7 +60,9 @@ function FormulaBar(props: {
     region.scrollLeft = 0;
   }, [address]);
   const formula = detail?.formula;
-  const expression = formula === null ? "Formula unavailable" : formula ? "=" + formula : undefined;
+  const display = useFileDisplay();
+  const expression =
+    formula === null ? "Formula unavailable" : formula ? "=" + display.lines(formula) : undefined;
   let result: string | undefined;
   if (detail?.result === "missing") result = "No cached result";
   if (detail?.result === "cached") result = "Cached result " + (value || "(empty text)");
@@ -91,7 +99,8 @@ export function WorkbookViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
-  const title = useFileDisplay().text(props.manifest.target.displayName);
+  const display = useFileDisplay();
+  const title = display.text(props.manifest.target.displayName);
   const model = useMemo(() => buildWorkbookViewModel(props.chunks), [props.chunks]);
   const [activeName, setActiveName] = useState(model.worksheets[0]?.name);
   const safeActive = Math.max(
@@ -207,7 +216,7 @@ export function WorkbookViewer(props: {
         <OctantTabsList activateOnFocus aria-label="Worksheets" className="preview-workbook__tabs">
           {model.worksheets.map((entry, index) => (
             <OctantTabsTab key={index} value={index}>
-              {entry.name}
+              {sheetLabel(entry.name, entry.number, display)}
             </OctantTabsTab>
           ))}
         </OctantTabsList>
@@ -239,6 +248,7 @@ export function SheetRangeGrid(props: SheetRange) {
 }
 
 function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRange | undefined) {
+  const display = useFileDisplay();
   const panelRef = useRef<HTMLDivElement>(null);
   const sheet = source && "details" in source ? source : undefined;
   const origin = source && "firstRow" in source ? source : undefined;
@@ -246,6 +256,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
   const firstRow = origin?.firstRow ?? 1;
   const name = source?.name;
   const rows = source?.rows ?? [];
+  const shown = useMemo(() => displayGrid(rows, formatCell, display), [rows, display]);
   const columnCount = useMemo(
     () => rows.reduce((max, row) => Math.max(max, row.length), 0),
     [rows],
@@ -425,13 +436,14 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
           const colSpan = merge ? merge.endColumn - c : undefined;
           const detail = sheet?.details.get(coord);
           const value = rows[r]?.[c];
+          const contents = shown?.[r]?.[c] ?? formatCell(value ?? "");
           const selected = activeCell.row === r && activeCell.col === c;
           const left = pane.left[c];
           return (
             <td
               role="gridcell"
               aria-label={
-                origin ? letter + (firstRow + r) + " " + (value || "Empty cell") : undefined
+                origin ? letter + (firstRow + r) + " " + (contents || "Empty cell") : undefined
               }
               ref={selected ? trackSelection : undefined}
               rowSpan={rowSpan}
@@ -454,7 +466,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
               onFocus={() => setActiveCell({ row: r, col: c })}
               tabIndex={selected ? 0 : -1}
             >
-              {detail?.result === "missing" ? "No cached result" : formatCell(value ?? "")}
+              {detail?.result === "missing" ? "No cached result" : contents}
             </td>
           );
         })}
@@ -471,7 +483,11 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
 
   const formulaBar =
     columnCount > 0 ? (
-      <FormulaBar address={address} value={selectedValue} detail={selectedDetail} />
+      <FormulaBar
+        address={address}
+        value={shown?.[activeCell.row]?.[activeCell.col] ?? selectedValue}
+        detail={selectedDetail}
+      />
     ) : null;
   const panelProps = {
     className: "preview-viewer__body preview-viewer__body--flush mt-0",
@@ -492,7 +508,9 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
         aria-readonly="true"
         aria-rowcount={rows.length + 1}
         aria-colcount={columnCount + 1}
-        aria-label={name ?? "Worksheet"}
+        aria-label={
+          sheet ? sheetLabel(sheet.name, sheet.number, display) : display.text(name ?? "Worksheet")
+        }
         className="preview-table datatable"
         onKeyDown={handleTableKeyDown}
       >

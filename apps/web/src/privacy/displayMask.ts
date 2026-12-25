@@ -69,6 +69,7 @@ export function useFileDisplay() {
       text: (value: string) => displayText(value, options),
       host: (value: string) =>
         displayText(value, options?.enabled ? { ...options, sensitiveField: "host" } : options),
+      spans: (value: string) => displayMaskSpans(value, options),
       lines: (value: string) => maskLines(value, displayMaskSpans(value, options)),
     }),
     [options],

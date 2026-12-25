@@ -5,6 +5,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import type { CloudDocumentEntry } from "@octant/contracts/cloud-documents";
 import { describe, expect, it, vi } from "vitest";
 import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
+import { FileDisplayMaskContext } from "../privacy/displayMask";
 import DocumentModule from "../dockModules/DocumentModule";
 import type { CloudDocuments } from "./cloudDocuments";
 
@@ -95,6 +96,91 @@ function setup(items: ReadonlyArray<CloudDocumentEntry> = [file]) {
 }
 
 describe("cloud documents in the Document tool", () => {
+  it("projects range metadata, accessible cells, the formula bar and draft without changing the opened selection", async () => {
+    const title = "Forecast for owner@example.test";
+    const { user, client, dock, documents } = setup([{ ...file, title }]);
+    const content = { kind: "formula", anchor: "'Budget Ada'!C8:D8", text: "Rent\tUSD 409" };
+    client.open.mockResolvedValue({ ...opened, content, copyFormat: "sheets" });
+    const view = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled, identities: ["Ada"] }}>
+        {dock(documents)}
+      </FileDisplayMaskContext>
+    );
+    const mounted = render(view(true));
+    expect(mounted.container.innerHTML).not.toContain("Lea");
+    await user.click(button(/Drive · Account 1/));
+    await user.click(await screen.findByRole("button", { name: "Forecast for ••••" }));
+    const cell = await screen.findByRole("gridcell", { name: "D8 ••••" });
+    await user.click(cell);
+    expect(screen.getByRole("grid", { name: "'Budget ••••'!C8:D8" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Cell D8 contents" })).toHaveTextContent("••••");
+    expect(screen.getByRole("textbox", { name: "Cell or range" })).toHaveValue(
+      "'Budget ••••'!C8:D8",
+    );
+    expect(mounted.container.innerHTML).not.toMatch(/owner@|Lea|Ada|USD 409/);
+    mounted.rerender(view(false));
+    expect(cell).toHaveFocus();
+    expect(cell).toHaveAccessibleName("D8 USD 409");
+    await user.click(screen.getByText("Edit as text"));
+    const draft = screen.getByRole("textbox", { name: /Formula/ });
+    const text = "Rent\tUSD 410";
+    fireEvent.change(draft, { target: { value: text } });
+    mounted.rerender(view(true));
+    expect(draft).toHaveAttribute("readonly");
+    expect(draft).toHaveValue("Rent\t••••");
+    expect(button("Save")).toBeDisabled();
+    expect(mounted.container.innerHTML).not.toMatch(/owner@|Lea|Ada|USD 4/);
+    expect(client.save).not.toHaveBeenCalled();
+    mounted.rerender(view(false));
+    expect(draft).toHaveValue(text);
+    expect(client.open).toHaveBeenCalledExactlyOnceWith(
+      { opaqueRef: file.opaqueRef },
+      expect.any(AbortSignal),
+    );
+    await user.click(button("Save"));
+    expect(client.save.mock.calls[0]?.[0]).toMatchObject({ revision, edit: { ...content, text } });
+  });
+
+  it("keeps a conflicting proposal distinct from an incomplete range and restores the copy form", async () => {
+    const { user, client, dock, documents } = setup();
+    const content = {
+      kind: "formula",
+      anchor: "'disk.internal'!A1:B2",
+      text: "Current\t192.0.2.1",
+    };
+    const edit = { ...content, text: "Proposed\t192.0.2.2" };
+    client.open.mockResolvedValue({
+      ...opened,
+      content,
+      copyFormat: "sheets",
+      draft: { outcome: "conflict", operationId: "proposal", edit, revision },
+    });
+    const view = (enabled: boolean) => (
+      <FileDisplayMaskContext value={{ enabled }}>{dock(documents, "code")}</FileDisplayMaskContext>
+    );
+    const mounted = render(view(false));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    await user.click(await screen.findByRole("button", { name: /^Save a copy/ }));
+    const name = { name: "Name" };
+    fireEvent.change(screen.getByRole("textbox", name), { target: { value: "My copy" } });
+    mounted.rerender(view(true));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.getByRole("region", { name: "Available range text" }).textContent).toBe(
+      "Current\t••••",
+    );
+    expect(screen.getByRole("textbox", { name: /Formula/ })).toHaveValue("Proposed\t••••");
+    expect(mounted.container.innerHTML).not.toMatch(/disk\.internal|192\.0\.2|Lea|My copy/);
+    mounted.rerender(view(false));
+    expect(screen.getByRole("textbox", name)).toHaveValue("My copy");
+    expect(screen.getByRole("textbox", { name: /Formula/ })).toHaveValue(edit.text);
+    expect(screen.getByRole("region", { name: "Available range text" }).textContent).toBe(
+      content.text,
+    );
+    expect(client.open).toHaveBeenCalledOnce();
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["paragraph", "Paragraph number", "1", "72", "Page layout and formatting aren't shown."],
     ["shape", "Shape ID", "title", "overview", "Slide layout and formatting aren't shown."],

@@ -126,11 +126,16 @@ export function OfficeEditorScope(props: {
   };
   return (
     <EditContext
-      value={text && !reconnecting && manifest?.capabilities.canSelect ? open : undefined}
+      value={
+        !display.enabled && text && !reconnecting && manifest?.capabilities.canSelect
+          ? open
+          : undefined
+      }
     >
       {props.children}
       {edit &&
         text &&
+        (source || !display.enabled) &&
         (source ? (
           <ReviewOfficeEdit
             {...edit}
@@ -239,6 +244,8 @@ function ReviewOfficeEdit({
       live.current = false;
     };
   }, []);
+  // Keep the proposal in memory, with no editable or hidden source in the DOM.
+  if (display.enabled) return null;
   const dirty = field !== undefined && draft !== field.value;
   const matches =
     field &&
