@@ -16,6 +16,7 @@ import { REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushDeliverySendResult } from "../automation/pushDeliveryTransport";
 import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
+import { createHubPushDeliveryTransport } from "../hub/hubPushTransport";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -337,6 +338,41 @@ describe("ordinary-thread notifications", () => {
     expect(rateWindows.wouldAdmit(key, "waiting", at)).toBe(false);
     expect(receipts()).toMatchObject([
       { outcome: "failed", failureCategory: "delivery-unconfirmed" },
+    ]);
+  });
+
+  it("counts handoffs with lost replies when the question settles after dispatch", async () => {
+    const direct = createRecordingPushDeliveryTransport();
+    let pending = true;
+    let handed = 0;
+    const transport = createHubPushDeliveryTransport({
+      audience: { mode: "on", pilotRequired: false },
+      direct,
+      handoff: () => ({
+        granted: () => true,
+        async hand() {
+          handed++;
+          pending = false;
+          return { status: "unreachable" };
+        },
+      }),
+    });
+    const { register, service, receipts } = host({
+      transport,
+      observeCommittedEvent: () => () => pending,
+    });
+    register(phone);
+    const limit = REMOTE_PUSH_RATE_LIMITS.urgent.maximum;
+    for (let i = 0; i <= limit; i++) {
+      pending = true;
+      service.onCommittedAppend(facts.codeQuestion(`question-${i}`));
+      await flushRequests(service);
+    }
+    expect(handed).toBe(limit);
+    expect(direct.sent).toHaveLength(0);
+    expect(receipts().map((row) => row.outcome)).toEqual([
+      ...Array.from({ length: limit }, () => "failed"),
+      "rate-limited",
     ]);
   });
 
