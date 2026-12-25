@@ -167,6 +167,35 @@ describe("coordinator wakes after a restart", () => {
     expect(() => next.wakes.decided(COORDINATOR, { ...wake, notice: invalid as never })).toThrow();
   });
 
+  it.each([
+    { coordinatorThreadId: COORDINATOR, projectId: "40000000-0000-4000-8000-000000000002" },
+    { coordinatorThreadId: "20000000-0000-4000-8000-000000000002" },
+  ])("drops a pending wake after a worker changes Project or coordinator (%o)", async (worker) => {
+    const connection = openStoreFile();
+    const first = startHost(connection, neverStarts);
+    first.wakes.decided(COORDINATOR, {
+      wakeId: randomUUID(),
+      cause: "notice",
+      senderThreadId: SENDER,
+      hop: 0,
+      notice: { workerThreadId: SENDER, state: "idle", at: now, latestTurnFailed: true },
+    });
+    const starts: string[] = [];
+    const next = startHost(connection, async (id) => {
+      starts.push(String(id));
+      return { status: "started", operationId: "recovered" };
+    });
+    next.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, { coordinator: true, messageWake: true }),
+    );
+    next.threads.set(SENDER, codeThread(SENDER, worker));
+    await continueCoordinatorWakesAfterRestart(ports(next, connection));
+    expect(starts).toEqual([]);
+    expect(next.service.contextFor(COORDINATOR)).not.toContain(SENDER);
+    expect(next.wakes.open()).toEqual([]);
+  });
+
   it("restores only the triggering notice's closed facts even if the worker has since reopened", async () => {
     const connection = openStoreFile();
     const first = startHost(connection, neverStarts);

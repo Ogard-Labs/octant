@@ -726,6 +726,19 @@ describe("WorkCoordinatorService", () => {
     });
   });
 
+  it("drops a queued failure when the Work worker moves to another Project", async () => {
+    const h = harness({ latestTurn: () => ({ id: "failed", failed: true }) });
+    await h.designateCoordinator();
+    const worker = makeThread(ids.sibling, { coordinatorThreadId: ids.coordinator });
+    h.threads.set(worker.id, worker);
+    h.threadStates.set(worker.id, "working");
+    await h.service.sweep();
+    h.threadStates.set(worker.id, "idle");
+    await h.service.sweep();
+    h.threads.set(worker.id, { ...worker, projectId: ids.otherProject });
+    expect(h.service.contextFor(ids.coordinator)).not.toContain(worker.id);
+  });
+
   it("reports a failed Work turn and the cause of completion without carrying worker text", async () => {
     const onWorkerNotice = vi.fn();
     const turn = { id: "failed", failed: true, error: "private error", summary: "private summary" };

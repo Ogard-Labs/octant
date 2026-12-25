@@ -756,6 +756,25 @@ describe("waking for messages and worker state", () => {
 });
 
 describe("naming a coordinator's workers", () => {
+  it("drops a queued failure if a worker leaves the Project before delivery", async () => {
+    const h = harness();
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(COORDINATOR, "working");
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    h.states.set(WORKER, "idle");
+    h.turns.set(WORKER, { id: "failed", failed: true });
+    await h.service.sweep();
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        projectId: "40000000-0000-4000-8000-000000000002",
+      }),
+    );
+    expect(h.service.contextFor(COORDINATOR)).not.toContain(WORKER);
+  });
+
   it("lists only its own unarchived workers and ignores notices from another Project", async () => {
     const h = harness();
     h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));

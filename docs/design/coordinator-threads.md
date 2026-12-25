@@ -662,11 +662,13 @@ capped ([Starting workers](#starting-workers)).
   A new turn replaces that fact. Interruptions, cancellations and a turn
   copied into a fork do not count. A settled worker carries the recorded
   `settledBy` reason when available. Work also reports `marked-done` for
-  confirmed completion or the inactive lifecycle (`archived`, `deleting` or
-  `deleted`) when that explains why the worker is done. An older settlement
+  confirmed completion or the inactive lifecycle (`archived` or `deleting`)
+  when that explains why the worker is done. An older settlement
   without a recorded reason stays unqualified. These facts carry no error
   text or summaries. They change neither the worker's state nor when the
-  coordinator wakes. Linked workers keep the facts their own protocol supplies.
+  coordinator wakes. Local notices keep their recorded outcome, but delivery
+  and restart recovery require the worker to still belong to the coordinator
+  and its Project. Linked workers keep the facts their own protocol supplies.
 - **State notices.** When a worker's turn ends, when it starts waiting for a
   person (an approval, a question, or a usage-limit pause), and when it becomes
   Done, the host queues a notice for its coordinator: the worker's reference,

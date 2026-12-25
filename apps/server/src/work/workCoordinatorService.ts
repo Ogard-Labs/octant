@@ -582,10 +582,13 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     const linked = this.#options.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(String(coordinator.id));
     this.#notices.delete(String(coordinator.id));
-    const changes = [...(notices?.entries() ?? [])].map(
-      ([workerId, notice]) =>
-        `- ${workerId}@${String(coordinator.projectId)} became ${notice.state}${describeWorkerOutcome(notice)} at ${notice.at}`,
-    );
+    const currentWorkers = new Set(workers.map((worker) => String(worker.id)));
+    const changes = [...(notices?.entries() ?? [])]
+      .filter(([workerId]) => currentWorkers.has(workerId))
+      .map(
+        ([workerId, notice]) =>
+          `- ${workerId}@${String(coordinator.projectId)} became ${notice.state}${describeWorkerOutcome(notice)} at ${notice.at}`,
+      );
     const strict = this.#options.isStrict?.(String(coordinator.id)) !== false;
     return [
       "Work coordinator roster, written by Octant from its own records (no agent wrote this).",

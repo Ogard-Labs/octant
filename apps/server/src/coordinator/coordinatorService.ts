@@ -270,9 +270,9 @@ type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
 
 type PendingNotice = NonNullable<OpenCoordinatorWake["notice"]>;
 
-function isLocalWorker(thread: CodeThread, coordinator: CodeThread): boolean {
+function isLocalWorker(thread: CodeThread | undefined, coordinator: CodeThread): boolean {
   return (
-    thread.coordinatorThreadId === coordinator.id && thread.projectId === coordinator.projectId
+    thread?.coordinatorThreadId === coordinator.id && thread.projectId === coordinator.projectId
   );
 }
 
@@ -1326,11 +1326,14 @@ export class CoordinatorService {
     const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
     this.#notices.delete(threadId);
-    const changes = [...(notices?.values() ?? [])].map((notice) =>
-      notice.state === "continued-on-fallback"
-        ? `- ${notice.workerThreadId}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`
-        : `- ${notice.workerThreadId}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state}${describeWorkerOutcome(notice)} at ${notice.at}`,
-    );
+    // The worker may have moved while the coordinator was busy.
+    const changes = [...(notices?.values() ?? [])]
+      .filter((notice) => isLocalWorker(this.#ports.readThread(notice.workerThreadId), coordinator))
+      .map((notice) =>
+        notice.state === "continued-on-fallback"
+          ? `- ${notice.workerThreadId}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`
+          : `- ${notice.workerThreadId}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state}${describeWorkerOutcome(notice)} at ${notice.at}`,
+      );
     const unmetDoneWhen =
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
         ? this.#doneWhenUnmet.get(threadId)
@@ -2178,6 +2181,13 @@ export class CoordinatorService {
     if (this.#waking.has(recipientId)) return;
     const recipient = this.#ports.readThread(recipientId);
     if (recipient === undefined || recipient.lifecycle === "archived") return;
+    if (
+      cause.kind === "notice" &&
+      cause.notice !== undefined &&
+      (!this.#readsAsCoordinator(recipient) ||
+        !isLocalWorker(this.#ports.readThread(cause.notice.workerThreadId), recipient))
+    )
+      return;
     const now = this.#ports.now();
     const decision = decideMessageWake({
       recipient: {
@@ -2308,6 +2318,10 @@ export class CoordinatorService {
     if (
       recipient === undefined ||
       decision?.status !== "wake" ||
+      (wake.notice !== undefined &&
+        (wake.notice.workerThreadId !== wake.senderThreadId ||
+          !this.#readsAsCoordinator(recipient) ||
+          !isLocalWorker(this.#ports.readThread(wake.notice.workerThreadId), recipient))) ||
       (wake.cause === "done-when" &&
         (recipient.coordinator !== true || recipient.coordinatorDoneWhen === undefined))
     ) {
