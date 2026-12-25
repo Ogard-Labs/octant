@@ -9996,7 +9996,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   claim.kind === "file-change" &&
                   !claim.synthesized &&
                   observation.status === "ready" &&
-                  observation.changedPaths.includes(claim.path)
+                  // Status can collapse a new directory. The checkpoint diff
+                  // below still has to confirm the exact file and version.
+                  (observation.changedPaths.includes(claim.path) ||
+                    observation.statusEntries.some(
+                      (entry) => entry.index === "?" && claim.path.startsWith(entry.path + "/"),
+                    ))
                 )
                   await this.#confirmRewindChange(active, decodeCodeRelativePath(claim.path)).catch(
                     () => {},

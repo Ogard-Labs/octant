@@ -478,6 +478,12 @@ describe("GitService", () => {
       undefined,
     );
 
+    await service.changesSince({ ...base, includeSnapshot: true, rewindPreview: true });
+    expect(readTreeChanges).toHaveBeenLastCalledWith(
+      { checkoutRoot: "/repo", from: base.from, to: "d".repeat(40), rewindPreview: true },
+      undefined,
+    );
+
     // A checkout that cannot be captured has no change list, never an empty one.
     mutation.snapshotWorkingTree.mockResolvedValueOnce({ status: "failed" } as never);
     await expect(service.changesSince(base)).resolves.toEqual({ status: "unavailable" });

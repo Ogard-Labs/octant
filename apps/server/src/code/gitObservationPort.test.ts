@@ -993,6 +993,61 @@ esac
     expect(result.unsupportedPaths).toEqual(new Set(unsupported));
   });
 
+  it("keeps a deleted file recreated as ignored out of the rewind selection without blocking other deletions", async () => {
+    const checkoutRoot = createRepository();
+    mkdirSync(join(checkoutRoot, "local"));
+    writeFileSync(join(checkoutRoot, "local", "config"), "old\n");
+    writeFileSync(join(checkoutRoot, "local", "absent"), "old\n");
+    git(checkoutRoot, "add", "local");
+    const from = gitOutput(checkoutRoot, "write-tree").trim();
+    git(checkoutRoot, "rm", "-rf", "local");
+    mkdirSync(join(checkoutRoot, "local"));
+    writeFileSync(join(checkoutRoot, ".gitignore"), "local/\n");
+    writeFileSync(join(checkoutRoot, "local", "config"), "personal\n");
+    writeFileSync(join(checkoutRoot, "README.md"), "safe\n");
+    git(checkoutRoot, "add", "-A");
+    const to = gitOutput(checkoutRoot, "write-tree").trim();
+    const port = new GitObservationPort(confinedOptions());
+    const comparison = { checkoutRoot, from, to };
+    const result = await port.readTreeChanges({ ...comparison, rewindPreview: true });
+    if (result.status !== "ready") throw new Error("Expected rewind comparison");
+    expect(result.changes.map(({ path }) => path)).toEqual([
+      ".gitignore",
+      "README.md",
+      "local/absent",
+      "local/config",
+    ]);
+    expect(result.unsupportedPaths).toEqual(new Set(["local/config"]));
+    // Ordinary historical comparisons never inspect today's ignored files.
+    expect(await port.readTreeChanges(comparison)).toEqual({
+      status: "ready",
+      changes: result.changes,
+    });
+  });
+
+  it("keeps unverified deletions out of rewind when the ignored listing is incomplete", async () => {
+    const port = new GitObservationPort(confinedOptions(), {
+      realpath: async (path) => path,
+      execFile: async (_, args) =>
+        args.includes("diff-tree")
+          ? {
+              exitCode: 0,
+              stdout:
+                ":100644 000000 abc 000 D\0gone\0:100644 100644 abc def M\0safe\0" +
+                "0\t1\tgone\0" +
+                "1\t1\tsafe\0",
+            }
+          : { exitCode: 0, stdout: "", truncatedStdout: "" },
+    });
+    const result = await port.readTreeChanges({
+      checkoutRoot: realpathSync(tmpdir()),
+      from: "a".repeat(40),
+      to: "b".repeat(40),
+      rewindPreview: true,
+    });
+    expect(result).toMatchObject({ status: "ready", unsupportedPaths: new Set(["gone"]) });
+  });
+
   it("leaves out the files a merge from upstream brought in and keeps the agent's own commit", async () => {
     const upstream = createRepository();
     const work = join(temporaryDirectory(), "work");

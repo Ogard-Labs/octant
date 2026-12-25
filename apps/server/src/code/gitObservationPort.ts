@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { decodeCodeRelativePath } from "@octant/contracts/code";
+import { MAX_CODE_TURN_CHANGED_PATHS } from "@octant/contracts/code-operations";
 import { folderContainsPath, type BranchIntegrationStep } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import {
@@ -939,6 +940,8 @@ export class GitObservationPort {
       readonly checkoutRoot: string;
       readonly from: string;
       readonly to: string;
+      /** Also check the live checkout for ignored collisions at deleted paths. */
+      readonly rewindPreview?: boolean;
       /** Paths left out of the answer, as `readIncoming` named them. */
       readonly exclude?: ReadonlySet<string>;
     },
@@ -984,7 +987,11 @@ export class GitObservationPort {
         return { status: "unavailable" };
       const parsed = parseTreeChanges(result.stdout);
       if (!parsed) return { status: "unavailable" };
-      const { changes, unsupportedPaths } = parsed;
+      const { changes, unsupportedPaths, deleted } = parsed;
+      if (input.rewindPreview && deleted.size > 0) {
+        const safe = await this.#checkedDeletions(checkoutRoot, deleted, unsupportedPaths, signal);
+        for (const path of deleted) if (!safe.has(path)) unsupportedPaths.add(path);
+      }
       const exclude = input.exclude;
       return {
         status: "ready",
@@ -997,6 +1004,59 @@ export class GitObservationPort {
     } catch {
       return { status: "unavailable" };
     }
+  }
+
+  /**
+   * A recreated ignored file is absent from the captured tree and Undo.
+   * Check only literal candidates for this preview, never historical gaps.
+   * Keep any unverifiable deletion visible but out of the selection.
+   */
+  async #checkedDeletions(
+    checkoutRoot: string,
+    deleted: ReadonlySet<string>,
+    unsupported: ReadonlySet<string>,
+    signal?: AbortSignal,
+  ): Promise<ReadonlySet<string>> {
+    const paths: string[] = [];
+    for (const path of deleted) {
+      if (paths.length >= MAX_CODE_TURN_CHANGED_PATHS) break;
+      if (unsupported.has(path) || path.includes("\uFFFD")) continue;
+      try {
+        paths.push(decodeCodeRelativePath(path));
+      } catch {
+        // An untrusted tree path outside the relative-path contract cannot reach Git.
+      }
+    }
+    if (paths.length === 0) return new Set();
+    const ignored = await this.#run(
+      [
+        "-C",
+        checkoutRoot,
+        "--literal-pathspecs",
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "-z",
+        "--",
+        ...paths,
+      ],
+      signal,
+    ).catch(() => undefined);
+    if (
+      !ignored ||
+      ignored.exitCode !== 0 ||
+      incompleteOutput(ignored) ||
+      (ignored.stdout !== "" && !ignored.stdout.endsWith("\0"))
+    )
+      return new Set();
+    const names = ignored.stdout.toLowerCase().split("\0");
+    return new Set(
+      paths.filter((path) => {
+        const key = path.toLowerCase();
+        return !names.some((name) => name === key || name.startsWith(key + "/"));
+      }),
+    );
   }
 
   /**
@@ -1882,6 +1942,7 @@ export type GitTreeChangesResult =
  */
 function parseTreeChanges(output: string) {
   const regular = new Set<string>();
+  const deleted = new Set<string>();
   let start = 0;
   while (output[start] === ":") {
     const end = output.indexOf("\0", start);
@@ -1890,8 +1951,11 @@ function parseTreeChanges(output: string) {
     const record = output.slice(start, end);
     if (
       /^:(?:000000|100644|100755) (?:000000|100644|100755) [a-f0-9]+ [a-f0-9]+ [AMD]$/.test(record)
-    )
-      regular.add(output.slice(end + 1, next));
+    ) {
+      const path = output.slice(end + 1, next);
+      regular.add(path);
+      if (record.endsWith(" D")) deleted.add(path);
+    }
     start = next + 1;
   }
   const changes = parseTreeNumstat(output.slice(start));
@@ -1919,7 +1983,7 @@ function parseTreeChanges(output: string) {
       }
     }
   }
-  return { changes, unsupportedPaths };
+  return { changes, unsupportedPaths, deleted };
 }
 
 /**

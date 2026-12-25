@@ -48,10 +48,10 @@ it("keeps unreported saves, overlapping writers and unsupported paths in the rew
       checkpoint,
       removed: [turn],
       current: { status: "ready", changes, snapshot, unsupportedPaths: new Set(["link"]) },
-      compare: async () => ({
+      compare: async ({ rewindPreview }) => ({
         status: "ready",
         changes,
-        unsupportedPaths: new Set(["index-collision"]),
+        unsupportedPaths: new Set(rewindPreview ? ["index-collision"] : []),
       }),
     });
     expect(preview).toMatchObject({

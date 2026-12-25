@@ -26,13 +26,19 @@ import {
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
 import type {
   ProviderDriver,
   ProviderConnection,
   ProviderSessionHandle,
 } from "@octant/provider-sdk/driver";
-import { Effect, Queue, Stream } from "effect";
+import { Effect, Queue, Schema, Stream } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { CodeProjectAccess } from "../codeProjectAccess";
+import { createCodeRouteHandler } from "../codeRoutes";
+import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -346,7 +352,7 @@ describe("Code execution lifecycle", () => {
 });
 
 describe("Rewinding a Code thread on a real checkout", () => {
-  it("previews, puts files back from the turn's own checkpoint, removes the turns, and leaves Undo restore", async () => {
+  it("rechecks a paired phone's request before folder rewind and lets it undo the restore", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-code-rewind-"));
     directories.push(directory);
     const requestedCheckoutRoot = join(directory, "checkout");
@@ -361,7 +367,10 @@ describe("Rewinding a Code thread on a real checkout", () => {
       encoding: "utf8",
     }).trim();
     const journal = openJournal(join(directory, "events.sqlite3"));
-    const fixture = makeRuntime(journal, checkoutRoot, headOid);
+    let disconnect: AbortController | undefined;
+    const fixture = makeRuntime(journal, checkoutRoot, headOid, {
+      onObserve: () => disconnect?.abort(),
+    });
     // No provider runs here: each send journals its turn and the checkpoint
     // the host captured first, then fails, which is all a rewind reads.
     const send = (id: number, text: string) =>
@@ -417,7 +426,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       // Previewing changes nothing.
       expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe("after the second turn\n");
 
-      const rewound = await fixture.runtime.execute(windowId, {
+      const folder = {
         kind: "rewind-code-thread",
         operationId: operationId(33),
         previewOperationId: operationId(32),
@@ -428,7 +437,29 @@ describe("Rewinding a Code thread on a real checkout", () => {
         scope: "both",
         filesOperationId: operationId(34),
         gitOperationId: operationId(134),
+      };
+      // While Git is rechecking this checkout, drop just the request. The
+      // phone remains paired and can make a fresh request for the same preview.
+      disconnect = new AbortController();
+      expect(
+        await fixture.phone(
+          {
+            ...folder,
+            operationId: operationId(52),
+            filesOperationId: operationId(53),
+            gitOperationId: operationId(153),
+          },
+          disconnect.signal,
+        ),
+      ).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "conflict" },
       });
+      expect(disconnect.signal.aborted).toBe(true);
+      disconnect = undefined;
+      expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe("after the second turn\n");
+      expect(await turnIds()).toHaveLength(2);
+      const rewound = await fixture.phone(folder);
       expect(rewound).toMatchObject({
         kind: "thread-rewound",
         removedTurns: 1,
@@ -441,16 +472,27 @@ describe("Rewinding a Code thread on a real checkout", () => {
       expect(page.restoreUndo).toBeDefined();
 
       // The way back is an ordinary restore of what the rewind replaced.
+      const undo = {
+        kind: "restore-git-checkpoint",
+        operationId: operationId(35),
+        threadId,
+        checkoutId,
+        gitOperationId: operationId(135),
+        checkpoint: page.restoreUndo!,
+      };
+      disconnect = new AbortController();
       expect(
-        await fixture.runtime.execute(windowId, {
-          kind: "restore-git-checkpoint",
-          operationId: operationId(35),
-          threadId,
-          checkoutId,
-          gitOperationId: operationId(135),
-          checkpoint: page.restoreUndo!,
-        }),
-      ).toMatchObject({ kind: "git-mutation-state", state: "completed" });
+        await fixture.phone(
+          { ...undo, operationId: operationId(54), gitOperationId: operationId(154) },
+          disconnect.signal,
+        ),
+      ).toMatchObject({ kind: "git-mutation-state", state: "rejected", reason: "stale-state" });
+      disconnect = undefined;
+      expect(existsSync(join(checkoutRoot, "notes.md"))).toBe(false);
+      expect(await fixture.phone(undo)).toMatchObject({
+        kind: "git-mutation-state",
+        state: "completed",
+      });
       expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe("after the second turn\n");
       expect(readFileSync(join(checkoutRoot, "notes.md"), "utf8")).toBe("a new file\n");
 
@@ -562,7 +604,8 @@ describe("Rewinding a Code thread on a real checkout", () => {
             event(i + 1, {
               kind: "file-change",
               path,
-              change: path === "new[1]" ? "created" : path === "removed" ? "deleted" : "modified",
+              change:
+                path === "newdir/new[1]" ? "created" : path === "removed" ? "deleted" : "modified",
             }),
           ),
         ),
@@ -621,7 +664,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       await turn(
         60,
         threadId,
-        ["mine", "later", "staged", "shared", "new[1]", "removed", "midturn"],
+        ["mine", "later", "staged", "shared", "newdir/new[1]", "removed", "midturn"],
         () => {
           write("personal", "saved in an editor during this turn");
           write("midturn", "provider version");
@@ -631,7 +674,9 @@ describe("Rewinding a Code thread on a real checkout", () => {
           write("later", "during");
           write("staged", "during");
           write("shared", "during");
-          write("new[1]", "during");
+          // Default Git status collapses this untracked directory to one entry.
+          mkdirSync(join(root, "newdir"));
+          write("newdir/new[1]", "during");
           git("rm", "removed");
         },
       );
@@ -647,7 +692,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
         write("mine", "second turn");
       });
       write("later", "person");
-      write("new1", "person");
+      write("newdir/new1", "person");
       git("add", "staged");
       await fixture.runtime.close();
       let plan = false;
@@ -665,7 +710,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
         files: {
           kind: "changes",
           changes: { total: 10 },
-          selection: { threadPaths: ["mine", "new[1]", "removed"] },
+          selection: { threadPaths: ["mine", "newdir/new[1]", "removed"] },
         },
       });
       revokeAtQueue = true;
@@ -693,25 +738,25 @@ describe("Rewinding a Code thread on a real checkout", () => {
         }),
       ).toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
       expect(read("mine")).toBe("second turn");
-      expect(await fixture.runtime.execute(windowId, rewind(65, 64))).toMatchObject({
+      expect(await fixture.phone(rewind(65, 64))).toMatchObject({
         kind: "thread-rewound",
         files: "restored",
         removedTurns: 2,
       });
       expect(read("mine")).toBe("before working");
       expect(git("show", ":mine")).toBe("before staged");
-      expect(existsSync(join(root, "new[1]"))).toBe(false);
+      expect(existsSync(join(root, "newdir/new[1]"))).toBe(false);
       expect(read("removed")).toBe("initial");
       expect(read("later")).toBe("newer");
       expect(read("personal")).toBe("saved in an editor during this turn");
       expect(read("midturn")).toBe("person after report");
-      expect(read("new1")).toBe("person");
+      expect(read("newdir/new1")).toBe("person");
       expect(read("shared")).toBe("other thread and mine");
       expect(git("show", ":other")).toBe("other thread");
       expect(git("show", ":staged")).toBe("during");
       const page = await fixture.runtime.conversation(windowId, threadId, 0, 50);
       expect(page.turns).toHaveLength(0);
-      expect(page.restoreUndo?.selection?.paths).toEqual(["mine", "new[1]", "removed"]);
+      expect(page.restoreUndo?.selection?.paths).toEqual(["mine", "newdir/new[1]", "removed"]);
       if (!page.restoreUndo) throw new Error("Missing undo after Rewind");
       const undo = {
         kind: "restore-git-checkpoint",
@@ -742,7 +787,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       });
       expect(read("mine")).toBe("new work");
       write("mine", "before working");
-      expect(await fixture.runtime.execute(windowId, undo)).toMatchObject({
+      expect(await fixture.phone(undo)).toMatchObject({
         kind: "git-mutation-state",
         state: "completed",
       });
@@ -750,7 +795,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       expect(read("personal")).toBe("saved in an editor during this turn");
       expect(read("mine")).toBe("second turn");
       expect(git("show", ":mine")).toBe("during staged");
-      expect(read("new[1]")).toBe("during");
+      expect(read("newdir/new[1]")).toBe("during");
       expect(existsSync(join(root, "removed"))).toBe(false);
     } finally {
       await fixture.runtime.close();
@@ -947,6 +992,11 @@ function makeRuntime(
       headBranch: "feature/lifecycle",
     },
   }));
+  const phoneAccess = new CodeProjectAccess({
+    readWorkspace: () => undefined,
+    isWindowLive: () => false,
+    hasActiveCodeProject: (id) => id === thread.projectId,
+  });
   const runtime = createCodeOperationRuntime({
     persistence: {
       journal,
@@ -966,8 +1016,10 @@ function makeRuntime(
       readReviewFindings: () => [],
     },
     windowAccess: {
-      canAccessProject: async () => true,
-      currentProjectAccess: () => true,
+      canAccessProject: async (scope, project) =>
+        scope === windowId || phoneAccess.canAccessProject(scope, project),
+      currentProjectAccess: (scope) => scope === windowId,
+      retainProjectAccess: (scope) => phoneAccess.retain(scope),
       standingAuthority: (_project, run) => run(),
     },
     resolveCheckoutRoot: async () => ({
@@ -1064,9 +1116,54 @@ function makeRuntime(
       };
     })(),
   });
+  const unused = (): never => {
+    throw new Error("Unexpected phone request.");
+  };
+  const route = createCodeRouteHandler({
+    service: {
+      settings: unused,
+      bootstrap: unused,
+      navigation: unused,
+      read: unused,
+      execute: unused,
+      executeOperation: runtime.execute,
+      subscribe: unused,
+      readContent: unused,
+      saveFile: unused,
+      openFile: unused,
+    },
+    windowAuthorityStore: new WindowAuthorityStore(),
+  });
+  const dispatch = createAuthenticatedProductDispatch({
+    dispatch: (request, context) => phoneAccess.run(context, () => route(request)),
+  });
   return {
     runtime,
     ensurePullRequest,
+    phone: async (command: object, signal = new AbortController().signal) => {
+      const result = await dispatch({
+        request: new Request("https://octant.example/api/code/commands", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(command),
+          signal,
+        }),
+        principal: createRemoteDevicePrincipal({
+          hostId: decodeStableHostId(operationId(80)),
+          deviceId: Schema.decodeUnknownSync(DeviceId)(operationId(81)),
+          sessionId: Schema.decodeUnknownSync(RemoteSessionId)(operationId(82)),
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          admittedBy: "host-person",
+          accessLevel: "full",
+        }),
+        abortSignal: new AbortController().signal,
+      });
+      expect(result?.status).toBe(200);
+      return result?.json();
+    },
     prompt: (text: string) => {
       const id = ++evidenceId;
       const reference = decodeCodeEvidenceReference({

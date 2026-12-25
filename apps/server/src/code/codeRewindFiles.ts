@@ -57,7 +57,12 @@ export async function previewRewindFiles(input: {
   const excluded = new Set(current.unsupportedPaths);
   const changes = new Map(current.changes.map((change) => [change.path, change]));
   if (checkpoint.index !== now.index) {
-    const index = await compare(checkpoint.index, now.index);
+    const index = await input.compare({
+      checkoutRoot: input.checkoutRoot,
+      from: checkpoint.index,
+      to: now.index,
+      rewindPreview: true,
+    });
     if (index.status !== "ready") return unavailable;
     for (const path of index.unsupportedPaths ?? []) excluded.add(path);
     for (const change of index.changes)

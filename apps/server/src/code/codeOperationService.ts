@@ -386,7 +386,7 @@ export interface CodeOperationAuthorityPort {
   ) => Promise<CleanedUpWorktreeStanding | undefined>;
   /**
    * Keeps the running request's principal for live Project rechecks during
-   * a queued comparison or a held stream. Each call checks access afresh.
+   * a queued comparison, restore or held stream. Each call checks access afresh.
    */
   readonly retainProjectAccess?: (
     windowId: WindowId,
@@ -5520,6 +5520,17 @@ export class CodeOperationService {
     // A server thread's Git runs on its server; it never reaches this host's.
     const git =
       checkout.kind === "remote-root" ? this.#options.serverGit?.(thread) : this.#options.git;
+    // A paired phone has no standing window binding. Keep the initiating
+    // request's live Project check through the Git queue, including Undo.
+    const retainRestoreAuthority = () =>
+      this.#checkoutCurrent(
+        windowId,
+        thread,
+        checkout,
+        root,
+        admissionCurrent ?? (() => true),
+        this.#options.authority.retainProjectAccess?.(windowId),
+      );
     switch (command.kind) {
       case "start-terminal": {
         // A server thread's terminal is a login on its server, in its folder,
@@ -6224,15 +6235,7 @@ export class CodeOperationService {
             checkout,
             root.checkoutRoot,
             command.checkpoint,
-            command.checkpoint.selection
-              ? this.#checkoutCurrent(
-                  windowId,
-                  thread,
-                  checkout,
-                  root,
-                  admissionCurrent ?? (() => true),
-                )
-              : undefined,
+            retainRestoreAuthority(),
           ),
           checkout.id,
         );
@@ -6317,12 +6320,18 @@ export class CodeOperationService {
           thread.workingFolderId === undefined ? undefined : root.workingDirectory,
         );
       case "rewind-code-thread":
+        if (admissionCurrent?.() === false)
+          return this.#failed(
+            command.operationId,
+            "unauthorized",
+            "Checkout request is no longer current.",
+          );
         return await this.#rewind(
           command,
           thread,
           checkout,
           root.checkoutRoot,
-          this.#checkoutCurrent(windowId, thread, checkout, root, admissionCurrent ?? (() => true)),
+          retainRestoreAuthority(),
         );
       case "create-pull-request":
         return this.#pullRequest(command, thread, root.checkoutRoot, git, initiator, {
@@ -7587,7 +7596,7 @@ export class CodeOperationService {
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
     checkpoint: CodeCheckpoint,
-    current?: () => boolean,
+    current: () => boolean,
     rewind?: GitRewindCheck,
   ): Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }> {
     const restore = this.#options.git.restoreCheckpoint;
@@ -7599,7 +7608,7 @@ export class CodeOperationService {
         checkoutRoot,
         snapshot: checkpoint,
         ...(rewind === undefined ? {} : { rewind }),
-        ...(current === undefined ? {} : { current }),
+        current,
         executionPolicy: thread.executionPolicy,
       }),
     );
@@ -7724,6 +7733,7 @@ export class CodeOperationService {
         checkoutRoot,
         from: point.checkpoint.worktree,
         includeSnapshot: true,
+        rewindPreview: true,
         executionPolicy: thread.executionPolicy,
       }).catch(() => undefined);
       const compare = this.#options.git.readTreeChanges;

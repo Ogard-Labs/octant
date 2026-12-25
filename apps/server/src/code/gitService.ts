@@ -699,6 +699,8 @@ export class GitService {
       readonly executionPolicy?: ProviderExecutionPolicy;
       /** Return the exact comparison trees for Rewind, without retaining a second restore point. */
       readonly includeSnapshot?: boolean;
+      /** Check deleted paths for ignored files before offering a selective restore. */
+      readonly rewindPreview?: boolean;
       /** A preview reads its bounded patch from the same immutable current tree as its counts. */
       readonly includeDiff?: boolean;
       /** Host-owned operation/checkout/authority fence; never supplied by a provider. */
@@ -754,6 +756,7 @@ export class GitService {
           checkoutRoot: input.checkoutRoot,
           from: input.from,
           to: now.snapshot.worktree,
+          ...(input.rewindPreview ? { rewindPreview: true } : {}),
         };
         if (
           (input.includeDiff === true || input.captureCurrent !== undefined) &&

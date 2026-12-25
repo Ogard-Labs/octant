@@ -1620,6 +1620,7 @@ describe("CodeOperationRuntime", () => {
       const credential = Promise.withResolvers<string | undefined>();
       const fixture = runtimeFixture({
         provider: providerDriver(connection),
+        hunkCurrent: () => true,
         gitObservation: readyGitObservation([]),
         gitTreeChanges: [],
         ...(viaExtraFolder
