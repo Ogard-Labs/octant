@@ -217,9 +217,10 @@ hold for every action in it:
   recognised from its name. An HTTPS remote's port stays part of the host. Every forge call for the Project names
   that host (`--repo HOST/OWNER/NAME`, `--hostname HOST`), never a window's or
   a tool argument's, so a same-named repository on another host is never
-  reached. A host whose `gh` login is signed out quiets that host's Projects
-  alone. A recognised host where `gh` holds no usable profile is connected and
-  signed out, not unconnected: `gh` is not asked, its reads answer
+  reached. Signing out the default `gh` login affects Projects using that
+  default on that host. On a recognised GitHub host, Octant checks a
+  Project's selected login separately even if the active login is unavailable.
+  A recognised host with no usable profile stays connected. Its reads answer
   `unauthenticated`, and the view names `gh auth login --hostname HOST`. A
   `gh` profile keeps the port it was signed in with, so a `host:port` remote
   matches it. A Project whose remotes name several repositories on one GitHub
@@ -1415,8 +1416,11 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   host keep their own access. The choice grants no new repository, tool,
   approval or execution rights.
 - **Changes of login.** Changing or clearing a Project login invalidates its
-  cached pull requests and reads still in flight. Save the Project login
-  alongside cached rows so a restart cannot expose them to another login.
+  cached pull requests and reads still in flight. Other Projects keep their
+  background refreshes. A confirmed sign-out on a list or detail read also
+  removes that login's cached rows and diffs before any other refresh.
+  Save the Project login alongside cached rows so a restart cannot expose
+  them to another login.
   Discard older snapshots without this information and repopulate the list
   on refresh. A timeout or rate limit leaves the saved login and cached
   data intact. Only confirmed loss of access marks the login signed out.

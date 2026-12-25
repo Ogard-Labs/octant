@@ -728,9 +728,10 @@ export function createForgeRouter(options: {
                 request,
               ),
           );
-          return observed.status === "observed" ? observed : UNAVAILABLE;
+          return "reason" in observed ? reviewUnavailable(observed.reason) : observed;
         },
         { path: `${request.owner}/${request.name}`, signal },
+        ({ reason }) => reviewUnavailable(reason),
       ),
     observeViewerLogin: (host, signal, projectId) =>
       call({ host, projectId }, signal, "read", undefined, (ports) =>
@@ -2482,6 +2483,10 @@ function routineRows(
   return rows;
 }
 
+function reviewUnavailable(reason: unknown): ForgePullRequestReviewResult {
+  return reason === "signed-out" ? { status: "unauthorized", signedOut: true } : UNAVAILABLE;
+}
+
 /** A refused or failed listing as the services read it. */
 function listUnavailable(answer: {
   readonly reason?: unknown;
@@ -2872,6 +2877,7 @@ function reviewFrom(
   request: { readonly number: number; readonly maxDiffBytes: number },
 ): ForgePullRequestReviewResult {
   const answer: unknown = result;
+  if (isRecord(answer) && answer.status === "unavailable") return reviewUnavailable(answer.reason);
   if (!isRecord(answer) || answer.status !== "read" || !isRecord(answer.changeRequest)) {
     return UNAVAILABLE;
   }

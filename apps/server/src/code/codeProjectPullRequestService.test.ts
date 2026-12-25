@@ -1645,6 +1645,111 @@ describe("CodeProjectPullRequestService", () => {
     expect(view.rows.map((row) => row.title)).toEqual(["Newer explicit read"]);
   });
 
+  const pinnedProject = {
+    ...codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
+    githubProfile: { host: "github.com", login: "work" },
+  };
+  const otherProject = {
+    ...codeProject({ id: projectB, name: "Other", root: "/repos/other" }),
+    connectedRepository: { host: "github.com", owner: "octant", repository: "other" },
+  };
+  const pinnedOtherProject = {
+    ...otherProject,
+    githubProfile: { host: "github.com", login: "personal" },
+  };
+
+  it.each([
+    { observing: projectA, phase: "list" },
+    { observing: projectB, phase: "list" },
+    { observing: projectB, phase: "bootstrap" },
+  ])(
+    "invalidates only the changed login's pending cadence read (observing $observing during $phase)",
+    async ({ observing, phase }) => {
+      let login = "work";
+      let changed:
+        | Parameters<NonNullable<CodeProjectPullRequestProjectSource["onGithubProfileChanged"]>>[0]
+        | undefined;
+      const started = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      const { service } = serviceFixture({
+        projectSource: {
+          bootstrap: async () => {
+            const active = [
+              { ...pinnedProject, githubProfile: { host: "github.com", login } },
+              otherProject,
+            ];
+            if (phase === "bootstrap") {
+              started.resolve();
+              await finish.promise;
+            }
+            return { active };
+          },
+          onGithubProfileChanged(listener) {
+            changed = listener;
+            return () => {
+              changed = undefined;
+            };
+          },
+        },
+        list: async ({ name }) => {
+          if (phase === "list") {
+            started.resolve();
+            await finish.promise;
+          }
+          return {
+            status: "ok",
+            rows: [ghRow({ url: `https://github.com/octant/${name}/pull/12` })],
+          };
+        },
+      });
+      const pending = service.observeForCadence(windowId, observing, new AbortController().signal);
+      await started.promise;
+      login = "personal";
+      changed?.(projectA, { host: "github.com", login });
+      finish.resolve();
+      const outcome = await pending;
+      const view = await service.query(windowId, { version: 1 });
+      if (observing === projectB) {
+        expect(outcome).toEqual({ status: "fresh" });
+        expect(view.rows.map((row) => row.projectId)).toEqual([projectB]);
+      } else {
+        expect(outcome).toEqual({ status: "failed", reason: "disconnected" });
+        expect(view.rows).toEqual([]);
+      }
+    },
+  );
+
+  it("uses the pinned Enterprise login without an active host login and retains rows on timeout", async () => {
+    const host = "acme.ghe.com";
+    const url = `https://${host}/octant/octant.git`;
+    let reachable = true;
+    const { service, listActive } = serviceFixture({
+      projects: [{ ...pinnedProject, githubProfile: { host, login: "work" } }],
+      remotes: { "/repos/octant": [{ name: "origin", fetchUrl: url, pushUrl: url }] },
+      list: async () =>
+        reachable
+          ? { status: "ok", rows: [ghRow({ url: `https://${host}/octant/octant/pull/12` })] }
+          : { status: "timeout" },
+    });
+    const signal = new AbortController().signal;
+    expect(await service.observeForCadence(windowId, projectA, signal)).toEqual({
+      status: "fresh",
+    });
+    expect(listActive.mock.calls[0]?.[0]).toMatchObject({ projectId: projectA, host });
+    reachable = false;
+    expect(await service.observeForCadence(windowId, projectA, signal)).toEqual({
+      status: "failed",
+      reason: "timeout",
+    });
+    expect(service.connectionRevoked(host, projectA)).toBe(false);
+    const cached = await service.query(windowId, { version: 1 });
+    expect(cached.rows).toHaveLength(1);
+    expect(cached.projectFreshness?.[0]?.freshness).toMatchObject({
+      status: "stale",
+      staleReason: "timeout",
+    });
+  });
+
   it("a signed-out Project login quiets only that Project on a shared GitHub host", async () => {
     const fixture = serviceFixture({
       projects: [
@@ -1738,6 +1843,72 @@ describe("CodeProjectPullRequestService", () => {
     const view = await service.query(windowId, { version: 1 });
 
     expect(view.backgroundRefresh).toEqual([{ projectId: projectA, state: "scheduled" }]);
+  });
+
+  it("drops both Projects' cached reads when recovering known identities discovers two sign-outs", async () => {
+    let active = true;
+    const { service, observeReviewByIdentity } = serviceFixture({
+      projects: [pinnedProject, pinnedOtherProject],
+      threads: [projectA, projectB].map((projectId, index) => ({
+        projectId,
+        threadId: `20000000-0000-4000-8000-00000000000${index + 1}`,
+        checkoutId: `30000000-0000-4000-8000-00000000000${index + 1}`,
+        title: "Manual refresh",
+        repository: { owner: "octant", name: projectId === projectA ? "octant" : "other" },
+        pullRequestNumbers: [{ number: 12, observedAt: now }],
+      })),
+      list: async ({ name }) => ({
+        status: "ok",
+        rows: active ? [ghRow({ url: `https://github.com/octant/${name}/pull/12` })] : [],
+      }),
+      detail: async () => (active ? observedDetail : { status: "unauthorized", signedOut: true }),
+    });
+    const signal = new AbortController().signal;
+    expect((await service.refresh(windowId, { kind: "refresh-all" }, signal)).rows).toHaveLength(2);
+    expect((await service.refreshDetail(windowId, detailQuery, signal)).detail.state).toBe(
+      "observed",
+    );
+    observeReviewByIdentity.mockClear();
+    active = false;
+    const view = await service.refresh(windowId, { kind: "refresh-all" }, signal);
+    expect(observeReviewByIdentity).toHaveBeenCalledTimes(2);
+    expect(view.rows).toEqual([]);
+    expect(view.projectFreshness?.map(({ freshness }) => freshness.staleReason)).toEqual([
+      "github-signed-out",
+      "github-signed-out",
+    ]);
+    expect((await service.boardSnapshot(windowId)).rows).toEqual([]);
+    expect((await service.queryDetail(windowId, detailQuery)).detail).toEqual({
+      state: "unavailable",
+    });
+  });
+
+  it("keeps a timed-out Project's rows without masking a simultaneous sign-out in another Project", async () => {
+    let connected = true;
+    const { service } = serviceFixture({
+      projects: [pinnedProject, pinnedOtherProject],
+      list: async ({ name }) => {
+        if (connected)
+          return {
+            status: "ok",
+            rows: [ghRow({ url: `https://github.com/octant/${name}/pull/12` })],
+          };
+        return name === "octant"
+          ? { status: "timeout" }
+          : { status: "unauthorized", signedOut: true };
+      },
+    });
+    const signal = new AbortController().signal;
+    expect((await service.refresh(windowId, { kind: "refresh-all" }, signal)).rows).toHaveLength(2);
+    connected = false;
+    const view = await service.refresh(windowId, { kind: "refresh-all" }, signal);
+    expect(view.rows.map((row) => row.projectId)).toEqual([projectA]);
+    expect(service.connectionRevoked("github.com", projectA)).toBe(false);
+    expect(service.connectionRevoked("github.com", projectB)).toBe(true);
+    expect(view.projectFreshness?.map(({ freshness }) => freshness.staleReason)).toEqual([
+      "timeout",
+      "github-signed-out",
+    ]);
   });
 
   it("keeps an unresolved known identity unknown and stale after refresh", async () => {
@@ -2693,6 +2864,54 @@ describe("CodeProjectPullRequestService", () => {
     expect(view.detail).toEqual({ state: "unavailable" });
     expect(JSON.stringify(view)).not.toContain("Verified implementation.");
     expect(view.freshness).toEqual({ status: "stale", staleReason: "disconnected" });
+  });
+
+  it("drops only the signed-out Project's private reads when detail refresh discovers sign-out first", async () => {
+    const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+    try {
+      const snapshotStore = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+      let next: ForgePullRequestReviewResult = observedDetail;
+      const open = () =>
+        serviceFixture({
+          snapshotStore,
+          projects: [pinnedProject, otherProject],
+          list: async ({ name }) => ({
+            status: "ok",
+            rows: [ghRow({ url: `https://github.com/octant/${name}/pull/12` })],
+          }),
+          detail: async () => next,
+        }).service;
+      const service = open();
+      const signal = new AbortController().signal;
+      await service.refresh(windowId, { kind: "refresh-all" }, signal);
+      expect((await service.refreshDetail(windowId, detailQuery, signal)).detail).toMatchObject({
+        state: "observed",
+        diff: observedDetail.diff,
+      });
+      expect((await service.navigationSnapshot(windowId)).rows).toHaveLength(2);
+      next = { status: "unauthorized", signedOut: true };
+      const refreshed = await service.refreshDetail(windowId, detailQuery, signal);
+      expect(refreshed.detail).toEqual({ state: "unavailable" });
+      expect(refreshed.freshness).toEqual({ status: "stale", staleReason: "github-signed-out" });
+      expect((await service.queryDetail(windowId, detailQuery)).detail).toEqual({
+        state: "unavailable",
+      });
+      expect(service.observedAuthor(detailQuery)).toBeUndefined();
+      expect(service.connectionRevoked("github.com", projectA)).toBe(true);
+      expect(service.connectionRevoked("github.com", projectB)).toBe(false);
+      expect((await service.navigationSnapshot(windowId)).rows.map((row) => row.projectId)).toEqual(
+        [projectB],
+      );
+      const view = await service.query(windowId, { version: 1 });
+      expect(
+        view.projectFreshness?.find((entry) => entry.projectId === projectA)?.freshness,
+      ).toMatchObject({ status: "stale", staleReason: "github-signed-out" });
+      expect(
+        (await open().query(windowId, { version: 1 })).rows.map((row) => row.projectId),
+      ).toEqual([projectB]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("discards an in-flight private diff when a different login reads the Project", async () => {

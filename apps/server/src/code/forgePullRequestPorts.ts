@@ -194,6 +194,8 @@ export type ForgePullRequestReviewResult =
       reviewDecision?: "none" | "pending" | "approved" | "changes-requested";
     }>
   | Readonly<{ status: "none" }>
+  /** A confirmed sign-out invalidates cached detail. Transient failures do not. */
+  | Readonly<{ status: "unauthorized"; signedOut: true }>
   | Readonly<{ status: "unavailable" }>;
 
 export type ForgePullRequestMergeResult =
