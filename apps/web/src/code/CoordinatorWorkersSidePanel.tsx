@@ -121,10 +121,12 @@ export default function CoordinatorWorkersPanel(props: {
   readonly source: CoordinatorWorkersSource;
   readonly now?: number;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  readonly onPreviewBranches?: () => void;
 }) {
   const [, setOpen] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   const now = props.now ?? Date.now();
   const sections = coordinatorWorkerSections(props.source.rows);
+  const combinableCount = sections.inReview.length + sections.settled.length;
   return (
     <aside
       aria-label={`Workers of ${props.coordinatorTitle}`}
@@ -136,6 +138,11 @@ export default function CoordinatorWorkersPanel(props: {
           <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </header>
+      {props.onPreviewBranches !== undefined && combinableCount >= 2 ? (
+        <OctantButton onClick={props.onPreviewBranches} size="sm" type="button" variant="secondary">
+          Preview branch combination
+        </OctantButton>
+      ) : null}
       {props.source.rows.length === 0 ? (
         <p className="coordinator-workers-panel__empty">
           No workers yet. Ask the coordinator to start some.

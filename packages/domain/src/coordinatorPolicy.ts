@@ -380,3 +380,99 @@ export function formatCoordinatorEvidenceFacts(
   }
   return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
 }
+
+export interface CoordinatorAfterWorkerFact {
+  readonly id: string;
+  readonly lifecycle: string;
+  readonly settled: boolean;
+  readonly branchIntent?: string;
+}
+
+export type CoordinatorAfterDecision =
+  | {
+      readonly status: "ready";
+      readonly dependencyIds: ReadonlyArray<string>;
+      readonly baseBranch?: string;
+    }
+  | {
+      readonly status: "wait";
+      readonly dependencyIds: ReadonlyArray<string>;
+      readonly pendingIds: ReadonlyArray<string>;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: "policy";
+      readonly message: string;
+    };
+
+/**
+ * Validates `after` and `baseFromDependency` on a coordinator `start` call.
+ * Every dependency must be a worker started by this same coordinator, must not
+ * be duplicated, and must not already be archived without settling.
+ */
+export function validateCoordinatorAfter(input: {
+  readonly after: ReadonlyArray<string> | undefined;
+  readonly baseFromDependency?: boolean;
+  readonly ownWorkers: ReadonlyMap<string, CoordinatorAfterWorkerFact>;
+}): CoordinatorAfterDecision {
+  if (input.after === undefined || input.after.length === 0) {
+    if (input.baseFromDependency === true) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: "baseFromDependency requires after to name exactly one worker.",
+      };
+    }
+    return { status: "ready", dependencyIds: [] };
+  }
+  if (input.baseFromDependency === true && input.after.length !== 1) {
+    return {
+      status: "refused",
+      reason: "policy",
+      message: "baseFromDependency requires after to name exactly one worker.",
+    };
+  }
+  const seen = new Set<string>();
+  const dependencyIds: string[] = [];
+  const pendingIds: string[] = [];
+  let singleBranch: string | undefined;
+  for (const reference of input.after) {
+    const id = reference.split("@")[0] ?? reference;
+    if (seen.has(id)) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: "after must not repeat the same worker reference.",
+      };
+    }
+    const worker = input.ownWorkers.get(id);
+    if (worker === undefined) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: `after may only name workers started by this coordinator (${reference} is unknown).`,
+      };
+    }
+    if (worker.lifecycle === "archived" && !worker.settled) {
+      return {
+        status: "refused",
+        reason: "policy",
+        message: `Worker ${reference} was archived without settling and cannot satisfy after.`,
+      };
+    }
+    seen.add(id);
+    dependencyIds.push(worker.id);
+    if (!worker.settled) pendingIds.push(worker.id);
+    singleBranch = worker.branchIntent;
+  }
+  if (pendingIds.length > 0) {
+    return { status: "wait", dependencyIds, pendingIds };
+  }
+  return {
+    status: "ready",
+    dependencyIds,
+    ...(input.baseFromDependency === true && singleBranch !== undefined
+      ? { baseBranch: singleBranch }
+      : {}),
+  };
+}

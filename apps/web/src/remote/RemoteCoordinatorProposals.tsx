@@ -2,7 +2,9 @@ import type { CodePlannerView, CodeThread } from "@octant/contracts";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import {
   approveCoordinatorProposal,
+  approveCoordinatorProposalBatch,
   declineCoordinatorProposal,
+  declineCoordinatorProposalBatch,
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -81,6 +83,38 @@ export function RemoteCoordinatorProposals(props: {
       });
       return declined.status === "declined" ? "Worker declined." : declined.message;
     });
+  const approveAll = (entries: ReadonlyArray<CoordinatorProposalEntry>) =>
+    decide(async () => {
+      if (executePlannerProposal === undefined) return "This computer cannot approve workers.";
+      const outcome = await approveCoordinatorProposalBatch({
+        port: {
+          execute: (command) => client.execute(command),
+          executePlannerProposal,
+          putEvidence: (id, text) => client.putEvidence(id, text),
+          executeOperation: (command) => client.executeOperation(command),
+          readBranchPrefix: async () => (await client.bootstrap()).settings.worktrees?.branchPrefix,
+        },
+        entries,
+        coordinator: thread,
+      });
+      if (outcome.failure !== undefined) {
+        return `Approved ${String(outcome.approved)} of ${String(entries.length)}: ${outcome.failure}`;
+      }
+      return outcome.notStarted > 0
+        ? `Approved ${String(outcome.approved + outcome.notStarted)} workers (${String(outcome.notStarted)} need opening to start).`
+        : `Approved and started ${String(outcome.approved)} workers.`;
+    });
+  const declineAll = (entries: ReadonlyArray<CoordinatorProposalEntry>) =>
+    decide(async () => {
+      if (executePlannerProposal === undefined) return "This computer cannot decline workers.";
+      const outcome = await declineCoordinatorProposalBatch({
+        port: { executePlannerProposal },
+        entries,
+      });
+      return outcome.failure !== undefined
+        ? `Declined ${String(outcome.declined)} of ${String(entries.length)}: ${outcome.failure}`
+        : `Declined ${String(outcome.declined)} proposed workers.`;
+    });
   const decides = props.actsAsHostPerson === true && executePlannerProposal !== undefined;
   useEffect(() => {
     if (client.readPlanner === undefined) return;
@@ -116,6 +150,28 @@ export function RemoteCoordinatorProposals(props: {
       aria-label="Proposed workers"
       className="follow-up-cards thread-column remote-workspace__proposals"
     >
+      {decides && proposals.length >= 2 ? (
+        <div className="follow-up-card__actions" role="group" aria-label="Batch proposal actions">
+          <OctantButton
+            disabled={busy || props.connected === false}
+            onClick={() => void approveAll(proposals)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {`Approve all (${String(proposals.length)})`}
+          </OctantButton>
+          <OctantButton
+            disabled={busy || props.connected === false}
+            onClick={() => void declineAll(proposals)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Decline all
+          </OctantButton>
+        </div>
+      ) : null}
       {proposals.map((entry) => (
         <article
           aria-label={`Proposed worker: ${entry.proposal.title}`}

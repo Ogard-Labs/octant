@@ -20,6 +20,7 @@ import {
   composerThreadProjectId,
   createComposerPromptAdmission,
 } from "../composer/composerPromptAdmission";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
@@ -233,6 +234,7 @@ import { CoordinatorService } from "../coordinator/coordinatorService";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
+import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorStagedJournal";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
@@ -4137,7 +4139,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       connection: persistence.connection,
       clock: () => new Date().toISOString(),
     });
+    const coordinatorStagedStarts = createCoordinatorStagedStartJournal({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      clock: () => new Date().toISOString(),
+      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
+    });
     const coordinatorService = new CoordinatorService({
+      stagedStarts: coordinatorStagedStarts,
       linkedWorkers: () => deps.hostSiblingThreadsSlot?.currentRemoteActions()?.linkedWorkers,
       isProjectConversation: (thread) =>
         projectConversationId(persistence.journal, thread.projectId) === thread.id,

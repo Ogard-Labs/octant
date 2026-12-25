@@ -171,6 +171,7 @@ export function CoordinatorWorkersPanelSlot(props: {
   readonly coordinatorTitle: string;
   readonly source: CoordinatorWorkersSource;
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  readonly onPreviewBranches?: () => void;
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? (

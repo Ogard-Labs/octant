@@ -1,9 +1,14 @@
 import type { CodePlannerWorkProposal, CodeThreadId } from "@octant/contracts";
+import {
+  approveCoordinatorProposalBatch,
+  declineCoordinatorProposalBatch,
+} from "@octant/client-runtime/coordinator-proposal-approval";
 import { WORKER_ROLE_NAMES } from "@octant/domain";
 import { useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
@@ -42,6 +47,14 @@ export function CoordinatorProposalCards(
       : proposals.find((entry) => String(entry.proposal.id) === String(review.proposal.id));
   if (proposals.length === 0) return null;
   const disabled = !planner.current || planner.busy || props.creating === true;
+  const coordinatorThread = props.controller.bootstrap?.threads.find(
+    (candidate) => String(candidate.id) === String(props.coordinatorThreadId),
+  );
+  const batchEligible = proposals.filter((entry) => readPlannerAttempt(entry).status === "none");
+  const canBatchApprove =
+    batchEligible.length >= 2 &&
+    coordinatorThread !== undefined &&
+    client.executePlannerProposal !== undefined;
   // Each proposed worker is one of the cards that ask in the stack above the
   // composer, so they stand in it as its own children rather than in a
   // section of their own; what the planner says about all of them reads first.
@@ -59,6 +72,76 @@ export function CoordinatorProposalCards(
           {planner.notice}
         </p>
       )}
+      {canBatchApprove ? (
+        <div
+          aria-label="Batch proposal actions"
+          className="coordinator-worker-card-actions"
+          role="group"
+        >
+          <OctantButton
+            disabled={disabled}
+            onClick={() =>
+              void planner.mutate(async () => {
+                if (
+                  client.executePlannerProposal === undefined ||
+                  coordinatorThread === undefined
+                ) {
+                  return { status: "refused", message: "Proposal decisions are unavailable." };
+                }
+                const outcome = await approveCoordinatorProposalBatch({
+                  port: {
+                    execute: (command) => client.execute(command),
+                    executePlannerProposal: client.executePlannerProposal,
+                    putEvidence: (id, text) => client.putEvidence(id, text),
+                    executeOperation: (command) => client.executeOperation(command),
+                    readBranchPrefix: async () =>
+                      props.controller.bootstrap?.settings.worktrees?.branchPrefix,
+                  },
+                  entries: batchEligible,
+                  coordinator: coordinatorThread,
+                });
+                if (outcome.failure !== undefined) {
+                  return {
+                    status: "refused",
+                    message: `Approved ${String(outcome.approved)} of ${String(batchEligible.length)}: ${outcome.failure}`,
+                  };
+                }
+                return { status: "confirmed" };
+              })
+            }
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {`Approve all (${String(batchEligible.length)})`}
+          </OctantButton>
+          <OctantButton
+            disabled={disabled}
+            onClick={() =>
+              void planner.mutate(async () => {
+                if (client.executePlannerProposal === undefined) {
+                  return { status: "refused", message: "Proposal decisions are unavailable." };
+                }
+                const outcome = await declineCoordinatorProposalBatch({
+                  port: { executePlannerProposal: client.executePlannerProposal },
+                  entries: batchEligible,
+                });
+                return outcome.failure !== undefined
+                  ? {
+                      status: "refused",
+                      message: `Declined ${String(outcome.declined)} of ${String(batchEligible.length)}: ${outcome.failure}`,
+                    }
+                  : { status: "declined" };
+              })
+            }
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Decline all
+          </OctantButton>
+        </div>
+      ) : null}
       {proposals.map((entry) => {
         const attempt = readPlannerAttempt(entry);
         const line = roleLine(entry.proposal);
@@ -180,10 +263,23 @@ export function CoordinatorProposalCards(
  */
 function roleLine(proposal: CodePlannerWorkProposal): string | undefined {
   const options = proposal.workerOptions;
-  const choice = options?.choice;
-  if (options === undefined || choice === undefined) return undefined;
-  const note = choice.why === undefined ? coordinatorChoiceNote(choice) : choice.why;
-  return [WORKER_ROLE_NAMES[choice.role], options.modelName ?? options.modelId, note]
-    .filter((part): part is string => part !== undefined)
-    .join(" · ");
+  if (options === undefined) return undefined;
+  const parts: string[] = [];
+  const choice = options.choice;
+  if (choice !== undefined) {
+    const note = choice.why === undefined ? coordinatorChoiceNote(choice) : choice.why;
+    for (const part of [
+      WORKER_ROLE_NAMES[choice.role],
+      options.modelName ?? options.modelId,
+      note,
+    ]) {
+      if (part !== undefined) parts.push(part);
+    }
+  }
+  if (options.after !== undefined && options.after.length > 0) {
+    parts.push(
+      `Waits for ${String(options.after.length)} ${options.after.length === 1 ? "worker" : "workers"}${options.baseFromDependency === true ? " (branches from dependency)" : ""}`,
+    );
+  }
+  return parts.length === 0 ? undefined : parts.join(" · ");
 }

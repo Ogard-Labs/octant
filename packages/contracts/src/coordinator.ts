@@ -172,6 +172,8 @@ export const THREADS_TOOL_START_ALLOWLIST_ENTRY = "octant_threads.start";
 
 export const MAX_COORDINATOR_WORKER_TITLE_LENGTH = 80;
 export const MAX_COORDINATOR_WORKER_PROMPT_LENGTH = 4_000;
+/** Maximum sibling worker dependencies one staged start may wait on. */
+export const MAX_COORDINATOR_START_AFTER = 8;
 
 /** The kind of work a worker does; `research` goes to the coordinator's Scout, not `start`. */
 export const CoordinatorWorkerTask = Schema.Literals([
@@ -272,6 +274,23 @@ export const CoordinatorStartInput = Schema.Struct({
    * stands in for the role `size` picks, and the worker is told its stages.
    */
   flow: Schema.optional(Schema.String.check(Schema.isMaxLength(MAX_COORDINATOR_START_FLOW_LENGTH))),
+  /**
+   * Earlier sibling workers of this coordinator that must settle before this
+   * worker starts. When any listed worker is still open, the host queues the
+   * start durably and dispatches it once every listed worker settles.
+   */
+  after: Schema.optional(
+    Schema.Array(WorkerReference).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
+    ),
+  ),
+  /**
+   * Only valid when `after` names exactly one worker: start the new worker's
+   * managed worktree from that settled worker's delivery branch instead of
+   * the Project's base branch.
+   */
+  baseFromDependency: Schema.optional(Schema.Boolean),
 });
 export type CoordinatorStartInput = typeof CoordinatorStartInput.Type;
 export const decodeCoordinatorStartInput = Schema.decodeUnknownSync(

@@ -219,3 +219,82 @@ export async function declineCoordinatorProposal(input: {
       outcome.status === "refused" ? outcome.message : "The host did not record the decline.",
   };
 }
+
+export interface CoordinatorProposalBatchOutcome {
+  readonly approved: number;
+  readonly notStarted: number;
+  readonly declined: number;
+  readonly remaining: number;
+  readonly failure?: string;
+}
+
+/**
+ * Approves a batch of pending coordinator proposals sequentially using the exact
+ * same versioned command path as single-proposal approval. Stops on the first
+ * refusal so no later proposal runs past an unexpected host error.
+ */
+export async function approveCoordinatorProposalBatch(input: {
+  readonly port: CoordinatorProposalDecisionPort;
+  readonly entries: ReadonlyArray<CoordinatorProposalEntry>;
+  readonly coordinator: CodeThread;
+  readonly uuid?: () => string;
+  readonly now?: () => Date;
+}): Promise<CoordinatorProposalBatchOutcome> {
+  let approved = 0;
+  let notStarted = 0;
+  for (let index = 0; index < input.entries.length; index += 1) {
+    const entry = input.entries[index];
+    if (entry === undefined) continue;
+    const outcome = await approveCoordinatorProposal({
+      port: input.port,
+      entry,
+      coordinator: input.coordinator,
+      ...(input.uuid === undefined ? {} : { uuid: input.uuid }),
+      ...(input.now === undefined ? {} : { now: input.now }),
+    });
+    if (outcome.status === "approved") {
+      approved += 1;
+      continue;
+    }
+    if (outcome.status === "not-started") {
+      notStarted += 1;
+      continue;
+    }
+    return {
+      approved,
+      notStarted,
+      declined: 0,
+      remaining: input.entries.length - index,
+      failure: outcome.message,
+    };
+  }
+  return { approved, notStarted, declined: 0, remaining: 0 };
+}
+
+/**
+ * Declines a batch of pending coordinator proposals sequentially using the
+ * versioned decline command. Stops on the first refusal.
+ */
+export async function declineCoordinatorProposalBatch(input: {
+  readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
+  readonly entries: ReadonlyArray<CoordinatorProposalEntry>;
+}): Promise<CoordinatorProposalBatchOutcome> {
+  let declined = 0;
+  for (let index = 0; index < input.entries.length; index += 1) {
+    const entry = input.entries[index];
+    if (entry === undefined) continue;
+    const outcome = await declineCoordinatorProposal({ port: input.port, entry });
+    if (outcome.status === "declined") {
+      declined += 1;
+      continue;
+    }
+    return {
+      approved: 0,
+      notStarted: 0,
+      declined,
+      remaining: input.entries.length - index,
+      failure: outcome.message,
+    };
+  }
+  return { approved: 0, notStarted: 0, declined, remaining: 0 };
+}

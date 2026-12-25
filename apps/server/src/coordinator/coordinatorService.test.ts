@@ -1667,4 +1667,91 @@ describe("coordinator playbook runs", () => {
     expect(namedRoster).not.toContain("Other active Project work");
     expect(namedRoster).not.toContain(WORKER);
   });
+
+  it("queues a staged worker behind after dependencies and dispatches it from the dependency branch once settled", async () => {
+    const h = harness();
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        deliveryTarget: {
+          branchIntent: "octant/worker-one",
+          remoteName: "origin",
+          proposedBaseRepository: "octant/octant",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: now,
+        },
+      }),
+    );
+    h.states.set(WORKER, "working");
+
+    const queued = await h.service.start(
+      startCall({
+        title: "Follow-on worker",
+        prompt: "Build on worker one.",
+        after: [`${WORKER}@${PROJECT}`],
+        baseFromDependency: true,
+      }),
+    );
+    expect(queued.isError).toBe(false);
+    expect(queued.result).toMatchObject({
+      status: "queued",
+      waitingFor: [`${WORKER}@${PROJECT}`],
+    });
+    expect(h.executed).toHaveLength(0);
+    expect(h.service.contextFor(COORDINATOR)).toContain(
+      "Queued staged starts (waiting on after dependencies):",
+    );
+
+    // Settling WORKER causes the next sweep to dispatch the queued worker from WORKER's branch.
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, {
+        coordinatorThreadId: COORDINATOR,
+        completedAt: "2026-11-10T12:10:00.000Z",
+        deliveryTarget: {
+          branchIntent: "octant/worker-one",
+          remoteName: "origin",
+          proposedBaseRepository: "octant/octant",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: now,
+        },
+      }),
+    );
+    h.states.set(WORKER, "idle");
+    await h.service.sweep();
+
+    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    expect(created).toBeDefined();
+    if (created?.command.kind === "create-managed-code-thread") {
+      expect(created.command.sourceBranch).toBe("octant/worker-one");
+      expect(created.command.title).toBe("Follow-on worker");
+    }
+  });
+
+  it("blocks a queued staged start and wakes the coordinator if its dependency is archived without settling", async () => {
+    const h = harness();
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.states.set(WORKER, "working");
+    const queued = await h.service.start(
+      startCall({
+        title: "Dependent worker",
+        prompt: "Needs worker one.",
+        after: [WORKER],
+      }),
+    );
+    expect(queued.result).toMatchObject({ status: "queued" });
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, lifecycle: "archived" }),
+    );
+    await h.service.sweep();
+
+    expect(h.executed).toHaveLength(0);
+    expect(h.hostTurns.some((turn) => turn.threadId === COORDINATOR)).toBe(true);
+    expect(h.service.contextFor(COORDINATOR)).toContain("blocked:");
+  });
 });

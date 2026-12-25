@@ -396,6 +396,10 @@ export class CodePlannerService {
       readonly reviewedProviderKind?: string;
       /** The review flow the start named, by the name Settings holds for it. */
       readonly flow?: string;
+      /** Earlier sibling workers of the same coordinator this start depends on. */
+      readonly after?: ReadonlyArray<string>;
+      /** When true with one `after` worker, branch from that settled worker's branch. */
+      readonly baseFromDependency?: true;
     },
     assignmentId?: string,
   ):

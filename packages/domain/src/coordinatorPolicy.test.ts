@@ -8,6 +8,7 @@ import {
   decideMessageWake,
   formatCoordinatorEvidenceFacts,
   readsAsCoordinator,
+  validateCoordinatorAfter,
 } from "./coordinatorPolicy";
 import { threadsToolOperations } from "./siblingThreadPolicy";
 
@@ -352,6 +353,44 @@ describe("waking for a message", () => {
         changedFiles: 1,
       }),
     ).toBe(", PR #7 draft, 1 file");
+  });
+
+  it("validates staged worker after dependencies and baseFromDependency rules", () => {
+    const ownWorkers = new Map([
+      ["w1", { id: "w1", lifecycle: "active", settled: true, branchIntent: "octant/worker-1" }],
+      ["w2", { id: "w2", lifecycle: "active", settled: false, branchIntent: "octant/worker-2" }],
+      ["w3", { id: "w3", lifecycle: "archived", settled: false, branchIntent: "octant/worker-3" }],
+    ]);
+    expect(validateCoordinatorAfter({ after: undefined, ownWorkers })).toEqual({
+      status: "ready",
+      dependencyIds: [],
+    });
+    expect(
+      validateCoordinatorAfter({ after: undefined, baseFromDependency: true, ownWorkers }).status,
+    ).toBe("refused");
+    expect(
+      validateCoordinatorAfter({
+        after: ["w1@proj"],
+        baseFromDependency: true,
+        ownWorkers,
+      }),
+    ).toEqual({
+      status: "ready",
+      dependencyIds: ["w1"],
+      baseBranch: "octant/worker-1",
+    });
+    expect(validateCoordinatorAfter({ after: ["w1", "w2"], ownWorkers })).toEqual({
+      status: "wait",
+      dependencyIds: ["w1", "w2"],
+      pendingIds: ["w2"],
+    });
+    expect(
+      validateCoordinatorAfter({ after: ["w1", "w2"], baseFromDependency: true, ownWorkers })
+        .status,
+    ).toBe("refused");
+    expect(validateCoordinatorAfter({ after: ["w1", "w1"], ownWorkers }).status).toBe("refused");
+    expect(validateCoordinatorAfter({ after: ["foreign"], ownWorkers }).status).toBe("refused");
+    expect(validateCoordinatorAfter({ after: ["w3"], ownWorkers }).status).toBe("refused");
   });
 });
 
