@@ -5,19 +5,27 @@ import { SIDEBAR_MAX, SIDEBAR_MIN } from "../navigation/columns";
 import {
   clampEffect,
   DEFAULT_EFFECT,
+  GROUND_PATTERNS,
   type GroundEffect,
   type GroundPicture,
 } from "../../design-system/groundPrint";
-import { isMobileThemePresetId } from "../../design-system/tokens";
+import {
+  isCustomAccentId,
+  isCustomSurfaceToneId,
+  isCustomTintStrength,
+  isMobileThemePresetId,
+} from "../../design-system/tokens";
 import type {
   AccentStylePreference,
   ColorSchemePreference,
+  MobileCustomTheme,
   MobileThemePresetId,
   SurfaceStylePreference,
 } from "../../design-system";
 
 const PREFS_KEY = "appearance.preferences.v1";
 const IMAGE_KEY = "appearance.backgroundImage.v1";
+export const MAX_CUSTOM_THEMES = 24;
 
 export type ThreadDensity = "compact" | "comfortable" | "spacious";
 
@@ -73,6 +81,10 @@ export interface AppearancePreferences {
   readonly themeSource?: string;
   /** Local built-in palette preset on this device (`"system"` omitted for default). */
   readonly themePresetId?: MobileThemePresetId;
+  /** User-created custom themes saved locally on this device. */
+  readonly customThemes?: ReadonlyArray<MobileCustomTheme>;
+  /** Active user-created custom theme ID when a custom theme is selected. */
+  readonly activeCustomThemeId?: string;
   readonly accentStyle: AccentStylePreference;
 }
 
@@ -93,6 +105,7 @@ const PICTURES: ReadonlyArray<GroundPicture> = [
   "soft-graphite",
   "soft-sunset",
   "atmosphere",
+  ...GROUND_PATTERNS,
   "custom",
   "plain",
 ];
@@ -133,6 +146,8 @@ function parseEffect(value: unknown): GroundEffect {
   const kind =
     record.kind === "pixelate" ||
     record.kind === "dither" ||
+    record.kind === "halftone" ||
+    record.kind === "scanlines" ||
     record.kind === "ascii" ||
     record.kind === "none"
       ? record.kind
@@ -142,6 +157,43 @@ function parseEffect(value: unknown): GroundEffect {
     cell: typeof record.cell === "number" ? record.cell : DEFAULT_EFFECT.cell,
     levels: typeof record.levels === "number" ? record.levels : DEFAULT_EFFECT.levels,
   });
+}
+
+function sanitizeCustomTheme(value: unknown): MobileCustomTheme | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== "string" || record.id.trim().length === 0) return undefined;
+  if (typeof record.name !== "string" || record.name.trim().length === 0) return undefined;
+  if (!isCustomSurfaceToneId(record.surfaceTone)) return undefined;
+  if (!isCustomAccentId(record.accent)) return undefined;
+  const tintStrength = isCustomTintStrength(record.tintStrength) ? record.tintStrength : "balanced";
+  const surfaceStyle = parseSurfaceStyle(record.surfaceStyle);
+  const rawPicture = parsePicture(record);
+  const picture: Exclude<GroundPicture, "custom"> = rawPicture === "custom" ? "plain" : rawPicture;
+  return {
+    id: record.id.trim().slice(0, 64),
+    name: record.name.trim().slice(0, 32),
+    surfaceTone: record.surfaceTone,
+    accent: record.accent,
+    tintStrength,
+    surfaceStyle,
+    picture,
+    effect: parseEffect(record.effect),
+  };
+}
+
+function parseCustomThemes(value: unknown): ReadonlyArray<MobileCustomTheme> {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: MobileCustomTheme[] = [];
+  for (const item of value) {
+    const parsed = sanitizeCustomTheme(item);
+    if (parsed === undefined || seen.has(parsed.id)) continue;
+    seen.add(parsed.id);
+    result.push(parsed);
+    if (result.length >= MAX_CUSTOM_THEMES) break;
+  }
+  return result;
 }
 
 export function parseAppearancePreferences(raw: string | null): AppearancePreferences {
@@ -163,6 +215,12 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ? activitySections.filter((key) => hidden.includes(key))
       : [];
     const navigation = parseNavigation(record.navigation);
+    const customThemes = parseCustomThemes(record.customThemes);
+    const activeCustomThemeId =
+      typeof record.activeCustomThemeId === "string" &&
+      customThemes.some((theme) => theme.id === record.activeCustomThemeId)
+        ? record.activeCustomThemeId
+        : undefined;
     const base = {
       ...(navigation ? { navigation } : {}),
       ...(hiddenActivity.length ? { hiddenActivity } : {}),
@@ -177,6 +235,8 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ...(isMobileThemePresetId(record.themePresetId) && record.themePresetId !== "system"
         ? { themePresetId: record.themePresetId }
         : {}),
+      ...(customThemes.length > 0 ? { customThemes } : {}),
+      ...(activeCustomThemeId !== undefined ? { activeCustomThemeId } : {}),
       accentStyle: parseAccentStyle(record.accentStyle),
     };
     const picture = parsePicture(record);
@@ -208,6 +268,9 @@ export interface AppearanceStore {
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<AppearancePreferences>;
   readonly setThemeSource: (source: string | undefined) => Promise<AppearancePreferences>;
   readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<AppearancePreferences>;
+  readonly saveCustomTheme: (theme: MobileCustomTheme) => Promise<AppearancePreferences>;
+  readonly selectCustomTheme: (themeId: string) => Promise<AppearancePreferences>;
+  readonly deleteCustomTheme: (themeId: string) => Promise<AppearancePreferences>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<AppearancePreferences>;
   readonly setPicture: (
     picture: Exclude<GroundPicture, "custom">,
@@ -271,6 +334,8 @@ export function createAppearanceStore(
       surfaceStyle: prefs.surfaceStyle,
       themeSource: prefs.themeSource,
       themePresetId: prefs.themePresetId,
+      customThemes: prefs.customThemes,
+      activeCustomThemeId: prefs.activeCustomThemeId,
       accentStyle: prefs.accentStyle,
     };
     if (prefs.picture === "custom") {
@@ -344,9 +409,58 @@ export function createAppearanceStore(
         source === undefined ? current : { ...current, themeSource: source },
       ),
     setThemePresetId: (presetId) =>
-      update(({ themePresetId: _old, ...current }) =>
+      update(({ themePresetId: _old, activeCustomThemeId: _custom, ...current }) =>
         presetId === "system" ? current : { ...current, themePresetId: presetId },
       ),
+    saveCustomTheme: (theme) =>
+      update((current) => {
+        const clean = sanitizeCustomTheme(theme);
+        if (clean === undefined) return current;
+        const existing = current.customThemes ?? [];
+        const without = existing.filter((entry) => entry.id !== clean.id);
+        const nextList = [clean, ...without].slice(0, MAX_CUSTOM_THEMES);
+        const {
+          themeSource: _source,
+          customImageUri: _img,
+          activeCustomThemeId: _oldActive,
+          ...rest
+        } = current;
+        return {
+          ...rest,
+          customThemes: nextList,
+          activeCustomThemeId: clean.id,
+          surfaceStyle: clean.surfaceStyle,
+          accentStyle: clean.accent === "mono" ? "mono" : "colour",
+          picture: clean.picture,
+          effect: clean.effect,
+        };
+      }),
+    selectCustomTheme: (themeId) =>
+      update((current) => {
+        const found = (current.customThemes ?? []).find((entry) => entry.id === themeId);
+        if (found === undefined) return current;
+        const { themeSource: _source, customImageUri: _img, ...rest } = current;
+        return {
+          ...rest,
+          activeCustomThemeId: found.id,
+          surfaceStyle: found.surfaceStyle,
+          accentStyle: found.accent === "mono" ? "mono" : "colour",
+          picture: found.picture,
+          effect: found.effect,
+        };
+      }),
+    deleteCustomTheme: (themeId) =>
+      update((current) => {
+        const nextList = (current.customThemes ?? []).filter((entry) => entry.id !== themeId);
+        const { customThemes: _oldList, activeCustomThemeId: activeId, ...rest } = current;
+        return {
+          ...rest,
+          ...(nextList.length > 0 ? { customThemes: nextList } : {}),
+          ...(activeId !== undefined && activeId !== themeId
+            ? { activeCustomThemeId: activeId }
+            : {}),
+        };
+      }),
     setAccentStyle: (style) => update((current) => ({ ...current, accentStyle: style })),
     setPicture: (picture) =>
       update(({ customImageUri: _removed, ...current }) => ({ ...current, picture })),

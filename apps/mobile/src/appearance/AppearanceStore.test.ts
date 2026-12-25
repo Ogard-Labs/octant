@@ -258,6 +258,56 @@ describe("AppearanceStore", () => {
     });
     expect(await store.load()).toEqual(cleared);
   });
+
+  it("saves, applies, switches, and deletes custom themes with patterns and new effects", async () => {
+    const store = createAppearanceStore(memoryStorage());
+    const saved = await store.saveCustomTheme({
+      id: "custom-aurora-grid",
+      name: "  Midnight Blueprint  ",
+      surfaceTone: "midnight",
+      accent: "turquoise",
+      tintStrength: "rich",
+      surfaceStyle: "flat",
+      picture: "pattern-grid",
+      effect: { kind: "halftone", cell: 6, levels: 4 },
+    });
+    expect(saved.activeCustomThemeId).toBe("custom-aurora-grid");
+    expect(saved.customThemes).toHaveLength(1);
+    expect(saved.customThemes?.[0]?.name).toBe("Midnight Blueprint");
+    expect(saved.picture).toBe("pattern-grid");
+    expect(saved.effect).toEqual({ kind: "halftone", cell: 6, levels: 4 });
+    expect(saved.surfaceStyle).toBe("flat");
+
+    const reloaded = await store.load();
+    expect(reloaded).toEqual(saved);
+
+    const switchedPreset = await store.setThemePresetId("aurora");
+    expect(switchedPreset.themePresetId).toBe("aurora");
+    expect(switchedPreset.activeCustomThemeId).toBeUndefined();
+    expect(switchedPreset.customThemes).toHaveLength(1);
+
+    const reapplied = await store.selectCustomTheme("custom-aurora-grid");
+    expect(reapplied.activeCustomThemeId).toBe("custom-aurora-grid");
+    expect(reapplied.picture).toBe("pattern-grid");
+    expect(reapplied.effect.kind).toBe("halftone");
+
+    const afterDelete = await store.deleteCustomTheme("custom-aurora-grid");
+    expect(afterDelete.customThemes).toBeUndefined();
+    expect(afterDelete.activeCustomThemeId).toBeUndefined();
+  });
+
+  it("parses new procedural patterns and halftone/scanlines effects cleanly", () => {
+    const parsed = parseAppearancePreferences(
+      JSON.stringify({
+        picture: "pattern-topo",
+        effect: { kind: "scanlines", cell: 5, levels: 4 },
+        themePresetId: "cobalt",
+      }),
+    );
+    expect(parsed.picture).toBe("pattern-topo");
+    expect(parsed.effect).toEqual({ kind: "scanlines", cell: 5, levels: 4 });
+    expect(parsed.themePresetId).toBe("cobalt");
+  });
 });
 
 describe("wallpaper survival", () => {

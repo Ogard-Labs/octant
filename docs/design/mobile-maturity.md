@@ -311,11 +311,19 @@ These rules hold for every phase and are not reopened by any slice:
   request fades and rises into place. Changing steps within a question set
   keeps it still. Reduce Motion suppresses both effects. The composer follows
   the system keyboard without pulling a reader away from earlier messages.
-- **Colours and themes.** Appearance offers the shared built-in dual-mode
-  palettes directly on the phone (including Default Obsidian/Paper, true-black
-  OLED Ink/Obsidian/Onyx, Brass, and the tinted families), with a distinct
-  tonal step and hairline between the sidebar and reading stage, and active
-  accent tinting under Colour style (or neutral strong ink under Mono).
+- **Colours, custom themes, and patterns.** Appearance offers the shared
+  built-in dual-mode palettes directly on the phone (Default Obsidian/Paper,
+  true-black OLED Ink/Obsidian/Onyx, Brass, the desktop tinted families, and
+  extended vivid colour themes including Aurora, Cobalt, Crimson, Amber,
+  Violet, Forest, Marigold, Sakura, Turquoise, Copper, Nordic, and Matcha) plus
+  a local Theme Studio for creating, editing, and saving named custom themes
+  combining base surface colour, accent colour, tint strength, material
+  (`Glass`/`Flat`), background pattern or picture (`Aurora mesh`, `Topo`,
+  `Silk waves`, `Blueprint`, `Dots`, `Woven`, bundled prints, or a photo), and
+  one-shot GPU background effects (`Pixelate`, `Dither`, `Halftone`,
+  `Scanlines`, `ASCII`). Every built-in and custom palette derives both light
+  and dark roles with a distinct tonal step and hairline between the sidebar
+  and reading stage while clearing WCAG AA text contrast.
   Appearance can also follow one directly paired computer's desktop
   palette. Remember only the pairing choice. Read `GET /api/theme/bootstrap`
   while connected, on return and every 30 seconds in the foreground. Resolve

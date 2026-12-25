@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { Text } from "../ui/Text";
 import * as ImagePicker from "expo-image-picker";
 import { ASCII_DEFAULT_CELL, ASCII_MIN_CELL } from "@octant/domain/ascii-print";
@@ -12,10 +13,13 @@ import {
   space,
   typography,
   useTheme,
+  withAlpha,
   type AccentStylePreference,
   type ColorSchemePreference,
   type GroundEffect,
+  type GroundPattern,
   type GroundPicture,
+  type MobileCustomTheme,
   type MobileThemePresetId,
   type SurfaceStylePreference,
 } from "../../design-system";
@@ -24,6 +28,7 @@ import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { ThemeSourceSection } from "./PairedTheme";
+import { ThemeBuilderSheet } from "./ThemeBuilderSheet";
 import { useAppearance } from "./AppearanceContext";
 import { persistWallpaperFile } from "./wallpaperFile";
 
@@ -55,8 +60,20 @@ const ACCENT_OPTIONS: ReadonlyArray<{
   { id: "mono", label: MOBILE_COPY.accentMono },
 ];
 
+const PATTERN_OPTIONS: ReadonlyArray<{
+  readonly id: GroundPattern;
+  readonly label: string;
+}> = [
+  { id: "pattern-mesh", label: MOBILE_COPY.backgroundPatternMesh },
+  { id: "pattern-topo", label: MOBILE_COPY.backgroundPatternTopo },
+  { id: "pattern-waves", label: MOBILE_COPY.backgroundPatternWaves },
+  { id: "pattern-grid", label: MOBILE_COPY.backgroundPatternGrid },
+  { id: "pattern-dots", label: MOBILE_COPY.backgroundPatternDots },
+  { id: "pattern-weave", label: MOBILE_COPY.backgroundPatternWeave },
+];
+
 const PICTURE_OPTIONS: ReadonlyArray<{
-  readonly id: GroundPicture;
+  readonly id: Exclude<GroundPicture, GroundPattern>;
   readonly label: string;
 }> = [
   { id: "soft-glow", label: MOBILE_COPY.backgroundPictureSoftGlow },
@@ -74,6 +91,8 @@ const EFFECT_OPTIONS: ReadonlyArray<{
   { id: "none", label: MOBILE_COPY.backgroundEffectNone },
   { id: "pixelate", label: MOBILE_COPY.backgroundEffectPixelate },
   { id: "dither", label: MOBILE_COPY.backgroundEffectDither },
+  { id: "halftone", label: MOBILE_COPY.backgroundEffectHalftone },
+  { id: "scanlines", label: MOBILE_COPY.backgroundEffectScanlines },
   { id: "ascii", label: MOBILE_COPY.backgroundEffectAscii },
 ];
 
@@ -194,14 +213,26 @@ function Dial(props: DialProps) {
   );
 }
 
-/** Order puts Default and OLED true-black themes first, then Brass and tinted families. */
+/** Order puts Default, vibrant color themes, OLED black themes, then softer families. */
 const FEATURED_PRESET_ORDER: ReadonlyArray<MobileThemePresetId> = [
   "system",
+  "aurora",
+  "cobalt",
+  "crimson",
+  "amber",
+  "violet",
+  "forest",
+  "sakura",
+  "turquoise",
+  "marigold",
+  "copper",
+  "nordic",
+  "matcha",
+  "harbor",
   "ink",
   "obsidian",
   "onyx",
   "octant",
-  "harbor",
   "lagoon",
   "moss",
   "iris",
@@ -231,8 +262,12 @@ function presetLabel(id: MobileThemePresetId, displayName: string): string {
 }
 
 function ThemePresetStrip(props: {
-  readonly selected: MobileThemePresetId;
-  readonly onSelect: (id: MobileThemePresetId) => void;
+  readonly selectedPreset: MobileThemePresetId;
+  readonly activeCustomThemeId?: string | undefined;
+  readonly customThemes: ReadonlyArray<MobileCustomTheme>;
+  readonly onSelectPreset: (id: MobileThemePresetId) => void;
+  readonly onSelectCustom: (id: string) => void;
+  readonly onCreateCustom: () => void;
 }) {
   const { accentStyle, colors, increasedContrast, scheme } = useTheme();
   const styles = useMemo(
@@ -257,6 +292,16 @@ function ThemePresetStrip(props: {
           borderWidth: 2,
           padding: 2,
           overflow: "hidden",
+        },
+        createInner: {
+          flex: 1,
+          borderRadius: radii.xs,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderStyle: "dashed",
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.control,
+          alignItems: "center",
+          justifyContent: "center",
         },
         preview: {
           flex: 1,
@@ -331,6 +376,83 @@ function ThemePresetStrip(props: {
     [colors],
   );
 
+  const renderSwatchCard = (input: {
+    readonly key: string;
+    readonly testID: string;
+    readonly checkTestID: string;
+    readonly label: string;
+    readonly accessibilityLabel: string;
+    readonly selected: boolean;
+    readonly swatch: ReturnType<typeof colorsForScheme>;
+    readonly customBadge?: boolean;
+    readonly onPress: () => void;
+  }) => (
+    <Pressable
+      accessibilityLabel={input.accessibilityLabel}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: input.selected }}
+      key={input.key}
+      onPress={input.onPress}
+      style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}
+      testID={input.testID}
+    >
+      <View
+        style={[
+          styles.swatchFrame,
+          { borderColor: input.selected ? colors.accent : "transparent" },
+        ]}
+      >
+        <View style={[styles.preview, { borderColor: input.swatch.hairline }]}>
+          <View
+            style={[
+              styles.previewSidebar,
+              { backgroundColor: input.swatch.sidebar, borderRightColor: input.swatch.hairline },
+            ]}
+          >
+            <View
+              style={[styles.previewSidebarBar, { backgroundColor: input.swatch.textStrong }]}
+            />
+            <View
+              style={[
+                styles.previewSidebarBarShort,
+                { backgroundColor: input.swatch.textSecondary },
+              ]}
+            />
+          </View>
+          <View style={[styles.previewStage, { backgroundColor: input.swatch.canvas }]}>
+            <View
+              style={[
+                styles.previewCard,
+                {
+                  backgroundColor: input.swatch.surfaceElevatedSolid,
+                  borderColor: input.swatch.hairline,
+                },
+              ]}
+            >
+              <View style={[styles.previewLine, { backgroundColor: input.swatch.textPrimary }]} />
+            </View>
+            <View style={styles.previewFoot}>
+              <View style={[styles.previewAccentDot, { backgroundColor: input.swatch.accent }]} />
+              {input.selected ? (
+                <View
+                  style={[styles.previewCheck, { backgroundColor: colors.accent }]}
+                  testID={input.checkTestID}
+                >
+                  <Icon color={colors.accentForeground} name="checkmark" size={11} />
+                </View>
+              ) : input.customBadge ? (
+                <Icon color={input.swatch.accent} name="sparkles-outline" size={11} />
+              ) : null}
+            </View>
+          </View>
+        </View>
+      </View>
+      <Text numberOfLines={1} style={[styles.name, input.selected ? styles.nameSelected : null]}>
+        {input.label}
+      </Text>
+    </Pressable>
+  );
+
   return (
     <ScrollView
       accessibilityRole="radiogroup"
@@ -339,75 +461,253 @@ function ThemePresetStrip(props: {
       showsHorizontalScrollIndicator={false}
       testID="mobile-appearance-preset-row"
     >
+      <Pressable
+        accessibilityLabel={MOBILE_COPY.themeBuilderCreateRow}
+        accessibilityRole="button"
+        onPress={props.onCreateCustom}
+        style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}
+        testID="mobile-appearance-preset-create"
+      >
+        <View style={[styles.swatchFrame, { borderColor: "transparent" }]}>
+          <View style={styles.createInner}>
+            <Icon color={colors.accent} name="add" size={22} />
+          </View>
+        </View>
+        <Text numberOfLines={1} style={styles.name}>
+          {MOBILE_COPY.themeBuilderNewCard}
+        </Text>
+      </Pressable>
+
+      {props.customThemes.map((customTheme) => {
+        const selected = props.activeCustomThemeId === customTheme.id;
+        const swatch = colorsForScheme(
+          scheme,
+          customTheme.accent === "mono" ? "mono" : "colour",
+          undefined,
+          { customTheme, increasedContrast },
+        );
+        return renderSwatchCard({
+          key: `custom:${customTheme.id}`,
+          testID: `mobile-appearance-custom-theme-${customTheme.id}`,
+          checkTestID: `mobile-appearance-custom-theme-${customTheme.id}-check`,
+          label: customTheme.name,
+          accessibilityLabel: `${customTheme.name} custom theme`,
+          selected,
+          swatch,
+          customBadge: true,
+          onPress: () => props.onSelectCustom(customTheme.id),
+        });
+      })}
+
       {ORDERED_MOBILE_PRESETS.map((preset) => {
         const id = preset.id as MobileThemePresetId;
-        const selected = props.selected === id;
+        const selected = props.activeCustomThemeId === undefined && props.selectedPreset === id;
         const label = presetLabel(id, preset.displayName);
         const swatch = colorsForScheme(scheme, accentStyle, undefined, {
           presetId: id,
           increasedContrast,
         });
+        return renderSwatchCard({
+          key: id,
+          testID: `mobile-appearance-preset-${id}`,
+          checkTestID: `mobile-appearance-preset-${id}-check`,
+          label,
+          accessibilityLabel: `${label} theme, ${preset.description}`,
+          selected,
+          swatch,
+          onPress: () => props.onSelectPreset(id),
+        });
+      })}
+    </ScrollView>
+  );
+}
+
+function PatternPreviewGlyph(props: { readonly pattern: GroundPattern }) {
+  const { colors } = useTheme();
+  const accent = colors.accent;
+  const line = withAlpha(colors.textStrong, 0.22);
+  if (props.pattern === "pattern-mesh") {
+    return (
+      <LinearGradient
+        colors={[withAlpha(accent, 0.58), colors.canvas, withAlpha(accent, 0.3)]}
+        end={{ x: 0.9, y: 0.9 }}
+        start={{ x: 0.1, y: 0.1 }}
+        style={StyleSheet.absoluteFill}
+      />
+    );
+  }
+  if (props.pattern === "pattern-topo") {
+    return (
+      <View style={[StyleSheet.absoluteFill, patternGlyphStyles.center]}>
+        <View style={[patternGlyphStyles.ringOuter, { borderColor: withAlpha(accent, 0.55) }]} />
+        <View style={[patternGlyphStyles.ringInner, { borderColor: withAlpha(accent, 0.85) }]} />
+      </View>
+    );
+  }
+  if (props.pattern === "pattern-waves") {
+    return (
+      <LinearGradient
+        colors={[withAlpha(accent, 0.42), colors.canvas, withAlpha(accent, 0.55), colors.canvas]}
+        end={{ x: 1, y: 0.85 }}
+        start={{ x: 0, y: 0.15 }}
+        style={StyleSheet.absoluteFill}
+      />
+    );
+  }
+  if (props.pattern === "pattern-grid") {
+    return (
+      <View style={[StyleSheet.absoluteFill, patternGlyphStyles.gridWrap]}>
+        <View style={[patternGlyphStyles.gridV, { backgroundColor: line }]} />
+        <View style={[patternGlyphStyles.gridH, { backgroundColor: line }]} />
+        <View style={[patternGlyphStyles.gridDot, { backgroundColor: accent }]} />
+      </View>
+    );
+  }
+  if (props.pattern === "pattern-dots") {
+    return (
+      <View style={[StyleSheet.absoluteFill, patternGlyphStyles.dotsWrap]}>
+        {[0, 1, 2, 3, 4, 5].map((index) => (
+          <View
+            key={index}
+            style={[
+              patternGlyphStyles.dot,
+              { backgroundColor: index % 2 === 0 ? accent : withAlpha(colors.textStrong, 0.35) },
+            ]}
+          />
+        ))}
+      </View>
+    );
+  }
+  return (
+    <LinearGradient
+      colors={[withAlpha(accent, 0.32), line, withAlpha(accent, 0.25)]}
+      end={{ x: 0.85, y: 1 }}
+      start={{ x: 0.15, y: 0 }}
+      style={StyleSheet.absoluteFill}
+    />
+  );
+}
+
+const patternGlyphStyles = StyleSheet.create({
+  center: { alignItems: "center", justifyContent: "center" },
+  ringOuter: {
+    position: "absolute",
+    width: 44,
+    height: 30,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  ringInner: {
+    width: 22,
+    height: 14,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+  },
+  gridWrap: { alignItems: "center", justifyContent: "center" },
+  gridV: { position: "absolute", width: 1, top: 0, bottom: 0 },
+  gridH: { position: "absolute", height: 1, left: 0, right: 0 },
+  gridDot: { width: 5, height: 5, borderRadius: radii.pill },
+  dotsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    padding: 8,
+  },
+  dot: { width: 5, height: 5, borderRadius: radii.pill },
+});
+
+function PatternStrip(props: {
+  readonly selected: GroundPicture;
+  readonly onSelect: (pattern: GroundPattern) => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        strip: {
+          paddingHorizontal: space.md,
+          paddingVertical: 12,
+          gap: 10,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
+        },
+        tile: {
+          width: 88,
+          alignItems: "center",
+          gap: 5,
+        },
+        frame: {
+          width: 84,
+          height: 46,
+          borderRadius: radii.sm,
+          borderWidth: 2,
+          padding: 2,
+        },
+        inner: {
+          flex: 1,
+          borderRadius: radii.xs,
+          overflow: "hidden",
+          backgroundColor: colors.canvas,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
+          alignItems: "flex-end",
+          justifyContent: "flex-end",
+          padding: 4,
+        },
+        check: {
+          width: 16,
+          height: 16,
+          borderRadius: radii.pill,
+          backgroundColor: colors.accent,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        label: {
+          color: colors.textSecondary,
+          fontSize: typography.caption.fontSize,
+          textAlign: "center",
+        },
+        labelSelected: {
+          color: colors.textStrong,
+          fontWeight: "600",
+        },
+        pressed: { opacity: 0.72 },
+      }),
+    [colors],
+  );
+  return (
+    <ScrollView
+      contentContainerStyle={styles.strip}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      testID="mobile-appearance-pattern-row"
+    >
+      {PATTERN_OPTIONS.map((option) => {
+        const selected = props.selected === option.id;
         return (
           <Pressable
-            accessibilityLabel={`${label} theme, ${preset.description}`}
+            accessibilityLabel={option.label}
             accessibilityRole="radio"
             accessibilityState={{ selected }}
-            key={id}
-            onPress={() => props.onSelect(id)}
-            style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}
-            testID={`mobile-appearance-preset-${id}`}
+            key={option.id}
+            onPress={() => props.onSelect(option.id)}
+            style={({ pressed }) => [styles.tile, pressed ? styles.pressed : null]}
+            testID={`mobile-appearance-picture-${option.id}`}
           >
-            <View
-              style={[
-                styles.swatchFrame,
-                { borderColor: selected ? colors.accent : "transparent" },
-              ]}
-            >
-              <View style={[styles.preview, { borderColor: swatch.hairline }]}>
-                <View
-                  style={[
-                    styles.previewSidebar,
-                    { backgroundColor: swatch.sidebar, borderRightColor: swatch.hairline },
-                  ]}
-                >
-                  <View
-                    style={[styles.previewSidebarBar, { backgroundColor: swatch.textStrong }]}
-                  />
-                  <View
-                    style={[
-                      styles.previewSidebarBarShort,
-                      { backgroundColor: swatch.textSecondary },
-                    ]}
-                  />
-                </View>
-                <View style={[styles.previewStage, { backgroundColor: swatch.canvas }]}>
-                  <View
-                    style={[
-                      styles.previewCard,
-                      {
-                        backgroundColor: swatch.surfaceElevatedSolid,
-                        borderColor: swatch.hairline,
-                      },
-                    ]}
-                  >
-                    <View style={[styles.previewLine, { backgroundColor: swatch.textPrimary }]} />
+            <View style={[styles.frame, { borderColor: selected ? colors.accent : "transparent" }]}>
+              <View style={styles.inner}>
+                <PatternPreviewGlyph pattern={option.id} />
+                {selected ? (
+                  <View style={styles.check}>
+                    <Icon color={colors.accentForeground} name="checkmark" size={11} />
                   </View>
-                  <View style={styles.previewFoot}>
-                    <View style={[styles.previewAccentDot, { backgroundColor: swatch.accent }]} />
-                    {selected ? (
-                      <View
-                        style={[styles.previewCheck, { backgroundColor: colors.accent }]}
-                        testID={`mobile-appearance-preset-${id}-check`}
-                      >
-                        <Icon color={colors.accentForeground} name="checkmark" size={11} />
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
+                ) : null}
               </View>
             </View>
-            <Text numberOfLines={1} style={[styles.name, selected ? styles.nameSelected : null]}>
-              {label}
+            <Text numberOfLines={1} style={[styles.label, selected ? styles.labelSelected : null]}>
+              {option.label}
             </Text>
           </Pressable>
         );
@@ -421,6 +721,8 @@ export function AppearanceBackgroundPanel() {
   const { colors, increasedContrast, reduceTransparency } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [editingTheme, setEditingTheme] = useState<MobileCustomTheme | undefined>();
   const writeTail = useRef(Promise.resolve());
   const inflightWrites = useRef(0);
   const picture = appearance.preferences.picture;
@@ -430,6 +732,12 @@ export function AppearanceBackgroundPanel() {
   const surfaceStyle = appearance.preferences.surfaceStyle;
   const accentStyle = appearance.preferences.accentStyle;
   const themePresetId: MobileThemePresetId = appearance.preferences.themePresetId ?? "system";
+  const customThemes = appearance.preferences.customThemes ?? [];
+  const activeCustomThemeId = appearance.preferences.activeCustomThemeId;
+  const activeCustomTheme =
+    activeCustomThemeId === undefined
+      ? undefined
+      : customThemes.find((entry) => entry.id === activeCustomThemeId);
   const activePreset = ORDERED_MOBILE_PRESETS.find((preset) => String(preset.id) === themePresetId);
 
   const surfaceFooter = increasedContrast
@@ -439,7 +747,9 @@ export function AppearanceBackgroundPanel() {
       : MOBILE_COPY.surfaceHelp;
   const presetFooter = increasedContrast
     ? MOBILE_COPY.themePresetIncreasedContrastHelp
-    : activePreset?.description;
+    : activeCustomTheme !== undefined
+      ? `${activeCustomTheme.name} — custom theme.`
+      : activePreset?.description;
   const accentFooter = increasedContrast
     ? MOBILE_COPY.accentIncreasedContrastHelp
     : MOBILE_COPY.accentHelp;
@@ -452,6 +762,23 @@ export function AppearanceBackgroundPanel() {
       StyleSheet.create({
         panel: { marginTop: space.xs },
         segmentRow: { padding: 10 },
+        effectWrap: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: space.sm,
+          padding: 12,
+        },
+        effectChip: {
+          paddingHorizontal: 14,
+          paddingVertical: 8,
+          borderRadius: radii.pill,
+          borderWidth: StyleSheet.hairlineWidth,
+        },
+        effectChipText: {
+          fontSize: typography.detail.fontSize,
+          fontWeight: "500",
+        },
+        pressed: { opacity: 0.72 },
         message: {
           color: colors.textSecondary,
           fontSize: typography.meta.fontSize,
@@ -462,6 +789,16 @@ export function AppearanceBackgroundPanel() {
       }),
     [colors],
   );
+
+  const openCreateTheme = () => {
+    setEditingTheme(undefined);
+    setBuilderOpen(true);
+  };
+
+  const openEditTheme = (theme: MobileCustomTheme) => {
+    setEditingTheme(theme);
+    setBuilderOpen(true);
+  };
 
   const runBackgroundAction = (action: () => Promise<void>, successMessage: string) => {
     inflightWrites.current += 1;
@@ -552,9 +889,31 @@ export function AppearanceBackgroundPanel() {
         <>
           <ListSection footer={presetFooter} title={MOBILE_COPY.themePresetSectionTitle}>
             <ThemePresetStrip
-              onSelect={(id) => void appearance.setThemePresetId(id)}
-              selected={themePresetId}
+              activeCustomThemeId={activeCustomThemeId}
+              customThemes={customThemes}
+              onCreateCustom={openCreateTheme}
+              onSelectCustom={(id) => void appearance.selectCustomTheme(id)}
+              onSelectPreset={(id) => void appearance.setThemePresetId(id)}
+              selectedPreset={themePresetId}
             />
+            <ListRow
+              accessory="chevron"
+              icon="color-palette-outline"
+              label={MOBILE_COPY.themeBuilderCreateRow}
+              last={activeCustomTheme === undefined}
+              onPress={openCreateTheme}
+              testID="mobile-appearance-create-theme"
+            />
+            {activeCustomTheme !== undefined ? (
+              <ListRow
+                accessory="chevron"
+                icon="create-outline"
+                label={MOBILE_COPY.themeBuilderEditRow(activeCustomTheme.name)}
+                last
+                onPress={() => openEditTheme(activeCustomTheme)}
+                testID="mobile-appearance-edit-theme"
+              />
+            ) : null}
           </ListSection>
           <ListSection footer={accentFooter} title={MOBILE_COPY.accentSectionTitle}>
             <View style={styles.segmentRow}>
@@ -575,6 +934,15 @@ export function AppearanceBackgroundPanel() {
         testID="mobile-appearance-picture-row"
         title={MOBILE_COPY.backgroundSectionTitle}
       >
+        <PatternStrip
+          onSelect={(pattern) => {
+            const label =
+              PATTERN_OPTIONS.find((entry) => entry.id === pattern)?.label ??
+              MOBILE_COPY.backgroundPatternsTitle;
+            runBackgroundAction(() => appearance.setPicture(pattern), label);
+          }}
+          selected={picture}
+        />
         {PICTURE_OPTIONS.map((option, index) => (
           <ListRow
             accessory={picture === option.id ? "check" : "none"}
@@ -625,25 +993,50 @@ export function AppearanceBackgroundPanel() {
         footer={MOBILE_COPY.backgroundEffectHelp}
         title={MOBILE_COPY.backgroundEffectTitle}
       >
-        <View style={styles.segmentRow}>
-          <SegmentedControl
-            onSelect={(kind) =>
-              // A character needs room to read, so ASCII starts at a readable
-              // cell rather than inheriting a 2 pt one, as on the desktop.
-              void appearance.setEffect({
-                ...effect,
-                kind,
-                cell:
-                  kind === "ascii" && effect.cell < ASCII_MIN_CELL
-                    ? ASCII_DEFAULT_CELL
-                    : effect.cell,
-              })
-            }
-            optionTestID={(id) => `mobile-appearance-effect-${id}`}
-            options={EFFECT_OPTIONS}
-            selected={effect.kind}
-            testID="mobile-appearance-effect-row"
-          />
+        <View
+          accessibilityRole="radiogroup"
+          style={styles.effectWrap}
+          testID="mobile-appearance-effect-row"
+        >
+          {EFFECT_OPTIONS.map((option) => {
+            const selected = effect.kind === option.id;
+            return (
+              <Pressable
+                accessibilityLabel={option.label}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                key={option.id}
+                onPress={() =>
+                  void appearance.setEffect({
+                    ...effect,
+                    kind: option.id,
+                    cell:
+                      option.id === "ascii" && effect.cell < ASCII_MIN_CELL
+                        ? ASCII_DEFAULT_CELL
+                        : effect.cell,
+                  })
+                }
+                style={({ pressed }) => [
+                  styles.effectChip,
+                  {
+                    borderColor: selected ? colors.accent : colors.hairline,
+                    backgroundColor: selected ? colors.accent : colors.control,
+                  },
+                  pressed ? styles.pressed : null,
+                ]}
+                testID={`mobile-appearance-effect-${option.id}`}
+              >
+                <Text
+                  style={[
+                    styles.effectChipText,
+                    { color: selected ? colors.accentForeground : colors.textPrimary },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
         {effect.kind !== "none" ? (
           <>
@@ -671,6 +1064,33 @@ export function AppearanceBackgroundPanel() {
           {message}
         </Text>
       ) : null}
+
+      <ThemeBuilderSheet
+        defaultEffect={effect}
+        defaultPicture={picture}
+        defaultSurfaceStyle={surfaceStyle}
+        initial={editingTheme}
+        onClose={() => setBuilderOpen(false)}
+        onDelete={
+          editingTheme === undefined
+            ? undefined
+            : (themeId) => {
+                setBuilderOpen(false);
+                runBackgroundAction(
+                  () => appearance.deleteCustomTheme(themeId),
+                  MOBILE_COPY.themeBuilderDeletedMessage,
+                );
+              }
+        }
+        onSave={(saved) => {
+          setBuilderOpen(false);
+          runBackgroundAction(
+            () => appearance.saveCustomTheme(saved),
+            MOBILE_COPY.themeBuilderSavedMessage(saved.name),
+          );
+        }}
+        visible={builderOpen}
+      />
     </View>
   );
 }

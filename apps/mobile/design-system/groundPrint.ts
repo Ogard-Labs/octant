@@ -8,17 +8,40 @@
 import { ASCII_GLYPH_ROWS, asciiCell } from "@octant/domain/ascii-print";
 import type { ImageSourcePropType } from "react-native";
 
+/** Theme-adaptive procedural GPU patterns drawn directly in PrintedGround. */
+export type GroundPattern =
+  | "pattern-mesh"
+  | "pattern-topo"
+  | "pattern-waves"
+  | "pattern-grid"
+  | "pattern-dots"
+  | "pattern-weave";
+
+export const GROUND_PATTERNS: ReadonlyArray<GroundPattern> = [
+  "pattern-mesh",
+  "pattern-topo",
+  "pattern-waves",
+  "pattern-grid",
+  "pattern-dots",
+  "pattern-weave",
+];
+
 export type GroundPicture =
   | "soft-glow"
   | "soft-graphite"
   | "soft-sunset"
   | "atmosphere"
+  | GroundPattern
   | "custom"
   | "plain";
 
-/** How a picture is printed: as it is, in square cells, dithered cells, or characters. */
+export function isGroundPattern(value: unknown): value is GroundPattern {
+  return typeof value === "string" && GROUND_PATTERNS.some((pattern) => pattern === value);
+}
+
+/** How a picture or pattern is printed: plain, pixelated, dithered, halftone, scanlines, or ASCII. */
 export interface GroundEffect {
-  readonly kind: "none" | "pixelate" | "dither" | "ascii";
+  readonly kind: "none" | "pixelate" | "dither" | "halftone" | "scanlines" | "ascii";
   /** Points per cell. */
   readonly cell: number;
   /** Colour steps per channel, for dither. */

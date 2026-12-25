@@ -15,6 +15,7 @@ import {
   type ColorSchemePreference,
   type GroundEffect,
   type GroundPicture,
+  type MobileCustomTheme,
   type MobileThemePresetId,
   type SurfaceStylePreference,
 } from "../../design-system";
@@ -45,6 +46,9 @@ export interface AppearanceContextValue {
   readonly setThreadDensity: (density: ThreadDensity) => void;
   readonly setThemeSource: (source: string | undefined) => Promise<void>;
   readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<void>;
+  readonly saveCustomTheme: (theme: MobileCustomTheme) => Promise<void>;
+  readonly selectCustomTheme: (themeId: string) => Promise<void>;
+  readonly deleteCustomTheme: (themeId: string) => Promise<void>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
 }
 
@@ -193,12 +197,43 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const saveCustomTheme = useCallback(
+    async (theme: MobileCustomTheme) => {
+      setPreferences(await store.saveCustomTheme(theme));
+    },
+    [store],
+  );
+
+  const selectCustomTheme = useCallback(
+    async (themeId: string) => {
+      setPreferences(await store.selectCustomTheme(themeId));
+    },
+    [store],
+  );
+
+  const deleteCustomTheme = useCallback(
+    async (themeId: string) => {
+      setPreferences(await store.deleteCustomTheme(themeId));
+    },
+    [store],
+  );
+
   const setAccentStyle = useCallback(
     async (style: AccentStylePreference) => {
       const next = await store.setAccentStyle(style);
       setPreferences(next);
     },
     [store],
+  );
+
+  const activeCustomTheme = useMemo(
+    () =>
+      preferences.activeCustomThemeId === undefined
+        ? undefined
+        : (preferences.customThemes ?? []).find(
+            (entry) => entry.id === preferences.activeCustomThemeId,
+          ),
+    [preferences.activeCustomThemeId, preferences.customThemes],
   );
 
   const value = useMemo(
@@ -217,6 +252,9 @@ export function AppearanceProvider(props: {
       setHiddenActivity,
       setThemeSource,
       setThemePresetId,
+      saveCustomTheme,
+      selectCustomTheme,
+      deleteCustomTheme,
       setAccentStyle,
     }),
     [
@@ -234,6 +272,9 @@ export function AppearanceProvider(props: {
       setHiddenActivity,
       setThemeSource,
       setThemePresetId,
+      saveCustomTheme,
+      selectCustomTheme,
+      deleteCustomTheme,
       setAccentStyle,
     ],
   );
@@ -244,6 +285,7 @@ export function AppearanceProvider(props: {
         accentStyle={preferences.accentStyle}
         backgroundPicture={preferences.picture}
         customBackgroundUri={preferences.customImageUri}
+        customTheme={activeCustomTheme}
         preference={preferences.colorSchemePreference}
         surfaceStyle={preferences.surfaceStyle}
         themePresetId={preferences.themePresetId ?? "system"}

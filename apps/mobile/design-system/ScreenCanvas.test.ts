@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 function renderCanvas(options: {
-  readonly picture?: "plain" | "soft-glow" | "custom";
+  readonly picture?: "plain" | "soft-glow" | "pattern-mesh" | "custom";
   readonly customImageUri?: string;
   readonly veil?: "stage" | "none";
   readonly increasedContrast?: boolean;
@@ -105,6 +105,18 @@ describe("ScreenCanvas", () => {
     });
     expect(custom.querySelector('[data-testid="mobile-canvas-custom-image"]')).toBeNull();
     custom.remove();
+
+    const patternActive = renderCanvas({ picture: "pattern-mesh", veil: "stage" });
+    expect(
+      patternActive.querySelector('[data-testid="mobile-canvas-picture-pattern-mesh"]'),
+    ).not.toBeNull();
+    patternActive.remove();
+
+    const patternHc = renderCanvas({ picture: "pattern-mesh", increasedContrast: true });
+    expect(
+      patternHc.querySelector('[data-testid="mobile-canvas-picture-pattern-mesh"]'),
+    ).toBeNull();
+    patternHc.remove();
   });
 
   it("lets a nested workbench ScreenCanvas reuse an ancestor root ScreenCanvas without duplicating the ground layer", () => {

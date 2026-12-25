@@ -13,6 +13,7 @@ import { buildGlassMaterials, type GlassMaterialRecipe } from "./materials";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
 import type {
   AccentStylePreference,
+  MobileCustomTheme,
   MobileThemePresetId,
   SurfaceStylePreference,
 } from "./themeTypes";
@@ -29,6 +30,7 @@ import {
 export type { ColorSchemePreference } from "./resolveThemeScheme";
 export type {
   AccentStylePreference,
+  MobileCustomTheme,
   MobileThemePresetId,
   SurfaceStylePreference,
 } from "./themeTypes";
@@ -39,6 +41,7 @@ export interface ThemeContextValue {
   readonly surfaceStyle: SurfaceStylePreference;
   readonly accentStyle: AccentStylePreference;
   readonly themePresetId: MobileThemePresetId;
+  readonly customTheme?: MobileCustomTheme | undefined;
   readonly reduceTransparency: boolean;
   readonly increasedContrast: boolean;
   /** Whether a background picture is active after accessibility checks (Increase Contrast). */
@@ -57,6 +60,7 @@ export function ThemeProvider(props: {
   readonly surfaceStyle?: SurfaceStylePreference;
   readonly accentStyle?: AccentStylePreference;
   readonly themePresetId?: MobileThemePresetId;
+  readonly customTheme?: MobileCustomTheme | undefined;
   readonly backgroundPicture?: GroundPicture | undefined;
   readonly customBackgroundUri?: string | undefined;
   /** Override for tests; live apps observe system Reduce Transparency automatically. */
@@ -124,10 +128,12 @@ export function ThemeProvider(props: {
     increasedContrast,
   });
 
+  const customTheme = props.customTheme;
   const value = useMemo(() => {
     const scheme = resolveThemeScheme(props.preference, systemScheme);
     const colors = colorsForScheme(scheme, accentStyle, undefined, {
       presetId: themePresetId,
+      customTheme,
       increasedContrast,
       surfaceStyle,
     });
@@ -137,6 +143,7 @@ export function ThemeProvider(props: {
       surfaceStyle,
       accentStyle,
       themePresetId,
+      ...(customTheme === undefined ? {} : { customTheme }),
       reduceTransparency,
       increasedContrast,
       backgroundActive,
@@ -146,6 +153,7 @@ export function ThemeProvider(props: {
   }, [
     accentStyle,
     backgroundActive,
+    customTheme,
     increasedContrast,
     props.preference,
     reduceTransparency,

@@ -8,13 +8,15 @@ import { canvasLookThemeSettings } from "./lookTheme";
 import { resolveThemeScheme } from "./resolveThemeScheme";
 import {
   colorsForScheme,
+  CUSTOM_ACCENT_OPTIONS,
+  CUSTOM_SURFACE_TONES,
   darkColors,
   hasActiveGroundPicture,
   lightColors,
   MOBILE_THEME_PRESETS,
   type ThemeColors,
 } from "./tokens";
-import type { MobileThemePresetId } from "./themeTypes";
+import type { MobileCustomTheme, MobileThemePresetId } from "./themeTypes";
 
 function mobileSurfaces(colors: ThemeColors): ReadonlyArray<string> {
   return [
@@ -123,10 +125,13 @@ describe("mobile theme resolution", () => {
   });
 
   it("supports every local dual-mode theme preset in both schemes while clearing WCAG AA", () => {
-    expect(MOBILE_THEME_PRESETS.length).toBeGreaterThanOrEqual(20);
+    expect(MOBILE_THEME_PRESETS.length).toBeGreaterThanOrEqual(34);
     const inkDark = colorsForScheme("dark", "colour", undefined, { presetId: "ink" });
     expect(inkDark.sidebar).toBe("#000000");
     expect(inkDark.canvas).not.toBe(darkColors.canvas);
+    const auroraDark = colorsForScheme("dark", "colour", undefined, { presetId: "aurora" });
+    expect(auroraDark.canvas).not.toBe(darkColors.canvas);
+    expect(auroraDark.accent).not.toBe(darkColors.accent);
 
     for (const preset of MOBILE_THEME_PRESETS) {
       const presetId = preset.id as MobileThemePresetId;
@@ -161,6 +166,53 @@ describe("mobile theme resolution", () => {
         }
       }
     }
+  });
+
+  it("guarantees WCAG AA contrast across every Theme Studio surface, accent, and tint combination", () => {
+    for (const tone of CUSTOM_SURFACE_TONES) {
+      for (const accent of CUSTOM_ACCENT_OPTIONS) {
+        for (const tintStrength of ["subtle", "balanced", "rich"] as const) {
+          const customTheme: MobileCustomTheme = {
+            id: `test-${tone.id}-${accent.id}-${tintStrength}`,
+            name: `${tone.label} ${accent.label}`,
+            surfaceTone: tone.id,
+            accent: accent.id,
+            tintStrength,
+            surfaceStyle: "glass",
+            picture: "pattern-mesh",
+            effect: { kind: "none", cell: 4, levels: 4 },
+          };
+          for (const scheme of ["light", "dark"] as const) {
+            const resolved = colorsForScheme(scheme, accent.mono ? "mono" : "colour", undefined, {
+              customTheme,
+            });
+            for (const surface of mobileSurfaces(resolved)) {
+              for (const ink of [
+                resolved.textStrong,
+                resolved.textPrimary,
+                resolved.textSecondary,
+                resolved.textTertiary,
+                resolved.accent,
+              ]) {
+                expect(
+                  contrastRatio(ink, surface),
+                  `${tone.id}/${accent.id}/${tintStrength}/${scheme}: ${ink} on ${surface}`,
+                ).toBeGreaterThanOrEqual(4.5);
+              }
+            }
+            expect(
+              contrastRatio(resolved.accentForeground, resolved.accent),
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
+    expect(hasActiveGroundPicture({ picture: "pattern-mesh", increasedContrast: false })).toBe(
+      true,
+    );
+    expect(hasActiveGroundPicture({ picture: "pattern-mesh", increasedContrast: true })).toBe(
+      false,
+    );
   });
 
   it("resolves solid opaque surface tokens in flat mode and under Increased Contrast", () => {

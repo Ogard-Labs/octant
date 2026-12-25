@@ -126,6 +126,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "settings-outline": "gearshape",
   "shield-checkmark-outline": "checkmark.shield",
   "shield-outline": "shield",
+  "shuffle-outline": "shuffle",
   sparkles: "sparkles",
   "sparkles-outline": "sparkles",
   "speedometer-outline": "gauge",
@@ -136,6 +137,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "terminal-outline": "terminal",
   "ticket-outline": "ticket",
   "time-outline": "clock",
+  "trash-outline": "trash",
   "warning-outline": "exclamationmark.triangle",
   "wifi-outline": "wifi",
 };

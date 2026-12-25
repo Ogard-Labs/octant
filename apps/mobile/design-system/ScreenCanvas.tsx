@@ -1,9 +1,14 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { DEFAULT_EFFECT, type GroundEffect, type GroundPicture } from "./groundPrint";
+import {
+  DEFAULT_EFFECT,
+  isGroundPattern,
+  type GroundEffect,
+  type GroundPicture,
+} from "./groundPrint";
 import { pictureSource } from "./groundPictures";
-import { PrintedGround } from "./PrintedGround";
+import { PrintedGround, type PrintedGroundPalette } from "./PrintedGround";
 import { themeAtmosphereOpacity } from "./themeAtmospheres";
 import { hasActiveGroundPicture } from "./tokens";
 import { useTheme } from "./theme";
@@ -72,7 +77,15 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     !inheritRootGround && active && picture === "custom" && props.customImageUri !== undefined
       ? { uri: props.customImageUri }
       : undefined;
+  const proceduralPattern =
+    !inheritRootGround && active && isGroundPattern(picture) ? picture : undefined;
   const bundledSource = !inheritRootGround && active ? pictureSource(picture, scheme) : undefined;
+  const groundPalette: PrintedGroundPalette = {
+    base: colors.canvas,
+    accent: colors.accent,
+    secondary: colors.sidebar,
+    dark: scheme === "dark",
+  };
   const atmosphereOpacity = themeAtmosphereOpacity[scheme];
   const stageVeil = reduceTransparency ? colors.stageVeilDense : colors.stageVeil;
   const content = <View style={styles.content}>{props.children}</View>;
@@ -96,6 +109,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           >
             <PrintedGround
               effect={effect}
+              palette={groundPalette}
               source={customSource}
               testID="mobile-canvas-custom-image"
             />
@@ -122,6 +136,34 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
             </>
           ) : null}
         </>
+      ) : proceduralPattern !== undefined ? (
+        <>
+          <View style={StyleSheet.absoluteFill}>
+            <PrintedGround
+              effect={effect}
+              palette={groundPalette}
+              pattern={proceduralPattern}
+              testID={`mobile-canvas-picture-${proceduralPattern}`}
+            />
+          </View>
+          {veilMode === "stage" ? (
+            <>
+              <View
+                pointerEvents="none"
+                style={[styles.veil, { backgroundColor: stageVeil }]}
+                testID="mobile-canvas-reading-veil"
+              />
+              <LinearGradient
+                colors={[colors.atmosphereScrimStart, "transparent", colors.atmosphereScrimEnd]}
+                end={{ x: 0.5, y: 1 }}
+                pointerEvents="none"
+                start={{ x: 0.2, y: 0 }}
+                style={StyleSheet.absoluteFill}
+                testID="mobile-canvas-gradient"
+              />
+            </>
+          ) : null}
+        </>
       ) : bundledSource !== undefined ? (
         <>
           <View
@@ -141,6 +183,7 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
           >
             <PrintedGround
               effect={effect}
+              palette={groundPalette}
               source={bundledSource}
               testID={`mobile-canvas-picture-${picture}`}
             />

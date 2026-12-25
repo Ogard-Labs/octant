@@ -11,6 +11,9 @@ const state = vi.hoisted(() => {
   return {
     preferences: {} as AppearancePreferences,
     setThemePresetId: vi.fn(async () => undefined),
+    saveCustomTheme: vi.fn(async () => undefined),
+    selectCustomTheme: vi.fn(async () => undefined),
+    deleteCustomTheme: vi.fn(async () => undefined),
     setSurfaceStyle: vi.fn(async () => undefined),
     setAccentStyle: vi.fn(async () => undefined),
     setColorSchemePreference: vi.fn(async () => undefined),
@@ -36,6 +39,9 @@ vi.mock("./AppearanceContext", () => ({
     preferences: state.preferences,
     ready: true,
     setThemePresetId: state.setThemePresetId,
+    saveCustomTheme: state.saveCustomTheme,
+    selectCustomTheme: state.selectCustomTheme,
+    deleteCustomTheme: state.deleteCustomTheme,
     setSurfaceStyle: state.setSurfaceStyle,
     setAccentStyle: state.setAccentStyle,
     setColorSchemePreference: state.setColorSchemePreference,
@@ -55,6 +61,14 @@ vi.mock("./AppearanceContext", () => ({
 }));
 vi.mock("./PairedTheme", () => ({
   ThemeSourceSection: () => null,
+}));
+vi.mock("../ui/BottomSheet", () => ({
+  BottomSheet: (props: {
+    readonly visible: boolean;
+    readonly testID?: string;
+    readonly children?: ReactNode;
+  }) =>
+    props.visible ? createElement("div", { "data-testid": props.testID }, props.children) : null,
 }));
 vi.mock("../ui/SegmentedControl", () => ({
   SegmentedControl: (props: {
@@ -151,5 +165,49 @@ describe("AppearanceBackgroundPanel", () => {
         ?.getAttribute("data-selected"),
     ).toBe("mono");
     hc.remove();
+  });
+
+  it("opens the Theme Studio, lets users pick colors, patterns, and effects, and saves a custom theme", async () => {
+    const host = renderPanel({});
+    expect(host.querySelector('[data-testid="mobile-appearance-preset-aurora"]')).not.toBeNull();
+    expect(
+      host.querySelector('[data-testid="mobile-appearance-picture-pattern-mesh"]'),
+    ).not.toBeNull();
+    expect(host.querySelector('[data-testid="mobile-appearance-effect-halftone"]')).not.toBeNull();
+
+    const createBtn = host.querySelector<HTMLElement>(
+      '[data-testid="mobile-appearance-create-theme"]',
+    );
+    expect(createBtn).not.toBeNull();
+    act(() => {
+      createBtn?.click();
+    });
+    expect(host.querySelector('[data-testid="mobile-theme-builder-sheet"]')).not.toBeNull();
+
+    act(() => {
+      host.querySelector<HTMLElement>('[data-testid="mobile-theme-builder-tone-plum"]')?.click();
+      host.querySelector<HTMLElement>('[data-testid="mobile-theme-builder-accent-pink"]')?.click();
+      host
+        .querySelector<HTMLElement>('[data-testid="mobile-theme-builder-pattern-pattern-topo"]')
+        ?.click();
+      host
+        .querySelector<HTMLElement>('[data-testid="mobile-theme-builder-effect-halftone"]')
+        ?.click();
+    });
+    await act(async () => {
+      host.querySelector<HTMLElement>('[data-testid="mobile-theme-builder-save"]')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(state.saveCustomTheme).toHaveBeenCalledTimes(1);
+    expect(state.saveCustomTheme).toHaveBeenCalledWith(
+      expect.objectContaining({
+        surfaceTone: "plum",
+        accent: "pink",
+        picture: "pattern-topo",
+        effect: expect.objectContaining({ kind: "halftone" }),
+      }),
+    );
+    host.remove();
   });
 });

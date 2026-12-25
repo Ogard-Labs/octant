@@ -1,17 +1,28 @@
 import {
   DEFAULT_THEME_SETTINGS,
   decodeThemeSettings,
+  type ThemePresetId,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { resolveEffectiveTokens, type ResolvedTheme } from "@octant/theme/fallback";
-import { contrastRatio } from "@octant/theme/color";
+import { contrastRatio, oklchToHex } from "@octant/theme/color";
 import { mixHex, readableAccent, readableText } from "@octant/theme/contrast";
 import { THEME_PRESETS, type ThemePreset } from "@octant/theme";
 import { withAlpha } from "./tone";
-import { getDefaultToken, MONO_STYLE_TOKENS } from "@octant/theme/tokens";
+import {
+  DEFAULT_DARK_TOKENS,
+  DEFAULT_LIGHT_TOKENS,
+  getDefaultToken,
+  MONO_STYLE_TOKENS,
+} from "@octant/theme/tokens";
 import type { GroundPicture } from "./groundPrint";
 import type {
   AccentStylePreference,
+  CustomAccentId,
+  CustomSurfaceToneId,
+  CustomTintStrength,
+  MobileCustomTheme,
+  MobileExtendedPresetId,
   MobileThemePresetId,
   SurfaceStylePreference,
 } from "./themeTypes";
@@ -32,15 +43,587 @@ export function hasActiveGroundPicture(input: {
   return true;
 }
 
-/** Built-in dual-mode presets the phone offers locally in Appearance settings. */
-export const MOBILE_THEME_PRESETS: ReadonlyArray<ThemePreset> = THEME_PRESETS.filter(
-  (preset) => preset.supportedModes.includes("light") && preset.supportedModes.includes("dark"),
+export interface CustomSurfaceToneOption {
+  readonly id: CustomSurfaceToneId;
+  readonly label: string;
+  readonly hue: number;
+  /** True-black OLED surfaces in dark mode. */
+  readonly oled?: boolean;
+  /** Base chroma multiplier (`0` stays pure neutral graphite). */
+  readonly baseChroma: number;
+  readonly swatchDark: string;
+  readonly swatchLight: string;
+}
+
+export interface CustomAccentOption {
+  readonly id: CustomAccentId;
+  readonly label: string;
+  readonly hue: number;
+  readonly chroma: number;
+  readonly mono?: boolean;
+  readonly dotDark: string;
+  readonly dotLight: string;
+}
+
+/** Surface tone families available in the mobile Theme Studio. */
+export const CUSTOM_SURFACE_TONES: readonly [
+  CustomSurfaceToneOption,
+  ...CustomSurfaceToneOption[],
+] = [
+  {
+    id: "neutral",
+    label: "Graphite",
+    hue: 255,
+    baseChroma: 0,
+    swatchDark: "#141519",
+    swatchLight: "#f4f5f7",
+  },
+  {
+    id: "oled",
+    label: "OLED",
+    hue: 250,
+    oled: true,
+    baseChroma: 0,
+    swatchDark: "#000000",
+    swatchLight: "#ffffff",
+  },
+  {
+    id: "midnight",
+    label: "Midnight",
+    hue: 252,
+    baseChroma: 1.4,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.036, h: 252 }),
+    swatchLight: oklchToHex({ l: 0.945, c: 0.018, h: 252 }),
+  },
+  {
+    id: "ocean",
+    label: "Ocean",
+    hue: 215,
+    baseChroma: 1.4,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.034, h: 215 }),
+    swatchLight: oklchToHex({ l: 0.945, c: 0.018, h: 215 }),
+  },
+  {
+    id: "teal",
+    label: "Abyssal",
+    hue: 188,
+    baseChroma: 1.4,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.032, h: 188 }),
+    swatchLight: oklchToHex({ l: 0.945, c: 0.017, h: 188 }),
+  },
+  {
+    id: "pine",
+    label: "Forest",
+    hue: 152,
+    baseChroma: 1.35,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.032, h: 152 }),
+    swatchLight: oklchToHex({ l: 0.945, c: 0.016, h: 152 }),
+  },
+  {
+    id: "sage",
+    label: "Matcha",
+    hue: 125,
+    baseChroma: 1.25,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.028, h: 125 }),
+    swatchLight: oklchToHex({ l: 0.948, c: 0.016, h: 125 }),
+  },
+  {
+    id: "espresso",
+    label: "Espresso",
+    hue: 62,
+    baseChroma: 1.35,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.028, h: 62 }),
+    swatchLight: oklchToHex({ l: 0.95, c: 0.018, h: 62 }),
+  },
+  {
+    id: "crimson",
+    label: "Garnet",
+    hue: 18,
+    baseChroma: 1.45,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.038, h: 18 }),
+    swatchLight: oklchToHex({ l: 0.945, c: 0.018, h: 18 }),
+  },
+  {
+    id: "plum",
+    label: "Velvet",
+    hue: 332,
+    baseChroma: 1.45,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.038, h: 332 }),
+    swatchLight: oklchToHex({ l: 0.945, c: 0.018, h: 332 }),
+  },
+  {
+    id: "indigo",
+    label: "Amethyst",
+    hue: 288,
+    baseChroma: 1.5,
+    swatchDark: oklchToHex({ l: 0.21, c: 0.042, h: 288 }),
+    swatchLight: oklchToHex({ l: 0.945, c: 0.018, h: 288 }),
+  },
+  {
+    id: "slate",
+    label: "Glacier",
+    hue: 230,
+    baseChroma: 0.85,
+    swatchDark: oklchToHex({ l: 0.22, c: 0.018, h: 230 }),
+    swatchLight: oklchToHex({ l: 0.95, c: 0.011, h: 230 }),
+  },
+];
+
+/** Accent colors available in the mobile Theme Studio (all WCAG-checked at render time). */
+export const CUSTOM_ACCENT_OPTIONS: readonly [CustomAccentOption, ...CustomAccentOption[]] = [
+  {
+    id: "cobalt",
+    label: "Cobalt",
+    hue: 256,
+    chroma: 0.19,
+    dotDark: oklchToHex({ l: 0.72, c: 0.17, h: 256 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.18, h: 256 }),
+  },
+  {
+    id: "sky",
+    label: "Sky",
+    hue: 224,
+    chroma: 0.16,
+    dotDark: oklchToHex({ l: 0.76, c: 0.15, h: 224 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.15, h: 224 }),
+  },
+  {
+    id: "turquoise",
+    label: "Turquoise",
+    hue: 192,
+    chroma: 0.15,
+    dotDark: oklchToHex({ l: 0.78, c: 0.14, h: 192 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.13, h: 192 }),
+  },
+  {
+    id: "mint",
+    label: "Aurora",
+    hue: 168,
+    chroma: 0.16,
+    dotDark: oklchToHex({ l: 0.8, c: 0.15, h: 168 }),
+    dotLight: oklchToHex({ l: 0.47, c: 0.14, h: 168 }),
+  },
+  {
+    id: "emerald",
+    label: "Emerald",
+    hue: 148,
+    chroma: 0.17,
+    dotDark: oklchToHex({ l: 0.76, c: 0.16, h: 148 }),
+    dotLight: oklchToHex({ l: 0.46, c: 0.15, h: 148 }),
+  },
+  {
+    id: "lime",
+    label: "Matcha",
+    hue: 124,
+    chroma: 0.16,
+    dotDark: oklchToHex({ l: 0.8, c: 0.15, h: 124 }),
+    dotLight: oklchToHex({ l: 0.47, c: 0.14, h: 124 }),
+  },
+  {
+    id: "amber",
+    label: "Amber",
+    hue: 84,
+    chroma: 0.16,
+    dotDark: oklchToHex({ l: 0.8, c: 0.15, h: 84 }),
+    dotLight: oklchToHex({ l: 0.5, c: 0.14, h: 84 }),
+  },
+  {
+    id: "marigold",
+    label: "Marigold",
+    hue: 64,
+    chroma: 0.17,
+    dotDark: oklchToHex({ l: 0.78, c: 0.16, h: 64 }),
+    dotLight: oklchToHex({ l: 0.49, c: 0.15, h: 64 }),
+  },
+  {
+    id: "orange",
+    label: "Tangerine",
+    hue: 46,
+    chroma: 0.18,
+    dotDark: oklchToHex({ l: 0.76, c: 0.17, h: 46 }),
+    dotLight: oklchToHex({ l: 0.49, c: 0.16, h: 46 }),
+  },
+  {
+    id: "copper",
+    label: "Copper",
+    hue: 38,
+    chroma: 0.13,
+    dotDark: oklchToHex({ l: 0.74, c: 0.13, h: 38 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.13, h: 38 }),
+  },
+  {
+    id: "coral",
+    label: "Coral",
+    hue: 26,
+    chroma: 0.17,
+    dotDark: oklchToHex({ l: 0.74, c: 0.16, h: 26 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.16, h: 26 }),
+  },
+  {
+    id: "crimson",
+    label: "Crimson",
+    hue: 16,
+    chroma: 0.19,
+    dotDark: oklchToHex({ l: 0.71, c: 0.18, h: 16 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.18, h: 16 }),
+  },
+  {
+    id: "rose",
+    label: "Sakura",
+    hue: 354,
+    chroma: 0.17,
+    dotDark: oklchToHex({ l: 0.76, c: 0.15, h: 354 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.16, h: 354 }),
+  },
+  {
+    id: "pink",
+    label: "Magenta",
+    hue: 332,
+    chroma: 0.18,
+    dotDark: oklchToHex({ l: 0.75, c: 0.17, h: 332 }),
+    dotLight: oklchToHex({ l: 0.48, c: 0.17, h: 332 }),
+  },
+  {
+    id: "violet",
+    label: "Violet",
+    hue: 296,
+    chroma: 0.18,
+    dotDark: oklchToHex({ l: 0.75, c: 0.17, h: 296 }),
+    dotLight: oklchToHex({ l: 0.47, c: 0.17, h: 296 }),
+  },
+  {
+    id: "indigo",
+    label: "Indigo",
+    hue: 274,
+    chroma: 0.18,
+    dotDark: oklchToHex({ l: 0.74, c: 0.17, h: 274 }),
+    dotLight: oklchToHex({ l: 0.47, c: 0.17, h: 274 }),
+  },
+  {
+    id: "mono",
+    label: "Mono",
+    hue: 255,
+    chroma: 0,
+    mono: true,
+    dotDark: "#e5e5ea",
+    dotLight: "#2c2c2e",
+  },
+];
+
+const TINT_STRENGTH_FACTOR: Readonly<Record<CustomTintStrength, number>> = {
+  subtle: 0.65,
+  balanced: 1.25,
+  rich: 2.0,
+};
+
+export function isCustomSurfaceToneId(value: unknown): value is CustomSurfaceToneId {
+  return typeof value === "string" && CUSTOM_SURFACE_TONES.some((tone) => tone.id === value);
+}
+
+export function isCustomAccentId(value: unknown): value is CustomAccentId {
+  return typeof value === "string" && CUSTOM_ACCENT_OPTIONS.some((accent) => accent.id === value);
+}
+
+export function isCustomTintStrength(value: unknown): value is CustomTintStrength {
+  return value === "subtle" || value === "balanced" || value === "rich";
+}
+
+interface MobileOklchSpec {
+  readonly surfaceHue: number;
+  readonly accentHue: number;
+  readonly accentChroma: number;
+  readonly surfaceScale: number;
+  readonly oled?: boolean;
+  readonly mono?: boolean;
+}
+
+function buildOklchRoleTokens(mode: ThemeScheme, spec: MobileOklchSpec): Record<string, string> {
+  const hue = spec.surfaceHue;
+  const lean = spec.surfaceScale;
+  const c = (l: number, chroma: number) => oklchToHex({ l, c: chroma * lean, h: hue });
+  const accentHex = (l: number) =>
+    oklchToHex({ l, c: spec.mono ? 0 : spec.accentChroma, h: spec.accentHue });
+
+  if (mode === "light") {
+    const appBg = spec.oled ? "#f7f7f8" : c(0.96, 0.009);
+    const sidebarBg = spec.oled ? "#f0f1f4" : c(0.942, 0.012);
+    const workspaceBg = spec.oled ? "#ffffff" : c(0.992, 0.004);
+    const accent = spec.mono ? "#1f2024" : accentHex(0.47);
+    return {
+      ...DEFAULT_LIGHT_TOKENS,
+      "app-background": appBg,
+      chrome: appBg,
+      sidebar: sidebarBg,
+      workspace: workspaceBg,
+      floating: spec.oled ? "#ffffff" : c(0.985, 0.006),
+      control: spec.oled ? "#ededf0" : c(0.935, 0.012),
+      "control-hover": spec.oled ? "#e4e4e8" : c(0.908, 0.014),
+      "control-pressed": spec.oled ? "#dadadf" : c(0.88, 0.016),
+      border: spec.oled ? "#dcdce0" : c(0.885, 0.014),
+      "border-strong": spec.oled ? "#bcbcc2" : c(0.76, 0.016),
+      "divider-strong": c(0.54, 0.018),
+      "text-strong": c(0.22, 0.014),
+      "text-primary": c(0.36, 0.014),
+      "text-secondary": c(0.44, 0.015),
+      "text-muted": c(0.51, 0.014),
+      "text-faint": c(0.68, 0.012),
+      selection: spec.oled ? "#e4e6eb" : c(0.915, 0.024),
+      accent,
+      "accent-text": accent,
+      "focus-ring": accent,
+      "accent-foreground":
+        contrastRatio("#ffffff", accent) >= contrastRatio("#141414", accent)
+          ? "#ffffff"
+          : "#141414",
+      "primary-foreground":
+        contrastRatio("#ffffff", accent) >= contrastRatio("#141414", accent)
+          ? "#ffffff"
+          : "#141414",
+    };
+  }
+
+  const accent = spec.mono ? "#e8e8ec" : accentHex(0.76);
+  const accentFg =
+    contrastRatio("#141414", accent) >= contrastRatio("#ffffff", accent) ? "#141414" : "#ffffff";
+  if (spec.oled) {
+    return {
+      ...DEFAULT_DARK_TOKENS,
+      "app-background": "#000000",
+      chrome: "#050506",
+      sidebar: "#000000",
+      workspace: "#070709",
+      floating: "#131317",
+      control: "#1b1b21",
+      "control-hover": "#24242c",
+      "control-pressed": "#2d2d37",
+      border: "#282831",
+      "border-strong": "#3e3e4b",
+      "divider-strong": "#737384",
+      "text-strong": "#f3f4f6",
+      "text-primary": "#d5d7dd",
+      "text-secondary": "#a3a7b2",
+      "text-muted": "#8e939f",
+      "text-faint": "#646874",
+      selection: "#262730",
+      accent,
+      "accent-text": accent,
+      "focus-ring": accent,
+      "accent-foreground": accentFg,
+      "primary-foreground": accentFg,
+    };
+  }
+
+  return {
+    ...DEFAULT_DARK_TOKENS,
+    "app-background": c(0.145, 0.015),
+    chrome: c(0.155, 0.016),
+    sidebar: c(0.132, 0.015),
+    workspace: c(0.172, 0.017),
+    floating: c(0.222, 0.019),
+    control: c(0.262, 0.021),
+    "control-hover": c(0.302, 0.022),
+    "control-pressed": c(0.34, 0.023),
+    border: c(0.305, 0.022),
+    "border-strong": c(0.415, 0.023),
+    "divider-strong": c(0.61, 0.02),
+    "text-strong": c(0.925, 0.008),
+    "text-primary": c(0.84, 0.01),
+    "text-secondary": c(0.71, 0.012),
+    "text-muted": c(0.65, 0.012),
+    "text-faint": c(0.5, 0.011),
+    selection: c(0.295, 0.032),
+    accent,
+    "accent-text": accent,
+    "focus-ring": accent,
+    "accent-foreground": accentFg,
+    "primary-foreground": accentFg,
+  };
+}
+
+interface ExtendedMobilePresetSpec {
+  readonly id: MobileExtendedPresetId;
+  readonly displayName: string;
+  readonly description: string;
+  readonly surfaceHue: number;
+  readonly accentHue: number;
+  readonly accentChroma: number;
+  readonly surfaceScale: number;
+}
+
+const EXTENDED_PRESET_SPECS: ReadonlyArray<ExtendedMobilePresetSpec> = [
+  {
+    id: "aurora",
+    displayName: "Aurora",
+    description: "Midnight emerald-teal surfaces with luminous aurora mint.",
+    surfaceHue: 176,
+    accentHue: 164,
+    accentChroma: 0.16,
+    surfaceScale: 1.85,
+  },
+  {
+    id: "cobalt",
+    displayName: "Cobalt",
+    description: "Deep sapphire-navy surfaces with electric cobalt highlights.",
+    surfaceHue: 254,
+    accentHue: 256,
+    accentChroma: 0.19,
+    surfaceScale: 2.0,
+  },
+  {
+    id: "crimson",
+    displayName: "Crimson",
+    description: "Rich garnet-charcoal surfaces with vivid ruby crimson.",
+    surfaceHue: 16,
+    accentHue: 16,
+    accentChroma: 0.19,
+    surfaceScale: 1.9,
+  },
+  {
+    id: "amber",
+    displayName: "Amber",
+    description: "Warm roasted-espresso surfaces with radiant golden amber.",
+    surfaceHue: 66,
+    accentHue: 82,
+    accentChroma: 0.16,
+    surfaceScale: 1.7,
+  },
+  {
+    id: "violet",
+    displayName: "Violet",
+    description: "Deep amethyst-indigo surfaces with glowing electric violet.",
+    surfaceHue: 290,
+    accentHue: 296,
+    accentChroma: 0.18,
+    surfaceScale: 2.0,
+  },
+  {
+    id: "forest",
+    displayName: "Forest",
+    description: "Deep evergreen pine surfaces with crisp emerald leaf.",
+    surfaceHue: 150,
+    accentHue: 146,
+    accentChroma: 0.17,
+    surfaceScale: 1.85,
+  },
+  {
+    id: "marigold",
+    displayName: "Marigold",
+    description: "Warm terracotta-umber surfaces with bright marigold orange.",
+    surfaceHue: 44,
+    accentHue: 54,
+    accentChroma: 0.18,
+    surfaceScale: 1.8,
+  },
+  {
+    id: "sakura",
+    displayName: "Sakura",
+    description: "Velvet plum-rose surfaces with soft cherry blossom pink.",
+    surfaceHue: 344,
+    accentHue: 350,
+    accentChroma: 0.16,
+    surfaceScale: 1.9,
+  },
+  {
+    id: "turquoise",
+    displayName: "Turquoise",
+    description: "Abyssal ocean-cyan surfaces with crisp turquoise highlights.",
+    surfaceHue: 200,
+    accentHue: 192,
+    accentChroma: 0.15,
+    surfaceScale: 1.9,
+  },
+  {
+    id: "copper",
+    displayName: "Copper",
+    description: "Smoked bronze surfaces with burnished copper-coral.",
+    surfaceHue: 34,
+    accentHue: 32,
+    accentChroma: 0.15,
+    surfaceScale: 1.75,
+  },
+  {
+    id: "nordic",
+    displayName: "Nordic",
+    description: "Polar glacier-slate surfaces with crisp arctic sky blue.",
+    surfaceHue: 224,
+    accentHue: 214,
+    accentChroma: 0.15,
+    surfaceScale: 1.6,
+  },
+  {
+    id: "matcha",
+    displayName: "Matcha",
+    description: "Earthy dark tea-moss surfaces with bright matcha lime.",
+    surfaceHue: 124,
+    accentHue: 124,
+    accentChroma: 0.16,
+    surfaceScale: 1.7,
+  },
+];
+
+const EXTENDED_PRESET_MAP: ReadonlyMap<string, ThemePreset> = new Map(
+  EXTENDED_PRESET_SPECS.map((spec) => [
+    spec.id,
+    {
+      id: spec.id as ThemePresetId,
+      displayName: spec.displayName,
+      description: spec.description,
+      supportedModes: ["light", "dark"] as const,
+      tokens: {
+        light: buildOklchRoleTokens("light", {
+          surfaceHue: spec.surfaceHue,
+          accentHue: spec.accentHue,
+          accentChroma: spec.accentChroma,
+          surfaceScale: spec.surfaceScale,
+        }),
+        dark: buildOklchRoleTokens("dark", {
+          surfaceHue: spec.surfaceHue,
+          accentHue: spec.accentHue,
+          accentChroma: spec.accentChroma,
+          surfaceScale: spec.surfaceScale,
+        }),
+      },
+    } satisfies ThemePreset,
+  ]),
 );
+
+/** Built-in dual-mode presets the phone offers locally in Appearance settings. */
+export const MOBILE_THEME_PRESETS: ReadonlyArray<ThemePreset> = [
+  ...THEME_PRESETS.filter(
+    (preset) => preset.supportedModes.includes("light") && preset.supportedModes.includes("dark"),
+  ),
+  ...EXTENDED_PRESET_MAP.values(),
+];
 
 export function isMobileThemePresetId(value: unknown): value is MobileThemePresetId {
   return (
     typeof value === "string" && MOBILE_THEME_PRESETS.some((preset) => String(preset.id) === value)
   );
+}
+
+function resolveCustomThemeTokens(
+  scheme: ThemeScheme,
+  customTheme: MobileCustomTheme,
+): { readonly resolved: Pick<ResolvedTheme, "tokens">; readonly mono: boolean } {
+  const tone =
+    CUSTOM_SURFACE_TONES.find((entry) => entry.id === customTheme.surfaceTone) ??
+    CUSTOM_SURFACE_TONES[0];
+  const accent =
+    CUSTOM_ACCENT_OPTIONS.find((entry) => entry.id === customTheme.accent) ??
+    CUSTOM_ACCENT_OPTIONS[0];
+  const strength = TINT_STRENGTH_FACTOR[customTheme.tintStrength];
+  const tokens = buildOklchRoleTokens(scheme, {
+    surfaceHue: tone.hue,
+    accentHue: accent.hue,
+    accentChroma: accent.chroma,
+    surfaceScale: tone.baseChroma * strength,
+    ...(tone.oled ? { oled: true } : {}),
+    ...(accent.mono ? { mono: true } : {}),
+  });
+  return {
+    resolved: { tokens },
+    mono: accent.mono === true,
+  };
 }
 
 export type ThemeColors = {
@@ -166,6 +749,7 @@ export type ThemeColors = {
 
 export interface ThemeColorOptions {
   readonly presetId?: MobileThemePresetId | undefined;
+  readonly customTheme?: MobileCustomTheme | undefined;
   readonly increasedContrast?: boolean | undefined;
   readonly surfaceStyle?: SurfaceStylePreference | undefined;
 }
@@ -189,7 +773,7 @@ function pickContrastInk(background: string, darkInk: string, lightInk: string):
 function resolveMobileColors(
   scheme: ThemeScheme,
   accentStyle: AccentStylePreference,
-  resolved?: ResolvedTheme,
+  resolved?: Pick<ResolvedTheme, "tokens">,
   increasedContrast = false,
   surfaceStyle: SurfaceStylePreference = "glass",
 ): ThemeColors {
@@ -407,8 +991,20 @@ export function colorsForScheme(
     return resolveMobileColors(scheme, effectiveAccent, resolved, increasedContrast, surfaceStyle);
   }
 
+  if (options?.customTheme !== undefined) {
+    const { resolved, mono } = resolveCustomThemeTokens(scheme, options.customTheme);
+    const effectiveAccent: AccentStylePreference =
+      mono || accentStyle === "mono" || increasedContrast ? "mono" : "colour";
+    return resolveMobileColors(scheme, effectiveAccent, resolved, increasedContrast, surfaceStyle);
+  }
+
   const presetId = options?.presetId;
   if (presetId !== undefined && presetId !== "system") {
+    const extended = EXTENDED_PRESET_MAP.get(presetId);
+    if (extended !== undefined) {
+      const tokens = extended.tokens[scheme] ?? {};
+      return resolveMobileColors(scheme, accentStyle, { tokens }, increasedContrast, surfaceStyle);
+    }
     const localSettings = decodeThemeSettings({
       ...DEFAULT_THEME_SETTINGS,
       mode: scheme,
