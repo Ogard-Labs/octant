@@ -126,7 +126,7 @@ export function createHubPushDeliveryTransport(
         return { kind: "failed", retryable: false, category: "delivery-unconfirmed" };
       if (handed.status === "forwarded" && handed.answer.outcome === "accepted")
         return { kind: "delivered" };
-      if (input.current?.() === false) return withdrawn;
+      if (handed.status === "withdrawn" || input.current?.() === false) return withdrawn;
       if (handed.status === "forwarded") {
         const result = classifyHubOutcome(handed.answer.outcome);
         if (result.kind === "failed" && result.category === "provider-unavailable") {
@@ -159,7 +159,7 @@ function classifyHubOutcome(outcome: HubPushDeliveryOutcome): PushDeliverySendRe
 
 /** The hub could not or would not send, and this host cannot send itself: not sent, as a failure. */
 function notSent(
-  handed: Exclude<PushHandoffResult, { status: "forwarded" }>,
+  handed: Exclude<PushHandoffResult, { status: "forwarded" | "withdrawn" }>,
 ): PushDeliverySendResult {
   if (handed.status === "unreachable") {
     return { kind: "failed", retryable: true, category: "hub-unreachable" };

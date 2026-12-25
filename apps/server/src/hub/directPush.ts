@@ -66,7 +66,7 @@ export function createDirectPush(
     granted: () => !!links.pushSender() || legacy.granted(),
     async hand(delivery, current = () => true) {
       const peer = selected();
-      if (!peer) return legacy.hand(delivery);
+      if (!peer) return legacy.hand(delivery, current);
       if (
         hostOf(delivery) !== String(options.identity().hostId) ||
         Buffer.byteLength(JSON.stringify(delivery)) > HUB_PUSH_BODY_MAX_BYTES

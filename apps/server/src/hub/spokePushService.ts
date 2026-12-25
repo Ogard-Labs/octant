@@ -40,6 +40,7 @@ export interface SpokePushOptions {
 
 export type PushHandoffResult =
   | { readonly status: "forwarded"; readonly answer: HubPushAnswer }
+  | { readonly status: "withdrawn" }
   /** This spoke does not hand its notifications on right now; it sends them itself. */
   | { readonly status: "not-handed"; readonly reason: "not-granted" | "no-coordinator" }
   | { readonly status: "unreachable" }
@@ -83,7 +84,7 @@ export class SpokePushService {
   }
 
   /** Hands one checked v2 delivery request to the hub, or to the standby this spoke follows. */
-  async hand(delivery: HubPushHandoffV2): Promise<PushHandoffResult> {
+  async hand(delivery: HubPushHandoffV2, current = () => true): Promise<PushHandoffResult> {
     const link = this.#options.state.load().link;
     if (link === undefined || !this.granted())
       return { status: "not-handed", reason: "not-granted" };
@@ -98,10 +99,12 @@ export class SpokePushService {
         return { status: "not-handed", reason: "no-coordinator" };
       }
     }
+    // The request can settle during the failover probe or while the pinned link opens.
+    if (!current()) return { status: "withdrawn" };
     const identity = this.#options.identity();
     const answer = await sendHubLinkRequest({
       transport: this.#options.transport,
-      target: { origin: target.origin, pin: listenerPinFromDigest(target.pin) },
+      target: { origin: target.origin, pin: listenerPinFromDigest(target.pin), current },
       signHostPayload: identity.signing.signHostPayload,
       senderMemberId: String(link.selfMemberId),
       recipientMemberId: target.memberId,

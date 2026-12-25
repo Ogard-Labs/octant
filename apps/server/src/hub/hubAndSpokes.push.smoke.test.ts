@@ -5,7 +5,7 @@
 // handoffs are refused with `update-member`.
 
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeEventActor } from "@octant/contracts";
 import { decodeStableHostId, type HubGrant, type UtcTimestamp } from "@octant/contracts";
 import { buildPushAlert } from "@octant/domain/push-notification-policy";
@@ -123,6 +123,23 @@ async function startPair(
   return { network, clock, hub, laptop };
 }
 
+async function enableDirectSender(host: HubTestHost) {
+  const privateKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+    .privateKey.export({ type: "pkcs8", format: "pem" })
+    .toString();
+  await host.directPush.storeCredential(
+    {
+      platform: "ios",
+      keyId: "ABCDE12345",
+      teamId: "TEAM123456",
+      bundleId: "com.example.octant",
+      privateKey,
+    },
+    window,
+  );
+  host.directPush.setEnabled(true, window);
+}
+
 describe("phone notifications via an independent computer", () => {
   const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
   const destination = { deviceId: "phone", platform: "ios", token: "fixture-phone-token" } as const;
@@ -146,22 +163,6 @@ describe("phone notifications via an independent computer", () => {
       actor,
       () => true,
     );
-  }
-  async function enable(host: HubTestHost) {
-    const privateKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
-      .privateKey.export({ type: "pkcs8", format: "pem" })
-      .toString();
-    await host.directPush.storeCredential(
-      {
-        platform: "ios",
-        keyId: "ABCDE12345",
-        teamId: "TEAM123456",
-        bundleId: "com.example.octant",
-        privateKey,
-      },
-      window,
-    );
-    host.directPush.setEnabled(true, window);
   }
   it("uses one mutually approved sender without thread access, with direct fallback if the sender is offline", async () => {
     const network = new HubTestNetwork(),
@@ -204,7 +205,7 @@ describe("phone notifications via an independent computer", () => {
     expect((await link(owner, sender, "usePush")).status).toBe("saved");
     expect((await link(owner, other, "usePush")).status).toBe("refused");
     expect(owner.direct.senders.listFullMembers()).toEqual([]);
-    await enable(sender);
+    await enableDirectSender(sender);
     expect(await owner.phoneStatus()).toMatchObject({ status: "unavailable" });
     expect(await deliver()).toMatchObject({ kind: "failed" });
     expect(sender.directSent).toHaveLength(0);
@@ -224,7 +225,7 @@ describe("phone notifications via an independent computer", () => {
     expect(offered.length).toBeGreaterThan(0);
     expect(JSON.stringify(offered)).not.toMatch(/fixture-phone-token|Review/);
     expect(JSON.stringify(sender.records)).not.toContain(destination.token);
-    await enable(owner);
+    await enableDirectSender(owner);
     network.stop(sender.address);
     expect(await deliver()).toEqual({ kind: "delivered" });
     expect(owner.directSent).toHaveLength(1);
@@ -269,8 +270,8 @@ describe("phone notifications via an independent computer", () => {
         return transport(target)(url, init);
       },
     });
-    await enable(owner);
-    await enable(sender);
+    await enableDirectSender(owner);
+    await enableDirectSender(sender);
     await link(owner, sender, "usePush");
     await link(sender, owner, "offerPush");
     const deliver = () =>
@@ -304,6 +305,98 @@ describe("phone notifications via an independent computer", () => {
 });
 
 describe("v2 hub direct push forwarding", () => {
+  const destination = { deviceId: "phone", platform: "ios", token: "fixture-phone-token" } as const;
+  const withdrawn = { kind: "failed", retryable: false, category: "destination-without-standing" };
+
+  it("withdraws an answered approval while checking failover and forwards a pending one once", async () => {
+    const handoffs: string[] = [];
+    const { network, clock, hub, laptop } = await startPair(
+      {},
+      {
+        failoverAfterMs: 0,
+        pushHandoffTransport: (transport) => (target) => (url, init) => {
+          if (init?.body) handoffs.push(init.body);
+          return transport(target)(url, init);
+        },
+      },
+    );
+    const standby = await start(network, clock, "Standby", 105, { failoverAfterMs: 0 });
+    await join(hub, standby);
+    const id = standby.state.load().link?.selfMemberId;
+    if (!id) throw new Error("Missing standby membership.");
+    const grant: HubGrant = { ...pushGrant, items: [...pushGrant.items, "standby"] };
+    standby.spoke.setGrant(grant, window);
+    laptop.spoke.setGrant(grant, window);
+    expect((await hub.hub.setStandbyOrder([id], window)).status).toBe("ordered");
+    await hub.push.tick();
+    standby.directPush.setEnabled(true, window);
+    network.stop(hub.address);
+    await standby.failover.tick();
+    await vi.waitFor(() =>
+      expect(laptop.spoke.status()).toMatchObject({ rosterSignedBy: "standby" }),
+    );
+
+    await enableDirectSender(laptop);
+    const message = sampleAlert(laptop.hostId);
+    let pending = true;
+    const deliver = () =>
+      laptop.pushDelivery.send({
+        destination,
+        message,
+        pendingRequest: true,
+        current: () => pending,
+      });
+    const probe = vi.spyOn(laptop.failover, "hubUnreachable");
+    const first = deliver();
+    expect(probe).toHaveBeenCalledOnce();
+    pending = false;
+    expect(await first).toEqual(withdrawn);
+    expect(handoffs).toHaveLength(0);
+    expect(standby.directSent).toHaveLength(0);
+
+    pending = true;
+    expect(await deliver()).toEqual({ kind: "delivered" });
+    const { platform, token } = destination;
+    expect(handoffs.map((body) => JSON.parse(body))).toEqual([
+      { version: 2, platform, token, message },
+    ]);
+    expect(standby.directSent).toEqual([{ platform, token, message }]);
+    expect(laptop.directSent).toHaveLength(0);
+  });
+
+  it("withdraws during the pinned dial but keeps an accepted delivery when the approval settles after dispatch", async () => {
+    let pending = true;
+    const { network, hub, laptop } = await startPair({
+      sendOutcome: () => {
+        pending = false;
+        return "accepted";
+      },
+    });
+    await enableDirectSender(laptop);
+    const message = sampleAlert(laptop.hostId);
+    const deliver = () =>
+      laptop.pushDelivery.send({
+        destination,
+        message,
+        pendingRequest: true,
+        current: () => pending,
+      });
+    const dial = network.network.dial;
+    vi.spyOn(network.network, "dial").mockImplementationOnce(async (...args) => {
+      const socket = await dial(...args);
+      pending = false;
+      return socket;
+    });
+    expect(await deliver()).toEqual(withdrawn);
+    expect(hub.directSent).toHaveLength(0);
+
+    pending = true;
+    expect(await deliver()).toEqual({ kind: "delivered" });
+    expect(pending).toBe(false);
+    expect(hub.directSent).toHaveLength(1);
+    expect(laptop.directSent).toHaveLength(0);
+  });
+
   it("forwards a spoke's checked v2 message directly through the hub's own sender", async () => {
     const { hub, laptop } = await startPair();
     const message = sampleAlert(laptop.hostId, "Ship release");
