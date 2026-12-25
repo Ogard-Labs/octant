@@ -60,23 +60,17 @@ describe("CI changes", () => {
 });
 
 describe("pull request checks", () => {
-  it.each([
-    [["apps/web/src/App.test.tsx"], []],
-    [["apps/server/src/server.test.ts"], []],
-    [["apps/web/vitest.config.ts"], ["web"]],
-    [["apps/server/src/nodeServe.ts"], ["server"]],
-    [["apps/server/src/serveRuntime.ts"], ["server"]],
-    [["apps/server/src/persistence/sqlitePort.ts"], ["server"]],
-    [["apps/mobile/src/App.tsx"], []],
-    [
-      ["apps/server/src/process/launch.ts", "apps/web/src/App.tsx"],
-      ["web", "server"],
-    ],
-    [[], ["web", "server"]],
-  ])("runs each affected Node 26 suite independently for %j", (files, suites) => {
-    const scope = selectCiScope(files);
-    expect(scope.nodeSuites).toEqual(suites);
-    expect(scope.jobs.includes("node-compatibility")).toBe(suites.length > 0);
+  it("leaves the second Node to the merge queue, except where the changes cannot be read", () => {
+    for (const path of [
+      "apps/server/src/nodeServe.ts",
+      "apps/server/src/persistence/sqlitePort.ts",
+      "apps/web/vite.config.ts",
+      "scripts/run-verification.ts",
+      "bun.lock",
+    ]) {
+      expect(selectCiScope([path]).jobs, path).not.toContain("node-compatibility");
+    }
+    expect(selectCiScope([]).jobs).toContain("node-compatibility");
   });
 
   it("still runs the affected unit suites when only their tests change", () => {
@@ -145,6 +139,11 @@ describe("pull request checks", () => {
     for (const path of [
       "scripts/native/canvas-smoke-control.swift",
       "scripts/seed-canvas-fixtures.ts",
+      // The screens the Canvas check walks through.
+      "apps/web/src/canvas/CanvasWorkspaceTab.tsx",
+      "apps/web/src/settings/GitHubConnectionSettings.tsx",
+      "apps/web/src/shell/SettingsView.tsx",
+      "apps/web/src/shell/ShellSettingsSurface.tsx",
     ]) {
       expect(selectCiScope([path]).packaged, path).toEqual(["canvas"]);
     }
@@ -160,7 +159,14 @@ describe("pull request checks", () => {
     ]) {
       expect(selectCiScope(paths).packaged, paths[0]).toEqual(["browser", "canvas"]);
     }
-    expect(selectCiScope(["docs/architecture.md"]).packaged).toEqual([]);
+    for (const path of [
+      "docs/architecture.md",
+      "apps/web/src/App.tsx",
+      "apps/web/src/canvas/CanvasWorkspaceTab.test.tsx",
+      "apps/web/src/shell/SettingsView.test.tsx",
+    ]) {
+      expect(selectCiScope([path]).packaged, path).toEqual([]);
+    }
   });
 
   it("keeps Windows native probes and tooling, and defaults to both checks on an uncertain diff", () => {
@@ -317,7 +323,71 @@ describe("test selection for a pull request", () => {
       "apps/new-app/src/main.ts",
       "packages/removed/index.ts",
     ]) {
-      expect(selectCiTests(["apps/web/src/App.tsx", file])).toEqual(full);
+      expect(selectCiTests(["apps/web/src/App.tsx", file])).toEqual({
+        ...full,
+        jobs: full.jobs.filter((job) => job !== "node-compatibility"),
+      });
     }
+  });
+});
+
+describe("suites split across machines", () => {
+  const workflow = readFileSync(
+    join(import.meta.dirname, "..", ".github", "workflows", "ci.yml"),
+    "utf8",
+  );
+  const job = (name: string) => {
+    const body = workflow.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[a-z][a-z-]*:\n/)[0];
+    if (!body) throw new Error(`No ${name} job in ci.yml`);
+    return body;
+  };
+  const parts = (body: string) =>
+    body
+      .match(/^ +part: \[(.+)\]$/m)?.[1]
+      ?.split(",")
+      .map((part) => part.trim()) ?? [];
+
+  it.each(["web", "server", "server-process", "node-compatibility"])(
+    "gives every share of %s to one machine",
+    (name) => {
+      const shares = parts(job(name)).filter((part) => part !== "app");
+      expect(shares.length).toBeGreaterThan(1);
+      expect(shares).toEqual(shares.map((_, index) => `${index + 1}/${shares.length}`));
+    },
+  );
+
+  it("runs the App tests on their own machine and everything outside their project in the shares", () => {
+    for (const name of ["web", "node-compatibility"]) {
+      const body = job(name);
+      expect(parts(body)).toContain("app");
+      expect(body).toMatch(/matrix\.part == 'app'\n +run: .+ -- --project=web-app\n/);
+      expect(body).toMatch(
+        /matrix\.part != 'app'\n +run: .+ -- '--project=!web-app' --shard=\$\{\{ matrix\.part \}\}\n/,
+      );
+    }
+  });
+
+  it("gives every macOS check to one of the two Macs", () => {
+    const body = job("desktop");
+    expect(parts(body)).toEqual(["app", "host"]);
+    // From the first check on, only the Electron install belongs to both.
+    const steps = body
+      .slice(body.indexOf("steps:"))
+      .split(/\n {6}- /)
+      .filter((step) => /(^|\n +)run: /.test(step));
+    const shared = steps.filter((step) => !/if: .*matrix\.part == '(app|host)'/.test(step));
+    expect(shared.map((step) => step.split("\n")[0])).toEqual([
+      "run: bun install --frozen-lockfile",
+      "name: Read the pinned Electron version",
+      "name: Install pinned Electron for native process checks",
+    ]);
+  });
+
+  it.each([
+    ["checks", "Format, lint, typecheck, test, build"],
+    ["desktop-result", "Desktop and scripts (macOS)"],
+  ])("reports %s under the name the branch rules require, even after a failure", (id, name) => {
+    expect(job(id)).toContain(`name: ${name}\n`);
+    expect(job(id)).toContain("if: always() && ");
   });
 });

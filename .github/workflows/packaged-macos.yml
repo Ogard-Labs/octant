@@ -20,6 +20,11 @@ on:
       - scripts/smoke-packaged-canvas-native.ts
       - scripts/seed-canvas-fixtures.ts
       - scripts/native/canvas-smoke-control.swift
+      # The screens the Canvas check walks through and reads.
+      - apps/web/src/canvas/**
+      - apps/web/src/settings/**
+      - apps/web/src/shell/Settings*
+      - apps/web/src/shell/ShellSettingsSurface.tsx
   workflow_dispatch:
     inputs:
       suite:
