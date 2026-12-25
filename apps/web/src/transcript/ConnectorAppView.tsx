@@ -2,8 +2,10 @@ import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   answerConnectorAppCalls,
   connectorAppDisplayContext,
+  connectorAppLoadFailure,
   relayConnectorAppCalls,
   type ConnectorAppCall,
+  type ConnectorAppLoadFailure,
   type ConnectorAppToolCall,
 } from "@octant/client-runtime/connector-app-calls";
 import {
@@ -52,7 +54,8 @@ type KeptApp = Extract<ConnectorAppRunOutcome, { readonly kind: "ready" }>;
 
 type AppState =
   | { readonly kind: "asking" }
-  | { readonly kind: "unavailable"; readonly reason: string }
+  | { readonly kind: "retrying" }
+  | ConnectorAppLoadFailure
   /** Waiting for Run: in Strict, after Stop, or after the frame was stopped. */
   | { readonly kind: "waiting"; readonly app: KeptApp; readonly note?: string }
   | { readonly kind: "starting"; readonly app: KeptApp }
@@ -108,12 +111,10 @@ function leftOutNote(leftOut: KeptApp["leftOut"]): string | undefined {
   return undefined;
 }
 
-const UNREACHABLE = "Octant could not reach this computer for this app.";
-
 /**
  * Asks the host for the app one call kept: its row facts, and with `run` a
- * one-load ticket for its page. A host that cannot be reached is an
- * unavailable app, never a throw. The desktop app says it is the desktop, and
+ * one-load ticket for its page. Keep a disconnect distinct from a refusal.
+ * The desktop app says it is the desktop, and
  * draws the page in the prototype host, never in a frame of its own renderer
  * (a page policy does not cover WebRTC or the app's resolver).
  */
@@ -121,7 +122,7 @@ async function askForApp(
   turn: ConnectorAppTurn,
   toolCallId: string,
   run: boolean,
-): Promise<ConnectorAppRunOutcome> {
+): Promise<KeptApp | ConnectorAppLoadFailure> {
   const runConnectorApp = turn.client?.runConnectorApp;
   if (runConnectorApp === undefined) {
     return { kind: "unavailable", reason: "This computer does not serve connector apps." };
@@ -136,8 +137,8 @@ async function askForApp(
       platform: runsInDesktopApp() ? "desktop" : "web",
       ...(run ? { scheme: workspaceScheme(document) } : {}),
     });
-  } catch {
-    return { kind: "unavailable", reason: UNREACHABLE };
+  } catch (error) {
+    return connectorAppLoadFailure(error);
   }
 }
 
@@ -271,7 +272,7 @@ export default function ConnectorAppView(props: {
   const { toolCallId } = props;
 
   const start = useCallback(
-    async (app: KeptApp) => {
+    async (app: KeptApp, source: "open" | "run" = "run") => {
       generation.current += 1;
       const mine = generation.current;
       setState({ kind: "starting", app });
@@ -288,8 +289,13 @@ export default function ConnectorAppView(props: {
       }
       const outcome = await askForApp(turn.current, toolCallId, true);
       if (mine !== generation.current) return;
-      if (outcome.kind === "unavailable") {
-        setState({ kind: "unavailable", reason: outcome.reason });
+      if (outcome.kind !== "ready") {
+        setState(outcome);
+        return;
+      }
+      // Strict can change between the row read and the ticket.
+      if (source === "open" && outcome.strict) {
+        setState({ kind: "waiting", app: outcome });
         return;
       }
       if (outcome.page === undefined) {
@@ -315,24 +321,34 @@ export default function ConnectorAppView(props: {
     [toolCallId],
   );
 
-  useEffect(() => {
-    generation.current += 1;
-    const mine = generation.current;
-    void (async () => {
+  // Retry always reads the saved call again. It never repeats the tool call
+  // or treats an earlier Run as permission to start a new page in Strict.
+  const open = useCallback(
+    async (retry = false) => {
+      generation.current += 1;
+      const mine = generation.current;
+      setState((current) =>
+        current.kind === "asking" ? current : { kind: retry ? "retrying" : "asking" },
+      );
       const outcome = await askForApp(turn.current, toolCallId, false);
       if (mine !== generation.current) return;
-      if (outcome.kind === "unavailable") {
-        setState({ kind: "unavailable", reason: outcome.reason });
+      if (outcome.kind !== "ready") {
+        setState(outcome);
       } else if (outcome.strict) {
         setState({ kind: "waiting", app: outcome });
       } else {
-        void start(outcome);
+        void start(outcome, "open");
       }
-    })();
+    },
+    [start, toolCallId],
+  );
+
+  useEffect(() => {
+    void open();
     return () => {
       generation.current += 1;
     };
-  }, [start, toolCallId]);
+  }, [open, props.turn.mode, props.turn.threadId, props.turn.turnId]);
 
   // The surface the page runs on says whether a click in the app is current.
   const clicked = useRef<ClickedInApp>(() => false);
@@ -432,10 +448,15 @@ export default function ConnectorAppView(props: {
   );
 
   if (state.kind === "asking") return null;
-  if (state.kind === "unavailable") {
+  if (state.kind === "unavailable" || state.kind === "disconnected" || state.kind === "retrying") {
     return (
-      <p className="connector-app__note connector-app__note--alone" role="note">
-        {state.reason}
+      <p className="connector-app__note connector-app__note--alone" role="status">
+        {state.kind === "retrying" ? "Opening app…" : state.reason}
+        {state.kind === "disconnected" ? (
+          <OctantButton onClick={() => void open(true)} size="sm" type="button" variant="ghost">
+            Retry
+          </OctantButton>
+        ) : null}
       </p>
     );
   }

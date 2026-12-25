@@ -5331,6 +5331,9 @@ change a value, expand and return, and confirm that the same value remains.
 Exercise a read, a declined write, a permitted write, a message and a save.
 An approval must be visible immediately. Check the phone's link confirmation,
 navigation away, and a disconnected connector. Keep the saved result viewable.
+Disconnect while opening the app and again while requesting its page.
+Reconnect and choose **Retry**. Check that Strict still waits for **Run**
+and that the original tool call and earlier writes are never repeated.
 The Chromium fixtures are `htmlVisualBrowser.smoke.ts` and
 `canvasConnectorAppBrowser.smoke.ts` under `apps/server/src/canvas/`.
 The paired Canvas CI job runs both fixtures in Chromium. They exercise

@@ -678,6 +678,15 @@ describe("a connector app's requests", () => {
         ),
       ).toEqual(disconnected);
       expect(prompt).toHaveBeenCalledTimes(4);
+
+      // Restore the connection to the same server. Opening the kept result
+      // cannot repeat the original tool or reuse its earlier write approval.
+      await manager.reconcile(effectiveSnapshot(projectId));
+      expect(readThreadConnectorApp(connection, id)?.html).toBe(page);
+      expect(await call("refresh")).toMatchObject({ kind: "result" });
+      expect(await call("save")).toEqual({ kind: "refused", reason: "declined" });
+      expect(prompt).toHaveBeenCalledTimes(5);
+      expect(calls).toEqual(["show", "refresh", "save", "refresh"]);
     } finally {
       await manager.drainAll();
       connection.close();
