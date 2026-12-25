@@ -14,9 +14,7 @@ The first remote-job adapter uses the official OpenAI Agents API beta protocol
 requires an enabled bearer API-key endpoint at exactly
 `https://api.openai.com/v1`, without an OAuth identity, a configured model and
 separate cloud opt-in. Compatible gateways and subscription identities are not
-treated as that API. An outside driver may declare the same published codec;
-it must also pass activation and observed capability checks. Unsupported
-protocols remain unavailable, rather than receiving an arbitrary HTTP plan.
+treated as that API. Unsupported protocols remain unavailable.
 
 The host seals each operation with the shared public SDK codec. Create is
 `POST /v1/agents/sessions` with `OpenAI-Beta: agents=v1`, the reviewed input
@@ -32,12 +30,12 @@ idempotency key; success means requested, not stopped. Initial create has no
 assumed idempotency or automatic retry.
 
 Each host request has an exact method/path/body permit, no redirect, a
-thirty-second transport deadline and a 2 MiB response limit. Create is one-use,
-including through outside RPC. The host records the actual response's remote
-ID before replying to the driver, so an outside lost reply cannot replace it
-with another job or discard known recovery authority. The driver sees bounded
-responses, never the credential. Normalized text is escaped, capped at 32,000
-characters and marked truncated when the bounded list or text is incomplete.
+thirty-second transport deadline and a 2 MiB response limit. Create is
+one-use. The host records the remote session ID from the response before
+replying to the driver, so a lost reply cannot discard recovery authority.
+The driver receives bounded responses without the credential. Normalized
+text is escaped, capped at 32,000 characters and marked truncated when the
+bounded list or text is incomplete.
 
 Public documentation checked on 2026-11-04:
 [sessions](https://developers.openai.com/api/docs/guides/agents-api/sessions),
@@ -45,7 +43,7 @@ Public documentation checked on 2026-11-04:
 and [create-session fields](https://developers.openai.com/api/reference/resources/beta/subresources/agents/subresources/sessions/methods/create).
 Account/model/API-key permissions, actual provider sandbox enforcement, billing
 and a live remote turn require a separately authorized provider check. Synthetic
-HTTP, outside RPC, journal, route, client and rendered tests establish local
+HTTP, journal, route, client and rendered tests establish local
 behavior only. No hard per-job spend enforcement is claimed; the
 [cloud-job authority rule](#provider-cloud-jobs) refuses any
 current thread or Project spend ceiling.
@@ -1710,14 +1708,13 @@ never installs or updates anything.
   Mistral Vibe, Kimi Code) and runtimes with no provider-owned updater (Pi,
   OpenCode's managed copy aside) show no "update available".
 - **What is sent.** One plain `GET` of the package's `dist-tags` on the npm
-  registry, with the constrained marketplace User-Agent and an `Accept` header:
+  registry, with the constrained User-Agent and an `Accept` header:
   no task data, thread, Project, account, instance or host identifier. The
   answer's `latest` tag must be a plain version string or it is ignored.
 - **When.** Never at discovery. The renderer asks when Providers settings loads
   an enabled instance, once per instance per session; the host caches the
-  answer for a day (a failure for an hour). It follows the Marketplace fetches
-  switch: off means no request is made, and a failed or refused lookup is
-  silent.
+  answer for a day (a failure for an hour). Turning off **Package downloads**
+  suppresses the request. A failed or refused lookup is silent.
 - **What it does.** Settings shows "Update available (installed → newest)" next
   to **Update CLI** when the newest is strictly newer than the probed version.
   It changes nothing by itself: the click runs the provider's own updater as
@@ -1801,8 +1798,8 @@ Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   fetched.
 - **What is recorded.** Nothing is journaled. The host logs one line naming
   the runtime and the outcome.
-- **The switch.** The download is a Marketplace fetch: with Marketplace
-  fetches off, Octant makes no request and says so.
+- **The switch.** When **Package downloads** is off, Octant makes no
+  installer request and says so.
 
 ## Windows launches
 
@@ -2158,15 +2155,13 @@ the provider's sandbox without local command approval callbacks. It does not
 grant that sandbox any local authority. Plan refuses submission but preserves
 owned job inspection and cancellation.
 
-The optional public `CloudSessionDriver` capability and equivalent outside-driver
-RPC normalize create/read/cancel. The first supported protocol is the published
-`openai-agents-v1` codec, also available to third-party drivers. Other protocols
-are unsupported. A host-owned operation intent seals the exact reviewed model,
-text and no-network/no-tool environment, method, path and body. An outside
-adapter cannot supply a broader request plan or access another remote job. The
-host retains the API credential and observes the actual created session ID
-before an outside RPC reply. No key or generic credential-return route is
-exposed. Runtime activation and observed capability requirements still apply.
+The optional `CloudSessionDriver` capability normalizes create, read and
+cancel. Only the published `openai-agents-v1` codec is supported. The host
+binds each operation to the reviewed model, text, environment without tools
+or network access, method, path and body. The host retains the credential
+and observes the session ID the provider returns. No generic credential
+route is exposed. Runtime activation and observed capability checks still
+apply.
 
 Opt-in defaults off independently for each provider instance. A local window or
 a device the host's own person paired that can open the current Code Project and
@@ -2339,20 +2334,10 @@ renderer or the model chooses where an image goes.
   Project now; the builder then gets `look` and described attachments
   ([Coordinator threads](coordinator-threads.md#choosing-the-workers-model)).
 
-Rationale for registering `look` in the host: like Project memory's tool it
-is core, contributed per turn with the image tool and the other host-owned
-Octant tools. It reads the thread's own attachment store, a confined file
-read, and the host's model routing and data rules, and the public Code-tool
-port in `@octant/plugin-api` carries none of those; giving a plugin an image
-description port would be a seam extension of its own.
-
-Rationale for registering `transcribe` in the host (maintainer decision,
-2026-11-21): it is host-owned for the same reason. It reads a confined file
-under the turn's folder behind the host's secret guard, asks through the
-host's consent and offer service, and sends audio only to the Voice endpoint
-the host routes to; the public Code-tool port carries none of those. Both
-built-in and installed third-party media tools now compose through the public
-`MediaToolHostPort` seam while those checks remain host-owned
+The bundled `octant_look` and `octant_transcribe` tools use
+`MediaToolHostPort`. The host owns attachment access, confined file reads,
+secret checks, consent, model routing and data policy. A transcription
+sends audio only to the Voice endpoint the host selects
 ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 
 - **Spend.** Each describe is admitted under the thread's and its Project's

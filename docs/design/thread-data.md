@@ -43,7 +43,7 @@
   web, phone, and terminal prompts say the thread took in outside content,
   so the call is approved once (the web prompt for an MCP network server says
   instead that approving covers that server for the rest of the thread, under
-  [Remembered MCP tool approvals](connectors.md#marketplace-and-mcp-session-policy)), and list them in
+  [Remembered MCP tool approvals](connectors.md#mcp-session-policy)), and list them in
   the words the Clear review
   uses (one definition in `@octant/domain`), ahead of the answer controls.
   The full-screen terminal panel cannot scroll, so it runs the source names

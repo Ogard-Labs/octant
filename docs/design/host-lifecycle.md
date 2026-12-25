@@ -64,7 +64,7 @@ flowchart LR
 ```
 
 **Desktop (`apps/desktop`).** The Electron main process owns native windows,
-menus, the macOS Keychain, project-root, plugin-folder, and runtime-binary
+menus, the macOS Keychain, Project, Code package, skill folder and runtime-binary
 pickers, and the in-app updater. A picker hands the server the chosen path
 under the desktop bridge secret and gives the renderer only a single-use
 receipt bound to its window, so a renderer can act on a path only the person

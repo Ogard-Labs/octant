@@ -3012,9 +3012,8 @@ specifies each widget's rows, wording and reads.
   the `homeCards` shell setting's `sections`; Reset brings back Octant's order. A
   board saved in the older tile shape is read as an order of sections that keeps
   every widget it held.
-- **Widgets from plugins** are data-only `home-widget` components through
-  install, trust and enable, drawn by the host from the same reads
-  ([Plugin boundaries](plugin-boundaries.md)).
+- **Widgets** come from Octant's built-in catalog, **Make a widget** and
+  **Pin to Home**. See [Home widgets](start-screen.md#built-in-and-personal-widgets).
 - **Needs you elsewhere.** Board cards, the command palette, the Inbox, and the
   Review page read the same host list as Home's Needs you and answer in place
   through the same commands. Every one of them answers an approval only when

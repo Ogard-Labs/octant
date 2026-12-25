@@ -2,17 +2,12 @@
 
 [Architecture](../architecture.md#extensions-and-skills) states the system boundary.
 
-## Marketplace and MCP session policy
+## MCP session policy
 
-- Marketplace network is on user action: curated catalog search is in-memory;
-  inspect/install fetches the pinned GitHub tree; standalone skill search
-  queries skills.sh and npm with the typed text; Agent Plugins search queries
-  npm with the publisher-adopted `agent-plugin` / `agent-plugins` keywords,
-  validates every candidate at listing time (bounded tarball bytes, canonical
-  root `plugin.json` `$schema`, unsafe-path and link rejection), lists the real
-  identity and digest, and resolves exactly the listed `name@version` from
-  cache. A candidate that fails validation is not listed. Opening Settings does
-  not fetch a catalog.
+- The connector catalog ships with Octant. Browsing or filtering the
+  Library uses local data. It never sends search terms to a marketplace.
+  The host contacts a connector or downloads its pinned command only as
+  part of the requested setup or an authorized operation.
 - A structured mention cannot install, trust, enable, or elevate anything.
 - A curated workspace preset may name skills, and naming is all it does: the
   host reports each named skill's state (in use, installed but not enabled,
@@ -85,12 +80,10 @@
   the turn's selections) runs its tool calls under the host's own scope, so
   its prompts wait and are listed the same way; before, such a call reached
   no window and was refused.
-  An MCP
-  server's launch command starts the server, not a shell the model holds, so
-  a stdio server is declared `mcp`, not `shell`, whichever package format
-  carried it. The sandbox grants reads around the file it launches, not around the
-  interpreter a `#!` line names, so a stdio server whose command is a `#!`
-  script is refused before it starts and is never reported ready. A script
+  A stdio launch gives the server the `mcp` capability. It grants the
+  model no shell. The sandbox grants reads around the launched file.
+  A `#!` line can name an interpreter outside that grant, so the host
+  refuses such a script before startup and never reports it ready. A script
   inside the plugin is refused on any host. On macOS a launcher found on the
   host path or outside the plugin (`npx` and `npm` measured, which fail at exec
   under the profile) is refused as well, with the form to declare instead:
@@ -100,8 +93,8 @@
   as `tool` or `run`, are native binaries that fail under the profile for a
   different reason (they read `uv` beside them through a Homebrew link), so
   they are refused by name; the working form is a virtual environment inside the
-  plugin with its `.venv/bin/python` as the command. Extension processes have no Linux confinement, so no other host
-  starts one in the first place.
+  package with its `.venv/bin/python` as the command. The host requires
+  [process confinement](extensions.md#extensions-and-skills-1) on each platform.
 
   A stdio server has no network unless the bundled catalog entry for its
   reserved `connector-<id>` package lists hosts (`egress` on
@@ -145,12 +138,11 @@
   compares current external, connector, and non-built-in tool definitions with
   its persisted starting fingerprints before resume. Withdrawing tools keeps
   the native session and host refusal policy, and changes or additions confined
-  to first-party built-in Octant tools (`octant_*`, excluding plugin-contributed
-  `octant_plugin_*` tools) keep the native session on the tools
+  to first-party built-in Octant tools keep the native session on the tools
   it started with (omitting host lines for uncarried tools and enforcing current
   host policy on every call) so routine Octant updates and posture changes do
   not block saved Codex threads (maintainer decision, 2026-12-09). Adding or
-  changing a connector, contributed plugin, or other non-built-in tool refuses
+  changing a connector or other non-built-in tool refuses
   continuation. A thread copies the connectors marked **Offer in every new
   thread** when it is created, so marking or unmarking one later never changes
   a saved thread's tool set and never asks for this choice by itself. Chat and Work refuse before accepting the draft. Code parks the
@@ -221,44 +213,24 @@
     device (maintainer decision, 2026-11-16; built). A hub-introduced device's
     turn may use a grant, and its prompt covers one call and records nothing,
     whoever answers; that device answers only its own turn's prompts, once.
-  - A package update signed by the same key keeps the package's trust and its
-    remembered tool approvals; a new or missing signing key asks again
-    (maintainer decision, 2026-11-12). Built for a package whose signature the
-    host verifies on install: an update signed by the publisher key pinned
-    for the package keeps the trust and the package's on switch it had, both
-    journaled again after the update's own commit
-    (`outsideDriverUpdateKeepsTrust` in `@octant/domain`), and a remembered
-    approval, for a tool or for a whole server, also covers a version the
-    same verified key signed; a changed tool listing still asks. A new key, a
-    missing signature, a package with no pinned key, and an update that
-    widens what the package may do all ask again. The host verifies a
-    signature on the way in for every package kind that can carry one
-    (maintainer decision, 2026-11-13; built): an Agent Plugin, a Codex
-    plugin, a language server, a debug adapter and a Canvas export target
-    are checked with the provider driver's own check
-    (`readPackagePublisherSignature`: the same `octant-signature.json`, the
-    same Ed25519 message, with no protocol line), against the files as they
-    arrived and the name the source gives the package (the npm package's
-    name, else the plugin's own). A signature that does not verify refuses
-    the package; an unsigned package is still accepted. No author can state
-    a key: a manifest the host builds takes it from the verified signature
-    alone, and an authored manifest that names one is refused as a
-    host-assigned field. The key is pinned at the first trust of a signed
-    version for any kind, a version the pin did not sign (another key, or
-    none) is held for its publisher and loses its trust and its switch until
-    the person trusts the new publisher or forgets the old one, and a key
-    reads as verified only for a retained version and only when it equals
-    the pin (`readVerifiedPublisherKey`). Two packages carry no signature
-    because the host assembles them itself: a standalone skill, whose files
-    it re-roots under `skills/`, and a server the person adds by hand. The
-    signing tool signs any kind when given `--name` and `--version`.
+  - When an update signed by the pinned publisher key stays within the
+    reviewed capabilities, the host journals the existing trust and switch
+    after the update. A remembered grant can carry across versions signed by
+    the same verified key. A changed tool listing still asks again. A new
+    or missing key or wider authority requires fresh review.
+    For local language servers and debug adapters, the host verifies any
+    `octant-signature.json` against the received files, name and version.
+    An invalid signature or an author-supplied publisher key in the manifest
+    refuses the package. Unsigned packages are allowed. The first trust of
+    a signed version pins its verified key. A different or absent signature
+    clears trust and the switch until the person trusts the new publisher or
+    forgets the old one. Only a retained version matching the pin counts as
+    verified. The host generates its own MCP server packages without a
+    publisher signature.
   - An unsigned package's update keeps the package's trust and its
     remembered tool approvals when the host took it from the source the
-    person trusted (maintainer decision, 2026-11-13; built). The source is
-    what the host records for every package: its `source` (the folder, the
-    catalog entry, or the package reference) and, for a package fetched from
-    npm, the registry and the package name; the version and the tarball's
-    integrity are not part of it (`sameExtensionSource`). Such an update of a
+    person trusted. The host compares the recorded source
+    (`sameExtensionSource`), independently of the version. Such an update of a
     trusted package that may do no more than the reviewed version is
     journaled as `update-kept-from-source` in the same journal append as its
     commit, so a stop cannot keep the update without its notice
@@ -288,8 +260,7 @@
     and approvals, and another key or a removed signature is held for its
     publisher. It is not lighter than a changed key because a first
     signature proves nothing about who made it; the unsigned version's
-    approvals do not carry to it, so its server asks once more. An
-    outside provider driver is left out and keeps its per-digest admission.
+    approvals do not carry to it, so its server asks once more.
     Accepted risk: whoever controls the trusted source, or the path to it,
     can publish an update that runs under approvals already given. What
     bounds it: the notice, the one-press roll back, the ask a server still
@@ -672,15 +643,14 @@ belong only to a command and headers only to an address: the dialog keeps the
 two lists apart and submits only the selected transport's, and the request
 contract refuses a command carrying headers or an address carrying
 environment before anything is written, so a value meant for a local process
-never reaches a remote server. The host writes an
-ordinary Agent Plugins package for it (`plugin.json` and an `mcp.json` with
-the one server) into its own folder under the data directory and registers it
-under the `user-added` source kind, so the activation ladder, per-call
-approvals, remembered grants, taint rules, and the confined launch apply
-unchanged; the package is installed, trusted and switched on as one act,
-because the person just typed it in: the route sends the one-step install any
-plugin uses (`install-package` with `trust` and `enable`), journaled as the
-install, the trust and each switch. **Add only** in the dialog sends
+never reaches a remote server. `UserAddedMcpServerStore` writes the server's
+`mcp.json` in a host-owned folder under the data directory and registers it
+as `user-added`. The host continues to read existing servers and connectors
+from that store. This internal format grants no general package import.
+The activation ladder, per-call approvals, remembered grants, outside-content
+rules and confined launches still apply. By default the route sends
+`install-package` with `trust` and `enable` and journals the install, trust
+and each switch separately. **Add only** in the dialog sends
 `installOnly`, which installs the server and leaves Trust and Turn on as the
 person's own steps (maintainer decision, 2026-11-13; built). Only a local
 window or a device the host's own person paired may add one
@@ -722,10 +692,9 @@ Kilo (`~/.config/kilo/kilo.json(c)`, OpenCode-shaped `mcp`), Kimi Code
 Pi (`~/.pi/agent/mcp.json`). Project copies of those files are read for
 Projects Octant knows. A server several tools already know, with the same
 command or address and the same environment and headers, is one row that names
-every source. Distinct connections that share a name stay separate. Plugins still come only from Claude Code
-(`~/.claude/plugins`) and Codex (`~/.codex/plugins/cache`). Listing changes
-nothing: no server or plugin is imported, trusted or enabled until the person
-clicks that one item, and Octant never writes to the other tools' files itself
+every source. Distinct connections that share a name stay separate. The
+listing is read-only. The person adds each server explicitly. Octant never
+writes to the other tools' files itself
 (the one way it changes an account's own tools is below). A configuration
 larger than 256KiB is left unread. The listing names each item
 by an opaque id and shows a command line or address, never a path or a
@@ -738,15 +707,11 @@ listing or the saved package; the row names it (`unsupportedPlaceholders`).
 A variable the environment lacks is named on the row rather than invented
 (`needsValues`). The server refuses to add either kind before writing
 anything, and the row's button is off with the reason; the person adds such
-a server by hand. The folder import returns what the loader left out of a
-plugin as diagnostics on its inspection, so the review shows them. A found plugin goes through the ordinary folder
-import for review and install; the folder loader reads all three layouts
-(Agent Plugins, Codex, Claude Code) and turns a Claude Code plugin into an
-Agent Plugins package in memory, keeping its skills and MCP servers and
-leaving its commands, agents and hooks behind, with a note saying so. This
-is the one place the home folder's `.claude` is read, and only for this
-explicit listing; it is still never a skill root. **Tools on a Claude Code or
-Codex account.** Settings › Skills & Extensions › Library › Claude and Codex
+a server by hand.
+
+**Tools on a Claude Code or Codex account.** These tools belong to the
+provider. Octant does not import the provider's plugin packages into its own
+catalog. Settings › Skills & Extensions › Library › Claude and Codex
 lets the person add or remove an MCP server, a plugin marketplace, or a plugin
 on one Claude Code or Codex account by running that program's own commands
 against the account's own folder (`claude mcp add|remove`, `claude plugin
@@ -906,16 +871,13 @@ names, or every provider when it names none; a package with MCP servers adds
 that a provider which cannot carry Octant's tools refuses a turn that selects
 them. The card never claims more than the activation ladder would grant.
 
-**Library.** Settings › Skills & Extensions opens on the Library, one
-searchable grid over connectors, plugins, skills and MCP servers. It is a
-projection: it joins the bundled connector list and local Paper setup, the installed extension
-snapshot, the Marketplace results a person already searched for in this
-session, and the read-only local look at what Claude Code and Codex already
-have, and it adds no read of its own, so opening it fetches nothing and the
-Marketplace fetches switch changes nothing about it. Each card shows its
-source, provider and one next step: a connector that is not installed shows
-Connect (Add key… when the vendor issues a key), a Marketplace or found item
-shows Review, and an installed item shows its state only when the state tells
+**Library.** Settings › Skills & Extensions opens on the Library. Its
+searchable grid combines the bundled connector list, local Paper setup,
+installed extension snapshot, skills and MCP servers found on this computer.
+Opening it makes no external request. Each card shows its source, provider
+and next step. A connector that is not installed shows Connect (Add key…
+when the vendor issues a key). A found server opens for review. An installed
+item shows its state only when the state tells
 something (needs trust, off, blocked, on). The authority level, taken from the
 capabilities its components declare (instructions low; tool servers, network,
 browser, apps and agents medium; files, commands, screen control,
@@ -923,14 +885,14 @@ credentials, hooks, other apps and Apple tooling high; a connector is medium
 and says which host receives requests), stays on every card as three dots and
 is stated in full in the detail. The page leads with a small hand-picked
 Featured row of connectors from the bundled list (`featuredConnectors`), so it
-shows with no network and with Marketplace fetches off. The set is fixed: a
+shows offline. The set is fixed. A
 connected connector stays in the row and shows its state on its card (it also
 stays under Installed), so the row never has a hole; narrowing to not installed
 shows only the featured ones that are not connected. The row lays out in 1, 2,
 3 columns so six cards never leave a ragged last row. A skill's card line is the
 skill's own description and is left out when the host gives none. The page then groups what is
-installed first, then what is not by the catalog's own categories, Marketplace
-results and tools found on this computer; a search is one flat list.
+installed first, then available connectors by category and tools found on
+this computer. Search shows a single list.
 Featured and what is installed stand open, since a page of closed folds showed
 nothing to press on a first visit; every other group stays closed until opened
 and opens during a search or filter.
@@ -949,14 +911,7 @@ installed connector offers sign-in and connection recovery there. Connecting
 installs, trusts and turns on the package as one act, from the Octant window
 of the host or a device the host's own person paired (maintainer decision,
 2026-11-12).
-Rationale: one press on a card would connect without the authority statement
-in view. A Marketplace plugin
-is read first (the same inspection Marketplace makes, so the Marketplace
-fetches switch still governs it) and then one confirmation, **Install, trust
-and turn on**, installs, trusts and turns it on, for any plugin or connector
-and not only a provider driver (built; the activation ladder above states the
-rule). **Install only** adds it and nothing more, and Trust and Turn on stay
-available as separate steps for a person who wants them.
+The detail keeps the authority statement in view before the person connects.
 Found tools and blocked items still open Installed, which keeps their flows.
 A connector with a bundled mark shows it (`connectorLogos.ts`; each is a
 CC0 Simple Icons path with its source recorded beside it and noticed in
@@ -979,9 +934,7 @@ remove a failing entry in the catalog.
 For the six Google Workspace services, the probe checks public
 `server/discover` and `tools/list` responses without a credential.
 Discovery never grants permission to call a tool. Nothing is fetched
-to show the list, so it adds no request and no marketplace disclosure; the
-catalog relates to the plugin marketplace only in that both end in an
-installed package under the one activation ladder. A remote browser's disabled
+to show the list. A remote browser's disabled
 Connect action names the local-host requirement in its own row, describes the
 service's sign-in/app-registration/key requirement, and links to the concrete
 host-window setup steps. It never implies that a browser can complete that flow. Connect makes an
@@ -989,15 +942,15 @@ ordinary user-added server for the entry's address and then starts the
 sign-in, or takes the key (kept in the broker like any user-added secret),
 or just connects. The add request carries the entry's id; the host accepts it
 only for an id in the bundled catalog at that entry's own address, and names
-the package `connector-<id>`, a name it refuses to a hand-added server. Any
-plugin author can pick that name too, and the installed source of a
-generated package reads `plugin-package`, so the extension API marks each
+the package `connector-<id>`, a name it refuses to a hand-added server.
+A generated package's installed source reads `plugin-package`, so the
+extension API marks each
 package its store of generated folders vouches for (`addedInSettings` on the
 package state); the mark comes only from that store, never from the
 package. The view recognizes a connected entry by that package name on a
 marked package, never by a display name or the name alone, so neither a
-server a person happened to call "Linear" nor a third-party plugin named
-`connector-linear` shows as Connected or receives its sign-in. An installed
+server a person happened to call "Linear" nor an old unverified package
+named `connector-linear` shows as Connected or receives its sign-in. An installed
 card for a marked package is titled with its one server's name, the name the
 person typed or the connector's own, and says "Added by you" or "Connector"
 instead of the generated slug and "Plugin package". The add's answer names the package it
@@ -1095,10 +1048,11 @@ command from the catalog and refuses a request whose command, arguments or
 environment differ, so a renderer or paired device cannot make Octant run
 anything the catalog does not name. Connect is still the host window only.
 
-- **Install.** The host downloads that exact tarball from the npm registry,
-  refuses it unless it matches the pinned integrity, unpacks it with the bounded
-  tar reader into the generated `connector-<id>` folder's `node_modules`, and
-  runs `node` on the entry file there. No `npx`, no install scripts, no
+- **Install.** With **Package downloads** off, the host refuses the download
+  before contacting npm. Otherwise it downloads that exact tarball from the
+  registry and checks it against the pinned integrity. Only on a match does
+  the bounded tar reader unpack it into the generated `connector-<id>` folder's
+  `node_modules`. The host runs `node` on the entry file there. No `npx`, no install scripts, no
   dependency resolution at run time: the package ships one bundled file, so the
   pin covers everything that runs. The pin is exact; a new version is a catalog
   change, reviewed like any other. `bun run connectors:probe` checks the pin
@@ -1380,10 +1334,9 @@ Settings › Skills & Extensions › Installed opens with **Server connections**
 every installed MCP server and connector with its package, transport, state,
 last error sentence and when the host last saw it connect or fail. **Add MCP
 server…** is the last row of that list, and its empty row's own action while
-there is none. **Sources** (Marketplace fetches, the skill folders and what
-each holds) ends the same view and stands on no other: it is where what is
-installed comes from, and under every view it read as part of each. The
-listing (`/api/extensions/connections`, `list`) is composed on the host from
+there is none. **Sources** shows **Package downloads** and the skill folders
+at the end of Installed. The host builds the listing
+(`/api/extensions/connections`, `list`) from
 retained facts only: the lifecycle snapshot's switches and blocks, the stored
 sign-in record's status read as a reader (a pending attempt reports its last
 view and is never polled, so a listing cannot finish a sign-in), the session
@@ -1659,9 +1612,7 @@ the grant is still stored only in the host's credential broker (maintainer
 decision, 2026-11-12; built under **Finishing a connector sign-in from a paired
 device** below). A restricted or hub-introduced device is refused sign-in
 state altogether: the route's dispatch admits only the host's own person, local
-or paired, so no read of the last known state is offered to it. The release-boundary hold on a connector
-marketplace was lifted by the maintainer on 2026-10-20; the start gates it set
-are met by this section and the rules above.
+or paired, so no read of the last known state is offered to it.
 
 **Connecting on your other computers** (maintainer decision, 2026-12-14). In
 the local window's Settings, a catalog connector's detail lists each computer
@@ -1817,9 +1768,8 @@ refused. A new interactive sign-in obtains
 the missing refresh grant with account selection and consent; ordinary
 reconnect and restart reuse the broker grant and refresh without opening
 consent. Missing, expired or revoked refresh grants require sign-in again and
-never erase a task or draft. The wire adapter is available through the same
-discovery and broker contract for user-added and plugin MCP servers naming
-those endpoints, not through a catalog-only call into host internals.
+never erase a task or draft. User-added servers and connectors naming
+those endpoints share the same wire adapter, discovery and broker contract.
 
 Google lists Gmail, Drive and Calendar as generally available (checked
 2026-12-01). Setup requires a Cloud project, the product and MCP APIs, the
