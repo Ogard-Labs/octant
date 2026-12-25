@@ -158,6 +158,7 @@
     "./connect-device": "./src/connectDevice.ts",
     "./connect-tunnel": "./src/connectTunnel.ts",
     "./connect-words": "./src/connectWords.ts",
+    "./message-sender-words": "./src/messageSenderWords.ts",
     "./relay-tunnel": "./src/relayTunnel.ts",
     "./pinned-listener-exchange": "./src/pinnedListenerExchange.ts",
     "./relayed-pinned-exchange": "./src/relayedPinnedExchange.ts",

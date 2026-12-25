@@ -7,6 +7,7 @@ import { forgetRunningPrograms, publishRunningProgram } from "../code/terminalSh
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import { BottomUtilityPanel } from "./BottomUtilityPanel";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
+import { BehindSettings } from "./SettingsStage";
 
 function surface(id: "browser" | "terminal") {
   const found = RIGHT_UTILITY_DOCK_SURFACES.find((candidate) => candidate.id === id);
@@ -46,6 +47,31 @@ describe("BottomUtilityPanel", () => {
     expect(onOpenTool).toHaveBeenCalledWith("browser");
     await user.click(screen.getByRole("button", { name: "Hide bottom panel" }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the screen under Settings with its tool still running", () => {
+    const view = (covered: boolean) => (
+      <BehindSettings covered={covered}>
+        <BottomUtilityPanel
+          activeSurface={terminal}
+          height={260}
+          launchableSurfaces={[terminal]}
+          tabs={[terminal]}
+          onClose={vi.fn()}
+          onCommitHeight={vi.fn()}
+          onOpenTool={vi.fn()}
+          onPreviewHeight={vi.fn()}
+          content={<p>Live Terminal</p>}
+        />
+      </BehindSettings>
+    );
+    const { rerender } = render(view(false));
+    const tool = screen.getByText("Live Terminal");
+    rerender(view(true));
+    expect(tool).not.toBeVisible();
+    rerender(view(false));
+    expect(screen.getByText("Live Terminal")).toBe(tool);
+    expect(tool).toBeVisible();
   });
 
   it("names only its own thread's program on the thread's Terminal tab", () => {

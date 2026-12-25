@@ -3,6 +3,7 @@ import type {
   CodeBranchPreview,
   CodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
+import type { WorkerPresentationState } from "@octant/theme/work-presentation";
 import { lazy, Suspense, useRef, useState, type RefObject } from "react";
 import type { BoardEntry } from "../threadBoard/readThreadBoard";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -28,6 +29,8 @@ export interface Choice extends CodeThreadOpenTarget {
   readonly worktree: string;
   readonly head: string;
   readonly idle: boolean;
+  /** Where a coordinator's worker stands; the Board's own rows leave it out. */
+  readonly standing?: WorkerPresentationState;
   readonly activityVersion?: number;
   readonly checkoutRevision?: string;
   readonly kind: CodeBoardCard["checkoutKind"];

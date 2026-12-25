@@ -279,6 +279,7 @@ export function HostResourceSettings({
                 key === "cpuTargetPercent" || key === "memoryReservePercent" ? "%" : undefined
               }
               value={draft[key]}
+              saved={!draftDirty}
               onChange={(value) => setDraft({ ...draft, [key]: value })}
             />
           </SettingRow>

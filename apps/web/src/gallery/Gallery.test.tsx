@@ -47,6 +47,7 @@ const NOT_SHOWN: Readonly<Record<string, string>> = {
   OctantMenuSub: "compound part; a submenu opens from a pointer or keyboard gesture",
   OctantMenuSubPopup: "compound part; a submenu opens from a pointer or keyboard gesture",
   OctantMenuSubTrigger: "compound part; a submenu opens from a pointer or keyboard gesture",
+  OctantToneIcon: "compound part; OctantAlert draws it for its tone",
   OctantSelectGroup: "compound part; OctantSelectField renders grouped options with it",
   OctantSelectGroupLabel: "compound part; OctantSelectField renders grouped options with it",
 };

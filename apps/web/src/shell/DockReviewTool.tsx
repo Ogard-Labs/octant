@@ -328,9 +328,11 @@ function BoundReview(props: {
   return (
     <>
       {props.requestedCodeReviewFile === undefined ? null : workingTreeOnly ? (
-        <p role="note">Current working tree · {props.requestedCodeReviewFile.path}</p>
+        <p className="oct-meta px-4 py-2" role="note">
+          Current working tree · {props.requestedCodeReviewFile.path}
+        </p>
       ) : (
-        <p role="note">
+        <p className="oct-meta px-4 py-2" role="note">
           Opened {props.requestedCodeReviewFile.path} from a completed turn in this checkout. This
           is the current captured comparison, not a frozen diff of that turn.
         </p>

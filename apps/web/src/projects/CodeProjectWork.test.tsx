@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeCodeProjectReport, decodeCodeThreadId } from "@octant/contracts/code";
 import { otherProjectId, projectConversationCodes, projectId } from "../App.test-fixtures";
@@ -439,6 +440,14 @@ describe("the Project report", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request review" }));
     await waitFor(() => expect(executeOperation).toHaveBeenCalledTimes(1));
     expect(executeOperation.mock.calls[0]?.[0]).not.toHaveProperty("typedByPerson");
+    // The request names the worker by its title; the id travels beside the words.
+    expect(executeOperation.mock.calls[0]?.[0]).toMatchObject({
+      threadMentionIds: [worker.threadId],
+    });
+    expect(putEvidence).toHaveBeenCalledWith(
+      props.conversationId,
+      `Start a Reviewer worker from another provider to review #[${worker.title}], and report its findings here.`,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Follow up" }));
     const input = screen.getByLabelText(`Follow-up for ${worker.title}`);
@@ -451,6 +460,93 @@ describe("the Project report", () => {
     expect(screen.getByLabelText(`Follow-up for ${worker.title}`)).toHaveValue(
       "Keep this draft on refusal.",
     );
+  });
+
+  it("answers on the report itself and never drops the keyboard's place", async () => {
+    const { props, worker } = await projectReportFixture();
+    const row = { ...worker, coordinatorThreadId: props.conversationId };
+    const actions = {
+      onRequestReview: vi.fn(async () => undefined),
+      onSendFollowUp: vi.fn(async () => undefined),
+      onSettleWorker: vi.fn(async () => undefined),
+    };
+    const view = render(<CodeProjectWork {...props} {...actions} threads={[row]} />);
+    const article = await screen.findByRole("article");
+    const followUp = within(article).getByRole("button", { name: "Follow up" });
+
+    await userEvent.click(followUp);
+    const field = screen.getByLabelText(`Follow-up for ${worker.title}`);
+    expect(field).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(field).not.toBeInTheDocument();
+    expect(followUp).toHaveFocus();
+
+    await userEvent.click(followUp);
+    await userEvent.keyboard("Cover the empty case too.{Enter}");
+    expect(actions.onSendFollowUp).toHaveBeenCalledWith(
+      worker.threadId,
+      "Cover the empty case too.",
+    );
+    await waitFor(() => expect(followUp).toHaveFocus());
+
+    await userEvent.click(within(article).getByRole("button", { name: "Request review" }));
+    expect(await within(article).findByText(/· Review requested$/)).toBeVisible();
+    expect(within(article).queryByRole("button", { name: "Request review" })).toBeNull();
+    expect(article).toHaveFocus();
+
+    await userEvent.click(within(article).getByRole("button", { name: "Settle" }));
+    view.rerender(
+      <CodeProjectWork {...props} {...actions} threads={[{ ...row, markedDone: true }]} />,
+    );
+    expect(await within(article).findByText(/· Settled · Review requested$/)).toBeVisible();
+    expect(article).toHaveFocus();
+  });
+
+  it("lists a worker that waits before its first report under Needs you", async () => {
+    const { props, worker } = await projectReportFixture();
+    const row = { ...worker, coordinatorThreadId: props.conversationId };
+    const reports = [1, 2].map((sequence) =>
+      decodeCodeProjectReport({
+        workerId: worker.threadId,
+        operationId: `00000000-0000-4000-8000-00000000005${String(sequence)}`,
+        sequence,
+        title: worker.title,
+        state: "completed",
+        summary: `Result ${String(sequence)}`,
+        updatedAt: "2026-11-10T12:10:00.000Z",
+      }),
+    );
+    vi.mocked(props.client.execute).mockResolvedValue({ kind: "project-report-page", reports });
+    const waiting = {
+      ...row,
+      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000897"),
+      title: "Pick the retry limit",
+      awaitingInput: true,
+    };
+    render(<CodeProjectWork {...props} threads={[row, waiting]} />);
+    expect(await screen.findByText(/Needs you \(1\)/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Needs you" }));
+    const list = within(screen.getByRole("list", { name: "Workers that need you" }));
+    await userEvent.click(list.getByRole("button", { name: waiting.title }));
+    expect(props.onOpen).toHaveBeenCalledWith(waiting.threadId, waiting.title);
+    expect(screen.queryByText(/No reports match/)).toBeNull();
+  });
+
+  it("says when the Project brief has no memory or instructions", async () => {
+    const { props } = await projectReportFixture();
+    render(
+      <CodeProjectWork
+        {...props}
+        brief={{
+          startingLabel: "Ask first",
+          autoReviewLabel: "Off",
+          loadDetails: async () => ({ memoryCount: 0, memoryItems: [], modelRoles: [] }),
+        }}
+        threads={[]}
+      />,
+    );
+    await userEvent.click(screen.getByText("Project brief"));
+    expect(await screen.findByText("No memory or instructions yet.")).toBeVisible();
   });
 
   it("routes review requests to the worker's owning coordinator and hides review for former coordinators", async () => {

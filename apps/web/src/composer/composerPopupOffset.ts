@@ -8,7 +8,7 @@ export const COMPOSER_POPUP_GAP = 8;
 const TRIGGER_OFFSET = 4;
 
 /**
- * How far above its button a popup from the composer's bottom row opens, so
+ * How far above its button a popup from the composer's strip opens, so
  * that it stands 8px clear of the composer's top edge at any composer height.
  * Measured from the button, it covered the composer's top 42px and the
  * prompt's placeholder under it. A button outside a thread's composer, one

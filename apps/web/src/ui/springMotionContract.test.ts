@@ -21,7 +21,7 @@ const SPRING = "var(--oct-ease-spring-surface)";
 // `ui:check` keeps the spring off every other surface and behind both Reduce
 // motion switches; this keeps the three surfaces it was chosen for on it.
 describe("spring motion", () => {
-  it("settles a dialog and Settings' sheet into place on the spring, and lets them leave at once", () => {
+  it("settles a dialog and a sheet into place on the spring, and lets them leave at once", () => {
     for (const subject of [".octant-dialog__popup", ".octant-sheet__popup"]) {
       const spring = rulesFor(components, subject).filter((rule) => rule.includes(SPRING));
       expect(spring.length, subject).toBe(1);

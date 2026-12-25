@@ -616,6 +616,8 @@ describe("an agent session", () => {
       deviceId: scopeId,
       origin: AGENT_ACCESS_ORIGIN,
     });
+    // The name the person gave it, which its messages are shown under.
+    expect(seen[0]?.agentName).toBe(grant().name);
     // The new thread is this agent's from the moment it exists, and marked.
     expect(recorded).toEqual([
       expect.objectContaining({ threadId: "50000000-0000-4000-8000-000000000001", mode: "code" }),

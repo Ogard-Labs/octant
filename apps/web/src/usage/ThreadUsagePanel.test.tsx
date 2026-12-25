@@ -1,10 +1,41 @@
 import { render as renderElement, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement } from "react";
+import type { ComponentProps, ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { UsageDashboardRequest, UsageDashboardResponse } from "@octant/contracts";
-import { UsageDashboardClientFailure, type UsageDashboardClient } from "@octant/client-runtime";
-import { ThreadUsagePanel } from "./ThreadUsagePanel";
+import {
+  UsageDashboardClientFailure,
+  type SpendCeilingClient,
+  type UsageDashboardClient,
+} from "@octant/client-runtime";
+import { ThreadSpendCeiling, ThreadUsagePanel, useThreadSpendCeiling } from "./ThreadUsagePanel";
+
+/** The usage row and the spend ceiling's row under it, with one ceiling reading for the thread. */
+function ThreadUsageRows(
+  props: ComponentProps<typeof ThreadUsagePanel> & {
+    readonly spendCeilingClient: SpendCeilingClient;
+    readonly spendCeilingShown?: boolean;
+  },
+) {
+  const { spendCeilingClient, spendCeilingShown, ...usage } = props;
+  const ceiling = useThreadSpendCeiling({
+    client: spendCeilingClient,
+    subjectId: usage.subjectId,
+    subjectType: usage.subjectType,
+  });
+  return (
+    <>
+      <ThreadUsagePanel {...usage} />
+      {ceiling === undefined ? null : (
+        <ThreadSpendCeiling
+          ceiling={ceiling}
+          key={usage.subjectId}
+          shown={spendCeilingShown === true}
+        />
+      )}
+    </>
+  );
+}
 
 function dashboard(
   totalRequests: number,
@@ -90,7 +121,7 @@ describe("ThreadUsagePanel", () => {
     const load = vi.fn().mockResolvedValue(dashboard(4));
     const snapshot = vi.fn().mockResolvedValue({});
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         subjectId="73000000-0000-4000-8000-000000000001"
@@ -115,7 +146,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         subjectId="73000000-0000-4000-8000-000000000001"
@@ -215,7 +246,7 @@ describe("ThreadUsagePanel", () => {
     const load = vi.fn().mockResolvedValue(dashboard(4));
     const snapshot = vi.fn().mockResolvedValue({});
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
@@ -249,7 +280,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
@@ -262,11 +293,11 @@ describe("ThreadUsagePanel", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps a ceiling error in the group, once, whether the popover is open or closed", async () => {
+  it("keeps a ceiling error under its row, once, whether the popover is open or closed", async () => {
     const load = vi.fn().mockResolvedValue(dashboard(4));
     const snapshot = vi.fn().mockRejectedValue(new Error("Ceiling service is down."));
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         onOpenUsageDashboard={vi.fn()}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
@@ -275,7 +306,7 @@ describe("ThreadUsagePanel", () => {
         subjectType="chat-thread"
       />,
     );
-    const group = document.querySelector(".thread-usage") as HTMLElement;
+    const group = document.querySelector(".thread-usage__ceiling") as HTMLElement;
     expect(await within(group).findByRole("alert")).toHaveTextContent("Ceiling service is down.");
     await openSpendCeiling();
     await screen.findByLabelText("Token spend ceiling");
@@ -305,7 +336,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
@@ -324,7 +355,7 @@ describe("ThreadUsagePanel", () => {
     const load = vi.fn().mockResolvedValue(dashboard(4));
     const snapshot = vi.fn().mockResolvedValue({});
     const element = (subjectId: string) => (
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
@@ -358,7 +389,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
@@ -396,7 +427,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute } as never}
         spendCeilingShown
@@ -436,7 +467,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute } as never}
         spendCeilingShown
@@ -475,7 +506,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute } as never}
         spendCeilingShown
@@ -528,7 +559,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
@@ -566,7 +597,7 @@ describe("ThreadUsagePanel", () => {
       },
     });
     await renderOpen(
-      <ThreadUsagePanel
+      <ThreadUsageRows
         client={{ load } as UsageDashboardClient}
         spendCeilingClient={{ snapshot, execute: vi.fn() } as never}
         spendCeilingShown
@@ -601,7 +632,7 @@ describe("ThreadUsagePanel", () => {
   });
 });
 
-/** The spend ceiling is one row of the opened Usage group; its form is in a popover. */
+/** The spend ceiling is one row; its form is in a popover. */
 async function openSpendCeiling(): Promise<void> {
   await userEvent.click(await screen.findByRole("button", { name: /^Spend ceiling/ }));
 }

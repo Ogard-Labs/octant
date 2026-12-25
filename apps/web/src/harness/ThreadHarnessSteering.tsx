@@ -4,12 +4,12 @@ import {
   NativeHarnessClientFailure,
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import "./native-harness.css";
 import { UnreachedSteeringFollowUp } from "./UnreachedSteeringFollowUp";
 import { InCardFoot } from "../composer/cardFoot";
+import { useComposerNoticeSink } from "../composer/ComposerNotice";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 
 export interface ThreadHarnessSteeringProps {
@@ -47,6 +47,17 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
     setForwarding(value);
   }, []);
   const [notice, setNotice] = useState<string>();
+  useComposerNoticeSink(
+    "harness-note",
+    notice === undefined
+      ? undefined
+      : {
+          key: "harness-note",
+          tone: "warning",
+          text: notice,
+          onDismiss: () => setNotice(undefined),
+        },
+  );
   // A retried send of the same text keeps its id, so the host lands the note
   // once however many times the request had to be repeated. An edited draft is
   // a different note and gets a new id; reusing the old one would be taken as
@@ -190,11 +201,6 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
             </OctantButton>
           </div>
         ) : null}
-        {notice === undefined ? null : (
-          <OctantAlert className="native-harness-panel__error" tone="warning">
-            {notice}
-          </OctantAlert>
-        )}
       </section>
     </InCardFoot>
   );

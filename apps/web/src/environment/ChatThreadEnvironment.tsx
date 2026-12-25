@@ -2,28 +2,27 @@ import type { ProjectSummary, WorkspaceTab } from "@octant/contracts";
 import { deriveChatEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { Brain, Link, MessagesSquare, Paperclip, type IconComponent } from "../ui/icons";
 import type { ChatThreadView } from "@octant/contracts/chat";
 import type { ChatController } from "../chat/useChatController";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
-import {
-  ThreadMoveComputerCard,
-  type ThreadMoveEnvironment,
-} from "./threadMove/ThreadMoveComputerCard";
-import { ThreadUsagePanel } from "../usage/ThreadUsagePanel";
+import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
 import type {
   AutomationClient,
   UsageDashboardClient,
   UsageQueryFilter,
 } from "@octant/client-runtime";
+import { EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
+import { useRoutineAdds } from "./useRoutineAdds";
 
 type ChatThreadWorkspaceTab = Extract<WorkspaceTab, { readonly kind: "chat-thread" }>;
 type ChatProject = Extract<ProjectSummary, { readonly type: "chat" }>;
 
 export interface ChatThreadEnvironmentProps {
-  /** Where the thread runs and how it moves to another computer; absent, no Computer card. */
+  /** Where the thread runs and how it moves to another computer; absent, no computer row. */
   readonly threadMove?: ThreadMoveEnvironment;
   readonly children: ReactNode;
   readonly controller: ChatController;
@@ -39,14 +38,14 @@ export interface ChatThreadEnvironmentProps {
   /** Whether the Usage group shows its spend ceiling row when no ceiling is set. */
   readonly spendCeilingShown?: boolean;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
-  /** Offers Follow up later in a Chat Project's thread; absent, no Routines row. */
+  /** Offers Follow up later in a Chat Project's thread; absent, none is offered. */
   readonly automationClient?: AutomationClient;
   readonly onOpenRoutine?: (automationId: string) => void;
 }
 
 /**
- * Mounts Chat's virtual, thread-authoritative context as a compact summary
- * with a transient disclosure. Facts come only from the active Chat thread
+ * A Chat thread's Environment: the computer, the Project with what the thread
+ * holds, what runs, and usage. Facts come only from the active Chat thread
  * view; renderer Project state is used solely to resolve the thread's exact
  * Project id and never as a fallback authority source.
  */
@@ -65,24 +64,28 @@ export function ChatThreadEnvironment(props: ChatThreadEnvironmentProps) {
     ...(project === undefined ? {} : { projectName: project.name }),
   });
 
+  const {
+    adds,
+    request: routineRequest,
+    onRequestTaken,
+  } = useRoutineAdds(props.automationClient !== undefined && project !== undefined);
+
   return (
     <div className="thread-environment-wrapper">
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
-        {...(props.threadMove === undefined
-          ? {}
-          : {
-              computer: (
-                <ThreadMoveComputerCard
-                  {...props.threadMove}
-                  thread={{ mode: "chat", threadId: String(props.tab.threadId) }}
-                  threadTitle={props.tab.title}
-                />
-              ),
-            })}
-        open={environmentOpen}
+        add={adds}
+        contextSubjectKey={`chat-thread:${String(props.tab.threadId)}`}
+        git={
+          <ChatEnvironmentFacts
+            available={projection.identity.status === "available"}
+            controller={props.controller}
+            {...(project === undefined ? {} : { project })}
+            unavailableMessage={projection.identity.detail}
+          />
+        }
         mode="chat"
-        summary={{ identity: projection.identity }}
+        open={environmentOpen}
         running={
           <>
             {props.agentRunClient === undefined ? null : (
@@ -100,37 +103,31 @@ export function ChatThreadEnvironment(props: ChatThreadEnvironmentProps) {
                   ? {}
                   : { onOpenRoutine: props.onOpenRoutine })}
                 projectId={String(project.id)}
+                onRequestTaken={onRequestTaken}
+                request={routineRequest}
                 threadId={String(props.tab.threadId)}
               />
             )}
           </>
         }
-        context={
-          <>
-            <ChatEnvironmentFacts
-              available={projection.identity.status === "available"}
-              controller={props.controller}
-              {...(project === undefined ? {} : { project })}
-              unavailableMessage={projection.identity.detail}
-            />
-            {props.usageDashboardClient === undefined &&
-            props.spendCeilingClient === undefined ? null : (
-              <ThreadUsagePanel
-                client={props.usageDashboardClient}
-                subjectType="chat-thread"
-                subjectId={String(props.tab.threadId)}
-                {...(projectId === undefined ? {} : { projectId: String(projectId) })}
-                {...(props.spendCeilingClient === undefined
-                  ? {}
-                  : { spendCeilingClient: props.spendCeilingClient })}
-                {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
-                {...(props.onOpenUsageDashboard === undefined
-                  ? {}
-                  : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
-              />
-            )}
-          </>
-        }
+        summary={{ identity: projection.identity }}
+        threadId={String(props.tab.threadId)}
+        threadMove={props.threadMove}
+        threadTitle={props.tab.title}
+        usage={{
+          subjectType: "chat-thread",
+          subjectId: String(props.tab.threadId),
+          projectId: projectId === undefined ? undefined : String(projectId),
+          // Another computer's account is not in this window's plan reading.
+          providerInstanceId:
+            props.threadMove?.isThisComputer === false
+              ? undefined
+              : view?.thread.providerInstanceId,
+          usageDashboardClient: props.usageDashboardClient,
+          spendCeilingClient: props.spendCeilingClient,
+          spendCeilingShown: props.spendCeilingShown,
+          onOpenUsageDashboard: props.onOpenUsageDashboard,
+        }}
       />
       <div className="thread-environment-wrapper__content">{props.children}</div>
     </div>
@@ -150,7 +147,7 @@ function ChatEnvironmentFacts(props: {
         ? "This thread's Project could not be found."
         : undefined;
     return (
-      <p className="environment-chat-group__status" role="status">
+      <p className="environment-row__note" role="status">
         {props.controller.status === "loading"
           ? "Loading Chat context."
           : (props.controller.errorMessage ?? unresolvedProject ?? props.unavailableMessage)}
@@ -191,51 +188,44 @@ function ChatEnvironmentCounts(props: {
   // A count of none is left out, decided here where the count is made, so a
   // Project named "0 Ventures" is never mistaken for one. "Counting" and
   // "Unavailable" are answers about the reading and stay.
-  const count = (
-    value: (counted: ChatThreadView) => number,
-    singular: string,
-  ): string | undefined => {
+  const count = (value: (counted: ChatThreadView) => number): string | undefined => {
     if (view === undefined) return unread;
     const counted = value(view);
-    return counted === 0 ? undefined : countLabel(counted, singular);
+    return counted === 0 ? undefined : String(counted);
   };
-  const facts: ReadonlyArray<readonly [label: string, value: string | undefined]> = [
-    // Project is already the first group's row; repeating it here would say it twice.
+  const facts: ReadonlyArray<
+    readonly [label: string, icon: IconComponent, value: string | undefined]
+  > = [
     // Project-scoped memory is the constant case, so it stays unsaid; only the
     // unfiled thread, where memory is unavailable, is worth a row.
-    ["Memory", props.project === undefined ? "Unavailable for unfiled Chat" : undefined],
+    ["Memory", Brain, props.project === undefined ? "Unavailable for unfiled Chat" : undefined],
     [
       "Attachments",
+      Paperclip,
       count(
         (counted) =>
           counted.attachments.filter((attachment) => attachment.status !== "purged").length,
-        "attachment",
       ),
     ],
-    ["Sources", count((counted) => counted.citations.length, "source")],
-    ["Recap", count((counted) => counted.turns.length, "turn")],
+    ["Sources", Link, count((counted) => counted.citations.length)],
+    ["Turns", MessagesSquare, count((counted) => counted.turns.length)],
   ];
-  const shown = facts.flatMap(([label, value]) =>
-    value === undefined || value.trim() === "" ? [] : [[label, value] as const],
-  );
   return (
-    <div className="environment-chat-group">
-      {shown.length === 0 ? null : (
-        <dl>
-          {shown.map(([label, value]) => (
-            <ChatFact key={label} label={label} value={value} />
-          ))}
-        </dl>
+    <>
+      {facts.map(([label, icon, value]) =>
+        value === undefined ? null : (
+          <EnvironmentRow detail={value} icon={icon} key={label} label={label} />
+        ),
       )}
       {windowed && whole.kind === "failed" ? (
-        <p className="environment-chat-group__status" role="status">
+        <p className="environment-row__note" role="status">
           The thread&apos;s totals could not be read.{" "}
           <OctantButton onClick={whole.retry} size="sm" type="button" variant="ghost">
             Try again
           </OctantButton>
         </p>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -312,17 +302,4 @@ function useWholeChatThread(
   return String(answer.view.thread.id) === String(threadId)
     ? { kind: "counted", view: answer.view }
     : { kind: "counting" };
-}
-
-function ChatFact(props: { readonly label: string; readonly value: string }) {
-  return (
-    <div className="environment-chat-group__row">
-      <dt>{props.label}</dt>
-      <dd>{props.value}</dd>
-    </div>
-  );
-}
-
-function countLabel(count: number, singular: string): string {
-  return `${count} ${singular}${count === 1 ? "" : "s"}`;
 }

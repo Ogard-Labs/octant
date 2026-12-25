@@ -1,5 +1,5 @@
-import "../styles/environment-details.css";
-import { useId, useState } from "react";
+import "../styles/environment.css";
+import { useState } from "react";
 import type {
   CodeThreadId,
   ThreadBoardPullRequestIdentity,
@@ -44,8 +44,6 @@ export interface EnvironmentThreadPullRequestsProps {
    * point. Absent while the host is not known: those steps are not offered.
    */
   readonly repositoryHost?: string | undefined;
-  /** Omits the inner "Pull requests" caption when rendered inside the Pull requests group. */
-  readonly hideCaption?: boolean | undefined;
   /** The Code thread this Environment belongs to, enabling Unlink from thread in row menus. */
   readonly threadId?: CodeThreadId | undefined;
 }
@@ -86,13 +84,6 @@ const NEXT_STEP_LABEL: Readonly<Record<ThreadPullRequestNextStep["kind"], string
   fix: "Fix",
   merge: "Merge",
 };
-
-/** How many pull requests the thread has had, shown or not. */
-export function threadPullRequestCount(
-  summaries: ThreadBoardPullRequestSummaries | undefined,
-): number {
-  return summaries === undefined ? 0 : summaries.items.length + summaries.hiddenCount;
-}
 
 /**
  * An open pull request on its way in says so instead of "Open": "Merging" while
@@ -262,7 +253,6 @@ const FOLDED_PULL_REQUESTS = 10;
  * with a separate line for the checks and the next action when applicable.
  */
 export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullRequestsProps) {
-  const captionId = useId();
   const [showingAll, setShowingAll] = useState(false);
   const summaries = props.summaries;
   if (summaries === undefined || summaries.items.length === 0) return null;
@@ -270,16 +260,7 @@ export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullReques
   const shown =
     folds && !showingAll ? summaries.items.slice(0, FOLDED_PULL_REQUESTS) : summaries.items;
   return (
-    <div
-      aria-labelledby={props.hideCaption === true ? undefined : captionId}
-      className="environment-thread-prs"
-      role={props.hideCaption === true ? undefined : "group"}
-    >
-      {props.hideCaption === true ? null : (
-        <p className="environment-card__caption" id={captionId}>
-          Pull requests
-        </p>
-      )}
+    <div aria-label="Pull requests" className="environment-thread-prs" role="group">
       <ul className="environment-thread-prs__list">
         {shown.map((summary, index) => (
           <ThreadPullRequestRow

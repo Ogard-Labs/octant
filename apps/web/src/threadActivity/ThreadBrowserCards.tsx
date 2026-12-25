@@ -26,7 +26,7 @@ import {
   useBrowserTabPages,
 } from "../browser/browserTabPages";
 import { useEnvironmentPictureSlot } from "../shell/environmentPictureSlot";
-import { THREAD_FOOT, useComposerClearance } from "../shell/useComposerClearance";
+import { useComposerClearance } from "../shell/useComposerClearance";
 import "./thread-browser-cards.css";
 
 /** How often the host is asked for one page's picture where the window has none of its own. */
@@ -151,7 +151,7 @@ export function ThreadBrowserCards(props: ThreadBrowserCardsProps) {
     (props.computerUse ? 1 : 0) +
     (dock === null ? (props.sharedCard === null ? 0 : 1) + pageCount : 0);
   const stackRef = useMemo(() => ({ current: stack }), [stack]);
-  const clearance = useComposerClearance(stackRef, floating > 1, frameOf, THREAD_FOOT);
+  const clearance = useComposerClearance(stackRef, floating > 1, frameOf);
   useLayoutEffect(() => {
     if (stack === null || clearance === 0) return;
     stack.style.setProperty("--thread-activity-pip-clearance", `${clearance}px`);

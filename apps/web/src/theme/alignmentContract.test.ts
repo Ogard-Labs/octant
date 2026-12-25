@@ -405,7 +405,6 @@ describe("the shell's edges and gaps", () => {
     );
     // The column and every transcript piece take the property as their width...
     expect(rule(octant, ".thread-column")).toContain("width: var(--oct-thread-column)");
-    expect(rule(chat, ".thread-connection-notice")).toContain("width: var(--oct-thread-column)");
     expect(rule(shell, ".work-thread-workspace__transcript")).toContain(
       "width: var(--oct-thread-column)",
     );
@@ -421,25 +420,30 @@ describe("the shell's edges and gaps", () => {
     expect(root).not.toMatch(/--oct-thread-measure/);
   });
 
-  it("gives Settings one rhythm: a 32px gutter on the band, 24px between sections, 48px under the last", () => {
+  it("gives Settings one rhythm: a 24px gutter, 24px over the title and between sections, 48px under the last", () => {
+    expect(rule(settings, ".settings-view")).toMatch(
+      /--oct-settings-gutter:\s*var\(--oct-space-6\);/,
+    );
     expect(rule(settings, ".settings-section-stack")).toMatch(/gap:\s*var\(--oct-space-6\)/);
     expect(rule(settings, ".settings-view__content-inner")).toMatch(
-      /padding:\s*var\(--oct-space-12\) var\(--oct-settings-gutter\) var\(--oct-space-12\)/,
+      /padding:\s*var\(--oct-space-6\) var\(--oct-settings-gutter\) var\(--oct-space-12\)/,
     );
-    expect(settings).toMatch(
-      /\.settings-view__workspace-titlebar \{[^}]*padding:\s*0 var\(--oct-settings-gutter\);/,
+    expect(rule(settings, ".settings-view__page-bar")).toMatch(
+      /padding:\s*0 var\(--oct-settings-gutter\);/,
     );
   });
 
-  it("fills the window and keeps the Settings rail the same width while loading", () => {
-    expect(rule(dock, ".octant-page__viewport")).toContain("inset: 0;");
-    expect(rule(dock, ".octant-page")).toContain("padding: 0;");
-    expect(rule(dock, ".settings-loading")).toContain(
-      "grid-template-columns: max(232px, 11em) minmax(0, 1fr);",
-    );
-    expect(settings).toMatch(
-      /\.settings-view:not\(\.settings-view--narrow\) \{[^}]*grid-template-columns: max\(232px, 11em\) minmax\(0, 1fr\);/,
-    );
+  it("draws Settings' two columns where they will be while it loads, and one at the same width", () => {
+    const columns = "grid-template-columns: max(224px, 16rem) minmax(0, 1fr);";
+    expect(rule(settings, ".settings-view__columns")).toContain(columns);
+    expect(rule(dock, ".settings-loading__columns")).toContain(columns);
+    for (const frame of [rule(settings, ".settings-view"), rule(dock, ".settings-loading")]) {
+      expect(frame).toContain("container: settings-frame / inline-size;");
+      expect(frame).toContain("height: 100%;");
+    }
+    for (const sheet of [settings, dock]) {
+      expect(sheet).toContain("@container settings-frame (max-width: 919px) {");
+    }
   });
 
   it("leaves 12px under a Settings label and 12px under its note, in whole pixels", () => {
@@ -582,8 +586,7 @@ describe("the shell's edges and gaps", () => {
     expect(slider).not.toContain("bg-secondary");
   });
 
-  it("starts the composer row on the box's columns in Chat as in Code, and keeps the prompt line whole", () => {
-    expect(rule(chat, ".chat-composer__leading:empty")).toMatch(/display:\s*none/);
+  it("keeps the composer's prompt line whole", () => {
     expect(rule(octant, ".composer-input")).toContain("round(");
     expect(rule(octant, ".composer-input")).toMatch(/line-height:\s*var\(--oct-composer-line\)/);
     expect(rule(octant, ".composer-field__attach,\n.composer-field__actions")).toContain(

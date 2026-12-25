@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BehindSettings } from "../../shell/SettingsStage";
 import { CanvasDocument } from "../CanvasDocument";
 import { DeckBlock } from "./DeckBlock";
 import { DeckSlideView } from "./DeckSlide";
@@ -149,6 +150,26 @@ describe("deck keys and edges", () => {
     await user.click(screen.getByRole("button", { name: /Present/ }));
     const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     await user.keyboard("{ArrowRight}");
+    expect(within(player).getByText("2 / 2")).toBeInTheDocument();
+  });
+
+  it("leaves the window's keys alone while Settings stands over it, and goes on from its slide", async () => {
+    const user = userEvent.setup();
+    const view = (covered: boolean) => (
+      <BehindSettings covered={covered}>
+        <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }} />
+      </BehindSettings>
+    );
+    const { rerender } = render(view(false));
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    await screen.findByRole("dialog", { name: "Presenting Launch deck" });
+    await user.keyboard("{ArrowRight}");
+    rerender(view(true));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Not taken: `fireEvent` answers false for a key something has cancelled.
+    expect(fireEvent.keyDown(document.body, { key: "ArrowLeft" })).toBe(true);
+    rerender(view(false));
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
   });
 

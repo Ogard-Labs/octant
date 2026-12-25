@@ -10,8 +10,8 @@ import type { WorkComposerImages } from "./useWorkComposerImages";
 export function WorkImageAttachmentChips(props: {
   readonly images: WorkComposerImages;
   /**
-   * A thread composer says the refusal in its notice card above the box and
-   * passes false; the overview's quick start has no card and keeps it here.
+   * A thread composer says the refusal in its pill above the box and passes
+   * false; the overview's quick start has no pill and keeps it here.
    */
   readonly withMessage?: boolean;
 }) {

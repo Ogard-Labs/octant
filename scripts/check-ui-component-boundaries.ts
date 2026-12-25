@@ -486,10 +486,6 @@ export const DIALOG_HEADER_EXCEPTIONS: Readonly<
     reason: "a picture leads and the title stands under it",
   },
   [`${WEB_SOURCE}/shell/NewThreadProjectList.tsx`]: { count: 1, reason: "a search field leads" },
-  [`${WEB_SOURCE}/shell/SettingsView.tsx`]: {
-    count: 1,
-    reason: "the narrow window's drawer of sections",
-  },
   [`${WEB_SOURCE}/shell/ThreadSearchOverlay.tsx`]: { count: 1, reason: "a search field leads" },
 };
 

@@ -507,6 +507,8 @@ export type ShellActions = {
   readonly touchMemoryRevision: ProjectController["touchMemoryRevision"];
   /** The sidebar row a state change starts from, so its Undo can put it back. */
   readonly threadRestRow: (mode: OctantMode, threadId: string) => ThreadRestRow | undefined;
+  /** The thread on screen in the active pane, or none while a page covers it. */
+  readonly threadInFront: () => string | undefined;
   readonly tryWorkRestCommand: (
     threadId: string,
     command: (expectedVersion: WorkThread["version"], thread: WorkThread) => WorkThreadCommand,

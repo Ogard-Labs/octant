@@ -103,9 +103,9 @@ function useWatchInputModality(): void {
  * Opaque, collision-aware tooltip for compact shell controls. It opens on
  * hover (after the shared delay) and on keyboard focus-visible, never on focus
  * a click or a sheet's return of focus caused, and it closes on pointer leave,
- * on a press and on Escape. Left to the library, focus handed back to the rail's
- * Settings button after the sheet closed opened a tooltip that pointer leave
- * could not close, and it covered the account row.
+ * on a press and on Escape. Left to the library, focus handed back to a rail
+ * button after what it opened closed drew a tooltip that pointer leave could
+ * not close, and it covered the account row.
  */
 export function OctantTooltip(props: OctantTooltipProps) {
   useWatchInputModality();

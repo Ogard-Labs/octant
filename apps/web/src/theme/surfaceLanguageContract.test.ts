@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { describe, expect, it } from "vitest";
+import { oneColumnRules } from "../shell/settingsColumns.test-support";
 
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -194,7 +195,14 @@ describe("surface language", () => {
     expect(title).toContain("font-weight: var(--oct-weight-strong);");
     expect(title).toContain("letter-spacing: var(--oct-tracking-snug);");
     expect(read("surface/SurfaceHeader.tsx")).toContain('className="oct-page-title"');
-    expect(read("shell/SettingsView.tsx")).toContain('<h1 className="oct-page-title"');
+    expect(read("shell/SettingsView.tsx")).toMatch(/<h1\s+className="oct-page-title"/);
+    // In one column Settings' index is a page, and its name reads as a page's.
+    const index = oneColumnRules().match(/\.settings-view__list-title \{[^}]*\}/)?.[0] ?? "";
+    expect(index).toContain("font-size: var(--oct-text-xl);");
+    expect(index).toContain("letter-spacing: var(--oct-tracking-snug);");
+    expect(read("styles/settings.css")).toMatch(
+      /\.settings-view__list-title \{[^}]*font-weight: var\(--oct-weight-strong\);/,
+    );
   });
 
   it("lets no page draw its title at another size, weight or tracking", () => {

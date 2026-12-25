@@ -56,17 +56,22 @@ export function publicLinkMenuLabel(
   return options.length === 1 ? options[0]?.text : undefined;
 }
 
-// The inline fixture also shows the signups heading. Vision sometimes reads
-// the tab's small version picker as "y1 v". Only accept that reading beside
-// the tab's Reading view control.
+// The inline fixture also shows the signups heading. Only the tab has a Comments
+// control. Its small version picker says nothing here: Vision read "v1" as
+// "y1 v" and "v1vy", and sometimes not at all.
 export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: string }>): boolean {
-  const hasVersion = rows.some(({ text }) => /\bv1\b/i.test(text));
-  const hasPicker = rows.some(({ text }) => /^y1 v$/i.test(text.trim()));
-  const hasReadingView = rows.some(({ text }) => text.trim() === "Reading view");
   return (
-    (hasVersion || (hasPicker && hasReadingView)) &&
+    rows.some(({ text }) => /\bComments\b/.test(text)) &&
     rows.some(({ text }) => /Signups this week/i.test(text))
   );
+}
+
+// OCR reads the trigger's em dash as a hyphen at the 13px interface size
+// ("sharehtml.org - Ready" on the hosted runner).
+export function readyShareTrigger(
+  rows: ReadonlyArray<{ readonly text: string }>,
+): string | undefined {
+  return rows.find((row) => /^sharehtml\.org [—-] Ready$/.test(row.text))?.text;
 }
 
 // Vision can merge the two slashes in the selected Settings field. Match a
@@ -587,29 +592,13 @@ const timer = setInterval(() => {
       );
       throw Error(`The real packaged ${stage} state was not observed.`);
     };
-    // Settings is a sheet over the app in a wide window, left by an icon-only
-    // "Close Settings" button; in a narrow window it is the page with a visible
-    // "Back to app". The controller's OCR cannot read an icon, so the sheet's
+    // Settings is a step in the window's history, so the window's Back returns
+    // to the thread under it. The controller's OCR cannot read an icon, so the
     // button is found by its accessibility description (click-described, which
     // keeps the unique-target, window and hit-owner checks). Escape is not
     // used: while the Settings search holds a query it clears the query first.
-    const leaveSettings = async (stage: string) => {
-      const settings = await observeUntil(`${stage}-observe`, (snapshot) =>
-        hasText(snapshot, "Settings"),
-      );
-      const page = hasText(settings, "Back to app");
-      await runBoundedCommand(
-        nativeControllerPath,
-        [
-          page ? "click" : "click-described",
-          String(ownPid),
-          join(artifacts, `${stage}.png`),
-          page ? "Back to app" : "Close Settings",
-        ],
-        process.env,
-        8000,
-      );
-    };
+    // The stage before has seen the page, whose name can be scrolled away.
+    const leaveSettings = (stage: string) => nativeInput(stage, "click-described", "Back");
     const SettingsRow = Schema.Struct({ payload_json: Schema.String });
     const Settings = Schema.Struct({ enabled: Schema.Boolean, serviceUrl: Schema.String });
     const waitForSettings = (enabled: boolean) =>
@@ -685,7 +674,7 @@ const timer = setInterval(() => {
       "settings",
       (snapshot) => hasText(snapshot, "Settings") && hasText(snapshot, "Search settings"),
     );
-    await leaveSettings("back-to-app-target");
+    await leaveSettings("leave-settings-target");
     // By status lists the thread directly, without its Project heading.
     const threadTitle = "Weekly signups brief";
     await observeUntil(
@@ -725,7 +714,7 @@ const timer = setInterval(() => {
       process.env,
       8000,
     );
-    await observeUntil("service-search", (snapshot) => hasText(snapshot, "in Permissions"));
+    await observeUntil("service-search", (snapshot) => hasText(snapshot, "in Computers & devices"));
     await runBoundedCommand(
       nativeControllerPath,
       ["enter", String(ownPid), join(artifacts, "service-search-result.png"), "Service address"],
@@ -766,7 +755,7 @@ const timer = setInterval(() => {
     await observeUntil("public-links-configured", (snapshot) =>
       showsServiceAddress(snapshot.texts, ownService.publicUrl),
     );
-    await leaveSettings("configured-back-to-app");
+    await leaveSettings("configured-leave-settings");
     await waitForSettings(true);
     if ((await readdir(join(root, "share", "shares"))).length !== 0)
       throw Error("Configuring the service unexpectedly published content.");
@@ -783,22 +772,21 @@ const timer = setInterval(() => {
     await nativeInput("canvas-actions-menu-target", "click-described", "More Canvas actions");
     await observeUntil("canvas-actions", (snapshot) => hasText(snapshot, "Export"));
     await nativeInput("canvas-export-target", "click-described", "Export…");
+    // The panel names only the destinations that cannot be used yet, so a ready
+    // Public link stands in the menu alone.
     const exportPanel = await observeUntil(
       "canvas-export",
-      (snapshot) => hasText(snapshot, "Review export") && hasText(snapshot, "Public link"),
+      (snapshot) =>
+        hasText(snapshot, "Review export") && readyShareTrigger(snapshot.texts) !== undefined,
     );
     // This is the selected trigger actually observed in the first export
     // panel. Opening the picker grants nothing; only the exact owned
-    // Public link card below is eligible for approval. OCR reads the trigger's
-    // em dash as a hyphen at the 13px interface size ("sharehtml.org - Ready"
-    // on the hosted runner), so the row is matched as the menu row below is
-    // and clicked by the text actually observed.
-    const destinationTrigger = exportPanel.texts.find((row) =>
-      /^sharehtml\.org [—-] Ready$/.test(row.text),
-    );
+    // Public link card below is eligible for approval. The row is clicked by
+    // the text actually observed.
+    const destinationTrigger = readyShareTrigger(exportPanel.texts);
     if (destinationTrigger === undefined)
       throw Error("The observed sharehtml.org destination trigger is absent.");
-    await nativeInput("destination-trigger", "click", destinationTrigger.text);
+    await nativeInput("destination-trigger", "click", destinationTrigger);
     const destinationMenu = await observeUntil(
       "destination-menu",
       (snapshot) => publicLinkMenuLabel(snapshot.texts) !== undefined,

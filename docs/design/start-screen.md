@@ -271,7 +271,7 @@ without a folder. Plan can inspect authorized files and cannot edit them.
 **The draft.** Picking opens a ready draft: one column holds, top to bottom:
 
 1. **The question**, on one line ([Welcome screen](#welcome-screen)). It stays
-   the same when the Project changes. The composer's context row has the only
+   the same when the Project changes. The composer's strip has the only
    Project picker. Cmd+1 to Cmd+9 choose a listed Project there too, and
    Option+Cmd+N clears the selection where allowed. Changing Projects keeps
    the draft in place with its words and files, Create from, named threads, the
@@ -281,10 +281,21 @@ without a folder. Plan can inspect authorized files and cannot edit them.
    thread opened there, and its panes are drawn again, so the draft keeps all
    of this with the window rather than the pane.
 2. **The composer** gives the prompt initial focus in the active pane.
-   The top context row groups the Project and Environment before the
-   checkout, with optional setup such as Create from at the other end.
-   Tab follows the visible controls. The model and mode sit below the prompt
+   Under the prompt one strip leads with where the thread will run (the
+   Project, where it works, the computer once there are several) and ends with
+   how (the model, its reasoning level, the access level), as a thread's own
+   composer does (maintainer decision, 2026-12-23; it replaces the row of
+   Project and branch that stood above the prompt). Choosing a Project puts the
+   keyboard back in the prompt, except after a finger's press, which would bring
+   up the screen keyboard; leaving the list without a choice leaves it on the
+   Project control. **Create from…** and
+   **Turn tools off** are in the plus menu, and what one of them has set stands
+   in the strip. **Create from…** also stands there with nothing set, after the
+   place, where the composer is wider than 600px. Tab goes through the message first and then the strip
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
+   What the composer has to say (a file that couldn't be attached, why Send is
+   held) is one pill 8px under the strip, so the box stays where it is
+   ([DESIGN.md: The composer's pill](../../DESIGN.md#the-composers-pill)).
 3. **The mode's suggestions**, one row of chips centred under the box, each
    led by its 16px mark in Code as in Chat:
    Code's four prompts appear once a Project is selected and a usable model is
@@ -303,10 +314,12 @@ No list, card, tile or activity panel stands on New thread. What waits on the
 person and what is working are on [Home](#home), one press away on the foot
 line.
 
-**Choosing a computer in Code.** In a new desktop Code draft, the computer
-beside the Project and checkout opens **Run _Project_ on**, even with only
-one computer. A check marks the current computer. **Pair another computer…**
-opens pairing here and returns to the list. **Reconnect** retries an offline
+**Choosing a computer in Code.** In a new desktop Code draft, the strip names
+the computer after where the thread works once there are several, and it opens
+**Run _Project_ on**. A check marks the current computer. **Pair another
+computer…** opens pairing here and returns to the list. With one computer there
+is none to choose: the strip does not name it, and **Pair another computer…** is
+in the plus menu (maintainer decision, 2026-12-23). **Reconnect** retries an offline
 computer. Neither action switches the draft. Before choosing a Project the
 person can still open a computer's own list of Projects.
 
@@ -329,9 +342,13 @@ pane's header, the same button in the place a thread's header ends with, and
 the header holds nothing else, since a draft has no side panel or bottom panel
 to show or hide. It follows the [thread inspector placement rules](workspace-presentation.md#right-dock-and-bottom-panel).
 In a narrow pane, where it is the side sheet, its close or Escape returns to the same draft.
-The inspector shows the computer, the Project and
-its folder and, in Code, the branch and whether the thread starts on a new
-worktree or in the Project's folder, following the composer's Where. It is read
+It draws a thread's own rows
+([Environment tool](workspace-presentation.md#environment-tool)): the computer,
+the Project with its folder and, in Code, the branch and whether the thread
+starts on a new worktree or in the Project's folder, following the composer's
+Where. Its last line says that nothing starts until the message is sent. There is
+no Open in, nothing running, no usage and nothing to add, because no thread
+exists yet. It is read
 from the draft alone; showing it starts no provider and makes no worktree. If
 it ever could not say where the thread starts without either, it would show
 nothing rather than start them.
@@ -358,8 +375,9 @@ A plain message saved on Chat welcome can open here.
 A welcome draft with files or selected context stays in **Saved drafts** for
 a compatible composer.
 
-- **Saved drafts** beside Send opens [Saved drafts](thread-view.md#saved-drafts).
-  Once there is content the picker stays available beside **Save draft**.
+- One drafts button stands before the microphone. While the box is empty it is
+  **Saved drafts** and opens [Saved drafts](thread-view.md#saved-drafts); once
+  there is content it is **Save draft**. Both are in the plus menu at all times.
   Save draft and Cmd+S in the draft keep it and leave the composer ready
   for the next message in the same Project.
 - **New draft** (+ on the Drafts heading) starts another draft in the same
@@ -417,7 +435,7 @@ otherwise a line with no counts reads "Nothing needs you · Home".
 
 **While the composer loads.** New thread draws its own outline from start-up
 styles: a bar where the question stands, the box's outline at its size with
-the row under it in its two parts, the suggestions' row where the mode has
+its strip in two parts, the suggestions' row where the mode has
 one, and the foot line itself. The bars hold still. A page's loading outline (a
 title bar and rows) stood here before, and the column jumped when the composer
 replaced it. The words stay for assistive technology, which cannot see the
@@ -458,7 +476,8 @@ never sends a message automatically.
 - **Open thread** takes you to the exact accepted message's thread.
 - **Restore draft** is available after a definite refusal or a stop before
   dispatch. Reuse the same thread and worktree, even if the thread is empty.
-  If creation never began or was refused, restore to Saved drafts. If a
+  If creation never began or was refused, restore to Saved drafts, with the
+  access level the person had picked for the thread. If a
   Chat thread was created but switching to the selected account stopped
   before dispatch, name that thread and restore only to Saved drafts.
   Keep newer edits and attachments intact.
@@ -610,12 +629,18 @@ stand in the side column instead of under the box.
 - **Choosing a Project** opens the draft in that Project under the page, as it
   does on New thread, and Back finds it there.
 - **Access** is the level a thread in the Project the draft names would start
-  at: that Project's own, else the default from Settings, and never that of the
-  Project the window has open. A level the person picks stays when they choose
-  another Project; an untouched one follows the Project. Until the settings and
-  the Project have been read the composer names no level, and Send starts
+  at: that Project's own, else the default from Settings for Work or Code, and
+  never that of the Project the window has open. A level the person picks stays
+  with the draft when they choose another Project; an untouched one follows the
+  Project. The pick goes where its draft goes: to Saved drafts and back, with a
+  thread that starts in the background, and back to the composer with a message
+  that never started. The next draft starts without it. The thread starts at the
+  level the composer shows. Until the settings
+  and the Project have been read the composer names no level (a Work Project's
+  own needs only the Project), and Send starts
   nothing and says that threads are still loading. New thread keeps the same rules in
-  every place it opens from.
+  every place it opens from. A Work draft for a paired computer names no level:
+  that computer's own applies.
 - **Discard** empties the draft. Neither it nor Escape closes a pane under the
   page, which is not Home's.
 - **A paired computer.** While new Code threads start on another computer, that
@@ -1397,10 +1422,9 @@ respecting Reduced Motion and Increased Contrast). **None** as the background's
 Source on Settings › Appearance gives the plain page, and picking a source again
 brings back what it last drew
 ([Application ground](application-ground.md)). On start screens the
-composer holds destination controls (host, Project, branch, worktree, Create
-from…) in a hairline-divided top context strip inside the card, above the prompt
-and bottom toolbar (attach, model with a 4-bar reasoning effort signal indicator,
-non-amber approval mode, and circular Send/Stop button). An empty Code Project
+composer is the one a thread has: a line to write in over a strip with where the
+thread will run and how
+([DESIGN.md: Composer row](../../DESIGN.md#composer-row)). An empty Code Project
 conversation renders the same centered hero emblem and headline, and outside
 sessions discovered in the folder appear in a quiet, dismissible single-line
 strip above the composer rather than a solid primary button row.
@@ -1418,8 +1442,8 @@ request, 2026-11-18; before, a Code start screen with a Project offered the
 Project's Terminal and Browser in the dock, and the top of the window showed the
 checkout's change count, and a press on that count opened the dock on the home
 screen). Choosing the Project keeps the draft (see [New thread](#new-thread)). Send
-on a Code start screen with no Project chosen stays live and answers with one
-card directly above the box, "Choose a Project first. A Code task works in a
+on a Code start screen with no Project chosen stays live and answers in the
+pill 8px under the box, "Choose a Project first. A Code task works in a
 folder.", rather than greying out with no reason. Every
 start screen's composer asks "Ask anything…", and the message field keeps its
 accessible name.
@@ -1433,7 +1457,7 @@ showed the question above a fixed proposal read as an invitation to write a
 different task.
 
 A mode with nothing chosen shows New thread with no Project. A chosen Project
-appears in the same composer's context row. The mode's suggestions or setup
+appears in the same composer's strip. The mode's suggestions or setup
 guidance and the foot line follow it.
 **Home** is a page of its own ([Home](#home)). No start screen has tabs or
 action tiles: adding a folder lives in the composer's Project picker. Their
@@ -1444,14 +1468,14 @@ Chat, Work, and Code welcome composers share the composer's box (`--oct-radius-m
 `--octant-shadow-md`) and one first-read hierarchy: one question, then the
 composer. In light the card is workspace white on the
 `--octant-app-background` well, not the grey floating fill — that fill reads
-as a sunken field. Code welcome keeps one stable question while Environment
-and Project lead the context strip above the prompt. The **Where** chip joins that row
-once a Project is chosen, beside the Project chip and drawn the same way: a
-quiet chip with its icon, its words and a chevron. It names the branch, such
+as a sunken field. Code welcome keeps one stable question while the Project
+leads the composer's strip. The **Where** control joins it
+once a Project is chosen, beside the Project and drawn the same way: a
+quiet control of the strip, its icon and its words. It names the branch, such
 as `main`, or `New worktree · from main`. It opens a plain menu of 28px rows,
 "Where this thread works" (maintainer decision, 2026-11-17, after comparing a
 clickable prototype of two directions): a radio pair (arrow keys move, Escape
-closes and returns focus to the chip), **This checkout** "on <branch>" with
+closes and returns focus to the control), **This checkout** "on <branch>" with
 the folder's path as its tooltip and **New worktree** "own branch"; then
 **Branch** (a fact for this checkout) or **Start from ›** (the base-branch
 list, opening beside the row); **Subfolder ›** (the working-folder field in a
@@ -1465,7 +1489,7 @@ Worktrees chose, numbered when a branch, a remote branch or a tag of that name
 exists, and the person may edit it: a name Git would reject, one Windows
 reserves, or one that exists or sits above or below one that does, is refused in
 place, the field returns to the name that will be used and the line says why
-(the field and the name beside the chip always agree), and clearing the field
+(the field and the name on the control always agree), and clearing the field
 returns to the derived name. Choosing another Project or base branch forgets a
 typed or suggested name. When the host could not read every taken name the
 derived name is the id name. **Suggest name**, below it, is the only thing that
@@ -1478,27 +1502,26 @@ typed a name meanwhile (the request itself is stopped when the composer goes
 away or the Project changes); a model that cannot answer leaves the name alone
 ("The model could not suggest a name."). Each composer's field has its own ids,
 and the reason a name was refused is tied to the field. The menu keeps one size in both states: the branch row
-swaps its words, never its place. It hangs above the chip, aligned to its
-start. Every start-row popup (base-branch list, Project, Create from…) keeps a
+swaps its words, never its place. It opens below the control, aligned to its
+start. Every popup of the strip (base-branch list, Project, Create from…) keeps a
 fixed frame: the list scrolls inside, skeleton rows while loading, lists read
-before it opens ([DESIGN.md](../../DESIGN.md) principle 7). A chip's native
+before it opens ([DESIGN.md](../../DESIGN.md) principle 7). A control's native
 tooltip is not shown while its popup is open, so it never covers the popup's
 first rows. Choosing only sets the draft's workspace; the worktree is
-created with the thread. The chip's width may follow the choice; nothing else
-in the row moves when the panel opens. Existing worktrees are not offered: the
-host cannot start a new thread in one. Work keeps its working-folder chip. Environment is the
+created with the thread. The control's width may follow the choice; nothing else
+in the strip moves when the panel opens. Existing worktrees are not offered: the
+host cannot start a new thread in one. Work keeps its working-folder control. The
+computer is the
 create-facing presentation of Octant's authoritative host federation: its
-dropdown selects This computer, devbox, or another healthy capable host without
-creating a second environment model. [New desktop Code drafts](#new-thread)
-always offer the computer menu. Other create composers show Environment only
-when more than one host is known, with a label for a Project's fixed host.
-Workspace remains on that rear card after the three primary choices;
-nothing about delivery is asked up front (see [Principles](../../DESIGN.md#principles)). The Project
+menu selects This computer, devbox, or another healthy capable host without
+creating a second environment model. The strip names it only
+when more than one host is known, with a label for a Project's fixed host
+([New thread](#new-thread)); nothing about delivery is asked up front (see [Principles](../../DESIGN.md#principles)). The Project
 control is one menu: saved Projects to search, then Add Project from folder
 and Add Project from GitHub repository. Choosing GitHub swaps the menu's body
 for the managed-clone flow in place, so there is no second repository control
 beside the Project. Access is
-a titled menu in the row under the prompt card, and carries the
+a titled menu at the strip's end, and carries the
 "Remember for this Project" switch.
 
 The start screen has no image-generation control: a job needs a thread to
@@ -1512,7 +1535,8 @@ centered beneath the composer (and beneath suggestion chips when shown) as
 quiet hairline pills with a micro progress bar and tabular figures: every
 observed window, led by its short name, with the share left and the time to its
 reset ("5h · 100% left · resets in 4h 59m", "Week · 66% left · resets in 2d
-10h"). The short name is the window's length as the usage data names it ("5h",
+10h"). On Home the side column holds them, and the composer keeps no empty line
+for them. The short name is the window's length as the usage data names it ("5h",
 "Week", "Month"); two windows that share one (a weekly window per model) each
 take their full name ("7-day window, opus"). Healthy windows stay neutral
 monochrome even when a provider emits an early soft warning flag; a window takes
@@ -1572,8 +1596,9 @@ permission readiness are checked again when work is requested. After Skip, or
 in a later session with no ready instance, **Set up a provider** in the
 composer opens Providers & Models and returns to the same draft. In Code it
 is the primary action when both provider and Project are missing. Once a
-model is available, a draft that requires a Project outlines the Project
-picker and explains that Send starts a thread in the chosen folder. **Save draft** stays available throughout.
+model is available, a draft that requires a Project draws the Project's name in
+the reading ink and explains that Send starts a thread in the chosen folder.
+**Save draft** stays available throughout.
 The Project picker groups saved Projects, folder and repository creation,
 and a route to Code settings beside the Git requirement when it applies.
 Clearing a selection where **No Project** is allowed keeps the draft without

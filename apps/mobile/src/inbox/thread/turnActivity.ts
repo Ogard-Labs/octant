@@ -2,6 +2,7 @@ import type {
   ChatAttempt,
   ReviewDecision,
   ThreadCallTiming,
+  ThreadSentMessageReceipt,
   ThreadTaskProgress,
   ThreadToolStep,
   WorkTurnState,
@@ -52,6 +53,8 @@ export interface TurnActivity {
   readonly reviews: ReadonlyArray<TurnReview>;
   /** The calls whose apps are drawn under the turn's calls, oldest first. */
   readonly apps: ReadonlyArray<TurnConnectorApp>;
+  /** What the turn's calls sent to other threads, in order. */
+  readonly sent: ReadonlyArray<ThreadSentMessageReceipt>;
   /** The computer kept the first calls and stopped. */
   readonly callsTruncated: boolean;
   readonly reasoningMs?: number;
@@ -83,6 +86,7 @@ export function chatAttemptActivity(attempt: ChatAttempt): TurnActivity {
   return {
     ...callsAndReviews(steps.map(toolStepEntry), live),
     apps: keptApps(steps),
+    sent: sentMessages(steps),
     callsTruncated: attempt.toolStepsTruncated === true,
     ...(attempt.reasoningMs === undefined ? {} : { reasoningMs: attempt.reasoningMs }),
     plan: planTasks(attempt.tasks, live),
@@ -172,6 +176,12 @@ function keptApps(
   );
 }
 
+function sentMessages(
+  steps: ReadonlyArray<Pick<ThreadToolStep, "sentMessages">>,
+): ReadonlyArray<ThreadSentMessageReceipt> {
+  return steps.flatMap((step) => step.sentMessages ?? []);
+}
+
 /**
  * A call its turn left unfinished is not still running, and it did not fail
  * either; nor did one the person's Stop ended.
@@ -199,6 +209,7 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
   return {
     ...callsAndReviews((turn.toolSteps ?? []).map(toolStepEntry), live),
     apps: keptApps(turn.toolSteps ?? []),
+    sent: sentMessages(turn.toolSteps ?? []),
     callsTruncated: turn.toolStepsTruncated === true,
     ...(turn.reasoningMs === undefined ? {} : { reasoningMs: turn.reasoningMs }),
     plan: planTasks(turn.tasks, live),
@@ -217,6 +228,7 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
 /** `live` says its calls still run, which needs the turn's place in its page (`isCodeTurnUnderWay`). */
 export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean): TurnActivity {
   const changed = turn.changedFiles;
+  const calls = turn.steps.flatMap((step) => (step.kind === "tool" ? [step] : []));
   return {
     ...callsAndReviews(
       turn.steps.map(
@@ -235,7 +247,8 @@ export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean
       ),
       live,
     ),
-    apps: keptApps(turn.steps.flatMap((step) => (step.kind === "tool" ? [step] : []))),
+    apps: keptApps(calls),
+    sent: sentMessages(calls),
     callsTruncated: turn.stepsTruncated,
     ...(turn.reasoningMs === undefined ? {} : { reasoningMs: turn.reasoningMs }),
     plan: [],

@@ -3,24 +3,26 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 /** The room the narrow sheet leaves between its foot and the composer's top. */
 const SHEET_COMPOSER_GAP = 8;
 
-/** The composer and the cards that ask over it: what a thread needs to be answered. */
-export const THREAD_FOOT = ".thread-composer, .ask-stack";
+/**
+ * What stands at a thread's foot: the composer with its pill, the cards that
+ * ask over it or the line they are folded to, and the pill alone where a
+ * thread is only read.
+ */
+const THREAD_FOOT = ".thread-composer, .ask-stack, .composer-notices--alone";
 
 const parentLayer = (sheet: HTMLElement): Element | null => sheet.parentElement;
 
 /**
- * How far above the workspace's foot the narrow sheet stops: over the
- * composers it would otherwise lie on, so the person can still type while a
- * tool is open. A composer inside the sheet (Side Chat's) is the sheet's own.
- * The layer is the sheet's parent: the workspace's layer for the side panel,
- * the thread's pane for Environment. `clear` names what the sheet stands
- * clear of, the composers unless a caller names more.
+ * How far above the workspace's foot the narrow sheet stops: over the thread's
+ * foot it would otherwise lie on, so the person can still type, answer a
+ * request and read the pill while a tool is open. A composer inside the sheet
+ * (Side Chat's) is the sheet's own. The layer is the sheet's parent: the
+ * workspace's layer for the side panel, the thread's pane for Environment.
  */
 export function useComposerClearance(
   dock: RefObject<HTMLElement | null>,
   active: boolean,
   layerOf: (sheet: HTMLElement) => Element | null = parentLayer,
-  clear = ".thread-composer",
 ): number {
   const [clearance, setClearance] = useState(0);
   useLayoutEffect(() => {
@@ -39,13 +41,13 @@ export function useComposerClearance(
       const box = layer.getBoundingClientRect();
       const left = box.right - sheet.getBoundingClientRect().width;
       let next = 0;
-      for (const composer of Array.from(layer.querySelectorAll(clear))) {
-        if (sheet.contains(composer)) continue;
-        if (!watched.has(composer)) {
-          watched.add(composer);
-          resize?.observe(composer);
+      for (const foot of Array.from(layer.querySelectorAll(THREAD_FOOT))) {
+        if (sheet.contains(foot)) continue;
+        if (!watched.has(foot)) {
+          watched.add(foot);
+          resize?.observe(foot);
         }
-        const rect = composer.getBoundingClientRect();
+        const rect = foot.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0 || rect.right <= left) continue;
         next = Math.max(next, Math.ceil(box.bottom - rect.top) + SHEET_COMPOSER_GAP);
       }
@@ -56,8 +58,8 @@ export function useComposerClearance(
     }
     measure();
     resize?.observe(layer);
-    // A thread chosen while the sheet is open brings its own composer; what
-    // changes inside the sheet never moves one.
+    // A thread chosen while the sheet is open brings its own foot, and so
+    // does a request; what changes inside the sheet never moves one.
     const mutations =
       typeof MutationObserver === "undefined"
         ? undefined
@@ -70,6 +72,6 @@ export function useComposerClearance(
       resize?.disconnect();
       mutations?.disconnect();
     };
-  }, [active, clear, dock, layerOf]);
+  }, [active, dock, layerOf]);
   return clearance;
 }

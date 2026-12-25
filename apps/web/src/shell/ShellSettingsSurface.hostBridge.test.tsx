@@ -17,8 +17,6 @@ describe("ShellSettingsSurface host integration", () => {
     render(
       <ShellSettingsSurface
         agentRunSettingsClient={{} as never}
-        announcement=""
-        announcementSequence={0}
         automationNotificationClient={{} as never}
         chatController={{} as never}
         codeController={{} as never}
@@ -28,7 +26,6 @@ describe("ShellSettingsSurface host integration", () => {
         githubClient={{} as never}
         hostBridge={{ listOpenInApplications: vi.fn() } as never}
         hostControlClient={{} as never}
-        isNarrow={false}
         nativeBoundsAvailable
         onBack={vi.fn()}
         onDeepLinkApplied={vi.fn()}

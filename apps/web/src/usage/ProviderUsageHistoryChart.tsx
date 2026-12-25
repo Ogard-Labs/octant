@@ -90,7 +90,7 @@ export function ProviderUsageHistoryChart(props: {
   const moveTo = (event: KeyboardEvent<SVGRectElement>, index: number) => {
     if (event.key === "Escape") {
       if (reading === undefined) return;
-      // Inside Settings, Escape also closes the sheet; the first press closes the readout.
+      // Escape also leaves Settings and Usage; the first press closes the readout.
       event.stopPropagation();
       setReading(undefined);
       return;

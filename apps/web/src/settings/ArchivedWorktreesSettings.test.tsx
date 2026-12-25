@@ -43,6 +43,24 @@ describe("ArchivedWorktreesSettings", () => {
     expect(screen.getByText(/3\.0 MB/u)).toBeVisible();
   });
 
+  it("lands a link on the row, or on the section's own words while it lists none", async () => {
+    const { fake } = client({ kind: "archived-worktree-removed", threadId });
+    const settings = (list: typeof fake) => (
+      <ArchivedWorktreesSettings
+        client={list}
+        focusedSetting="archived-worktrees"
+        projectNames={new Map()}
+      />
+    );
+    const { unmount } = render(settings(fake));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove…" })).toHaveFocus());
+    unmount();
+
+    render(settings({ ...fake, list: vi.fn(async () => []) }));
+    const words = await screen.findByText("No archived thread keeps a worktree.");
+    expect(document.activeElement).toContainElement(words);
+  });
+
   it("asks before removing a worktree and says the branch stays", async () => {
     const user = userEvent.setup();
     const { fake, remove } = client({ kind: "archived-worktree-removed", threadId });

@@ -1,21 +1,22 @@
+import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
 import {
   agentThreadMessageHeader,
   agentThreadMessageWakePrompt,
-  parseAgentThreadMessage,
 } from "@octant/domain/agent-thread-message";
-import { AgentThreadMessageCard } from "../agents/AgentThreadMessageCard";
 import { ChatRichText } from "../chat/ChatRichText";
 import {
   ThreadReferencesContext,
   type ThreadReferenceLists,
 } from "../threadReferences/ThreadReferences";
 import { threadOnComputer } from "../threadReferences/threadReferenceLists.test-support";
+import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
 import { drawn } from "./surfaceScenes";
 
 /**
- * One thread taking over what others held, as its transcript shows it: a
- * message from a listed thread, one from a thread on another computer, the turn
- * a waiting message started, and the reply that names each thread by its link.
+ * One thread taking over what others held, as its transcript shows it, stored
+ * before turns kept their sender: a message from a listed thread, one from a
+ * thread on another computer, the turn a waiting message started, and the reply
+ * that names each thread by its link.
  */
 
 const RELEASE = "7a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
@@ -80,11 +81,11 @@ function ThreadMessagesScene() {
     <ThreadReferencesContext.Provider value={LISTS}>
       <div className="visual-check__pane visual-check__pane--padded">
         {MESSAGES.map((text) => {
-          const message = parseAgentThreadMessage(text);
-          return message === undefined ? null : (
-            <article className="turn-child-result" key={text}>
-              <AgentThreadMessageCard message={message} />
-            </article>
+          const sender = messageSenderOf(undefined, text);
+          return sender === undefined ? null : (
+            <MessageArticle className="turn-sender" key={text} label="Your message" sender={sender}>
+              <SenderMessage prompt={text} sender={sender} />
+            </MessageArticle>
           );
         })}
         <article className="turn-agent">

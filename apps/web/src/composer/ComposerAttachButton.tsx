@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Camera, FolderOpen, Plus } from "../ui/icons";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantMenu } from "../ui/base/OctantMenu";
+import { OctantMenu, type OctantMenuActionChoices } from "../ui/base/OctantMenu";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { useComposerMenuActions } from "./ComposerMenuActions";
 import { WindowCaptureDialog, windowCaptureBridge } from "./WindowCaptureDialog";
@@ -10,8 +10,12 @@ export interface ComposerAttachButtonProps {
   readonly accept?: string | undefined;
   readonly busy?: boolean | undefined;
   readonly refusedReason?: string | undefined;
-  readonly onRefused: (reason: string) => void;
-  readonly onFileSelected: (file: File) => void;
+  readonly onRefused?: (reason: string) => void;
+  /**
+   * Takes a chosen file. A surface that takes none leaves it out: the plus is
+   * then the menu alone, and is not drawn while the menu has nothing in it.
+   */
+  readonly onFileSelected?: (file: File) => void;
   /**
    * What the thread offers besides attachments, such as how it delivers
    * documents, under its own caption in the same menu. The plus is then
@@ -27,15 +31,16 @@ export interface ComposerThreadAction {
   readonly icon?: ReactNode;
   readonly label: string;
   readonly onSelect: () => void;
+  /** One choice of several: the row opens the list beside it. */
+  readonly choices?: OctantMenuActionChoices;
 }
 
 /**
- * The visible control owns the only tab stop; refusals use the caller's status
- * line. In the macOS desktop app the plus opens a menu of two ways to attach,
- * a file or a capture of an open window; everywhere else it opens the file
- * chooser directly. It is a plus on a quiet round fill: it adds to the
- * message, by more than one route, and it mirrors send at the box's other
- * end.
+ * The plus before the message. The visible control owns the only tab stop;
+ * refusals use the caller's status line. It opens a menu of the ways to attach
+ * (a file, and in the macOS desktop app a capture of an open window) and of
+ * everything else the composer's controls put there. With nothing but the file
+ * to offer it opens the file chooser directly.
  */
 export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -52,8 +57,29 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   function canChoose(): boolean {
     if (props.busy === true) return false;
     if (props.refusedReason === undefined) return true;
-    props.onRefused(props.refusedReason);
+    props.onRefused?.(props.refusedReason);
     return false;
+  }
+  const { onFileSelected } = props;
+  if (onFileSelected === undefined) {
+    if (threadActions.length === 0) return null;
+    const name = threadActions.every((action) => action.about === "draft")
+      ? "Draft actions"
+      : "Thread actions";
+    return (
+      <OctantMenu
+        actions={threadActions}
+        items={[]}
+        onValueChange={() => {}}
+        selectionMode="action"
+        trigger={<Plus aria-hidden="true" size={16} />}
+        triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
+        triggerDisabled={props.busy === true}
+        triggerLabel={name}
+        triggerTitle={name}
+        value=""
+      />
+    );
   }
   return (
     <>
@@ -69,7 +95,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = "";
             if (files.length === 0 || !canChoose()) return;
-            for (const file of files) props.onFileSelected(file);
+            for (const file of files) onFileSelected(file);
           }}
           ref={input}
           tabIndex={-1}
@@ -86,7 +112,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
           size="icon"
           title={props.refusedReason ?? "Add attachment"}
           type="button"
-          variant="secondary"
+          variant="ghost"
         >
           <Plus aria-hidden="true" size={16} />
         </OctantButton>
@@ -118,7 +144,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             }}
             selectionMode="action"
             trigger={<Plus aria-hidden="true" size={16} />}
-            triggerClassName={octantButtonClassName({ variant: "secondary", size: "icon" })}
+            triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
             triggerDisabled={props.busy === true}
             triggerLabel={
               threadActions.length === 0 ? "Add attachment" : "Add attachment or thread action"
@@ -131,10 +157,10 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
               <WindowCaptureDialog
                 bridge={capture}
                 onCaptured={(file) => {
-                  if (canChoose()) props.onFileSelected(file);
+                  if (canChoose()) onFileSelected(file);
                 }}
                 onClose={() => setCapturing(false)}
-                onNotice={props.onRefused}
+                onNotice={(reason) => props.onRefused?.(reason)}
               />
             ) : null}
           </OctantDialogPresence>

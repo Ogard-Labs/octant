@@ -112,10 +112,11 @@
   for it: a reader that sends the query word `reads=approval-answers` on a
   Code operation stream, conversation or conversation-window read, or on the
   Work request list or command, is sent what an approval can be answered with
-  (`answers`); an agent's grant never is, and every other reader gets the ask
-  as before. A query word and not a header, because a paired device's
-  forwarding refuses a header it does not list. A client that sends the word
-  to an older host, which refuses it, reads again without it. The
+  (`answers`), and on the operation stream what a turn's tool call sent to
+  other threads (`sentMessages`); an agent's grant never is, and every other
+  reader gets both as before. A query word and not a header, because a paired
+  device's forwarding refuses a header it does not list. A client that sends
+  the word to an older host, which refuses it, reads again without it. The
   pending-request list also takes `reads=workflow-questions`, which lists the
   host's own person the workflow questions waiting on them (rows with a run and
   no thread); it may come with `reads=approval-answers` and `?threadId=`, each
@@ -200,9 +201,9 @@ the window's request queue like every other long-lived read.
 A client that reads its answer as it arrives, as the phone does, asks for a
 [held stream](#held-streams). The host then keeps the answer open and sends each
 frame as it is journaled, with the same inline text and the same rule for which
-readers see an approval's answer. Everything that can refuse the read still
-answers with its status first, so the held answer starts only once the first
-read of the journal has succeeded. It ends when the operation has ended, when a
+readers see an approval's answer and the messages a tool call sent. Everything
+that can refuse the read still answers with its status first, so the held answer
+starts only once the first read of the journal has succeeded. It ends when the operation has ended, when a
 later read of the journal refuses or the reader loses its access, and after
 1,000 frames or 4 MiB. The client then asks again from its last frame's cursor,
 and gets the status a refusal carries.

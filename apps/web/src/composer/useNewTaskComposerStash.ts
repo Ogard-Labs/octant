@@ -14,6 +14,7 @@ import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
   newThreadDraftScope,
+  useNewTaskAccessMode,
   useNewTaskTypedScope,
   type NewTaskCreateFromSelection,
 } from "./useNewTaskPrompt";
@@ -64,6 +65,7 @@ export function useNewTaskComposerStash(options: {
   // restore of the draft carry that note.
   const typedScope = useNewTaskTypedScope();
   const drafts = useContext(NewTaskDraftsContext);
+  const [access, pickAccess] = useNewTaskAccessMode();
   // New thread's own draft, as opposed to a Project page's or a welcome's
   // composer: it is the one Save draft keeps and the sidebar's Saved drafts list.
   const newThread = useContext(NewThreadDraftContext);
@@ -124,6 +126,7 @@ export function useNewTaskComposerStash(options: {
       caret: options.textarea.current?.selectionStart ?? options.prompt.length,
       files: options.files?.current ?? [],
       context: parts,
+      access,
     },
     readCaret: () => options.textarea.current?.selectionStart ?? undefined,
     ...(newThreadDraft === undefined ? {} : { newThreadDraft }),
@@ -148,6 +151,7 @@ export function useNewTaskComposerStash(options: {
           options.extensions?.change(composerStashContextValues(draft, "extension"));
           options.source?.change(composerStashContextValues(draft, "create-from")[0]);
           if (todo !== options.todo?.current) options.todo?.change(todo);
+          pickAccess(draft.access);
           options.setPrompt(draft.text);
           window.requestAnimationFrame(() => {
             const composer = options.textarea.current;

@@ -507,9 +507,9 @@ describe("WindowChrome", () => {
     expect(styles).not.toMatch(/\.project-section__header-actions\s*\{[^}]*opacity:/);
     expect(resting).not.toContain("width: 0;");
     // The host is a select when there is more than one, and a select sets its
-    // own size, so the tray's size has to name it too.
+    // own size, so the strip's size has to name it too.
     expect(styles).toMatch(
-      /\.composer-tray \.host-selector__select,\s*\.draft-thread__context-strip \.host-selector__select \{\s*font-size: var\(--oct-text-xs\);/,
+      /\.composer-row \.host-selector__select,\s*\.draft-thread__context-strip \.host-selector__select \{\s*font-size: var\(--oct-text-xs\);/,
     );
   });
 
@@ -702,12 +702,12 @@ describe("WindowChrome", () => {
       expect(overlay).toMatch(/^0 0 0 1px rgb\(/);
       expect(overlay).not.toContain("--octant-border-strong");
     }
-    // A sheet's loading state is on the sheet's own fill and in its own box:
-    // the page colour at the window's height was a black panel in Settings'
-    // sheet while it loaded.
-    const sheetBoundary = cssRule(".octant-sheet__popup .shell-boundary");
-    expect(sheetBoundary).toContain("background: transparent;");
-    expect(sheetBoundary).toContain("min-height: 0;");
+    // What Settings says when it cannot load is on its own ground and in its
+    // own box: the page colour at the window's height ran past the stage.
+    const settingsBoundary = cssRule(".settings-layer .shell-boundary");
+    expect(settingsBoundary).toContain("background: transparent;");
+    expect(settingsBoundary).toContain("min-height: 0;");
+    expect(cssRule(".settings-layer")).toContain("background: var(--octant-panel-opaque,");
     // The window's own loading state, before any shell exists, sits on the
     // document's ground: the theme's opaque page colour on top of it was the
     // black panel between launch and the first interface.
@@ -727,10 +727,11 @@ describe("WindowChrome", () => {
     // so the dock stays workspace-opaque under every theme.
     expect(cssRule(".right-utility-dock")).toContain("background: var(--oct-bg);");
     expect(cssRule(".octant-dialog__popup")).not.toContain("background");
-    // The Environment is a flat list: its head has no card fill and no ring, and
-    // the muted path after the project's name is the only thing in the line that
-    // is not the name.
-    expect(cssRule(".thread-environment-dock__header")).not.toMatch(/background|border/);
+    // Environment is a flat list on its card: neither the list nor a part of it
+    // has a fill or a frame, and a path after a name is muted.
+    for (const list of [".thread-environment-dock", ".environment-list", ".environment-part"]) {
+      expect(cssRule(list)).not.toMatch(/background|border/);
+    }
     expect(cssRule(".environment-row__path")).toContain("color: var(--oct-meta);");
 
     expect(styles).toContain("@media (min-width: 681px) and (max-width: 960px)");
@@ -746,9 +747,11 @@ describe("WindowChrome", () => {
     expect(styles).toContain(".project-memory-inspector *");
     expect(styles).toContain("@media (prefers-reduced-transparency: reduce)");
     expect(styles).toContain(".shell--material-translucent.shell-frame > .sidebar");
-    expect(increasedContrastRules()).toContain(".environment-checkout");
-    const environmentContrast = increasedContrastRules(environmentStyles);
-    expect(environmentContrast).toMatch(/\.environment-card\s+\+\s+\.environment-card/);
+    // The hairlines between Environment's parts take the strong edge.
+    const environmentContrast = increasedContrastRules(environmentStyles).replace(/\s+/g, " ");
+    expect(environmentContrast).toMatch(
+      /\.environment-part:not\(:empty\) ~ \.environment-part:not\(:empty\)::before \{ border-top-color: var\(--octant-border-strong\);/,
+    );
     expect(cssRule('.workspace-pane[data-active="true"] .workspace-pane__header')).toContain(
       "box-shadow: none;",
     );
@@ -790,8 +793,9 @@ describe("WindowChrome", () => {
     );
     // An open row's body starts under the row's label, past its icon.
     expect(cssRule(".environment-group__body")).toContain("var(--environment-icon-size)");
-    expect(cssRule(".environment-git-group__error")).toContain("color: var(--oct-muted);");
-    expect(cssRule(".environment-git-group__error")).not.toMatch(/warn|yellow/i);
+    // A refused Git action is a quiet line under its row, not a warning.
+    expect(cssRule(".environment-row__note")).toContain("color: var(--oct-meta);");
+    expect(cssRule(".environment-row__note")).not.toMatch(/warn|yellow/i);
     expect(styles).not.toContain(".thread-environment-disclosure");
     expect(styles).not.toContain(".thread-environment-summary");
   });
@@ -814,6 +818,18 @@ describe("WindowChrome", () => {
     ).toContain("inline-size: max(50px, 3.5ch);");
     expect(cssRule(".sidebar-navigation__thread-age")).toContain("inline-size: max(28px, 3.5ch);");
     expect(cssRule(".sidebar-navigation__thread-actions")).toContain("right: 40px;");
+    // The default row's actions stand over its first line, so the mark after its
+    // title keeps no room for them and never leaves for them. In a saved layout
+    // and in the Projects tree they stand over that very mark, and it gives way.
+    const marks = shellStyles.match(
+      /\.sidebar-navigation__thread-context[^{}>]*> \.sidebar-navigation__thread-provider:last-child \{\s*(?:inline-size: 50px|opacity: 0);/g,
+    );
+    expect(marks).toHaveLength(2);
+    for (const rule of marks ?? []) {
+      expect(rule).toContain(
+        ".sidebar-navigation__thread-context:not(.project-nav[data-activity-feed] *)",
+      );
+    }
     // At rest the only room kept is for the one always-visible overflow action
     // on a coarse pointer.
     // At rest the only room kept is for the one always-visible overflow action

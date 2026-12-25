@@ -16,7 +16,7 @@ import { ToolUnavailable } from "../shell/ToolUnavailable";
 import { RefreshCw } from "../ui/icons";
 import { SideChatPanel } from "./SideChatPanel";
 import { useChatController, type ChatReadCursorStore } from "./useChatController";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { useSayInThread } from "../shell/threadNotices";
 
 const ChatWorkspace = lazy(() =>
   import("./ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
@@ -138,7 +138,9 @@ function SideChatSidecarSurface(props: {
     readCursorStore: props.chatReadCursorStore,
   });
   const [returnPending, setReturnPending] = useState(false);
-  const [returnNotice, setReturnNotice] = useState<string>();
+  const sayInThread = useSayInThread();
+  const sayReturn = (tone: "neutral" | "warning", text: string) =>
+    sayInThread?.(String(props.sidecarThreadId), { tone, text });
   const live = useRef(true);
   const pending = useRef(false);
   const activeReturn = useRef<AbortController | undefined>(undefined);
@@ -185,7 +187,6 @@ function SideChatSidecarSurface(props: {
       {controller.activeView !== undefined && controller.activeView.turns.length === 0
         ? props.notice
         : null}
-      {returnNotice === undefined ? null : <OctantAlert tone="neutral">{returnNotice}</OctantAlert>}
       <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
         <ChatWorkspace
           controller={controller}
@@ -198,7 +199,6 @@ function SideChatSidecarSurface(props: {
                   if (pending.current) return;
                   pending.current = true;
                   setReturnPending(true);
-                  setReturnNotice(undefined);
                   const abort = new AbortController();
                   activeReturn.current = abort;
                   // Match the existing bounded folder-read budget. A transport may
@@ -238,16 +238,21 @@ function SideChatSidecarSurface(props: {
                     )
                       throw new Error("unavailable");
                     const saved = composerThreadDrafts.appendSideChatReturn(result);
-                    setReturnNotice(
-                      saved.status === "refused"
-                        ? saved.message
-                        : saved.status === "unpersisted"
-                          ? "Added to the draft in this window, but not saved. Nothing was sent."
-                          : "Added to the saved draft. Your text is kept. Nothing was sent or queued.",
-                    );
+                    if (saved.status === "refused") sayReturn("warning", saved.message);
+                    else if (saved.status === "unpersisted")
+                      sayReturn(
+                        "warning",
+                        "Added to the draft in this window, but not saved. Nothing was sent.",
+                      );
+                    else
+                      sayReturn(
+                        "neutral",
+                        "Added to the saved draft. Your text is kept. Nothing was sent or queued.",
+                      );
                   } catch {
                     if (live.current)
-                      setReturnNotice(
+                      sayReturn(
+                        "warning",
                         "Could not add this reply to the draft. Reopen the thread and Side Chat, then try again. Nothing was sent.",
                       );
                   } finally {

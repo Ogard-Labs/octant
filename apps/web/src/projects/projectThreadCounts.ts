@@ -5,7 +5,7 @@ export interface CountedModeThread {
   readonly projectId?: string | undefined;
 }
 
-/** A row of the Code sidebar, which marks a Project's own conversation. */
+/** A Work or Code row, which marks a Project's own conversation. */
 export interface CountedNavigationRow {
   readonly threadId: string;
   readonly projectConversation?: boolean | undefined;
@@ -23,13 +23,13 @@ export interface CountedChatRow {
  */
 export function countProjectThreads(input: {
   readonly modeThreads: ReadonlyArray<CountedModeThread>;
-  readonly codeNavigationRows: ReadonlyArray<CountedNavigationRow>;
+  readonly navigationRows: ReadonlyArray<CountedNavigationRow>;
   readonly chatRows: ReadonlyArray<CountedChatRow>;
 }): ReadonlyMap<string, number> {
   // A Project's conversation is not one of its threads: counted, the list
   // said 3 beside a Project whose own page listed 2.
   const conversations = new Set(
-    input.codeNavigationRows
+    input.navigationRows
       .filter((row) => row.projectConversation === true)
       .map((row) => String(row.threadId)),
   );

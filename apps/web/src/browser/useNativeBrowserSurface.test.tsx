@@ -216,6 +216,45 @@ describe("a native browser surface", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("takes the page out of the window while its panel is out of sight behind Settings, and brings it back", async () => {
+    const { bridge } = setup();
+    const resized: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends NoopObserver {
+        constructor(callback: () => void) {
+          super();
+          resized.push(callback);
+        }
+      },
+    );
+    const { container } = render(
+      <aside className="right-utility-dock">
+        <Surface bridge={bridge} />
+      </aside>,
+    );
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+    const panel = container.querySelector<HTMLElement>(".right-utility-dock");
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(
+      () => ({ length: panel?.hidden === true ? 0 : 1 }) as DOMRectList,
+    );
+    const show = (shown: boolean) =>
+      act(() => {
+        panel?.toggleAttribute("hidden", !shown);
+        // A panel taken out of the layout measures nothing, which the browser reports.
+        for (const report of resized) report();
+      });
+
+    show(false);
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+    expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1);
+
+    show(true);
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+  });
+
   it("keeps a Browser page in the window while a menu opens elsewhere", async () => {
     const { bridge } = setup();
     render(<Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />);

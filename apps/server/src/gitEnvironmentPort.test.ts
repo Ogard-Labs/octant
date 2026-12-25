@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSandboxConfinement } from "./process/fakeSandboxConfinement";
 import {
@@ -9,6 +9,7 @@ import {
   createHostGitEnvironment,
   GitEnvironmentPort,
 } from "./gitEnvironmentPort";
+import { MAX_COUNTED_NEW_FILE_BYTES, MAX_COUNTED_NEW_FILES } from "./newFileLines";
 
 const directories: string[] = [];
 
@@ -132,12 +133,120 @@ describe("GitEnvironmentPort", () => {
       changedFileCount: 2,
       changedFiles: {
         files: [
-          { path: "NOTES.md", change: "untracked" },
+          { path: "NOTES.md", change: "untracked", insertions: 1, deletions: 0 },
           { path: "README.md", change: "modified", insertions: 1, deletions: 0 },
         ],
         total: 2,
         truncated: false,
       },
+    });
+  });
+
+  it("adds the lines of new files to the total, inside new folders too", async () => {
+    const repository = committedRepository({ "README.md": "one\n", "src/kept.ts": "kept\n" });
+    writeFileSync(join(repository, "README.md"), "one\ntwo\n");
+    mkdirSync(join(repository, "docs/deep"), { recursive: true });
+    writeFileSync(join(repository, "docs/a.md"), "one\ntwo\nthree\n");
+    // The last line has no newline and is a line all the same.
+    writeFileSync(join(repository, "docs/deep/b.md"), "one\ntwo");
+    writeFileSync(join(repository, "docs/logo.png"), Buffer.from([0x89, 0x50, 0x0a, 0, 0x0a]));
+    writeFileSync(join(repository, "empty.txt"), "");
+    symlinkSync("/etc/hosts", join(repository, "link"));
+    writeFileSync(join(repository, ".gitignore"), "ignored/\n");
+    mkdirSync(join(repository, "ignored"));
+    writeFileSync(join(repository, "ignored/big.txt"), "no\n");
+    const port = new GitEnvironmentPort(undefined, confinedOptions());
+
+    const observed = await port.observe(repository);
+
+    expect(observed).toMatchObject({
+      changes: "dirty",
+      insertions: 1 + 1 + 3 + 2 + 1,
+      deletions: 0,
+      changedFileCount: 7,
+      changedFiles: {
+        files: expect.arrayContaining([
+          { path: "docs/a.md", change: "untracked", insertions: 3, deletions: 0 },
+          { path: "docs/deep/b.md", change: "untracked", insertions: 2, deletions: 0 },
+          {
+            path: "docs/logo.png",
+            change: "untracked",
+            insertions: 0,
+            deletions: 0,
+            binary: true,
+          },
+          { path: "link", change: "untracked", insertions: 1, deletions: 0 },
+        ]),
+      },
+    });
+    expect(observed).not.toHaveProperty("newFilesUncounted");
+    // The same files whichever folder of the checkout the thread works in.
+    expect(await port.observe(join(repository, "src"))).toMatchObject({
+      insertions: 8,
+      changedFileCount: 7,
+    });
+  });
+
+  it("leaves a new file past the bound out of the total and says so", async () => {
+    const repository = committedRepository({ "README.md": "one\n" });
+    writeFileSync(join(repository, "README.md"), "one\ntwo\n");
+    writeFileSync(join(repository, "NOTES.md"), "note\n");
+    writeFileSync(join(repository, "big.csv"), "1,2\n".repeat(MAX_COUNTED_NEW_FILE_BYTES / 4 + 1));
+    // As large, but binary: it has no lines to leave out.
+    writeFileSync(join(repository, "big.bin"), Buffer.alloc(MAX_COUNTED_NEW_FILE_BYTES + 1));
+    const port = new GitEnvironmentPort(undefined, confinedOptions());
+
+    expect(await port.observe(repository)).toMatchObject({
+      insertions: 2,
+      deletions: 0,
+      newFilesUncounted: true,
+      changedFileCount: 4,
+    });
+
+    rmSync(join(repository, "big.csv"));
+    expect(await port.observe(repository)).not.toHaveProperty("newFilesUncounted");
+  });
+
+  it("reads a bounded number of new files", async () => {
+    const repository = committedRepository({ "README.md": "one\n" });
+    mkdirSync(join(repository, "many"));
+    for (let index = 0; index < MAX_COUNTED_NEW_FILES + 3; index += 1) {
+      writeFileSync(join(repository, "many", `${index}.txt`), "line\n");
+    }
+    const port = new GitEnvironmentPort(undefined, confinedOptions());
+
+    expect(await port.observe(repository)).toMatchObject({
+      insertions: MAX_COUNTED_NEW_FILES,
+      newFilesUncounted: true,
+      changedFileCount: MAX_COUNTED_NEW_FILES + 3,
+      changedFiles: { truncated: true },
+    });
+  });
+
+  it("keeps a new folder as one entry when its files cannot be listed", async () => {
+    const execFile = vi.fn(async (_file: string, args: readonly string[]) => {
+      if (args.includes("--show-toplevel")) return { exitCode: 0, stdout: "/repo\n" };
+      if (args.includes("worktree")) return { exitCode: 0, stdout: "worktree /repo\n" };
+      if (args.includes("symbolic-ref")) return { exitCode: 0, stdout: "main\n" };
+      if (args.includes("status")) return { exitCode: 0, stdout: "## main\0?? data/\0" };
+      if (args.includes("ls-files")) return { exitCode: 1, stdout: "" };
+      return { exitCode: 0, stdout: "2\t1\tREADME.md\0" };
+    });
+    const port = new GitEnvironmentPort(
+      {
+        realpath: async (path) => path,
+        stat: async () => ({ isDirectory: () => true }),
+        execFile,
+      },
+      confinedOptions(),
+    );
+
+    await expect(port.observe("/repo")).resolves.toMatchObject({
+      insertions: 2,
+      deletions: 1,
+      newFilesUncounted: true,
+      changedFileCount: 1,
+      changedFiles: { files: [{ path: "data", change: "untracked" }] },
     });
   });
 
@@ -690,6 +799,22 @@ function temporaryDirectory(): string {
   const directory = mkdtempSync(join(tmpdir(), "octant-git-environment-"));
   directories.push(directory);
   return directory;
+}
+
+/** A repository with these files committed on main, at its real path. */
+function committedRepository(files: Readonly<Record<string, string>>): string {
+  const repository = join(realpathSync(temporaryDirectory()), "repository");
+  mkdirSync(repository);
+  git(repository, "init", "--initial-branch=main");
+  git(repository, "config", "user.name", "Octant Test");
+  git(repository, "config", "user.email", "test@octant.local");
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(repository, path)), { recursive: true });
+    writeFileSync(join(repository, path), text);
+  }
+  git(repository, "add", ".");
+  git(repository, "commit", "-m", "initial");
+  return repository;
 }
 
 function git(root: string, ...args: string[]): void {

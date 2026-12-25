@@ -603,7 +603,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         >
           <div className="setgroup">
             <SettingRow
-              description="Projects can choose their own, for this, automatic review and Show workers."
+              description="Whether a coordinator asks you before it starts a worker, unless its Project has a choice of its own."
               focused={props.focusedSetting === "code-coordinator-starting"}
               label="Starting workers"
               scope="mode"

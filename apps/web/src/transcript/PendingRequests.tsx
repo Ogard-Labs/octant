@@ -1,7 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import { useFrozenBar } from "../composer/frozenBarScope";
 import { AskStack } from "../ui/base/OctantApprovalCard";
-import { ThreadAsksContext } from "./threadAsks";
+import { ThreadAsksContext, ThreadOpeningContext } from "./threadAsks";
 import "./pending-requests.css";
 
 /**
@@ -15,11 +15,12 @@ import "./pending-requests.css";
  */
 export function PendingRequests(props: { readonly children: ReactNode }) {
   const paneAsks = useContext(ThreadAsksContext);
+  const opening = useContext(ThreadOpeningContext);
   // A move that holds the thread refuses every answer, and its frozen bar
   // stands where the composer was; the pane's asks wait with the composer.
   const held = useFrozenBar() !== undefined;
   return (
-    <AskStack className="thread-pending-requests thread-column">
+    <AskStack className="thread-pending-requests thread-column" opening={opening}>
       {props.children}
       {held ? null : paneAsks}
     </AskStack>

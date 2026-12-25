@@ -64,6 +64,11 @@ it("draws a scene wide, and narrow too where it reflows, or at the full width al
     ).toBeUndefined();
 });
 
+it("draws with motion only the scenes that ask for it", () => {
+  const moving = visualShots().filter((shot) => shot.motion);
+  expect([...new Set(moving.map((shot) => shot.scene))]).toEqual(["thread-dictation"]);
+});
+
 it("measures every Settings page wide and narrow without asking for a picture of it", () => {
   const measured = visualShots().filter((shot) => !shot.picture);
   expect(SETTINGS_PAGES).toContain("permissions");

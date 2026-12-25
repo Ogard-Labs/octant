@@ -1,8 +1,12 @@
 import type { ChatAttempt, ChatContentBody, ChatThreadView } from "@octant/contracts/chat";
 import { activeChatTurns } from "@octant/domain/chat-policy";
+import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
+import type { ChatTurnSender } from "./chatTurnSender";
 
 export interface ChatMarkdownExportInput {
   readonly view: ChatThreadView;
+  /** Who sent a turn when it was not the person, so no other sender is headed "You". */
+  readonly senderOf: ChatTurnSender;
   /**
    * Whether the renderer is currently receiving the authoritative event stream.
    * A disconnected export can only reflect what this client last saw, which the
@@ -69,12 +73,13 @@ export function buildChatMarkdownExport(input: ChatMarkdownExportInput): ChatMar
 
   for (const turn of turns) {
     const userContent = contentById.get(String(turn.userMessageRef.contentId));
-    lines.push("## You", "");
+    const sender = input.senderOf(view.thread, turn, userContent?.body);
+    lines.push(`## ${sender === undefined ? "You" : MESSAGE_SENDER_KIND_LABELS[sender.kind]}`, "");
     if (userContent === undefined) {
       unreadable += 1;
       lines.push("*This message could not be read from local storage and is missing here.*", "");
     } else {
-      lines.push(userContent.body.trim(), "");
+      lines.push((sender?.text ?? userContent.body).trim(), "");
     }
     if (turn.attachmentIds.length > 0) {
       omittedAttachments += turn.attachmentIds.length;

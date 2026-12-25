@@ -80,26 +80,11 @@
   margin-block: 8px 0;
 }
 
-/* Placement only: the alert recipe paints it. One notice for a lost host
-   connection, in the thread's own measure above the transcript. */
-.thread-connection-notice {
-  width: var(--oct-thread-column);
-  margin: var(--oct-space-2) auto 0;
-}
-
-/* Placement only: the recipe is the system's card above the composer, the
-   measure the shared `.thread-column`. It sits 8px above the composer, as
-   every card in that family does. */
 /* This computer's host is out of reach and the window says so once, in its notice
    stack: the panes dim rather than repeat it. They stay as interactive as they
    were, so a draft can still be written. */
 [data-connection-lost="true"] {
   opacity: var(--oct-disabled-opacity);
-}
-
-.chat-workspace__tool-approval {
-  flex: 0 0 auto;
-  margin: 0 auto 8px;
 }
 
 /* Grows from nothing, as Code's does, so a long conversation never squeezes
@@ -782,74 +767,10 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   font-size: var(--oct-text-xs);
 }
 
-/* The composer's frame, placement, focus state, input, chips row, bottom row,
-   notice cards, and send control are the system's (`.composer`,
+/* The composer's frame, placement, focus state, input, chips row, strip,
+   notice pill, and send control are the system's (`.composer`,
    `.thread-composer`, `.composer-notices`); this block only pads the pieces
    the system does not know about. */
-.chat-composer__bar {
-  min-width: 0;
-}
-
-.chat-composer__leading,
-.chat-composer__selectors,
-.chat-composer__research,
-.chat-composer__actions {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-/* The leading group is empty unless the thread offers an action in it (image
-   generation). An empty one is a zero-width flex item that still took a gap,
-   so Chat's first control stood 4px right of the row's start and Code's. */
-.chat-composer__leading:empty {
-  display: none;
-}
-
-/* The row is one line: the model's name shortens before anything wraps. */
-.chat-composer__selectors {
-  flex-wrap: nowrap;
-}
-
-/* The row is one line: web research is an icon, and its routing choice takes
-   its own width, not the line's free space. The width is held only while the
-   choice shows: with research off it left a 68px gap before the model. */
-.chat-composer__research:has(label) {
-  min-width: 96px;
-}
-/* Web research rests on the filled ground '+' wears, and on is that ground
-   with strong ink and a ring: a bare globe was a third look in one row. */
-.chat-composer__research > [aria-pressed="true"] {
-  color: var(--oct-fg-strong);
-  box-shadow: inset 0 0 0 1px var(--oct-fg-2);
-}
-/* The routing choice ends in an ellipsis, but keeps enough to be read before
-   the model's name shortens. */
-.chat-composer__research label {
-  min-width: 64px;
-}
-.chat-composer__research label [role="combobox"] {
-  min-width: 64px;
-  max-width: 100%;
-}
-
-/* Only toolbar labels shrink-wrap their control; the message field's block
-   layout comes from the system's `.composer > label` rule. */
-.chat-composer__bar label {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-}
-
-/* The row controls' look is the system's `.composer-row` treatment
-   (octant.css); nothing to restate here. */
-
-.chat-composer__actions {
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
 /* Selection lists are ULs so assistive technology counts them; the chips
    themselves are the system's. */
 .chat-composer .composer-chips {
@@ -944,12 +865,6 @@ html:not([data-octant-increased-contrast="true"]) .code-block__pre {
   .thread-work-shelf__item-actions,
   .thread-work-shelf form {
     justify-content: flex-start;
-  }
-
-  .chat-composer__selectors [role="combobox"],
-  .chat-composer__research [role="combobox"] {
-    width: auto;
-    max-width: 120px;
   }
 }
 
@@ -1081,44 +996,14 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   white-space: nowrap;
 }
 
-/* Dictation sits beside the attach control in every composer. The button is
-   the same ghost icon as its neighbours until it records; then it takes the
-   danger colour and the live pulse so a hot microphone is never mistaken for
-   an idle one. */
+/* The microphone is a quiet mark like its neighbours. While it records it is
+   the stop: the danger ink on its glyph, with no fill and no pulse, since the
+   field never holds two filled buttons and the pill's bars are what moves. */
 .composer-voice {
   display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  min-width: 0;
 }
-
-.composer-voice__button[data-recording="true"] {
-  animation: oct-pulse var(--oct-motion-pulse) ease-in-out infinite;
-}
-
-.composer-voice__timer {
+.composer-voice__button[data-recording="true"] > svg {
   color: var(--oct-danger-fg);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.composer-voice__error {
-  overflow: hidden;
-  max-width: 28ch;
-  color: var(--octant-danger-text);
-  font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .composer-voice__button[data-recording="true"] {
-    animation: none;
-  }
-}
-
-html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="true"] {
-  animation: none;
 }
 
 /* Syntax the one renderer added that the two hand-written parsers it replaced

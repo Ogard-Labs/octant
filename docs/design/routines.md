@@ -955,9 +955,11 @@ host that could miss the handoff evidence.
   policy, and a persisted `same-thread` one without `originThreadId`. Its one run sends its fixed prompt as
   a new turn in its origin thread, under the host's heading
   (`Scheduled follow-up you set up earlier in this thread:`), so the agent has
-  that conversation and the transcript marks the turn as scheduled rather than
-  typed; the mark is presentational and the run's journaled dispatch intent is
-  the evidence. It is made two ways, both through the create path above as a
+  that conversation. The transcript shows the turn as the automation's and not
+  the person's, from the sender the host records on it
+  ([Who sent a message](thread-messaging.md#who-sent-a-message)) and never from
+  the heading; a turn from before that record takes it from the run's journaled
+  dispatch intent. It is made two ways, both through the create path above as a
   person's principal: the agent proposes it with `octant_propose_routine`
   (trigger `follow-up`: an instant and a prompt) and the person confirms the
   chip, or the person sets it up from the thread with

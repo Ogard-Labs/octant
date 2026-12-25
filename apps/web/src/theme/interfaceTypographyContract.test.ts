@@ -214,7 +214,6 @@ describe("interface typography contract", () => {
       ["environment.css", ".environment-row__path", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta.oct-meta--mono", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta .oct-meta--mono", "var(--oct-text-2xs)"],
-      ["environment.css", ".environment-git-group__mono", "var(--oct-text-2xs)"],
       ["chat.css", ".chat-rich-text code", "var(--oct-text-transcript-code)"],
     ];
     for (const [file, selector, size] of runs) {
@@ -242,10 +241,10 @@ describe("interface typography contract", () => {
       (candidate) => candidate.selector.trim() === ".chat-rich-text :not(pre) > code",
     );
     expect(inlineCode.map((block) => block.declarations).join("\n")).toContain("line-height: 1;");
-    // A caption's line is a whole pixel, so a section label does not push the
-    // rows under it off the grid.
+    // A caption's line is a whole pixel, so the line under a row's name does
+    // not push the rows under it off the grid.
     const caption = cssBlocks(readFileSync(resolve(cssRoot, "environment.css"), "utf8")).filter(
-      (candidate) => candidate.selector.trim() === ".environment-card__caption",
+      (candidate) => candidate.selector.trim() === ".environment-group__note",
     );
     expect(caption.map((block) => block.declarations).join("\n")).toContain(
       "line-height: var(--oct-line-meta);",
@@ -310,12 +309,22 @@ describe("interface typography contract", () => {
           ".project-threads__more",
         ],
       ],
-      ["environment.css", "row-label", [".environment-row", ".environment-row__title"]],
-      // The inspector pairs the caption and the live reading on one line.
-      ["environment.css", "meta", [".environment-card__header-meta", ".environment-row__detail"]],
-      ["environment-details.css", "section-head", [".environment-subagents__subheading"]],
-      ["environment-details.css", "row-label", [".environment-thread-pr__title"]],
-      ["environment-details.css", "meta", [".environment-thread-pr__meta"]],
+      // Environment's name and its value are one line in one size; the ink
+      // tells them apart.
+      [
+        "environment.css",
+        "row-label",
+        [
+          ".environment-row",
+          ".environment-row__title",
+          ".environment-group__title",
+          ".environment-row__detail",
+        ],
+      ],
+      ["environment.css", "meta", [".environment-group__note", ".environment-row__note"]],
+      ["environment.css", "section-head", [".environment-subagents__subheading"]],
+      ["environment.css", "row-label", [".environment-thread-pr__title"]],
+      ["environment.css", "meta", [".environment-thread-pr__meta"]],
       ["settings.css", "section-head", [".setgroup-head", ".settings-search-results__section"]],
       ["settings.css", "row-label", [".setrow-label", ".settings-view__setting-copy"]],
       [

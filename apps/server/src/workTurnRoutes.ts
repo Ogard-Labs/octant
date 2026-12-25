@@ -32,6 +32,7 @@ import {
 import { Schema } from "effect";
 import {
   authenticateRoutePrincipal,
+  boundMessageSender,
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
   retainRouteAdmissionCurrent,
@@ -504,6 +505,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         decodeWorkTurnLookupResult(
           await dependencies.service.startFirstTurn(authenticatedWindowId, value, {
             admissionCurrent,
+            ...boundMessageSender(request),
             ...(waitForDispatch ? { waitForDispatch: true } : {}),
             // Believed only from the person's own window or paired device.
             ...(isRecord(value) &&

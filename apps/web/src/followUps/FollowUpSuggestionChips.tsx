@@ -23,6 +23,7 @@ import {
 } from "@octant/client-runtime/follow-up-suggestion-client";
 import type { SideTaskClient } from "@octant/client-runtime/side-task-client";
 import type { FinishedReceiptClient } from "@octant/client-runtime/finished-receipt-client";
+import { useComposerNoticeSink } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
@@ -555,42 +556,41 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
   currentThread.current = threadId;
   const load = useCallback(() => refreshThreadFollowUps(threadId), [threadId]);
 
-  const unconfirmedDeliveryAlert =
-    props.frame === undefined && unconfirmedNewThread !== undefined ? (
-      <OctantAlert
-        action={
-          <>
-            <OctantButton
-              onClick={() => {
-                clearUnconfirmedNewThread(threadId);
-                props.onCreated({
-                  mode: props.mode,
-                  created: { kind: "same-thread", threadId },
-                  prompt: unconfirmedNewThread.prompt,
-                });
-              }}
-              size="xs"
-              type="button"
-              variant="secondary"
-            >
-              Put prompt in composer
-            </OctantButton>
-            <OctantButton
-              onClick={() => clearUnconfirmedNewThread(threadId)}
-              size="xs"
-              type="button"
-              variant="ghost"
-            >
-              Dismiss
-            </OctantButton>
-          </>
-        }
-        className="follow-up-cards__error"
-        tone="warning"
-      >
-        Not sure this follow-up prompt was sent. Check this thread before sending it yourself.
-      </OctantAlert>
-    ) : null;
+  // In a composer what went wrong is the pill's to say; in the Environment
+  // panel, which has no composer around it, it stands under the cards.
+  const said =
+    props.frame === undefined ? (
+      <FollowUpNotices
+        error={error}
+        notice={notice}
+        onDismissError={() => setError(undefined)}
+        onDismissNotice={() => setNotice(undefined)}
+        unconfirmed={unconfirmedNewThread}
+        onDismissUnconfirmed={() => clearUnconfirmedNewThread(threadId)}
+        onPutPrompt={(prompt) => {
+          clearUnconfirmedNewThread(threadId);
+          props.onCreated({
+            mode: props.mode,
+            created: { kind: "same-thread", threadId },
+            prompt,
+          });
+        }}
+        threadId={threadId}
+      />
+    ) : notice === undefined && error === undefined ? null : (
+      <>
+        {notice === undefined ? null : (
+          <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
+            {notice.message}
+          </OctantAlert>
+        )}
+        {error === undefined ? null : (
+          <OctantAlert className="follow-up-cards__error" tone="danger">
+            {error}
+          </OctantAlert>
+        )}
+      </>
+    );
 
   const skippedLocally =
     suggestions !== null && localDismissal?.turnId === String(suggestions.followUps.turnId)
@@ -609,27 +609,14 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
         );
 
   if (open.length === 0) {
-    if (unconfirmedDeliveryAlert === null && notice === undefined && error === undefined) {
-      return null;
-    }
-    const standalone = (
+    if (props.frame === undefined || said === null) return said;
+    return props.frame(
       <section aria-label="Suggested follow-ups" className="follow-up-cards">
-        {unconfirmedDeliveryAlert}
-        {notice === undefined ? null : (
-          <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
-            {notice.message}
-          </OctantAlert>
-        )}
-        {error === undefined ? null : (
-          <OctantAlert className="follow-up-cards__error" tone="danger">
-            {error}
-          </OctantAlert>
-        )}
-      </section>
+        {said}
+      </section>,
     );
-    return props.frame === undefined ? standalone : props.frame(standalone);
   }
-  if (suggestions === null) return null;
+  if (suggestions === null) return said;
   const turnId = suggestions.followUps.turnId;
 
   const activate = async (
@@ -816,20 +803,72 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
           </article>
         );
       })}
-      {unconfirmedDeliveryAlert}
-      {notice === undefined ? null : (
-        <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
-          {notice.message}
-        </OctantAlert>
-      )}
-      {error === undefined ? null : (
-        <OctantAlert className="follow-up-cards__error" tone="danger">
-          {error}
-        </OctantAlert>
-      )}
+      {said}
     </section>
   );
   return props.frame === undefined ? cards : props.frame(cards);
+}
+
+/** What became of a follow-up, handed to the pill of the composer around it. */
+function FollowUpNotices(props: {
+  readonly threadId: string;
+  readonly unconfirmed: UnconfirmedNewThreadDelivery | undefined;
+  readonly onPutPrompt: (prompt: string) => void;
+  readonly onDismissUnconfirmed: () => void;
+  readonly notice: { readonly tone: "neutral" | "warning"; readonly message: string } | undefined;
+  readonly onDismissNotice: () => void;
+  readonly error: string | undefined;
+  readonly onDismissError: () => void;
+}) {
+  const { error, notice, unconfirmed } = props;
+  useComposerNoticeSink(
+    "follow-up-unconfirmed",
+    unconfirmed === undefined
+      ? undefined
+      : {
+          key: "follow-up-unconfirmed",
+          tone: "warning",
+          title: "Not sure this follow-up prompt was sent",
+          text: "Check this thread before sending it yourself.",
+          action: (
+            <OctantButton
+              onClick={() => props.onPutPrompt(unconfirmed.prompt)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Put prompt in composer
+            </OctantButton>
+          ),
+          onDismiss: props.onDismissUnconfirmed,
+        },
+    `${props.threadId}:${unconfirmed?.prompt ?? ""}`,
+  );
+  useComposerNoticeSink(
+    "follow-up-notice",
+    notice === undefined
+      ? undefined
+      : {
+          key: "follow-up-notice",
+          tone: notice.tone,
+          text: notice.message,
+          onDismiss: props.onDismissNotice,
+        },
+    props.threadId,
+  );
+  useComposerNoticeSink(
+    "follow-up-error",
+    error === undefined
+      ? undefined
+      : {
+          key: "follow-up-error",
+          tone: "danger",
+          text: error,
+          onDismiss: props.onDismissError,
+        },
+    props.threadId,
+  );
+  return null;
 }
 
 /**

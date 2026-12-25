@@ -35,7 +35,6 @@ import { ThreadComposer } from "../composer/ThreadComposer";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import type { HostId } from "@octant/contracts/host";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
-import { appendTranscript } from "../voice/appendTranscript";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { Pin, PinOff } from "../ui/icons";
 import { useProjectThreadsAccess } from "../projects/ProjectThreadsSection";
@@ -248,6 +247,7 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
                     {
                       key: "unavailable",
                       tone: "neutral",
+                      holdsSend: true,
                       text: "Thread creation is unavailable for this Project.",
                     },
                   ]
@@ -255,6 +255,12 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
             input={
               <ComposerInput
                 typedScope={typedScope}
+                aria-activedescendant={
+                  atMenu.active === undefined ? undefined : `${atMenu.listId}-${atMenu.active.id}`
+                }
+                aria-autocomplete="list"
+                aria-controls={atMenu.open ? atMenu.listId : undefined}
+                aria-expanded={atMenu.open}
                 className="composer-input"
                 disabled={!createAvailable || submitting}
                 id={inputId}
@@ -276,44 +282,41 @@ export function ChatProjectOverview(props: ChatProjectOverviewProps) {
             }
             typeahead={atMenu.open ? <ComposerAtTypeahead controller={atMenu} /> : undefined}
             row={{
-              trailing: (
-                <>
-                  <ComposerModelPicker
-                    ariaLabel="Provider and model"
-                    disabled={!createAvailable || submitting}
-                    groups={props.providerGroups ?? []}
-                    menuSide="bottom"
-                    modelOptionValues={modelOptionValues}
-                    onModelOptionChange={(id, value) => {
-                      const rest = Object.fromEntries(
-                        Object.entries(modelOptionValues).filter(([key]) => key !== id),
-                      );
-                      setModelChoice({
-                        key: modelKey,
-                        values: value === undefined ? rest : { ...rest, [id]: value },
-                      });
-                    }}
-                    onSelect={props.onSelectProvider ?? (() => undefined)}
-                    {...(props.onOpenSettings === undefined
-                      ? {}
-                      : { onOpenSettings: props.onOpenSettings })}
-                    {...(props.selectedModelId === undefined
-                      ? {}
-                      : { selectedModelId: props.selectedModelId })}
-                    {...(props.selectedProviderInstanceId === undefined
-                      ? {}
-                      : {
-                          selectedProviderInstanceId: props.selectedProviderInstanceId,
-                        })}
-                  />
-                </>
+              model: (
+                <ComposerModelPicker
+                  ariaLabel="Provider and model"
+                  disabled={!createAvailable || submitting}
+                  groups={props.providerGroups ?? []}
+                  menuSide="bottom"
+                  modelOptionValues={modelOptionValues}
+                  onModelOptionChange={(id, value) => {
+                    const rest = Object.fromEntries(
+                      Object.entries(modelOptionValues).filter(([key]) => key !== id),
+                    );
+                    setModelChoice({
+                      key: modelKey,
+                      values: value === undefined ? rest : { ...rest, [id]: value },
+                    });
+                  }}
+                  onSelect={props.onSelectProvider ?? (() => undefined)}
+                  {...(props.onOpenSettings === undefined
+                    ? {}
+                    : { onOpenSettings: props.onOpenSettings })}
+                  {...(props.selectedModelId === undefined
+                    ? {}
+                    : { selectedModelId: props.selectedModelId })}
+                  {...(props.selectedProviderInstanceId === undefined
+                    ? {}
+                    : {
+                        selectedProviderInstanceId: props.selectedProviderInstanceId,
+                      })}
+                />
               ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={!createAvailable || submitting}
-                  onTranscript={(transcript) =>
-                    setDraft((current) => appendTranscript(typedScope, current, transcript))
-                  }
+                  onTranscript={setDraft}
+                  scope={typedScope}
                 />
               ),
               actions: {

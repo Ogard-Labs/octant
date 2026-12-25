@@ -1,8 +1,9 @@
 import type { PlaybookPersonCommand } from "@octant/contracts/playbook";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AgentRunSettingsClientFailure } from "@octant/client-runtime/agent-run-settings-client";
+import { SettingsPages } from "../shell/SettingsPages";
 import { AgentRunSettingsPanel, CoordinatorPlaybookSettings } from "./AgentRunSettingsPanel";
 
 function baseSettings(
@@ -18,6 +19,82 @@ function baseSettings(
 function toggle() {
   return screen.getByRole("switch", { name: "Let threads start agents" });
 }
+
+describe("leaving a page whose numbers were saved", () => {
+  const minutes = () => screen.getByRole("spinbutton", { name: "Working minutes per attempt" });
+  const steps = () => screen.getByRole("spinbutton", { name: "Steps per playbook" });
+
+  it("reads the host again on coming back, and keeps a number whose save is under way or was refused", async () => {
+    const user = userEvent.setup();
+    let stored = { ...baseSettings(), workingTimeLimitMinutes: 30 };
+    let answer = Promise.withResolvers<void>();
+    const agents = {
+      current: vi.fn(async () => stored),
+      update: vi.fn(async (change: { readonly workingTimeLimitMinutes?: number }) => {
+        await answer.promise;
+        return (stored = {
+          ...stored,
+          workingTimeLimitMinutes: change.workingTimeLimitMinutes ?? 30,
+        });
+      }),
+    };
+    const page = (front: "agents" | "text") => (
+      <SettingsPages page={front}>
+        {front === "agents" ? <AgentRunSettingsPanel client={agents as never} /> : <p>Fonts</p>}
+      </SettingsPages>
+    );
+    const { rerender } = render(page("agents"));
+    await waitFor(() => expect(minutes()).toHaveValue(30));
+    fireEvent.focus(minutes());
+    fireEvent.input(minutes(), { target: { value: "45" } });
+    rerender(page("text"));
+    expect(screen.getByLabelText("Working minutes per attempt")).toHaveValue(45);
+    await act(async () => answer.resolve());
+    expect(screen.queryByLabelText("Working minutes per attempt")).toBeNull();
+
+    // Changed in another window meanwhile, it is what the host says now.
+    stored = { ...stored, workingTimeLimitMinutes: 60 };
+    rerender(page("agents"));
+    await waitFor(() => expect(minutes()).toHaveValue(60));
+
+    answer = Promise.withResolvers<void>();
+    await user.clear(minutes());
+    fireEvent.input(minutes(), { target: { value: "90" } });
+    await act(async () => answer.reject(new Error("offline")));
+    rerender(page("text"));
+    expect(screen.getByLabelText("Working minutes per attempt")).toHaveValue(90);
+  });
+
+  it("does so for the playbook limits", async () => {
+    let stored = { stepsPerPlaybook: 16, playbooksPerProject: 32, resultBytes: 32_768 };
+    const client = {
+      limits: vi.fn(async () => ({ version: 1, limits: stored })),
+      execute: vi.fn(async (command: PlaybookPersonCommand) => {
+        if (command.kind === "set-playbook-limits") stored = command.limits;
+        return { status: "ok" as const };
+      }),
+    };
+    const page = (front: "playbooks" | "text") => (
+      <SettingsPages page={front}>
+        {front === "playbooks" ? (
+          <CoordinatorPlaybookSettings client={{} as never} playbooks={client as never} />
+        ) : (
+          <p>Fonts</p>
+        )}
+      </SettingsPages>
+    );
+    const { rerender } = render(page("playbooks"));
+    await waitFor(() => expect(steps()).toHaveValue(16));
+    fireEvent.focus(steps());
+    fireEvent.input(steps(), { target: { value: "20" } });
+    await act(async () => undefined);
+    rerender(page("text"));
+    expect(screen.queryByLabelText("Steps per playbook")).toBeNull();
+    stored = { ...stored, stepsPerPlaybook: 24 };
+    rerender(page("playbooks"));
+    await waitFor(() => expect(steps()).toHaveValue(24));
+  });
+});
 
 describe("AgentRunSettingsPanel", () => {
   it("shows the agent may start helper agents when the host lets it", async () => {

@@ -112,6 +112,7 @@ async function reserveDrafts(
   const { source } = input;
   const { drafts, scope, generation } = source;
   const mode = targets[0].identity.mode;
+  const access = drafts.readAccessMode(scope);
   const claimed = claims.get(drafts) ?? new Set<string>();
   claims.set(drafts, claimed);
   const claim = JSON.stringify([scope, generation]);
@@ -173,6 +174,7 @@ async function reserveDrafts(
         caret: source.prompt.length,
         files: source.images ?? [],
         context: matches ? previous.draft.context.filter((part) => part.kind === "thread") : [],
+        access,
         ...(source.typedByPerson ? { typed: true as const } : {}),
       };
       const batch = targets.map(
@@ -442,7 +444,8 @@ export async function restoreFirstSend(
         location: destination,
         revision: crypto.randomUUID(),
         updatedAt: Date.now(),
-        draft: record.draft,
+        // The thread was created at its level; its composer picks none.
+        draft: { ...record.draft, access: undefined },
         beforeText: "",
       });
     }

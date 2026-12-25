@@ -269,6 +269,10 @@ describe("the rail's one usage ring", () => {
       "Lab, 5h 90% left",
       "Studio, 5h 50% left",
     ]);
+    // Under "Plan usage" a bare share read as used: it says left, as everywhere.
+    expect(within(group).getByRole("menuitem", { name: "Lab, 5h 90% left" })).toHaveTextContent(
+      "5h 90% left",
+    );
     await user.click(within(group).getByRole("menuitem", { name: "Lab, 5h 90% left" }));
     expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });
   });

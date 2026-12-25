@@ -209,7 +209,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
   -webkit-backdrop-filter: var(--octant-float-blur);
 }
 
-/* A dialog and the Settings sheet are a step above a menu. */
+/* A dialog and a sheet are a step above a menu. */
 .octant-dialog__popup,
 .octant-sheet__popup,
 .project-dialog,
@@ -263,9 +263,7 @@ html[data-octant-reduced-transparency="true"]
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
-    .toast,
-    .callout.composer-notice,
-    .thread-column > .callout
+    .toast
   ),
 html[data-octant-increased-contrast="true"]
   :is(
@@ -286,9 +284,7 @@ html[data-octant-increased-contrast="true"]
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
-    .toast,
-    .callout.composer-notice,
-    .thread-column > .callout
+    .toast
   ) {
   background: var(--octant-float);
   backdrop-filter: none;
@@ -338,9 +334,7 @@ html[data-octant-increased-contrast="true"]
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
-    .toast,
-    .callout.composer-notice,
-    .thread-column > .callout
+    .toast
   ) {
     background: var(--octant-float);
     backdrop-filter: none;
@@ -382,32 +376,6 @@ html[data-octant-increased-contrast="true"]
    colours repaints the outline itself. */
 html[data-octant-increased-contrast="true"] .ask-card:not(.canvas-choice *) {
   outline-color: var(--octant-border-strong);
-}
-
-/* Under Glass with no ground the family is slightly see-through (maintainer
-   decision, 2026-11-29): the composer box's step of ink mixed into the
-   workspace colour, at half strength over the window's sheet, with no blur, so
-   the glass shows through a card at about half the share it shows through
-   the pane. The box's bare 7% wash was tried first: over a white desktop
-   behind dark Strong glass a card's reason line fell to 4.16:1, and its meta
-   to 3.91:1 over a black one in light. Nothing with text passes behind a
-   card: the pending stack and the composer sit below the transcript's scroll
-   frame, never over it, and the frame fades out before them. Over a ground the
-   card keeps the dense float, so the pattern never runs through its text. Seen
-   through, the quiet inks fall under 4.5:1 over the worst desktop (4.4 on a
-   reason line in dark Strong, 3.9 on meta in light), so the card reads its
-   reason and meta in the reading ink. */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent:not(.shell--app-backdrop)
-  :is(.callout.composer-notice, .thread-column > .callout) {
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--octant-text-strong) 7%, var(--octant-workspace)) 50%,
-    transparent
-  );
-  --oct-fg-2: var(--octant-text-primary);
-  --octant-text-muted: var(--octant-text-primary);
-  --oct-meta: var(--octant-text-primary);
 }
 
 /* Named as the material names the card, so the stilled rule outweighs the one
@@ -532,8 +500,6 @@ html[data-octant-input="pointer"] .oct-field[aria-invalid="true"]:focus,
   .approval-row,
   .provider-question-card,
   .canvas-choice .ask-card,
-  .callout.composer-notice,
-  .thread-column > .callout,
   .octant-chip {
     border: 1px solid CanvasText;
   }
@@ -577,27 +543,9 @@ html[data-octant-increased-contrast="true"]
     .approval-row,
     .provider-question-card,
     .canvas-choice .ask-card,
-    .callout.composer-notice,
-    .thread-column > .callout,
     .octant-chip
   ) {
   border: 1px solid var(--octant-border-strong);
-}
-
-/* The composer's notices are opaque floats under reduced transparency too, so
-   they keep the strong edge there: without the frost or the see-through fill,
-   the faint outline alone no longer parts them from the page. A card that asks
-   takes the strong border under increased contrast, and under reduced
-   transparency keeps its own hairline on the decision surface. */
-html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  :is(.callout.composer-notice, .thread-column > .callout) {
-  outline-color: var(--octant-border-strong);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :is(.callout.composer-notice, .thread-column > .callout) {
-    outline-color: var(--octant-border-strong);
-  }
 }
 
 /* A pending approval keeps its warning edge: the colour is its meaning. */
@@ -642,7 +590,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     translate var(--oct-motion-fast) var(--oct-ease-motion);
 }
 
-/* A dialog and Settings' sheet are the large surfaces among the overlays, so
+/* A dialog and a sheet are the large surfaces among the overlays, so
    their settle (a dialog's 98% scale, the sheet's 8px rise) runs on the
    surface spring while the fade keeps the overlays' pace. Leaving, the rule
    below sets every property back to the quick fade-out: a surface going away
@@ -693,17 +641,13 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   transition-timing-function: var(--oct-ease-color);
 }
 
-/* While the Settings sheet or a dialog is open, the layers that hold content
-   are blurred past reading and barely dimmed: a filter on the layers
-   themselves, which the desktop renderer does draw where a backdrop filter
-   would not. Settings was once left over an untouched window, with only a 6%
-   shade in the Mac window, so a change to the window's look could be
-   watched; the thread behind it then competed with Settings' own text, so it
-   is softened on every page (maintainer decision, 2026-11-26). The sheet's
+/* While a sheet or a dialog is open, the layers that hold content are blurred
+   past reading and barely dimmed: a filter on the layers themselves, which the
+   desktop renderer does draw where a backdrop filter would not. The sheet's
    rule does not ask for the Mac window's mark: that mark is absent in full
-   screen, on Windows and Linux and in a browser, where Settings is a sheet
-   all the same. A dialog keeps the mark, as before. Settings' scrim is the
-   sheet's own, lighter than a dialog's. Words never show THROUGH the sheet:
+   screen, on Windows and Linux and in a browser, where a sheet is a sheet
+   all the same. A dialog keeps the mark, as before. The sheet's scrim is its
+   own, lighter than a dialog's. Words never show THROUGH the sheet:
    it is solid (rule below). Only paint changes: the content stays in place
    and inert, keeps its focus target and returns exactly as it was, and a
    screen reader loses nothing. A menu or popover is not modal and keeps the
@@ -803,10 +747,10 @@ html[data-octant-native-host="true"][data-octant-app-backdrop="true"]:not(
   background: color-mix(in srgb, var(--octant-float) 96%, transparent);
 }
 
-/* The Settings sheet is solid in the desktop app. Under Glass the window lets
+/* A sheet is solid in the desktop app. Under Glass the window lets
    the apps behind it through, and no blur in the page can reach them: at 80%
    over a 28px backdrop blur, and again at 96%, another app's text stayed
-   readable through Settings' rows. The doubled class wins over the modal rules
+   readable through a sheet's rows. The doubled class wins over the modal rules
    above whatever their order, and the second form repeats the backdrop mark so
    it wins over the backdrop-modal rule too. The window is as transparent in
    macOS full screen, so the rule follows the desktop window's mark, not the
@@ -850,11 +794,10 @@ html[data-octant-desktop-window="true"]:not(
   -webkit-backdrop-filter: none;
 }
 
-/* A dialog opened over the Settings sheet is solid too. The window behind a
-   dialog is blurred past reading, which is what lets a dialog be 66% of its
-   fill; the sheet is not one of those layers, so its rows and headings stood
-   sharp behind the dialog and read through every line of it (seen in the
-   desktop app, 2026-11-30: the thread rows editor over Settings › Sidebar). */
+/* A dialog opened over a sheet is solid too. The window behind a dialog is
+   blurred past reading, which is what lets a dialog be 66% of its fill; the
+   sheet is not one of those layers, so its rows and headings stood sharp
+   behind the dialog and read through every line of it (2026-11-30). */
 html[data-octant-native-host="true"][data-octant-sheet-open="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
@@ -2015,14 +1958,6 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
   transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
-/* An outside agent sent this prompt. Unlike the time it is always shown, so the
-   prompt is never read as the person's own words. */
-.agent-turn-sender {
-  display: block;
-  align-self: flex-end;
-  text-align: end;
-}
-
 .turn-user:hover .turn-message-meta,
 .turn-user:focus-within .turn-message-meta,
 .turn-agent:hover .turn-message-meta,
@@ -2174,7 +2109,7 @@ html[data-octant-increased-contrast="true"] .turn-actions__buttons {
   pointer-events: auto;
 }
 /* The number stepper is a primitive, so its rules load with the app rather
-   than with the lazily loaded Settings sheet: opened from a sidebar dialog
+   than with the lazily loaded Settings page: opened from a sidebar dialog
    before Settings, its buttons fell back to block layout and stacked above and
    below the value. */
 /* The value and its unit share one flexible column so a stepper that spells out

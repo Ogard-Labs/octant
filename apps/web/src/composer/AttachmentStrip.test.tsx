@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { attachmentOpenKind } from "./attachmentOpenKind";
@@ -30,6 +31,40 @@ afterEach(() => {
 });
 
 describe("attachment strip", () => {
+  it("keeps the keyboard on the next file's Remove, and gives it to the prompt after the last", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn();
+    function Composer() {
+      const [names, setNames] = useState(["plan.md", "notes.txt", "budget.csv"]);
+      return (
+        <div className="composer">
+          <AttachmentStrip
+            attachments={names.map((name) => ({ id: name, name }))}
+            label="Files"
+            onRemove={(id) => setNames((current) => current.filter((name) => name !== id))}
+            placement="composer"
+          />
+          <textarea
+            aria-label="Message"
+            className="composer-input"
+            onKeyDown={({ key }) => key === "Enter" && send()}
+          />
+        </div>
+      );
+    }
+    render(<Composer />);
+    const remove = (name: string) => screen.getByRole("button", { name: `Remove ${name}` });
+    remove("notes.txt").focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(remove("budget.csv")).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(remove("plan.md")).toHaveFocus());
+    expect(send).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus());
+    expect(screen.queryByRole("list", { name: "Files" })).toBeNull();
+  });
+
   it("shows the full action and filename on keyboard focus for both controls", async () => {
     const user = userEvent.setup();
     const name = "quarterly-research-observations-final-2026.xlsx";

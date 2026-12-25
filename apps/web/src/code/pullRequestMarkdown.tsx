@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Image, X } from "../ui/icons";
 import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { DialogPresenceContext } from "../ui/base/OctantDialogPresence";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import type { StatusTone } from "@octant/theme/status-presentation";
 
@@ -566,9 +567,11 @@ export function PullRequestImageGalleryProvider(props: {
   };
   const active = activeIndex === undefined ? undefined : props.images[activeIndex];
   const count = props.images.length;
+  // Put away with its page under Settings, it leaves the window's keys alone.
+  const shown = useContext(DialogPresenceContext).open;
 
   useEffect(() => {
-    if (activeIndex === undefined || count < 2) return;
+    if (activeIndex === undefined || count < 2 || !shown) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "ArrowLeft") {
         event.preventDefault();
@@ -582,7 +585,7 @@ export function PullRequestImageGalleryProvider(props: {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [activeIndex, count]);
+  }, [activeIndex, count, shown]);
 
   return (
     <PullRequestImageLightboxContext.Provider value={openImage}>

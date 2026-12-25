@@ -1,4 +1,4 @@
-import "../styles/environment-details.css";
+import "../styles/environment.css";
 import {
   decodeAutomationThreadRoutineRequest,
   type AutomationMissedRunPolicy,

@@ -317,7 +317,10 @@ export type DockTerminalClosed =
   /** No close from this window can stop the shell, which may still run. */
   | { readonly status: "may-run-on"; readonly notice: string };
 
-/** Ends what a closed panel Terminal tab ran, and forgets what it named. */
+/**
+ * Ends what a closed panel Terminal tab ran, and forgets what it named. A
+ * notice is the reason alone: its title says that the shell was not stopped.
+ */
 export async function closeDockTerminal(input: {
   readonly programKey: string;
   readonly ends: DockTerminalEnds | undefined;
@@ -337,10 +340,10 @@ export async function closeDockTerminal(input: {
   return stop.status === "out-of-reach"
     ? {
         status: "may-run-on",
-        notice: `This Terminal's shell could not be stopped from here (${reason}), so it may still be running.`,
+        notice: `${reason}, so it may still be running.`,
       }
     : {
         status: "reopened",
-        notice: `This Terminal's shell could not be stopped (${reason}), so its tab is open again.`,
+        notice: `${reason}, so its tab is open again.`,
       };
 }

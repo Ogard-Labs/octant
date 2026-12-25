@@ -1,4 +1,8 @@
-import { type ChatAttemptOutcome, decodeWorkTurnRequestId } from "@octant/contracts";
+import {
+  type ChatAttemptOutcome,
+  decodeWorkTurnRequestId,
+  type MessageSender,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   chatVisitorState,
@@ -117,6 +121,51 @@ describe("a Work thread as a visitor reads it", () => {
     });
     expect(JSON.stringify(read)).not.toContain("TOOL OUTPUT");
     expect(JSON.stringify(read)).not.toContain("summary.md");
+  });
+
+  it("never shows another sender's message as the owner's, nor the frame that names its thread", () => {
+    const words = "Use the totals from March.";
+    const prompt = `Message from thread "Private budget" (aaaaaaaa-0000-4000-8000-000000000001):\n\n${words}`;
+    const readFrom = (from: { readonly sender: MessageSender } | { readonly delivery: object }) =>
+      visitorThreadSource(
+        unusedConnection,
+        () => ({}),
+        workThreads({
+          turns: () => [
+            {
+              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              turnId: "turn-1",
+              status: "completed",
+              ...from,
+              transcript: [
+                { role: "user", text: prompt },
+                { role: "assistant", text: "Done." },
+              ],
+            },
+          ],
+        }),
+      ).read("work", "11111111-1111-4111-8111-111111111111");
+    const start = prompt.indexOf(words);
+
+    expect(
+      readFrom({ sender: { kind: "thread", textAt: { start, end: start + words.length } } }),
+    ).toMatchObject({
+      messages: [
+        { role: "agent", text: `Another thread:\n${words}` },
+        { role: "agent", text: "Done." },
+      ],
+    });
+    // A turn Octant started holds the host's own sentence, which can name a
+    // thread or an account, whether or not a mailbox message's words are gone.
+    // One that brings an agent's result is such a turn, and has no sender.
+    for (const wake of [
+      { sender: { kind: "wake", textNotKept: true } },
+      { sender: { kind: "wake" } },
+      { delivery: { kind: "agent-result" } },
+    ] satisfies ReadonlyArray<Parameters<typeof readFrom>[0]>)
+      expect(readFrom(wake)).toMatchObject({
+        messages: [{ role: "agent", text: "Octant:\nCarried this thread on." }, { text: "Done." }],
+      });
   });
 
   it("shows the reply a running Work turn has streamed so far", () => {

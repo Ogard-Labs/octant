@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   chatAttemptFailureSentence,
   reviewVerdictWords,
+  STOPPED_BY_ANOTHER,
   stoppedByPerson,
   toolCallStopped,
   turnDurationLabel,
@@ -69,6 +70,25 @@ describe("What the person stopped", () => {
         text: "The provider attempt was stopped by force.",
       }),
     ).toBe(true);
+  });
+
+  it("reads the record of their Stop, whatever reason the host gave, and a Stop before the provider ran", () => {
+    const text = "Some of the reply could not be saved.";
+    expect(stoppedByPerson({ status: "interrupted", stopRequested: true, text })).toBe(true);
+    expect(withoutPersonStop(text)).toBe(text);
+    const early = "Code turn was cancelled before provider launch.";
+    expect(stoppedByPerson({ status: "interrupted", text: early })).toBe(true);
+    expect(withoutPersonStop(early)).toBe("");
+    // A Stop asked for as the turn finished or failed did not end it.
+    expect(stoppedByPerson({ status: "completed", stopRequested: true, text: "" })).toBe(false);
+    expect(stoppedByPerson({ status: "failed", stopRequested: true, text: "" })).toBe(false);
+  });
+
+  it("does not take an agent's or the host's Stop for theirs, though a Stop is on record", () => {
+    const text = `${STOPPED_BY_ANOTHER} The end of the reply could not be saved.`;
+    expect(stoppedByPerson({ status: "interrupted", text })).toBe(false);
+    expect(stoppedByPerson({ status: "interrupted", stopRequested: true, text })).toBe(false);
+    expect(withoutPersonStop(text)).toBe(text);
   });
 
   it("does not take another interruption or a failure for a stop", () => {

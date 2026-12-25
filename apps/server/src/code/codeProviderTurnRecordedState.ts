@@ -1,4 +1,8 @@
-import { type CodeEvidenceReference, type CodeOperationEventFrame } from "@octant/contracts";
+import type {
+  CodeEvidenceReference,
+  CodeOperationEventFrame,
+  MessageSender,
+} from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { Journal } from "../persistence/journal";
 
@@ -11,7 +15,10 @@ type CodeProviderTurnResult = Extract<
 export type CodeProviderTurnRecordedState = Pick<
   CodeProviderTurnResult,
   "state" | "failure" | "evidence"
->;
+> & {
+  /** Who sent the turn when it was not the person, so sending it again says the same. */
+  readonly sender?: MessageSender;
+};
 
 /**
  * Reads how a provider turn last stood from its operation aggregate. A running
@@ -29,6 +36,7 @@ export function readCodeProviderTurnRecordedState(
   const pageSize = 1_000;
   let latest: CodeProviderTurnRecordedState | undefined;
   let prompt: CodeEvidenceReference | undefined;
+  let sender: MessageSender | undefined;
   let afterVersion = 0;
   for (;;) {
     const page = journal.replayAggregate({
@@ -41,20 +49,23 @@ export function readCodeProviderTurnRecordedState(
       afterVersion = committed.aggregateVersion;
       if (committed.eventName !== "code.operation-event-recorded@1") continue;
       const { event } = decodeCodeOperationEventFrame(committed.payload);
-      if (event.kind === "conversation-turn-started") prompt = event.prompt;
-      else if (event.kind === "operation-state") latest = event;
+      if (event.kind === "conversation-turn-started") {
+        prompt = event.prompt;
+        sender = event.sender;
+      } else if (event.kind === "operation-state") latest = event;
       else if (event.kind === "operation-result" && event.result.kind === "provider-turn-state")
         latest = event.result;
     }
     if (page.length < pageSize) break;
   }
+  if (latest === undefined) return undefined;
+  const sent = sender === undefined ? {} : { sender };
   if (
-    latest === undefined ||
     latest.evidence !== undefined ||
     prompt === undefined ||
     latest.state !== "waiting" ||
     latest.failure?.usageLimit === undefined
   )
-    return latest;
-  return { state: latest.state, failure: latest.failure, evidence: prompt };
+    return { ...latest, ...sent };
+  return { state: latest.state, failure: latest.failure, evidence: prompt, ...sent };
 }

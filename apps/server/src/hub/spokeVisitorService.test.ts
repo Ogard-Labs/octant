@@ -611,6 +611,42 @@ describe("visitor access limits", () => {
   });
 });
 
+it("shows a visitor a Chat message from another thread as that thread's, without the host's frame", async () => {
+  const prompt = 'Message from Chat thread "Private budget":\n\nUse the totals.';
+  projections.chat = {
+    thread: { title: "Check", lifecycle: "active" },
+    contents: [{ contentId: "asked", role: "user", body: prompt }],
+    turns: [
+      {
+        id: "turn-1",
+        userMessageRef: { contentId: "asked" },
+        sender: {
+          kind: "thread",
+          textAt: { start: prompt.indexOf("Use"), end: prompt.length },
+        },
+        attempts: [],
+      },
+    ],
+  };
+  const context = setup({
+    source: visitorThreadSource(
+      () => ({}) as never,
+      () => ({}),
+    ),
+  });
+  const link = await context.service.share({
+    mode: "chat",
+    threadId: "11111111-1111-4111-8111-111111111111",
+    scope: "read",
+  });
+  if (link.status !== "shared") throw new Error(link.kind);
+  expect(
+    context.service.fetch(fetchOf(link.linkId, "open", BROWSER, { secret: secretOf(link) }), HUB),
+  ).toMatchObject({
+    projection: { messages: [{ role: "agent", text: "Another thread:\nUse the totals." }] },
+  });
+});
+
 describe("a secret a Chat or Code reply is still writing", () => {
   const secret = "whsec_5WbX1kEMOo2N8gQk9Ff3LhZtA7cYdRsV";
   // Shorter than the redactor's pattern, as the first streamed pieces are.
@@ -733,19 +769,15 @@ describe("a secret a Chat or Code reply is still writing", () => {
       let turnState = "running";
       let reply = partial;
       // Newest first, as the read orders them; an earlier settled reply follows.
-      const connection = {
-        prepare: () => ({
-          all: () => [
-            { content_role: "assistant", body_text: reply, turn_state: turnState },
-            { content_role: "user", body_text: "Show it" },
-            { content_role: "assistant", body_text: "Ready.", turn_state: "completed" },
-          ],
-        }),
-      };
+      const connection = codeRows(() => [
+        { content_role: "assistant", body_text: reply, turn_state: turnState },
+        { content_role: "user", body_text: "Show it" },
+        { content_role: "assistant", body_text: "Ready.", turn_state: "completed" },
+      ]);
       projections.code = { title: "Check", lifecycle: "active" };
       const context = setup({
         source: visitorThreadSource(
-          () => connection as never,
+          () => connection,
           () => activity,
         ),
       });
@@ -770,6 +802,15 @@ describe("a secret a Chat or Code reply is still writing", () => {
   );
 });
 
+/** A store whose Code thread has these transcript rows and no message sent into a running turn. */
+function codeRows(rows: () => ReadonlyArray<Record<string, unknown>>) {
+  return {
+    prepare: (sql: string) => ({
+      all: () => (sql.includes("FROM code_transcript_search_projection") ? rows() : []),
+    }),
+  } as never;
+}
+
 describe("a Code reply whose turn has not completed", () => {
   const partial = "The secret is whsec_5WbX1k";
 
@@ -777,7 +818,7 @@ describe("a Code reply whose turn has not completed", () => {
     projections.code = { title: "Check", lifecycle: "active" };
     const context = setup({
       source: visitorThreadSource(
-        () => ({ prepare: () => ({ all: () => rows }) }) as never,
+        () => codeRows(() => rows),
         // Neither executing nor asking, as a turn whose work reads waiting.
         () => ({ executing: false, awaitingInput: false }),
       ),

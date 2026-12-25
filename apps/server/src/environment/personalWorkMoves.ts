@@ -332,10 +332,12 @@ export function personalWorkMoves(options: {
           error:
             "A file changed by this thread cannot be included. Check the original folder before moving.",
         } as const;
-      const exported = await options.exporter.exportThread(windowId, "local-window", {
-        mode: "work",
-        threadId: id,
-      });
+      const exported = await options.exporter.exportThread(
+        windowId,
+        "local-window",
+        { mode: "work", threadId: id },
+        { storedPrompts: true },
+      );
       const localTurns = turnProjection.listForThread(threadId);
       if (
         exported.kind !== "exported" ||

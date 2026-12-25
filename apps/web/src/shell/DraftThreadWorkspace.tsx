@@ -1,5 +1,4 @@
 import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
-import { ProjectMark } from "../projects/ProjectMark";
 import { useArtifactCommandRequest } from "../composer/artifactCommands";
 import {
   composerTextWasTyped,
@@ -92,16 +91,7 @@ import {
   type WorkerRoles,
 } from "@octant/domain";
 import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
-import {
-  BookOpen,
-  Bug,
-  FileSearch,
-  FlaskConical,
-  GitBranch,
-  Network,
-  ShieldCheck,
-  X,
-} from "../ui/icons";
+import { BookOpen, Bug, FileSearch, FlaskConical, Network, X } from "../ui/icons";
 import {
   Suspense,
   useCallback,
@@ -135,7 +125,6 @@ import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ToolsOffDraftComposer, useToolsOffDraft } from "../composer/ToolsOffDraft";
-import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
@@ -143,7 +132,6 @@ import {
   type ComposerStashTodoSource,
 } from "../composer/useNewTaskComposerStash";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
-import { appendTranscript } from "../voice/appendTranscript";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
@@ -162,6 +150,7 @@ import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
 import { DraftEnvironment } from "./DraftEnvironment";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import type { DraftStartStay } from "../composer/draftStartStay";
+import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
 export interface DraftThreadWorkspaceProps {
@@ -184,7 +173,6 @@ export interface DraftThreadWorkspaceProps {
    * only while that Project stays selected.
    */
   readonly coordinator?: CoordinatorDraft;
-  readonly approvalLabel?: string;
   readonly hosts?: ReadonlyArray<HostIdentity>;
   readonly selectedHostId?: HostId;
   readonly fixedHostId?: HostId;
@@ -1051,8 +1039,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const nextStep = !hasCodeModel
       ? !pickerHasReadyInstance(codeGroups)
         ? "Set up a provider before sending. You can save a draft now."
-        : toolsOff.toggle
-          ? "Choose Tools off to use a text-only model, or select a model that supports tools."
+        : toolsOff.control
+          ? "Turn tools off in the plus menu to use a text-only model, or select a model that supports tools."
           : "No model is available. Review Providers & Models in Settings before sending."
       : selectedProjectId === undefined && !codeScratchFolders
         ? "Choose a Project before sending."
@@ -1061,7 +1049,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       <CodeComposerAdapter
         allowNoProject={codeScratchFolders}
         agentsChoice={agentsChoice}
-        toolsOffControl={toolsOff.toggle}
+        toolsOffControl={toolsOff.control}
         {...(toolsOff.warning !== undefined
           ? { setupHint: toolsOff.warning }
           : nextStep === undefined
@@ -1375,6 +1363,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     projectId: null,
     ...(draftProviderFamily === undefined ? {} : { providerFamily: draftProviderFamily }),
   });
+  const failure = useDismissibleMessage(props.errorMessage);
   const stayStarts = useDraftStayStarts({
     providerGroups: props.providerGroups,
     fallbackSelection: primaryModel,
@@ -1429,6 +1418,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     todo: todoSource,
   });
 
+  const renewFailure = failure.renew;
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -1440,6 +1430,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       );
       const stays = startsInBackground && how === "stay";
       if (!stays) {
+        renewFailure();
         const claimedCreate = withTypedSend(createThread, typedScope, sent);
         const afterCreate = (created: boolean | void | Promise<boolean | void>) => {
           if (extensionSelections.length === 0) return;
@@ -1549,6 +1540,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       linearIssueContext,
       modelOptionValues,
       primaryModel,
+      renewFailure,
       selectedProjectId,
       setCreateFromSelection,
       setPrompt,
@@ -1587,36 +1579,27 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             stash={stash}
             notices={[
               ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
-              ...(props.errorMessage === undefined
+              ...(failure.message === undefined
                 ? []
                 : [
                     {
                       key: "error",
                       tone: "danger" as const,
                       role: "alert" as const,
-                      text: props.errorMessage,
+                      text: failure.message,
+                      onDismiss: failure.dismiss,
                     },
                   ]),
             ]}
             startContext={
-              <ComposerStartTray
-                environment={
-                  <DraftContextStrip
-                    mode={props.mode}
-                    {...hostSelectorBinding}
-                    {...(props.approvalLabel === undefined
-                      ? {}
-                      : { approvalLabel: props.approvalLabel })}
-                    {...(props.branchName === undefined ? {} : { branchName: props.branchName })}
-                    {...(props.mode === "chat" || props.projectName === undefined
-                      ? {}
-                      : { projectName: props.projectName })}
-                    {...(props.projectId === undefined ? {} : { projectId: props.projectId })}
-                    {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
-                  />
-                }
-                {...(sourceSlot === null ? {} : { createFrom: sourceSlot })}
-              />
+              <>
+                {folderControl}
+                <HostSelector
+                  presentation="environment"
+                  {...hostSelectorBinding}
+                  requiredCapability={props.mode}
+                />
+              </>
             }
             chips={
               <>
@@ -1688,44 +1671,41 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               />
             }
             row={{
-              leading: <>{folderControl}</>,
-              trailing: (
-                <>
-                  <ComposerModelPicker
-                    ariaLabel="Provider and model"
-                    disabled={props.creating === true}
-                    menuSide="bottom"
-                    groups={props.providerGroups}
-                    modelOptionValues={modelOptionValues}
-                    onModelOptionChange={(id, value) => {
-                      const rest = Object.fromEntries(
-                        Object.entries(modelOptionValues).filter(([key]) => key !== id),
-                      );
-                      setModelChoice({
-                        key: modelKey,
-                        values: value === undefined ? rest : { ...rest, [id]: value },
-                      });
-                    }}
-                    onSelect={props.onSelectProvider}
-                    agentsChoice={agentsChoice}
-                    {...(props.onOpenSettings === undefined
-                      ? {}
-                      : { onOpenSettings: props.onOpenSettings })}
-                    {...(props.selectedModelId === undefined
-                      ? {}
-                      : { selectedModelId: props.selectedModelId })}
-                    {...(props.selectedProviderInstanceId === undefined
-                      ? {}
-                      : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
-                  />
-                </>
+              ...(sourceSlot === null ? {} : { extras: sourceSlot }),
+              model: (
+                <ComposerModelPicker
+                  ariaLabel="Provider and model"
+                  disabled={props.creating === true}
+                  menuSide="bottom"
+                  groups={props.providerGroups}
+                  modelOptionValues={modelOptionValues}
+                  onModelOptionChange={(id, value) => {
+                    const rest = Object.fromEntries(
+                      Object.entries(modelOptionValues).filter(([key]) => key !== id),
+                    );
+                    setModelChoice({
+                      key: modelKey,
+                      values: value === undefined ? rest : { ...rest, [id]: value },
+                    });
+                  }}
+                  onSelect={props.onSelectProvider}
+                  agentsChoice={agentsChoice}
+                  {...(props.onOpenSettings === undefined
+                    ? {}
+                    : { onOpenSettings: props.onOpenSettings })}
+                  {...(props.selectedModelId === undefined
+                    ? {}
+                    : { selectedModelId: props.selectedModelId })}
+                  {...(props.selectedProviderInstanceId === undefined
+                    ? {}
+                    : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
+                />
               ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating}
-                  onTranscript={(transcript) =>
-                    setPrompt((current) => appendTranscript(typedScope, current, transcript))
-                  }
+                  onTranscript={setPrompt}
+                  scope={typedScope}
                 />
               ),
               actions: {
@@ -1863,7 +1843,7 @@ function CoordinatorDraftRouting(
   const { client, settingsOpen, project } = props;
   const [roles, setRoles] = useState<WorkerRoles | null>();
   useEffect(() => {
-    // A Settings sheet leaves the draft mounted. Read again when it closes.
+    // Settings leaves the draft mounted. Read again when it closes.
     if (settingsOpen) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -1936,58 +1916,4 @@ export interface CoordinatorDraft {
   readonly choices?: CoordinatorDraftChoices;
   readonly modelRouting?: CoordinatorModelRouting;
   readonly onChoicesChange?: (choices: CoordinatorDraftChoices) => void;
-}
-
-/** Compact context strip showing Project, environment, provider/model, and permission state. */
-function DraftContextStrip(props: {
-  readonly approvalLabel?: string;
-  readonly branchName?: string;
-  readonly mode: OctantMode;
-  readonly hosts?: ReadonlyArray<HostIdentity>;
-  readonly selectedHostId?: HostId;
-  readonly fixedHostId?: HostId;
-  readonly lastSelectedHealthyHostId?: HostId;
-  readonly viewScope?: CreateHostViewScope;
-  readonly onSelectHost?: (hostId: HostId) => void;
-  readonly projectId?: ProjectId;
-  readonly projectName?: string;
-  readonly projectRoot?: string;
-}) {
-  return (
-    <div className="draft-thread__context-strip" aria-label="Thread context">
-      <HostSelector
-        presentation="environment"
-        {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
-        {...(props.selectedHostId === undefined ? {} : { selectedHostId: props.selectedHostId })}
-        {...(props.fixedHostId === undefined ? {} : { fixedHostId: props.fixedHostId })}
-        {...(props.lastSelectedHealthyHostId === undefined
-          ? {}
-          : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
-        {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
-        {...(props.onSelectHost === undefined ? {} : { onSelectHost: props.onSelectHost })}
-        requiredCapability={props.mode}
-      />
-      {props.mode !== "chat" && props.projectName !== undefined ? (
-        <span className="draft-thread__context-item" title={props.projectRoot}>
-          <ProjectMark
-            name={props.projectName}
-            {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
-          />
-          <span>{props.projectName}</span>
-        </span>
-      ) : null}
-      {props.mode === "code" && props.branchName !== undefined ? (
-        <span className="draft-thread__context-item">
-          <GitBranch aria-hidden="true" size={16} />
-          <span>{props.branchName}</span>
-        </span>
-      ) : null}
-      {props.approvalLabel !== undefined ? (
-        <span className="draft-thread__context-item">
-          <ShieldCheck aria-hidden="true" size={16} />
-          <span>{props.approvalLabel}</span>
-        </span>
-      ) : null}
-    </div>
-  );
 }

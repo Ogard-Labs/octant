@@ -1,0 +1,60 @@
+/* A dictation in the pill's place: `.thread-pill` is its shape and
+   `.composer-notice` its controls. One width from start to end, so the cross
+   stays under the pointer while the words and the time change beside it. */
+.dictation-pill {
+  width: 22rem;
+}
+/* The newest reading stands at the end, beside the time; where there is less
+   room the oldest give way. */
+.dictation-pill__level {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+}
+.dictation-pill__level > svg {
+  flex: none;
+}
+.dictation-pill__level > svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2px;
+}
+.dictation-pill__words {
+  flex: 1 1 0;
+}
+.dictation-pill__time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* Where bars may not move, or no level can be read, the word stands instead. */
+.dictation-pill__still {
+  display: none;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.dictation-pill[data-level="unreadable"] .dictation-pill__level > svg {
+  display: none;
+}
+.dictation-pill[data-level="unreadable"] .dictation-pill__still {
+  display: flex;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dictation-pill__level > svg {
+    display: none;
+  }
+  .dictation-pill__level > .dictation-pill__still {
+    display: flex;
+  }
+}
+html[data-octant-reduced-motion="true"] .dictation-pill__level > svg {
+  display: none;
+}
+html[data-octant-reduced-motion="true"] .dictation-pill__still {
+  display: flex;
+}

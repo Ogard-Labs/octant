@@ -46,6 +46,7 @@ export function TerminalSettings(props: {
             max={MAX_TERMINAL_SCROLLBACK_LINES}
             min={MIN_TERMINAL_SCROLLBACK_LINES}
             onChange={(scrollbackLines) => update({ scrollbackLines })}
+            saved
             step={1_000}
             suffix="lines"
             value={preferences.scrollbackLines}

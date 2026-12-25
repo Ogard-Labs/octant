@@ -3,6 +3,7 @@ import {
   readPullRequestSettleCandidates,
 } from "../persistence/codeProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { snoozeRaisedHand } from "@octant/domain/thread-completion-policy";
 import { selectedThreadRepositories } from "../code/threadRepositorySelections";
 import {
@@ -81,6 +82,7 @@ import {
   type CodeOperationId,
   type CodeCheckoutIdentity,
   type CodeThread,
+  type MessageSender,
   type WindowId,
 } from "@octant/contracts";
 import type { NativeHarnessEditDiagnosticsPort } from "../harness/nativeHarnessTools";
@@ -233,7 +235,7 @@ import type {
 } from "@octant/contracts";
 import { CoordinatorService } from "../coordinator/coordinatorService";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
-import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
+import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
 import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorStagedJournal";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
@@ -767,6 +769,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
         readonly execute: (
           windowId: WindowId,
           command: ThreadMessageQueueCommand,
+          sender?: MessageSender,
         ) => Promise<ThreadMessageQueueResult>;
       };
     };
@@ -1828,12 +1831,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   undefined,
                   context?.settledBy === undefined ? undefined : { settledBy: context.settledBy },
                 ),
-              executeCodeOperation: async (targetWindowId, command) => {
+              executeCodeOperation: async (targetWindowId, command, context) => {
                 const execute = boardRouteCodeService.executeOperation;
                 if (execute === undefined) {
                   throw new Error("Code operation execution is unavailable.");
                 }
-                return await execute(targetWindowId, command);
+                return await execute(targetWindowId, command, context);
               },
               stagePrompt: async (targetWindowId, targetThreadId, text) => {
                 const stage = boardRouteCodeService.stageEvidence;
@@ -1858,7 +1861,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                         }
                         return res.snapshot;
                       },
-                      execute: async (command) => {
+                      execute: async (command, sender) => {
                         const queue = deps.threadQueueSlot?.current;
                         if (queue === undefined) {
                           return {
@@ -1868,7 +1871,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                             message: "Thread message queue is unavailable.",
                           };
                         }
-                        return await queue.execute(windowId, command);
+                        return await queue.execute(windowId, command, sender);
                       },
                     },
                   }),
@@ -1987,6 +1990,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             })
           : undefined;
       codeOperationRuntime = createCodeOperationRuntime({
+        olderFollowUpSenders: olderFollowUpSenders(persistence.automationProjection),
         readAgentRepositoryRevision: (thread) => {
           if (persistence.readCodeCheckout(thread.checkoutId)?.kind !== "plain-folder")
             return undefined;
@@ -2746,7 +2750,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               sessionId: decodeProviderSessionId(randomUUID()),
               prompt: staged,
             },
-            { coordinatorHostTurn: true },
+            { coordinatorHostTurn: true, sender: { kind: "wake" } },
           );
         },
         // The agent's ask to plan, or to leave Plan, changes the level the way
@@ -2794,7 +2798,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   // thread's grant, so it can only narrow.
                   executionPolicy,
                 },
-                input.coordinatorHostTurn === true ? { coordinatorHostTurn: true } : undefined,
+                {
+                  // The thread's own agent left itself this follow-up.
+                  sender: { kind: "wake", threadId: String(threadId) },
+                  ...(input.coordinatorHostTurn === true ? { coordinatorHostTurn: true } : {}),
+                },
               );
               if (result.kind === "operation-failed") {
                 return { status: "refused", reason: result.failure.message };
@@ -4409,7 +4417,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }
         return await codeService.execute(windowId, command, undefined, executionContext);
       },
-      startHostTurn: async (threadId, prompt) => {
+      startHostTurn: async (threadId, prompt, sender) => {
         const thread = persistence.readCodeThread(threadId);
         if (
           thread === undefined ||
@@ -4434,7 +4442,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             sessionId: decodeProviderSessionId(randomUUID()),
             prompt: staged,
           },
-          { coordinatorHostTurn: true },
+          { coordinatorHostTurn: true, sender },
         );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
@@ -4693,6 +4701,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         readonly round?: number;
         readonly submissionId?: string;
         readonly current?: (followingOperationId?: string) => boolean;
+        /** Who the turn's row names; Octant itself unless the caller knows better. */
+        readonly sender?: MessageSender;
       },
     ): Promise<
       | { readonly status: "started"; readonly turnId: string }
@@ -4746,6 +4756,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           },
           {
             coordinatorHostTurn: true,
+            sender: continuation?.sender ?? { kind: "wake" },
             ...(continuation?.current === undefined
               ? {}
               : { admissionCurrent: () => continuation.current?.(operationId) === true }),
@@ -4782,6 +4793,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       startTurn: (threadId, prompt, submissionId, current) =>
         startHostCodeTurn(threadId, prompt, "host", {
+          sender: threadWakeupSender(threadId, prompt),
           ...(submissionId === undefined ? {} : { submissionId }),
           ...(current === undefined ? {} : { current }),
         }),
@@ -5090,7 +5102,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               sessionId: decodeProviderSessionId(randomUUID()),
               prompt,
             },
-            { admissionCurrent },
+            { admissionCurrent, sender: { kind: "wake" } },
           );
           return (
             result.kind === "provider-turn-state" &&
@@ -5639,14 +5651,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const execute = boardRouteCodeService.executeOperation;
           if (thread === undefined || stage === undefined || execute === undefined) return false;
           const prompt = await stage(ROUTINE_HOST_SCOPE_ID, threadId, text);
-          const result = await execute(ROUTINE_HOST_SCOPE_ID, {
-            kind: "start-provider-turn",
-            operationId: decodeCodeOperationId(randomUUID()),
-            threadId,
-            checkoutId: thread.checkoutId,
-            sessionId: decodeProviderSessionId(randomUUID()),
-            prompt,
-          });
+          const result = await execute(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "start-provider-turn",
+              operationId: decodeCodeOperationId(randomUUID()),
+              threadId,
+              checkoutId: thread.checkoutId,
+              sessionId: decodeProviderSessionId(randomUUID()),
+              prompt,
+            },
+            { sender: { kind: "wake" } },
+          );
           return (
             result.kind === "provider-turn-state" &&
             (result.state === "running" ||

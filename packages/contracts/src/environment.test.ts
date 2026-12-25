@@ -50,6 +50,9 @@ describe("Code environment observation", () => {
       }),
     ).toMatchObject({ insertions: 84, deletions: 61, changedFileCount: 3, commitsAhead: 2 });
     expect(
+      decodeCodeEnvironmentObservation({ ...ready, insertions: 84, newFilesUncounted: true }),
+    ).toMatchObject({ insertions: 84, newFilesUncounted: true });
+    expect(
       decodeCodeEnvironmentObservation({
         ...ready,
         branch: { kind: "detached", oid: "a".repeat(40) },

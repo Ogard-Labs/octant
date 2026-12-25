@@ -90,6 +90,7 @@ import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
 import { FolderPlus, HostTower } from "../ui/icons";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
+import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { threadRestRowActions, type ThreadRestShellActions } from "./threadRestRowActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
@@ -270,6 +271,8 @@ export interface ThreadPaneContainerProps {
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: NonNullable<WorkspaceViewProps["githubClient"]>;
   readonly hidden: boolean;
+  /** A page, Settings or Zen covers the panes: nobody is looking at their threads. */
+  readonly threadsCovered: boolean;
   /** The Inbox count and the working count the rail shows, for New thread's foot line. */
   readonly threadCounts: HomeThreadCounts;
   /** What the sidebar lists as Finished; New thread's foot line offers the newest. */
@@ -556,6 +559,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const coordinatorActions = codeThreadCoordinatorActions(actions);
   const openModelRouting = () =>
     void openSettings({ section: "orchestration", setting: "model-roles" });
+  // Environment opens on the move itself, not only on the panel that holds it.
+  const reviewMove = () => {
+    window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT));
+    actions.addDockTab("environment");
+  };
   // What a coordinator's Model routing dialog shows and saves. Read when the
   // dialog opens, so a closed menu costs the pane nothing. The Project
   // conversation and a designated planner keep no choices of their own, and
@@ -598,7 +606,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           <OctantContextMenuItem
             className="thread-row-context-menu__item"
             label="Move to another computer…"
-            onClick={() => actions.addDockTab("environment")}
+            onClick={reviewMove}
           >
             <MenuContent icon={HostTower}>Move to another computer…</MenuContent>
           </OctantContextMenuItem>
@@ -651,7 +659,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   // coordinator and the way back. Code reads Code threads; Work reads Work threads.
   const threadHeader = (surface: WorkspaceTab): ReactNode => {
     if (surface.kind === "work-thread") {
-      const rows = navigation.workProjectThreads;
+      const rows = navigation.workPaneThreads;
       const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
       if (row === undefined) return undefined;
       if (row.coordinator === true) {
@@ -1056,7 +1064,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       appleToolchainClient={appleToolchainClient}
                       agentRunClient={agentRunClient}
                       nativeHarnessClient={nativeHarnessClient}
-                      onReviewMove={() => actions.addDockTab("environment")}
+                      onReviewMove={reviewMove}
                       onOpenSubagent={openSubagent}
                       onReviewSubagentChanges={reviewSubagentChanges}
                       {...(workerRequestSource === undefined ? {} : { workerRequestSource })}
@@ -1141,6 +1149,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       githubCloneClient={githubCloneClient}
                       hostId={createHostId}
                       hidden={hidden}
+                      threadsCovered={props.threadsCovered}
                       onActivatePane={(paneId) => void activatePane(paneId)}
                       tabActivation={tabActivation}
                       onClearFocus={() => void clearFocus()}
@@ -1189,7 +1198,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                             workProjectConversationIds:
                               workNavigation.bootstrap.projectConversationIds,
                           })}
-                      workNavigationRows={navigation.workProjectThreads}
+                      workNavigationRows={navigation.workPaneThreads}
                       onRefreshWorkThreads={() => void workNavigation.refresh()}
                       onWorkThreadUpdated={workNavigation.applyThread}
                       workTurnClient={workTurnClient}

@@ -1,5 +1,5 @@
 import { ChevronDown, type IconComponent } from "../ui/icons";
-import { use, useId, useState, type ReactNode, type Ref } from "react";
+import { use, useState, type ReactNode, type Ref } from "react";
 import { PaneDockToolsContext } from "../shell/PaneDockTools";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -29,8 +29,9 @@ export function EnvironmentMenuMark() {
  * One Environment row: a 16px glyph, the name, and a plain muted detail at the
  * trailing edge. With `onClick` it is a button that fills on hover, and a row
  * that opens a tool draws no chevron; without `onClick` it states a fact. A row
- * that opens a menu is its own trigger and ends in {@link EnvironmentMenuMark}. The name gives way first when the
- * line is short, the detail never. `title` carries what the line cannot hold.
+ * that opens a menu is its own trigger and ends in {@link EnvironmentMenuMark}.
+ * The name gives way first when the line is short, the detail never. `title`
+ * carries what the line cannot hold.
  */
 export function EnvironmentRow(props: {
   readonly icon: IconComponent;
@@ -39,6 +40,8 @@ export function EnvironmentRow(props: {
   readonly detail?: ReactNode;
   /** Muted text after the name on the same line, cut first when the line is short. */
   readonly path?: string | undefined;
+  /** What only assistive technology needs told after the name. */
+  readonly spoken?: string | undefined;
   readonly title?: string;
   readonly ariaLabel?: string;
   readonly muted?: boolean;
@@ -48,6 +51,7 @@ export function EnvironmentRow(props: {
     <>
       <EnvironmentTile icon={props.icon} />
       <span className="environment-row__title">{props.label}</span>
+      {props.spoken === undefined ? null : <span className="sr-only">{props.spoken}</span>}
       {props.path === undefined ? null : (
         <span className="environment-row__path">{props.path}</span>
       )}
@@ -59,12 +63,22 @@ export function EnvironmentRow(props: {
   if (props.onClick === undefined) {
     return (
       <p
-        aria-label={props.ariaLabel}
         className="environment-row"
         data-muted={props.muted === true ? "true" : undefined}
         title={props.title}
       >
-        {content}
+        {props.ariaLabel === undefined ? (
+          content
+        ) : (
+          // A paragraph takes no name of its own, so the whole sentence stands
+          // in for the drawn words.
+          <>
+            <span className="sr-only">{props.ariaLabel}</span>
+            <span aria-hidden="true" className="environment-row__drawn">
+              {content}
+            </span>
+          </>
+        )}
       </p>
     );
   }
@@ -86,52 +100,38 @@ export function EnvironmentRow(props: {
 }
 
 /**
- * One plain section of Environment rows: a quiet label row (optional count,
- * trailing meta such as refresh age or context totals, and optional header
- * actions such as Refresh or a "…" menu) over rows, with a hairline between
- * sections and no card outline or outer fold.
+ * One of Environment's parts: the computer, the folder and its Git, what
+ * runs, and usage. An inset hairline parts it from the one above. Its name
+ * goes to assistive technology only, because the rows name themselves. A part
+ * whose rows all declined to render is gone, line and all.
  */
-export function EnvironmentCard(props: {
-  readonly caption: string;
-  /** Optional count shown directly after the label (e.g. "Pull requests 2"). */
-  readonly count?: number | undefined;
-  /** Quiet metadata at the right end of the label row (e.g. "3m", "54.2K / 258K"). */
-  readonly headerMeta?: ReactNode;
-  /** Small controls at the right end of the label row (Refresh, "…" menu). */
-  readonly titleAction?: ReactNode;
-  readonly groupId?: "workspace" | "changes" | "pull-requests" | "session";
-  readonly className?: string;
+export function EnvironmentPart(props: {
+  readonly label: string;
+  /** What a press from outside the panel (the composer's strip) looks for. */
+  readonly group: "place" | "folder" | "running" | "usage";
   readonly children: ReactNode;
 }) {
-  const captionId = useId();
   return (
     <div
-      aria-labelledby={captionId}
-      className={
-        props.className === undefined ? "environment-card" : `environment-card ${props.className}`
-      }
-      data-environment-group={props.groupId}
-      data-has-header-meta={props.headerMeta === undefined ? undefined : "true"}
+      aria-label={props.label}
+      className="environment-part"
+      data-environment-group={props.group}
       role="group"
     >
-      <div className="environment-card__head">
-        <p className="environment-card__caption" id={captionId}>
-          <span className="environment-card__title">{props.caption}</span>
-          {props.count === undefined ? null : (
-            <>
-              {" "}
-              <span className="environment-card__count">{props.count}</span>
-            </>
-          )}
-        </p>
-        {props.headerMeta === undefined ? null : (
-          <span className="environment-card__header-meta">{props.headerMeta}</span>
-        )}
-        {props.titleAction === undefined ? null : (
-          <span className="environment-card__title-action">{props.titleAction}</span>
-        )}
-      </div>
-      <div className="environment-card__rows">{props.children}</div>
+      {props.children}
+    </div>
+  );
+}
+
+/** A row with its own icon buttons at its end: the computer, the branch, a server, the context. */
+export function EnvironmentItem(props: {
+  /** Set where a press from outside the panel looks for this row. */
+  readonly group?: "branch";
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="environment-item" data-environment-group={props.group}>
+      {props.children}
     </div>
   );
 }
@@ -142,6 +142,10 @@ export interface EnvironmentGroupProps {
   readonly icon?: IconComponent;
   /** Short trailing summary shown on the header row (e.g. "+102 −0"). */
   readonly summary?: ReactNode;
+  /** A quiet second line under the title, such as the subfolder commands run in. */
+  readonly note?: string | undefined;
+  /** The header's whole name for assistive technology, where title and summary do not say it. */
+  readonly ariaLabel?: string;
   /**
    * False for a group with nothing to open: it draws its title and value as a
    * plain row, with no chevron and no button, so a reader is never sent to an
@@ -154,21 +158,22 @@ export interface EnvironmentGroupProps {
   readonly open?: boolean;
   /** Lets a parent react to open/close, e.g. to pause polling while collapsed. */
   readonly onOpenChange?: (open: boolean) => void;
+  /** Draws the title in the muted ink, for a row that only places the rows after it. */
+  readonly muted?: boolean;
   /**
-   * The one thing this section's facts let a reader do next, rendered beside
-   * the title. Rendered outside the disclosure control because a control
-   * nested inside a button is not reachable as its own control.
+   * What stands in the body: words and fields under the title ("text"), or
+   * more rows of the same grammar, one step in ("rows").
    */
-  readonly action?: ReactNode;
+  readonly body?: "text" | "rows";
   /** The disclosure button, for a parent that returns keyboard focus to this row. */
   readonly headerRef?: Ref<HTMLButtonElement>;
   readonly children: ReactNode;
 }
 
 /**
- * Collapsible section of the thread Environment rail. Children mount only
- * while the group is open, so a collapsed Files or Local servers group does
- * not fetch or poll in the background.
+ * Collapsible section of the thread Environment. Children mount only
+ * while the group is open, so a collapsed list does not fetch or poll in the
+ * background.
  */
 export function EnvironmentGroup(props: EnvironmentGroupProps) {
   const [storedOpen, setOpen] = useState(props.defaultOpen === true);
@@ -179,48 +184,56 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
     setOpen(next);
     onOpenChange?.(next);
   };
+  const head = (
+    <>
+      {props.icon === undefined ? null : <EnvironmentTile icon={props.icon} />}
+      <span className="environment-group__title">
+        {props.title}
+        {props.note === undefined ? null : (
+          <span className="environment-group__note">{props.note}</span>
+        )}
+      </span>
+      {props.summary === undefined ? null : (
+        <span className="environment-group__summary"> {props.summary}</span>
+      )}
+    </>
+  );
+  const muted = props.muted === true ? "true" : undefined;
   if (props.expandable === false) {
     return (
       <section className="environment-group">
-        <p className="environment-group__header environment-group__header--static">
-          {props.icon === undefined ? null : <EnvironmentTile icon={props.icon} />}
-          <span className="environment-group__title">{props.title}</span>
-          {props.summary === undefined ? null : (
-            <span className="environment-group__summary"> {props.summary}</span>
-          )}
+        <p
+          className="environment-group__header environment-group__header--static"
+          data-muted={muted}
+          title={props.hint}
+        >
+          {head}
         </p>
       </section>
     );
   }
   return (
     <section className={`environment-group${open ? " environment-group--open" : ""}`}>
-      <div className="environment-group__head">
-        <OctantButton
-          aria-expanded={open}
-          aria-label={
-            typeof props.summary === "string" ? `${props.title} ${props.summary}` : undefined
-          }
-          className="environment-group__header window-no-drag"
-          onClick={toggle}
-          ref={props.headerRef}
-          title={props.hint}
-          type="button"
-          variant="bare"
-        >
-          {props.icon === undefined ? null : <EnvironmentTile icon={props.icon} />}
-          <span className="environment-group__title">{props.title}</span>
-          {props.summary === undefined ? null : (
-            <span className="environment-group__summary"> {props.summary}</span>
-          )}
-        </OctantButton>
-        {props.action === undefined ? null : (
-          <span className="environment-group__head-action">{props.action}</span>
-        )}
-      </div>
-      {/* A group whose parent draws what it opens (the checkout's fold, whose
-          rows stay the card's own) has no body of its own. */}
-      {open && props.children !== null ? (
-        <div className="environment-group__body">{props.children}</div>
+      <OctantButton
+        aria-expanded={open}
+        aria-label={
+          props.ariaLabel ??
+          (typeof props.summary === "string" ? `${props.title} ${props.summary}` : undefined)
+        }
+        className="environment-group__header window-no-drag"
+        data-muted={muted}
+        onClick={toggle}
+        ref={props.headerRef}
+        title={props.hint}
+        type="button"
+        variant="bare"
+      >
+        {head}
+      </OctantButton>
+      {open ? (
+        <div className="environment-group__body" data-body={props.body ?? "text"}>
+          {props.children}
+        </div>
       ) : null}
     </section>
   );

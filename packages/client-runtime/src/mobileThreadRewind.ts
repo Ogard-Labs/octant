@@ -16,7 +16,9 @@ import {
   type WorkThread,
   type WorkTurnState,
 } from "@octant/contracts";
+import type { MessageSender } from "@octant/contracts/message-sender";
 import { activeChatTurns, decidesCodeEffectsByApproval } from "@octant/domain";
+import { messageSenderOf } from "./messageSenderWords";
 import { rewindFileChanges, type RewindFileChanges, type RewindFileScope } from "./rewindFiles";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
 import {
@@ -102,7 +104,7 @@ export interface MobileTurnTargets {
   /** Undefined where nothing comes before the message. */
   readonly forkThroughId?: string;
   readonly rewindFromId?: string;
-  /** The person's message that returns to the composer on a rewind. */
+  /** The person's message that returns to the composer on a rewind; none when another wrote it. */
   readonly rewindPrompt?: string;
   /** Turns the rewind removes, the first one included. */
   readonly removedTurns: number;
@@ -155,7 +157,9 @@ export function mobileChatMessages(view: ChatThreadView): ReadonlyArray<MobileCh
     targetsFor.set(userId, {
       ...(previous === undefined ? {} : { forkThroughId: String(previous.id) }),
       rewindFromId: String(turn.id),
-      ...(turn.delivery === undefined && byId.has(userId)
+      ...(turn.delivery === undefined &&
+      messageSenderOf(turn.sender, byId.get(userId)?.body) === undefined &&
+      byId.has(userId)
         ? { rewindPrompt: byId.get(userId)?.body ?? "" }
         : {}),
       removedTurns: active.length - index,
@@ -169,7 +173,10 @@ export function mobileChatMessages(view: ChatThreadView): ReadonlyArray<MobileCh
       targetsFor.set(String(lastReply.contentId), {
         forkThroughId: String(turn.id),
         ...(next === undefined ? {} : { rewindFromId: String(next.id) }),
-        ...(next === undefined || next.delivery !== undefined || nextUser === undefined
+        ...(next === undefined ||
+        next.delivery !== undefined ||
+        messageSenderOf(next.sender, nextUser?.body) !== undefined ||
+        nextUser === undefined
           ? {}
           : { rewindPrompt: nextUser.body }),
         removedTurns: active.length - index - 1,
@@ -351,7 +358,9 @@ export function mobileWorkTurnTargets(
     return {
       ...(previous === undefined ? {} : { forkThroughId: String(previous.requestId) }),
       rewindFromId: String(turn.requestId),
-      rewindPrompt: turn.prompt,
+      ...(messageSenderOf(turn.sender, turn.prompt) === undefined
+        ? { rewindPrompt: turn.prompt }
+        : {}),
       removedTurns: turns.length - index,
     };
   }
@@ -359,7 +368,12 @@ export function mobileWorkTurnTargets(
     forkThroughId: String(turn.requestId),
     ...(next === undefined
       ? {}
-      : { rewindFromId: String(next.requestId), rewindPrompt: next.prompt }),
+      : {
+          rewindFromId: String(next.requestId),
+          ...(messageSenderOf(next.sender, next.prompt) === undefined
+            ? { rewindPrompt: next.prompt }
+            : {}),
+        }),
     removedTurns: turns.length - index - 1,
   };
 }
@@ -374,6 +388,7 @@ export function mobileCodeTurnTargets(
     readonly operationId: string;
     readonly status: string;
     readonly prompt: string;
+    readonly sender?: MessageSender | undefined;
   }>,
   index: number,
   role: "user" | "assistant",
@@ -386,7 +401,9 @@ export function mobileCodeTurnTargets(
     return {
       ...(previous?.status === "completed" ? { forkThroughId: previous.operationId } : {}),
       rewindFromId: turn.operationId,
-      ...(turn.prompt.length === 0 ? {} : { rewindPrompt: turn.prompt }),
+      ...(turn.prompt.length === 0 || messageSenderOf(turn.sender, turn.prompt) !== undefined
+        ? {}
+        : { rewindPrompt: turn.prompt }),
       removedTurns: turns.length - index,
     };
   }
@@ -396,7 +413,9 @@ export function mobileCodeTurnTargets(
       ? {}
       : {
           rewindFromId: next.operationId,
-          ...(next.prompt.length === 0 ? {} : { rewindPrompt: next.prompt }),
+          ...(next.prompt.length === 0 || messageSenderOf(next.sender, next.prompt) !== undefined
+            ? {}
+            : { rewindPrompt: next.prompt }),
         }),
     removedTurns: turns.length - index - 1,
   };

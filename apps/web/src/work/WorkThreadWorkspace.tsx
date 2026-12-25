@@ -1,5 +1,6 @@
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
+import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
 import { replyBeatDelay } from "../transcript/replyBeat";
 import {
   appendToResultQuoteDraft,
@@ -7,7 +8,9 @@ import {
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
 import { useArtifactCommandStep } from "../composer/artifactCommands";
-import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerNoticePill } from "../composer/ComposerNoticePill";
+import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
@@ -20,10 +23,10 @@ import {
 import {
   ThreadConnectionLostContext,
   onAnotherComputer,
-  ThreadConnectionNotice,
+  useThreadConnectionNotice,
   useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
-import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
+import { useTurnSenders } from "../agentAccess/agentThreadAttribution";
 import {
   attachAllowingFiles,
   attachmentMediaType,
@@ -40,7 +43,6 @@ import { useContinuationInputPolicy } from "../continuity/useContinuationInputPo
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
-import { ProjectMark } from "../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
@@ -48,6 +50,7 @@ import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
+import { ComposerPlace, ComposerServerPlace } from "../composer/ComposerPlace";
 import {
   decodeWorkAttachmentId,
   decodeWorkQuestionnaireResponse,
@@ -61,6 +64,7 @@ import {
   decodeWorkThreadId,
   type ProviderModelOptionValues,
   type ThreadDocumentDelivery,
+  type MessageSender,
   type UsageResumeThreadState,
   type WorkAccess,
   type WorkAttachmentId,
@@ -141,7 +145,6 @@ import {
 } from "react";
 import {
   applyComposerCaret,
-  COMPOSER_STAGED_DROPPED_NOTE,
   type ComposerThreadDraftStore,
 } from "../composer/composerThreadDraftStore";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
@@ -173,7 +176,6 @@ import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { useDelayedForceStop } from "../composer/useDelayedForceStop";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
-import { appendTranscript } from "../voice/appendTranscript";
 import type {
   ImageGenerationClient,
   ThreadImageResults,
@@ -185,9 +187,6 @@ import type {
   ThreadCanvasPreviewReceipt,
 } from "@octant/contracts";
 import { decodeBrowserThreadId, decodeImageGenerationScopeId } from "@octant/contracts";
-import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
-import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
-import { ScheduledFollowUpMark } from "../automation/ScheduledFollowUpMark";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { GeneratedImageJobs, useGeneratedImageJobs } from "../image/GeneratedImageList";
 import { ImageGenerationAction } from "../image/ImageGenerationAction";
@@ -241,10 +240,9 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
-import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
+import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
-import { AgentThreadMessageCard } from "../agents/AgentThreadMessageCard";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
@@ -359,16 +357,21 @@ function opensWorkTurn(row: WorkTranscriptRow): boolean {
 function workTurnPreview(
   rows: ReadonlyArray<WorkTranscriptRow>,
   index: number,
+  turnSender: (turn: WorkTurnState) => MessageSender | undefined,
 ): TranscriptOutlinePreview {
   const opening = rows[index];
-  const prompt = opening?.kind === "message" ? opening.entry.text : "";
+  const sender = opening?.kind === "message" ? turnSender(opening.turn) : undefined;
+  const sent = {
+    prompt: sender?.text ?? (opening?.kind === "message" ? opening.entry.text : ""),
+    sender,
+  };
   for (let next = index + 1; next < rows.length; next += 1) {
     const row = rows[next];
     if (row?.kind !== "message") continue;
     if (row.entry.role === "user") break;
-    if (row.entry.text.trim() !== "") return { prompt, reply: row.entry.text };
+    if (row.entry.text.trim() !== "") return { ...sent, reply: row.entry.text };
   }
-  return { prompt };
+  return sent;
 }
 
 function workRowKey(row: WorkTranscriptRow): string {
@@ -930,6 +933,8 @@ export interface WorkThreadWorkspaceProps {
   readonly onOpenWorkThread?: (thread: WorkThread) => void;
   /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
   readonly coordinatorWorkers?: ReactNode;
+  /** The thread is its Project's conversation, so an empty one says what that is for. */
+  readonly projectConversation?: boolean;
   /** Coordinator proposal cards and worker asks shown in the stack above the composer. */
   readonly coordinatorAsks?: ReactNode;
   /** Opens a file cited in a reply in this thread's Files tool. */
@@ -1220,7 +1225,19 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const hostAccounts = useHostProviderAccounts();
   // A Work turn keeps the turn id its sender chose, which is how a turn an
   // outside agent sent is named for that agent.
-  const agentTurnSender = useAgentTurnSenders();
+  const senderOf = useTurnSenders();
+  const turnSender = useCallback(
+    (turn: WorkTurnState): MessageSender | undefined =>
+      turn.delivery === undefined
+        ? senderOf(turn.sender, String(props.threadId), String(turn.turnId), turn.prompt)
+        : undefined,
+    [props.threadId, senderOf],
+  );
+  const outlinePreview = useCallback(
+    (rows: ReadonlyArray<WorkTranscriptRow>, index: number) =>
+      workTurnPreview(rows, index, turnSender),
+    [turnSender],
+  );
   const composerDraft = useComposerThreadDraft({
     mode: "work",
     threadId: String(props.threadId),
@@ -1565,7 +1582,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [rewind, setRewind] = useState<{
     readonly fromRequestId: WorkTurnRequestId;
-    readonly prompt: string;
+    /** Absent when the person did not write the message, so nothing returns. */
+    readonly prompt: string | undefined;
     readonly removedTurns: number;
     readonly busy: boolean;
     readonly message?: string;
@@ -1592,11 +1610,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         fromRequestId: open.fromRequestId,
       });
       setRewind(undefined);
-      composerDraft.setDraft(
-        composerAfterRewind(result.prompt, composerDraft.text),
-        result.prompt.length,
+      if (open.prompt !== undefined) {
+        composerDraft.setDraft(
+          composerAfterRewind(result.prompt, composerDraft.text),
+          result.prompt.length,
+        );
+      }
+      setTurnActionMessage(
+        open.prompt === undefined
+          ? "Rewound the conversation."
+          : "Rewound the conversation. Your message is back in the composer.",
       );
-      setTurnActionMessage("Rewound the conversation. Your message is back in the composer.");
       const newest = await readNewestWorkTurns(
         turnClient,
         props.threadId,
@@ -1700,7 +1724,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       setTurnActionMessage(undefined);
       setRewind({
         fromRequestId: rewindFrom.requestId,
-        prompt: rewindFrom.prompt,
+        // Only what the person wrote comes back to their composer.
+        prompt:
+          rewindFrom.delivery === undefined && turnSender(rewindFrom) === undefined
+            ? rewindFrom.prompt
+            : undefined,
         removedTurns: turns.length - index,
         busy: false,
       });
@@ -3303,7 +3331,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const project = props.projects?.find(
     (entry) => entry.type === "work" && String(entry.id) === String(thread?.projectId),
   );
-  const projectLabel = project?.name ?? serverWorkProject?.name;
   const chosenFolder =
     project?.type === "work"
       ? project.workingFolders?.find((folder) => folder.id === thread?.workingFolderId)
@@ -3333,32 +3360,18 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     : folder === undefined || folder === "."
       ? (root?.split(/[/\\]/).filter(Boolean).at(-1) ?? "Project folder")
       : folder;
-  // A Project made from a folder carries that folder's name, so the line read
-  // "Downloads Downloads". The name is said once; its path stays on hover. A
-  // subfolder that happens to share the Project's name is still named.
-  const folderRepeatsProject =
-    path !== undefined && (folder === undefined || folder === ".") && folderLabel === projectLabel;
-  const placeControl = (
-    <>
-      <span className="composer-place__icon">
-        {projectLabel === undefined || thread === undefined ? (
-          <Folder aria-hidden="true" size={16} />
-        ) : (
-          <ProjectMark name={projectLabel} projectId={String(thread.projectId)} />
-        )}
-      </span>
-      {projectLabel === undefined ? null : (
-        <span className="composer-place__name" title={folderRepeatsProject ? path : projectLabel}>
-          {projectLabel}
-        </span>
-      )}
-      {path === undefined || folderRepeatsProject ? null : (
-        <span className="composer-place__folder" title={path}>
-          {folderLabel}
-        </span>
-      )}
-    </>
-  );
+  const placeControl =
+    thread === undefined ? null : serverWorkProject !== undefined ? (
+      <ComposerServerPlace location={path ?? serverWorkProject.location} />
+    ) : (
+      <ComposerPlace
+        group="folder"
+        icon={<Folder aria-hidden="true" size={16} />}
+        kind="Folder"
+        name={folderLabel}
+        title={path}
+      />
+    );
   // The transcript draws the inline Canvases and the card list the rest.
   const threadCanvases = useThreadCanvasCards({
     client: props.canvasClient,
@@ -3644,6 +3657,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
   const anotherComputer = onAnotherComputer(props.hostId);
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
+  const connectionNotice = useThreadConnectionNotice({
+    anotherComputer,
+    connected: !connectionLost,
+    onRetry: () => setReloadToken((token) => token + 1),
+  });
+  const paneNotices =
+    connectionNotice === undefined ? threadNotices : [connectionNotice, ...threadNotices];
+  const [signInNotices, setSignInNotices] = useState<ReadonlyArray<ComposerNoticeItem>>([]);
   useDocumentComposer({
     mode: "work",
     threadId: String(props.threadId),
@@ -3675,11 +3696,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           className="work-thread-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
-          <ThreadConnectionNotice
-            anotherComputer={anotherComputer}
-            connected={!connectionLost}
-            onRetry={() => setReloadToken((token) => token + 1)}
-          />
           <h1 className="sr-only">{props.title}</h1>
           <OctantDialogPresence>
             {!readOnly && confirmArtifacts ? (
@@ -3728,7 +3744,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               awaitingRefresh={loaded.cached === true}
               items={transcriptRows}
               outlineMarks={opensWorkTurn}
-              outlinePreview={workTurnPreview}
+              outlinePreview={outlinePreview}
               loadResultRow={() => {
                 if (!firstPageSettled) return true;
                 if (!loaded.hasEarlier || earlierState === "failed") return false;
@@ -3828,7 +3844,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 if (row.kind === "empty") {
                   return (
                     <p className="work-thread-workspace__opening">
-                      Describe what to make. Files stay in this thread’s folder.
+                      {props.projectConversation === true
+                        ? PROJECT_COORDINATOR_INTRO
+                        : "Describe what to make. Files stay in this thread’s folder."}
                     </p>
                   );
                 }
@@ -3877,57 +3895,20 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         </article>,
                       );
                     }
-                    const followUpPrompt = parseAutomationFollowUpTurnPrompt(row.entry.text);
-                    if (followUpPrompt !== undefined) {
-                      return withRowHandoff(
-                        row.handoff,
-                        <article aria-label="Scheduled follow-up" className="turn-user">
-                          <ScheduledFollowUpMark />
-                          <div className="bubble">
-                            <TrackerReferenceText asParagraph text={followUpPrompt} />
-                          </div>
-                          {row.at === undefined ? null : (
-                            <TurnTime at={row.at} copyValue={followUpPrompt} linkMode="work" />
-                          )}
-                        </article>,
-                      );
-                    }
-                    const threadMessage = parseAgentThreadMessage(row.entry.text);
-                    if (threadMessage !== undefined) {
-                      return withRowHandoff(
-                        row.handoff,
-                        <article
-                          aria-label="Message from another thread"
-                          className="turn-child-result"
-                        >
-                          <TurnActionMenu
-                            location={{
-                              mode: "work",
-                              threadId: String(props.threadId),
-                              turnId: String(row.turn.turnId),
-                              message: { role: "user" },
-                            }}
-                            actions={turnActionsFor("user", row.turn).actions}
-                            onAction={(value) => onTurnAction(value, "user", row.turn)}
-                          >
-                            <AgentThreadMessageCard message={threadMessage} />
-                            <WorkSentAttachments
-                              attachments={row.turn.attachments}
-                              client={props.turnClient}
-                              threadId={props.threadId}
-                            />
-                          </TurnActionMenu>
-                        </article>,
-                      );
-                    }
-                    const sentBy = agentTurnSender(String(props.threadId), String(row.turn.turnId));
+                    const sentBy = turnSender(row.turn);
+                    const attachments = (
+                      <WorkSentAttachments
+                        attachments={row.turn.attachments}
+                        client={props.turnClient}
+                        threadId={props.threadId}
+                      />
+                    );
                     return withRowHandoff(
                       row.handoff,
-                      <article
-                        aria-label={
-                          sentBy === undefined ? "Your message" : `Message from ${sentBy}`
-                        }
-                        className="turn-user"
+                      <MessageArticle
+                        className={sentBy === undefined ? "turn-user" : "turn-sender"}
+                        label="Your message"
+                        sender={sentBy}
                       >
                         <TurnActionMenu
                           location={{
@@ -3939,24 +3920,27 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           actions={turnActionsFor("user", row.turn).actions}
                           onAction={(value) => onTurnAction(value, "user", row.turn)}
                         >
-                          <div className="bubble">
-                            <SentMessageText
-                              text={row.entry.text}
-                              threadMentionIds={row.turn.threadMentionIds}
-                              trackerMentions={row.turn.trackerMentions}
-                            />
-                            <WorkSentAttachments
-                              attachments={row.turn.attachments}
-                              client={props.turnClient}
-                              threadId={props.threadId}
-                            />
-                          </div>
-                          {row.at === undefined ? null : (
-                            <TurnTime at={row.at} copyValue={row.entry.text} linkMode="work" />
+                          {sentBy === undefined ? (
+                            <>
+                              <div className="bubble">
+                                <SentMessageText
+                                  text={row.entry.text}
+                                  threadMentionIds={row.turn.threadMentionIds}
+                                  trackerMentions={row.turn.trackerMentions}
+                                />
+                                {attachments}
+                              </div>
+                              {row.at === undefined ? null : (
+                                <TurnTime at={row.at} copyValue={row.entry.text} linkMode="work" />
+                              )}
+                            </>
+                          ) : (
+                            <SenderMessage at={row.at} prompt={row.entry.text} sender={sentBy}>
+                              {row.turn.attachments === undefined ? null : attachments}
+                            </SenderMessage>
                           )}
-                          <AgentTurnSender agentName={sentBy} />
                         </TurnActionMenu>
-                      </article>,
+                      </MessageArticle>,
                     );
                   }
                   // A reply is markdown, as it is in Chat and Code: the same headings,
@@ -3991,7 +3975,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             <WorkTurnHeader
                               serverUrl={props.serverUrl}
                               windowCapability={props.windowCapability}
-                              {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
+                              {...(readOnly || turnSender(row.head) !== undefined
+                                ? {}
+                                : { onRestorePrompt: composerDraft.setDraft })}
                               providerGroups={props.providerGroups ?? []}
                               turn={row.head}
                               heldOn={heldOn}
@@ -4063,7 +4049,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       <WorkTurnHeader
                         serverUrl={props.serverUrl}
                         windowCapability={props.windowCapability}
-                        {...(readOnly ? {} : { onRestorePrompt: composerDraft.setDraft })}
+                        {...(readOnly || turnSender(row.turn) !== undefined
+                          ? {}
+                          : { onRestorePrompt: composerDraft.setDraft })}
                         providerGroups={props.providerGroups ?? []}
                         turn={row.turn}
                         heldOn={heldOn}
@@ -4265,6 +4253,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 }}
                 onRewind={() => void runRewind()}
                 open
+                returnsMessage={rewind?.prompt !== undefined}
                 removedTurns={rewind?.removedTurns}
               />
             ) : null}
@@ -4296,13 +4285,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             scopeId={decodeImageGenerationScopeId(String(props.threadId))}
             threadKind="work-thread"
           />
-          {/* A server's sign-in is a notice beside the stack, not a card in it:
-              nothing waits on the answer, and dismissing it asks the host
-              nothing. */}
+          {/* A server's sign-in is a notice of the composer's, not a card in
+              the stack: nothing waits on the answer, and dismissing it asks
+              the host nothing. */}
           <McpSignInNotice
-            className="thread-column"
             client={readOnly ? undefined : props.extensionClient}
             mode="work"
+            onNotices={setSignInNotices}
             onResolveReference={extensionDraft.resolveReference}
             receipts={extensionDraft.receipts}
             queued={messageQueue.snapshot?.items}
@@ -4445,7 +4434,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             {readOnly ? null : props.coordinatorAsks}
           </PendingRequests>
           {readOnly ? (
-            <ComposerNoticeCard idPrefix="work-read-only" notices={threadNotices} />
+            <ComposerNoticePill alone idPrefix="work-read-only" notices={paneNotices} />
           ) : null}
           <ThreadComposer
             readOnly={readOnly}
@@ -4591,16 +4580,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     </ThreadInfo>
                   ),
                 })}
-            // A local thread's Project and folder are in the Environment panel. A
-            // thread on a server has no such panel row, so the row keeps saying
-            // where it runs.
-            context={
-              thread === undefined || serverWorkProject !== undefined ? (
-                <div className="composer-place" role="group" aria-label="Project and folder">
-                  {placeControl}
-                </div>
-              ) : undefined
-            }
+            context={placeControl}
             className="thread-composer thread-column"
             chips={
               <>
@@ -4641,7 +4621,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   () =>
                     sentPromptsNewestFirst(
                       turns.flatMap((turn) =>
-                        turn.delivery === undefined
+                        // Only what the person wrote comes back to their composer.
+                        turn.delivery === undefined && turnSender(turn) === undefined
                           ? turn.transcript.flatMap((entry, index) =>
                               entry.role === "user"
                                 ? [{ id: `${turn.turnId}:${index}`, text: entry.text }]
@@ -4649,11 +4630,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             )
                           : [],
                       ),
-                      (entry) =>
-                        parseAutomationFollowUpTurnPrompt(entry.text) === undefined &&
-                        parseAgentThreadMessage(entry.text) === undefined
-                          ? entry
-                          : undefined,
+                      (entry) => entry,
                     ),
                 )}
                 {...(readOnly || completionLocked
@@ -4781,8 +4758,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     threadActions={taskActions}
                   />
                 ),
-              leading: (
+              extras: (
                 <>
+                  <ComposerDesktopDestination
+                    disabled={creating || completionLocked}
+                    state={desktopDestination}
+                  />
                   {props.imageGenerationClient === undefined ||
                   props.imageGenerationProfiles === undefined ? null : (
                     <ImageGenerationAction
@@ -4791,7 +4772,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       {...(props.onOpenImageSettings === undefined
                         ? {}
                         : { onOpenSettings: props.onOpenImageSettings })}
-                      presentation="icon"
+                      presentation="menu"
                       profiles={props.imageGenerationProfiles}
                       scopeId={decodeImageGenerationScopeId(String(props.threadId))}
                       threadKind="work-thread"
@@ -4799,115 +4780,94 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   )}
                 </>
               ),
-              // How the task runs sits at the row's trailing edge, beside send:
-              // the model's name, the approval control, then the context ring.
-              approval: (
-                <>
-                  <ComposerDesktopDestination
-                    disabled={creating || completionLocked}
-                    state={desktopDestination}
+              access:
+                thread === undefined ? null : (
+                  <PermissionModePicker
+                    autoSupported={autoSupported}
+                    disabled={accessChanging || creating || completionLocked}
+                    onChange={(mode) => void changeAccess(workAccessOfMode(mode))}
+                    value={workModeOf(thread.access)}
+                    warningScope={{ projectId: String(thread.projectId) }}
+                    strict={
+                      thread.strict ??
+                      (thread.fullAccessSandbox === true && thread.access === "full-access"
+                        ? true
+                        : resolveStrict({
+                            project: project?.type === "work" ? project : undefined,
+                            settings: { defaultStrict: props.workDefaultStrict },
+                          }))
+                    }
+                    legacyStrict={thread.strict === undefined && thread.fullAccessSandbox === true}
+                    fullAccessSandboxSupported={threadKeepsFullAccessSandbox(
+                      props.providerGroups ?? [],
+                      thread.providerInstanceId,
+                    )}
+                    driverKind={threadProviderDriverKind(
+                      props.providerGroups ?? [],
+                      thread.providerInstanceId,
+                    )}
+                    onStrictChange={(strict) => void changeAccess(thread.access, strict)}
                   />
-                  {thread === undefined ? null : (
-                    <PermissionModePicker
-                      autoSupported={autoSupported}
-                      disabled={accessChanging || creating || completionLocked}
-                      onChange={(mode) => void changeAccess(workAccessOfMode(mode))}
-                      value={workModeOf(thread.access)}
-                      warningScope={{ projectId: String(thread.projectId) }}
-                      strict={
-                        thread.strict ??
-                        (thread.fullAccessSandbox === true && thread.access === "full-access"
-                          ? true
-                          : resolveStrict({
-                              project: project?.type === "work" ? project : undefined,
-                              settings: { defaultStrict: props.workDefaultStrict },
-                            }))
-                      }
-                      legacyStrict={
-                        thread.strict === undefined && thread.fullAccessSandbox === true
-                      }
-                      fullAccessSandboxSupported={threadKeepsFullAccessSandbox(
-                        props.providerGroups ?? [],
-                        thread.providerInstanceId,
-                      )}
-                      driverKind={threadProviderDriverKind(
-                        props.providerGroups ?? [],
-                        thread.providerInstanceId,
-                      )}
-                      onStrictChange={(strict) => void changeAccess(thread.access, strict)}
-                    />
-                  )}
-                </>
-              ),
-              trailing: (
-                <>
-                  {thread === undefined ? null : (
-                    <span
-                      aria-label="Bound provider and model"
-                      className="work-thread-workspace__bound-model"
-                    >
-                      <ComposerModelPicker
-                        threadId={String(thread.id)}
-                        projectScope={{ mode: "work", projectId: thread.projectId }}
-                        ariaLabel="Provider and model"
-                        disabled={providerChanging || creating}
-                        locked={completionLocked}
-                        // Once any turn ran, the host checks the latest one
-                        // whatever its status, so the thread's history lives with
-                        // its provider kind; offering a move the host refuses led
-                        // straight to a stuck thread.
-                        groups={
-                          turns.length > 0
-                            ? startedConversationPickerGroups(props.providerGroups ?? [], {
-                                providerInstanceId: thread.providerInstanceId,
-                                modelId: thread.modelId,
-                              })
-                            : (props.providerGroups ?? [])
-                        }
-                        {...(thread.modelOptionValues === undefined
-                          ? {}
-                          : { modelOptionValues: thread.modelOptionValues })}
-                        onModelOptionChange={(optionId, value) => {
-                          const values = { ...thread.modelOptionValues };
-                          if (value === undefined) delete values[optionId];
-                          else values[optionId] = value;
-                          void changeProvider({
+                ),
+              model:
+                thread === undefined ? null : (
+                  <ComposerModelPicker
+                    threadId={String(thread.id)}
+                    projectScope={{ mode: "work", projectId: thread.projectId }}
+                    ariaLabel="Provider and model"
+                    disabled={providerChanging || creating}
+                    locked={completionLocked}
+                    // Once any turn ran, the host checks the latest one
+                    // whatever its status, so the thread's history lives with
+                    // its provider kind; offering a move the host refuses led
+                    // straight to a stuck thread.
+                    groups={
+                      turns.length > 0
+                        ? startedConversationPickerGroups(props.providerGroups ?? [], {
                             providerInstanceId: thread.providerInstanceId,
                             modelId: thread.modelId,
-                            modelOptionValues: values,
-                          });
-                        }}
-                        onSelect={changeProvider}
-                        // A coordinator and a worker keep no choice of their
-                        // own: their agents follow model roles. Worker cards
-                        // are given only to a coordinator's thread.
-                        agentsChoice={
-                          thread.coordinatorThreadId !== undefined ||
-                          props.coordinatorWorkers !== undefined
-                            ? undefined
-                            : { choice: thread.helperModel, onChange: changeHelperModel }
-                        }
-                        {...(props.onOpenSettings === undefined
-                          ? {}
-                          : { onOpenSettings: props.onOpenSettings })}
-                        selectedModelId={thread.modelId}
-                        selectedProviderInstanceId={thread.providerInstanceId}
-                      />
-                    </span>
-                  )}
-                </>
-              ),
+                          })
+                        : (props.providerGroups ?? [])
+                    }
+                    {...(thread.modelOptionValues === undefined
+                      ? {}
+                      : { modelOptionValues: thread.modelOptionValues })}
+                    onModelOptionChange={(optionId, value) => {
+                      const values = { ...thread.modelOptionValues };
+                      if (value === undefined) delete values[optionId];
+                      else values[optionId] = value;
+                      void changeProvider({
+                        providerInstanceId: thread.providerInstanceId,
+                        modelId: thread.modelId,
+                        modelOptionValues: values,
+                      });
+                    }}
+                    onSelect={changeProvider}
+                    // A coordinator and a worker keep no choice of their
+                    // own: their agents follow model roles. Worker cards
+                    // are given only to a coordinator's thread.
+                    agentsChoice={
+                      thread.coordinatorThreadId !== undefined ||
+                      props.coordinatorWorkers !== undefined
+                        ? undefined
+                        : { choice: thread.helperModel, onChange: changeHelperModel }
+                    }
+                    {...(props.onOpenSettings === undefined
+                      ? {}
+                      : { onOpenSettings: props.onOpenSettings })}
+                    selectedModelId={thread.modelId}
+                    selectedProviderInstanceId={thread.providerInstanceId}
+                  />
+                ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={creating || completionLocked}
-                  onTranscript={(transcript) =>
-                    rememberDraft(appendTranscript(typedScope, prompt, transcript), null)
-                  }
+                  onTranscript={(append) => rememberDraft(append(prompt), null)}
+                  scope={typedScope}
                 />
               ),
               actions: {
                 kind: "send-or-stop",
-                cellClassName: "composer-actions",
                 sending: turnRunning,
                 send: {
                   ariaLabel: queueFollowUp
@@ -4938,7 +4898,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             }}
             progress={
               // A keyboard hint, or what Submit does while a turn runs: said in
-              // the quiet line, never in a card.
+              // the quiet line, never in a pill.
               completionLocked
                 ? undefined
                 : turnRunning
@@ -4950,34 +4910,34 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     : undefined
             }
             notices={[
-              ...threadNotices,
+              ...paneNotices,
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
               ...(images.message === undefined
                 ? []
-                : [{ key: "image", tone: "warning" as const, text: images.message }]),
-              ...(turnActionMessage === undefined
-                ? []
-                : [{ key: "turn-action", tone: "neutral" as const, text: turnActionMessage }]),
-              ...(sideChatNotice === undefined ? [] : [sideChatNotice]),
-              ...(composerDraft.stagedDropped === true
-                ? [
+                : [
                     {
-                      key: "staged-dropped",
-                      tone: "neutral" as const,
-                      text: COMPOSER_STAGED_DROPPED_NOTE,
+                      key: "image",
+                      tone: "warning" as const,
+                      text: images.message,
+                      onDismiss: () => images.refuse(undefined),
                     },
-                  ]
-                : []),
-              ...(composerDraft.persistError === undefined
+                  ]),
+              ...(turnActionMessage === undefined
                 ? []
                 : [
                     {
-                      key: "persist-error",
-                      tone: "warning" as const,
-                      text: composerDraft.persistError,
+                      key: "turn-action",
+                      tone: "neutral" as const,
+                      text: turnActionMessage,
+                      onDismiss: () => setTurnActionMessage(undefined),
                     },
                   ]),
+              ...(sideChatNotice === undefined ? [] : [sideChatNotice]),
+              ...draftKeepNotices({
+                stagedDropped: composerDraft.stagedDropped,
+                persistError: composerDraft.persistError,
+              }),
               ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(errorMessage === undefined ||
               connectionLost ||
@@ -4989,6 +4949,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       tone: "danger" as const,
                       role: "alert" as const,
                       text: errorMessage,
+                      onDismiss: () => setErrorMessage(undefined),
                     },
                   ]),
               ...(!readOnly && toolCatalogHandoffRequired
@@ -5029,6 +4990,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     {
                       key: "locked",
                       tone: "neutral" as const,
+                      holdsSend: true as const,
                       text: "This thread is marked Done.",
                       action: (
                         <OctantButton
@@ -5036,6 +4998,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           onClick={() => void reopenCompleted()}
                           size="sm"
                           type="button"
+                          variant="secondary"
                         >
                           Reopen
                         </OctantButton>
@@ -5043,6 +5006,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     },
                   ]
                 : []),
+              ...signInNotices,
             ]}
           />
         </section>

@@ -2915,12 +2915,27 @@ function validateProviderInstanceId(providerInstanceId: string): void {
 function isOpenInApplicationDescriptor(value: unknown): value is OpenInApplicationDescriptor {
   return (
     isRecord(value) &&
-    Object.keys(value).sort().join("\0") === ["id", "label", "available"].sort().join("\0") &&
+    Object.keys(value).every((key) => OPEN_IN_APPLICATION_KEYS.has(key)) &&
     typeof value.id === "string" &&
     OPEN_IN_APPLICATION_IDS.has(value.id) &&
     typeof value.label === "string" &&
     value.label.trim() !== "" &&
-    typeof value.available === "boolean"
+    typeof value.available === "boolean" &&
+    (!("icon" in value) || isApplicationIcon(value.icon))
+  );
+}
+
+const OPEN_IN_APPLICATION_KEYS: ReadonlySet<string> = new Set(["id", "label", "available", "icon"]);
+
+/** Far above a 64px icon, and small enough that a list of them stays a small answer. */
+const MAX_APPLICATION_ICON_LENGTH = 256 * 1024;
+
+/** A picture and nothing else: an address that names a page, a script or a file is refused. */
+function isApplicationIcon(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= MAX_APPLICATION_ICON_LENGTH &&
+    /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
   );
 }
 

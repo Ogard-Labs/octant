@@ -1919,8 +1919,8 @@ before it is ever used as a release gate outside CI.
   value, image size and density. `--check` verifies both the generated and
   committed pixels, including every ICNS representation. Linux packaging uses
   these committed assets without requiring a macOS generator.
-- A small neutral "Nightly" chip sits beside "Octant" in one quiet row in
-  Settings: in its own sidebar, or in the title bar at narrow widths. The main
+- A small neutral "Nightly" chip sits beside the name **Settings** at the head of
+  the list there. The main
   window draws no such row (maintainer decision, 2026-12-07): its sidebar ends
   with its own rows, and the window's controls hold controls only, so they
   stand at one place in every window. It is a quiet label at the meta step, not

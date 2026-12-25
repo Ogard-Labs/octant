@@ -5,20 +5,19 @@ import { deriveWorkEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { FolderOpen, FolderPlus, Target } from "../ui/icons";
+import type { EnvironmentAddItem } from "./EnvironmentAddMenu";
 import { EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentExtraFolders } from "./EnvironmentExtraFolders";
+import { focusAfterMenu } from "./focusAfterMenu";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
-import {
-  ThreadMoveComputerCard,
-  type ThreadMoveEnvironment,
-} from "./threadMove/ThreadMoveComputerCard";
+import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
+import { useRoutineAdds } from "./useRoutineAdds";
 import { ChangeWorkingFolder, workingFolderLabel } from "./WorkingDirectoryControl";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
 import { GOAL_REFRESH_INTERVAL_MS, ThreadGoalPanel } from "../goal/ThreadGoalPanel";
 import { useGoalController } from "../goal/useGoalController";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
-import { ThreadUsagePanel } from "../usage/ThreadUsagePanel";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
 import type { GoalLoopClient } from "@octant/client-runtime/goal-loop-client";
 import type {
@@ -31,7 +30,7 @@ type WorkThreadWorkspaceTab = Extract<WorkspaceTab, { readonly kind: "work-threa
 type WorkProject = Extract<ProjectSummary, { readonly type: "work" }>;
 
 export interface WorkThreadEnvironmentProps {
-  /** Where the thread runs and how it moves to another computer; absent, no Computer card. */
+  /** Where the thread runs and how it moves to another computer; absent, no computer row. */
   readonly threadMove?: ThreadMoveEnvironment;
   readonly tab: WorkThreadWorkspaceTab;
   readonly active?: boolean;
@@ -125,8 +124,31 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
     const stop = scheduleVisibleInterval(reloadGoal, GOAL_REFRESH_INTERVAL_MS);
     return () => stop();
   }, [goalReadRefused, goalShown, props.goalClient, reloadGoal]);
-  const routinesShown = props.automationClient !== undefined && project !== undefined;
-  const showGoalFallback = props.goalClient !== undefined && !goalShown && !routinesShown;
+  // The form is out of view when it was asked for from the panel's foot, so the
+  // group comes into view and takes the keyboard once.
+  const goalGroup = useRef<HTMLDivElement>(null);
+  const setGoal = () => {
+    setSettingGoal(true);
+    focusAfterMenu(() => goalGroup.current?.querySelector<HTMLElement>("textarea, input"));
+  };
+  const {
+    adds: routineAdds,
+    request: routineRequest,
+    onRequestTaken,
+  } = useRoutineAdds(props.automationClient !== undefined && project !== undefined);
+  const add: ReadonlyArray<EnvironmentAddItem> = [
+    ...routineAdds,
+    ...(props.goalClient === undefined || goalShown
+      ? []
+      : [
+          {
+            value: "goal",
+            label: "Set a goal…",
+            icon: <Target aria-hidden="true" size={16} />,
+            run: setGoal,
+          },
+        ]),
+  ];
 
   const scratchProject = isScratchProject(project);
   const projection = deriveWorkEnvironmentProjection({
@@ -135,85 +157,77 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
     ...(project === undefined ? {} : { boundRoot: project.binding.canonicalRoot }),
   });
 
+  const workingFolder =
+    thread === undefined
+      ? undefined
+      : thread.workingFolderId === undefined
+        ? workingFolderLabel(thread.workingDirectory ?? ".")
+        : `${project?.workingFolders?.find((folder) => folder.id === thread.workingFolderId)?.label ?? "Working folder unavailable"}${String(thread.workingDirectory ?? ".") === "." ? "" : ` / ${thread.workingDirectory}`}`;
+  const onTurnIntoProject = props.onTurnIntoProject;
+  const folderRows: ReadonlyArray<ReactNode> = [
+    !scratchProject || project === undefined || onTurnIntoProject === undefined ? null : (
+      <EnvironmentRow
+        icon={FolderPlus}
+        key="turn-into-project"
+        label="Turn into project…"
+        onClick={() =>
+          onTurnIntoProject({
+            projectId: project.id,
+            threadTitle: thread?.title ?? props.tab.title,
+          })
+        }
+      />
+    ),
+    thread === undefined ? null : (
+      <EnvironmentGroup
+        headerRef={workingFolderRow}
+        icon={FolderOpen}
+        key="working-folder"
+        summary={workingFolder}
+        title="Working folder"
+        {...(thread.workingFolderId === undefined
+          ? {}
+          : {
+              hint: "This thread's provider, terminal, actions and new artifacts use its saved folder. Existing artifacts keep their own recorded destination.",
+            })}
+      >
+        {thread.workingFolderId === undefined ? (
+          <ChangeWorkingFolder
+            row={workingFolderRow}
+            value={thread.workingDirectory ?? "."}
+            onApply={async (workingDirectory) => {
+              const result = await props.threadClient.execute({
+                kind: "change-work-thread-working-directory",
+                threadId: thread.id,
+                expectedVersion: thread.version,
+                workingDirectory,
+              });
+              if ("kind" in result && result.kind === "thread-updated") {
+                setThread(result.thread);
+                return;
+              }
+              throw new Error("Work working directory was not updated.");
+            }}
+          />
+        ) : (
+          <p>Fixed for this thread. Start a new thread to change it.</p>
+        )}
+      </EnvironmentGroup>
+    ),
+    (project?.extraFolders?.length ?? 0) === 0 ? null : (
+      <EnvironmentExtraFolders folders={project?.extraFolders} key="extra-folders" />
+    ),
+  ].filter((row) => row !== null);
+
   return (
     <div className="code-thread-environment">
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
-        {...(props.threadMove === undefined
-          ? {}
-          : {
-              computer: (
-                <ThreadMoveComputerCard
-                  {...props.threadMove}
-                  thread={{ mode: "work", threadId: String(props.tab.threadId) }}
-                  threadTitle={props.tab.title}
-                />
-              ),
-            })}
-        open={environmentOpen}
+        add={add}
+        contextSubjectKey={`work-thread:${String(props.tab.threadId)}`}
+        {...(folderRows.length === 0 ? {} : { folder: folderRows })}
         mode="work"
-        summary={{
-          identity: projection.identity,
-          ...(thread === undefined
-            ? {}
-            : { workingLocation: String(thread.workingDirectory ?? ".") }),
-        }}
-        whereExtras={
-          <>
-            {scratchProject && project !== undefined && props.onTurnIntoProject !== undefined ? (
-              <EnvironmentRow
-                icon={FolderPlus}
-                label="Turn into project…"
-                onClick={() =>
-                  props.onTurnIntoProject?.({
-                    projectId: project.id,
-                    threadTitle: thread?.title ?? props.tab.title,
-                  })
-                }
-              />
-            ) : null}
-            {thread === undefined ? null : (
-              <EnvironmentGroup
-                headerRef={workingFolderRow}
-                icon={FolderOpen}
-                summary={
-                  thread.workingFolderId === undefined
-                    ? workingFolderLabel(thread.workingDirectory ?? ".")
-                    : `${project?.workingFolders?.find((folder) => folder.id === thread.workingFolderId)?.label ?? "Working folder unavailable"}${String(thread.workingDirectory ?? ".") === "." ? "" : ` / ${thread.workingDirectory}`}`
-                }
-                title="Working folder"
-                {...(thread.workingFolderId === undefined
-                  ? {}
-                  : {
-                      hint: "This thread's provider, terminal, actions and new artifacts use its saved folder. Existing artifacts keep their own recorded destination.",
-                    })}
-              >
-                {thread.workingFolderId === undefined ? (
-                  <ChangeWorkingFolder
-                    row={workingFolderRow}
-                    value={thread.workingDirectory ?? "."}
-                    onApply={async (workingDirectory) => {
-                      const result = await props.threadClient.execute({
-                        kind: "change-work-thread-working-directory",
-                        threadId: thread.id,
-                        expectedVersion: thread.version,
-                        workingDirectory,
-                      });
-                      if ("kind" in result && result.kind === "thread-updated") {
-                        setThread(result.thread);
-                        return;
-                      }
-                      throw new Error("Work working directory was not updated.");
-                    }}
-                  />
-                ) : (
-                  <p>Fixed for this thread. Start a new thread to change it.</p>
-                )}
-              </EnvironmentGroup>
-            )}
-            <EnvironmentExtraFolders folders={project?.extraFolders} />
-          </>
-        }
+        open={environmentOpen}
         running={
           <>
             {props.agentRunClient === undefined ? null : (
@@ -223,60 +237,54 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
                 threadId={String(props.tab.threadId)}
               />
             )}
+            {props.goalClient === undefined || !goalShown ? null : (
+              <div ref={goalGroup}>
+                <EnvironmentGroup defaultOpen icon={Target} title="Goal">
+                  <ThreadGoalPanel
+                    client={props.goalClient}
+                    {...(props.goalLoopClient === undefined
+                      ? {}
+                      : { loopClient: props.goalLoopClient })}
+                    threadId={String(props.tab.threadId)}
+                  />
+                </EnvironmentGroup>
+              </div>
+            )}
             {props.automationClient === undefined || project === undefined ? null : (
               <EnvironmentRoutines
                 client={props.automationClient}
                 mode="work"
-                {...(props.goalClient === undefined || goalShown
-                  ? {}
-                  : { onSetGoal: () => setSettingGoal(true) })}
                 {...(props.onOpenRoutine === undefined
                   ? {}
                   : { onOpenRoutine: props.onOpenRoutine })}
                 projectId={String(project.id)}
+                onRequestTaken={onRequestTaken}
+                request={routineRequest}
                 threadId={String(props.tab.threadId)}
               />
             )}
           </>
         }
-        context={
-          <>
-            {props.goalClient === undefined || !goalShown ? null : (
-              <EnvironmentGroup defaultOpen icon={Target} title="Goal">
-                <ThreadGoalPanel
-                  client={props.goalClient}
-                  {...(props.goalLoopClient === undefined
-                    ? {}
-                    : { loopClient: props.goalLoopClient })}
-                  threadId={String(props.tab.threadId)}
-                />
-              </EnvironmentGroup>
-            )}
-            {showGoalFallback ? (
-              <EnvironmentRow
-                icon={Target}
-                label="Set a goal…"
-                onClick={() => setSettingGoal(true)}
-              />
-            ) : null}
-            {props.usageDashboardClient === undefined &&
-            props.spendCeilingClient === undefined ? null : (
-              <ThreadUsagePanel
-                client={props.usageDashboardClient}
-                subjectType="work-thread"
-                subjectId={String(props.tab.threadId)}
-                {...(project === undefined ? {} : { projectId: String(project.id) })}
-                {...(props.spendCeilingClient === undefined
-                  ? {}
-                  : { spendCeilingClient: props.spendCeilingClient })}
-                {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
-                {...(props.onOpenUsageDashboard === undefined
-                  ? {}
-                  : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
-              />
-            )}
-          </>
-        }
+        summary={{
+          identity: projection.identity,
+          ...(project === undefined ? {} : { path: project.binding.canonicalRoot }),
+          ...(workingFolder === undefined ? {} : { workingLocation: workingFolder }),
+        }}
+        threadId={String(props.tab.threadId)}
+        threadMove={props.threadMove}
+        threadTitle={props.tab.title}
+        usage={{
+          subjectType: "work-thread",
+          subjectId: String(props.tab.threadId),
+          projectId: project === undefined ? undefined : String(project.id),
+          // Another computer's account is not in this window's plan reading.
+          providerInstanceId:
+            props.threadMove?.isThisComputer === false ? undefined : thread?.providerInstanceId,
+          usageDashboardClient: props.usageDashboardClient,
+          spendCeilingClient: props.spendCeilingClient,
+          spendCeilingShown: props.spendCeilingShown,
+          onOpenUsageDashboard: props.onOpenUsageDashboard,
+        }}
       />
       <div className="code-thread-environment__content">{props.children}</div>
     </div>

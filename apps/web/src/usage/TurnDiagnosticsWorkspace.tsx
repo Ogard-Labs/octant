@@ -362,8 +362,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
         // on the read line below the filters.
         <div className="surface-toolbar turn-diagnostics__toolbar">
           {props.sourceControl}
-          <span className="surface-toolbar__spacer" />
-          {tools}
+          <div className="usage-toolbar__end">{tools}</div>
         </div>
       ) : (
         <SurfaceHeader

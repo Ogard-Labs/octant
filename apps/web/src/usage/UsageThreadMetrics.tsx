@@ -37,7 +37,6 @@ export function UsageThreadMetrics(props: {
   readonly summary: TurnMetricsSummary | undefined;
   /** The query named one thread, so its totals are that thread's. */
   readonly scopedToThread?: boolean;
-  readonly isNarrow?: boolean;
 }) {
   const reading = usageThreadReading(
     props.summary,
@@ -53,10 +52,7 @@ export function UsageThreadMetrics(props: {
       {...(reading.listedTurnsOnly ? { note: "These figures cover only the turns listed." } : {})}
     >
       <div className="usage-thread-metrics-scroll">
-        <table
-          aria-label="Usage by thread"
-          className={`usage-dashboard__table usage-thread-metrics${props.isNarrow === true ? " usage-dashboard__table--narrow" : ""}`}
-        >
+        <table aria-label="Usage by thread" className="usage-dashboard__table usage-thread-metrics">
           <thead>
             <tr>
               <th scope="col">Thread</th>

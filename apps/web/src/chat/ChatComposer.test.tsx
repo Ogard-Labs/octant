@@ -10,8 +10,9 @@ import type { PickerGroup } from "@octant/domain";
 import { useState, type ReactNode } from "react";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatComposer, composerClearance, type ChatComposerProps } from "./ChatComposer";
+import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
 import { writeComposerSendKey } from "../composer/composerSendKey";
+import { chooseFromPlus } from "../composer/plusMenuTestSupport";
 import { registerNextWaitingOpener } from "../shell/nextWaitingNavigation";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import type { OctantCommand } from "../palette/commandModel";
@@ -39,8 +40,7 @@ function renderComposer(
     onFileSelected: vi.fn(() => ({ status: "accepted" as const })),
     onModelChange: vi.fn(),
     onProviderChange: vi.fn(),
-    onResearchEnabledChange: vi.fn(),
-    onResearchRoutingChange: vi.fn(),
+    onResearchChange: vi.fn(),
     onSend: vi.fn(async () => true),
     provider: {
       options: [{ id: "provider-a", label: "Provider A" }],
@@ -182,8 +182,7 @@ describe("ChatComposer", () => {
         onFileSelected: vi.fn(() => ({ status: "accepted" as const })),
         onModelChange: vi.fn(),
         onProviderChange: vi.fn(),
-        onResearchEnabledChange: vi.fn(),
-        onResearchRoutingChange: vi.fn(),
+        onResearchChange: vi.fn(),
         onSend: vi.fn(async () => true),
         provider: { options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" },
         research: {
@@ -201,26 +200,45 @@ describe("ChatComposer", () => {
           <ChatComposer {...props} />
         </SpeechCapabilityProvider>,
       );
-      const toolbar = screen.getAllByRole("toolbar", { name: "Composer controls" })[1]!;
-      const composer = toolbar.closest<HTMLElement>(".composer");
-      expect(composer).not.toBeNull();
-      // Attach and the microphone live on the bottom control row inside the
-      // composer box, keeping the prompt row full-width above them.
-      const surface = (composer as HTMLElement).querySelector<HTMLElement>(
-        ".thread-composer__surface",
-      );
-      expect(surface).not.toBeNull();
-      expect(surface).toContainElement(toolbar);
-      const attach = within(toolbar).getByRole("button", { name: "Add attachment" });
-      const mic = within(toolbar).getByRole("button", { name: "Dictate message" });
-      expect(attach).toBeVisible();
+      const mic = await screen.findByRole("button", { name: "Dictate message" });
+      const field = mic.closest<HTMLElement>(".composer-field");
+      if (field === null) throw new Error("The microphone stands outside the message field.");
+      // The plus opens the field's one line and the microphone stands beside
+      // Send, both outside the strip that says where and how the thread runs.
       expect(
-        within(composer as HTMLElement).getAllByRole("button", { name: "Dictate message" }),
-      ).toHaveLength(1);
+        within(field).getByRole("button", { name: "Add attachment or thread action" }),
+      ).toBeVisible();
+      expect(
+        mic.compareDocumentPosition(within(field).getByRole("button", { name: "Send message" })),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.getAllByRole("button", { name: "Dictate message" })).toHaveLength(1);
       await user.click(mic);
-      await user.click(await within(toolbar).findByRole("button", { name: "Stop dictating" }));
+      await user.click(await within(field).findByRole("button", { name: "Stop dictating" }));
       await waitFor(() => expect(onDraftChange).toHaveBeenCalledWith("Please fix the flaky test"));
       expect(props.onSend).not.toHaveBeenCalled();
+    } finally {
+      uninstallFakeMicrophone();
+    }
+  });
+
+  it("dictates the next message while a turn runs", async () => {
+    installFakeMicrophone();
+    try {
+      const user = userEvent.setup();
+      const { client } = fakeSpeechClient({ transcript: "then run the tests" });
+      const { props } = renderComposer({ isSending: true, onStop: vi.fn() }, ({ children }) => (
+        <SpeechCapabilityProvider
+          client={client}
+          instances={speechTestInstances()}
+          settings={speechTestSettings()}
+        >
+          {children}
+        </SpeechCapabilityProvider>
+      ));
+      await user.click(await screen.findByRole("button", { name: "Dictate message" }));
+      await user.click(await screen.findByRole("button", { name: "Stop dictating" }));
+      await waitFor(() => expect(props.onDraftChange).toHaveBeenCalledWith("then run the tests"));
+      expect(props.onStop).not.toHaveBeenCalled();
     } finally {
       uninstallFakeMicrophone();
     }
@@ -230,7 +248,7 @@ describe("ChatComposer", () => {
     renderComposer();
 
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveClass("composer-input");
-    expect(screen.getByRole("toolbar", { name: "Composer controls" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Where and how the thread runs" })).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Provider" })).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Model" })).toBeVisible();
   });
@@ -514,8 +532,7 @@ describe("ChatComposer", () => {
       onFileSelected,
     });
 
-    expect(screen.getByRole("button", { name: "Add attachment" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Add attachment" }));
+    await chooseFromPlus(user, "Choose file…");
     // The refusal is an alert card above the box.
     expect(screen.getByRole("alert")).toHaveTextContent(
       "The selected model cannot accept attachments.",
@@ -532,7 +549,7 @@ describe("ChatComposer", () => {
     const { props, rerender } = renderComposer({
       attachment: { kind: "unavailable", reason: "Attachments are unavailable." },
     });
-    await user.click(screen.getByRole("button", { name: "Add attachment" }));
+    await chooseFromPlus(user, "Choose file…");
     expect(screen.getByRole("alert")).toHaveTextContent("Attachments are unavailable.");
     rerender(<ChatComposer {...props} attachment={{ kind: "supported" }} />);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -581,8 +598,7 @@ describe("ChatComposer", () => {
           onFileSelected={props.onFileSelected}
           onModelChange={vi.fn()}
           onProviderChange={vi.fn()}
-          onResearchEnabledChange={vi.fn()}
-          onResearchRoutingChange={vi.fn()}
+          onResearchChange={vi.fn()}
           onSend={vi.fn(async () => true)}
           provider={{ options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" }}
           research={{ backend: { kind: "disabled" }, enabled: false, routing: "automatic" }}
@@ -614,8 +630,7 @@ describe("ChatComposer", () => {
     const user = userEvent.setup();
     const onProviderChange = vi.fn();
     const onModelChange = vi.fn();
-    const onResearchEnabledChange = vi.fn();
-    const onResearchRoutingChange = vi.fn();
+    const onResearchChange = vi.fn();
     renderComposer({
       model: {
         options: [
@@ -626,8 +641,7 @@ describe("ChatComposer", () => {
       },
       onModelChange,
       onProviderChange,
-      onResearchEnabledChange,
-      onResearchRoutingChange,
+      onResearchChange,
       provider: {
         options: [
           { id: "provider-a", label: "Provider A" },
@@ -646,67 +660,90 @@ describe("ChatComposer", () => {
     await user.click(await screen.findByRole("option", { name: "Provider B" }));
     await user.click(screen.getByRole("combobox", { name: "Model" }));
     await user.click(await screen.findByRole("option", { name: "Model B" }));
-    await user.click(screen.getByRole("button", { name: "Web research" }));
-    await user.click(screen.getByRole("combobox", { name: "Research routing" }));
-    await user.click(await screen.findByRole("option", { name: "Provider-native" }));
+    // The strip says research is on, and a press there turns it off.
+    await user.click(screen.getByRole("button", { name: "Web research on, turn off" }));
+    expect(onResearchChange).toHaveBeenLastCalledWith({ enabled: false, routing: "searxng" });
+    await chooseFromPlus(user, "Web research", "Provider-native");
 
     expect(onProviderChange).toHaveBeenCalledWith("provider-b");
     expect(onModelChange).toHaveBeenCalledWith("model-b");
-    expect(onResearchEnabledChange).toHaveBeenCalledWith(false);
-    expect(onResearchRoutingChange).toHaveBeenCalledWith("provider-native");
+    expect(onResearchChange).toHaveBeenLastCalledWith({
+      enabled: true,
+      routing: "provider-native",
+    });
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Research unavailable: SearXNG is not configured.",
+      "Research unavailable. SearXNG is not configured.",
     );
   });
 
-  it("keeps model options hidden until the model-options control is opened", async () => {
+  it("offers web research in the plus menu, where its routing is one choice with off, and marks nothing while it is off", async () => {
+    const user = userEvent.setup();
+    const onResearchChange = vi.fn();
+    renderComposer({ onResearchChange });
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    expect(within(strip).queryByRole("button", { name: /Web research/ })).toBeNull();
+    await chooseFromPlus(user, "Web research");
+    expect(
+      (await screen.findAllByRole("menuitemradio")).map((option) => [
+        option.textContent,
+        option.getAttribute("aria-checked"),
+      ]),
+    ).toEqual([
+      ["Off", "true"],
+      ["Automatic", "false"],
+      ["Octant web search", "false"],
+      ["Provider-native", "false"],
+    ]);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Automatic" }));
+    expect(onResearchChange).toHaveBeenCalledWith({ enabled: true, routing: "automatic" });
+  });
+
+  it("opens model options from the plus menu and gives the keyboard back to the plus when they close", async () => {
     const user = userEvent.setup();
     renderComposer({
       modelOptions: [{ id: "service-tier", displayName: "Service tier", values: ["fast", "flex"] }],
       onModelOptionChange: vi.fn(),
     });
 
-    const trigger = screen.getByRole("button", { name: "Model options" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    // Every value is the provider default, so the trigger shows no active mark.
-    expect(trigger).not.toHaveAttribute("data-customized");
+    // Every value is the provider default, so the strip marks nothing.
+    expect(screen.queryByRole("button", { name: /Model options/ })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Service tier" })).toBeNull();
 
-    await user.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("combobox", { name: "Service tier" })).toBeVisible();
+    await chooseFromPlus(user, "Model options");
+    expect(await screen.findByRole("combobox", { name: "Service tier" })).toBeVisible();
+    // The strip names the panel only while it is open.
+    expect(screen.getByRole("button", { name: "Model options" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
 
-    await user.click(trigger);
-    expect(screen.queryByRole("combobox", { name: "Service tier" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: "Service tier" })).toBeNull(),
+    );
+    expect(screen.queryByRole("button", { name: /Model options/ })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add attachment or thread action" })).toHaveFocus(),
+    );
   });
 
-  it("opens model options 8px above the composer's top edge, clear of its text line", () => {
-    const surface = document.createElement("div");
-    surface.className = "thread-composer__surface";
-    const trigger = document.createElement("div");
-    surface.append(trigger);
-    surface.getBoundingClientRect = () => ({ top: 730 }) as DOMRect;
-    trigger.getBoundingClientRect = () => ({ top: 776 }) as DOMRect;
-    expect(composerClearance(trigger)).toBe(54);
-    // Outside a composer it keeps the popover's own 4px.
-    expect(composerClearance(document.createElement("div"))).toBe(4);
-    expect(composerClearance(null)).toBe(4);
-  });
-
-  it("offers no model-options control when the model declares none and no pool exists", () => {
+  it("offers no model options when the model declares none and no pool exists", async () => {
+    const user = userEvent.setup();
     renderComposer();
-    expect(screen.queryByRole("button", { name: "Model options" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(await screen.findByRole("menuitem", { name: "Web research" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Model options" })).toBeNull();
   });
 
-  it("marks the model-options trigger when any option is off the provider default", () => {
+  it("marks changed model options in the strip when any option is off the provider default", () => {
     renderComposer({
       modelOptions: [
         { id: "service-tier", displayName: "Service tier", values: ["fast"], value: "fast" },
       ],
       onModelOptionChange: vi.fn(),
     });
-    expect(screen.getByRole("button", { name: "Model options" })).toHaveAttribute(
-      "data-customized",
+    expect(screen.getByRole("button", { name: "Model options, changed" })).toHaveTextContent(
+      "Model options",
     );
   });
 
@@ -721,7 +758,7 @@ describe("ChatComposer", () => {
       onModelOptionChange,
     });
 
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await user.click(screen.getByRole("button", { name: "Model options, changed" }));
     expect(screen.getByRole("combobox", { name: "Service tier" })).toHaveTextContent("fast");
     expect(screen.getByRole("combobox", { name: "Verbosity" })).toHaveTextContent("Default");
 
@@ -740,17 +777,20 @@ describe("ChatComposer", () => {
     rerender(<ChatComposer {...props} modelOptions={[]} />);
     expect(screen.queryByRole("combobox", { name: "Service tier" })).toBeNull();
     rerender(<ChatComposer {...props} isSending />);
-    expect(screen.getByRole("button", { name: "Model options" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Model options, changed" })).toBeDisabled();
   });
 
-  it("leaves the reasoning level to the model picker instead of the options surface", () => {
+  it("leaves the reasoning level to the model picker instead of the options surface", async () => {
+    const user = userEvent.setup();
     renderComposer({
       modelOptions: [{ id: "effort", displayName: "Effort", values: ["low", "high"] }],
       onModelOptionChange: vi.fn(),
     });
     // The picker draws the level control; nothing is left for the separate
-    // options surface, so its trigger is not rendered at all.
-    expect(screen.queryByRole("button", { name: "Model options" })).toBeNull();
+    // options surface, so the plus menu does not offer it.
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(await screen.findByRole("menuitem", { name: "Web research" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Model options" })).toBeNull();
   });
 
   it("makes disabled reasons available without relying on color", async () => {
@@ -873,8 +913,7 @@ function SlashHarness(props: {
         onFileSelected={vi.fn(() => ({ status: "accepted" as const }))}
         onModelChange={vi.fn()}
         onProviderChange={vi.fn()}
-        onResearchEnabledChange={vi.fn()}
-        onResearchRoutingChange={vi.fn()}
+        onResearchChange={vi.fn()}
         onSend={vi.fn(async () => true)}
         provider={{ options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" }}
         research={{ backend: { kind: "disabled" }, enabled: false, routing: "automatic" }}

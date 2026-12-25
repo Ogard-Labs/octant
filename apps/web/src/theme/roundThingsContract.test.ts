@@ -74,9 +74,14 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
   ".browser-annotate__tool",
-  // Primary circular Send and Stop controls in the composer toolbar.
+  // The line a message from another thread or agent shows as, 36px high.
+  ".sender-line__pill",
+  // The one-line things at a thread's foot, 36px high, and the controls inside
+  // the notice's round end.
+  ".thread-pill",
+  ".composer-notice > button",
+  // Send and Stop, the one round control in the composer's field.
   '.composer-field__actions > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"])',
-  ".chat-composer__model-options-dot",
   ".content-tab__busy",
   ".content-tab__dirty",
   ".settings-accent__dot",
@@ -133,9 +138,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-ref__progress-track",
   ".canvas-ref__progress-fill",
   ".goal-loop__burn-bar",
-  ".environment-move__bar",
-  ".environment-context__meter, .environment-context__mini",
-  ".thread-move-frozen__progress",
+  ".environment-context__bar, .environment-context__meter",
   // A progress block under a look, drawn in the look's accent on its fill.
   "[data-look] .canvas-block__progress progress",
   ".provider-limits__window meter",

@@ -1,6 +1,7 @@
 import { decodeChatThreadView } from "@octant/contracts/chat";
+import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
 import { describe, expect, it } from "vitest";
-import { buildChatMarkdownExport } from "./chatMarkdownExport";
+import { buildChatMarkdownExport as buildExport } from "./chatMarkdownExport";
 
 const now = "2026-07-20T08:00:00.000Z";
 const ids = {
@@ -81,7 +82,26 @@ function viewFixture(overrides: Record<string, unknown> = {}) {
   });
 }
 
+type ExportInput = Parameters<typeof buildExport>[0];
+
+/** The export as a host that records its senders gives it. */
+function buildChatMarkdownExport(input: Omit<ExportInput, "senderOf">) {
+  return buildExport({ senderOf: (_thread, turn) => turn.sender, ...input });
+}
+
 describe("buildChatMarkdownExport", () => {
+  it("never heads a message You that the grant list says an outside agent sent", () => {
+    const exported = buildExport({
+      view: viewFixture(),
+      senderOf: () => ({ kind: "outside-agent", name: "Release bot" }),
+    });
+
+    expect(exported.markdown).not.toContain("## You");
+    expect(exported.markdown).toContain(
+      `## ${MESSAGE_SENDER_KIND_LABELS["outside-agent"]}\n\nWhat should we ship first?`,
+    );
+  });
+
   it("exports the whole conversation with its provenance and claims no gaps", () => {
     const exported = buildChatMarkdownExport({
       view: viewFixture(),

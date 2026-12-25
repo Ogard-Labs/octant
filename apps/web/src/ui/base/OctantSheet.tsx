@@ -14,8 +14,6 @@ import { useLeavingFocus } from "./useLeavingFocus";
 export interface OctantSheetProps {
   readonly children: ReactNode;
   readonly className?: string;
-  /** Keep focus and restore the workspace without drawing a floating frame. */
-  readonly fullPage?: boolean;
   readonly initialFocus?: RefObject<HTMLElement | null>;
   /** Names the sheet for assistive technology; the sheet draws its own head. */
   readonly label: string;
@@ -33,9 +31,8 @@ export interface OctantSheetProps {
  * out to the edges.
  */
 export function OctantSheet(props: OctantSheetProps) {
-  const floating = !props.fullPage;
-  useDocumentOverlayFlag("octantSheetMounted", floating);
-  useDocumentOverlayFlag("octantSheetOpen", floating && props.open);
+  useDocumentOverlayFlag("octantSheetMounted", true);
+  useDocumentOverlayFlag("octantSheetOpen", props.open);
   const { popup, finalFocus } = useLeavingFocus({
     open: props.open,
     restoreFocus: props.restoreFocus,
@@ -51,25 +48,14 @@ export function OctantSheet(props: OctantSheetProps) {
       <DialogPortal>
         {/* A sheet that is leaving is only there to be seen, as a dialog is:
             its scrim and its controls take no press and no key. */}
-        {floating ? (
-          <DialogBackdrop
-            className="octant-sheet__backdrop window-no-drag"
-            data-testid="octant-sheet-backdrop"
-            inert={!props.open}
-          />
-        ) : null}
-        <DialogViewport
-          className={cn(
-            floating ? "octant-sheet__viewport" : "octant-page__viewport",
-            "window-no-drag",
-          )}
-        >
+        <DialogBackdrop
+          className="octant-sheet__backdrop window-no-drag"
+          data-testid="octant-sheet-backdrop"
+          inert={!props.open}
+        />
+        <DialogViewport className="octant-sheet__viewport window-no-drag">
           <DialogPopup
-            className={cn(
-              floating ? "octant-sheet__popup" : "octant-page",
-              "window-no-drag",
-              props.className,
-            )}
+            className={cn("octant-sheet__popup window-no-drag", props.className)}
             finalFocus={finalFocus}
             inert={!props.open}
             initialFocus={props.initialFocus}

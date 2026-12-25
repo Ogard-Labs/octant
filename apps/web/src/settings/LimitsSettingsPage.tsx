@@ -198,6 +198,7 @@ function AgentsAndSpending(props: {
                 max={16}
                 min={1}
                 onChange={agents.set}
+                saved
                 value={agents.value}
               />
             ) : agents.kind === "loading" ? (

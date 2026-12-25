@@ -2,11 +2,40 @@ import { decodeWorkspaceLayoutNode } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   activeCodeThreadTabId,
+  openConversationIds,
   openLocalCodeThreadIds,
+  openThreadIds,
   workspaceSurfaceTitle,
 } from "./workspaceTabLifecycle";
 
 describe("workspace tab lifecycle", () => {
+  it("tells a thread whose conversation is on screen from one only its review is open of", () => {
+    const thread = (n: number) => `00000000-0000-4000-8000-00000000070${String(n)}`;
+    const pane = (n: number, kind: string) => ({
+      kind: "pane",
+      nodeId: `00000000-0000-4000-8000-00000000061${String(n)}`,
+      paneId: `00000000-0000-4000-8000-00000000062${String(n)}`,
+      surface: {
+        kind,
+        id: `00000000-0000-4000-8000-00000000063${String(n)}`,
+        threadId: thread(n),
+        mode: "code",
+        title: "Thread",
+      },
+    });
+    const layout = decodeWorkspaceLayoutNode({
+      kind: "split",
+      nodeId: "00000000-0000-4000-8000-000000000610",
+      orientation: "horizontal",
+      ratio: 0.5,
+      first: pane(1, "code-overview"),
+      second: pane(2, "code-local-review"),
+    });
+
+    expect(openThreadIds(layout)).toEqual([thread(1), thread(2)]);
+    expect(openConversationIds(layout)).toEqual([thread(1)]);
+  });
+
   /**
    * Split view: activating the Browser pane must not unload the Code thread
    * shown in the sibling pane. A utility surface has no thread of its own, so

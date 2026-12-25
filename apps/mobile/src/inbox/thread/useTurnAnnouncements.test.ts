@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
+import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { MOBILE_COPY } from "../../copy";
 import {
   turnEnding,
@@ -153,6 +154,8 @@ it("reads an ending from any mode's recorded state", () => {
   expect(turnEnding("failed", undefined)).toBe("failed");
   expect(turnEnding("cancelled", undefined)).toBe("stopped");
   expect(turnEnding("interrupted", undefined)).toBe("interrupted");
+  expect(turnEnding("interrupted", "The provider ended the turn.", true)).toBe("stopped");
+  expect(turnEnding("interrupted", STOPPED_BY_ANOTHER, true)).toBe("interrupted");
   expect(turnEnding("running", undefined)).toBeUndefined();
   expect(turnEnding(undefined, undefined)).toBeUndefined();
 });

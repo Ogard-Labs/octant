@@ -288,7 +288,7 @@ decision card paint are independent of this setting.
 | 2 Card     | An ordinary in-page card                                                             | `--octant-card-surface`, hairline, and the chosen depth, none by default                                     |
 | 3 Control  | A filled button, a chip, a segmented thumb                                           | `--octant-control`: a flat fill                                                                              |
 | 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                         | `--octant-well` or the field fill, one hairline at most                                                      |
-| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, sheet                       | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                       |
+| 4 Floating | A menu, popover, hover card, toast, dialog, sheet                                    | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                       |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept

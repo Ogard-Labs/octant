@@ -395,7 +395,8 @@
 
   **Saved drafts** in the desktop and web composer are private to the client
   profile. A saved entry carries the source host, Project, composer and binding
-  and the full editable draft, including attachment bytes and typed context.
+  and the full editable draft, including attachment bytes, typed context and, for
+  a new task, the access level the person picked.
   IndexedDB commits the stash and its cleared source, or the restored
   destination and removal from the stash, as one move. A restored draft keeps
   its recovery data there while it is editable. New-task recovery belongs to

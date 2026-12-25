@@ -283,6 +283,8 @@ export interface BeginChatTurnInput {
    * turn so a delivery replayed after a crash cannot mint a second one.
    */
   readonly delivery?: ChatTurn["delivery"];
+  /** Who wrote the message when it was not the person here; read by no decision. */
+  readonly sender?: ChatTurn["sender"];
   readonly sequence: ChatTurn["sequence"];
   readonly expectedVersion: AggregateVersion;
   readonly createdAt: UtcTimestamp;
@@ -364,6 +366,7 @@ function buildChatTurn(thread: ChatThread, input: BeginChatTurnInput): ChatTurn 
       : { extensionSelections: input.extensionSelections }),
     ...(input.supersedes === undefined ? {} : { supersedes: input.supersedes }),
     ...(input.delivery === undefined ? {} : { delivery: input.delivery }),
+    ...(input.sender === undefined ? {} : { sender: input.sender }),
     attempts: [attempt],
     ...(input.sideChatReturns === undefined ? {} : { sideChatReturns: input.sideChatReturns }),
     ...(input.threadMentionIds === undefined || input.threadMentionIds.length === 0

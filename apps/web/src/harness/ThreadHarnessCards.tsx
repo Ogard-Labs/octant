@@ -136,8 +136,8 @@ export function useThreadHarnessAsk(): AskPresentationState | undefined {
 
 /**
  * What a harness thread keeps inside its composer, none of which asks: the
- * notice after a restart interrupted a turn, the questionnaires already
- * answered, and notes for the running lead, which the person writes.
+ * pill's message after a restart interrupted a turn, the questionnaires
+ * already answered, and notes for the running lead, which the person writes.
  */
 export function ThreadHarnessNotes() {
   const read = useShownThreadHarnessRead();

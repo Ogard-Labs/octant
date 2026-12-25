@@ -3447,6 +3447,13 @@ CREATE INDEX validation_evidence_authority_idx
     // standalone Canvases. The journal only starts naming turns on new writes.
     sql: "ALTER TABLE thread_search_document ADD COLUMN visual_turn_id TEXT;",
   },
+  {
+    version: 148,
+    name: "accept_message_senders",
+    // Older readers refuse a turn that names who sent its message, and the
+    // receipts of messages an agent sent to another thread.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

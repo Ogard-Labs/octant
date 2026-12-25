@@ -1,5 +1,5 @@
-/* Workers panel: beside the coordinator's transcript, a sheet over it on a
-   narrow window. */
+/* Workers panel: beside the coordinator's transcript, a sheet over it in a
+   narrow pane. */
 .coordinator-header-controls {
   display: inline-flex;
   align-items: center;
@@ -60,6 +60,12 @@
   position: relative;
 }
 
+/* The pane that holds a thread and its Workers panel. A Project conversation's
+   own section carries the same name. */
+.code-thread-environment__content:has(> .coordinator-workers-panel) {
+  container: coordinator-pane / inline-size;
+}
+
 .coordinator-workers-panel {
   display: flex;
   flex: 0 0 320px;
@@ -74,7 +80,9 @@
   background: var(--oct-bg);
 }
 
-@media (max-width: 720px) {
+/* Beside an open tool the pane is too narrow for both, however wide the window
+   is: there the panel lies over the conversation. */
+@container coordinator-pane (max-width: 720px) {
   .coordinator-workers-panel {
     position: absolute;
     z-index: 5;

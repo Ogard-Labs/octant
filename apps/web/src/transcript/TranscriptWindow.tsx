@@ -219,6 +219,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const [liveMessage, setLiveMessage] = useState("");
   const liveCountRef = useRef(0);
   const lastScrollTopRef = useRef(0);
+  // The frame's size when it was last laid out for: one that differs has been
+  // resized and its rows not measured yet.
+  const frameSizeRef = useRef("");
   const userDetachedRef = useRef(false);
   const programmaticScrollTargetRef = useRef<number | null>(null);
   const programmaticScrollRafRef = useRef<number | undefined>(undefined);
@@ -477,6 +480,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     const scroll = scrollElementRef.current;
     if (list === null || scroll === null) return;
     const updateChrome = () => {
+      frameSizeRef.current = frameSize(scroll);
       setScrollMargin(computeScrollMargin(scroll, leadRef.current));
       refreshOutline(true);
       const trail = trailRef.current;
@@ -1198,6 +1202,18 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       return;
     }
     clearProgrammaticScroll();
+    // A frame that has just changed size (a side panel, the window) moves its
+    // own text before the rows are measured again. That is not the reader
+    // leaving the end: a following list goes back to it.
+    if (
+      followingRef.current &&
+      !userDetachedRef.current &&
+      frameSizeRef.current !== frameSize(scroll)
+    ) {
+      frameSizeRef.current = frameSize(scroll);
+      scrollEnd(scroll);
+      return;
+    }
     const distanceFromEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight;
     if (distanceFromEnd <= 4) {
       userDetachedRef.current = false;
@@ -1486,6 +1502,10 @@ function scrollTranscriptTo(
 
 function scrollToContentEnd(element: HTMLElement): void {
   element.scrollTop = Math.max(0, element.scrollHeight - element.clientHeight);
+}
+
+function frameSize(element: HTMLElement): string {
+  return `${String(element.clientWidth)}x${String(element.clientHeight)}`;
 }
 
 /** At the very end, as a scroll that ends there resumes following. */

@@ -179,6 +179,7 @@ export function AgentRunSettingsPanel(props: {
               max={MAX_AGENT_RUN_CONCURRENCY}
               min={1}
               onChange={(value) => setLimit("perThread", value)}
+              saved={!saving}
               value={limits.perThread}
             />
           </SettingRow>
@@ -193,6 +194,7 @@ export function AgentRunSettingsPanel(props: {
               max={MAX_AGENT_RUN_CONCURRENCY}
               min={1}
               onChange={(value) => setLimit("onHost", value)}
+              saved={!saving}
               value={limits.onHost}
             />
           </SettingRow>
@@ -212,6 +214,7 @@ export function AgentRunSettingsPanel(props: {
               label="Working minutes per attempt"
               min={1}
               max={MAX_AGENT_RUN_WORKING_TIME_MINUTES}
+              saved={!saving}
               value={settings?.workingTimeLimitMinutes ?? DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES}
               onChange={(value) =>
                 void save({ creationPosture: posture, workingTimeLimitMinutes: value })
@@ -250,6 +253,7 @@ export function AgentRunSettingsPanel(props: {
               label="Minutes to wait for a full provider"
               min={1}
               max={MAX_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES}
+              saved={!saving}
               value={
                 settings?.providerSlotWaitMinutes ?? DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES
               }
@@ -314,6 +318,7 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
 function PlaybookLimitRow(props: {
   readonly limit: keyof PlaybookLimits;
   readonly settingId: string;
+  readonly stored: PlaybookLimits | undefined;
   readonly value: number;
   readonly onChange: (limit: keyof PlaybookLimits, value: number) => void;
 }) {
@@ -327,6 +332,7 @@ function PlaybookLimitRow(props: {
         max={Math.floor(Number.MAX_SAFE_INTEGER / factor)}
         min={1}
         onChange={(value) => props.onChange(props.limit, value * factor)}
+        saved={props.stored?.[props.limit] === props.value}
         suffix={row.unit?.suffix}
         value={Math.max(1, Math.round(props.value / factor))}
       />
@@ -342,6 +348,8 @@ function PlaybookLimitRow(props: {
  */
 function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limits" | "execute"> }) {
   const [view, setView] = useState<PlaybookLimitsView>();
+  // What the host said it holds; `view` already shows what the person asked for.
+  const [stored, setStored] = useState<PlaybookLimits>();
   const [message, setMessage] = useState<string>();
   const latest = useRef<PlaybookLimitsView | undefined>(undefined);
   const pending = useRef<PlaybookLimits | undefined>(undefined);
@@ -358,6 +366,7 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
       (read) => {
         if (!live) return;
         latest.current = read;
+        setStored(read.limits);
         setView(read);
       },
       () => {
@@ -385,6 +394,7 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
         setMessage(result.status === "ok" ? undefined : result.message);
         const fresh = await client.limits();
         latest.current = fresh;
+        setStored(fresh.limits);
         if (pending.current === undefined) {
           desired.current = undefined;
           setView(fresh);
@@ -426,18 +436,21 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
           limit="stepsPerPlaybook"
           onChange={change}
           settingId="playbook-steps"
+          stored={stored}
           value={view.limits.stepsPerPlaybook}
         />
         <PlaybookLimitRow
           limit="playbooksPerProject"
           onChange={change}
           settingId="playbook-count"
+          stored={stored}
           value={view.limits.playbooksPerProject}
         />
         <PlaybookLimitRow
           limit="resultBytes"
           onChange={change}
           settingId="playbook-result-bytes"
+          stored={stored}
           value={view.limits.resultBytes}
         />
       </div>

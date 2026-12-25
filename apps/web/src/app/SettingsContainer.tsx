@@ -1,5 +1,4 @@
 import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
-import type { ThemeTypography } from "@octant/contracts/theme";
 import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -64,7 +63,6 @@ export interface SettingsContainerProps {
     | "setProjectLinearTarget"
   >;
   readonly allProjects: ReturnType<typeof useProjectController>["allProjects"];
-  readonly availableFonts?: ReadonlyArray<string>;
   readonly backgroundImageLibrary: ReturnType<typeof useBackgroundImageLibrary>;
   readonly chatController: ChatController;
   readonly browserAutomationClient?: Pick<
@@ -79,8 +77,12 @@ export interface SettingsContainerProps {
   readonly hostBridge?: OctantHostBridge;
   readonly hostFederationLifecycle?: HostFederationLifecycle;
   readonly hostFederationTransports?: HostFederationTransports;
-  readonly hostReservesTitlebarInset: boolean;
+  /** The Usage page still asks how wide the window is; Settings asks its own frame. */
   readonly isNarrow: boolean;
+  /** Leaves Settings for the thread or page it covers. */
+  readonly onLeaveSettings: () => void;
+  /** Counts the times Settings came on screen. */
+  readonly settingsVisit?: number;
   readonly linearClient: NonNullable<
     Parameters<typeof ShellSettingsSurface>[0]["integrationClient"]
   >;
@@ -91,13 +93,12 @@ export interface SettingsContainerProps {
   readonly actProjectNamesById: ReadonlyMap<string, string>;
   readonly providerController: ProviderController;
   readonly settings: NonNullable<ReturnType<typeof useShellController>["settings"]>;
-  /** Which standalone surface covers the workspace. */
+  /** Which of the two this draws. */
   readonly surface: "settings" | "usage";
   readonly sidebarVibrancySupported: boolean;
   readonly glassOffNote: string;
   readonly glassUnavailable: boolean;
   readonly themeController: ReturnType<typeof useThemeController>;
-  readonly typography?: ThemeTypography;
   readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
   readonly workSettings: ReturnType<typeof useWorkSettings>;
   /** The sidebar's rows, so Settings › Sidebar › Thread rows can preview them. */
@@ -105,9 +106,9 @@ export interface SettingsContainerProps {
 }
 
 /**
- * Settings and the Usage page: the two standalone surfaces that cover the
- * workspace. Mounted only while one is open, so the transcript underneath
- * pays nothing for them. While open they take the shell's controllers whole,
+ * Settings, in the window's stage, and the Usage page, which takes the whole
+ * window. Drawn only while one is open, so the transcript underneath pays
+ * nothing for them. While open they take the shell's controllers whole,
  * because Settings edits what those controllers own.
  */
 export const SettingsContainer = memo(function SettingsContainer(props: SettingsContainerProps) {
@@ -122,7 +123,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     githubClient,
     hostFederationLifecycle,
     hostFederationTransports,
-    hostReservesTitlebarInset,
     isNarrow,
     linearClient,
     nativeBoundsAvailable,
@@ -223,6 +223,15 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   const chatThreads = chatController.bootstrap?.threads;
   const workThreads = workNavigation.bootstrap?.threads;
   const codeThreads = codeController.bootstrap?.threads;
+  // A Project's own conversation is the Project's, not one of its threads, so
+  // no list of threads offers it. Its own restrictions stay reachable, by name.
+  const isProjectConversation = (threadId: string) =>
+    [codeController, workNavigation].some(
+      ({ bootstrap }) =>
+        bootstrap?.projectConversationIds?.some((id) => String(id) === threadId) === true,
+    );
+  const sandboxScopeLabelOf = (thread: { readonly id: string; readonly title: string }) =>
+    `${isProjectConversation(String(thread.id)) ? "Project conversation" : "Session"} · ${thread.title}`;
   const codeProjects = useMemo(
     () =>
       allProjects
@@ -316,11 +325,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   const settingsSurface = (
     <ShellSettingsSurface
       offerEnvFileCloning={props.hostBridge !== undefined}
-      {...(props.availableFonts === undefined ? {} : { availableFonts: props.availableFonts })}
-      {...(themeController.draft?.typography === undefined && props.typography === undefined
-        ? {}
-        : { typography: themeController.draft?.typography ?? props.typography })}
-      {...(themeController.draft === undefined ? {} : { theme: themeController.draft })}
       chatController={chatController}
       workSettings={workSettings}
       codeController={codeController}
@@ -347,10 +351,10 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       agentRunSettingsClient={agentRunSettingsClient}
       nativeHarnessClient={nativeHarnessClient}
       automationNotificationClient={automationNotificationClient}
-      isNarrow={isNarrow}
       nativeBoundsAvailable={nativeBoundsAvailable}
-      reservesTitlebarInset={hostReservesTitlebarInset}
-      onBack={controller.closeSettings}
+      onBack={props.onLeaveSettings}
+      {...(props.settingsVisit === undefined ? {} : { visit: props.settingsVisit })}
+      lastPage={controller.lastSettingsPage}
       onDeepLinkApplied={controller.clearPendingSettingsDeepLink}
       onResetLayout={controller.resetActiveLayout}
       onResetNativeBounds={controller.resetNativeBounds}
@@ -384,12 +388,12 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       sandboxScopes={[
         ...(codeThreads ?? []).map((thread) => ({
           id: String(thread.id),
-          label: `Session · ${thread.title}`,
+          label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
         ...(workThreads ?? []).map((thread) => ({
           id: String(thread.id),
-          label: `Session · ${thread.title}`,
+          label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
         ...allProjects
@@ -434,6 +438,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       workThreads={(workThreads ?? []).map((thread) => ({
         id: String(thread.id),
         title: thread.title,
+        ...(isProjectConversation(String(thread.id)) ? { projectConversation: true as const } : {}),
       }))}
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       {...(hostFederationLifecycle === undefined ? {} : { hostFederationLifecycle })}
@@ -450,8 +455,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(providerUsageLimitsClient === undefined ? {} : { providerUsageLimitsClient })}
       {...(localUsageHistoryClient === undefined ? {} : { localUsageHistoryClient })}
       backgroundImageLibrary={backgroundImageLibrary}
-      announcement={controller.announcement}
-      announcementSequence={controller.announcementSequence}
     />
   );
 

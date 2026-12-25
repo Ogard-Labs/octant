@@ -287,10 +287,15 @@ import {
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
 } from "./clientPrincipal";
-import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "./principalRouteContext";
+import {
+  authenticateRoutePrincipal,
+  boundMessageSender,
+  retainRouteAdmissionCurrent,
+} from "./principalRouteContext";
 import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
 import { codeOperationLiveBody, type CodeOperationEventBatch } from "./codeOperationLiveStream";
 import { heldStreamAccepted, HeldStreamReaders } from "./heldStream";
+import { withoutMessageRecords } from "./messageSender/streamFrameRecords";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -1665,6 +1670,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   ? "agent"
                   : operationInitiator,
               actor: callerActor,
+              ...(operation.kind === "start-provider-turn" ? boundMessageSender(request) : {}),
               // Believed only from the person's own window or paired device,
               // never from an outside agent's grant or a hub-introduced device.
               ...(operation.kind === "start-provider-turn" &&
@@ -2143,7 +2149,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               operationId,
               afterCursor: cursor,
               signal,
-              withApprovalAnswers: answersRead.reads,
+              readsNewerFields: answersRead.reads,
             });
           const { service } = dependencies;
           if (
@@ -4604,7 +4610,8 @@ async function readOperationEventBatch(input: {
   readonly operationId: CodeOperationId;
   readonly afterCursor: number;
   readonly signal: AbortSignal | undefined;
-  readonly withApprovalAnswers: boolean;
+  /** Whether the reader asked for approval answers and sent messages, which older ones refuse. */
+  readonly readsNewerFields: boolean;
 }): Promise<CodeOperationEventBatch> {
   const { service, windowId, threadId, operationId } = input;
   const frames: CodeOperationEventFrame[] = [];
@@ -4632,8 +4639,10 @@ async function readOperationEventBatch(input: {
     frames.push(frame);
     if (frames.length === MAX_CODE_REPLAY_FRAMES) break;
   }
-  const enriched = await withOperationText(service, windowId, threadId, frames);
-  const visible = input.withApprovalAnswers ? enriched : withoutApprovalAnswers(enriched);
+  const enriched = (await withOperationText(service, windowId, threadId, frames)).map((frame) =>
+    withoutMessageRecords(frame, { sentMessages: input.readsNewerFields }),
+  );
+  const visible = input.readsNewerFields ? enriched : withoutApprovalAnswers(enriched);
   return {
     lines: visible.map(serializeNdjsonFrame),
     cursor,

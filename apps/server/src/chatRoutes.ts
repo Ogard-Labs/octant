@@ -65,6 +65,7 @@ import {
 import { isLoopbackHostname } from "./shellRoutes";
 import { eventActorForPrincipal } from "./principalEventActor";
 import {
+  boundMessageSender,
   boundPrincipalIsAgent,
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
@@ -726,6 +727,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             // other device session is refused a secret answer by the service.
             initiator: boundPrincipalIsRestricted(request) ? "agent" : "user",
             ...(boundPrincipalIsAgent(request) ? { fromOutsideAgent: true } : {}),
+            ...(command.kind === "send-chat-turn" ? boundMessageSender(request) : {}),
             // Believed only from the person's own window or paired device.
             ...(command.kind === "send-chat-turn" &&
             command.typedByPerson === true &&

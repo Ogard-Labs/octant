@@ -590,8 +590,9 @@ Agents.
   open thread's does. The thread's creation command carries the choice beside
   its model, and the server checks it as it checks a later change. A thread an
   agent, a routine or an automation starts carries none.
-- **The composer's trigger** keeps reading "Model · Level". A helper's model
-  shows on the helper, in the Agents dock, as today.
+- **The composer's model and reasoning buttons** keep naming the thread's own
+  model and level. A helper's model shows on the helper, in the Agents dock, as
+  today.
 - **What the build settled.** A creation command from an agent, a routine or an
   automation that names a choice is refused, not stripped, as a per-run Full
   access flag is. A fork does not copy the choice. A picked model that cannot

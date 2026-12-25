@@ -108,6 +108,7 @@ export function DesktopSpendCapSettings(props: {
             max={999_999}
             min={0}
             onChange={setDollars}
+            saved={summary.monthlyCapUsdCents === dollars * 100}
             suffix="USD"
             value={dollars}
           />

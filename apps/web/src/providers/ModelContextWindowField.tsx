@@ -67,6 +67,8 @@ export function ModelContextWindowField(props: {
     <OctantInput
       aria-label={`Context window for ${props.model.displayName}`}
       className="provider-model-visibility__context-window"
+      // Leaving the box saves it.
+      data-text-saved
       disabled={props.disabled}
       inputMode="numeric"
       onBlur={commit}

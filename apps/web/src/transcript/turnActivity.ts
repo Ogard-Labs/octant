@@ -5,6 +5,7 @@ import type {
   ThreadCanvasPreviewReceipt,
   ThreadConnectorAppReceipt,
   ThreadRoutineReceipt,
+  ThreadSentMessageReceipts,
   ThreadToolStep,
 } from "@octant/contracts";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
@@ -40,6 +41,8 @@ export type TurnActivityRow =
       readonly outsideContent?: ToolOutsideContentMark;
       /** The routine the call created, shown as a receipt card under the turn. */
       readonly routine?: ThreadRoutineReceipt;
+      /** The messages the call sent to other threads, each a line under the turn. */
+      readonly sentMessages?: ThreadSentMessageReceipts;
       /** The Canvas version the call previewed, drawn inside the opened row. */
       readonly canvasPreview?: ThreadCanvasPreviewReceipt | undefined;
       /** The connector app the call's tool named, drawn under the row. */
@@ -140,6 +143,7 @@ export function toolStepsActivity(
             ...(step.published === undefined ? {} : { published: step.published }),
             ...(step.outsideContent === undefined ? {} : { outsideContent: step.outsideContent }),
             ...(step.routine === undefined ? {} : { routine: step.routine }),
+            ...(step.sentMessages === undefined ? {} : { sentMessages: step.sentMessages }),
             canvasPreview: step.canvasPreview,
             connectorApp: step.connectorApp,
             ...callTimingRowFields(step.timing),

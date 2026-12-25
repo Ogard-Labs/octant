@@ -453,6 +453,16 @@ export function askRenderers(
         }
       },
     },
+    {
+      id: "ask-stack-folded",
+      render: () => thread(<AskFamily />),
+      settled: async () => {
+        await PROPOSAL_PLACED();
+        document
+          .querySelector<HTMLButtonElement>(".ask-card:not([hidden]) .ask-card__fold")
+          ?.click();
+      },
+    },
     { id: "decline-reason-card", render: () => thread(<DeclineWithReason />) },
     { id: "session-answer-card", render: () => thread(<AllowForSession />) },
     {

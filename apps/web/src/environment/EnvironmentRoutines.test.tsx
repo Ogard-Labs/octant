@@ -9,7 +9,10 @@ import {
   automationDefinitionFixture,
   automationSummaryFixture,
 } from "../automation/automationTestFixtures";
+import { useState, type ComponentProps } from "react";
+import { EnvironmentAddMenu } from "./EnvironmentAddMenu";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
+import { useRoutineAdds } from "./useRoutineAdds";
 
 const thisThread = "bb000000-0000-4000-8000-000000000001";
 const otherThread = "bb000000-0000-4000-8000-000000000002";
@@ -93,6 +96,23 @@ function client(initial: ReadonlyArray<AutomationSummary>) {
   return fake as unknown as AutomationClient & typeof fake;
 }
 
+/** The row where it stands, with the Add menu at the panel's foot that opens its forms. */
+function Panel(props: Omit<ComponentProps<typeof EnvironmentRoutines>, "request">) {
+  const { adds, request, onRequestTaken } = useRoutineAdds(true);
+  const [shown, setShown] = useState(true);
+  return (
+    <>
+      <button onClick={() => setShown((current) => !current)} type="button">
+        Environment
+      </button>
+      {shown ? (
+        <EnvironmentRoutines {...props} onRequestTaken={onRequestTaken} request={request} />
+      ) : null}
+      <EnvironmentAddMenu items={adds} />
+    </>
+  );
+}
+
 function renderRoutines(
   automationClient: AutomationClient,
   options: {
@@ -102,7 +122,7 @@ function renderRoutines(
   } = {},
 ) {
   return render(
-    <EnvironmentRoutines
+    <Panel
       client={automationClient}
       {...(options.coordinator === true ? { coordinator: true } : {})}
       mode={options.mode ?? "work"}
@@ -113,8 +133,10 @@ function renderRoutines(
   );
 }
 
-async function choose(item: "New automation" | "Follow up later"): Promise<void> {
-  await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
+async function choose(
+  item: "New automation" | "Follow up later" | "Wait for another thread",
+): Promise<void> {
+  await userEvent.click(screen.getByRole("button", { name: "Add to this thread" }));
   await userEvent.click(await screen.findByRole("menuitem", { name: item }));
 }
 
@@ -143,20 +165,66 @@ describe("EnvironmentRoutines", () => {
     vi.useRealTimers();
   });
 
-  it("offers the two ways to add one behind a single plus button when the Project has no routines", async () => {
+  it("draws no row for a Project with no routines, and opens the form the Add menu asked for", async () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
+    expect(screen.queryByText("Automations")).toBeNull();
 
-    // One "+" holds both ways to add one; neither stands on the row.
-    expect(screen.queryByRole("button", { name: "Follow up later" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New automation" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
-    expect(await screen.findByRole("menuitem", { name: "Follow up later" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "New automation" })).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    await choose("Follow up later");
+    expect(screen.getByRole("button", { name: "Automations" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    // The menu stands at the panel's foot, so the form takes the keyboard.
+    await waitFor(() => expect(screen.getByRole("button", { name: "In 1 hour" })).toHaveFocus());
+
+    // Asked again for something else, the row changes to that form.
+    await choose("New automation");
+    expect(screen.getByRole("form", { name: "New automation" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "In 1 hour" })).toBeNull();
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+
+    // Given up, the empty row goes again and the menu has the keyboard back.
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Automations")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add to this thread" })).toHaveFocus();
+  });
+
+  it("says the automations are not available when the first read failed, until one succeeds", async () => {
+    const fake = client([]);
+    fake.list.mockRejectedValueOnce(new Error("The host did not answer."));
+    renderRoutines(fake);
+    expect(await screen.findByText("Not available")).toBeVisible();
+    expect(screen.getByText("Automations")).toBeVisible();
+
+    // Coming back to the window reads again, and none is an answer.
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByText("Automations")).toBeNull());
+    expect(fake.list).toHaveBeenCalledTimes(2);
+
+    // A later failure keeps that answer.
+    fake.list.mockRejectedValueOnce(new Error("The host did not answer."));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(fake.list).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText("Not available")).toBeNull();
+  });
+
+  it("does not open an asked form again when Environment is closed and opened", async () => {
+    const fake = client([]);
+    renderRoutines(fake);
+    await choose("New automation");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    const environment = screen.getByRole("button", { name: "Environment" });
+    await userEvent.click(environment);
+    await userEvent.click(environment);
+    await waitFor(() => expect(fake.list).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("form", { name: "New automation" })).toBeNull();
+
+    // The next press is a new request, also for the same form.
+    await choose("New automation");
+    expect(screen.getByRole("form", { name: "New automation" })).toBeInTheDocument();
   });
 
   it.each(["work", "code"] as const)(
@@ -171,9 +239,7 @@ describe("EnvironmentRoutines", () => {
       ]);
       renderRoutines(fake, { mode });
 
-      await userEvent.click(
-        await screen.findByRole("button", { name: "Automations 4 automations" }),
-      );
+      await userEvent.click(await screen.findByRole("button", { name: "Automations 4" }));
 
       expect(listedNames()).toEqual([
         "Check for the reply",
@@ -204,7 +270,7 @@ describe("EnvironmentRoutines", () => {
       .mockResolvedValueOnce({ kind: "automation-list", items: [routine()] } as never);
     renderRoutines(fake);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 2 automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 2" }));
 
     expect(listedNames()).toEqual(["Friday digest", "Recently changed"]);
     expect(fake.list).toHaveBeenCalledWith(
@@ -218,7 +284,7 @@ describe("EnvironmentRoutines", () => {
       Array.from({ length: 7 }, (_, index) => projectRoutine(`Routine ${String(index + 1)}`)),
     );
     renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 7 automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 7" }));
 
     expect(listedNames()).toHaveLength(5);
     await userEvent.click(screen.getByRole("button", { name: "Show all 7" }));
@@ -228,7 +294,7 @@ describe("EnvironmentRoutines", () => {
   it("pauses a routine with its current version and then shows it paused", async () => {
     const fake = client([routine()]);
     renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
 
     await chooseFromRow("Friday digest", "Pause");
 
@@ -244,7 +310,7 @@ describe("EnvironmentRoutines", () => {
 
   it("keeps a routine to its name and one quiet schedule line, with every action behind its menu", async () => {
     renderRoutines(client([routine()]), { onOpenRoutine: vi.fn() });
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
 
     const row = screen.getByRole("listitem", { name: "Friday digest" });
     expect(within(row).getAllByRole("button")).toHaveLength(1);
@@ -254,35 +320,11 @@ describe("EnvironmentRoutines", () => {
     expect(screen.getByRole("menuitem", { name: "Open in Automations" })).toBeInTheDocument();
   });
 
-  it("offers Set a goal in the plus menu only when the thread can still take one", async () => {
-    const onSetGoal = vi.fn();
-    const fake = client([]);
-    const { unmount } = render(
-      <EnvironmentRoutines
-        client={fake}
-        mode="work"
-        onSetGoal={onSetGoal}
-        projectId={AUTOMATION_UI_TEST_IDS.project}
-        threadId={thisThread}
-      />,
-    );
-    await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Set a goal…" }));
-    expect(onSetGoal).toHaveBeenCalledTimes(1);
-    unmount();
-
-    renderRoutines(fake);
-    await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
-    expect(await screen.findByRole("menuitem", { name: "New automation" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Set a goal…" })).not.toBeInTheDocument();
-  });
-
   it("says so when a pause did not reach the host", async () => {
     const fake = client([routine()]);
     fake.execute.mockRejectedValueOnce(new Error("offline"));
     renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
 
     await chooseFromRow("Friday digest", "Pause");
 
@@ -293,7 +335,7 @@ describe("EnvironmentRoutines", () => {
   it("opens a routine in Automations from its menu", async () => {
     const onOpenRoutine = vi.fn();
     renderRoutines(client([routine()]), { onOpenRoutine });
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
 
     await chooseFromRow("Friday digest", "Open in Automations");
 
@@ -306,7 +348,6 @@ describe("EnvironmentRoutines", () => {
       const fake = client([]);
       renderRoutines(fake, { mode });
       await waitFor(() => expect(fake.list).toHaveBeenCalled());
-      await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
 
       await choose("New automation");
       const form = screen.getByRole("form", { name: "New automation" });
@@ -347,7 +388,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
 
     await userEvent.click(screen.getByRole("button", { name: "Create automation" }));
@@ -360,7 +400,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     await userEvent.type(within(form).getByLabelText("Name"), "Heartbeat");
@@ -394,7 +433,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
 
     await choose("Follow up later");
     expect(screen.getByRole("button", { name: "Tomorrow at 9:00" })).toHaveAttribute(
@@ -421,11 +459,8 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "chat" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
-    expect(await screen.findByRole("menuitem", { name: "Follow up later" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("menuitem", { name: "Follow up later" }));
+    await choose("Follow up later");
     await userEvent.click(screen.getByRole("button", { name: "Schedule follow-up" }));
 
     expect(fake.followUp).toHaveBeenCalledWith(
@@ -437,7 +472,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("Follow up later");
     await userEvent.click(screen.getByRole("button", { name: "In 1 hour" }));
     await userEvent.click(screen.getByRole("button", { name: "Schedule follow-up" }));
@@ -449,7 +483,7 @@ describe("EnvironmentRoutines", () => {
   it("moves a pending follow-up to another time", async () => {
     const fake = client([followUp()]);
     renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
     expect(screen.getByText(/^Follows up tomorrow at/)).toBeInTheDocument();
 
     await chooseFromRow("Check for the reply", "Change time");
@@ -467,7 +501,7 @@ describe("EnvironmentRoutines", () => {
   it("cancels a pending follow-up through the ordinary archive command", async () => {
     const fake = client([followUp()]);
     renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
 
     await chooseFromRow("Check for the reply", "Cancel follow-up");
 
@@ -486,7 +520,7 @@ describe("EnvironmentRoutines", () => {
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
     await Promise.resolve();
-    expect(await screen.findByRole("button", { name: "Automations None" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Automations/ })).toBeNull();
   });
 
   it("keeps listing an in-thread routine after its first run", async () => {
@@ -503,7 +537,7 @@ describe("EnvironmentRoutines", () => {
       } as never),
     ]);
     renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 2 automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 2" }));
 
     expect(listedNames()).toEqual(["Hourly triage", "Weekly sweep"]);
     expect(screen.getByText("Runs in this thread")).toBeInTheDocument();
@@ -518,7 +552,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "chat" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     await userEvent.type(within(form).getByLabelText("Name"), "Morning notes");
@@ -555,7 +588,6 @@ describe("EnvironmentRoutines", () => {
     const plain = client([]);
     const first = renderRoutines(plain, { mode: "code" });
     await waitFor(() => expect(plain.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     await continueHere(screen.getByRole("form", { name: "New automation" }));
     expect(screen.queryByLabelText("Playbook to run (optional)")).toBeNull();
@@ -564,7 +596,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "code", coordinator: true });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     expect(within(form).queryByLabelText("Playbook to run (optional)")).toBeNull();
@@ -582,7 +613,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "code" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     await userEvent.type(within(form).getByLabelText("Name"), "Triage");
@@ -605,7 +635,6 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "code" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     expect(
@@ -629,12 +658,25 @@ describe("EnvironmentRoutines", () => {
   it("lists another thread's follow-up with the Project's routines, labelled as such", async () => {
     const fake = client([followUp({ originThreadId: otherThread } as never)]);
     renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
 
     expect(screen.getByText("Follow-up in another thread")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Actions for Check for the reply" }));
     expect(await screen.findByRole("menuitem", { name: "Pause" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Change time" })).not.toBeInTheDocument();
+  });
+
+  it("gives a finish-wait form the keyboard while its threads are still being read", async () => {
+    const fake = {
+      ...client([]),
+      listFinishWaitTargets: vi.fn(() => new Promise<never>(() => {})),
+    };
+    renderRoutines(fake);
+    await choose("Wait for another thread");
+
+    await screen.findByRole("form", { name: "Wait for another thread" });
+    expect(screen.getByRole("combobox", { name: "Watch thread" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "When" })).toHaveFocus());
   });
 
   it("arms a thread-finish follow-up through the picker and surfaces missed waits with Run now and Cancel", async () => {
@@ -678,12 +720,11 @@ describe("EnvironmentRoutines", () => {
       })),
     };
     const first = renderRoutines(fake);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
     expect(screen.getByText(/Missed — needs your decision/)).toBeInTheDocument();
 
     // Open the picker and submit a new thread-finish follow-up.
-    await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Wait for another thread" }));
+    await choose("Wait for another thread");
     expect(await screen.findByText(/already finished its last turn/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Wait for thread" }));
     expect(fake.followUp).toHaveBeenCalledWith(
@@ -699,7 +740,7 @@ describe("EnvironmentRoutines", () => {
     first.unmount();
     const fakeMissed = client([missed]);
     renderRoutines(fakeMissed);
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 1 automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
     await userEvent.click(
       screen.getByRole("button", { name: "Actions for Follow up after build" }),
     );
@@ -778,7 +819,7 @@ describe("EnvironmentRoutines", () => {
     } as never);
 
     renderRoutines(client([armedRemote, unavailableRemote]));
-    await userEvent.click(await screen.findByRole("button", { name: "Automations 2 automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 2" }));
 
     expect(
       within(screen.getByRole("listitem", { name: "Continue after Workstation build" })).getByText(

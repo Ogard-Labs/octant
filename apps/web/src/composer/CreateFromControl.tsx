@@ -37,7 +37,8 @@ const LazyCreateFromTerminalSessionPicker = lazy(() =>
   })),
 );
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantPopover } from "../ui/base/OctantPopover";
+import { Ticket, X } from "../ui/icons";
+import { ComposerPanelMark } from "./ComposerPanelMark";
 
 export type CreateFromTab = "github" | "linear" | "terminal";
 
@@ -52,8 +53,8 @@ export interface CreateFromSources {
 
 /**
  * Reads the lists the popup shows before anyone opens it, so the rows are on
- * screen from its first frame. Safe to call as often as the pointer visits the
- * trigger: an answer that is still fresh is not asked for again.
+ * screen from its first frame. Safe to call every time it opens: an answer that
+ * is still fresh is not asked for again.
  */
 function readAhead(sources: CreateFromSources): void {
   const ignore = () => undefined;
@@ -73,10 +74,13 @@ function readAhead(sources: CreateFromSources): void {
 }
 
 /**
- * "Create from…" at the end of the start composer's row. The popup is one
- * fixed frame: its tabs, its search and its list area stand in the same boxes
- * whether the rows have arrived or not, so nothing in it resizes, moves or
- * jumps while it loads or while a tab is chosen.
+ * "Create from…" on a start screen: a quiet mark after the thread's place in the
+ * strip, where the strip has room for its name, and a row of the plus menu at
+ * every width. The mark takes the name of the source once one is chosen, and
+ * its remove mark lets the source go. The popup is one fixed
+ * frame: its tabs, its search and its list area stand in the same boxes whether
+ * the rows have arrived or not, so nothing in it resizes, moves or jumps while
+ * it loads or while a tab is chosen.
  */
 export function CreateFromControl(
   props: CreateFromSources & {
@@ -187,45 +191,52 @@ export function CreateFromControl(
       </div>
     </div>
   );
-  const read = () =>
-    readAhead({ githubClient, linearClient, defaultLinearTarget, terminalSessions });
   return (
-    <div className="create-from-issue-control">
-      <div className="create-from-issue-control__bar" onFocusCapture={read} onPointerEnter={read}>
-        <OctantPopover
-          align="end"
-          className="create-from-popup"
-          onOpenChange={(open) => {
-            if (open !== props.open) props.onToggle();
-          }}
-          open={props.open}
-          side="top"
-          title={
-            showGithub || showLinear ? "Create from an issue or session" : "Create from a session"
-          }
-          trigger={<>Create from…</>}
-          triggerDisabled={props.creating}
-          triggerLabel="Create from…"
-          triggerVariant="ghost"
+    <>
+      <ComposerPanelMark
+        about="draft"
+        action="Create from…"
+        align="start"
+        disabled={props.creating}
+        icon={<Ticket aria-hidden="true" size={16} />}
+        menuKey="composer-create-from"
+        onOpenChange={(open) => {
+          if (open === props.open) return;
+          if (open)
+            readAhead({ githubClient, linearClient, defaultLinearTarget, terminalSessions });
+          props.onToggle();
+        }}
+        open={props.open}
+        panelClassName="create-from-popup"
+        set={
+          props.selectedLabel === undefined
+            ? undefined
+            : {
+                name: props.selectedLabel,
+                label: `Starts from ${props.selectedLabel}, change`,
+              }
+        }
+        side="bottom"
+        standing
+        title={
+          showGithub || showLinear ? "Create from an issue or session" : "Create from a session"
+        }
+      >
+        {panel}
+      </ComposerPanelMark>
+      {props.selectedLabel === undefined ? null : (
+        <OctantButton
+          aria-label="Remove what this thread starts from"
+          disabled={props.creating}
+          onClick={props.onClear}
+          size="icon"
+          title="Remove"
+          type="button"
+          variant="ghost"
         >
-          {panel}
-        </OctantPopover>
-        {props.selectedLabel === undefined ? null : (
-          <span className="create-from-issue-control__selection">
-            <span>{props.selectedLabel}</span>
-            <OctantButton
-              aria-label="Remove what this thread starts from"
-              disabled={props.creating}
-              onClick={props.onClear}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Remove
-            </OctantButton>
-          </span>
-        )}
-      </div>
-    </div>
+          <X aria-hidden="true" size={12} />
+        </OctantButton>
+      )}
+    </>
   );
 }

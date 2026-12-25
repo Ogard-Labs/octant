@@ -55,10 +55,10 @@ function harness() {
     /** A Project the host cannot start a thread in, when set. */
     refusesProject: undefined as string | undefined,
   };
-  const sent: Array<{ windowId: string; threadId: string; prompt: string }> = [];
+  const sent: Array<{ windowId: string; threadId: string; prompt: string; sender: unknown }> = [];
   const stopped: string[] = [];
   const opened: NavigatorOpenTarget[] = [];
-  const startedThreads: Array<Record<string, string>> = [];
+  const startedThreads: Array<Record<string, unknown>> = [];
   const tools = createNavigatorTools({
     windowId,
     threadId: navigatorThread,
@@ -69,6 +69,7 @@ function harness() {
         windowId: String(input.windowId),
         threadId: input.threadId,
         prompt: input.prompt,
+        sender: input.sender,
       });
       return state.takesTurn;
     },
@@ -141,7 +142,12 @@ describe("Navigator's tool", () => {
       await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" }),
     ).toEqual({ kind: "navigator-proposal-confirmed" });
     expect(sent).toEqual([
-      { windowId: String(windowId), threadId: target.threadId, prompt: "Rebase and rerun." },
+      {
+        windowId: String(windowId),
+        threadId: target.threadId,
+        prompt: "Rebase and rerun.",
+        sender: { kind: "navigator", confirmedByPerson: true },
+      },
     ]);
     expect((await asked).result).toMatchObject({ status: "confirmed" });
     expect(proposals.list(windowId)).toEqual([]);
@@ -351,6 +357,7 @@ describe("Navigator's tool", () => {
         projectId: project.projectId,
         title: `${prompt.slice(0, 57)}…`,
         prompt,
+        sender: { kind: "navigator", confirmedByPerson: true },
       },
     ]);
     expect((await asked).result).toMatchObject({

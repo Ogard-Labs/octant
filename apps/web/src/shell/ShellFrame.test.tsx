@@ -712,7 +712,7 @@ describe("ShellFrame", () => {
         sidebarWidth={232}
         standaloneSurface={
           <div className="settings-view">
-            <aside className="settings-view__sidebar">Settings navigation</aside>
+            <nav className="settings-navigation">Settings navigation</nav>
             <main>Settings content</main>
           </div>
         }

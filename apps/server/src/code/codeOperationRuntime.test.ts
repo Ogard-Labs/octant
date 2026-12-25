@@ -216,6 +216,7 @@ import {
 } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { STOPPED_BY_ANOTHER, stoppedByPerson } from "@octant/domain/turn-outcome-words";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { CODE_PULL_REQUEST_TOOL_NAME, CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
@@ -234,6 +235,7 @@ import {
   type CodeActiveTurns,
   codeSessionTerms,
   createCodeOperationRuntime,
+  type CodeOperationRuntime,
   importedThreadTitle,
   activeTurnLevel,
   threadWithActiveTurnPosture,
@@ -341,6 +343,34 @@ describe("CodeOperationRuntime", () => {
       fixture.access.mockResolvedValue(false);
       await expect(read()).rejects.toThrow();
       await expect(batch()).rejects.toThrow();
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("names who sent an older follow-up to a window and to the host's own export alike", async () => {
+    const operation = operationId(41);
+    const sender = { kind: "automation", name: "Daily brief" } as const;
+    const fixture = runtimeFixture({
+      olderFollowUpSenders: () => (turnKey) => (turnKey === operation ? sender : undefined),
+    });
+    try {
+      fixture.appendOperationEvent({
+        threadId,
+        operationId: operation,
+        expectedCursor: 0,
+        event: decodeCodeOperationEvent({
+          kind: "conversation-turn-started",
+          providerInstanceId: thread().providerInstanceId,
+          modelId: thread().modelId,
+          sessionId,
+          prompt: storedEvidence(41, "Check the release."),
+          checkoutId,
+        }),
+      });
+      const window = await fixture.runtime.conversation(windowId, threadId, 0, 10);
+      expect(window.turns).toMatchObject([{ operationId: operation, sender }]);
+      expect(await fixture.runtime.conversationForHostExport?.(threadId, 0, 10)).toEqual(window);
     } finally {
       fixture.close();
     }
@@ -2332,6 +2362,79 @@ describe("CodeOperationRuntime", () => {
       expect(actorOf("approval-requested")).toEqual(localPerson);
       expect(actorOf("approval-answered")).toEqual(device);
       expect(actorOf("conversation-turn-stop-requested")).toEqual(device);
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it.each([
+    {
+      by: "the person",
+      stop: (runtime: CodeOperationRuntime, turn: CodeOperationId) =>
+        cancelTurn(runtime, turn, {
+          initiator: "user",
+          actor: eventActorForPrincipal({ kind: "local-window" }),
+        }),
+      theirs: true,
+    },
+    {
+      by: "another thread's agent",
+      stop: (runtime: CodeOperationRuntime, turn: CodeOperationId) => cancelTurn(runtime, turn),
+      theirs: false,
+    },
+    {
+      by: "an outside agent's grant",
+      stop: (runtime: CodeOperationRuntime, turn: CodeOperationId) =>
+        cancelTurn(runtime, turn, {
+          initiator: "agent",
+          actor: eventActorForPrincipal({
+            kind: "remote-device",
+            deviceId: "90000000-0000-4000-8000-0000000000e1",
+          }),
+        }),
+      theirs: false,
+    },
+    {
+      by: "the workflow that owns it",
+      stop: (runtime: CodeOperationRuntime, turn: CodeOperationId) =>
+        runtime.interruptOperation!({ threadId, operationId: turn }),
+      theirs: false,
+    },
+  ])("says who stopped a turn that had begun to answer: $by", async ({ stop, theirs }) => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    try {
+      const start = operationId(4_310);
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: start,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "text-delta", text: "Half a reply." })),
+      );
+      await vi.waitFor(async () =>
+        expect(
+          (await operationEvents(fixture.runtime, start)).some(
+            (event) => event.kind === "provider-content",
+          ),
+        ).toBe(true),
+      );
+      await stop(fixture.runtime, start);
+      await vi.waitFor(async () =>
+        expect(terminalStates(await operationEvents(fixture.runtime, start))).not.toEqual([]),
+      );
+      const [turn] = (await fixture.runtime.conversation(windowId, threadId, 0, 10)).turns;
+      const text = turn?.failure?.message ?? "";
+      expect(turn?.status).toBe("interrupted");
+      expect(text).toBe(theirs ? "Code turn was cancelled." : STOPPED_BY_ANOTHER);
+      expect(stoppedByPerson({ ...turn, text })).toBe(theirs);
     } finally {
       await fixture.runtime.close();
       fixture.close();
@@ -5230,12 +5333,16 @@ describe("CodeOperationRuntime", () => {
         });
         await vi.waitFor(() => expect(connection.send).toHaveBeenCalled());
         const stopIssued = performance.now();
-        const stopped = await fixture.runtime.execute(windowId, {
-          kind: "cancel-provider-turn",
-          operationId: operationId(721),
-          threadId,
-          checkoutId,
-        });
+        const stopped = await fixture.runtime.execute(
+          windowId,
+          {
+            kind: "cancel-provider-turn",
+            operationId: operationId(721),
+            threadId,
+            checkoutId,
+          },
+          { initiator: "user" },
+        );
         expect(performance.now() - stopIssued).toBeLessThan(5_000);
         expect(stopped).toMatchObject({
           kind: "provider-turn-state",
@@ -18534,6 +18641,7 @@ function runtimeFixture(options: {
     | "none";
   /** The limit rule's summary a provider switch leads with, when one waits. */
   handoverSummary?: Parameters<typeof createCodeOperationRuntime>[0]["handoverSummary"];
+  olderFollowUpSenders?: Parameters<typeof createCodeOperationRuntime>[0]["olderFollowUpSenders"];
   accountSessionCarrier?: Parameters<typeof createCodeOperationRuntime>[0]["accountSessionCarrier"];
   /** Whether the selector reports the thread as having taken in outside content. */
   externalContentIngested?: boolean;
@@ -18986,6 +19094,9 @@ function runtimeFixture(options: {
       ? {}
       : { providerSwitchContext: options.providerSwitchContext ?? selectConversation }),
     ...(options.handoverSummary === undefined ? {} : { handoverSummary: options.handoverSummary }),
+    ...(options.olderFollowUpSenders === undefined
+      ? {}
+      : { olderFollowUpSenders: options.olderFollowUpSenders }),
     ...(options.accountSessionCarrier === undefined
       ? {}
       : { accountSessionCarrier: options.accountSessionCarrier }),
@@ -19374,6 +19485,24 @@ async function lastOperationEvent(
   operation: CodeOperationId,
 ) {
   return (await operationEvents(runtime, operation)).at(-1);
+}
+
+function cancelTurn(
+  runtime: CodeOperationRuntime,
+  turn: CodeOperationId,
+  by: Parameters<CodeOperationRuntime["execute"]>[2] = {},
+) {
+  return runtime.execute(
+    windowId,
+    {
+      kind: "cancel-provider-turn",
+      operationId: operationId(4_311),
+      threadId,
+      checkoutId,
+      turnOperationId: turn,
+    },
+    by,
+  );
 }
 
 /** Every event journaled for an operation, read page by page. */

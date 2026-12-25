@@ -158,6 +158,9 @@ export interface CodeOperationEventStoreOptions {
  */
 export type CodeOperationEventAuthor = "host" | { readonly actor: typeof EventActor.Type };
 
+/** Who gave a Stop command: the person, or an agent or the host itself. */
+export type CodeStopRequester = "person" | "another";
+
 export interface AppendCodeOperationEventInput {
   readonly threadId: CodeThreadId;
   readonly operationId: CodeOperationId;
@@ -1986,7 +1989,7 @@ export class CodeOperationEventStore {
         }
         const builder = byOperation.get(key);
         if (builder === undefined || frame.threadId !== threadId) continue;
-        const limit = foldTurnFrame(builder, frame);
+        const limit = foldTurnFrame(builder, frame, envelope.actor);
         if (limit !== undefined) {
           // Window names are the provider's own, so two providers routinely
           // report the same one. Keying by name alone lets a thread that
@@ -2418,7 +2421,7 @@ export class CodeOperationEventStore {
         if (frame === undefined) continue;
         if (frame.event.kind === "conversation-turn-started") return;
         // Limits are thread state the newest page reads on its own.
-        foldTurnFrame(builder, frame);
+        foldTurnFrame(builder, frame, envelope.actor);
       }
       if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) return;
     }
@@ -2679,6 +2682,13 @@ export class CodeOperationEventStore {
   }
 }
 
+/** Who can have pressed Stop: a person at this host, at a device or in a hub. */
+const PERSON_ACTORS: ReadonlySet<EventEnvelope["actor"]["kind"]> = new Set([
+  "local-user",
+  "remote-device",
+  "owner-unlock",
+]);
+
 /** A usage window a turn reported, under the provider the turn ran on. */
 interface TurnProviderLimit {
   readonly providerInstanceId: string;
@@ -2694,6 +2704,7 @@ interface TurnProviderLimit {
 function foldTurnFrame(
   builder: CodeConversationBuilder,
   frame: typeof CodeOperationEventFrame.Type,
+  actor: EventEnvelope["actor"],
 ): TurnProviderLimit | undefined {
   builder.updatedAt = frame.occurredAt;
   if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
@@ -2725,6 +2736,8 @@ function foldTurnFrame(
       frame.event.canvasPreview ?? (previous?.kind === "tool" ? previous.canvasPreview : undefined);
     const connectorApp =
       frame.event.connectorApp ?? (previous?.kind === "tool" ? previous.connectorApp : undefined);
+    const sentMessages =
+      frame.event.sentMessages ?? (previous?.kind === "tool" ? previous.sentMessages : undefined);
     // Only the start names what the call was asked to do; its progress and
     // completion keep it, so a reopened thread's approval can still show it.
     const argument =
@@ -2741,6 +2754,7 @@ function foldTurnFrame(
         ? {}
         : { outsideContent: frame.event.outsideContent }),
       ...(frame.event.routine === undefined ? {} : { routine: frame.event.routine }),
+      ...(sentMessages === undefined ? {} : { sentMessages }),
       ...(canvasPreview === undefined ? {} : { canvasPreview }),
       ...(connectorApp === undefined ? {} : { connectorApp }),
       ...(timing === undefined ? {} : { timing }),
@@ -2802,6 +2816,9 @@ function foldTurnFrame(
       ...frame.event.preview,
       ...(capture === undefined ? {} : { capture }),
     };
+  } else if (frame.event.kind === "conversation-turn-stop-requested") {
+    // An agent's Stop, or the host's for it, is not the person's.
+    if (PERSON_ACTORS.has(actor.kind)) builder.stopRequested = true;
   } else if (frame.event.kind === "operation-state") {
     builder.status = conversationStatus(frame.event.state);
     if (frame.event.failure !== undefined) builder.failure = frame.event.failure;
@@ -2872,6 +2889,7 @@ function startTurn(
       ? {}
       : { executionPolicy: frame.event.executionPolicy }),
     ...(frame.event.delivery === undefined ? {} : { delivery: frame.event.delivery }),
+    ...(frame.event.sender === undefined ? {} : { sender: frame.event.sender }),
     // Who described each image is shown; the words stay in the content store.
     ...(frame.event.describedImages === undefined
       ? {}
@@ -3042,10 +3060,12 @@ type CodeConversationBuilder = {
   stepLimit?: number;
   reasoningMs?: number;
   status: CodeConversationTurn["status"];
+  stopRequested?: true;
   failure?: CodeConversationTurn["failure"];
   changedFiles?: CodeConversationTurn["changedFiles"];
   reviewPreview?: CodeConversationTurn["reviewPreview"];
   delivery?: CodeConversationTurn["delivery"];
+  sender?: CodeConversationTurn["sender"];
   startedAt: CodeConversationTurn["startedAt"];
   updatedAt: CodeConversationTurn["updatedAt"];
 };

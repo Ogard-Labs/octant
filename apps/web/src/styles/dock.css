@@ -117,6 +117,11 @@
 /* Inspecting the workspace keeps its own uninterrupted reading surface,
    even over a picture or a live tool. */
 .floating-environment {
+  /* What a 28px button at the card's edge leaves after it, so its 16px glyph
+     ends 16px from that edge, as the rows' values do. */
+  --floating-environment-action-inset: calc(
+    var(--oct-space-4) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
   background: var(--workspace-tool-surface);
   border: 0;
   border-radius: var(--oct-radius-lg);
@@ -179,7 +184,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   }
 }
 
-/* Keep the inspector title and its controls still while the sections scroll. */
+/* The panel's title, its controls and the card's foot stay still while the
+   rows scroll. */
 .floating-environment__body {
   min-height: 0;
   flex: 1 1 auto;
@@ -188,10 +194,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /* A fact is read from its label to its value. In a wide column the two ended
-   up half a screen apart, so the list keeps the width it has beside a thread
-   (it grows with the interface size) and the rest of the column stays empty. */
+   up half a screen apart, so the list stops at a phone's whole width (it
+   grows with the interface size) and the rest of the column stays empty.
+   Narrower than a phone, it left a strip that put every value off the
+   header's edge there. */
 .floating-environment__body > * {
-  max-width: 25.75rem;
+  max-width: 31rem;
 }
 
 .floating-environment__controls {
@@ -200,7 +208,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   align-items: center;
   height: var(--oct-pane-header-h);
   gap: 2px;
-  padding-inline: var(--oct-space-5) var(--oct-space-4);
+  /* The title's glyph starts and the X ends on the rows' own edges. */
+  padding-inline: var(--oct-space-4) var(--floating-environment-action-inset);
   background: var(--workspace-tool-chrome);
   border-bottom: 1px solid var(--oct-hairline);
 }
@@ -237,15 +246,66 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: none;
 }
 
+/* The card's last row: what a person can add, then Pin and Close, the X on
+   the edge every row's last button ends on. */
+.floating-environment[data-placement="column"]:not([data-pinned="true"])
+  > .floating-environment__body {
+  padding-bottom: 0;
+}
+
+.floating-environment__foot {
+  display: flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-block: calc(var(--oct-space-3) / 2);
+  padding-inline: var(--oct-space-2) var(--floating-environment-action-inset);
+}
+
+.floating-environment__foot::before {
+  position: absolute;
+  top: 0;
+  right: var(--oct-space-4);
+  left: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
+  content: "";
+}
+
+.floating-environment__foot > [data-octant-environment-foot] {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.floating-environment__foot > [data-octant-environment-foot] > .environment-row {
+  width: auto;
+}
+
+.floating-environment__note {
+  margin: 0;
+  padding: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.floating-environment__body > .floating-environment__note {
+  padding-inline: var(--oct-space-4);
+}
+
+.floating-environment__foot > .floating-environment__note {
+  margin-inline-end: auto;
+}
+
+.floating-environment__foot
+  > [data-octant-environment-foot]:empty:has(+ .floating-environment__note) {
+  display: none;
+}
+
 /* The list takes its own height and the card scrolls as one, under its head. */
 .floating-environment .thread-environment-dock-host,
 .floating-environment .thread-environment-dock {
   height: auto;
   overflow: visible;
-}
-
-.floating-environment .thread-environment-dock__body {
-  padding-bottom: 0;
 }
 
 .dock-tool-strip {
@@ -1688,39 +1748,23 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   pointer-events: auto;
 }
 
-/* Edge-to-edge destinations use the same focus boundary as a sheet. Keep
-   the workspace opaque, including during lazy loading and under Glass. */
-.octant-page__viewport {
-  position: fixed;
-  inset: 0;
-  z-index: var(--oct-z-floating);
-}
-
-.octant-page {
+/* Settings while it loads: its page list and a page in outline, so both are
+   roughly where they will be and nothing swaps places when Settings arrives.
+   These rules are here, not in settings.css, because that stylesheet arrives
+   with Settings itself: styled from it, the outline was a blank panel for
+   exactly the moment it exists to cover. The frame repeats Settings' own
+   columns, and the width where they become one, for that reason. */
+.settings-loading {
   width: 100%;
   height: 100%;
-  padding: 0;
   overflow: clip;
-  background: var(--octant-workspace-base, var(--oct-bg));
-  color: var(--oct-fg);
+  container: settings-frame / inline-size;
 }
 
-/* Settings while it loads: its rail and a page in outline, so the rail and
-   the page title are roughly where they will be and nothing swaps places
-   when Settings arrives. These rules are here, not in settings.css, because
-   that stylesheet arrives with Settings itself: styled from it, the outline
-   was a blank panel for exactly the moment it exists to cover. The frame
-   repeats Settings' own columns for that reason. */
-.settings-loading {
+.settings-loading__columns {
   display: grid;
-  width: 100%;
-  height: 100vh;
-  min-height: 0;
-  grid-template-columns: max(232px, 11em) minmax(0, 1fr);
-}
-
-.settings-loading[data-presentation="narrow"] {
-  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  grid-template-columns: max(224px, 16rem) minmax(0, 1fr);
 }
 
 .settings-loading__rail,
@@ -1733,13 +1777,16 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 .settings-loading__rail {
-  padding: var(--oct-space-6) var(--oct-space-5);
-  background: var(--octant-sidebar-opaque);
-  border-right: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+  padding: var(--oct-space-4) var(--oct-space-5);
+  border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 
 .settings-loading__page {
-  padding: var(--oct-space-12) var(--oct-space-8);
+  width: 100%;
+  max-width: 808px;
+  padding: calc(var(--settings-window-row, var(--oct-pane-header-h)) + var(--oct-space-6))
+    var(--oct-space-6);
+  margin-inline: auto;
 }
 
 .settings-loading__title {
@@ -1761,6 +1808,16 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   width: 100%;
   height: 44px;
   border-radius: var(--oct-radius-md);
+}
+
+@container settings-frame (max-width: 919px) {
+  .settings-loading__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-loading__rail {
+    display: none;
+  }
 }
 
 /* A sheet opened in a wide window stays a sheet when the window is made

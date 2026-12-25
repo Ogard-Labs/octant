@@ -37,6 +37,7 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import { foldCodeTurnUsage } from "@octant/domain";
+import { stoppedByPerson } from "@octant/domain/turn-outcome-words";
 import { appendReasoning, applyActivityEvent } from "./transcriptActivity";
 import { EMPTY_TURN_ACTIVITY, type TurnActivity } from "../transcript/turnActivity";
 import { toolKind, type ToolKind } from "@octant/domain/tool-kinds";
@@ -99,6 +100,8 @@ export interface CodeConversationMessage {
   readonly providerInstanceId?: CodeThread["providerInstanceId"];
   readonly modelId?: CodeThread["modelId"];
   readonly status?: "waiting" | "completed" | "interrupted" | "failed" | "incomplete";
+  /** On a reply: the person ended its turn with Stop, whatever it had said by then. */
+  readonly stoppedByPerson?: true;
   readonly startedAt?: string;
   /**
    * When this message happened, as the journal recorded its turn: the turn's
@@ -126,6 +129,8 @@ export interface CodeConversationMessage {
    * transcript attributes the message to the report rather than the person.
    */
   readonly delivery?: CodeConversationTurn["delivery"];
+  /** On a prompt: who sent it, when the host's record says it was not the person. */
+  readonly sender?: CodeConversationTurn["sender"];
   /**
    * What changed in the checkout while this turn ran. Present on an assistant
    * message whose turn the host observed; absent means "not observed", which
@@ -731,6 +736,7 @@ async function projectConversationTurns(
       ...(turn.checkpoint === undefined ? {} : { checkpoint: turn.checkpoint }),
       ...(turn.executionPolicy === undefined ? {} : { executionPolicy: turn.executionPolicy }),
       ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
+      ...(turn.sender === undefined ? {} : { sender: turn.sender }),
     });
     const parts: string[] = [];
     for (const reference of turn.assistant) {
@@ -756,6 +762,9 @@ async function projectConversationTurns(
       providerInstanceId: turn.providerInstanceId,
       modelId: turn.modelId,
       status: turn.status,
+      ...(stoppedByPerson({ ...turn, text: turn.failure?.message ?? "" })
+        ? { stoppedByPerson: true as const }
+        : {}),
       ...(turn.assistantTruncated === true ? { assistantTruncated: true as const } : {}),
       startedAt: String(turn.startedAt),
       at: String(turn.updatedAt),

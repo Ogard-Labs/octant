@@ -7,7 +7,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import type { ComposerNoticeItem } from "./ComposerNotice";
 
 /**
- * "Settled 19m ago" with Un-settle, above a settled thread's composer in
+ * "Settled 19m ago" with Un-settle, at a settled thread's composer in
  * every mode. A settled thread is closed out, by the person or because its
  * agent finished; it stays readable and a new message brings it back, so the
  * notice says when it settled and offers the one-click way back.
@@ -40,6 +40,7 @@ export function settledThreadNotice(input: {
               onClick={input.onUnsettle}
               size="sm"
               type="button"
+              variant="secondary"
             >
               Un-settle
             </OctantButton>

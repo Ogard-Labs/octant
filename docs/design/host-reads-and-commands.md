@@ -324,6 +324,12 @@ that contains one, even after a later unpin. Keep the newer host and
 upgrade older clients that reject the added field. The event registry
 keeps strict validation and the original history.
 
+A window changes a Code thread only while it shows the thread's Project
+([Approvals](approvals.md)), though its sidebar lists every Project's. The
+host answers `unauthorized` for the others, and the row's notice says what to
+do instead: "This window isn’t showing the thread’s Project. Open the thread,
+then try again."
+
 A pin, a rename and a snooze are not activity
 ([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
 The mode's pin, rename and snooze commands, the snooze until a usage reset

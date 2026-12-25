@@ -52,6 +52,8 @@ export interface ComposerContextMeterScopeValue {
    */
   readonly usageReporting?: ProviderUsageReporting;
   readonly visible: boolean;
+  /** This composer's pane rests beside the active one, whose thread the figures are for. */
+  readonly resting: boolean;
 }
 
 export interface ComposerContextUsageFallback {
@@ -87,7 +89,7 @@ function ignoredRebuild(): void {}
 function ignoredOverride(_entryId: ContextEntryId, _enabled: boolean): void {}
 
 const ComposerContextMeterDataContext = createContext<
-  Omit<ComposerContextMeterScopeValue, "visible">
+  Omit<ComposerContextMeterScopeValue, "visible" | "resting">
 >({
   busy: false,
   openNonce: 0,
@@ -99,7 +101,8 @@ const ComposerContextMeterDataContext = createContext<
   status: "idle",
 });
 
-const ComposerContextMeterVisibleContext = createContext(false);
+/** Undefined where no pane decides: a composer outside the panes has no ring. */
+const ComposerContextMeterVisibleContext = createContext<boolean | undefined>(undefined);
 
 export interface ComposerContextMeterProviderProps {
   readonly busy?: boolean;
@@ -171,9 +174,10 @@ export function ComposerContextMeterProvider(props: ComposerContextMeterProvider
   );
 }
 
+/** Whether this pane is the active one; undefined where its composer has no ring at all. */
 export function ComposerContextMeterGate(props: {
   readonly children: ReactNode;
-  readonly enabled: boolean;
+  readonly enabled: boolean | undefined;
 }) {
   return (
     <ComposerContextMeterVisibleContext.Provider value={props.enabled}>
@@ -184,8 +188,8 @@ export function ComposerContextMeterGate(props: {
 
 export function useComposerContextMeterScope(): ComposerContextMeterScopeValue {
   const data = useContext(ComposerContextMeterDataContext);
-  const visible = useContext(ComposerContextMeterVisibleContext);
-  return { ...data, visible };
+  const enabled = useContext(ComposerContextMeterVisibleContext);
+  return { ...data, visible: enabled === true, resting: enabled === false };
 }
 
 /**

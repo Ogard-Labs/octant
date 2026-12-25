@@ -17,7 +17,7 @@
    the label in the row label's ink and size at the start, the value at the
    row's end. Grey 13px labels over a value column of their own were a second
    fact look on one page. */
-@media (min-width: 721px) {
+@container settings-content (min-width: 721px) {
   #settings-diagnostics .host-data-map .settings-fact-list__row {
     grid-template-columns: max-content minmax(0, 1fr);
   }
@@ -264,7 +264,7 @@
 }
 
 /* Under 560px the unit is wider than the row, and ran past the card. */
-@media (max-width: 560px) {
+@container settings-content (max-width: 560px) {
   #settings-computer-use .computer-use-setup__path {
     white-space: normal;
   }
@@ -297,8 +297,8 @@
 /* On a narrow page a limit's name wraps and its state goes under it, so the
    number keeps its field and nothing runs off the page. The state starts at
    the name: the button's own 1px edge, the chevron and its gap. The page is
-   measured, not the window: beside the navigation a 760px window cut names. */
-@container settings-content (max-width: 560px) {
+   measured, not the window. */
+@container settings-content (max-width: 720px) {
   #settings-limits .crow__line {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

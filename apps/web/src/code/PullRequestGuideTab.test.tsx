@@ -129,6 +129,26 @@ describe("the pull request Guide tab", () => {
     expect(write).toHaveBeenCalledWith(TARGET);
   });
 
+  it("takes no J while Settings covers it", async () => {
+    render(
+      <>
+        <div hidden>
+          <PullRequestGuideTab
+            client={fakeClient({})}
+            headSha={OLD_HEAD}
+            onOpenAnchor={vi.fn()}
+            target={TARGET}
+          />
+        </div>
+        <button type="button">A setting</button>
+      </>,
+    );
+    await screen.findByText("Refresh starts here");
+    screen.getByRole("button", { name: "A setting" }).focus();
+    await userEvent.keyboard("j");
+    expect(screen.getByText("Tests").closest("li")).not.toHaveAttribute("aria-current");
+  });
+
   it("asks for a guide model before anything runs", async () => {
     const client = fakeClient({
       read: async () =>

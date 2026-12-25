@@ -239,7 +239,7 @@ describe("ChatTranscript", () => {
     });
     const bytes = () => new TextEncoder().encode(JSON.stringify(view));
     const original = bytes();
-    const exported = buildChatMarkdownExport({ view });
+    const exported = buildChatMarkdownExport({ view, senderOf: () => undefined });
     const onRewindTurn = vi.fn();
     const transcript = (enabled?: boolean) => (
       <TranscriptDisplayMaskContext
@@ -275,7 +275,7 @@ describe("ChatTranscript", () => {
       expect(container.innerHTML).not.toContain(raw);
     }
     expect(bytes()).toEqual(original);
-    expect(buildChatMarkdownExport({ view })).toEqual(exported);
+    expect(buildChatMarkdownExport({ view, senderOf: () => undefined })).toEqual(exported);
     await chooseTurnAction("Rewind to here…");
     expect(onRewindTurn).toHaveBeenCalledWith({ turnId: ids.turn, prompt, removedTurns: 1 });
 
@@ -384,6 +384,44 @@ describe("ChatTranscript", () => {
     expect(screen.getByText("Keep it short.")).toBeVisible();
     const content = screen.getByRole("list", { name: "Chat transcript" });
     expect(content.textContent).toMatch(/Here is the summary\.[\s\S]*Keep it short\./);
+  });
+
+  it("names who sent a turn that was not the person's, and keeps the person's bubble round the same words", async () => {
+    const view = viewFixture();
+    const framed = 'Message from Chat thread "Budget":\n\nPlease summarize this.';
+    const contents = view.contents.map((content) =>
+      content.role === "user" ? { ...content, body: framed } : content,
+    );
+    const sentBy = (sender: (typeof view.turns)[number]["sender"]) => ({
+      ...view,
+      contents,
+      turns: view.turns.map((turn) => ({ ...turn, ...(sender === undefined ? {} : { sender }) })),
+    });
+    const { rerender } = render(
+      <ChatTranscript
+        view={sentBy({
+          kind: "outside-agent",
+          name: "Release bot",
+          text: "Please summarize this.",
+        })}
+      />,
+    );
+    const message = screen.getByRole("article", {
+      name: "Message from Release bot · outside agent",
+    });
+    expect(
+      await within(message).findByRole("button", {
+        name: "Message from Release bot · outside agent, written by an agent. Outside content. Please summarize this.",
+      }),
+    ).toBeVisible();
+    // What the message was sent with stays with it, behind the line.
+    expect(screen.queryByRole("article", { name: "Your message" })).toBeNull();
+    expect(screen.queryByText(/^Message from Chat thread/)).toBeNull();
+
+    rerender(<ChatTranscript view={sentBy(undefined)} />);
+    expect(screen.getByRole("article", { name: "Your message" })).toHaveTextContent(
+      'Message from Chat thread "Budget": Please summarize this.',
+    );
   });
 
   it("closes a completed turn with how long it took", () => {

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ComposerAttachButton } from "./ComposerAttachButton";
+import { ComposerMenuActionProvider, useRegisterComposerMenuAction } from "./ComposerMenuActions";
 
 describe("Composer attachment", () => {
   it("opens the file chooser from the visible control and allows choosing the same file again", async () => {
@@ -79,6 +80,46 @@ describe("Composer thread actions", () => {
     await user.click(screen.getByRole("menuitem", { name: "Thread info" }));
     expect(showInfo).toHaveBeenCalledOnce();
     expect(choose).not.toHaveBeenCalled();
+  });
+});
+
+describe("Composer menu actions", () => {
+  function Registered(props: { readonly written: boolean }) {
+    useRegisterComposerMenuAction("save", {
+      about: "draft",
+      label: "Save draft",
+      disabled: !props.written,
+      onSelect: () => undefined,
+    });
+    useRegisterComposerMenuAction("saved", {
+      about: "draft",
+      label: "Saved drafts",
+      onSelect: () => undefined,
+    });
+    return null;
+  }
+
+  it("keeps each row's place when a word written makes one available", async () => {
+    const user = userEvent.setup();
+    const draw = (written: boolean) => (
+      <ComposerMenuActionProvider offered>
+        <Registered written={written} />
+        <ComposerAttachButton onFileSelected={vi.fn()} onRefused={vi.fn()} />
+      </ComposerMenuActionProvider>
+    );
+    const { rerender } = render(draw(false));
+    rerender(draw(true));
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    await screen.findByRole("menuitem", { name: "Save draft" });
+    expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
+      "Choose file…",
+      "Save draft",
+      "Saved drafts",
+    ]);
+    expect(screen.getByRole("menuitem", { name: "Save draft" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });
 

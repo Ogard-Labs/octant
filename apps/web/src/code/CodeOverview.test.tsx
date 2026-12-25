@@ -1369,6 +1369,55 @@ describe("CoordinatorProposalCards", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("gives the composer the keyboard and says it once when the last proposal is answered", async () => {
+    let proposals = [proposal("01", {})];
+    const value = coordinatorController([]);
+    value.client = {
+      ...value.client,
+      readPlanner: vi.fn(async () => ({
+        designation: { kind: "none", projectId: ids.project, updatedAt: "2026-11-10T00:00:00Z" },
+        designationVersion: 0,
+        proposals,
+      })),
+      executePlannerProposal: vi.fn(async () => {
+        proposals = [];
+        return { status: "declined" };
+      }),
+    } as never;
+    const cards = (controller: CodeController) => (
+      <div>
+        <div className="ask-stack">
+          <CoordinatorProposalCards
+            controller={controller}
+            coordinatorThreadId={ids.thread as never}
+            onOpenThread={vi.fn()}
+            projectId={ids.project as never}
+          />
+        </div>
+        <div className="composer-frame">
+          <textarea aria-label="Message" />
+        </div>
+      </div>
+    );
+    const view = render(cards(value));
+    const decline = await screen.findByRole("button", { name: "Decline" });
+    await waitFor(() => expect(decline).toBeEnabled());
+    await userEvent.click(decline);
+    await waitFor(() => expect(decline).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Decision recorded.");
+    expect(screen.getByRole("status")).toHaveClass("visually-hidden");
+
+    // The next proposal has no decision yet, so nothing says that it has.
+    proposals = [proposal("02", {})];
+    view.rerender(cards({ ...value, status: "loading" }));
+    view.rerender(cards({ ...value }));
+    expect(
+      await screen.findByRole("group", { name: "Proposed worker: Worker 02" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Decision recorded.")).toBeNull();
+  });
+
   it("surfaces created workers whose batch-approved first turns did not start after proposals refresh away", async () => {
     const onOpenThread = vi.fn();
     let pendingProposals: ReadonlyArray<ReturnType<typeof proposal>> = [

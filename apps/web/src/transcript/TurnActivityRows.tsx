@@ -45,6 +45,7 @@ import {
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { useTranscriptDisplayMask } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
+import { SentMessageLines } from "./SenderMessage";
 import "./turn-activity-quiet.css";
 import {
   callTimingLabel,
@@ -519,6 +520,11 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const routineRows = activity.rows.filter(
     (row): row is RoutineToolRow => row.kind === "tool" && row.routine !== undefined,
   );
+  const sentMessages = activity.rows.flatMap((row) =>
+    row.kind !== "tool" || row.sentMessages === undefined
+      ? []
+      : row.sentMessages.map((receipt, index) => ({ key: `${rowKey(row)}:${index}`, receipt })),
+  );
   const publishedPages = activity.rows.filter(
     (row): row is PublishedToolRow => row.kind === "tool" && row.published !== undefined,
   );
@@ -654,10 +660,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     </div>
   ) : null;
 
-  // A published page or a created automation is what the turn delivered, so
-  // it stays in view at every level.
+  // A published page or a created automation is what the turn delivered, and a
+  // message to another thread is what it said elsewhere, so each stays in view
+  // at every level.
   const deliverables = (
     <>
+      {sentMessages.length === 0 ? null : <SentMessageLines receipts={sentMessages} />}
       {routineRows.length === 0 ? null : (
         <ul aria-label="Created automations" className="turn-activity__routines">
           {routineRows.map((row) => (
@@ -701,6 +709,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       thinking === null &&
       !showSubagents &&
       routineRows.length === 0 &&
+      sentMessages.length === 0 &&
       publishedPages.length === 0
     ) {
       return null;
@@ -755,6 +764,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
     const files = activityFiles(rows);
     const kindCounts = countToolKinds(toolNames);
+    // One kind is all of the calls, counted already; the kind with no icon of
+    // its own would only repeat the line's.
+    const onlyKind = kindCounts.length === 1 ? kindCounts[0]?.kind : undefined;
     const summary = settledTurnActivitySummary({ rows, reasoning: "" });
     const groupName = toolNames.length === 0 ? summary : toolCallsAccessibleName(toolNames);
     const open = disclosures.isOpen(
@@ -789,14 +801,14 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
               {files}
             </span>
           )}
-          {kindCounts.length === 0 ? null : (
+          {kindCounts.length === 0 || onlyKind === "other" ? null : (
             <span aria-hidden="true" className="turn-activity__name turn-activity__kinds">
               {kindCounts.slice(0, GROUP_KINDS_SHOWN).map(({ kind, count }) => {
                 const Icon = TOOL_KIND_ICONS[kind];
                 return (
                   <span className="turn-activity__kind-count" key={kind}>
                     <Icon className="turn-activity__kind-icon" size={16} />
-                    {count}
+                    {onlyKind === undefined ? count : null}
                   </span>
                 );
               })}

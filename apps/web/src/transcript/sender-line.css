@@ -1,0 +1,182 @@
+/*
+ * A message the person did not write: one line in the pill shape, the card's
+ * fill with one hairline, as wide as its words. What the thread received and
+ * what its agent sent both stand at the transcript's left edge, since only the
+ * person's own messages stand at the right. Opened, the text reads under the
+ * line behind a rule, as Thinking's does. A dashed edge means waiting here, so
+ * the line's is solid.
+ */
+.sender-line {
+  display: grid;
+  min-width: 0;
+  max-width: var(--oct-foot-width);
+  justify-items: start;
+}
+
+/* A turn's menu has already given the line its share of the column. */
+.turn-action-menu .sender-line {
+  max-width: 100%;
+}
+
+.sender-line__pill {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+  color: var(--oct-muted);
+  background: var(--octant-card);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-pill);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-body);
+}
+
+.sender-line__pill:hover {
+  background: var(--octant-control-hover);
+}
+
+.sender-line__pill > :is(svg, .project-mark, .sender-line__outside) {
+  flex: none;
+}
+
+/* The first words give way before the name does. */
+.sender-line__name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--oct-fg-strong);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sender-line__words {
+  min-width: 0;
+  flex: 0 9999 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sender-line__state {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.sender-line__state[data-refused="true"] {
+  color: var(--oct-danger-fg);
+}
+
+.sender-line__outside {
+  display: inline-flex;
+}
+
+.sender-line__chevron {
+  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
+}
+
+.sender-line__pill[aria-expanded="true"] .sender-line__chevron {
+  transform: rotate(180deg);
+}
+
+.sender-line__body {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--oct-space-2);
+  margin-block: var(--oct-space-2) var(--oct-space-1);
+  padding-inline-start: var(--oct-space-4);
+  border-inline-start: 1px solid var(--octant-border-strong);
+  color: var(--oct-fg);
+  font-family: var(--oct-font-transcript);
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-line-reading);
+}
+
+.sender-line__body > .sender-line {
+  max-width: 100%;
+}
+
+.sender-line__reply {
+  min-width: 0;
+}
+
+/* The disclosure carries its own padding; pulling it back puts its words on
+   the text's edge. */
+.sender-line__note {
+  margin-inline-start: calc(var(--oct-space-2) * -1);
+  font-family: var(--oct-font-display);
+}
+
+/* As it was written, line breaks and all: not read as Markdown. */
+.sender-line__text,
+.sender-line__missing {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sender-line__missing {
+  color: var(--oct-muted);
+}
+
+.sender-line__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  /* A button that wraps to a line of its own starts its words where the text
+     does. On the shared line the gap to the time stays whole. */
+  margin-inline-start: calc(var(--oct-space-2) * -1);
+  font-family: var(--oct-font-display);
+}
+
+.sender-line__meta {
+  padding-inline-start: var(--oct-space-2);
+}
+
+.sender-line-list {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding: 0;
+  margin: var(--oct-space-2) 0 0;
+  list-style: none;
+}
+
+/* 44px to touch round a 36px line. */
+@media (max-width: 680px), (hover: none) {
+  .sender-line__pill::after {
+    position: absolute;
+    inset: -4px 0;
+    content: "";
+  }
+
+  .sender-line-list {
+    gap: var(--oct-space-3);
+  }
+
+  .sender-line__foot > button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sender-line__chevron {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sender-line__pill {
+    border-color: CanvasText;
+  }
+}
+
+html[data-octant-increased-contrast="true"] .sender-line__pill {
+  border-color: var(--octant-border-strong);
+}

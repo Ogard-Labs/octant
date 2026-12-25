@@ -32,6 +32,10 @@ import {
   type SideChatDraftReturnReference,
   type SideChatSourceReceipt,
 } from "@octant/contracts";
+import type {
+  olderFollowUpSenders,
+  OlderFollowUpSender,
+} from "../automation/automationMessageSender";
 import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
@@ -147,6 +151,7 @@ import {
   type ProviderProbeResult,
   type EventActor,
   type MentionableThreadId,
+  type MessageSender,
   type PendingRequest,
   type ProviderServiceLimits,
   MAX_SECRET_ANSWER_LENGTH,
@@ -215,6 +220,12 @@ import {
   transitionChatAttempt,
   unsupportedModelOptionValues,
 } from "@octant/domain/chat-policy";
+import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
+import {
+  copiedMessageSender,
+  messageSenderAfterEdit,
+  readableMessageSender,
+} from "@octant/domain/message-sender-policy";
 import {
   sameThreadHelperModel,
   THREAD_HELPER_MODEL_REFUSALS,
@@ -780,6 +791,12 @@ export interface ChatServiceExecutionContext {
    * host and a restricted or agent session cannot claim it.
    */
   readonly typedByPerson?: true;
+  /**
+   * Who wrote the message when it was not the person here, as the caller
+   * inside the host or the route knew it. Kept on the turn and read by no
+   * decision. Host-only: the wire command cannot carry it.
+   */
+  readonly sender?: MessageSender;
   readonly connectorTransferSignal?: AbortSignal;
   /** One-hop coordination calls cannot expose the coordination tool again. */
   readonly coordinationDepth?: number;
@@ -1004,6 +1021,8 @@ export interface ChatServiceOptions {
    * to the marks never alters a running thread's tools.
    */
   readonly newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  /** Who sent a follow-up turn journaled before a turn kept its sender. */
+  readonly olderFollowUpSenders?: ReturnType<typeof olderFollowUpSenders>;
   /**
    * Whether model roles are set up for helpers, read when a thread's helper
    * choice names them. Absent, none are.
@@ -1337,6 +1356,29 @@ export class ChatServiceError extends Error {
   }
 }
 
+/** The turn with its sender's own words beside the prompt they were framed into. */
+function withReadableSender(turn: ChatTurn, prompt: string | undefined): ChatTurn {
+  return turn.sender === undefined
+    ? turn
+    : { ...turn, sender: readableMessageSender(turn.sender, prompt) };
+}
+
+function withReadableSenders<View extends Pick<ChatThreadView, "turns" | "contents">>(
+  view: View,
+  olderFollowUp: OlderFollowUpSender | undefined,
+): View {
+  const bodies = new Map(view.contents.map((entry) => [String(entry.contentId), entry.body]));
+  return {
+    ...view,
+    turns: view.turns.map((turn) => {
+      const prompt = bodies.get(String(turn.userMessageRef.contentId));
+      if (turn.sender !== undefined) return withReadableSender(turn, prompt);
+      const sender = olderFollowUp?.(String(turn.submissionId), () => prompt);
+      return sender === undefined ? turn : { ...turn, sender };
+    }),
+  };
+}
+
 /**
  * A Chat thread as {@link ChatService.read} answers it: refused while it is
  * missing, deleting, or deleted, and carrying its journal head as its
@@ -1553,6 +1595,7 @@ export class ChatService {
   readonly #nativeHarness?: ChatServiceOptions["nativeHarness"];
   readonly #resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
   readonly #newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
+  readonly #olderFollowUpSenders: ChatServiceOptions["olderFollowUpSenders"];
   readonly #helperModelRolesSetUp: ChatServiceOptions["helperModelRolesSetUp"];
   readonly #verifyModelToolsOnFirstUse: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly #admitPrompt: ChatServiceOptions["admitPrompt"];
@@ -1655,6 +1698,7 @@ export class ChatService {
     if (options.resolveExtensionSelectionContext !== undefined) {
       this.#resolveExtensionSelectionContext = options.resolveExtensionSelectionContext;
     }
+    this.#olderFollowUpSenders = options.olderFollowUpSenders;
     if (options.newThreadOfferIds !== undefined)
       this.#newThreadOfferIds = options.newThreadOfferIds;
     this.#helperModelRolesSetUp = options.helperModelRolesSetUp;
@@ -2211,7 +2255,10 @@ export class ChatService {
   }
 
   read(threadId: ChatThreadId): ChatThreadView {
-    return this.#liveQuestionView(readChatThreadView(this.#persistence, threadId));
+    return withReadableSenders(
+      this.#liveQuestionView(readChatThreadView(this.#persistence, threadId)),
+      this.#olderFollowUpSenders?.(String(threadId)),
+    );
   }
 
   /** Check a reader's reach without loading the transcript, even for a held event stream. */
@@ -2260,7 +2307,10 @@ export class ChatService {
     return {
       ...read.window,
       view: {
-        ...this.#liveQuestionView(read.window.view),
+        ...withReadableSenders(
+          this.#liveQuestionView(read.window.view),
+          this.#olderFollowUpSenders?.(String(threadId)),
+        ),
         thread: this.#withAggregateHeadVersion(read.window.view.thread),
       },
     };
@@ -3957,6 +4007,16 @@ export class ChatService {
           ? admitted.prompt
           : admitted.request;
     const command = prompt === sent.prompt ? sent : { ...sent, prompt };
+    const recorded = recordableSender(executionContext?.sender);
+    if (recorded.kind === "unrecordable") {
+      throw new ChatServiceError(
+        decodeChatFailure({ category: "invalid", message: MESSAGE_SENDER_UNRECORDED }),
+      );
+    }
+    const sender =
+      recorded.sender === undefined || prompt === sent.prompt
+        ? recorded.sender
+        : messageSenderAfterEdit(recorded.sender, sent.prompt, prompt);
     // Before the turn is admitted and its tools are chosen: one check at most
     // per send, and a check that fails leaves the turn to run without tools.
     const used = this.#persistence.readChatThread(command.threadId);
@@ -4097,6 +4157,7 @@ export class ChatService {
         // tracker for anything and adds nothing to what the provider is sent.
         trackerMentions: findTrackerMentions(command.prompt),
         ...(attachmentIds !== undefined && attachmentIds.length > 0 ? { attachmentIds } : {}),
+        ...(sender === undefined ? {} : { sender }),
         ...(prepared.extensionSelections.length === 0
           ? {}
           : {
@@ -4971,6 +5032,11 @@ export class ChatService {
           ...(sourceTurn.trackerMentions === undefined
             ? {}
             : { trackerMentions: sourceTurn.trackerMentions }),
+          // Copied with the words: a branch must not make an agent's message
+          // read as the person's.
+          ...(sourceTurn.sender === undefined
+            ? {}
+            : { sender: copiedMessageSender(sourceTurn.sender, userContent.body) }),
           attempts,
           createdAt: sourceTurn.createdAt,
         }),
@@ -5061,9 +5127,7 @@ export class ChatService {
               mode: "chat",
               threadId: String(branch.id),
               turnKey,
-              messageId: message.messageId,
-              body: message.body,
-              steeredAt: message.steeredAt,
+              ...message,
               uuid: this.#uuid,
               actor: { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },
             });
@@ -6463,6 +6527,12 @@ export class ChatService {
             ? {}
             : { sideChatSourceReceipt: prepared.sideChatSourceReceipt }),
           userMessageRef,
+          // The words that carry the answer are Octant's. The answer is the
+          // person's only when they gave it; an outside agent can answer too.
+          sender:
+            initiator === "user" && context?.fromOutsideAgent !== true
+              ? { kind: "wake", confirmedByPerson: true }
+              : { kind: "wake" },
           trackerMentions: findTrackerMentions(continuationPrompt),
           sequence,
           expectedVersion: command.expectedVersion,
@@ -10006,6 +10076,15 @@ export class ChatService {
       }
       if (event.kind === "attempt-updated") {
         event = { ...event, attempt: this.#liveQuestionFiles(event.attempt) };
+      }
+      if ("turn" in event && event.turn.sender !== undefined) {
+        event = {
+          ...event,
+          turn: withReadableSender(
+            event.turn,
+            this.#persistence.readChatContent(String(event.turn.userMessageRef.contentId))?.body,
+          ),
+        };
       }
       return decodeChatEventFrame({
         threadId,

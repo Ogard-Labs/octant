@@ -1106,6 +1106,10 @@ export function SidebarThreadRowContent(props: {
               {hasPinnedStatus ? (
                 <span className="sidebar-navigation__thread-pinned-status">{whenNode}</span>
               ) : null}
+              {/* A short title otherwise leaves the mark in the middle of its line. */}
+              {hasFoldedProvider && key === "middle" && !hasSpacer ? (
+                <span aria-hidden="true" className="sidebar-navigation__thread-spacer" />
+              ) : null}
               {hasFoldedProvider ? provider : null}
               {hasWord ? wordNode : null}
             </span>

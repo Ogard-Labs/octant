@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  applicationIconReader,
   detectOpenInApplications,
   launchFileInApplication,
   launchOpenInApplication,
+  listOpenInApplications,
   openCodeCheckoutInApplicationFromServer,
   openTerminalPathInApplicationFromServer,
 } from "./openInApplications";
@@ -74,6 +76,87 @@ describe("Open in applications", () => {
       label: "Files",
       available: false,
     });
+  });
+
+  it("reads each installed application's icon only from the path its fixed list resolves to", async () => {
+    const readIcon = vi.fn(async (path: string) =>
+      path.endsWith("Finder.app") ? "data:image/png;base64,RklOREVS" : undefined,
+    );
+    const result = await listOpenInApplications({
+      exists: (path) =>
+        path === "/System/Library/CoreServices/Finder.app" ||
+        path === "/Users/example/Applications/Zed.app",
+      homeDirectory: "/Users/example",
+      platform: "darwin",
+      readIcon,
+    });
+
+    expect(readIcon.mock.calls.map(([path]) => path)).toEqual([
+      "/Users/example/Applications/Zed.app",
+      "/System/Library/CoreServices/Finder.app",
+    ]);
+    expect(result.find((entry) => entry.id === "finder")).toEqual({
+      id: "finder",
+      label: "Finder",
+      available: true,
+      icon: "data:image/png;base64,RklOREVS",
+    });
+    // Installed, but its icon could not be read: still offered, without one.
+    expect(result.find((entry) => entry.id === "zed")).toEqual({
+      id: "zed",
+      label: "Zed",
+      available: true,
+    });
+    expect(result.find((entry) => entry.id === "xcode")).toEqual({
+      id: "xcode",
+      label: "Xcode",
+      available: false,
+    });
+  });
+
+  it("keeps the list when an icon cannot be read, and reads none from a Linux executable", async () => {
+    const readIcon = vi.fn(async (): Promise<string | undefined> => {
+      throw new Error("no icon");
+    });
+    const mac = await listOpenInApplications({
+      exists: (path) => path === "/Applications/Xcode.app",
+      homeDirectory: "/Users/example",
+      platform: "darwin",
+      readIcon,
+    });
+    expect(mac.find((entry) => entry.id === "xcode")).toEqual({
+      id: "xcode",
+      label: "Xcode",
+      available: true,
+    });
+    readIcon.mockClear();
+    const linux = await listOpenInApplications({
+      exists: (path) => path === "/usr/bin/code",
+      homeDirectory: "/home/example",
+      platform: "linux",
+      pathEnv: "/usr/bin",
+      readIcon,
+    });
+    expect(linux.find((entry) => entry.id === "vscode")?.available).toBe(true);
+    expect(readIcon).not.toHaveBeenCalled();
+  });
+
+  it("reads an application's icon once and leaves an empty or failed one out", async () => {
+    const getFileIcon = vi.fn(async (path: string) => {
+      if (path === "/gone") throw new Error("no such file");
+      return {
+        isEmpty: () => path === "/empty",
+        toDataURL: (options?: { readonly scaleFactor?: number }) =>
+          `data:image/png;base64,${String(options?.scaleFactor)}`,
+      };
+    });
+    const read = applicationIconReader(getFileIcon);
+
+    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,2");
+    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,2");
+    expect(getFileIcon).toHaveBeenCalledTimes(1);
+    expect(await read("/empty")).toBeUndefined();
+    expect(await read("/gone")).toBeUndefined();
   });
 
   it("resolves the checkout through the authenticated desktop route before launching", async () => {

@@ -43,6 +43,7 @@ import {
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
+import { eventActorForPrincipal } from "../principalEventActor";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
@@ -539,6 +540,80 @@ describe("CodeOperationEventStore", () => {
       .all("code-operation", String(threadId), "provider-session-ready");
     expect(JSON.stringify(plan)).toContain("event_journal_thread_kind_sequence");
     fixture.connection.close();
+  });
+
+  it("names who sent a turn and what a step sent across a restart, and reads a turn from before either as it was", () => {
+    const path = databasePath();
+    const first = openJournal(path);
+    const store = createStore(first.journal);
+    const prompt = {
+      contentId: "89000000-0000-4000-8000-000000000032",
+      digest: "f".repeat(64),
+      byteLength: 40,
+    };
+    const started = {
+      kind: "conversation-turn-started",
+      providerInstanceId: "89000000-0000-4000-8000-000000000040",
+      modelId: "model-one",
+      sessionId: "89000000-0000-4000-8000-000000000050",
+      prompt,
+    };
+    const sender = {
+      kind: "thread",
+      threadId: "89000000-0000-4000-8000-000000000060",
+      textAt: { start: 10, end: 40 },
+    } as const;
+    const toolCallId = "89000000-0000-4000-8000-000000000062";
+    const sentMessages = [
+      {
+        threadId: "89000000-0000-4000-8000-000000000061",
+        state: "refused",
+        reason: "That thread is archived.",
+        firstWords: "Check the totals.",
+      },
+    ];
+    store.append({
+      threadId,
+      operationId,
+      expectedCursor: 0,
+      event: decodeCodeOperationEvent(started),
+    });
+    store.append({ threadId, operationId, expectedCursor: 1, event: stateEvent("completed") });
+    store.append({
+      threadId,
+      operationId: otherOperationId,
+      expectedCursor: 0,
+      event: decodeCodeOperationEvent({ ...started, sender }),
+    });
+    for (const [index, event] of [
+      { kind: "tool-activity", toolCallId, toolName: "octant_threads", state: "started" },
+      {
+        kind: "tool-activity",
+        toolCallId,
+        toolName: "octant_threads",
+        state: "failed",
+        sentMessages,
+      },
+    ].entries()) {
+      store.append({
+        threadId,
+        operationId: otherOperationId,
+        expectedCursor: index + 1,
+        event: decodeCodeOperationEvent(event),
+      });
+    }
+    first.connection.close();
+
+    const reopened = openJournal(path);
+    const [older, newer] = createStore(reopened.journal).conversation({
+      threadId,
+      afterCursor: 0,
+      limit: 10,
+    }).turns;
+    expect(older).not.toHaveProperty("sender");
+    expect(newer?.sender).toEqual(sender);
+    expect(newer?.steps?.find((step) => step.kind === "tool")).toMatchObject({ sentMessages });
+    reopened.connection.close();
   });
 
   it("hands the next turn what the prior turn's last usage report said fills the window", () => {
@@ -1501,6 +1576,54 @@ describe("CodeOperationEventStore", () => {
     expect(store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns).toMatchObject([
       { operationId: failedOperation, status: "failed" },
       { operationId: incompleteOperation, status: "incomplete" },
+    ]);
+    fixture.connection.close();
+  });
+
+  it("says on a turn that the person asked to stop it, whatever reason the end carries, and not that an agent did", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const stopped = decodeCodeOperationId("89000000-0000-4000-8000-000000000014");
+    const cutOff = decodeCodeOperationId("89000000-0000-4000-8000-000000000015");
+    const byAgent = decodeCodeOperationId("89000000-0000-4000-8000-000000000016");
+    const stop = { kind: "conversation-turn-stop-requested" } as const;
+    const person = eventActorForPrincipal({ kind: "local-window" });
+    const interrupted = {
+      kind: "operation-state",
+      state: "interrupted",
+      failure: { category: "failed", message: "The provider ended the turn." },
+    } as const;
+    for (const [operationId, ending, asker] of [
+      [stopped, [stop, interrupted], { actor: person }],
+      [cutOff, [interrupted], "host"],
+      [byAgent, [stop, interrupted], "host"],
+    ] as const) {
+      const started = decodeCodeOperationEvent({
+        kind: "conversation-turn-started",
+        providerInstanceId: "89000000-0000-4000-8000-000000000040",
+        modelId: "model",
+        sessionId: "89000000-0000-4000-8000-000000000050",
+        prompt: {
+          contentId: "89000000-0000-4000-8000-000000000032",
+          digest: "e".repeat(64),
+          byteLength: 4,
+        },
+      });
+      for (const [index, event] of [started, ...ending].entries())
+        store.append({
+          threadId,
+          operationId,
+          expectedCursor: index,
+          event,
+          ...(event === stop ? { journaledAs: asker } : {}),
+        });
+    }
+
+    const { turns } = store.conversation({ threadId, afterCursor: 0, limit: 10 });
+    expect(turns.map((turn) => [turn.status, turn.stopRequested])).toEqual([
+      ["interrupted", true],
+      ["interrupted", undefined],
+      ["interrupted", undefined],
     ]);
     fixture.connection.close();
   });

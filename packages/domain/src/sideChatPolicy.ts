@@ -44,7 +44,7 @@ export type SideChatCheckoutState =
 export interface SideChatUncommittedFile {
   readonly path: string;
   readonly change: string;
-  /** Absent where Git has no line counts, such as an untracked file. */
+  /** Absent where the lines were not counted, such as a new file past the host's bound. */
   readonly insertions?: number;
   readonly deletions?: number;
   readonly binary?: boolean;

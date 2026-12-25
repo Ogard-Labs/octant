@@ -4,7 +4,7 @@ import {
   type ApprovedWorkingFolder,
   type ThreadWorkingFolderChoice,
 } from "@octant/contracts";
-import { ChevronDown, FolderTree } from "../ui/icons";
+import { FolderTree } from "../ui/icons";
 import { useId, useState } from "react";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -112,10 +112,9 @@ export function ApprovedWorkingFolderControl(props: {
           {/* Said in words too: the danger ink alone is colour, and the alert
               that explains it is inside the closed popup. */}
           <span>{valid ? chipLabel : `${chipLabel} · not usable`}</span>
-          <ChevronDown aria-hidden="true" size={12} />
         </>
       }
-      triggerClassName="composer-tray__item working-folder-chip"
+      triggerClassName="working-folder-chip"
       {...(valid ? {} : { triggerDataAttributes: { "data-invalid": true } })}
       triggerLabel={
         valid

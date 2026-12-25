@@ -71,7 +71,7 @@ export function PersonalMoveControls({
         {result.computers.map(({ memberId, name }) => (
           <OctantButton
             key={memberId}
-            className="environment-move__row window-no-drag"
+            className="environment-row environment-link window-no-drag"
             type="button"
             variant="bare"
             disabled={busy}

@@ -20,6 +20,7 @@ import {
   type CoordinatorWorkerEscalationInput,
   type CoordinatorWorkerRole,
   type CoordinatorWorkerState,
+  type MessageSender,
   type NativeHarnessSlotCandidate,
   type Project,
   type ProjectId,
@@ -84,6 +85,7 @@ import {
   reviewFlowStartUnavailable,
 } from "@octant/domain/review-flows-policy";
 import type { EventEnvelope } from "@octant/contracts";
+import { coordinatorSender } from "../messageSender/messageSender";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 import {
   LINKED_WORKER_GUIDANCE,
@@ -226,10 +228,12 @@ export interface CoordinatorServicePorts {
   /**
    * Starts one agent-initiated host turn on a thread with this prompt, through
    * the ordinary turn admission; answers the turn's id, or why it did not start.
+   * `sender` is who the turn's row names; it grants the turn nothing.
    */
   readonly startHostTurn: (
     threadId: CodeThreadId,
     prompt: string,
+    sender: MessageSender,
   ) => Promise<
     | { readonly status: "started"; readonly operationId: string }
     | { readonly status: "refused"; readonly message: string }
@@ -2195,13 +2199,16 @@ export class CoordinatorService {
       );
     }
     const reference = `${String(workerId)}@${String(caller.projectId)}`;
-    const turn = await this.#ports.startHostTurn(workerId, call.prompt).catch(
-      (error: unknown) =>
-        ({
-          status: "refused",
-          message: error instanceof Error ? error.message.slice(0, 400) : "The turn did not start.",
-        }) as const,
-    );
+    const turn = await this.#ports
+      .startHostTurn(workerId, call.prompt, coordinatorSender(caller))
+      .catch(
+        (error: unknown) =>
+          ({
+            status: "refused",
+            message:
+              error instanceof Error ? error.message.slice(0, 400) : "The turn did not start.",
+          }) as const,
+      );
     if (turn.status === "started") {
       this.#ports.counts.recordHostTurn(String(workerId), { operationId: turn.operationId, hop });
       if (request !== undefined) {
@@ -2314,7 +2321,11 @@ export class CoordinatorService {
     if (resolved.choice === undefined || this.#ports.moveWorkerToModel === undefined) return;
     const moved = await this.#ports.moveWorkerToModel(worker, choice.candidate, resolved.choice);
     if (moved !== "moved") return;
-    const turn = await this.#ports.startHostTurn(worker.id, watch.prompt);
+    const turn = await this.#ports.startHostTurn(
+      worker.id,
+      watch.prompt,
+      coordinatorSender(coordinator),
+    );
     if (turn.status !== "started") return;
     this.#ports.counts.recordHostTurn(String(worker.id), {
       operationId: turn.operationId,
@@ -2458,7 +2469,7 @@ export class CoordinatorService {
       toAccount,
       stop,
     });
-    const turn = await this.#ports.startHostTurn(worker.id, prompt);
+    const turn = await this.#ports.startHostTurn(worker.id, prompt, { kind: "wake" });
     if (turn.status === "started") {
       this.#ports.counts.recordHostTurn(workerId, {
         operationId: turn.operationId,
@@ -2576,7 +2587,13 @@ export class CoordinatorService {
             : `Octant started this turn because one of your workers changed state; the roster in this turn's context says which.`;
     let turn: Awaited<ReturnType<CoordinatorServicePorts["startHostTurn"]>>;
     try {
-      turn = await this.#ports.startHostTurn(recipientId, prompt);
+      turn = await this.#ports.startHostTurn(
+        recipientId,
+        prompt,
+        cause === "message"
+          ? { kind: "wake", threadId: senderId, textNotKept: true }
+          : { kind: "wake" },
+      );
     } catch (error) {
       this.#ports.wakes?.settled(String(recipientId), { wakeId, outcome: "dropped" });
       throw error;

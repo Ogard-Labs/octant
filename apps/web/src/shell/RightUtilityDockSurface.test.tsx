@@ -767,9 +767,10 @@ describe("the Environment card", () => {
     const page = ruleBody(dockStylesheet, '.floating-environment[data-placement="tools"]');
     expect(page).toMatch(/border-radius:\s*0/);
     expect(page).not.toMatch(/outline|box-shadow/);
-    // Label and value stay within reach of each other however wide the column is.
+    // Label and value stay within reach of each other however wide the column
+    // is, and a phone's whole width is filled.
     expect(ruleBody(dockStylesheet, ".floating-environment__body > *")).toMatch(
-      /max-width:\s*25\.75rem/,
+      /max-width:\s*31rem/,
     );
     // A phone is hardly wider, so there they end where the header does.
     expect(sheetStylesheet).toMatch(

@@ -80,7 +80,8 @@ export interface NativeHarnessApprovalAsk {
   readonly summary: string;
   /**
    * The whole of what the person approves, shown beside the summary, which a
-   * card cuts at 240 characters. An ask with a detail too long to show whole
+   * card cuts at 240 characters. Without one, a summary the card cuts is its
+   * own detail. An ask with a detail too long to show whole
    * is denied: an agent's terminal command once ran in full after the person
    * approved only its first 240 characters.
    */
@@ -90,6 +91,11 @@ export interface NativeHarnessApprovalAsk {
   readonly signal?: AbortSignal | undefined;
   /** Why Octant Shield handed this call to the person, at Auto with Shield reviewing. */
   readonly shield?: ShieldDecision | undefined;
+}
+
+/** A summary as its card holds it, with no space left where it was cut. */
+function cardSummary(text: string): string {
+  return text.trim().slice(0, 240).trim();
 }
 
 function commandHostKey(host: string, port: number): string {
@@ -209,7 +215,7 @@ export class NativeHarnessApprovalStore {
         id: decodeNativeHarnessApprovalId(this.#options.uuid()),
         toolName: input.toolName,
         ...(input.source === undefined ? {} : { source: input.source }),
-        summary: input.summary.length > 240 ? input.summary.slice(0, 240) : input.summary,
+        summary: cardSummary(input.summary),
         approvalClass: input.approvalClass,
         ...(input.singleUse === true ? { singleUse: true } : {}),
         shield,
@@ -267,10 +273,11 @@ export class NativeHarnessApprovalStore {
     });
     const approvalId = decodeNativeHarnessApprovalId(this.#options.uuid());
     const askedAt = decodeUtcTimestamp(this.#options.clock());
-    const summary = input.summary.length > 240 ? input.summary.slice(0, 240) : input.summary;
-    const whole =
-      detail ??
-      (input.source !== undefined && input.summary.length > 240 ? input.summary : undefined);
+    const text = input.summary.trim();
+    const summary = cardSummary(text);
+    // A summary the card cuts is shown whole under it: a message sent on this
+    // answer says the person confirmed it, so they must be able to read all of it.
+    const whole = detail ?? (text.length > 240 && text.length <= 8_192 ? text : undefined);
     const approval = decodeNativeHarnessApproval({
       id: approvalId,
       toolName: input.toolName,

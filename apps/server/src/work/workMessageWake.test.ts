@@ -1,4 +1,8 @@
-import { AGENT_MESSAGE_EVENT_NAMES, type EventEnvelope } from "@octant/contracts";
+import {
+  AGENT_MESSAGE_EVENT_NAMES,
+  type EventEnvelope,
+  type MessageSender,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { CoordinatorHostTurn } from "../coordinator/coordinatorCountStore";
 import { WorkMessageWake, type WorkMessageWakeThread } from "./workMessageWake";
@@ -28,17 +32,21 @@ function harness() {
   const latestTurn = new Map<string, string>();
   const wakes: Array<{ readonly threadId: string; readonly at: number }> = [];
   const hostTurns = new Map<string, CoordinatorHostTurn>();
-  const started: Array<{ readonly threadId: string; readonly prompt: string }> = [];
+  const started: Array<{
+    readonly threadId: string;
+    readonly prompt: string;
+    readonly sender: MessageSender;
+  }> = [];
   let now = Date.parse("2026-11-13T12:00:00.000Z");
   let turn = 0;
   const wake = new WorkMessageWake({
     readThread: (threadId) => threads.get(threadId),
     turnActive: (threadId) => busy.has(threadId),
     latestTurnId: (threadId) => latestTurn.get(threadId),
-    startHostTurn: async (threadId, prompt) => {
+    startHostTurn: async (threadId, prompt, sender) => {
       turn += 1;
       const turnId = `turn-${String(turn)}`;
-      started.push({ threadId, prompt });
+      started.push({ threadId, prompt, sender });
       latestTurn.set(threadId, turnId);
       return { status: "started", turnId };
     },
@@ -82,6 +90,7 @@ describe("a message waking a Work thread", () => {
     expect(h.started[0]?.threadId).toBe(B);
     // The host's own words; the message is in the turn's context as data.
     expect(h.started[0]?.prompt).toContain(`thread ${A} left you a message`);
+    expect(h.started[0]?.sender).toEqual({ kind: "wake", threadId: A, textNotKept: true });
   });
 
   it("leaves the message for the next turn when the switch is off, a turn is active, or the thread is done or archived", async () => {

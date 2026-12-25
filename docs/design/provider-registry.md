@@ -190,8 +190,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
     refused before its thread starts (maintainer decision, 2026-11-18; built,
     [Provider runtimes: Codex](runtime-codex.md)). Any other
     provider answers none.
-    A Strict thread's untrusted Project code shows one quiet notice card
-    above the thread's composer
+    A Strict thread's untrusted Project code is said in its composer's pill
     ([Thread view](thread-view.md#project-trust-prompt)): **Allow
     Project code** lists every key provider under Trusted providers with the
     same `change-project-native-providers` command, under the same authority
@@ -957,7 +956,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   it never overwrites. Agent narration and paired-device read-aloud share at most one synthesis slot,
   leaving one for local read-aloud.
   Every desktop composer (Chat, Work, Code, the welcome and draft composers) and
-  Navigator show a microphone beside the attach control only while
+  Navigator show a microphone just before Send only while
   transcription is `ready`; the clip is recorded by the browser's own encoder
   from the microphone Voice settings name on this computer (kept in the app's
   browser storage, falling back to the system default when it is not
@@ -967,7 +966,12 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   hold of 300 ms or more records until release, even when only the
   modifier's release is reported; it does nothing while transcription is not
   ready, and one composer records at a time) starts it, the transcript is
-  appended to the draft, and the person still sends. Your dictionary holds
+  appended to the draft, and the person still sends. What a composer shows and
+  holds back meanwhile is in
+  [Thread view](thread-view.md#dictating-into-a-composer). How loud the
+  recording is, for the bars drawn while it runs, is read in the window from
+  the stream that is recorded: it is never stored or sent, and reading it ends
+  when the recording does. Your dictionary holds
   up to 100 terms of at most 64 characters each; its Add waits until the field
   holds a word (enabled over an empty field it looked ready to add nothing),
   and a refused term is said under the field. Navigator

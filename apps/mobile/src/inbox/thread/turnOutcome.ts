@@ -47,7 +47,7 @@ export function workTurnOutcome(turn: WorkTurnState): TurnOutcome | undefined {
 export function codeTurnOutcome(turn: MobileCodeConversationTurn): TurnOutcome | undefined {
   if (turn.status !== "failed" && turn.status !== "interrupted") return undefined;
   const text = turn.failure?.message ?? "";
-  return stoppedByPerson({ status: turn.status, text })
+  return stoppedByPerson({ status: turn.status, stopRequested: turn.stopRequested, text })
     ? ended("stopped", withoutPersonStop(text), turn.reply)
     : ended(turn.status, text, turn.reply);
 }

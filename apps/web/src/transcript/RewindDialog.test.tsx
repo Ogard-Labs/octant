@@ -13,6 +13,24 @@ describe("composerAfterRewind", () => {
   });
 });
 
+it("promises the message back only where the person wrote it", () => {
+  const dialog = (returnsMessage: boolean) => (
+    <RewindDialog
+      busy={false}
+      files={{ kind: "unchanged" }}
+      onClose={() => undefined}
+      onRewind={() => undefined}
+      open
+      removedTurns={1}
+      returnsMessage={returnsMessage}
+    />
+  );
+  const { rerender } = render(dialog(true));
+  expect(screen.getByText(/your message comes back to the composer/)).toBeVisible();
+  rerender(dialog(false));
+  expect(screen.getByText(/They stop reaching the model\.$/)).toBeVisible();
+});
+
 describe("Rewind file selection", () => {
   it("keeps the folder opt-in available when every changed path matches", async () => {
     const user = userEvent.setup();
@@ -24,6 +42,7 @@ describe("Rewind file selection", () => {
         onClose={vi.fn()}
         onRewind={onRewind}
         removedTurns={1}
+        returnsMessage
         files={{
           kind: "changes",
           previewOperationId: "preview" as never,
@@ -59,6 +78,7 @@ describe("Rewind file selection", () => {
           onClose={vi.fn()}
           onRewind={onRewind}
           removedTurns={2}
+          returnsMessage
           files={{
             kind: "changes",
             previewOperationId: "preview" as never,

@@ -14,6 +14,7 @@ import {
   projects,
   providersWithToolModel,
 } from "../App.test-fixtures";
+import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
 import { readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
 import { createRemoteProductClients } from "../remote/remoteProductClients";
 import { RemoteTodoDraft } from "./RemoteTodoDraft";
@@ -99,16 +100,24 @@ describe("the ordinary composer on a paired computer", () => {
       });
       ports.clients = { chat, code, project: projectClient, provider: providersWithToolModel() };
       render(
-        <RemoteTodoDraft
-          bridge={{ connection: () => undefined } as RemoteSessionBridge}
-          hostId={hostId}
-          hostName="Laptop"
-          connected
-          project={project}
-          todo={todo}
-          onCreated={async () => undefined}
-          onClose={() => undefined}
-        />,
+        <GuardrailDefaultsContext.Provider
+          value={{
+            code: "auto",
+            work: "auto",
+            projectModes: new Map([[String(project.id), undefined]]),
+          }}
+        >
+          <RemoteTodoDraft
+            bridge={{ connection: () => undefined } as RemoteSessionBridge}
+            hostId={hostId}
+            hostName="Laptop"
+            connected
+            project={project}
+            todo={todo}
+            onCreated={async () => undefined}
+            onClose={() => undefined}
+          />
+        </GuardrailDefaultsContext.Provider>,
       );
       expect(await screen.findByText("From to-do", { exact: true })).toBeVisible();
       expect(createRemoteProductClients).toHaveBeenCalledWith(expect.anything(), {
@@ -127,6 +136,9 @@ describe("the ordinary composer on a paired computer", () => {
         expect(await screen.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(
           "Access: Plan",
         );
+      } else {
+        // Never this computer's default: that computer starts it at its own.
+        expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
       }
       expect(chat.execute).not.toHaveBeenCalled();
       expect(code.execute).not.toHaveBeenCalledWith(

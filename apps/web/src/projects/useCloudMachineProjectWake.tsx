@@ -124,8 +124,8 @@ export function useCloudMachineProjectWakeStatus(input: {
 }
 
 /**
- * Composer-notice projection of {@link useCloudMachineProjectWakeStatus} shown
- * above the Code and Work composers.
+ * Composer-notice projection of {@link useCloudMachineProjectWakeStatus} for
+ * the Code and Work composers.
  */
 export function useCloudMachineProjectWake(input: {
   readonly project: ServerCodeProject | undefined;
@@ -144,7 +144,12 @@ export function useCloudMachineProjectWake(input: {
       ? {}
       : {
           action: (
-            <OctantButton onClick={status.action.onClick} size="sm" type="button" variant="ghost">
+            <OctantButton
+              onClick={status.action.onClick}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
               {status.action.label}
             </OctantButton>
           ),

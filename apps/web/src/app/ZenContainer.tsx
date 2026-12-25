@@ -47,8 +47,6 @@ export interface ZenContainerProps {
   readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
   readonly createCodeOperationId: () => CodeOperationId;
   readonly hostBridge?: OctantHostBridge;
-  /** True when the shell presents Settings as a full page inside the shell hidden by Zen. */
-  readonly isNarrow?: boolean;
   /** Opens a thread in the shell; the Project browser's agent pages use it. */
   readonly onOpenThread?: (thread: CommandThread) => void;
   readonly navigatorAssistant: ReturnType<typeof useNavigatorAssistant>;
@@ -394,12 +392,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 : { onChooseNavigatorModel: props.onChooseNavigatorModel })}
               onAssistantTurn={() => zen.refreshAssistant()}
               onOpenAssistant={() => zen.openAssistant()}
-              onOpenSettings={(target) => {
-                // On narrow windows Settings renders as a page inside the shell
-                // that Zen hides (`display: none`), so leave Zen to show it.
-                if (props.isNarrow === true) zen.exitZen();
-                void actions.openSettings(target);
-              }}
+              onOpenSettings={(target) => void actions.openSettings(target)}
               onOpenThreads={(query) => void zen.openThreads(query)}
               onAddChecklistItem={zen.addChecklistItem}
               onRemoveElement={(elementId) => void zen.removeElement(elementId)}

@@ -8,17 +8,24 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { fitAttachmentImage } from "../../composer/attachmentImageFit";
 import * as mentions from "../../chat/useThreadMentions";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
+import { noticePill, openNotices, shownNotice } from "../../composer/composerNotices.test-support";
 import { WorkComposerAdapter, type WorkDraftStartStay } from "./WorkComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PickerGroup } from "@octant/domain";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import {
   createNewTaskDrafts,
+  discardNewThreadDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  newThreadDraftScope,
   type NewTaskCreateFromSelection,
 } from "../../composer/useNewTaskPrompt";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
+import {
+  GuardrailDefaultsContext,
+  type GuardrailDefaults,
+} from "../../code/GuardrailLevelIndicator";
 
 vi.mock("../../composer/attachmentImageFit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../composer/attachmentImageFit")>()),
@@ -171,34 +178,16 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("Attach folder");
   });
 
-  it("carries host and Project context in the integrated top strip inside the composer's box", () => {
+  it("carries the computer and the folder in the strip under the prompt, inside the composer's box", () => {
     const { container } = render(<WorkComposerAdapter {...baseProps} hosts={twoHosts} />);
-    const frame = container.querySelector(".composer");
-    const surface = container.querySelector(".thread-composer__surface");
-    const topContext = container.querySelector(".composer-top-context");
-    const tray = container.querySelector(".composer-tray");
-    const row = container.querySelector(".composer-row");
-
-    expect(frame).not.toBeNull();
-    expect(tray).not.toBeNull();
-    if (
-      frame === null ||
-      surface === null ||
-      topContext === null ||
-      tray === null ||
-      row === null
-    ) {
-      throw new Error("Composer stack is incomplete.");
-    }
-    // Destination context sits in the integrated top strip above the prompt.
-    expect(surface.contains(tray)).toBe(true);
-    expect(topContext.contains(tray)).toBe(true);
+    const surface = container.querySelector<HTMLElement>(".thread-composer__surface");
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    expect(surface).toContainElement(strip);
     expect(
-      tray.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(tray.textContent).toContain("No folder");
-    expect(tray.querySelector(".host-selector--environment")).not.toBeNull();
+      screen.getByRole("textbox", { name: "First message" }).compareDocumentPosition(strip),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(strip).toHaveTextContent("No folder");
+    expect(strip.querySelector(".host-selector--environment")).not.toBeNull();
   });
 
   it("renders disabled send button when empty", () => {
@@ -231,18 +220,6 @@ describe("WorkComposerAdapter", () => {
   it("does not repeat the keyboard hint under the composer", () => {
     const html = renderToStaticMarkup(<WorkComposerAdapter {...baseProps} />);
     expect(html).not.toContain("Press Enter to start");
-  });
-
-  it("renders the multi-model pool control slot in the composer bar", () => {
-    const html = renderToStaticMarkup(
-      <WorkComposerAdapter {...baseProps} poolControl={<span>Pool control slot</span>} />,
-    );
-    expect(html).toContain("Pool control slot");
-  });
-
-  it("renders no pool control when the slot is not provided", () => {
-    const html = renderToStaticMarkup(<WorkComposerAdapter {...baseProps} />);
-    expect(html).not.toContain("Pool control slot");
   });
 });
 
@@ -498,6 +475,14 @@ describe("WorkComposerAdapter interactions", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("says why Send did nothing before a failure that still stands", async () => {
+    const user = userEvent.setup();
+    render(<WorkComposerAdapter {...baseProps} errorMessage="The thread could not be created." />);
+    await user.type(screen.getByLabelText("First message"), "Draft the brief{Enter}");
+    expect(shownNotice()).toHaveTextContent("Choose a Project before sending.");
+    expect(noticePill()).toHaveTextContent("+1");
+  });
+
   it("opens a typeahead of openable threads when # is typed", async () => {
     const user = userEvent.setup();
     const onQueryChange = vi.fn();
@@ -646,7 +631,7 @@ describe("WorkComposerAdapter interactions", () => {
     expect(screen.queryByAltText("brief.png")).toBeNull();
     expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
     expect(screen.getAllByText("My Docs").length).toBeGreaterThan(0);
-    expect(await screen.findByText(/Model One: started\./)).toBeInTheDocument();
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Thread started"));
 
     // A second start keeps the Project and does not carry the cleared source.
     await user.type(prompt, "Draft second brief");
@@ -655,7 +640,143 @@ describe("WorkComposerAdapter interactions", () => {
     expect(onCreateThread.mock.calls[1]?.[0]).toBe("Draft second brief");
     expect(onCreateThread.mock.calls[1]?.[1]).toEqual([]);
     expect(onCreateThread.mock.calls[1]?.[6]).not.toHaveProperty("source");
-    await waitFor(() => expect(screen.getAllByText(/Model One: started\./)).toHaveLength(2));
+    await waitFor(() => expect(noticePill()).toHaveTextContent("2 threads started"));
+    const messages = await openNotices(user);
+    await waitFor(() =>
+      expect(within(messages).getAllByText(/Model One: started\./)).toHaveLength(2),
+    );
+  });
+
+  describe("the level the new thread starts at", () => {
+    const project = "00000000-0000-0000-0000-000000000001" as ProjectId;
+    const guarded = "00000000-0000-0000-0000-000000000002" as ProjectId;
+    const unread = "00000000-0000-0000-0000-000000000003" as ProjectId;
+    const known: GuardrailDefaults = {
+      code: "auto",
+      work: "ask-first",
+      projectModes: new Map([
+        [String(project), undefined],
+        [String(guarded), "plan"],
+      ]),
+    };
+    const start = (
+      over: Partial<ComponentProps<typeof WorkComposerAdapter>> = {},
+      defaults: GuardrailDefaults | undefined = known,
+    ) => (
+      <GuardrailDefaultsContext.Provider value={defaults}>
+        <WorkComposerAdapter
+          {...baseProps}
+          projectId={project}
+          providerGroups={[visionProviderGroup()]}
+          selectedModelId={decodeProviderModelId("model-one")}
+          selectedProviderInstanceId={decodeProviderInstanceId(
+            "80000000-0000-4000-8000-0000000000a1",
+          )}
+          startsInBackground
+          {...over}
+        />
+      </GuardrailDefaultsContext.Provider>
+    );
+    const access = () => screen.getByRole("button", { name: /^Access:/ });
+    async function pick(user: ReturnType<typeof userEvent.setup>, level: string) {
+      await user.click(access());
+      await user.click(await screen.findByRole("menuitemradio", { name: level }));
+    }
+
+    it("is said by the strip: the Project's own, else the default for Work", () => {
+      const { rerender } = render(start());
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+      rerender(start({ projectId: guarded }));
+      expect(access()).toHaveAccessibleName("Access: Plan");
+    });
+
+    it("is not named before the settings and the draft's Project have been read", () => {
+      const { rerender } = render(start({}, { ...known, work: undefined }));
+      expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+      rerender(start({ projectId: unread }));
+      expect(screen.queryByRole("button", { name: /^Access:/ })).toBeNull();
+      rerender(start());
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+    });
+
+    it("stays as the person picked it when the draft moves to another Project", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(start());
+      await pick(user, "Accept edits");
+      expect(access()).toHaveAccessibleName("Access: Accept edits");
+      rerender(start({ projectId: guarded }));
+      expect(access()).toHaveAccessibleName("Access: Accept edits");
+    });
+
+    it("is kept with its draft while the composer is away, and goes when the draft does", async () => {
+      const user = userEvent.setup();
+      const drafts = createNewTaskDrafts();
+      const composer = (
+        <NewTaskDraftsContext.Provider value={drafts}>
+          <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("work")}>
+            {start()}
+          </NewTaskDraftScopeContext.Provider>
+        </NewTaskDraftsContext.Provider>
+      );
+      const first = render(composer);
+      await pick(user, "Accept edits");
+      first.unmount();
+      render(composer);
+      expect(access()).toHaveAccessibleName("Access: Accept edits");
+      act(() => discardNewThreadDraft(drafts, "work"));
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+    });
+
+    it("goes with a thread that starts in the background, whatever the next draft chooses", async () => {
+      const user = userEvent.setup();
+      const onCreateThread = vi.fn((..._sent: ReadonlyArray<unknown>) => true);
+      render(start({ onCreateThread }));
+      await user.type(screen.getByRole("textbox", { name: "First message" }), "Read the plan");
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await pick(user, "Accept edits");
+      await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+      // The level shown, though the person picked none.
+      expect(onCreateThread.mock.calls[0]?.[6]).toMatchObject({ workAccess: "ask-first" });
+    });
+
+    it("leaves with a thread that starts in the background, and comes back with one the host refused", async () => {
+      const user = userEvent.setup();
+      const outcomes: Array<() => void> = [];
+      const onCreateThread = vi.fn(
+        (...sent: ReadonlyArray<unknown>) =>
+          new Promise<boolean>((resolve) => {
+            const stay = sent[6] as WorkDraftStartStay;
+            outcomes.push(() => {
+              const refused = outcomes.length === 2;
+              stay.report(
+                refused
+                  ? { status: "refused", reason: "The provider is not signed in." }
+                  : { status: "started", threadId: "work-1" },
+              );
+              resolve(!refused);
+            });
+          }),
+      );
+      render(start({ onCreateThread }));
+      const prompt = screen.getByRole("textbox", { name: "First message" });
+      await pick(user, "Accept edits");
+      await user.type(prompt, "Read the plan");
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await waitFor(() => expect(outcomes).toHaveLength(1));
+      expect(onCreateThread.mock.calls[0]?.[6]).toMatchObject({ workAccess: "auto-accept-edits" });
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+      await act(async () => outcomes[0]?.());
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+
+      await pick(user, "Plan");
+      await user.type(prompt, "Draft the brief");
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await waitFor(() => expect(outcomes).toHaveLength(2));
+      expect(access()).toHaveAccessibleName("Access: Ask first");
+      await act(async () => outcomes[1]?.());
+      await waitFor(() => expect(prompt).toHaveValue("Draft the brief"));
+      expect(access()).toHaveAccessibleName("Access: Plan");
+    });
   });
 
   it("with ⌘↩ always, ⌘⇧↩ starts a Work thread and stays", async () => {
@@ -766,9 +887,7 @@ describe("WorkComposerAdapter interactions", () => {
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
     await user.type(prompt, "Next brief");
     await act(async () => refuse());
-    await waitFor(() =>
-      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(2),
-    );
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Couldn't start 2 threads"));
     expect(prompt).toHaveValue("Next brief");
     expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
 
@@ -780,9 +899,7 @@ describe("WorkComposerAdapter interactions", () => {
     const nextFile = new File([new Uint8Array([137, 80, 78])], "next.png", { type: "image/png" });
     await user.upload(screen.getByLabelText("Choose attachment file"), nextFile);
     await act(async () => refuse());
-    await waitFor(() =>
-      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(3),
-    );
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Couldn't start 3 threads"));
     expect(prompt).toHaveValue("");
     expect(screen.getByAltText("next.png")).toBeInTheDocument();
     expect(screen.queryByAltText("brief.png")).toBeNull();

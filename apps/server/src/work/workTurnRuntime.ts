@@ -23,6 +23,7 @@ import {
   markThreadToolStepConnectorApp,
   markThreadToolStepOutsideContent,
   markThreadToolStepRoutine,
+  markThreadToolStepSentMessages,
   outsideContentRecordedOnly,
   refusesFullAccessSandbox,
   recordThreadAppToolStep,
@@ -1076,6 +1077,21 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                         toolCallId: event.requestId,
                         toolName: event.toolName,
                         canvasPreview: execution.canvasPreview,
+                      },
+                      stepLimit,
+                    );
+                    if (next !== undefined && next !== toolSteps) {
+                      toolSteps = next;
+                      input.onToolSteps?.(next);
+                    }
+                  }
+                  if (execution.sentMessages !== undefined) {
+                    const next = markThreadToolStepSentMessages(
+                      toolSteps,
+                      {
+                        toolCallId: event.requestId,
+                        toolName: event.toolName,
+                        sentMessages: execution.sentMessages,
                       },
                       stepLimit,
                     );

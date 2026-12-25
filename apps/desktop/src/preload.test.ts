@@ -1430,6 +1430,32 @@ describe("desktop preload bridge", () => {
     expect(String(failure)).not.toMatch(/private-value|Keychain/i);
   });
 
+  it("takes an application's icon only as a small PNG picture", async () => {
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    let answer: unknown;
+    const bridge = createHostBridge(
+      { invoke: vi.fn(async () => answer), on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+    const finder = { id: "finder", label: "Finder", available: true };
+
+    answer = [{ ...finder, icon }];
+    expect(await bridge.listOpenInApplications()).toEqual([{ ...finder, icon }]);
+
+    for (const refused of [
+      { ...finder, icon: "file:///System/Library/CoreServices/Finder.app" },
+      { ...finder, icon: "data:text/html;base64,PGgxPg==" },
+      { ...finder, icon: `data:image/png;base64,${"A".repeat(256 * 1024)}` },
+      { ...finder, path: "/System/Library/CoreServices/Finder.app" },
+      { id: "finder", label: "Finder" },
+    ]) {
+      answer = [refused];
+      await expect(bridge.listOpenInApplications()).rejects.toThrow(
+        "invalid Open in application catalogue",
+      );
+    }
+  });
+
   it("maps every operation to a fixed allowlisted channel", async () => {
     const invoke = vi.fn(async (channel: string) => {
       if (channel === IPC_CHANNELS.requestCodeOperationApproval) return undefined;

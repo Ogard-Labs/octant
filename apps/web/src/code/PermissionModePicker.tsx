@@ -289,6 +289,7 @@ function PanelItem(props: { readonly children: string; readonly onClick: () => v
 export function PermissionModePicker(props: PermissionModePickerProps) {
   const {
     side: popupMenuSide,
+    area: popupArea,
     trigger: popupTrigger,
     settle: settlePopupSide,
   } = useSideWithRoom<HTMLButtonElement>("top");
@@ -422,8 +423,8 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           setMenuOpen(next);
         }}
       >
-        {/* Icon + mode label + chevron so every approval posture reads cleanly
-            without hovering; Full access keeps warning/danger emphasis. */}
+        {/* A mark and the level's word, so the access is read without
+            hovering. Full access is in the danger ink. */}
         <OctantMenuTrigger
           ref={popupTrigger}
           aria-label={`Access: ${triggerLabel}`}
@@ -451,8 +452,9 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           {/* Compact 332px card menu opening above on follow-up composers and
               below on start screens, shifting cleanly within available room. */}
           <OctantMenuPositioner
-            align={popupMenuSide === "bottom" ? "end" : "start"}
+            align="end"
             collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+            {...(popupArea === undefined ? {} : { collisionBoundary: popupArea })}
             side={popupMenuSide}
             // Above a thread's composer it stands 8px clear of the composer's
             // top edge; from the button it hid the composer's top 42px.

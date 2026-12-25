@@ -5,6 +5,7 @@ import {
   withTypedSend,
 } from "@octant/client-runtime/typed-composer-text";
 import { useArtifactCommandRequest } from "../../composer/artifactCommands";
+import { useDismissibleMessage } from "../../composer/useDismissibleMessage";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
 import {
@@ -19,6 +20,7 @@ import {
   mentionChipsToDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  useNewTaskAccessMode,
   useNewTaskPrompt,
   useNewTaskTypedScope,
   type NewTaskCreateFromSelection,
@@ -77,14 +79,16 @@ import { providerFamilyForThread } from "../../providers/providerFamily";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { clipboardHasImage } from "../../chat/composerImagePaste";
-import { ComposerStartTray } from "../../composer/ComposerStartTray";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
-import { appendTranscript } from "../../voice/appendTranscript";
 import { selectedModelReadsImages, useWorkComposerImages } from "./useWorkComposerImages";
 import { useSeesImages } from "../../harness/useSeesImages";
 import { WorkImageAttachmentChips } from "./WorkImageAttachmentChips";
+import { PermissionModePicker } from "../../code/PermissionModePicker";
+import { GuardrailDefaultsContext } from "../../code/GuardrailLevelIndicator";
+import { draftWorkMode } from "../draftWorkAccess";
+import { workAccessOfMode } from "../workPermissionModes";
 import { ThreadMentionTypeahead, useThreadMentionTypeahead } from "../../chat/ThreadMentionPicker";
 import { useThreadMentions } from "../../chat/useThreadMentions";
 import { useComposerThreadDropRegistration } from "../../chat/composerThreadDrop";
@@ -146,8 +150,6 @@ export interface WorkComposerAdapterProps {
   readonly foot?: ReactNode;
   readonly folderControl?: ReactNode;
   readonly createFromControl?: ReactNode;
-  /** Optional multi-model pool control slot rendered in the composer bar. */
-  readonly poolControl?: ReactNode;
   /** The new thread's choice of its agents' model, for the picker's Agents row. */
   readonly agentsChoice?: ComposerAgentsChoice | undefined;
   readonly onCancel: () => void;
@@ -169,6 +171,13 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       ? undefined
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
+  const [pickedMode, pickMode] = useNewTaskAccessMode();
+  const mode = draftWorkMode({
+    picked: pickedMode,
+    defaults: useContext(GuardrailDefaultsContext),
+    projectId: props.projectId,
+    onServer: serverWorkProject !== undefined,
+  });
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
   const drafts = useContext(NewTaskDraftsContext);
@@ -354,6 +363,8 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     if (props.projectId !== undefined) setProjectRequired(false);
   }, [props.projectId]);
 
+  const failure = useDismissibleMessage(props.errorMessage);
+  const renewFailure = failure.renew;
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -409,6 +420,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               options[1] = extensionSelections.length === 0 ? undefined : extensionSelections;
             if (Object.keys(modelOptionValues).length > 0) options[2] = modelOptionValues;
             if (generation !== undefined && !unchanged()) options[4] = generation;
+            renewFailure();
             const created = await withTypedSend(props.onCreateThread, typedScope, sent)(
               sent,
               staged,
@@ -449,6 +461,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
             images.clearAfterAccepted();
             extensionDraft.clear();
             threadMentions.clear();
+            pickMode(undefined);
             if (sentSource !== undefined) props.stashSource?.change(undefined);
           },
         },
@@ -466,6 +479,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 {
                   ...stay,
                   ...(sentSource === undefined ? {} : { source: sentSource }),
+                  ...(mode === undefined ? {} : { workAccess: workAccessOfMode(mode) }),
                 },
               ),
             ),
@@ -476,6 +490,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
           if (!mounted || nextDraftStarted) return;
           if (typedByPerson) noteTypedComposerText(typedScope, sentPrompt);
           setPrompt((current) => (current === "" ? sentPrompt : current));
+          pickMode(pickedMode);
           if (staged.length > 0) images.restore(staged);
           if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
           if (sentMentionChips.length > 0) threadMentions.restore(sentMentionChips);
@@ -491,9 +506,13 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       extensionDraft,
       hasFolder,
       images,
+      mode,
       modelOptionValues,
+      pickMode,
+      pickedMode,
       primaryModel,
       props,
+      renewFailure,
       setPrompt,
       startsInBackground,
       stayStarts,
@@ -576,12 +595,12 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     props.folderControl !== undefined ? (
       props.folderControl
     ) : hasFolder && props.projectName !== undefined ? (
-      <span className="composer-tray__item" title={props.projectRoot}>
+      <span className="composer-place" title={props.projectRoot}>
         <ProjectMark name={props.projectName} projectId={String(props.projectId)} />
         <span>{props.projectName}</span>
       </span>
     ) : (
-      <span className="composer-tray__item">
+      <span className="composer-place">
         <TriangleAlert aria-hidden="true" size={16} />
         <span>No folder</span>
         {props.onAttachFolder !== undefined ? (
@@ -630,28 +649,38 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(images.message === undefined
                 ? []
-                : [{ key: "image", tone: "warning" as const, text: images.message }]),
+                : [
+                    {
+                      key: "image",
+                      tone: "warning" as const,
+                      text: images.message,
+                      onDismiss: () => images.refuse(undefined),
+                    },
+                  ]),
               ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
               ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
-              ...(props.errorMessage !== undefined
+              ...(failure.message !== undefined
                 ? [
                     {
                       key: "error",
                       tone: "danger" as const,
                       role: "alert" as const,
-                      text: props.errorMessage,
+                      text: failure.message,
+                      onDismiss: failure.dismiss,
                     },
                   ]
-                : projectRequired && !hasFolder
-                  ? [
-                      {
-                        key: "project-required",
-                        tone: "danger" as const,
-                        role: "alert" as const,
-                        text: "Choose a Project before sending.",
-                      },
-                    ]
-                  : []),
+                : []),
+              ...(projectRequired && !hasFolder
+                ? [
+                    {
+                      key: "project-required",
+                      holdsSend: true as const,
+                      tone: "danger" as const,
+                      role: "alert" as const,
+                      text: "Choose a Project before sending.",
+                    },
+                  ]
+                : []),
               ...(props.creating
                 ? [
                     {
@@ -673,7 +702,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                                 onClick={props.onCancelFirstTurn}
                                 size="sm"
                                 type="button"
-                                variant="ghost"
+                                variant="secondary"
                               >
                                 Cancel first turn
                               </OctantButton>
@@ -691,11 +720,10 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   : String(props.selectedProviderInstanceId),
             }}
             startContext={
-              <ComposerStartTray
-                project={projectControl}
-                environment={environmentControl}
-                createFrom={props.createFromControl}
-              />
+              <>
+                {projectControl}
+                {environmentControl}
+              </>
             }
             chips={
               <>
@@ -800,7 +828,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               ) : null
             }
             row={{
-              className: "work-composer-adapter__composer-bar",
               attach: (
                 <ComposerAttachButton
                   busy={props.creating === true}
@@ -816,42 +843,57 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   }
                 />
               ),
-              trailing: (
-                <>
-                  <ComposerModelPicker
-                    ariaLabel="Provider and model"
-                    groups={props.providerGroups}
-                    projectScope={{ mode: "work", projectId: props.projectId }}
-                    menuSide="bottom"
-                    disabled={props.creating === true || submitting}
-                    modelOptionValues={modelOptionValues}
-                    onModelOptionChange={(optionId, value) => {
-                      const values = { ...modelOptionValues };
-                      if (value === undefined) delete values[optionId];
-                      else values[optionId] = value;
-                      setOptionState({ key: modelKey, values });
-                    }}
-                    onSelect={props.onSelectProvider}
-                    agentsChoice={props.agentsChoice}
-                    {...(props.onOpenSettings === undefined
-                      ? {}
-                      : { onOpenSettings: props.onOpenSettings })}
-                    {...(props.selectedModelId === undefined
-                      ? {}
-                      : { selectedModelId: props.selectedModelId })}
-                    {...(props.selectedProviderInstanceId === undefined
-                      ? {}
-                      : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
-                  />
-                  {props.poolControl}
-                </>
+              ...(props.createFromControl === undefined ? {} : { extras: props.createFromControl }),
+              model: (
+                <ComposerModelPicker
+                  ariaLabel="Provider and model"
+                  groups={props.providerGroups}
+                  projectScope={{ mode: "work", projectId: props.projectId }}
+                  menuSide="bottom"
+                  disabled={props.creating === true || submitting}
+                  modelOptionValues={modelOptionValues}
+                  onModelOptionChange={(optionId, value) => {
+                    const values = { ...modelOptionValues };
+                    if (value === undefined) delete values[optionId];
+                    else values[optionId] = value;
+                    setOptionState({ key: modelKey, values });
+                  }}
+                  onSelect={props.onSelectProvider}
+                  agentsChoice={props.agentsChoice}
+                  {...(props.onOpenSettings === undefined
+                    ? {}
+                    : { onOpenSettings: props.onOpenSettings })}
+                  {...(props.selectedModelId === undefined
+                    ? {}
+                    : { selectedModelId: props.selectedModelId })}
+                  {...(props.selectedProviderInstanceId === undefined
+                    ? {}
+                    : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
+                />
               ),
+              access:
+                mode === undefined ? undefined : (
+                  <PermissionModePicker
+                    autoSupported={props.providerGroups.some(
+                      (group) =>
+                        group.instance.id === props.selectedProviderInstanceId &&
+                        group.harnessAutoReview === "supported",
+                    )}
+                    disabled={props.creating === true || submitting}
+                    onChange={pickMode}
+                    value={mode}
+                    warningScope={
+                      props.projectId === undefined
+                        ? "machine"
+                        : { projectId: String(props.projectId) }
+                    }
+                  />
+                ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true}
-                  onTranscript={(transcript) =>
-                    setPrompt((current) => appendTranscript(typedScope, current, transcript))
-                  }
+                  onTranscript={setPrompt}
+                  scope={typedScope}
                 />
               ),
               actions: {

@@ -685,6 +685,15 @@ describe("mobile Code follow-through", () => {
     expect(conversation.turns[0]?.steeredMessages).toEqual(steeredMessages);
   });
 
+  it("carries who sent a turn when it was not the person", async () => {
+    const sender = { kind: "outside-agent", name: "Release bot", text: "Check the notes." };
+    const conversation = await loadMobileCodeConversation(
+      transport([], { status: "completed", sender }),
+      threadId,
+    );
+    expect(conversation.turns[0]?.sender).toEqual(sender);
+  });
+
   it("carries what the person sent with a turn's message, so the phone can show the pictures", async () => {
     const attachments = [
       {
@@ -880,6 +889,14 @@ describe("mobile Code follow-through", () => {
       reply: pieces.join(""),
       failure: { message: "The provider stopped answering." },
     });
+  });
+
+  it("carries that the person asked to stop a turn, whatever reason its end has", async () => {
+    const ended = { status: "interrupted", failure: { category: "failed", message: "It ended." } };
+    const read = async (fields: Record<string, unknown>) =>
+      (await loadMobileCodeConversation(transport([], { ...ended, ...fields }), threadId)).turns[0];
+    expect(await read({ stopRequested: true })).toMatchObject({ stopRequested: true });
+    expect(await read({})).not.toHaveProperty("stopRequested");
   });
 
   it("carries who a turn came from and what Strict kept, and tells an unread prompt from an empty one", async () => {
@@ -1769,6 +1786,28 @@ describe("following a running Code turn", () => {
 
     host?.close();
     await expect(ended).resolves.toEqual({ status: "closed" });
+  });
+
+  it("keeps following a newer host whose frames carry a field this phone does not know", async () => {
+    const newer = JSON.parse(frameLine(4, "Hel")) as { event: Record<string, unknown> };
+    newer.event["fromALaterVersion"] = { kind: "thread" };
+    const { transport } = answering(
+      () => new Response(`${JSON.stringify(newer)}\n${frameLine(5, "lo")}\n`),
+    );
+
+    const frames: Array<{ readonly cursor: number; readonly event: unknown }> = [];
+
+    const followed = await followMobileCodeOperation({
+      transport,
+      threadId,
+      operationId: followedOperation,
+      afterCursor: 3,
+      onFrames: (arrived) => frames.push(...arrived),
+    });
+
+    expect(followed).toEqual({ status: "closed" });
+    expect(frames.map(({ cursor }) => cursor)).toEqual([4, 5]);
+    expect(frames[0]?.event).not.toHaveProperty("fromALaterVersion");
   });
 
   it("tells of every piece of a long answer, also in the middle of a frame", async () => {

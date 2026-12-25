@@ -4,7 +4,7 @@ interface RailRow {
 }
 
 /**
- * Where the Settings rail should rest so no heading or page row is cut in
+ * Where Settings' list of pages should rest so no heading or page row is cut in
  * half at its top edge. Scrolling the selected page into view moves the rail
  * by whatever distance the page needs, which left "Personal" half hidden when
  * Host was chosen. A row that straddles the top edge is scrolled away whole;

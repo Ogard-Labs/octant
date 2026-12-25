@@ -21,6 +21,7 @@ import {
   decodeChatThreadId,
   decodeEventActor,
   decodeSideTaskReportOwed,
+  type MessageSender,
 } from "@octant/contracts";
 import {
   decodeAutomationId,
@@ -1695,6 +1696,54 @@ describe("ChatService", () => {
         () => service.read(created.thread.id).turns[index]?.attempts[0]?.outcome === "completed",
       );
     }
+  });
+
+  it("keeps who sent a turn apart from the person's own, even where the person types the same words", async () => {
+    const window = decodeWindowId("84000000-0000-4000-8000-000000000011");
+    const { service } = openFixture();
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Two senders",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const words = "Use the rounded totals.";
+    const prompt = `Message from Chat thread "Budget":\n\n${words}`;
+    const threadId = "84000000-0000-4000-8000-0000000000aa";
+    const send = (context: Parameters<typeof service.execute>[1]) =>
+      service.execute(
+        {
+          kind: "send-chat-turn",
+          threadId: created.thread.id,
+          expectedVersion: service.read(created.thread.id).thread.version,
+          prompt,
+        },
+        context,
+      );
+    await send({
+      windowId: window,
+      sender: {
+        kind: "thread",
+        threadId,
+        textAt: { start: prompt.length - words.length, end: prompt.length },
+      },
+    });
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+    );
+    await send({ windowId: window });
+    await until(
+      () => service.read(created.thread.id).turns[1]?.attempts[0]?.outcome === "completed",
+    );
+    await expect(
+      send({ windowId: window, sender: { kind: "thread", threadId: "no thread" } }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+
+    const { turns } = service.read(created.thread.id);
+    expect(turns.map((turn) => turn.sender)).toEqual([
+      { kind: "thread", threadId, text: words },
+      undefined,
+    ]);
   });
 
   it("checks the thread's model for tools by itself before each sent turn, and sends the turn when the check fails", async () => {
@@ -4304,6 +4353,7 @@ describe("ChatService", () => {
       options: Parameters<typeof openFixture>[0],
       firstPrompt: string,
       steered: ReadonlyArray<string>,
+      sender?: MessageSender,
     ) {
       const fixture = openFixture(options);
       const created = await fixture.service.execute({
@@ -4328,6 +4378,7 @@ describe("ChatService", () => {
           messageId: `85000000-0000-4000-8000-0000000003${String(steeredCount++).padStart(2, "0")}`,
           body,
           steeredAt: "2026-10-03T12:00:05.000Z",
+          sender,
           uuid: () => crypto.randomUUID(),
           actor: decodeEventActor({ kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID }),
         });
@@ -4416,8 +4467,18 @@ describe("ChatService", () => {
       );
     });
 
-    it("a branch keeps what the person steered into a carried turn", async () => {
-      const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
+    it("a branch keeps what was steered into a carried turn, and who sent it", async () => {
+      const sender: MessageSender = {
+        kind: "thread",
+        threadId: "85000000-0000-4000-8000-0000000003f2",
+        confirmedByPerson: true,
+      };
+      const fixture = await chatWithSteeredTurn(
+        undefined,
+        "Build the report",
+        ["Use staging."],
+        sender,
+      );
       const view = fixture.service.read(fixture.threadId);
       const turnId = view.turns[0]?.id;
       if (turnId === undefined) throw new Error("Expected a turn.");
@@ -4432,6 +4493,7 @@ describe("ChatService", () => {
       if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const branchTurn = fixture.service.read(branched.thread.id).turns[0];
       expect(branchTurn?.steeredMessages?.map((message) => message.body)).toEqual(["Use staging."]);
+      expect(branchTurn?.steeredMessages?.[0]?.sender).toMatchObject(sender);
       expect(String(branchTurn?.id)).not.toBe(String(turnId));
     });
 

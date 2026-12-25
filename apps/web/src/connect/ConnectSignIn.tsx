@@ -386,6 +386,8 @@ function ConnectFieldRow(props: {
             ? {}
             : { "aria-describedby": `${id}-error`, "aria-invalid": true })}
           autoComplete={props.autoComplete}
+          // A code signs the person in: Settings kept out of sight empties it.
+          {...(props.autoComplete === "one-time-code" ? { "data-secret": "" } : {})}
           id={id}
           {...display.field(props.value, props.setValue, "account")}
           onKeyDown={(event) => {

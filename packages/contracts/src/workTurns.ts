@@ -30,6 +30,7 @@ import { ExtensionSelection } from "./extensions";
 import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
+import { MessageSender } from "./messageSender";
 import { BindingRevisionId, ProjectId } from "./projects";
 import {
   GuardrailLevel,
@@ -375,6 +376,8 @@ export const WorkTurnState = Schema.Struct({
    * acceptance so replay keeps the mark.
    */
   delivery: Schema.optional(ThreadDeliveryMark),
+  /** Who sent this turn's message when it was not the person here. */
+  sender: Schema.optional(MessageSender),
   /** Finished children's results steered into this turn while it ran, in arrival order. */
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
   /** Helpers' questions steered into this turn while it ran, in arrival order. */
@@ -696,6 +699,8 @@ export const WorkTurnAccepted = Schema.Struct({
    * the delivery's idempotency mark survives replay.
    */
   delivery: Schema.optional(ThreadDeliveryMark),
+  /** Who sent the message, as the host knew it at acceptance; the person when absent. */
+  sender: Schema.optional(MessageSender),
   acceptedAt: UtcTimestamp,
 });
 export type WorkTurnAccepted = typeof WorkTurnAccepted.Type;

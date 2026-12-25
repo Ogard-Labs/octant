@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { ReadingThreadContext } from "./messageSenders";
 import { ResultQuoteScope } from "./ResultQuoteScope";
 import { ThreadReplyDetailScope } from "./ThreadReplyDetail";
 
@@ -6,7 +7,9 @@ export function ThreadTranscriptScope(props: ComponentProps<typeof ThreadReplyDe
   const { mode, threadId } = props.thread;
   return (
     <ThreadReplyDetailScope thread={props.thread}>
-      <ResultQuoteScope threadId={`${mode}:${threadId}`}>{props.children}</ResultQuoteScope>
+      <ReadingThreadContext value={String(threadId)}>
+        <ResultQuoteScope threadId={`${mode}:${threadId}`}>{props.children}</ResultQuoteScope>
+      </ReadingThreadContext>
     </ThreadReplyDetailScope>
   );
 }

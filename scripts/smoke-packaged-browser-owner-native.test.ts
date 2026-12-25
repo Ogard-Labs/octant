@@ -90,13 +90,9 @@ const pickerGoReceipt = (overrides?: Readonly<Record<string, unknown>>): string 
   });
 
 describe("packaged Browser owner native smoke", () => {
-  it("waits for Settings to leave before using New thread in either Electron shape", () => {
+  it("finds the one New thread button beside Settings in either Electron shape", () => {
     for (const row of ["AXButton |  | New thread | ", "AXButton | New thread | New thread | "]) {
-      expect(newThreadEntryReady(`${row}\nAXButton |  | Close Settings | `)).toBe(false);
-      expect(newThreadEntryReady(`${row}\nAXButton | Close Settings | Close Settings | `)).toBe(
-        false,
-      );
-      expect(newThreadEntryReady(`${row}\nAXButton | Back to app |  | `)).toBe(false);
+      expect(newThreadEntryReady(`${row}\nAXHeading | Settings |  | `)).toBe(true);
       expect(newThreadEntryReady(`${row}\nAXButton | New coordinator |  | `)).toBe(true);
       expect(newThreadEntryReady(`${row}\n${row}`)).toBe(false);
     }

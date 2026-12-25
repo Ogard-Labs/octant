@@ -13,6 +13,11 @@ import {
 export interface DialogPresence {
   /** False once the feature has stopped rendering the dialog: it should leave. */
   readonly open: boolean;
+  /**
+   * True where the page under the dialog may be put away and come back: a
+   * dialog closed with it stays mounted out of sight, with what was typed.
+   */
+  readonly keep?: boolean;
   /** Keeps the dialog's content mounted until the returned release is called. */
   readonly hold: () => () => void;
 }
@@ -89,7 +94,8 @@ export function OctantDialogPresence(props: { readonly children: ReactNode }) {
     };
   }, [holdOuter]);
   const open = rendered && outer.open;
-  const presence = useMemo<DialogPresence>(() => ({ open, hold }), [open, hold]);
+  const keep = rendered && outer.keep === true;
+  const presence = useMemo<DialogPresence>(() => ({ open, keep, hold }), [open, keep, hold]);
 
   return (
     <DialogPresenceContext value={presence}>

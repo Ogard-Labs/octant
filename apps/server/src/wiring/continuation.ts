@@ -1110,6 +1110,7 @@ export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
               submissionId: decodeChatSubmissionId(continuation),
             },
             {
+              sender: { kind: "wake" },
               onTurnAccepted: () => resolve({ kind: "dispatched" }),
             },
           )
@@ -1279,25 +1280,29 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
         return { kind: "refused", detail: "The thread has no bound project revision." };
       const continuedTurnId = decodeWorkTurnId(restartContinuationId(`turn:${continuation}`));
       try {
-        const result = await work.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
-          requestId: decodeWorkTurnRequestId(continuation),
-          turnId: continuedTurnId,
-          threadId: thread.id,
-          prompt,
-          authority: {
-            hostId: LOCAL_HOST_ID,
-            projectId: thread.projectId,
-            bindingRevisionId: thread.bindingRevisionId,
-            workingDirectory: thread.workingDirectory ?? ".",
-            ...(thread.workingFolderId === undefined
-              ? {}
-              : { workingFolderId: thread.workingFolderId }),
-            confinementPosture: "project-root-confined",
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
+        const result = await work.startFirstTurn(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "start-work-thread-turn",
+            requestId: decodeWorkTurnRequestId(continuation),
+            turnId: continuedTurnId,
+            threadId: thread.id,
+            prompt,
+            authority: {
+              hostId: LOCAL_HOST_ID,
+              projectId: thread.projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory ?? ".",
+              ...(thread.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: thread.workingFolderId }),
+              confinementPosture: "project-root-confined",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+            },
           },
-        });
+          { sender: { kind: "wake" } },
+        );
         return result.kind === "accepted"
           ? { kind: "dispatched" }
           : {
@@ -1492,7 +1497,7 @@ export function continueCodeTurns(
             sessionId: decodeProviderSessionId(restartContinuationId(`session:${continuation}`)),
             prompt: staged,
           },
-          { coordinatorHostTurn: true },
+          { coordinatorHostTurn: true, sender: { kind: "wake" } },
         );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")

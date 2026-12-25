@@ -2652,14 +2652,16 @@ computer does not answer this yet."`.
 ### Moving a personal conversation
 
 The active local Chat, Work or Code pane offers **Move to another computer…**
-in its header menu. This opens **Environment → Computer** for that thread. The picker lists the person's computers with an explicit direct
+in its header menu. This opens the thread's Environment with its folder row
+open and hands the move's controls the keyboard. The picker lists the person's
+computers with an explicit direct
 send grant. The private listener verifies the signed, addressed request at
 `POST /api/hub/peer/threads/move` and a separate receive grant. A roster,
 visitor link, read permission or agent grant cannot substitute for either
 grant. A peer without support or permission receives no conversation.
 For a local thread in front, **Move thread to another computer…** in the
-command palette opens the existing Computer card in Environment. Opening
-the card again keeps it open. Picking this command cannot confirm a move.
+command palette does the same. Asked for again, the row stays open. Picking
+this command cannot confirm a move.
 On a received thread, label the original computer **Move back** only
 when it is eligible in the reverse direction. Verify the active receipt for
 this exact thread and apply the full preview, permission and ownership
@@ -2925,10 +2927,11 @@ For unplanned sleep, see the current [personal checkpoint rules](#moving-a-perso
 and [decision H19](#decisions).
 
 **Who starts it.** A person, and for one thread only from that thread's
-Environment tool: its Computer card lists the member computers, and the move
+Environment tool: its folder row opens to the member computers, and the move
 sheet states what moves, what stays, and that the source is erased
 ([Moving a thread: screens](#moving-a-thread-screens) shows the
-screens). No header menu, row menu, or command palette entry moves a thread.
+screens). A header menu or command palette entry only leads there; none of
+them, and no row menu, moves a thread.
 [Prepare to shut down](#prepare-to-shut-down) is the one host-wide entry,
 for many threads at once. An owner device acting on the source host uses the
 same Environment view. A routine, the hub, a standby, and a peer cannot start
@@ -3379,7 +3382,7 @@ for Move after this turn.
 
 **Steps.**
 
-Before the person picks a destination, the Computer card asks each member
+Before the person picks a destination, Environment asks each member
 which of its Projects would take the thread
 (`POST /api/hub/peer/thread-moves/projects`, naming the mode and, for Code,
 the source checkout's remotes, each without the user name, password, query
@@ -3816,17 +3819,20 @@ behavior and its rules are in
 [Hub and spokes: moving a thread](#moving-a-thread-to-another-member);
 this is how it looks.
 
-- **Computer card.** Above the header card sits one captioned card, Computer,
-  with one row in the row grammar: the environment mark's own glyph in the tile
-  (a laptop for this computer, a cloud for another host), the host's name, a
-  chip (This computer, or the host's name when the window shows another host's
-  thread), and a chevron. It is the first thing Environment says, because where
-  a thread runs is what a move changes. On a host that is not in a hub, the row
-  opens to one neutral sentence, "Join a hub to move threads between your
+- **Where it stands.** Environment leads with the computer's row: the tower
+  glyph, the host's name and what opens or copies the folder
+  ([Environment tool](workspace-presentation.md#environment-tool)). It is the
+  first thing Environment says, because where a thread runs is what a move
+  changes. Moving is rarer than reading or opening, so its controls stand in
+  the folder's row right under it, last in what that row opens to. The row opens
+  by itself while a move waits for the person or its outcome is unknown, and
+  when the thread's menu or the palette asked for the move. On a host that is
+  not in a hub, the controls are
+  one neutral sentence, "Join a hub to move threads between your
   computers", with **Set up** opening Settings › Computers & devices › Hub. A paired
   screen without owner powers on the source sees the row without its move
   content.
-- **Choosing a destination.** Opening the row lists the person's other
+- **Choosing a destination.** The controls list the person's other
   computers from the roster under **Move to**, guests excluded, each a 36px row:
   its glyph, its name, and one chip for its state. Eligible members come first
   (Online, or Asleep when the hub's wake service could wake it). Members that
@@ -3872,7 +3878,7 @@ this is how it looks.
   Choosing Stop and move turns the consequence sentence's tail into "The
   running turn stops now, and its pending approvals and questions are
   cancelled." and the primary into **Stop and move with Touch ID**; until the
-  turn has stopped, the Computer row's chip reads Stopping and its progress
+  turn has stopped, the move's line in Environment reads Stopping and its progress
   line "Stopping this turn, then moving to" the member's name.
   The primary button names the unlock it asks for: **Move with Touch ID**, or
   **Confirm on your phone** in a window with no Touch ID key. Beside Move with
@@ -3888,7 +3894,7 @@ this is how it looks.
   lands on the primary button, Escape cancels, and the unlock prompt is the
   platform's own.
 - **Waiting for your phone.** Confirm on your phone closes the sheet and puts
-  the Computer row's chip on Waiting for your phone. Its open content reads
+  the move's line in Environment on Waiting for your phone. Under it stands
   "Confirm on your phone to move this thread to" the member's name, with the
   time the wait ends, and **Don't move** as an outline button. The host
   freezes nothing while it waits, but the composer gives its place to the
@@ -3904,7 +3910,7 @@ this is how it looks.
   line, "Moving to" and the member's name, the moved and total sizes with the
   estimate in tabular figures, and **Cancel move** at the end. The transcript
   stays readable and every control that would change the thread is disabled
-  with "Moving" as its reason. The Computer row's chip reads Moving with the
+  with "Moving" as its reason. The move's line in Environment reads Moving with the
   percentage, and the title row's environment mark carries a small arrow
   badge. Assistive technology hears the start, every quarter, and the end
   through one polite live region, never each chunk. The same bar, without the
@@ -3944,8 +3950,8 @@ this is how it looks.
   could not be read and stayed, the tombstone and the Moved notice name each
   one in a sentence after the time (the first 1,000, then "and" the rest
   counted).
-- **This thread can't move.** A failed move unfreezes the composer and puts an
-  inline notice above it and in the Computer row's open content: the title
+- **This thread can't move.** A failed move unfreezes the composer and says so
+  in its pill and among the move's controls in Environment: the title
   "This thread can't move", the reason in one sentence, and its recovery as
   buttons (**Try again**, **Choose another computer**, and for Code **Hand over
   instead**). It uses the warning ink, because the person is about to switch
@@ -4270,7 +4276,7 @@ group configurations. Both paths use the same narrow route table.
 Built for a hub and its spokes, for Code, Chat and Work threads, from
 `octant hub visitor` and the window (slice 25). A standing-in standby serves
 them too (slice 26). In the window, Share with
-visitor sits on the Computer card of the thread's Environment tool, shown
+visitor ends what the folder row opens to in the thread's Environment tool, shown
 only for a thread on this computer in a local desktop window and only for a
 kind of thread the visitor-link contract names; it opens a dialog, loaded as
 its own chunk, with the thread's read-only links.
@@ -4340,7 +4346,15 @@ no room for one (`scripts/initial-renderer-budget.json`).
   prompts and replies, Chat's messages and replies, Work's prompts and
   replies from each turn's transcript, with a streaming reply's text so far)
   with paths and
-  secret-shaped values replaced. In all three modes an in-progress reply
+  secret-shaped values replaced. A message the owner did not send stands as an
+  agent's and starts with the kind of its sender ("Another thread:"), then the
+  sender's own words, never the host's frame or a thread's or computer's name
+  ([Who sent a message](thread-messaging.md#who-sent-a-message)). A turn Octant
+  started by itself says only "Carried this thread on.", since the host's
+  sentence for it can name another thread, an account or a check. A message sent
+  into a running Code turn is a message of its own with its own sender, after
+  the one that started the turn.
+  In all three modes an in-progress reply
   shows only completed words, up to its last whitespace: the first characters
   of a secret do not yet have the shape that is replaced, so the unfinished
   last word is held back (the hard line that Octant redacts secrets). In

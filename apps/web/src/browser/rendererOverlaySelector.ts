@@ -22,8 +22,8 @@ export const RENDERER_OVERLAY_SELECTOR = [
   ".octant-dialog__backdrop",
   ".octant-dialog__viewport",
   ".octant-dialog__popup",
-  // The workspace and its Browser remain mounted behind a full page.
-  ".octant-page",
+  // The threads and their Browser pages remain mounted behind Settings.
+  ".settings-layer",
   // The narrow window's side panel, docked over the thread: a page under it
   // leaves the window, and a page inside it stays (it contains its mount).
   '#right-utility-dock[data-sheet="true"]',
@@ -73,7 +73,6 @@ const WINDOW_OVERLAY_SELECTOR = [
   ".workspace-drag-preview",
   ".workspace-drop-overlay",
   ".octant-dialog__backdrop",
-  ".octant-page",
   ".octant-sheet__backdrop",
 ].join(", ");
 

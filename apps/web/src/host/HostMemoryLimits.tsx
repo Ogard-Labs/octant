@@ -152,6 +152,7 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
                 max={HOST_MEMORY_LIMIT_MAX_GB}
                 min={HOST_MEMORY_LIMIT_MIN_GB}
                 onChange={(value) => setPressured(formatGb(value))}
+                saved={unchanged}
                 step={0.5}
                 suffix="GB"
                 value={Number(pressured)}
@@ -169,6 +170,7 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
                 max={HOST_MEMORY_LIMIT_MAX_GB}
                 min={HOST_MEMORY_LIMIT_MIN_GB}
                 onChange={(value) => setCritical(formatGb(value))}
+                saved={unchanged}
                 step={0.5}
                 suffix="GB"
                 value={Number(critical)}

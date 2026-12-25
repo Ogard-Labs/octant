@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { buttonVariants } from "../shadcn/button";
 import { cn } from "../shadcn/utils";
 import {
@@ -43,6 +50,8 @@ export interface OctantPopoverProps {
    * and the keyboard. The trigger then shows no native tooltip under the card.
    */
   readonly openOnHover?: boolean;
+  /** The control that opened the popup, when it was not the trigger: focus goes back to it. */
+  readonly returnFocus?: RefObject<HTMLElement | null> | undefined;
   /**
    * "inline-end" opens beside the trigger, for a row inside another popup
    * that opens a list of its own, like a submenu.
@@ -95,6 +104,7 @@ export function OctantPopover(props: OctantPopoverProps) {
   const besideTrigger = props.side === "inline-end";
   const {
     side: roomSide,
+    area,
     trigger,
     settle,
   } = useSideWithRoom<HTMLButtonElement>(
@@ -175,12 +185,13 @@ export function OctantPopover(props: OctantPopoverProps) {
           {...(props.collisionAvoidance === undefined
             ? {}
             : { collisionAvoidance: props.collisionAvoidance })}
+          {...(area === undefined ? {} : { collisionBoundary: area })}
           side={side}
           sideOffset={props.sideOffset ?? 4}
         >
           <PopoverPopup
             className={props.className}
-            finalFocus={props.modal ? trigger : undefined}
+            finalFocus={props.returnFocus ?? (props.modal ? trigger : undefined)}
             {...(props.initialFocus === "popup" ? { initialFocus: popup } : {})}
             ref={popup}
             {...(props.titledBy === undefined ? {} : { "aria-labelledby": props.titledBy })}

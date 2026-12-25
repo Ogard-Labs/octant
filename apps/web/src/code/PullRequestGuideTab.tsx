@@ -91,6 +91,8 @@ export default function PullRequestGuideTab(props: PullRequestGuideTabProps) {
     if (stops.length === 0) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // Behind Settings or another page there are no stops to step through.
+      if (stopRefs.current[0]?.closest("[hidden]") != null) return;
       const typing =
         event.target instanceof HTMLElement &&
         (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName));

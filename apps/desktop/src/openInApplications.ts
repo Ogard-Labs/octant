@@ -3,15 +3,10 @@ import { existsSync, lstatSync, statSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve, win32 } from "node:path";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type {
+  OpenInApplicationDescriptor,
   TerminalPathOpenOutcome,
   TerminalPathOpenRequest,
 } from "@octant/contracts/desktop-bridge";
-
-export interface OpenInApplicationDescriptor {
-  readonly id: OpenInApplicationId;
-  readonly label: string;
-  readonly available: boolean;
-}
 
 export interface OpenInApplicationRequest {
   readonly threadId: string;
@@ -115,13 +110,17 @@ const OPEN_IN_APPLICATIONS: ReadonlyArray<CatalogueEntry> = [
 
 const OPEN_FAILURE = "Octant could not open the selected application.";
 
-export function detectOpenInApplications(options: {
+interface DetectionOptions {
   readonly exists: (path: string) => boolean;
   readonly homeDirectory: string;
   readonly platform?: NodeJS.Platform;
   readonly pathEnv?: string;
   readonly environment?: WindowsEnvironment;
-}): ReadonlyArray<OpenInApplicationDescriptor> {
+}
+
+export function detectOpenInApplications(
+  options: DetectionOptions,
+): ReadonlyArray<OpenInApplicationDescriptor> {
   const platform = options.platform ?? "darwin";
   return OPEN_IN_APPLICATIONS.map((entry) => ({
     id: entry.id,
@@ -131,6 +130,60 @@ export function detectOpenInApplications(options: {
         ? resolveExecutableOnPath("xdg-open", options.exists, options.pathEnv) !== undefined
         : resolveApplicationPath(entry, options, platform) !== undefined,
   }));
+}
+
+/** Reads the icon of an application at a path this module found, or nothing. */
+export type ReadApplicationIcon = (applicationPath: string) => Promise<string | undefined>;
+
+/**
+ * The same catalogue with each installed application's own icon. The path an
+ * icon is read from is the one this module resolves from its fixed list, never
+ * one a window names. A Linux executable carries no icon, so it gets none, and
+ * an icon that cannot be read leaves its application in the list without one.
+ */
+export async function listOpenInApplications(
+  options: DetectionOptions & { readonly readIcon: ReadApplicationIcon },
+): Promise<ReadonlyArray<OpenInApplicationDescriptor>> {
+  const platform = options.platform ?? "darwin";
+  const applications = detectOpenInApplications(options);
+  if (platform === "linux") return applications;
+  return Promise.all(
+    applications.map(async (application) => {
+      const entry = OPEN_IN_APPLICATIONS.find((candidate) => candidate.id === application.id);
+      const path =
+        entry === undefined ? undefined : resolveApplicationPath(entry, options, platform);
+      if (path === undefined) return application;
+      const icon = await options.readIcon(path).catch(() => undefined);
+      return icon === undefined ? application : { ...application, icon };
+    }),
+  );
+}
+
+/** The part of Electron's `NativeImage` an icon is read through. */
+interface IconImage {
+  readonly isEmpty: () => boolean;
+  readonly toDataURL: (options?: { readonly scaleFactor?: number }) => string;
+}
+
+/**
+ * Reads application icons once each: a window asks for the list every time
+ * Environment opens, and an installed application's icon does not change while
+ * Octant runs. Twice the drawn size, so it stays sharp on a dense screen.
+ */
+export function applicationIconReader(
+  getFileIcon: (path: string) => Promise<IconImage>,
+): ReadApplicationIcon {
+  const known = new Map<string, Promise<string | undefined>>();
+  return (path) => {
+    const read =
+      known.get(path) ??
+      getFileIcon(path).then(
+        (image) => (image.isEmpty() ? undefined : image.toDataURL({ scaleFactor: 2 })),
+        () => undefined,
+      );
+    known.set(path, read);
+    return read;
+  };
 }
 
 export async function launchOpenInApplication(options: {

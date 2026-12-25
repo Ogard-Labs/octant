@@ -17,6 +17,31 @@ let shellHost: HTMLElement | null = null;
  * unseen under it.
  */
 export const PANE_TOOL_OPENED_EVENT = "octant-pane-tool-opened";
+
+/**
+ * Sent when the person asks to move the thread to another computer from
+ * outside Environment (the thread's menu, the palette, the composer's notice).
+ * The move's controls stand in the folder row's fold, so the panel opens the
+ * fold and hands them the keyboard.
+ */
+export const THREAD_MOVE_ASKED_EVENT = "octant-thread-move-asked";
+
+/**
+ * Sent up from one of the card's rows when Escape is pressed there. The rows
+ * belong to the thread's page and only stand in the card, so their keys reach
+ * the card's own handler in some of its places and not in others.
+ */
+export const ENVIRONMENT_DISMISS_EVENT = "octant-environment-dismiss";
+
+/**
+ * Whether Escape pressed here belongs to a form in the card. Closing the card
+ * would take what the person has typed with it, also from a button that stands
+ * beside the field.
+ */
+export function escapeStaysInForm(target: Element): boolean {
+  return target.closest("form, input, textarea, select, [contenteditable='true']") !== null;
+}
+
 let threadHost: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 

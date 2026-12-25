@@ -8,6 +8,7 @@ import type {
 import type {
   CodeCheckTarget,
   CodeCommand,
+  CodeFailure,
   CodeThread,
   CodeThreadId,
 } from "@octant/contracts/code";
@@ -19,6 +20,25 @@ export function findCodeThread(
   threadId: CodeThreadId,
 ): CodeThread | undefined {
   return threads?.find((thread) => String(thread.id) === String(threadId));
+}
+
+/**
+ * A window changes only the threads of the Projects it shows. The sidebar lists
+ * every Project's, so this says how to bring the thread's Project into reach.
+ */
+export const OUTSIDE_WINDOW_WORDS =
+  "This window isn’t showing the thread’s Project. Open the thread, then try again.";
+
+/** What a row says when the host refused its change. */
+export function restRefusalWords(
+  command: CodeCommand,
+  failure: Pick<CodeFailure, "category" | "message"> | undefined,
+): string {
+  // Waiting for checks asks for a person as well, and the host says so itself.
+  if (failure?.category === "unauthorized" && command.kind !== "snooze-code-thread-until-checks") {
+    return OUTSIDE_WINDOW_WORDS;
+  }
+  return failure?.message ?? "This computer could not change this thread.";
 }
 
 export function renameCodeThread(thread: CodeThread, title: string): CodeCommand {

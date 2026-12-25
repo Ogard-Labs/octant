@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,12 +17,18 @@ import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ChevronLeft, EnvironmentCard, Pin, PinOff, X } from "../ui/icons";
-import { PANE_TOOL_OPENED_EVENT, useEnvironmentCardHost } from "./environmentCardHost";
+import {
+  ENVIRONMENT_DISMISS_EVENT,
+  escapeStaysInForm,
+  PANE_TOOL_OPENED_EVENT,
+  useEnvironmentCardHost,
+} from "./environmentCardHost";
 import { holdEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { environmentWidths } from "./rightUtilityDockModel";
-import { THREAD_FOOT, useComposerClearance } from "./useComposerClearance";
+import { useBehindSettings } from "./SettingsStage";
+import { useComposerClearance } from "./useComposerClearance";
 import { useSidebarDrawerViewport } from "./useShellPresentation";
 
 /** Where this device remembers that Environment is pinned to the thread. */
@@ -88,7 +95,8 @@ function usePaneFits(host: HTMLElement | null, minimum: number) {
     if (!pane) return;
     const measure = () => {
       const width = pane.getBoundingClientRect().width;
-      setFits(width === 0 || width >= minimum);
+      // A pane out of sight says nothing: what fitted before still does.
+      if (width > 0) setFits(width >= minimum);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -109,6 +117,8 @@ export type EnvironmentStand = "apart" | "lent" | "covering";
 export interface FloatingEnvironmentProps {
   /** What the card holds: Environment's panel. */
   readonly children: ReactNode;
+  /** One quiet line at the card's foot, such as a draft's that nothing has started. */
+  readonly note?: string | undefined;
   /** An open side column can lend its space without closing any tool. */
   readonly tools?: "empty" | "busy" | undefined;
   /** Tells the panel when Environment takes its column, and when it leaves it. */
@@ -118,11 +128,16 @@ export interface FloatingEnvironmentProps {
 }
 
 /**
- * The title and both actions stay mounted while the active thread's details
- * arrive or change. Keeping them outside the scroll area preserves keyboard
- * focus and leaves Close within reach on short panes.
+ * Environment's card. Beside the thread it is only as tall as what it holds
+ * and draws no title bar: its own rows say what it is, and Pin and Close end
+ * its last row, where the panel's Add menu stands. Pinned as a column, over
+ * the thread and in the side panel it keeps the header every such panel has.
+ * Either way Pin and Close stay mounted outside the scroll area while the
+ * thread's details arrive or change, so they keep the keyboard and stay within
+ * reach on a short pane.
  */
 export function FloatingEnvironment(props: FloatingEnvironmentProps) {
+  const covered = useBehindSettings();
   const place = useEnvironmentCardHost();
   // Home still uses the shell's floating slot for its gallery. An inspector
   // without a pane of its own belongs in the stage grid instead.
@@ -160,7 +175,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     placement === "thread" && host?.classList.contains("workspace-pane__environment") === true;
   const phone = useSidebarDrawerViewport();
   const cardRef = useRef<HTMLElement | null>(null);
-  const clearance = useComposerClearance(cardRef, sheet, paneOf, THREAD_FOOT);
+  const clearance = useComposerClearance(cardRef, sheet, paneOf);
   const back = useRef<HTMLButtonElement>(null);
   const [returnsTo, setReturnsTo] = useState("thread");
   useLayoutEffect(() => {
@@ -182,6 +197,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     return () => observer.disconnect();
   }, [host, placement]);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const pinButton = useRef<HTMLButtonElement>(null);
+  const pressedPin = useRef(false);
   const previousPlacement = useRef(placement);
   const previousFocus = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -204,6 +221,13 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       closeButton.current?.focus({ preventScroll: true });
     previousPlacement.current = placement;
   }, [placement, maximized, host]);
+  // Pinning moves Pin between the card's foot and its header; the press keeps
+  // the keyboard on it.
+  useLayoutEffect(() => {
+    if (!pressedPin.current) return;
+    pressedPin.current = false;
+    pinButton.current?.focus({ preventScroll: true });
+  }, [pinnedHere]);
   function close() {
     const target = previousFocus.current;
     props.onClose();
@@ -213,6 +237,13 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       if (target?.isConnected) target.focus({ preventScroll: true });
     });
   }
+  const dismiss = useEffectEvent(close);
+  useEffect(() => {
+    if (card === null) return;
+    const onDismiss = () => dismiss();
+    card.addEventListener(ENVIRONMENT_DISMISS_EVENT, onDismiss);
+    return () => card.removeEventListener(ENVIRONMENT_DISMISS_EVENT, onDismiss);
+  }, [card]);
   const onClose = props.onClose;
   useEffect(() => {
     if (placement !== "thread") return;
@@ -241,6 +272,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     };
   }, [card, host, pinnedHere, placement, maximized]);
 
+  const floating = placement === "column" && !pinnedHere;
   const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const controls = (
     <>
@@ -251,7 +283,9 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
             className="floating-environment__control text-muted-foreground"
             icon={pinnedHere ? PinOff : Pin}
             label={pinLabel}
+            ref={pinButton}
             onClick={() => {
+              pressedPin.current = true;
               setPinned((current) => {
                 const next = !current;
                 writeEnvironmentPinned(next);
@@ -273,12 +307,15 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       )}
     </>
   );
+  const note =
+    props.note === undefined ? null : <p className="floating-environment__note">{props.note}</p>;
   const element = (
     <section
       aria-label="Environment"
       className="floating-environment"
       data-pinned={pinnedHere ? "true" : undefined}
       data-placement={placement}
+      hidden={covered || undefined}
       ref={(node) => {
         cardRef.current = node;
         setCard(node);
@@ -287,7 +324,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         // A menu or a dialog opened from the card is portalled out of it but
         // still bubbles through React: its Escape is its own to handle.
-        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+        if (!(event.target instanceof Element)) return;
+        if (!event.currentTarget.contains(event.target) || escapeStaysInForm(event.target)) return;
         event.preventDefault();
         // Restoring a sheet can reinstall its document listener during this keydown.
         event.stopPropagation();
@@ -306,13 +344,17 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
             }
       }
     >
-      <header className="floating-environment__controls">
-        <h2 className="floating-environment__title">
-          <EnvironmentCard aria-hidden="true" size={16} />
-          Environment
-        </h2>
-        {controls}
-      </header>
+      {floating ? (
+        <h2 className="visually-hidden">Environment</h2>
+      ) : (
+        <header className="floating-environment__controls">
+          <h2 className="floating-environment__title">
+            <EnvironmentCard aria-hidden="true" size={16} />
+            Environment
+          </h2>
+          {controls}
+        </header>
+      )}
       {/* The sheet leaves the thread in view beside it, except on a phone,
           where it is as wide as the window and Back stands in for the header's
           Close. The side panel keeps its tabs over Environment. There the
@@ -326,7 +368,18 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
           <span role="status">{pending > 0 ? `${String(pending)} pending` : null}</span>
         </div>
       )}
-      <div className="floating-environment__body">{props.children}</div>
+      <div className="floating-environment__body">
+        {props.children}
+        {floating ? null : note}
+      </div>
+      {!floating ? null : (
+        <footer className="floating-environment__foot">
+          {/* ThreadEnvironmentPanel draws its Add menu here. */}
+          <div data-octant-environment-foot />
+          {note}
+          {controls}
+        </footer>
+      )}
       {/* Pinned as the pane's column, the card is where the thread's Browser
           picture-in-picture cards dock, under the sections and always in view. */}
       {pinnedHere && placement === "column" ? (

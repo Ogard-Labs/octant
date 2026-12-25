@@ -141,7 +141,7 @@ darker sidebar, with crisp dark ink.
 | Role                   | CSS variable                 | Dark      | Light     | Use                                                                                                                                                                 |
 | ---------------------- | ---------------------------- | --------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Application background | `--octant-app-background`    | `#0e0e0f` | `#f8f8f7` | Page ground of standalone pages; painted as the page's colour                                                                                                       |
-| Sidebar                | `--octant-sidebar(-opaque)`  | `#0b0b0c` | `#f2f2f0` | The sidebar's ground: the rail, the thread list and Settings' navigation                                                                                            |
+| Sidebar                | `--octant-sidebar(-opaque)`  | `#0b0b0c` | `#f2f2f0` | The sidebar's ground: the rail and the thread list                                                                                                                  |
 | Workspace              | `--octant-workspace`         | `#121214` | `#ffffff` | Reading surface; the source of the page's colour, and that colour itself under Glass                                                                                |
 | Floating               | `--octant-floating`          | `#1b1b1e` | `#fcfcfb` | Editor widgets and explicit floating colour overrides                                                                                                               |
 | Control                | `--octant-control`           | `#222226` | `#f0f0ef` | Quiet control fill, secondary button                                                                                                                                |
@@ -276,13 +276,13 @@ captions at or above 4.5:1 across the built-in presets.
 **Washes.** Interior state is a share of the ink, so it lands at the same
 weight on any fill and on glass:
 
-| Token                               | Value               | Use                                                            |
-| ----------------------------------- | ------------------- | -------------------------------------------------------------- |
-| `--oct-wash-hover`                  | ink 4.5% (oklab)    | A pointed-at row in the sidebar, rail, Settings rail and lists |
-| `--oct-wash-selected`               | ink 9.5% (oklab)    | The row a list is showing; the rail's current face             |
-| `--oct-wash-pressed`                | ink 12.5% (oklab)   | A row or rail face under a pointer held down                   |
-| `--oct-fill-4` / `-3` / `-2` / `-1` | ink 4 / 6 / 8 / 14% | Tile faces, chips, a count badge                               |
-| `--oct-fg-soft`                     | ink 7%              | A chip's resting fill                                          |
+| Token                               | Value               | Use                                                       |
+| ----------------------------------- | ------------------- | --------------------------------------------------------- |
+| `--oct-wash-hover`                  | ink 4.5% (oklab)    | A pointed-at row in the sidebar, rail, Settings and lists |
+| `--oct-wash-selected`               | ink 9.5% (oklab)    | The row a list is showing; the rail's current face        |
+| `--oct-wash-pressed`                | ink 12.5% (oklab)   | A row or rail face under a pointer held down              |
+| `--oct-fill-4` / `-3` / `-2` / `-1` | ink 4 / 6 / 8 / 14% | Tile faces, chips, a count badge                          |
+| `--oct-fg-soft`                     | ink 7%              | A chip's resting fill                                     |
 
 **Status.** Status roles pair a surface with its text; never rely on hue alone.
 
@@ -336,7 +336,8 @@ settled yet on the Board and in the Inbox, whose heading says so
 ([what Finished means](docs/design/workspace.md#what-finished-means)).
 
 A run adds words a thread has no use for: Queued, Starting, Interrupted,
-Cancelled, Stopped and Skipped, and a worker adds Idle and In review, and shows
+Cancelled, Stopped and Skipped, and a worker adds Idle and In review, says Failed
+wherever it is listed when its latest turn failed, and shows
 Settled with a plain check in the neutral tone.
 A run the host paused until the person answers keeps the pause glyph in the held
 tone. A list cut into groups draws them in the domain policy's order, Needs you,
@@ -533,9 +534,8 @@ under the floor.
   glass already carries for labels. A sidebar that is see-through on its own has no
   second coat, so its secondary ink holds 3.04:1 in dark at the default opacity and
   5.11:1 in light.
-- The composer's notices read their second line and meta in the text ink for the
-  same reason; a card that asks keeps an opaque decision surface with readable
-  labels.
+- A card that asks, and the one-line pill at a thread's foot, keep an opaque
+  decision surface with readable labels.
 
 - What the arithmetic cannot say is looked at in the packaged app, on a white and
   a black desktop: that primary, secondary and muted text hold 4.5:1 over the
@@ -547,26 +547,25 @@ over the window's grounds. The writing surface has a neutral tint of its own. It
 a blur, but its legibility also depends on the fade beneath it because a
 transparent desktop window can skip that blur.
 
-| Surface                                                                     | Opaque window                                                                                                                                        | Window glass                                                                                                  | Reduced transparency / increased contrast                             |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Rail, thread list                                                           | the sidebar's ground                                                                                                                                 | clear on the sidebar's see-through ground                                                                     | the sidebar's ground, opaque                                          |
-| The stage: panes, tiles, bottom panel                                       | the page's colour; pane line ink 9% (dark), 14% (light)                                                                                              | clear on the page's see-through ground; pane line ink 12%                                                     | the page's colour, opaque (strong pane line under increased contrast) |
-| In-page card (`octant-card`: `OctantCard`, callout, pull-request page card) | opaque card surface, inset hairline, the depth the person chose, no blur                                                                             | the same                                                                                                      | the float, opaque (strong outline under increased contrast)           |
-| Settings group                                                              | ink 2% + hairline                                                                                                                                    | ink 2% + hairline                                                                                             | ink 2% + hairline                                                     |
-| Grouped Board lane (status lanes rest on the page)                          | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                        | ink 3% mixed into the page colour                                     |
-| Control fill, chip, segmented track                                         | control roles                                                                                                                                        | ink 7%, 11% hover, 15% pressed; chosen ink 12%                                                                | control roles                                                         |
-| Outline button                                                              | no fill, its hairline alone                                                                                                                          | ink 4%, the card step                                                                                         | no fill (strong border under increased contrast)                      |
-| Composer box                                                                | neutral tint over blur (42% at 9px in a thread, 64% at 18px on start), inset hairline and resting shadow                                             | same tint and fallback fade                                                                                   | opaque tint, stronger edge under increased contrast                   |
-| Person's message (bubble)                                                   | ink 6% mixed into the page, no hairline                                                                                                              | ink 4%, no blur                                                                                               | ink 6% mixed into the page; strong border under increased contrast    |
-| Card that asks (approval, question, sign-in, proposal)                      | opaque `--octant-decision-surface`, one hairline, no blur                                                                                            | same opaque surface                                                                                           | strong edge under increased contrast                                  |
-| Composer notice                                                             | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app; hairline outline, float shadow | with no ground, the 7% ink step in the workspace colour at 50%, no blur; over a ground, float at 96%, no blur | opaque float, strong border                                           |
-| Menu, popover, select, combobox, palette, typeahead, widget gallery         | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
-| Hover card                                                                  | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app                              | opaque float, no blur                                                                                         | opaque float, no blur                                                 |
-| Tour card                                                                   | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app                                 | float at 96%, no blur                                                                                         | opaque float, no blur                                                 |
-| Toast                                                                       | opaque float (`.toast` sets `--octant-float-glass` to `--octant-float`)                                                                              | opaque float                                                                                                  | opaque float                                                          |
-| Dialog, Settings' narrow drawer                                             | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)                                          | solid opaque float (`--octant-float`), no blur over dimmed window                                             | opaque float                                                          |
-| Tooltip                                                                     | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                                                        | the same                                                                                                      | the same                                                              |
-| A float opened from inside another float                                    | the float mixed 5% with white (`--octant-float-over`), `--oct-hairline-strong`                                                                       | the same                                                                                                      | the same                                                              |
+| Surface                                                                     | Opaque window                                                                                                           | Window glass                                                      | Reduced transparency / increased contrast                             |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Rail, thread list                                                           | the sidebar's ground                                                                                                    | clear on the sidebar's see-through ground                         | the sidebar's ground, opaque                                          |
+| The stage: panes, tiles, bottom panel                                       | the page's colour; pane line ink 9% (dark), 14% (light)                                                                 | clear on the page's see-through ground; pane line ink 12%         | the page's colour, opaque (strong pane line under increased contrast) |
+| In-page card (`octant-card`: `OctantCard`, callout, pull-request page card) | opaque card surface, inset hairline, the depth the person chose, no blur                                                | the same                                                          | the float, opaque (strong outline under increased contrast)           |
+| Settings group                                                              | ink 2% + hairline                                                                                                       | ink 2% + hairline                                                 | ink 2% + hairline                                                     |
+| Grouped Board lane (status lanes rest on the page)                          | ink 3% mixed into the page colour                                                                                       | ink 3%                                                            | ink 3% mixed into the page colour                                     |
+| Control fill, chip, segmented track                                         | control roles                                                                                                           | ink 7%, 11% hover, 15% pressed; chosen ink 12%                    | control roles                                                         |
+| Outline button                                                              | no fill, its hairline alone                                                                                             | ink 4%, the card step                                             | no fill (strong border under increased contrast)                      |
+| Composer box                                                                | neutral tint over blur (42% at 9px in a thread, 64% at 18px on start), inset hairline and resting shadow                | same tint and fallback fade                                       | opaque tint, stronger edge under increased contrast                   |
+| Person's message (bubble)                                                   | ink 6% mixed into the page, no hairline                                                                                 | ink 4%, no blur                                                   | ink 6% mixed into the page; strong border under increased contrast    |
+| Card that asks, and the pill at a thread's foot                             | opaque `--octant-decision-surface`, one hairline, no blur                                                               | same opaque surface                                               | strong edge under increased contrast                                  |
+| Menu, popover, select, combobox, palette, typeahead, widget gallery         | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app | opaque float, no blur                                             | opaque float, no blur                                                 |
+| Hover card                                                                  | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser, opaque float without blur in the desktop app | opaque float, no blur                                             | opaque float, no blur                                                 |
+| Tour card                                                                   | float at 90% (dark) / 94% (light) over `--octant-float-blur` in a browser; float at 96%, no blur, in the desktop app    | float at 96%, no blur                                             | opaque float, no blur                                                 |
+| Toast                                                                       | opaque float (`.toast` sets `--octant-float-glass` to `--octant-float`)                                                 | opaque float                                                      | opaque float                                                          |
+| Dialog                                                                      | solid opaque float (`--octant-float`, `--oct-hairline-strong` outline, `--octant-shadow-dialog` on dialogs)             | solid opaque float (`--octant-float`), no blur over dimmed window | opaque float                                                          |
+| Tooltip                                                                     | the float, opaque; one line 8px corner, several lines the tooltip card's 16px                                           | the same                                                          | the same                                                              |
+| A float opened from inside another float                                    | the float mixed 5% with white (`--octant-float-over`), `--oct-hairline-strong`                                          | the same                                                          | the same                                                              |
 
 - **Why the density is more than the coat.** The list is what a person reads all
   day, and on the coat alone its ages and captions measured 3.94:1 in dark Subtle
@@ -605,10 +604,9 @@ transparent desktop window can skip that blur.
   top line and a drop) beside cards that wear one outline. The surfaces that
   kept a glass rim after that wear the same outline: the activity
   picture-in-picture (its own drop under it; docked at the foot of a pinned
-  Environment column it keeps the outline alone, flat on that surface), Zen's
+  Environment column it keeps the outline alone, flat on that surface) and Zen's
   panes and bars (one outline
-  at the ink's 20%, their long soft shadow under it) and a composer notice (its
-  soft float shadow under it).
+  at the ink's 20%, their long soft shadow under it).
   None draws a lit inner line or a brighter border, under Glass or anywhere
   else (maintainer request, 2026-12-09).
 - **Why floats are dense on glass.** A frosted menu works over an opaque
@@ -623,26 +621,6 @@ transparent desktop window can skip that blur.
   160 levels bare and 55 under it, so about a third came through. The
   maintainer asked for strong glass; the window cannot draw it, so floats stay
   dense.
-- **Why the composer's notices may be see-through.** They are the one float
-  with nothing behind it to read through (maintainer decision, 2026-11-29: the
-  cards should be slightly see-through). The transcript stops above a
-  notice, so no transcript text lies beneath it. Under Glass
-  with no ground a notice uses the 7% ink wash mixed into the
-  workspace colour at 50%, with no blur and its soft shadow: the
-  glass shows through it at about half the share it shows through the pane.
-  A 7% wash alone was tried first and scored under the line
-  over the coat's bare bound (a white desktop behind dark, a black one behind
-  light, the default level's density): the reason line 4.16:1 in dark
-  Strong and the meta line 3.91:1 in light Strong. At 50% the worst scores are
-  6.30:1 for secondary text (dark Strong), 4.73:1 for meta (light Strong) and
-  4.99:1 for the tile's glyph. No text passes behind a notice, so a spread over
-  text was not measured; were it needed, a fill keeps a 160-level spread to
-  about 20 levels only from about 88% up. Over a ground the notice keeps the
-  dense float (96%, over the reading keep of 82%), so the pattern never runs
-  through its text. With Glass off it stays the dense float too: behind it is
-  only the pane's own colour, and a thinner fill would just grey it. A browser
-  keeps its frosted float. A card that asks keeps its opaque decision fill everywhere, so
-  neither the desktop nor the pattern runs through its reason and meta lines.
 - **Text never sits on a fill that only a blur makes readable.** The desktop
   app's window is transparent on macOS and its renderer draws no backdrop filter
   there, with Glass on or off and in full screen
@@ -654,7 +632,7 @@ transparent desktop window can skip that blur.
   row's card lands on the thread's text, or in a narrow window on the rows
   under its own, and at 96% their words read through its facts. The tour's
   card keeps the dense 96% float without blur. A toast takes the opaque float everywhere: it lands over
-  a thread's text, and at 96% that text still read through it in both themes. Composer notices follow their own rule above.
+  a thread's text, and at 96% that text still read through it in both themes.
   The [composer](#composer-row) lets the background and fading
   conversation show through in either window. Over a ground a person's
   message bubble keeps 84% of its fill. Glass cards and
@@ -676,14 +654,15 @@ transparent desktop window can skip that blur.
   thread and names the empty ones in one line under them. All columns shows
   each lane. Give the selected mode
   a check in the menu. See [Boards](docs/design/workspace.md#boards-and-integrations).
-- **Settings** fills the window with the same two grounds, both opaque: its
-  navigation on the sidebar's and its pages on the page's. No background
-  content shows through, including under Glass. The workspace stays mounted
-  behind the page. See [Full-window Settings](docs/design/settings.md#full-window-settings).
+- **Settings** is a page in the stage, beside the sidebar and the threads: its
+  list and the open page both stand on the page's ground, with one hairline
+  between them. Both are opaque, so nothing shows through, under Glass too. The
+  threads it covers stay mounted. See
+  [Settings beside the threads](docs/design/settings.md#settings-beside-the-threads).
 - **Dialogs** use a solid float, a strong hairline and the dialog shadow.
   A desktop Mac window softens the underlying controls, sidebar, workspace,
   docks and Navigator with 5px blur at 92% opacity. Reduced transparency
-  and increased contrast suppress the blur. Menus, popovers and notices
+  and increased contrast suppress the blur. Menus, popovers and toasts
   retain their own surface treatments.
 - **Zen's panes are clear glass that draws its own ground.** Every pane on
   the desk (a window, the docked browser, a sheet, the dock, the collapsed bar,
@@ -729,8 +708,7 @@ transparent desktop window can skip that blur.
   Increased contrast make every pane opaque with a plain edge (maintainer
   request, 2026-11-30: Zen should look like liquid glass).
 - **Blur stays** where a surface has an opaque page under it: floats on an
-  opaque window, the composer and notice cards over the application
-  ground in a browser, Zen's windows and bars in a browser, the activity
+  opaque window, the composer over the application ground in a browser, Zen's windows and bars in a browser, the activity
   picture-in-picture and the phone's glass. Each keeps the glass floor
   (`--oct-glass-floor`, the page colour at 66%) under its tint, so a photograph
   never carries body text alone.
@@ -871,8 +849,9 @@ interface size.
   next. `--oct-type-section-head` (12px, 500, the meta ink) heads a group of
   rows; `--oct-type-row-label` (14px, 400, the primary ink) names a row. Settings labels use medium weight with secondary ink for explanations.
   `--oct-type-meta` (13px, 400, the meta ink) is the line under or beside it.
-  Environment pairs each group caption with its reading at the meta size,
-  distinguishing the caption by weight (500). Nested headings use the section
+  Environment sets a row's name and its value on one line in the row label role,
+  the name at medium weight and the value in quieter ink; only a second line
+  under a name takes the meta role. Nested headings use the section
   head role. Environment, the sidebar and Settings take these sizes from the role
   and never from a step, and a contract test holds them. Reading text (replies,
   documents) and titles keep their own sizes. _Why:_ before 2026-12-08 those
@@ -964,14 +943,14 @@ interface size; a recipe never names a half step. `--oct-composer-gutter` is
 One scale. This table is the one statement; elsewhere this document names the
 token.
 
-| Token                | Value  | Every use                                                                                                                                                                                                                                                                                                                                                                          |
-| -------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a status chip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners                                   |
-| `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, a card that asks on a Canvas page, an empty state, a well, a person's message                                                                                                                                                                                                                                                          |
-| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card (and a tooltip that wraps to several lines), palette, toast, the guided tour's card, composer popups; the Environment card; a card that asks above the composer; and the in-page card (`octant-card`: `OctantCard`, a callout and composer notice, a pull-request page card) |
-| `--oct-radius-xl`    | 20px   | The composer, a dialog                                                                                                                                                                                                                                                                                                                                                             |
-| `--oct-radius-inset` | 8px    | An object resting inside a container. Thread Board cards use the medium radius on the page.                                                                                                                                                                                                                                                                                        |
-| `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                                                                                                  |
+| Token                | Value  | Every use                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a status chip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners               |
+| `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, a card that asks on a Canvas page, an empty state, a well, a person's message                                                                                                                                                                                                                                      |
+| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card (and a tooltip that wraps to several lines), palette, toast, the guided tour's card, composer popups; the Environment card; a card that asks above the composer; and the in-page card (`octant-card`: `OctantCard`, a callout, a pull-request page card) |
+| `--oct-radius-xl`    | 20px   | The composer, a dialog                                                                                                                                                                                                                                                                                                                                         |
+| `--oct-radius-inset` | 8px    | An object resting inside a container. Thread Board cards use the medium radius on the page.                                                                                                                                                                                                                                                                    |
+| `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons, the one-line pill at a thread's foot, the line of a message from another thread or agent                                                                                    |
 
 - A part inside a control takes the control radius less the padding between
   them, never below 2px (a segmented thumb, a toggle-group item, a field's
@@ -998,9 +977,9 @@ token.
 | 32     | button `lg`, `--oct-nav-row-h`                                                                       | A large button or a navigation row                                                                                                                                                                                                       |
 | 42     | `--oct-pane-header-h`                                                                                | Every header on the stage: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar; the bar of a Canvas and of the Design Studio                                                                             |
 | 44     | `--oct-window-row-h`                                                                                 | The window row: the 2px above the headers and one header, where the rail, the list and every pane body start                                                                                                                             |
-| 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 24px drawing and the mode row beside it                                                                                                                                                                               |
-| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the stage: Settings, the one row of a window 680px wide or narrower                                                                                                                                              |
-| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
+| 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 24px drawing and the mode row beside it; the pill at a thread's foot                                                                                                                                                  |
+| 44     | `--oct-toolbar-h`                                                                                    | The one row of a window 680px wide or narrower                                                                                                                                                                                           |
+| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target                                                                                                                                                                                          |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
 at the 14px default root) so they grow with the interface size. They were
@@ -1142,7 +1121,7 @@ fetched, never emoji.
 | `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the page's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The line between the sidebar and the stage, and every pane divider on the stage                                      |
 | `--oct-hairline`         | ink 8% (oklab)                                                                                                                                                                  | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state             |
 | `--oct-hairline-strong`  | ink 13% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble and a card that asks above the composer) |
-| `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                  |
+| `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A card's lit rows and a section's inner rule                                                                         |
 | `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, a hovered divider, the rule beside reasoning                                                       |
 | `--octant-float-line`    | float mixed with 10% strong ink (sRGB)                                                                                                                                          | A rule inside a floating surface                                                                                     |
 
@@ -1190,7 +1169,7 @@ card, and round the stage, added a second description of the same order.
 | `--octant-shadow-pop`        | `0 16px 40px -14px rgb(0 0 0 / 70%)`                                      | `0 16px 40px -14px rgb(16 24 40 / 28%)`                                       | Every floating surface, under its hairline outline                                         |
 | `--octant-shadow-card-float` | `inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%)` | `inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%)` | The cards that ask above the composer (`none` under increased contrast and forced colours) |
 | `--octant-shadow-overlay`    | `0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px -12px rgb(0 0 0 / 70%)`    | `0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%)`        | A small float drawn by a feature (tooltip card)                                            |
-| `--oct-shadow-float`         | `0 6px 24px -10px rgb(0 0 0 / 30%)`                                       | `0 4px 18px -6px` ink 7%                                                      | A picker pinned to the composer, a notice card                                             |
+| `--oct-shadow-float`         | `0 6px 24px -10px rgb(0 0 0 / 30%)`                                       | `0 4px 18px -6px` ink 7%                                                      | The side panel's sheet, Design Studio's bars                                               |
 | `--oct-shadow-rest`          | `0 2px 12px -6px rgb(0 0 0 / 30%)`                                        | `0 2px 12px -6px` ink 7%                                                      | The composer's box: the float's ink, closer and shorter                                    |
 | `--octant-shadow-hairline`   | `0 0 0 1px var(--octant-border)`                                          | the same                                                                      | A ring where an outline cannot be used                                                     |
 
@@ -1368,13 +1347,12 @@ keeps the last valid palette and shows the failing pair in Settings.
 
 **Density.** The three settings change row heights and padding.
 
-| Value                           | Comfortable | Compact | Spacious |
-| ------------------------------- | ----------- | ------- | -------- |
-| `--oct-nav-row-h`               | 32px        | 28px    | 36px     |
-| Settings row minimum            | 52px        | 44px    | 60px     |
-| Environment row                 | 32px        | 32px    | 32px     |
-| `--oct-thread-gutter`           | 40px        | 32px    | 48px     |
-| Composer prompt padding (block) | 12px        | 8px     | 16px     |
+| Value                 | Comfortable | Compact | Spacious |
+| --------------------- | ----------- | ------- | -------- |
+| `--oct-nav-row-h`     | 32px        | 28px    | 36px     |
+| Settings row minimum  | 52px        | 44px    | 60px     |
+| Environment row       | 32px        | 28px    | 36px     |
+| `--oct-thread-gutter` | 40px        | 32px    | 48px     |
 
 Controls stay 20 / 24 / 28 / 32px and every type role keeps its size; a larger
 or smaller interface is the interface size, not density.
@@ -1397,7 +1375,7 @@ the tokens in `octant.css`; what each region holds is in
 | `--oct-sheet-top`     | 2px                    | What stands above the stage's headers, in the page's own colour, so they share a line with the window's controls |
 | `--oct-pane-header-h` | 42px                   | Every header on the stage                                                                                        |
 | `--oct-window-row-h`  | 44px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                |
-| `--oct-toolbar-h`     | 44px                   | A header that is not on the stage (Settings), and the one row of a window 680px wide or narrower                 |
+| `--oct-toolbar-h`     | 44px                   | The one row of a window 680px wide or narrower                                                                   |
 | `--oct-rail-w`        | 46px                   | The icon rail                                                                                                    |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
@@ -1669,8 +1647,7 @@ ring. Hover and focus identify the bot and state, with a count for waiting
 requests. The account stays circular. Its card names the account, remaining
 usage and next reset when reported.
 
-**The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
-saved width. It starts under the window row, at y 44, and holds none of the
+**The sidebar.** 280px by default, resizable (220 to 420px). It starts under the window row, at y 44, and holds none of the
 window's controls. Its head holds the actions and saved views described above. The list ends with its own
 rows and no strip under them: the app's name stands in Settings, Keyboard
 shortcuts is a Settings page, and Settings leads the account menu (maintainer
@@ -1806,16 +1783,23 @@ empty tool column first, otherwise reserving room beside the thread where
 it fits. In a tool column it stands under the panel's own bar, whose tabs, **+**
 and toggles stay, square and with no outline of its own: a rounded outline is for
 what floats over something else, and one plain line divides what stands side by
-side. Its rows keep about 360px in whatever column it stands, since a value half a
-screen from its label is hard to read across; on a phone they fill the sheet.
+side. Its rows stop at a phone's whole width, about 430px, in whatever column it
+stands, since a value half a screen from its label is hard to read across; on a
+phone they fill the sheet.
 Decisions, drafts and running tools stay intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
 
-The Environment header keeps Pin and Close in view above the scrolling
-groups. Beside a thread, unpinned it is a card clear of the pane's edges and
-as tall as its content; pinned it is a full-height column on the pane line.
-Section headings, 32px rows and inset rules share 20px edges.
-A 16px glyph leads each row. Secondary details end on the trailing edge.
-Menus have a chevron. Tool shortcuts use the selected tool's icon accent.
+Environment keeps Pin and Close in view outside its scrolling
+rows. Beside a thread, unpinned it is a card clear of the pane's edges and
+as tall as its content, with no title bar: its rows say what it is, and Pin and
+Close end the last one. Pinned it is a full-height column on the pane line, under
+a header that names it, as it is in the side panel and the sheet.
+Its rows have the navigation row's height and share 16px edges with the inset
+hairlines between its four parts, which draw no captions.
+A 16px glyph leads each row. Values and 28px buttons end on the trailing edge.
+A row that opens a list of values has a chevron. The one picture in it is an
+installed application's own icon, beside **Open in**, read by the desktop app
+from this computer; Octant ships no other company's icon and draws its own glyph
+where there is none to read.
 See [Environment](docs/design/workspace-presentation.md#environment-tool)
 for grouping and [the dock](docs/design/workspace-presentation.md#right-dock-and-bottom-panel)
 for focus and dismissal.
@@ -1824,7 +1808,7 @@ for focus and dismissal.
 
 | At or below | What changes                                                                                                                                                                                                                                                                                                                                           |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 960px       | The right dock is a sheet docked to the stage's right edge, above the composer, holding one tool (no backdrop; Escape inside it closes it); the bottom panel is unavailable; the sidebar stops resizing; no icon rail shows; Settings uses its drawer.                                                                                                 |
+| 960px       | The right dock is a sheet docked to the stage's right edge, above the composer, holding one tool (no backdrop; Escape inside it closes it); the bottom panel is unavailable; the sidebar stops resizing; no icon rail shows.                                                                                                                           |
 | 680px       | The sidebar is an overlay drawer over a scrim (starts closed, closes on Escape, an outside tap or a choice); the workspace is one flat stage on the page's ground with no line or rail; one 44px row (`--oct-toolbar-h`) over it holds the window's controls and the actions, and the drawer opens under that row; pane headers drop the Project step. |
 
 Inside a surface, layouts reflow at `--oct-bp-lg` 920px, `--oct-bp-md` 720px and
@@ -2074,9 +2058,8 @@ is costly to render mounts only while open.
   `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 38% light);
   viewport padding 24px; at `--oct-z-floating`.
 - **Backdrop.** Every dialog dims the page with its scrim, also when it opens
-  over Settings or a sheet (which are dialogs themselves; the library draws no
-  backdrop for a nested dialog unless asked, so a dialog there once dimmed
-  nothing). A dialog opened from another dialog adds no second scrim.
+  over a sheet (which is a dialog itself; the library draws no backdrop for a
+  nested dialog unless asked, so a dialog there once dimmed nothing). A dialog opened from another dialog adds no second scrim.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
@@ -2221,10 +2204,9 @@ is costly to render mounts only while open.
   `--octant-shadow-pop`, 4px below its trigger, at `--oct-z-popup`; at most
   `--oct-menu-max-w` (360px) wide and no taller than the room the window leaves
   it, scrolling its rows past that; a menu from a row as wide as its pane opens
-  at the row's end, `alignOffset` in by the row's inset (the Environment
-  branch row's menu stands under its kind, not over the rows below the pane's
-  leading edge: aligned to the pane's own edge it left no room inside the
-  window's margin and turned back to the start); group label 24px in the navigation group
+  at the row's end, `alignOffset` in by the row's inset (aligned to the pane's
+  own edge it left no room inside the window's margin and turned back to the
+  start); group label 24px in the navigation group
   role; separator one hairline with 4px around; check 14px at the row's end.
   A choice row is one line, 28px: the name, then its description in the menu
   detail on the same line, then the check on the chosen one, on three columns
@@ -2575,22 +2557,15 @@ is costly to render mounts only while open.
   basis) and wrap there, so a long sentence in a narrow column never drops
   under its icon. The tone is one property, `--callout-tone`: the
   16px icon in the tone's ink and nothing else, with no dot behind it, so no
-  tone tints the fill or the edge. A second part of the
-  message (a reset time) is the secondary ink (`.callout__second`); the action is
-  a small secondary button at the trailing edge. A notice above the composer and
-  one in a thread column stand with the
-  [cards above the composer](#cards-above-the-composer) but not in their stack,
-  because a notice asks nothing: as wide as the box, 12px by 16px inside, the
-  tone's 16px icon on a 28px tile (the tone at 16%, so a neutral notice's tile
-  is a plain ink wash), lifting on `--oct-shadow-float`
-  and entering with a fade and a 4px rise over `--oct-motion-base`, none
-  under reduced motion. Several notices stack 8px apart.
+  tone tints the fill or the edge. The action is a small secondary button at the
+  trailing edge. What a composer has to say is not an alert but
+  [the composer's pill](#the-composers-pill).
 - **Row layout.** `layout="row"` is a notice inside a dock tool or pane: one
   quiet line at the panel's 12px inset with no fill, no outline and no card. The
   tone's 16px icon is the only colour, the sentence is the secondary ink, and an
   action (a ghost or secondary small button) follows the words and wraps under
   them when there is no room. A notice in a panel is always this layout; the
-  card is for the thread column and the composer. Words are for the person: a
+  card is for a page. Words are for the person: a
   host message written for an agent (a call to make, a profile to pass) is
   mapped to one short sentence and an action ("This Private page expired." with
   Open again; a page that did not load names its address and the likely reason,
@@ -2795,7 +2770,10 @@ field with a 16px leading glyph and no border; rows (`.octant-popover-option`)
 are the 28px menu row with trailing detail in meta ink; group headings
 (`.octant-popover-group`) 12px medium meta; status lines
 `.octant-popover-empty`. A popup is capped to the room on its side and only its
-list scrolls; add actions stay pinned under the list.
+list scrolls; add actions stay pinned under the list. A popup opened from a
+composer, menus among them, stays inside the pane that composer stands in, so it
+covers neither the thread sidebar nor the other thread of a split. A pane under
+480px has no such room: the popup takes what it lacks at the pane's end first.
 The Project popup is built on the popover and is as tall as its content, with no
 reserved room (the GitHub view alone keeps a floor). Its search field appears only
 with more than seven Projects; with none it is one quiet "No Projects yet" line over
@@ -2962,17 +2940,24 @@ ask once each, in order.
 
 ### Composer row
 
-Every composer (a start screen or a thread, in Chat, Work and Code) is one
-unified two-row box at the reading measure; in a split every composer takes the
-narrowest pane's width.
+Every composer (a start screen or a thread, in Chat, Work and Code, Navigator,
+Zen, Side Chat and a subagent's thread) is one box at the reading measure; in a
+split every composer takes the narrowest pane's width. The box is a field of one
+line to write in, a hairline, and a strip that says where the thread runs and
+how: 52px, 1px and 36px, so 89px at rest (maintainer decision, 2026-12-23; it
+replaces the two-line prompt of 2026-12-20, the row of Project and branch above
+the prompt on start screens of 2026-12-11, and the row under the box). A thread
+that is held, moving or read-only has no strip, and neither has a composer with
+nothing to say in it (a subagent's).
 
 - **The box** is a neutral glass writing surface. The tint
   follows the workspace, mixed with 6.2% white in dark and 90% in light.
   In a thread it covers 42% of a 9px blur with 140% saturation. A start
-  composer with a top context row uses 64% tint over an 18px blur at 110%
+  composer uses 64% tint over an 18px blur at 110%
   saturation so moving artwork stays soft behind the writing line. Pictures stay visible
   through the prompt with a denser coat under the controls. Unobstructed
-  transcripts fade beneath the field while scrolling. A pending decision,
+  transcripts fade beneath the field while scrolling and are gone before the
+  strip, whose words never stand on them. A pending decision,
   queue, handoff or visible progress row stops the overlap. Engines without
   filter support keep the opaque tint and skip the
   blur. A 1px inset hairline and `--oct-shadow-rest` separate the prompt
@@ -2980,20 +2965,23 @@ narrowest pane's width.
   Reduced transparency, increased contrast, forced colours and engines
   without backdrop filters use an opaque surface. Increased contrast and
   forced colours clear the shadow and strengthen the edge.
-  The box keeps `--oct-radius-xl` (20px) at every height, with a full-width
-  prompt above the controls. [Cards above the composer](#cards-above-the-composer)
+  The box keeps `--oct-radius-xl` (20px) at every height, and the hairline
+  under the field turns up at both ends with that same corner, so the field
+  reads as one shape resting on the strip. The strip's ground is
+  `--oct-composer-strip`, a step off the field. [Cards above the composer](#cards-above-the-composer)
   keep their own dense material and 16px corners.
-- **Top row**: the frameless prompt (and any attachment or extension chips above
-  it). Attachments sit in the shared attachment strip, the same in Chat, Work
+- **The field** (`.composer-field`), from the left: the plus, the frameless
+  prompt, the drafts button on a start screen, the microphone, and Send. The
+  controls stay on the prompt's last line as it grows. Attachment and extension
+  chips stand above it. Attachments sit in the shared attachment strip, the same in Chat, Work
   and Code and on a sent message: each chip is a button named "Open <name>"
   with a 16px glyph or thumbnail, 24px tall with an 8px inline inset in a
   composer (where "Remove <name>" follows it) and 32px with a 24px thumbnail
   box on a message
   ([thread view](docs/design/thread-view.md#composer-behavior)). The prompt
   and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (22px at Medium).
-  The empty prompt keeps room for two of those lines (44px at Medium) and grows
-  past them as the person writes, to its present maximum (maintainer decision,
-  2026-12-20: one line read as a field too small to write in). When a follow-up
+  The empty prompt is one of those lines and grows as the person writes, to
+  180px, then scrolls. When a follow-up
   suggestion is shown, its first line stands on the prompt's first line in the
   placeholder ink, led by the 16px suggestion mark (sparkles, in the muted ink)
   and cut at its end; 8px after its last word the hint says what the key does,
@@ -3003,78 +2991,94 @@ narrowest pane's width.
   words in an empty field read as a placeholder unless something says they are
   an offer, and a `Tab` cap at the far end of the line did not read as
   belonging to them).
-- **Bottom bar** (`.composer-row`, inside the box): 28px controls
-  (`--oct-composer-cell`) with 8px corners (`--oct-radius-sm`), inset
-  8px (`--oct-composer-inset`) inside the 20px box (maintainer decision,
-  2026-12-06). Attach is a quiet fill (ink 6%) with a hover step (11%), and
-  Chat's web research toggle rests on the same fill, taking the strong ink and
-  a 1px inset ring when on (a bare globe beside the filled controls was a
-  third look in one row). The
-  microphone is a ghost with a hover fill (8%). Send is the strong ink fill
-  (`--octant-text-strong`) with the page colour as its arrow, resting at a quiet
-  ink-8% fill with secondary ink while nothing is ready to send, and growing to
-  106% on hover (not under reduced motion); Stop takes the same 8px corner shape.
-  While a turn runs and nothing is written, Stop takes Send's place and
-  look; with something written it is a ghost beside Send, even while Send is
-  held for another reason, so the row never holds two filled buttons.
-  - In a narrow composer, shorten the model name before moving Send. Keep
-    the effort bars in place of the level name when space is tight. The
-    provider setup label can shorten to **Set up** while its accessible name
-    stays **Set up a provider**. It is a filled button in a composer. A model row
-    in Settings offers the same words as a `secondary` button at the row's end
-    (`setupVariant`), since one page can hold several. Wrap controls when their
-    targets no longer fit.
-  - Attach opens one menu under quiet captions: **Add to message**, **Thread**
-    and **Draft**. The `/` list is grouped the same way in every composer
-    ([thread view](docs/design/thread-view.md#composer-behavior)).
-  - On a **start screen**, where the thread runs stands in the top context row
-    (the Project chooser with a soft resting fill, branch/Where, Environment
-    when selectable, and "Create from…"). Under the prompt attach, the model
-    and access lead the left side, as under a thread; voice,
-    draft actions and Send anchor the right side. **Saved drafts** opens the picker.
-    Once there is content it becomes an icon beside **Save draft**. When
-    the controls share a narrow row, both actions use icons with accessible
-    names. At phone width reserve a second row for the actions so Send stays
-    in place while typing. Show the action label there when it fits.
-  - Under an **active thread**, attach, the model pill (provider glyph, name,
-    reasoning level, and chevron on a soft resting fill), and the
-    labeled access pill (icon, level name, and chevron on the same resting
-    fill and hover step, since two neighbouring pickers in two looks read as
-    two kinds of control) anchor the left side;
-    the neutral **Outside content** mark (the outside-content glyph in the
-    meta ink, no border and no warning ink; elsewhere it is the 20px status
-    chip, but in the composer row it wears the model pill's face: the cell
-    height, the soft resting fill and the regular weight; only while the thread
-    holds outside content below Full access), the compact context ring once it
-    holds a value (its
-    rounded percentage in its tooltip and name, not beside it), voice, Stop,
-    and Send anchor the right side. Checkout
-    context (server threads) and `ThreadInfo` remain in `.composer-under` only
-    when present.
-  - Chat offers **Model options** only when there is something to choose:
-    Settings define a model pool or the thread already uses one. Without
-    either it opened onto a single disabled switch. It is a menu: each
-    declared option is a row with its choice at the end, and **Use multiple
-    models** is the Access menu's switch row (icon, name, one meta line
-    saying what it does or how many models share the turns, a switch at the
-    end). The row opens the pool's models; the switch turns the pool off at
-    once, or on by asking for them, since a pool of one is none. _Why:_ a grey
-    label beside an outlined button was the only control of its kind among
-    the composer's menus. The unlabelled Web
-    research button keeps only its own cell's width, so the model pill
-    follows it at the row's ordinary gap.
+  The plus and the microphone are 28px ghosts (`--oct-composer-cell`, 8px
+  corners) with a hover fill (8%). Send is a round 32px disc
+  (`--oct-composer-send`) in the strong ink (`--octant-text-strong`) with the
+  page colour as its arrow, resting at a quiet ink-8% fill with secondary ink
+  while nothing is ready to send, and growing to 106% on hover (not under
+  reduced motion). While a turn runs and nothing is written, Stop takes Send's
+  place and look, in the same ink and never red; with something written it is a
+  ghost beside Send, even while Send is held for another reason, so the field
+  never holds two filled buttons.
+  While a dictation records, the microphone is its stop: the 16px square in the
+  danger ink, on the same ghost. While it starts, and while the words are being
+  read, it is a spinner and Send wears its resting look
+  ([A dictation](#a-dictation-in-the-pills-place)). The buttons never give way
+  to a long prompt, which wraps beside them.
+- **The plus** opens one menu under quiet captions: **Add to message**,
+  **Thread** and **Draft**. Everything that is not the message, the place or
+  the model lives there at every width: image generation, the computer a tool
+  works on, Web research with its routing, **Create from…**, **Turn tools off**.
+  A choice of several is a row whose list opens beside it. The `/` list is
+  grouped the same way in every composer
+  ([thread view](docs/design/thread-view.md#composer-behavior)).
+- **The strip** (`.composer-row`, a group named **Where and how the thread
+  runs**) is read, and pressed only to change something. Every control in it is
+  one look: 13px at the regular weight in the meta ink, a 16px glyph, no resting
+  fill and no chevron, with a wash (ink 8%) and the reading ink under the
+  pointer and while what it opens is open. It is inset 8px
+  (`--oct-composer-inset`), so its first glyph stands under the plus.
+  - **At the left, where it runs.** In Code the branch, or the worktree by its
+    own glyph; in Work the folder; in Chat nothing. Pressing it shows that
+    group of the Environment panel; it switches nothing. A thread on a server
+    names the server and folder and has **Git** and **Create pull request**
+    beside it. A start screen has the choices themselves: the Project, where it
+    works (which names the branch), and the computer once there are several.
+    With a Project chosen, **Create from…** stands after them with nothing
+    chosen in it too, since the plus menu alone hid it; at 600px and below it is
+    in the plus menu only, until something is chosen.
+  - **At the right, how it runs.** The model with its provider's mark, the
+    reasoning level on a button of its own, the access level with its word, and
+    the context ring once it holds a value (its rounded percentage in its
+    tooltip and name): 16px across, a glyph's size, with its whole track drawn
+    in a clear ink, so a little use never reads as something loading. Beside another thread a resting pane keeps the ring's
+    place empty, since the figures are for the thread in front, and nothing in
+    the strip moves when the pane is chosen. The level's button opens the model
+    menu with the keyboard on the level; a model without levels has no such
+    button.
+  - **Between them, what is on.** Something turned on in the plus menu stands as
+    a glyph with its name only while it is on, and pressing it ends it or opens
+    it. The neutral **Outside content** mark (only while the thread holds
+    outside content below Full access) and a thread's **Review required** stand
+    there too. When a mark leaves with the keyboard on it, the keyboard goes to
+    the plus.
+  - **Access** is a safety fact: its word stands at every width. **Full access**
+    is the danger ink and the bolt, with a wash of the same ink on hover.
+  - **No provider ready**: **Set up a provider** is the one filled control of the
+    strip, in the model's place. A model row in Settings offers the same words
+    as a `secondary` button at the row's end (`setupVariant`), since one page
+    can hold several.
+  - Chat offers **Model options** in the plus menu only when there is something
+    to choose: Settings define a model pool or the thread already uses one. It
+    is a menu: each declared option is a row with its choice at the end, and
+    **Use multiple models** is the Access menu's switch row (icon, name, one
+    meta line saying what it does or how many models share the turns, a switch
+    at the end). The row opens the pool's models; the switch turns the pool off
+    at once, or on by asking for them, since a pool of one is none.
+- **Narrow composers.** Every rule follows the composer's own width, never the
+  window's. At 600px and below the marks between the two ends are glyphs. At
+  440px and below a thread's strip is still one line: the place keeps its name,
+  cut with an ellipsis where the line is full, and the level is in the model
+  menu. A start screen's strip is two lines there,
+  where the thread will run and then how. The model's name gives way before
+  anything else is cut. Where the pointer is a finger every target is 44px, and
+  the field and the strip grow to suit.
+- **The keyboard** goes through the message first and then the strip: the plus,
+  the prompt, the drafts button, the microphone, Stop or Send, then the strip
+  from the left.
 - **Plan usage pills** (start screens): the [plan usage
   strip](docs/design/start-screen.md#plan-usage-line) sits centered beneath the
   composer (and beneath suggestion chips when shown) as quiet hairline pills
   with a micro remaining bar, keeping the top lip of the composer clean.
-- **Notices** are never in the box: each is the callout's card directly
-  above it, 8px from it and as wide as it, most severe first. Passing progress is
-  one meta line above the notices that takes no layout room. A card that asks
-  is never in the composer either: it stands in the stack above it
+- **What the composer has to say** is never in the box: it is one pill 8px
+  above it, and 8px under it on a start screen
+  ([The composer's pill](#the-composers-pill)). Passing progress is one meta
+  line above the pill that takes no layout room. A card that asks is never in
+  the composer either: it stands in the stack above it
   ([Cards above the composer](#cards-above-the-composer)).
 - **The boundary the next message will cross** (a new session on another
   provider, or a branch's or fork's first) is the transcript's hairline
-  boundary, not a card: it leads the frame, above the queue and the notices,
+  boundary, not a card: it leads the frame, above the queue and the pill,
   16px clear of what follows. A live region of its own says it, so the drawn
   boundary is hidden from assistive technology
   ([Thread view: Context handoffs](docs/design/thread-view.md#context-handoffs)).
@@ -3361,12 +3365,12 @@ The kit is `settings/primitives.tsx`; contents are in
   stays readable closed, and a section holding a remembered approval, refusal
   or removed protection opens by itself. Search and deep links open the fold
   holding their row and focus it (maintainer request, 2026-11-11).
-- **Titlebar**: the shared Settings titlebar has no bottom rule, because the
-  strip it bounded is empty and read as a bar. In the sheet its last control
-  is the sheet's close, in the sheet's top right corner: the glyph as far in
-  from the top as from the right edge, on the line of the rail's title.
-- **Rhythm**: a 32px gutter, 24px between sections, 48px under the last, 12px
-  under a label and under a note.
+- **Top row**: the row over the page is as tall as a pane's header and holds
+  only the Saved mark, with no rule under it and no close: Settings is a page,
+  and Escape, the window's Back or any other place leaves it. Where a page has
+  replaced the list, **Back to Settings** (a ghost arrow) stands before the title.
+- **Rhythm**: a 24px gutter, 20px at a phone's width, 24px between sections, 48px
+  under the last, 12px under a label and under a note.
 - **Actions**: the secondary button; a page's one main action may be primary (a
   setup card's, never an Add in a list); extras ghost; destructive rows last, in their own group. No outline buttons. What
   adds to a list is secondary and the list's last row (`SettingsAddRow`, or
@@ -3376,8 +3380,8 @@ The kit is `settings/primitives.tsx`; contents are in
   a switch, except where on is a review the person goes through first (enabling a
   Browser extension in a profile). A form's **Save** is off until something in it
   has changed, so a Save that can be pressed always has something to save.
-- **Rail**: 16px icons; the open page takes `--oct-wash-selected`, never the
-  theme's selection hue.
+- **The list of pages**: 16px icons on 28px rows; the open page takes
+  `--oct-wash-selected`, never the theme's selection hue.
 - **Buttons**: an action with words is a button with a fill at rest
   (`secondary`, or `ghost` resting on `--oct-fill-4` inside Settings); never
   bare text. Only an action standing in a sentence is text (`variant="link"`):
@@ -3469,10 +3473,11 @@ it, a search field leads, a picture fills it):
   window row and a page head's controls stay uncovered.
 - **Ask or undo.** An act that is held or reversed on this computer runs at once
   and offers **Undo** for five seconds (Archive, Settle, Snooze, Reset theme,
-  Reset all shortcuts). An act that cannot be taken back asks first: something
-  erased, a run or a process ended, a device or an account cut off, or anything
-  sent to another service. A confirm that says the act can be undone is the
-  wrong one of the two.
+  Reset all shortcuts). Archiving the thread in front shows no toast: its
+  composer's pill says it is archived and offers **Restore**. An act that cannot
+  be taken back asks first: something erased, a run or a process ended, a device
+  or an account cut off, or anything sent to another service. A confirm that says
+  the act can be undone is the wrong one of the two.
 - **Host notices** (a failed host restart, a thread that could not be opened
   from the menu bar) stay in that stack until the person dismisses them: they
   are kept apart from the window's single notice slot, so the next notice never
@@ -3481,19 +3486,20 @@ it, a search field leads, a picture fills it):
 - **Thread notices** go with their thread (maintainer request, 2026-12-10): what
   happened in the thread the person is looking at (a link that opened outside
   Octant, a terminal that could not be stopped, a failed command, the Reply
-  detail change) is a notice card or, when it passes by itself, the quiet line,
-  above that thread's composer, in the one tone set (neutral, warning, danger).
-  It uses the composer's notice recipe; the cards that ask are a separate,
-  locked family ([Cards above the composer](#cards-above-the-composer)).
-- **The offer to compact on return** is such a notice, neutral, announced as a
+  detail change) is said by that thread's composer: in [its
+  pill](#the-composers-pill) or, when it passes by itself, on the quiet line,
+  in the one tone set (neutral, warning, danger). The same news about a thread
+  that is not in front is a toast. The cards that ask are a separate, locked
+  family ([Cards above the composer](#cards-above-the-composer)).
+- **The offer to compact on return** is such a message, neutral, announced as a
   status: when the person comes back to a Claude Code thread whose prompt
-  cache has probably expired, it reads "The cache for this thread has expired.
-  Compacting first makes this message and the ones after it cheaper." and
-  holds an `OctantToggleGroup` (**Compact first**, pressed, and **Keep full
-  history**) as its action. It is not a card that asks: a choice is already
-  made, nothing waits on the person, and Send applies it. When the compaction
-  is refused or fails, the same notice turns warning and says why and that the
-  message went with the full history. Its rules and the Settings row that
+  cache has probably expired, the pill reads "Cache expired. Your next message
+  compacts the thread first, which makes it and the ones after it cheaper." with
+  the other choice as its one button (**Keep full history**, then **Compact
+  first**). It is not a card that asks: a choice is already made, nothing waits
+  on the person, and Send applies it. When the compaction is refused or fails,
+  the pill turns warning, "Not compacted", and says why and that the message
+  went with the full history. Its rules and the Settings row that
   turns it off (Compaction → **Claude threads after the cache
   expires**, also per account) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
 - **Questions about the whole app**, such as the quit confirmation, are an
@@ -3508,7 +3514,7 @@ it, a search field leads, a picture fills it):
   the layout, so it covers neither the thread nor a native Browser page. The thread panes dim and stay as
   interactive as they were, and other surfaces dim rather than repeat it.
   When the host answers it says "Reconnected" for a moment. Only a thread on
-  another computer says its own loss, as one `OctantAlert` in its pane, with
+  another computer says its own loss, in its composer's pill, with
   Retry in Chat, Code and Work alike; a pane drawn with no window around it (the remote
   browser client) is not dimmed. The wording is in
   [Thread view](docs/design/thread-view.md#when-the-host-is-out-of-reach).
@@ -3558,26 +3564,53 @@ input, a sign-in and a proposal or offer are one family, drawn on
 composer (maintainer decisions, 2026-12-04 and 2026-12-08). No card and no dialog is
 ever drawn inside the composer
 (maintainer decision, 2026-12-03); what the composer keeps (the Agents tray, a
-harness lead's steering notes and its restart notice) asks nothing. The
-composer's notices (`OctantAlert`) stand above the box with it, outside the
-stack, because a notice asks nothing either.
+harness lead's steering notes) asks nothing. What the composer has to say
+stands in [its pill](#the-composers-pill), outside the stack, because it asks
+nothing either.
 
 **The look is locked** (maintainer decisions, 2026-12-08 and the explicit
 permission card redesign on 2026-12-13). Every kind uses this same surface.
 Changing the fill, edge, corners, kind, layout, answer treatment or distance
-above the composer requires a specific maintainer request. A general polish
+above the composer requires a specific maintainer request. The lock was opened
+for two things only, the card's width and the fold (maintainer decision,
+2026-12-23), and both are part of it now. A general polish
 pass or redesign leaves these rules intact. If the lock in
 `visualLanguageContract.test.ts` blocks a change, stop and ask as
 [AGENTS.md](AGENTS.md#building-within-the-product-rules) requires.
 
-- **Stack.** Show one complete decision at a time. The card aligns with the
-  composer's sides, 24px above its box. The stack uses at most 60% of the
-  pane height. Its padding is the room the card's shadow fades out in, 16px at
-  each side (what the pane leaves beside the composer when that is less, and at
-  least 8px) and 32px under it over a composer, taken back so it never moves
-  or resizes the card. Long commands, options and fields scroll between the question
+- **Stack.** Show one complete decision at a time, 24px above the composer's
+  box and centred over it. The stack uses at most 60% of the pane height. Its
+  padding is the room the card's shadow fades out in, 16px at each side (what
+  the pane leaves beside the composer when that is less) and 32px under it over
+  a composer, taken back so it never moves or resizes the card. Long commands,
+  options and fields scroll between the question
   and its answers. If the pane cannot hold even those fixed rows, the whole
   decision scrolls together. An empty stack takes no room.
+- **Width.** The card is narrower than the composer: `--oct-foot-width`,
+  `min(100%, 50% + 240px)` of the composer's own width (maintainer decision,
+  2026-12-23). That is 640px over an 800px composer, 600 over 720 and 560 over
+  640, and at 480 and under the card is as wide as the composer. It is one
+  expression in one place, it follows the pane and never the window, and it has
+  no breakpoint. The folded line and the composer's pill take it as their
+  widest, so nothing at a thread's foot is wider than the composer or a third
+  width.
+- **Fold.** A chevron at the head's trailing edge, after the arrows, folds the
+  request to one line (maintainer decision, 2026-12-23). The line is the pill
+  in the card's place: the kind's glyph and name in the quiet ink, the question
+  in the strong ink cut at its end, **Waiting for you**, the place ("2 of
+  3") when more wait, and a chevron. The question's words have the room first:
+  where they need it, **Waiting for you** leaves the line whole, never cut, and
+  stays in the button's name. The whole line is one button that opens the
+  card again on what the person had half written. Only the person folds it:
+  Escape, a new request and an answer elsewhere never do. The line has no
+  answer and no cross, so a folded request is still waiting, and the sidebar,
+  the thread's header and Inbox keep saying Permission or Input. More requests
+  change the count, which is said aloud, and the line stays folded. The card is
+  open again whenever the thread is opened again. The note field folds away with
+  the card and keeps what is written in it, so one line is left, and the queue
+  is the composer's pill again. Folding moves the
+  keyboard to the line, and opening moves it to the card's head, never to an
+  answer.
 - **Navigation.** Start with the first card in document order. A provider's
   approvals and questions come before Browser requests, sign-ins, tool
   approvals, proposals and offers, followed by the pane's own requests from
@@ -3627,8 +3660,8 @@ pass or redesign leaves these rules intact. If the lock in
   card's last rows under the answers, 16px apart from them and 8px apart from
   each other, and leave with the card (maintainer decision, 2026-12-18: card,
   note field, queue line and composer were four blocks at the foot of a
-  thread; now there are two). The queue with no card stays above the
-  composer. Its line opens and folds the messages with one quiet (ghost)
+  thread; now there are two). The queue with no card is
+  [a pill above the composer](#the-composers-pill). In the card its line opens and folds the messages with one quiet (ghost)
   button at the answers' 28px, **Show** or **Hide** after a chevron that
   turns with the fold, named "Show queued messages" or "Hide queued
   messages" and saying whether it is expanded; **Pause queue** in that line
@@ -3710,15 +3743,95 @@ pass or redesign leaves these rules intact. If the lock in
 - **Once answered.** A sign-in leaves one quiet line at the end of the
   conversation (Saved securely, Declined) until its turn ends; an answered
   question leaves its summary in the transcript.
-- **Notices.** A composer notice is the callout's card: the float fill,
-  `--oct-radius-lg`, the card's one 1px `--oct-hairline` outline,
-  `--oct-shadow-float`, as wide
-  as the box and 8px above it, 12px by 16px inside, the tone's icon on a 28px
-  tile. Under Glass with no ground behind the thread it is slightly
-  see-through: the 7% ink step in the workspace colour at 50%, no blur
-  (maintainer decision, 2026-11-29; see [Translucency](#translucency)). It
-  enters as a card does. Increased contrast and reduced transparency make it
-  opaque and draw the strong border; forced colours draw a `CanvasText` edge.
+
+### The composer's pill
+
+Everything a composer has to say about its thread or about sending is one line
+in one place (maintainer decision, 2026-12-23). It asks nothing, so it is never
+in the stack of cards, and nothing at a thread's foot is a second card.
+
+- **Shape.** One shape for every one-line thing at a thread's foot, the folded
+  request among them (`.thread-pill`): 36px high with round ends, the request
+  card's `--octant-decision-surface`, one `--oct-hairline`, no shadow and no
+  blur. It is centred, as wide as its words and never wider than
+  `--oct-foot-width`; the words are cut at their end. Increased contrast draws
+  the strong border and forced colours a `CanvasText` edge. It enters with a
+  fade and a 4px rise over `--oct-motion-base`, none under reduced motion.
+- **Place.** One slot inside the composer's frame, 8px above the box. On New
+  thread and Home it is 8px under the box, so the box stays where it is, and on
+  Home the quiet line stands there too, as the page's header is close above. A
+  thread that is only read has the same pill at its foot, with no composer. An
+  empty slot takes no room.
+- **What it shows.** The most serious message: why Send is held before
+  anything else, then a failure, a warning and a fact. "+2"
+  counts the ones behind it. When a worse message waits behind a held Send, the
+  count wears that tone's glyph.
+- **Words.** The first words, at weight 500 in the strong ink, name what
+  happened to what ("Couldn't attach forecast.mov"), never a bare "Error". The
+  reason follows on the same line in the secondary ink. The tone is the 16px
+  glyph's ink and nothing else.
+- **Controls.** At most one safe action, a cross where the message may be put
+  away, and a chevron when there is more to read or do. They are 26px high and
+  round inside the pill's end, with a 44px target for a finger. The cross puts
+  away the message the pill shows; in the popover each message has its own
+  **Dismiss**. In a composer narrower than 440px the words come before the
+  action: where both do not fit, the action stands only in the popover.
+- **The popover** holds every message in full with all it offers, the shown one
+  first, in an ordinary popover at the pill's trailing edge. Nothing opens in
+  place, so the box never moves for a second message. An answer that grants
+  access (allow for this session, trust this folder) stands only there, under
+  the whole text, and opening the popover never puts the keyboard on it.
+- **Aloud.** Each message is announced once, when it comes, as an alert or a
+  status. One behind the count stays in the page for assistive technology, and
+  the prompt's description names them all.
+
+- **The queue's pill.** Messages waiting for the thread's next turn are a pill
+  of their own in the same shape and width, 8px above the box and above the
+  message pill. It has a clock, how many wait in the strong ink, and how the
+  first begins. A held queue says why instead, with a warning triangle and one
+  **Resume queue**, which stays on the pill at every width; a queue the person
+  stopped keeps the clock and says **Resume**. Its chevron opens every message
+  in full with its controls in a popover over the page, so the box stands still
+  for a queue of any length
+  ([thread view](docs/design/thread-view.md#message-queue-and-stop)).
+
+Where a message goes:
+
+| What happened                                                         | Where it is said                      |
+| --------------------------------------------------------------------- | ------------------------------------- |
+| Send is held, or a send was refused before a turn began               | The pill                              |
+| An act in this thread failed, or this thread needs the person first   | The pill                              |
+| Progress and news that pass by themselves (Reconnected, a note given) | The quiet line above the box          |
+| A turn failed                                                         | The transcript, where the turn stands |
+| The app, the window, or a thread that is not in front                 | A toast                               |
+| A part of a card or panel failed                                      | In that card or panel                 |
+
+### A dictation in the pill's place
+
+While a composer's microphone runs, its own line stands in the slot, in the same
+shape, and the message that waits comes back after it (maintainer decision,
+2026-12-23). A message behind a recording would be read by nobody, and two pills
+would be two answers to what is happening.
+
+- **What it holds** (`.dictation-pill`): the [status dot](#octantstatusdot) in
+  `danger`, never `live`, bars that follow how loud the microphone hears the
+  person, the time in the secondary ink, and a cross that drops what was said.
+  It is 22rem wide from start to end, or the column where that is narrower, so
+  the cross stays under the pointer while the rest changes.
+- **The bars** are the recording's own level, never a drawn wave: fifty 2px
+  strokes on a 4px pitch, the newest at the end beside the time, a dot where it
+  is quiet. A silent microphone draws a line of dots.
+- **Words take the bars' place** where they say more: **Not hearing anything**
+  after three seconds of silence, **Turning speech into text…** once it stops,
+  and **Stop dictating first** for three seconds when a send is asked for. For
+  the last 15 seconds of its two minutes the time counts down, "Stops in 0:14".
+- **Reduced motion**, or a microphone whose level cannot be read, shows the
+  microphone's glyph and **Recording** in place of the bars. The time still
+  runs.
+- **Aloud**: Recording, Not hearing anything, Turning speech into text, then
+  "Added 12 words" or "Dictation cancelled". The bars and the running time are
+  never announced.
+- **A failure** ends it and is an ordinary message in the pill, with **Dismiss**.
 
 ### Empty, loading and whole-window states
 
@@ -3802,6 +3915,16 @@ of its rows is here.
   page and no hairline (ink 4% under glass, the strong border under
   increased contrast). The fill is all that sets it apart, so it is a step past a
   card's: 1.19:1 on the page in dark and 1.13:1 in light.
+- **A message the person did not write** (`.sender-line`, [Thread
+  view](docs/design/thread-view.md#messages-from-another-thread-or-agent)) is
+  one line in the pill shape, 36px high: the card's fill, one solid hairline,
+  no shadow. It is as wide as its words up to `min(100%, 50% + 240px)` of the
+  column and stands at the left edge, as a reply does; one this thread's agent
+  sent stands there too. A 16px mark, the name at 13px and weight 500 in the strong ink,
+  the first words in the muted ink, a 16px outside-content glyph and a 16px
+  chevron. Opened, the text follows at the transcript size over a 1px rule in
+  the strong border at its leading edge, with no box. On a narrow or touch
+  screen the line takes a 44px target round its 36px.
 - **A tool row** (`.toolrow`) is one line: a 16px glyph in the meta ink, the
   words in the body size (13px) and the secondary
   ink, 8px padding, `--oct-radius-sm`, `--oct-wash-hover` under the pointer, a chevron that rotates when open. Its body is
@@ -3980,7 +4103,7 @@ on a soft wash of the page's colour (maintainer decision, 2026-12-23).
   and 5 million pixels, waits for idle time and fades in over
   `--oct-motion-ground-in`. Text never sits on it bare: the composer has a
   neutral tint, Home masks or dims behind its text, lifts the
-  lines it sets on the ground (question, hint, context tray, list headers) with
+  lines it sets on the ground (question, hint, the composer's strip, list headers) with
   a stroke-wide glow in the page's colour and holds its list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
   a ground is on, the Environment card keeps its dense fill, and a thread and every
   other page lie under the veil. The Home ground fades to the stage colour over the lower 45% in both modes. Reduced
@@ -4096,8 +4219,8 @@ check.
 
 The scenes (`apps/web/visual-check.html`, source in
 `apps/web/src/visualCheck/`) are New thread, its command and model menus, the Code side panel, the
-Appearance and Usage Settings pages, full-window Settings on its Sidebar page
-(the window it fills and the thread rows editor on the page), the Agents, Artifacts and Automations
+Appearance and Usage Settings pages, Settings beside the threads on its Sidebar
+page (the list, the account face and the thread rows editor), the Agents, Artifacts and Automations
 tables, the Where, Project and approval menus open, the icon rail alone
 and beside the sidebar with the account menu open, a thread's subagent progress (the transcript rows, a finished
 child's result line and the composer's folded card), and a thread's composer
@@ -4107,7 +4230,9 @@ strike-through, inline code and a coloured fence). The surface scenes
 settled turn with its steps opened, a markdown reply with a list, inline code
 and a code block, the files it changed and its finished receipt, then a turn
 still running a command, drawn at its top and at its end; and a stopped turn
-over a held message queue, its messages as waiting bubbles), Home's page, its outline, a quiet Home,
+over a held message queue, its pill saying why it waits), the messages the
+person did not write (one open, one sent and one refused, one steered in, an
+automation's and a mailbox's), Home's page, its outline, a quiet Home,
 Home while it is arranged and the widget gallery, each from the real page over fixed answers, and the Terminal,
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from

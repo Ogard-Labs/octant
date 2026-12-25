@@ -7,6 +7,10 @@ import {
 } from "../shell/navigationModel";
 import type { SubagentWorkerThread } from "./AgentHierarchyPanel";
 
+/** What the Project coordinator is for, said where its conversation has no words yet. */
+export const PROJECT_COORDINATOR_INTRO =
+  "The Project coordinator answers questions here, delegates work and gathers reports from across the Project.";
+
 /**
  * The line a worker row shows beside its model when the host did not start
  * the role's main model (docs/design/workspace.md, Coordinators): the
@@ -32,16 +36,21 @@ export function coordinatorChoiceNote(
  * one worker two states. Needs you outranks everything, so a request is never
  * filed under another word, and running work comes next. A worker is Settled only
  * once the host settled it, or by an older Done mark: a pull request that merged
- * or closed is not proof of that. One with a pull request still open is In review.
+ * or closed is not proof of that. A worker whose latest turn failed is Failed,
+ * whether or not somebody looked at it. One with a pull request still open is
+ * In review.
  */
 export function workerStanding(worker: {
   readonly activity: ThreadRowActivity;
   readonly settled: boolean;
+  /** The host's own report that the latest turn failed; never inferred. */
+  readonly failed: boolean;
   readonly pullRequests?: ReadonlyArray<ThreadBoardPullRequestSummary> | undefined;
 }): WorkerPresentationState {
   if (worker.activity === "attention") return "needs-you";
   if (worker.activity === "working") return "working";
   if (worker.settled) return "settled";
+  if (worker.failed) return "failed";
   const inReview = worker.pullRequests?.some(
     (pullRequest) => pullRequest.state !== "merged" && pullRequest.state !== "closed",
   );
@@ -55,6 +64,7 @@ export function listedWorkerStanding(thread: ChatThreadNavigationItem): WorkerPr
     activity: threadRowActivity(thread),
     settled:
       thread.completedAt !== undefined || thread.markedDone === true || thread.workDone === true,
+    failed: thread.latestTurnFailed === true,
     pullRequests: thread.pullRequests?.items,
   });
 }

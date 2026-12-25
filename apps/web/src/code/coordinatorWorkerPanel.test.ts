@@ -36,8 +36,13 @@ describe("the Workers panel's rows", () => {
     expect(coordinatorWorkerState(worker({ id: "c" }))).toBe("idle");
     expect(coordinatorWorkerState(worker({ id: "h", unread: true }))).toBe("finished");
     expect(coordinatorWorkerState(worker({ id: "i", unread: true, latestTurnFailed: true }))).toBe(
-      "idle",
+      "failed",
     );
+    // Looking at it does not mend it, and a settled one is put away.
+    expect(coordinatorWorkerState(worker({ id: "k", latestTurnFailed: true }))).toBe("failed");
+    expect(
+      coordinatorWorkerState(worker({ id: "l", latestTurnFailed: true, markedDone: true })),
+    ).toBe("settled");
     expect(coordinatorWorkerState(worker({ id: "j", unread: true, limited: {} }))).toBe("idle");
     expect(
       coordinatorWorkerState(worker({ id: "d", pullRequestSummaries: pullRequest("open") })),
@@ -71,6 +76,9 @@ describe("the Workers panel's rows", () => {
     expect(listedWorkerStanding({ ...listed, activity: "working" })).toBe("working");
     expect(listedWorkerStanding({ ...listed, activity: "attention" })).toBe("needs-you");
     expect(listedWorkerStanding(listed)).toBe("settled");
+    expect(listedWorkerStanding({ threadId: "w", title: "Worker w", latestTurnFailed: true })).toBe(
+      "failed",
+    );
   });
 
   it("lists only this coordinator's workers, newest change first, each with where it stands", () => {

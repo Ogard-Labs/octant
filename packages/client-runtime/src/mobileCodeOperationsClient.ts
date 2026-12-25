@@ -545,10 +545,14 @@ export interface MobileCodeConversationTurn {
   readonly replyMissing?: true;
   /** Why a turn that failed or was interrupted ended, in the host's sanitized words. */
   readonly failure?: Pick<NonNullable<CodeConversationTurn["failure"]>, "message">;
+  /** The person asked to stop this turn, whatever reason its end carries. */
+  readonly stopRequested?: true;
   /** What Strict kept for the launch this turn ran on; absent when it was not Strict. */
   readonly strictKept?: NonNullable<CodeConversationTurn["strictKept"]>;
   /** The host started this turn to deliver owed reports; its message is not the person's. */
   readonly delivery?: NonNullable<CodeConversationTurn["delivery"]>;
+  /** Who sent the turn's message when it was not the person here. */
+  readonly sender?: NonNullable<CodeConversationTurn["sender"]>;
   /** What the turn did besides writing its message, oldest first; reasoning text is not read. */
   readonly steps: ReadonlyArray<MobileCodeTurnStep>;
   readonly stepsTruncated: boolean;
@@ -748,8 +752,10 @@ export async function loadMobileCodeConversation(
       ...((turn.status === "failed" || turn.status === "interrupted") && turn.failure !== undefined
         ? { failure: { message: turn.failure.message } }
         : {}),
+      ...(turn.stopRequested === undefined ? {} : { stopRequested: turn.stopRequested }),
       ...(turn.strictKept === undefined ? {} : { strictKept: turn.strictKept }),
       ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
+      ...(turn.sender === undefined ? {} : { sender: turn.sender }),
       steps: (turn.steps ?? []).filter(
         (step): step is MobileCodeTurnStep => step.kind !== "reasoning",
       ),

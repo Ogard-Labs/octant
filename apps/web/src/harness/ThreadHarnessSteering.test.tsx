@@ -60,6 +60,9 @@ function view(
   } as never;
 }
 
+/** The composer's pill slot with nothing to say, and nothing else beside it. */
+const EMPTY_SLOT = '<div class="composer-notices"></div>';
+
 describe("ThreadHarnessSteering", () => {
   it("offers no note control while a runtime provider's session runs, since it never reads notes", async () => {
     const client = {
@@ -406,7 +409,7 @@ describe("ThreadHarnessSteering", () => {
       <ThreadHarnessCards client={client as never} running={false} threadId={threadId} />,
     );
     await waitFor(() => expect(client.session).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    expect(container.innerHTML).toBe(EMPTY_SLOT);
   });
 
   it("renders nothing, and stops polling, for a thread whose lead is not the harness", async () => {
@@ -428,7 +431,7 @@ describe("ThreadHarnessSteering", () => {
       await waitFor(() => expect(client.session).toHaveBeenCalledTimes(1));
       await vi.advanceTimersByTimeAsync(400);
       expect(client.session).toHaveBeenCalledTimes(1);
-      expect(container).toBeEmptyDOMElement();
+      expect(container.innerHTML).toBe(EMPTY_SLOT);
     } finally {
       vi.useRealTimers();
     }

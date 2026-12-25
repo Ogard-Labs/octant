@@ -14,6 +14,7 @@ import {
   decodeWindowId,
   type CodeEventFrame,
   type CodeOperationEventFrame,
+  type MessageSender,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal, resolveLocalWindowPrincipal } from "./clientPrincipal";
@@ -889,7 +890,14 @@ describe("Code routes", () => {
       });
     const from = (
       command: Record<string, unknown>,
-      principal: { readonly origin: string; readonly admittedBy?: "host-person" | "hub-roster" },
+      {
+        agentName,
+        ...principal
+      }: {
+        readonly origin: string;
+        readonly admittedBy?: "host-person" | "hub-roster";
+        readonly agentName?: string;
+      },
     ) => {
       const remote = post(command);
       bindPrincipalRouteContext(remote, {
@@ -903,12 +911,15 @@ describe("Code routes", () => {
           ...principal,
         }),
         scopeId: remoteDeviceId as never,
+        ...(agentName === undefined ? {} : { agentName }),
       });
       return remote;
     };
     const sent = async (request: Request) => {
       expect((await route(request))?.status).toBe(200);
-      return executeOperation.mock.lastCall?.[2] as { readonly typedByPerson?: true } | undefined;
+      return executeOperation.mock.lastCall?.[2] as
+        | { readonly typedByPerson?: true; readonly sender?: MessageSender }
+        | undefined;
     };
     const paired = { origin: "https://octant.invalid", admittedBy: "host-person" } as const;
 
@@ -922,6 +933,16 @@ describe("Code routes", () => {
       expect((await sent(from(turn(true), outsider)))?.typedByPerson).toBeUndefined();
     }
     expect((await sent(post(turn(false))))?.typedByPerson).toBeUndefined();
+
+    // Only an outside agent's message is named: the person's own window and
+    // device send their words.
+    expect((await sent(post(turn(false))))?.sender).toBeUndefined();
+    expect((await sent(from(turn(false), paired)))?.sender).toBeUndefined();
+    const agent = { origin: AGENT_ACCESS_ORIGIN, agentName: "Release bot" } as const;
+    expect((await sent(from(turn(false), agent)))?.sender).toEqual({
+      kind: "outside-agent",
+      name: "Release bot",
+    });
   });
 
   it("refuses a hub-introduced device raising a thread to Full access, and lets it lower one", async () => {
@@ -3460,6 +3481,71 @@ describe("Code routes", () => {
     const [keptAnswer, keptResult] = await read("&reads=approval-answers");
     expect(keptAnswer?.event).toMatchObject({ kept: "session" });
     expect(keptResult?.event["result"]).toMatchObject({ declineReason: "delivered" });
+  });
+
+  it("streams a turn another thread started without its sender, and the messages it sent only to a reader that asked", async () => {
+    // A phone built before message senders decodes these frames strictly; a
+    // field it does not know stops it following the turn.
+    const receipt = { threadId: "00000000-0000-4000-8000-0000000009e5", state: "delivered" };
+    const frames = [
+      {
+        kind: "conversation-turn-started",
+        prompt: { contentId, digest: "a".repeat(64), byteLength: 5 },
+        providerInstanceId: "00000000-0000-4000-8000-0000000009e6",
+        modelId: "model",
+        sessionId: "00000000-0000-4000-8000-0000000009e8",
+        sender: {
+          kind: "thread",
+          threadId: "00000000-0000-4000-8000-0000000009e5",
+          textAt: { start: 0, end: 5 },
+        },
+      },
+      {
+        kind: "tool-activity",
+        toolCallId: "00000000-0000-4000-8000-0000000009e7",
+        toolName: "octant_threads",
+        state: "completed",
+        summary: "Sent a message.",
+        sentMessages: [receipt],
+      },
+    ].map((event, index) => ({
+      threadId,
+      operationId,
+      cursor: index + 1,
+      occurredAt: now,
+      event,
+    })) as unknown as ReadonlyArray<CodeOperationEventFrame>;
+    const route = routeFixture({
+      subscribeOperation: vi.fn(async function* () {
+        yield* frames;
+      }),
+      holdsOperationRead: () => false,
+    });
+    const read = async (query: string, held: boolean) => {
+      const asking = request(
+        `/api/code/threads/${threadId}/operations/${operationId}/events?afterCursor=0${query}`,
+      );
+      if (held) asking.headers.set("accept", HELD_STREAM_MEDIA_TYPE);
+      const response = await route(asking);
+      expect(response?.status).toBe(200);
+      return ((await response?.text()) ?? "")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => (JSON.parse(line) as { event: Record<string, unknown> }).event);
+    };
+
+    for (const held of [false, true]) {
+      const before = await read("", held);
+      expect(before.map((event) => event["kind"])).toEqual([
+        "conversation-turn-started",
+        "tool-activity",
+      ]);
+      expect(before[0]).not.toHaveProperty("sender");
+      expect(before[1]).not.toHaveProperty("sentMessages");
+      const asked = await read("&reads=approval-answers", held);
+      expect(asked[0]).not.toHaveProperty("sender");
+      expect(asked[1]).toMatchObject({ sentMessages: [receipt] });
+    }
   });
 
   it("enriches provider text frames in one authorized batch", async () => {

@@ -1,6 +1,7 @@
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
+  type MessageSender,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueResult,
   type ThreadMessageQueueReadResult,
@@ -9,6 +10,7 @@ import {
 } from "@octant/contracts";
 import {
   authenticateRouteWindowId,
+  boundMessageSender,
   boundPrincipalIsAgent,
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
@@ -28,6 +30,7 @@ export interface ThreadMessageQueueRouteDependencies {
     readonly execute: (
       windowId: WindowId,
       command: ThreadMessageQueueCommand,
+      sender?: MessageSender,
     ) => Promise<ThreadMessageQueueResult>;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -125,7 +128,7 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     }
     let outcome: ThreadMessageQueueResult;
     try {
-      outcome = await deps.service.execute(windowId, decoded);
+      outcome = await deps.service.execute(windowId, decoded, boundMessageSender(request).sender);
     } catch {
       return response({ error: "Queue could not be updated." }, 503, origin);
     }

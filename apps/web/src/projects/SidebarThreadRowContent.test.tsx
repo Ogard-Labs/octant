@@ -525,6 +525,10 @@ describe("SidebarThreadRowContent default layout", () => {
     // provider's mark: the mark ends the title's line.
     expect(line("bottom")).toBeNull();
     expect(line("middle")?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+    // At the line's end under a short title too, and not beside its last word.
+    expect(line("middle")?.lastElementChild?.previousElementSibling).toHaveClass(
+      "sidebar-navigation__thread-spacer",
+    );
   });
 
   it.each([

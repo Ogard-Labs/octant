@@ -15,6 +15,7 @@ import {
   decodeWorkTurnState,
   type AgentRun,
   type EventEnvelope,
+  type MessageSender,
   type UsageResumeRecord,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -213,7 +214,11 @@ function waitingProviderTurnFrame(): EventEnvelope {
 }
 
 function codeTurnStartedFrame(
-  start: { readonly executionPolicy?: string; readonly autoApprove?: boolean | string },
+  start: {
+    readonly executionPolicy?: string;
+    readonly autoApprove?: boolean | string;
+    readonly sender?: MessageSender;
+  },
   starter: "system" | "local-user" = "system",
 ): EventEnvelope {
   return {
@@ -640,6 +645,47 @@ describe("usage-resume ports", () => {
       ROUTINE_HOST_SCOPE_ID,
       expect.not.objectContaining({ executionPolicy: expect.anything() }),
       { limitRecovery: true, admissionCurrent: expect.any(Function) },
+    );
+  });
+
+  it("resends another sender's Work or Code turn as that sender's, never as the person's", async () => {
+    const sender = {
+      kind: "thread",
+      threadId: "83000000-0000-4000-8000-000000000020",
+      textAt: { start: 5, end: 11 },
+    } as const;
+    const startFirstTurn = vi.fn(async () => ({
+      kind: "accepted" as const,
+      turn: waitingWorkTurn(),
+    }));
+    const executeOperation = vi.fn(async () => ({
+      kind: "provider-turn-state" as const,
+      operationId: decodeCodeOperationId(ids.turn),
+      state: "running" as const,
+    }));
+    const ports = createUsageResumePorts(
+      dependencies({
+        journal: codeTurnJournal(codeTurnStartedFrame({ sender })),
+        work: {
+          readThread: () => workThread(),
+          listTurns: () => [{ ...waitingWorkTurn(), sender }],
+          startFirstTurn,
+        },
+        code: resumableCode(executeOperation),
+      }),
+    );
+
+    await ports.work.dispatch(record());
+    expect(startFirstTurn).toHaveBeenCalledWith(
+      ROUTINE_HOST_SCOPE_ID,
+      expect.objectContaining({ prompt: "Keep going." }),
+      expect.objectContaining({ sender }),
+    );
+    expect(await ports.code.dispatch(record())).toEqual({ kind: "dispatched" });
+    expect(executeOperation).toHaveBeenCalledWith(
+      ROUTINE_HOST_SCOPE_ID,
+      expect.objectContaining({ kind: "start-provider-turn" }),
+      expect.objectContaining({ sender }),
     );
   });
 

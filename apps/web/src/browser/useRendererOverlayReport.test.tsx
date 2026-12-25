@@ -118,7 +118,7 @@ describe("reporting renderer overlays to the desktop host", () => {
               <p>Dialog above the dock</p>
             </OctantDialog>
           ) : null}
-          {props.showSheet ? <div className="octant-page">Settings page</div> : null}
+          {props.showSheet ? <div className="settings-layer">Settings page</div> : null}
           <div className="toast-stack">
             {props.showToast ? (
               <OctantToast

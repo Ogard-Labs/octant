@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -31,25 +31,24 @@ function environmentClient(
 }
 
 describe("EnvironmentSubagents", () => {
-  it("says None as a plain row that is not a button when the thread has delegated nothing", async () => {
-    render(
+  it("draws no row for a thread that has delegated nothing", async () => {
+    const parentSummary = vi.fn(async () => ({ parentThreadId, entries: [] }));
+    const { container } = render(
       <EnvironmentSubagents
-        client={environmentClient({
-          conversation: unusedClientMethod,
-          parentSummary: async () => ({ parentThreadId, entries: [] }),
-        })}
+        client={environmentClient({ conversation: unusedClientMethod, parentSummary })}
         threadId={String(parentThreadId)}
       />,
     );
 
-    expect(await screen.findByText("None")).toBeVisible();
-    expect(screen.getByText("Agents")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Agents/ })).toBeNull();
-    expect(screen.queryByText(/They appear when the agent hands off part of its work/)).toBeNull();
+    await waitFor(() => expect(parentSummary).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it("does not claim there are none before the first read has answered", () => {
-    render(
+  it("claims nothing before the first read has answered", () => {
+    const { container } = render(
       <EnvironmentSubagents
         client={environmentClient({
           conversation: unusedClientMethod,
@@ -59,8 +58,7 @@ describe("EnvironmentSubagents", () => {
       />,
     );
 
-    expect(screen.queryByText("None")).toBeNull();
-    expect(screen.getByText("Reading agents…")).toBeVisible();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("lists each running subagent with its provider mark and opens the chosen one in Agents", async () => {

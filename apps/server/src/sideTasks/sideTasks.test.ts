@@ -187,6 +187,9 @@ const offer = {
   prompt: "Update README.md so the install steps match scripts/setup.ts.",
 };
 
+/** Who the task's message says sent it: the agent that wrote it, started by the person. */
+const offeredBy = { kind: "thread", threadId, projectId, confirmedByPerson: true };
+
 /** One id sequence for every offer the helper makes, so no two share an id. */
 const offerIds = uuidFactory();
 
@@ -1102,6 +1105,7 @@ describe("side tasks", () => {
         mode: "chat",
         threadId,
         prompt: offer.prompt,
+        sender: offeredBy,
       });
       expect(queue.execute).not.toHaveBeenCalled();
       // Asked as a sender, so a thread that takes no new message reads unavailable.
@@ -1135,6 +1139,7 @@ describe("side tasks", () => {
           expectedVersion: 3,
           payload: { mode: "chat", prompt: offer.prompt },
         }),
+        offeredBy,
       );
       expect(store.read(threadId).tasks[0]?.continuedDelivery).toBe("queued");
     });

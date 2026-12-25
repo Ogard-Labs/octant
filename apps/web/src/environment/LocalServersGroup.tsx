@@ -1,26 +1,13 @@
-import "../styles/local-servers.css";
+import "../styles/environment.css";
 import type {
   LocalServerListener,
   LocalServerListenerId,
   LocalServerOpenTarget,
-  LocalServerSnapshot,
 } from "@octant/contracts";
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  Copy,
-  Ellipsis,
-  ExternalLink,
-  Radio,
-  ShieldAlert,
-  Stop,
-} from "../ui/icons";
-import { useEffect, useState } from "react";
-import { OctantButton } from "../ui/base/OctantButton";
+import { Copy, Ellipsis, Globe, HostTower, Stop } from "../ui/icons";
+import { useEffect, useId, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantPopover } from "../ui/base/OctantPopover";
 import {
   OctantMenuRoot,
   OctantMenuTrigger,
@@ -31,9 +18,10 @@ import {
   OctantMenuGroupLabel,
   OctantMenuGroup,
 } from "../ui/base/OctantMenu";
+import { OctantButton } from "../ui/base/OctantButton";
 import { groupLocalServerListeners, type LocalServerListenerGroup } from "./localServerGroups";
 import type { LocalServersController } from "./useLocalServersController";
-import { EnvironmentGroup } from "./EnvironmentGroup";
+import { EnvironmentGroup, EnvironmentItem, EnvironmentTile } from "./EnvironmentGroup";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface LocalServersGroupProps {
@@ -43,19 +31,18 @@ export interface LocalServersGroupProps {
   >;
   /**
    * Creates a new host-owned Browser tab allowed to reach exactly one origin.
-   * Absent means this host has nowhere to put the tab, so the Open control is
-   * not rendered at all — a visible button that discards its target would be a
-   * dead affordance.
+   * Absent means this host has nowhere to put the tab, so a server's row is a
+   * plain fact: a button that discards its target would be a dead affordance.
    */
   readonly onOpenTarget?: (target: LocalServerOpenTarget) => void | Promise<void>;
   /** Writes the URL to the host clipboard. Absent hides the Copy control. */
   readonly onCopyUrl?: (url: string) => void | Promise<void>;
-  /** Reason the section is unavailable, e.g. a thread with no bound root. */
-  readonly unavailableReason?: string | undefined;
 }
 
 /**
- * Code Environment "Local servers" section.
+ * The servers Octant knows on this computer, as Environment rows: each of this
+ * checkout's by its address, and the ones elsewhere behind one row with their
+ * number. Nothing running draws nothing.
  *
  * Rows are grouped by process and port so a dual-stack loopback listener is
  * one server. Stop is exactly what the host classified: Octant-owned safe
@@ -65,135 +52,76 @@ export interface LocalServersGroupProps {
  */
 export function LocalServersGroup(props: LocalServersGroupProps) {
   const [confirming, setConfirming] = useState<LocalServerListenerId>();
-
-  if (props.unavailableReason !== undefined) {
+  const { controller } = props;
+  if (controller.status === "error") {
     return (
-      <p className="local-servers__state" role="status">
-        {props.unavailableReason}
-      </p>
-    );
-  }
-  if (props.controller.status === "loading") {
-    return (
-      <p className="local-servers__state" role="status">
-        Looking for local servers…
-      </p>
-    );
-  }
-  if (props.controller.status === "error") {
-    return (
-      <OctantAlert className="local-servers__error" tone="danger">
-        {props.controller.errorMessage ?? "Local servers are unavailable."}
+      <OctantAlert className="environment-servers__alert" tone="danger">
+        {controller.errorMessage ?? "Local servers are unavailable."}
       </OctantAlert>
     );
   }
-  if (props.controller.snapshot === undefined) {
-    return (
-      <p className="local-servers__state" role="status">
-        Octant is not observing local servers for this thread.
-      </p>
-    );
-  }
-
-  const snapshot: LocalServerSnapshot = props.controller.snapshot;
-  const currentCheckout = groupLocalServerListeners(snapshot.currentCheckout);
-  const other = groupLocalServerListeners(snapshot.other);
-  const total = currentCheckout.length + other.length;
+  if (controller.snapshot === undefined) return null;
+  const currentCheckout = groupLocalServerListeners(controller.snapshot.currentCheckout);
+  const other = groupLocalServerListeners(controller.snapshot.other);
+  if (currentCheckout.length + other.length === 0 && controller.failure === undefined) return null;
+  const rows = (groups: ReadonlyArray<LocalServerListenerGroup>) =>
+    groups.map((group) => {
+      const listener = group.primary;
+      return (
+        <LocalServerRow
+          key={group.key}
+          busy={controller.busyListenerId === listener.listenerId}
+          confirming={confirming === listener.listenerId}
+          group={group}
+          listener={listener}
+          onCancelConfirm={() => setConfirming(undefined)}
+          onCopyUrl={props.onCopyUrl}
+          {...(props.onOpenTarget === undefined
+            ? {}
+            : {
+                onOpen: async () => {
+                  const target = await controller.open(listener.listenerId);
+                  if (target !== undefined) await props.onOpenTarget?.(target);
+                },
+              })}
+          onRequestStop={() => setConfirming(listener.listenerId)}
+          onStop={async () => {
+            await controller.stop(listener.listenerId, {
+              acknowledgedProcessName: listener.processName,
+              acknowledgedPort: listener.port,
+              ...(listener.workingDirectory === undefined
+                ? {}
+                : { acknowledgedWorkingDirectory: listener.workingDirectory }),
+            });
+            setConfirming(undefined);
+          }}
+          onStopImmediately={async () => {
+            await controller.stop(listener.listenerId);
+          }}
+        />
+      );
+    });
 
   return (
-    <div aria-label="Local servers" className="local-servers">
-      {props.controller.failure === undefined ? null : (
-        <OctantAlert className="local-servers__error" tone="danger">
-          <CircleAlert aria-hidden="true" size={16} />
-          {props.controller.failure.message}
+    <div aria-label="Local servers" className="environment-servers" role="group">
+      {controller.failure === undefined ? null : (
+        <OctantAlert className="environment-servers__alert" tone="danger">
+          {controller.failure.message}
         </OctantAlert>
       )}
-
-      {total === 0 ? (
-        <p className="local-servers__state" role="status">
-          No local user or development servers are running.
-        </p>
-      ) : null}
-
-      <LocalServerGroupSection
-        {...props}
-        confirming={confirming}
-        heading="This checkout"
-        groups={currentCheckout}
-        setConfirming={setConfirming}
-      />
-      {currentCheckout.length === 0 && other.length > 0 ? (
-        <p className="local-servers__state">No servers in this checkout.</p>
-      ) : null}
+      {rows(currentCheckout)}
       {other.length === 0 ? null : (
-        <EnvironmentGroup title="Other servers" summary={String(other.length)}>
-          <LocalServerGroupSection
-            {...props}
-            confirming={confirming}
-            heading="Elsewhere on this computer"
-            groups={other}
-            setConfirming={setConfirming}
-          />
+        <EnvironmentGroup
+          body="rows"
+          hint="Servers running elsewhere on this computer"
+          icon={HostTower}
+          summary={String(other.length)}
+          title="Other servers"
+        >
+          {rows(other)}
         </EnvironmentGroup>
       )}
     </div>
-  );
-}
-
-function LocalServerGroupSection(
-  props: LocalServersGroupProps & {
-    readonly heading: string;
-    readonly groups: ReadonlyArray<LocalServerListenerGroup>;
-    readonly confirming: LocalServerListenerId | undefined;
-    readonly setConfirming: (next: LocalServerListenerId | undefined) => void;
-  },
-) {
-  if (props.groups.length === 0) return null;
-  return (
-    <section aria-label={props.heading} className="local-servers__group">
-      <h3
-        aria-label={`${props.heading}, ${String(props.groups.length)} ${props.groups.length === 1 ? "server" : "servers"}`}
-        className="local-servers__group-heading"
-      >
-        {props.heading} ({String(props.groups.length)})
-      </h3>
-      {props.groups.map((group) => {
-        const listener = group.primary;
-        return (
-          <LocalServerRow
-            key={group.key}
-            busy={props.controller.busyListenerId === listener.listenerId}
-            confirming={props.confirming === listener.listenerId}
-            group={group}
-            listener={listener}
-            onCancelConfirm={() => props.setConfirming(undefined)}
-            onCopyUrl={props.onCopyUrl}
-            {...(props.onOpenTarget === undefined
-              ? {}
-              : {
-                  onOpen: async () => {
-                    const target = await props.controller.open(listener.listenerId);
-                    if (target !== undefined) await props.onOpenTarget?.(target);
-                  },
-                })}
-            onRequestStop={() => props.setConfirming(listener.listenerId)}
-            onStop={async () => {
-              await props.controller.stop(listener.listenerId, {
-                acknowledgedProcessName: listener.processName,
-                acknowledgedPort: listener.port,
-                ...(listener.workingDirectory === undefined
-                  ? {}
-                  : { acknowledgedWorkingDirectory: listener.workingDirectory }),
-              });
-              props.setConfirming(undefined);
-            }}
-            onStopImmediately={async () => {
-              await props.controller.stop(listener.listenerId);
-            }}
-          />
-        );
-      })}
-    </section>
   );
 }
 
@@ -212,187 +140,152 @@ function LocalServerRow(props: {
   readonly onCopyUrl?: ((url: string) => void | Promise<void>) | undefined;
 }) {
   const listener = props.listener;
-  const health = healthPresentation(listener);
-  const HealthIcon = health.icon;
   const stoppable = listener.stop.status === "available";
   const needsConfirmation = stoppable && listener.stop.confirmationRequired;
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    readonly kind: "confirmation" | "failure";
-    readonly text: string;
-  }>();
+  const describedBy = useId();
+  const [copied, setCopied] = useState(false);
+  const [failure, setFailure] = useState<string>();
 
   useEffect(() => {
-    if (feedback?.kind !== "confirmation") return;
-    const timer = setTimeout(() => setFeedback(undefined), ROW_FEEDBACK_CLEAR_MS);
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), ROW_FEEDBACK_CLEAR_MS);
     return () => clearTimeout(timer);
-  }, [feedback]);
+  }, [copied]);
 
   const onOpen = props.onOpen;
   const onCopyUrl = props.onCopyUrl;
   const urls = uniqueUrls(props.group.listeners);
+  const url = urls[0] ?? String(listener.url);
   const name =
     listener.framework === undefined
       ? listener.processName
       : `${listener.processName} · ${listener.framework}`;
+  const health = healthWords(listener);
+  const place = listener.workspaceLabel ?? listener.workingDirectory;
+  const content = (
+    <>
+      <EnvironmentTile icon={Globe} />
+      <span className="environment-row__title">{serverAddress(url)}</span>
+      <span className="environment-row__detail">
+        {copied ? <span role="status">Copied</span> : health.short}
+      </span>
+    </>
+  );
+  // What the address cannot say, for the pointer and for a screen reader.
+  const facts = [
+    name,
+    health.long,
+    ...(urls.length > 1 ? [`${String(urls.length)} addresses`] : []),
+  ].join(", ");
 
   return (
-    <div className="local-servers__row" data-listener-id={listener.listenerId}>
-      <div className="local-servers__identity">
-        <span className="local-servers__name">{name}</span>
-        <span className="local-servers__url" title={urls.join(", ")}>
-          {urls[0] ?? String(listener.url)}
-          {urls.length > 1 ? ` · ${String(urls.length)} addresses` : ""}
-        </span>
-        <span className="local-servers__meta">
-          <HealthIcon aria-hidden="true" size={16} />
-          {health.label}
-        </span>
-      </div>
-
-      <div className="local-servers__actions">
+    <div className="environment-server" data-listener-id={listener.listenerId}>
+      <EnvironmentItem>
         {listener.openAvailable && onOpen !== undefined ? (
           <OctantButton
+            aria-describedby={describedBy}
             aria-label={`Open ${String(listener.url)} in a new Browser tab`}
+            className="environment-row environment-link window-no-drag"
             disabled={props.busy}
             onClick={() =>
               void (async () => {
-                setFeedback(undefined);
+                setFailure(undefined);
                 try {
                   await onOpen();
                 } catch {
-                  setFeedback({
-                    kind: "failure",
-                    text: "Octant could not open a Browser tab for this server.",
-                  });
+                  setFailure("Octant could not open a Browser tab for this server.");
                 }
               })()
             }
+            title={facts}
             type="button"
-            variant="ghost"
+            variant="bare"
           >
-            <ExternalLink aria-hidden="true" size={16} />
-            <span>Open</span>
+            {content}
           </OctantButton>
-        ) : null}
-
-        {onCopyUrl === undefined || urls.length === 0 ? (
-          <OctantPopover
-            align="end"
-            onOpenChange={setDetailsOpen}
-            open={detailsOpen}
-            side="bottom"
-            title="Server details"
-            trigger={
-              <>
-                <Ellipsis aria-hidden="true" size={16} />
-                <span>More</span>
-              </>
-            }
-            triggerClassName="local-servers__more"
-            triggerLabel={`More actions for ${name} on port ${String(listener.port)}`}
-            triggerVariant="ghost"
-          >
-            <div className="local-servers__details">
-              <Radio aria-hidden="true" size={16} />
-              {bindScopeLabel(props.group.listeners)}
-            </div>
-            <div className="local-servers__details">{startSourceLabel(listener)}</div>
-            {listener.workingDirectory === undefined ? null : (
-              <div className="local-servers__details" title={listener.workingDirectory}>
-                {listener.workspaceLabel ?? listener.workingDirectory}
-              </div>
-            )}
-          </OctantPopover>
         ) : (
+          <p aria-describedby={describedBy} className="environment-row" title={facts}>
+            {content}
+          </p>
+        )}
+        <span className="sr-only" id={describedBy}>
+          {facts}
+        </span>
+        <div className="environment-item__actions">
           <OctantMenuRoot>
             <OctantMenuTrigger
-              className="local-servers__more"
               aria-label={`More actions for ${name} on port ${String(listener.port)}`}
+              className="environment-menu-trigger window-no-drag"
             >
               <Ellipsis aria-hidden="true" size={16} />
-              <span>More</span>
             </OctantMenuTrigger>
             <OctantMenuPortal>
-              <OctantMenuPositioner>
+              <OctantMenuPositioner align="end">
                 <OctantMenuPopup aria-label="More actions">
-                  {urls.map((url) => (
-                    <OctantMenuItem
-                      aria-label={`Copy ${url}`}
-                      key={url}
-                      onClick={() =>
-                        void (async () => {
-                          setFeedback(undefined);
-                          try {
-                            await onCopyUrl(url);
-                            setFeedback({ kind: "confirmation", text: "Copied" });
-                          } catch {
-                            setFeedback({
-                              kind: "failure",
-                              text: "Octant could not copy the URL.",
-                            });
+                  {onCopyUrl === undefined
+                    ? null
+                    : urls.map((address) => (
+                        <OctantMenuItem
+                          aria-label={`Copy ${address}`}
+                          key={address}
+                          onClick={() =>
+                            void (async () => {
+                              setFailure(undefined);
+                              try {
+                                await onCopyUrl(address);
+                                setCopied(true);
+                              } catch {
+                                setFailure("Octant could not copy the URL.");
+                              }
+                            })()
                           }
-                        })()
+                        >
+                          <Copy aria-hidden="true" size={16} />
+                          <span>{urls.length === 1 ? "Copy URL" : `Copy ${address}`}</span>
+                        </OctantMenuItem>
+                      ))}
+                  {stoppable ? (
+                    <OctantMenuItem
+                      aria-label={`Stop ${listener.processName} on port ${String(listener.port)}`}
+                      disabled={props.busy}
+                      onClick={() =>
+                        needsConfirmation ? props.onRequestStop() : void props.onStopImmediately()
                       }
                     >
-                      <Copy aria-hidden="true" size={16} />
-                      <span>{urls.length === 1 ? "Copy URL" : `Copy ${url}`}</span>
+                      <Stop aria-hidden="true" size={16} weight="fill" />
+                      <span>Stop</span>
                     </OctantMenuItem>
-                  ))}
+                  ) : null}
                   <OctantMenuGroup>
-                    <OctantMenuGroupLabel className="local-servers__details">
-                      <Radio aria-hidden="true" size={16} />
-                      {bindScopeLabel(props.group.listeners)}
-                    </OctantMenuGroupLabel>
-                    <OctantMenuGroupLabel className="local-servers__details">
-                      {startSourceLabel(listener)}
-                    </OctantMenuGroupLabel>
-                    {listener.workingDirectory === undefined ? null : (
+                    {[
+                      ...(listener.stop.status === "available" ? [] : [listener.stop.reason]),
+                      name,
+                      bindScopeLabel(props.group.listeners),
+                      startSourceLabel(listener),
+                      ...(place === undefined ? [] : [place]),
+                    ].map((fact, index) => (
                       <OctantMenuGroupLabel
-                        className="local-servers__details"
-                        title={listener.workingDirectory}
+                        className="environment-server__fact"
+                        // Two facts can read the same: a server named for its folder.
+                        key={`${String(index)} ${fact}`}
+                        {...(fact === place ? { title: listener.workingDirectory } : {})}
                       >
-                        {listener.workspaceLabel ?? listener.workingDirectory}
+                        {fact}
                       </OctantMenuGroupLabel>
-                    )}
+                    ))}
                   </OctantMenuGroup>
                 </OctantMenuPopup>
               </OctantMenuPositioner>
             </OctantMenuPortal>
           </OctantMenuRoot>
-        )}
-
-        {feedback === undefined ? null : (
-          /* ui-boundary-exception: compact-status */
-          <span
-            className={`local-servers__action-feedback local-servers__action-feedback--${feedback.kind}`}
-            role={feedback.kind === "failure" ? "alert" : "status"}
-          >
-            {feedback.text}
-          </span>
-        )}
-
-        {listener.stop.status === "available" ? (
-          <OctantButton
-            aria-label={`Stop ${listener.processName} on port ${String(listener.port)}`}
-            disabled={props.busy}
-            onClick={() =>
-              needsConfirmation ? props.onRequestStop() : void props.onStopImmediately()
-            }
-            type="button"
-            variant="ghost"
-          >
-            <Stop aria-hidden="true" size={16} weight="fill" />
-            <span>Stop</span>
-          </OctantButton>
-        ) : (
-          <span className="local-servers__stop-unavailable">
-            <ShieldAlert aria-hidden="true" size={16} />
-            {listener.stop.reason}
-          </span>
-        )}
-      </div>
-
+        </div>
+      </EnvironmentItem>
+      {failure === undefined ? null : (
+        /* ui-boundary-exception: compact-status */
+        <p className="environment-row__note" role="alert">
+          {failure}
+        </p>
+      )}
       <OctantDialogPresence>
         {props.confirming && needsConfirmation ? (
           <OctantConfirmDialog
@@ -413,6 +306,11 @@ function LocalServerRow(props: {
   );
 }
 
+/** "127.0.0.1:5173": the address a person types, without its scheme and trailing slash. */
+function serverAddress(url: string): string {
+  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
+
 function uniqueUrls(listeners: ReadonlyArray<LocalServerListener>): ReadonlyArray<string> {
   return [...new Set(listeners.map((listener) => String(listener.url)))];
 }
@@ -425,14 +323,18 @@ function bindScopeLabel(listeners: ReadonlyArray<LocalServerListener>): string {
   return scopes.has("lan") ? "Reachable on your network" : "This computer only";
 }
 
-function healthPresentation(listener: LocalServerListener) {
+/** The word at the row's end, and the whole sentence for its tooltip and description. */
+function healthWords(listener: LocalServerListener): {
+  readonly short: string;
+  readonly long: string;
+} {
   switch (listener.health) {
     case "listening":
-      return { icon: CircleCheck, label: "Listening" };
+      return { short: "Running", long: "listening" };
     case "unresponsive":
-      return { icon: CircleAlert, label: "Alive, but not responding" };
+      return { short: "Not responding", long: "alive, but not responding" };
     case "unknown":
-      return { icon: CircleHelp, label: "Octant could not check this server" };
+      return { short: "Not checked", long: "Octant could not check this server" };
   }
 }
 
