@@ -297,7 +297,7 @@ function packagedMacChecks(files: ReadonlyArray<string>) {
         // The check reads these screens in the packaged app, so a new layout
         // or label there can outdate its steps.
         (!isUnitTest(path) &&
-          /^apps\/web\/src\/(canvas\/|settings\/|shell\/(Shell)?Settings)/.test(path)),
+          /^apps\/web\/src\/(canvas\/|settings\/|shell\/\w*Settings)/.test(path)),
     )
   )
     checks.push("canvas");

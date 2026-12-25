@@ -23,8 +23,7 @@ on:
       # The screens the Canvas check walks through and reads.
       - apps/web/src/canvas/**
       - apps/web/src/settings/**
-      - apps/web/src/shell/Settings*
-      - apps/web/src/shell/ShellSettingsSurface.tsx
+      - apps/web/src/shell/*Settings*
   workflow_dispatch:
     inputs:
       suite:

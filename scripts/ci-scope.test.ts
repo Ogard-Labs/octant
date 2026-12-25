@@ -144,6 +144,7 @@ describe("pull request checks", () => {
       "apps/web/src/settings/GitHubConnectionSettings.tsx",
       "apps/web/src/shell/SettingsView.tsx",
       "apps/web/src/shell/ShellSettingsSurface.tsx",
+      "apps/web/src/shell/ComputersSettingsPage.tsx",
     ]) {
       expect(selectCiScope([path]).packaged, path).toEqual(["canvas"]);
     }
@@ -389,5 +390,14 @@ describe("suites split across machines", () => {
   ])("reports %s under the name the branch rules require, even after a failure", (id, name) => {
     expect(job(id)).toContain(`name: ${name}\n`);
     expect(job(id)).toContain("if: always() && ");
+  });
+
+  it("compares both Macs with the plan before reporting them", () => {
+    const body = job("desktop-result");
+    expect(body).toContain("needs: [scope, desktop]\n");
+    expect(body).toContain('.scope.result == "success" and');
+    expect(body).toContain(
+      '.desktop.result == (if ($jobs | index("desktop")) then "success" else "skipped" end)',
+    );
   });
 });
