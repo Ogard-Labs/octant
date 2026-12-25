@@ -212,12 +212,8 @@ Pika's own models. Runway also resells MiniMax H3, which fal does not host.
   are shut down. No OpenAI-compatible custom video source is designed either,
   since no compatible video API exists to be compatible with.
 
-A third-party video driver builds against the same seam as the in-tree
-drivers. A package from outside Octant can carry one, approved on 2026-11-22:
-it declares its models as the seam's own capabilities, runs in a confined
-process, and the host puts this seam's adapter in front of it, so the rules
-below hold for it unchanged
-([Outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers)).
+Video generation drivers are bundled in-tree over `@octant/provider-sdk`;
+third-party outside media-driver packages are retired.
 
 ## Native first
 

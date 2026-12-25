@@ -1500,11 +1500,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     as on macOS (built: the launch reaches the tool bridge on the shared host
     network, or through the egress forwarder's loopback relay for the
     bridge's port alone when Network limits proxy it;
-    [Provider runtimes](provider-runtimes.md)), and an outside
-    provider driver is admitted on Linux under the same trust steps as on
-    macOS (built: it runs without confinement and its provider row says so;
-    under the host's Strict it stays `host-prohibited` there, built;
-    [Outside provider drivers](outside-provider-drivers.md)).
+    [Provider runtimes](provider-runtimes.md)). Third-party outside provider
+    drivers are retired on every platform.
 
   **Plan and Chat tool parity** (maintainer decision, 2026-11-16; partly
   built). Plan and Chat keep their rules (Plan writes nothing, Chat has no

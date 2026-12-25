@@ -33,7 +33,6 @@ import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-p
 import { GoalService } from "../goal/goalService";
 import { JournalGoalStore } from "../goal/journalGoalStore";
 import { ThemeService } from "../theme/themeService";
-import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import {
   resolveConnectedGitHubRepository,
   unconnectedRemotesHost,
@@ -299,9 +298,6 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       persistence,
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
-      // The extension snapshot the renderer reads its plugin themes from, so
-      // the server checks overrides against the theme the person sees.
-      contributedThemes: () => effectiveContributedThemes(githubExtensionSnapshot.read().packages),
     });
     const themeRoutes = createThemeRouteHandler({ service: themeService, windowAuthorityStore });
     const threadFolderService = new ThreadFolderService({

@@ -23,9 +23,14 @@ are on comes from the host's extension snapshot, where each switchable bundled
 plugin has a host-written row
 ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 `apps/server/src/extensions`
-owns the runtime: package store, inspector, marketplaces (skills.sh, npm,
-curated catalog, npm Agent Plugins), Agent Plugins ingestion, supervisor, MCP
-session manager, and skill discovery.
+owns the runtime: package store, inspector, internal MCP package storage,
+supervisor, MCP session manager, and folder-native skill discovery. External
+plugin marketplaces (`skills.sh`, npm Agent Plugins, curated static catalogs),
+`.codex-plugin` / `.claude-plugin` folder ingestion, `octant plugin *` CLI
+commands, outside provider drivers, and third-party media-tool, Canvas-export,
+cloud-machine, theme, ground, home-widget, and declarative Code-tool plugin
+contributions are retired; historical journal records decode losslessly and
+resolve as `host-prohibited`.
 
 **Activation ladder.** `resolveExtensionActivation` resolves each component to
 an effective state with a structured reason. Install, trust, and enable stay
@@ -55,10 +60,7 @@ pins its publisher key at that trust, and if the trust is refused the
 package stays installed and untrusted. Choice: both one-step forms are offered
 for a new install only, never an update, because an update keeps the package's
 trust decision and a changed digest deserves its own look; a person who wants
-the update trusted already has **Trust source**. An outside provider driver's
-update differs: it is held until trusted again, unless the publisher key
-pinned for the package signed it
-([Outside provider drivers: provenance and updates](outside-provider-drivers.md#provenance-and-updates)).
+the update trusted already has **Trust source**.
 A component is active only when
 the package is installed, its source is trusted, the plugin master switch and
 the component switch are enabled, compatibility passes, and host, mode,
@@ -85,63 +87,6 @@ outcome, actor, timestamp and sandbox state. Until trusted, the
 agent runs in Octant's sandbox at every level with nothing remembered and
 none of Octant's tools
 ([Provider runtimes: Any ACP agent](runtime-acp.md#any-acp-agent)).
-
-**npm packages.** A person may type an npm package name, with an optional
-version, range, or dist-tag, in Marketplace (behind **Add by package name**,
-after the catalog search that leads the view) or as
-`octant plugin install npm:<package>[@<version>]`. The host looks the package
-up on the registry the person's own npm settings name: `npm_config_registry`,
-then the user `.npmrc`'s scoped `@scope:registry`, then its `registry`, then
-the public registry. Only those addresses are read; no token or other setting
-is read or sent, so a registry that needs a login answers as refused. A
-registry written with an environment variable, one with credentials in the
-address, and plain `http` to anything but this computer are refused rather
-than guessed at, so a private name is never sent to the public registry. The
-host picks one published version, downloads the one tarball the registry's
-metadata names (it must be on the registry's own origin), and requires the
-registry to have published a SHA-256, SHA-384, or SHA-512 integrity for it;
-the downloaded bytes must hash to that integrity or nothing is kept. It
-reads the archive in memory (no links, special files, or unsafe paths) and
-runs nothing from it: no `npm`, no lifecycle script, no dependency install.
-The files in that one tarball are all that is installed. A package is read as
-an Agent Plugin (a root `plugin.json` with the canonical schema) or as a
-signed provider driver ([Outside provider drivers](outside-provider-drivers.md#signature-rules));
-any other package is refused as not one Octant can install. The package's
-identity is the registry and the name, not the version, so a newer version
-updates the same package and a same-named package from another registry is a
-different one. The package, exact version, registry, and verified tarball
-integrity are recorded as the package's provenance in the same journaled
-install, shown in its details, and replayed with it. The package then follows
-the ordinary ladder: installed, untrusted, quarantined, switched off.
-"Check for update" asks the recorded registry for its `latest` tag and
-installs nothing; a newer version is looked up, reviewed, and confirmed like
-any install. Every failure is a plain sentence: not found, no matching
-version, integrity missing or mismatched, registry refused or unreachable,
-fetches turned off, an unsupported package. Looking up and checking are open
-to a local window and a device the host's own person paired, like the rest of package lifecycle (maintainer decision, 2026-11-12), and obey the Marketplace fetches preference. The lookup sends only `Accept` and the constrained
-`User-Agent`; there is no telemetry.
-
-**Writing a plugin.** `octant plugin create <name> [--mcp-url <address>]`
-writes a starter Agent Plugins folder in the current folder: `plugin.json`,
-one skill under `skills/<name>/`, a short README, and, with an address, an
-`mcp.json` naming that one Streamable HTTP server (https, or http to this
-computer, with no credentials or fragment in the address). The name must suit both the
-plugin and its skill folder, and an existing folder is refused, never written
-into. `octant plugin check <folder>` reads a folder by the host's folder-import
-rules (git history and links inside the folder left out, a link that leaves it
-refused, the same entry and size bounds) and runs it through the same
-`@octant/plugin-host` loader, then also refuses what the host would: a package
-with nothing to load, a local MCP command missing from the folder, and a
-folder that also holds a language server, provider driver, or debug adapter
-package document (which the import reads as that package instead). It reads
-the Agent Plugins layout only; Claude Code and Codex layouts still import but
-are not checked. A folder
-that passes is one **Import local Agent Plugin…** accepts. Both commands work
-on this computer's files alone: they open no host session, reach no network,
-and install, trust, or enable nothing, so a plugin still arrives untrusted and
-switched off. Choice: the walk is repeated in the CLI rather than shared
-because the host's reader lives in the server app, which a package may not
-import; the loader, which decides validity, is the shared one.
 
 **Selection epoch.** A selected plugin, MCP server, or skill carries the
 catalog epoch it was resolved under, and the host re-resolves it on send, replay,
@@ -217,25 +162,12 @@ that is not yet effective for the thread is refused and never reaches the model.
   Bubblewrap builder (`--unshare-all`, read-only system and plugin roots,
   writable plugin data folder only, private `/tmp`, and either no network or
   a host allow-list CONNECT proxy bridged over a private Unix socket into
-  `127.0.0.1:3128` inside the capsule). Outside provider drivers, Canvas
-  export workers, third-party cloud-machine workers, and third-party media-tool
-  workers run on the server's
-  own runtime (Bun in development, Electron's Node in the packaged app, whose
-  app bundle on macOS or install folder on Linux is the runtime's install)
-  and take the stricter deny-default profile from the shared confinement
-  builder on both macOS (Seatbelt) and Linux (Bubblewrap + Landlock
-  `LANDLOCK_ACCESS_FS_EXECUTE` + process-deny seccomp): no network, no exec
-  beyond the runtime, no fork, a read-only package, one private temporary
-  folder, and a fixed minimal environment. On Windows, supervised stdio
-  plugin MCP servers, outside provider drivers, Canvas export workers, and
-  third-party cloud-machine workers run under AppContainer and kill-on-close
+  `127.0.0.1:3128` inside the capsule). On Windows, supervised stdio
+  plugin MCP servers run under AppContainer and kill-on-close
   Job Object confinement (`octant-windows-confine.exe`, failing closed as
   `host-prohibited` when the launcher is absent; maintainer decision,
   2026-12-11;
-  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1),
-  [Outside provider drivers](outside-provider-drivers.md#driver-process-rules),
-  [Server Projects](server-projects.md#machines-in-the-persons-cloud-account)),
-  while third-party media-tool workers remain `host-prohibited` on Windows.
+  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`
   packages between the working directory and the Project or repository root

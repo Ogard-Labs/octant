@@ -574,19 +574,11 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   properties (no install, trust, enable, credential, or capability claims),
   declared capabilities, contributions, a second component, an entry point
   other than `builtin:provider-driver/<kind>`, and any source other than
-  `bundled`. That schema stays closed: an outside driver has its own public
-  `OutsideProviderDriverEntry` schema in `@octant/plugin-api`, read from a
-  local folder or a signed npm package, installed held, and admitted at its digest when its source is
-  trusted; after the inspection, one confirmation (**Install, trust and turn
-  on**, built under the [activation ladder](extensions.md#extensions-and-skills-1)) covers
-  install, trust and enable, with digest-bound trust, admission and
-  confinement unchanged (maintainer request, 2026-11-12); the catalog lists effective outside drivers in their own group from
-  the registry snapshot. Third-party provider-driver plugins are in scope for the
-  first preview under [Outside provider drivers](outside-provider-drivers.md),
-  as harness endpoints or as media generators: an outside image or video driver
-  lists its declared models in the same group and adds an image or video profile
-  ([Outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers)). The catalog repeats installed and trusted from the activation context
-  that admits the driver; it never sets them. `resolveProviderCatalogState` in
+  `bundled`. Third-party outside provider-driver packages are retired; custom
+  model endpoints (OpenAI-compatible, Anthropic-compatible, Ollama, Bedrock,
+  Foundry) and user-added ACP agents cover model and agent extensibility, while
+  persisted historical `outside-*` instances remain decodable as unavailable
+  (`driver-not-admitted`). `resolveProviderCatalogState` in
   `@octant/domain` derives available, enabled, signed in, and ready separately.
   It reads the registry, the last observations, and the last scan, with each
   driver's modes, agent loop, and sandbox (who confines a runtime, held to the
@@ -734,10 +726,8 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   keep thread authority and the agent tool generates only into its own thread)
   and an app-managed `octant_create_image` tool invoke that job service
   through `/api/image/` when an enabled image profile exists (a dedicated
-  image provider, a profile added from an outside image driver the host
-  admits ([Outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers)),
-  or a custom image source named in Settings › Voice, images & video, which every
-  renderer surface lists alongside them). The
+  bundled image provider or a custom image source named in Settings › Voice,
+  images & video, which every renderer surface lists alongside them). The
   composer of an open Chat, Work, or Code thread also carries a **Create
   image…** icon beside attach and dictate. It opens the same generation sheet,
   scoped to that thread, so the result lands there as a thread artifact. The

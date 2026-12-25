@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ExtensionSource } from "@octant/contracts/extensions";
 import { localPluginSourceRefForPath } from "./agentPluginFilesystem";
-import type { PluginPackageInput } from "./codexPluginResolver";
+import type { PluginPackageInput } from "./extensionPackageResolver";
 import type { ExtensionArchiveEntry } from "./packageInspector";
 import { loadPluginDirectory, type PluginDirectoryFormat } from "./pluginDirectoryLoader";
 
@@ -110,21 +110,12 @@ export class LocalPluginFolderRegistry {
       ...(entry.content === undefined ? {} : { content: entry.content }),
     }));
     const packageInput: PluginPackageInput =
-      loaded.format === "canvas-export-package" ||
-      loaded.format === "cloud-machine-package" ||
-      loaded.format === "media-tool-package" ||
-      loaded.format === "language-server-package" ||
-      loaded.format === "outside-provider-driver" ||
-      loaded.format === "debug-adapter-package"
+      loaded.format === "language-server-package" || loaded.format === "debug-adapter-package"
         ? {
             layout: loaded.format,
             source,
             format: "directory",
             archiveBytes: loaded.archiveBytes,
-            // A language server or a debug adapter may run its one binary and
-            // nothing else, and a driver package may hold no program at all,
-            // so these layouts' files keep their execute permission for
-            // inspection to judge.
             entries: loaded.entries.map((entry) => ({
               path: entry.path,
               kind: entry.kind === "directory" ? "directory" : "file",
@@ -134,24 +125,14 @@ export class LocalPluginFolderRegistry {
             appVersion: this.#appVersion,
             platform: this.#platform,
           }
-        : loaded.format === "codex-plugin"
-          ? {
-              source,
-              format: "directory",
-              archiveBytes: loaded.archiveBytes,
-              manifest: loaded.codexManifest,
-              entries,
-              appVersion: this.#appVersion,
-              platform: this.#platform,
-            }
-          : {
-              source,
-              format: "directory",
-              archiveBytes: loaded.archiveBytes,
-              entries,
-              appVersion: this.#appVersion,
-              platform: this.#platform,
-            };
+        : {
+            source,
+            format: "directory",
+            archiveBytes: loaded.archiveBytes,
+            entries,
+            appVersion: this.#appVersion,
+            platform: this.#platform,
+          };
     const registered: RegisteredLocalPluginFolder = {
       source,
       absolutePath: loaded.pluginRoot,

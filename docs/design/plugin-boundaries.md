@@ -38,26 +38,26 @@ feature: usage, diagnostics, Navigator, the automations UI, browser and
 computer use, agent hierarchy, remote and mobile access, the Apple workbench,
 and the marketplace and plugin registry are no longer extraction candidates.
 
-| Surface                                                                                                                                                                                                                                        | Status and boundary to preserve                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub                                                                                                                                                                                                                                         | Switchable bundled plugin; integration ports and contributed views, no direct host-service wiring                                                                                                                                                                                                                                                                         |
-| Thread boards                                                                                                                                                                                                                                  | Switchable bundled plugin; separable projection and UI, Work/Code status policy stays host-owned, and Chat has no board                                                                                                                                                                                                                                                   |
-| Zen                                                                                                                                                                                                                                            | Switchable bundled plugin; appearance contributions and their scoped state                                                                                                                                                                                                                                                                                                |
-| Linear, Azure Resource Manager reads                                                                                                                                                                                                           | Bundled Integration plugins with no switch; integration ports and contributed views                                                                                                                                                                                                                                                                                       |
-| Declarative Code tools                                                                                                                                                                                                                         | Installed package declarations through the public Code-tool port; credential policy, consent and execution stay host-owned                                                                                                                                                                                                                                                |
-| Pull request reviewers and guide writers                                                                                                                                                                                                       | Code-only plugin seams (`pull-request-reviewer`, `pull-request-guide-writer`); host owns Plan read-only turns, head-staleness, findings/guides, spend ceilings, and opt-ins                                                                                                                                                                                               |
-| Forge adapters                                                                                                                                                                                                                                 | Public `forge-adapter` seam registered through the integration host port; the host routes by forge host and keeps authority, merge rules, the journal, watches and spend; GitHub is a host-private bridge over `gh`                                                                                                                                                       |
-| Canvas, preview viewers, backgrounds, theme presets                                                                                                                                                                                            | Core; scoped artifact contracts, registered viewers, and appearance contributions                                                                                                                                                                                                                                                                                         |
-| Home widgets                                                                                                                                                                                                                                   | Core page; a plugin adds widgets as data-only `home-widget` components, and the reads, the pieces, every control and each read's availability stay host-owned                                                                                                                                                                                                             |
-| Usage, diagnostics, Navigator, automations UI                                                                                                                                                                                                  | Core; underlying authority stays in the host                                                                                                                                                                                                                                                                                                                              |
-| Project memory and its agent tool                                                                                                                                                                                                              | Core; the journal, the person's confirmation, and purge stay host-owned                                                                                                                                                                                                                                                                                                   |
-| Host media tools (`octant_look`, `octant_narrate`, `octant_transcribe`, `octant_create_image`, `octant_create_video`) and third-party `media-tool` packages                                                                                    | Public media tool port (`@octant/plugin-api/media-tools` and `@octant/plugin-host/media-tools`); third-party packages run in confined out-of-process workers over `MediaToolHostPort`, while path confinement, raw media bytes, credentials/routing, paid service offers, concurrency gates, spend ceilings, outside-content tainting, and live admission stay host-owned |
-| Host platform tools (`octant_projects`, `octant_environment`, `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`, `octant_playbooks`, `octant_workflows`, `octant_propose_plan`, `organize_threads`, `file_threads`) | Public platform tool port (`@octant/plugin-api/platform-tools` and `@octant/plugin-host/platform-tools`); window/thread authority, persistence, workspace confinement, git clone, secret redaction, confirmation prompts, and journaled delivery stay host-owned                                                                                                          |
-| Octant Harness built-in tools (`read`, `edit`, `bash`, `diagnostics`)                                                                                                                                                                          | Core; part of the harness loop's closed catalog, judged by the same authority path                                                                                                                                                                                                                                                                                        |
-| Browser/computer use, agent hierarchy, remote/mobile, Apple workbench                                                                                                                                                                          | Core; capability, lifecycle, and security remain app-managed                                                                                                                                                                                                                                                                                                              |
-| Marketplace and plugin registry                                                                                                                                                                                                                | Core; they stay in the host because they admit and activate other components                                                                                                                                                                                                                                                                                              |
-| Provider drivers                                                                                                                                                                                                                               | Bundled vendor plugins through provider-sdk; generic ACP transport and honest-capability enforcement stay host-owned                                                                                                                                                                                                                                                      |
-| Image adapters (OpenAI, Gemini, BFL, Ideogram)                                                                                                                                                                                                 | All four extracted behind the provider-sdk image seam and bundled in-tree; image jobs stay host-owned                                                                                                                                                                                                                                                                     |
+| Surface                                                                                                                                                                                                                                        | Status and boundary to preserve                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub                                                                                                                                                                                                                                         | Switchable bundled plugin; integration ports and contributed views, no direct host-service wiring                                                                                                                                                                |
+| Thread boards                                                                                                                                                                                                                                  | Switchable bundled plugin; separable projection and UI, Work/Code status policy stays host-owned, and Chat has no board                                                                                                                                          |
+| Zen                                                                                                                                                                                                                                            | Switchable bundled plugin; appearance contributions and their scoped state                                                                                                                                                                                       |
+| Linear, Azure Resource Manager reads                                                                                                                                                                                                           | Bundled Integration plugins with no switch; integration ports and contributed views                                                                                                                                                                              |
+| Declarative Code tools                                                                                                                                                                                                                         | Installed package declarations through the public Code-tool port; credential policy, consent and execution stay host-owned                                                                                                                                       |
+| Pull request reviewers and guide writers                                                                                                                                                                                                       | Code-only plugin seams (`pull-request-reviewer`, `pull-request-guide-writer`); host owns Plan read-only turns, head-staleness, findings/guides, spend ceilings, and opt-ins                                                                                      |
+| Forge adapters                                                                                                                                                                                                                                 | Public `forge-adapter` seam registered through the integration host port; the host routes by forge host and keeps authority, merge rules, the journal, watches and spend; GitHub is a host-private bridge over `gh`                                              |
+| Canvas, preview viewers, backgrounds, theme presets                                                                                                                                                                                            | Core; scoped artifact contracts, registered viewers, and appearance contributions                                                                                                                                                                                |
+| Home widgets                                                                                                                                                                                                                                   | Core page; a plugin adds widgets as data-only `home-widget` components, and the reads, the pieces, every control and each read's availability stay host-owned                                                                                                    |
+| Usage, diagnostics, Navigator, automations UI                                                                                                                                                                                                  | Core; underlying authority stays in the host                                                                                                                                                                                                                     |
+| Project memory and its agent tool                                                                                                                                                                                                              | Core; the journal, the person's confirmation, and purge stay host-owned                                                                                                                                                                                          |
+| Host media tools (`octant_look`, `octant_narrate`, `octant_transcribe`, `octant_create_image`, `octant_create_video`)                                                                                                                          | Built-in media tools compose over the `MediaToolHostPort` seam; third-party `octant-media-tool.json` packages and workers are retired (external tools connect via MCP)                                                                                           |
+| Host platform tools (`octant_projects`, `octant_environment`, `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`, `octant_playbooks`, `octant_workflows`, `octant_propose_plan`, `organize_threads`, `file_threads`) | Public platform tool port (`@octant/plugin-api/platform-tools` and `@octant/plugin-host/platform-tools`); window/thread authority, persistence, workspace confinement, git clone, secret redaction, confirmation prompts, and journaled delivery stay host-owned |
+| Octant Harness built-in tools (`read`, `edit`, `bash`, `diagnostics`)                                                                                                                                                                          | Core; part of the harness loop's closed catalog, judged by the same authority path                                                                                                                                                                               |
+| Browser/computer use, agent hierarchy, remote/mobile, Apple workbench                                                                                                                                                                          | Core; capability, lifecycle, and security remain app-managed                                                                                                                                                                                                     |
+| Marketplace and plugin registry                                                                                                                                                                                                                | Core; they stay in the host because they admit and activate other components                                                                                                                                                                                     |
+| Provider drivers                                                                                                                                                                                                                               | Bundled vendor plugins through provider-sdk; generic ACP transport and honest-capability enforcement stay host-owned                                                                                                                                             |
+| Image adapters (OpenAI, Gemini, BFL, Ideogram)                                                                                                                                                                                                 | All four extracted behind the provider-sdk image seam and bundled in-tree; image jobs stay host-owned                                                                                                                                                            |
 
 **Selected document region (optional platform port).**
 [`PlatformToolHostPort.selectedDocument`](../../packages/plugin-api/src/platformTools.ts)
@@ -104,134 +104,18 @@ region by read-back. Refuse a changed selection or grant. Preserve proposed
 edits on `conflict` or `unconfirmed`. An ambiguous dispatch requires
 reconciliation. Never retry or replay it.
 
-**Public media tool port (built for built-in media tools and installed third-party packages).**
+**Media tool port (built-in media tools).**
 `octant_look`, `octant_narrate`, `octant_transcribe`, `octant_create_image`, and
-`octant_create_video` compose through the public, provider-neutral
-`MediaToolHostPort` seam in `@octant/plugin-api/media-tools` and the pure
-host-side plugin bridge in `@octant/plugin-host/media-tools`.
-Installed third-party packages declare one `media-tool` component in
-`octant-media-tool.json` (`@octant/plugin-api/media-tool-package`), with empty
-raw capabilities (`declaredCapabilities: []`), an explicit allowlist of
-`MediaToolHostPort` capabilities (`transcription`, `narration`,
-`image-description`, `image-generation`, `video-generation`), 1 to 8 bounded
-tool declarations (`inputSchema` plain JSON object, at most 16 KiB), and a
-non-executable package-relative `.js`/`.mjs` entry point. No package scripts run
-at install, and installation, trust, and enablement stay separate preconditions.
-Effective third-party `media-tool` packages are loaded into attended Chat
-(outside Side Chat), Work, and Code turns through `registerContributedMediaTools`
-with host-assigned tool names (`octant_plugin_<packageId>_<componentId>`), Code
-`toolConstraints` enforcement, and live disable/revocation polling that aborts
-in-flight calls immediately without deleting stored package data.
-Third-party `media-tool` code never runs inside the server process: each
-invocation runs in a finite confined out-of-process worker (`mediaToolWorker.mjs`
-over `@octant/plugin-api/media-tool-worker`) under macOS Seatbelt or Linux
-Bubblewrap + Landlock + process-deny seccomp (no direct network, exec, fork,
-host filesystem, or credential handles; Windows stays `host-prohibited`). Every
-port call is re-checked against the manifest's declared `portCapabilities` and
-live turn authority before invoking the host's `MediaToolHostPort`, so path
-confinement, secret guard, raw file/attachment bytes and magic-byte sniffing,
-provider credentials and routing, paid service offers, concurrency gates, spend
-ceilings, and fail-closed outside-content tainting plus Watcher inspection
-(including plugin-generated `isError: true` results, with forged `hostRefused`
-rejected at the protocol boundary) remain host-owned in the server adapter.
-_Rationale:_ keeping tool schemas, input validation, paging, and result
-formatting on a public capability-scoped port lets built-in and third-party
-media tools compose over one narrow contract while untrusted code remains
-isolated behind OS confinement and host-enforced authority.
+`octant_create_video` compose through the provider-neutral `MediaToolHostPort`
+seam. Third-party `octant-media-tool.json` packages and out-of-process
+media-tool workers are retired; custom external tools integrate as MCP servers.
 
-**Themes as plugin contributions** (maintainer decision, 2026-11-14; built).
-A plugin may contribute one or more themes as data only. Each is a component
-of kind `theme` whose `theme` field holds a preset in the semantic theme
-schema: the modes it supports, one colour map per supported mode (semantic
-role names to six-digit hex colours), and optional dither inks. The manifest
-schema in `@octant/contracts/extensions`, re-exported by `@octant/plugin-api`,
-admits nothing else: a theme component declares no capability and no entry
-point, and any field the schema does not name (a font, image, video, script,
-stylesheet, or remote address) is refused, as is any colour that is not a hex
-value. `@octant/plugin-host/themes` reads a component as a preset and checks it
-with `@octant/theme`'s preset validation, the same check every built-in preset
-passes: every role present in each supported mode and text that meets
-contrast. A theme written before the strong and faint ink steps (2026-12-04)
-names neither, so the reader fills strong from its primary ink and faint from
-its muted ink, and it draws as it did rather than being refused. The package
-inspector refuses a package whose theme fails, whole,
-with `theme-invalid` and the host-worded validation errors, before anything is
-stored. A contributed preset's id is assigned by the host from the package id
-and component id (`plugin:<packageId>:<componentId>`), so a plugin cannot take
-a built-in preset's id or another plugin's.
-
-The renderer reads contributed themes from the same extension snapshot as the
-first-party switches, re-read on each extension change, and lists a theme in
-the Light and Dark preset pickers only while the host reports its component
-effective, which already means installed, trusted, and enabled at the plugin
-and the component; installation, trust, and enablement stay separate steps,
-and discovery or a catalog listing offers nothing. The one runtime theme
-authority applies a listed theme as it applies a built-in preset, and token
-export draws it the same way. The server checks the person's semantic colour
-overrides against the selected theme as the renderer resolves it, reading the
-effective plugin themes from that same snapshot, so an override that fails
-contrast on a selected plugin theme is refused before it is stored. Switching
-the plugin off, or removing it, takes its themes out of the pickers at once; a
-stored choice that names one then draws the default theme and the picker shows
-the default. The stored choice is kept, as disabling a plugin preserves its
-selections, so turning the plugin back on restores the theme. _Rationale:_ rewriting the setting on disable
-would lose the person's choice to a reversible switch, and the default is
-already what a missing preset draws.
-
-**Character grounds as plugin contributions** (maintainer request, 2026-11-18;
-built). A plugin may also offer character grounds as data only: a component of
-kind `ground` whose `ground` field holds `characterSet` and optionally
-`characterDensity`, `characterSpeed` and `characterPattern`, validated by the
-same schemas as the person's stored ground (`@octant/contracts/theme`). Like a
-theme, the component declares no capability, entry point, configuration or
-content reference; a `ground` field on any other kind, a missing one on this
-kind, a colour, an image, an emoji set, a speed past 100, or any other field is
-refused at decode. `@octant/plugin-host/grounds` lists the grounds of
-effective components only (installed, trusted and enabled at the plugin and
-the component), under a host-assigned id. The renderer reads them from the
-same extension snapshot as the themes and shows them in the Customize fold's
-starter menu under "From plugins". Picking one copies its values into the
-person's own ground and saves once, so the saved ground never refers to the
-plugin: switching the plugin off or removing it takes its grounds out of the
-menu and leaves a copy already picked as it is. _Rationale:_ a saved reference
-would dangle, and a theme declaration that also carried a ground would tie a
-field to a set of colours.
-
-**Home widgets as plugin contributions** (maintainer decisions, 2026-12-04; built). A plugin may offer widgets for Home
-as data only: a component of kind `home-widget` whose `homeWidget` field names
-a glyph from the host's icons, the sizes the widget can take (Small, Wide,
-Large) and the one it starts at, one read from the closed list Octant owns, and
-the host-drawn piece that read fills: a `list` of its rows, one to four `figures`, or one `chart`
-series. The vocabulary lives in `@octant/contracts/home-widgets`, and
-`HOME_WIDGET_READ_SHAPES` there says which pieces, figures, series and sizes
-each read can fill. A declaration that asks for anything else, a starting size
-outside its own sizes, or a field the schema does not name (markup, text, an
-address, an action) is refused at decode, and like a ground the component
-declares no capability, entry point, configuration or content reference. The
-name in the section's heading is the component's own. Home draws every widget as
-a section of its page and gives it the room its content takes, so it no longer
-reads the sizes; they stay in the vocabulary, required and checked, so a package
-that is already installed still decodes (maintainer decision, 2026-12-23). A widget names a read and never
-fetches, so it adds no request, event or polling, and a read's availability
-(GitHub off, no desktop app) is decided by the read whichever widget declares
-it. A widget that declares `waiting-requests`, `local-servers` or `handovers`
-gets the host's own answer, Stop and Continue controls, with its plugin named
-in the section's heading and its read stated when the person trusts the plugin.
-`@octant/plugin-host/home-widgets` lists the widgets of effective components
-only, under a host-assigned id (`plugin:<packageId>:<componentId>`), and the
-renderer reads them in the same extension snapshot request as the grounds,
-reporting them unread until the host first answers so a placed widget waits
-rather than reading as off. Octant's own widgets are one bundled package of
-`home-widget` components in `@octant/plugin-host/octant-home-widgets`, decoded
-by the same schema and listed by the same rule under bare ids, so neither a
-plugin nor Octant can take the other's ids. That package is not a first-party
-plugin: the first-party catalog is decoded with the window's start-up code and
-its component ids are the switches a person turns. Only Home's page imports
-it, so the widgets load with the page that shows them. _Rationale:_ a widget
-that drew itself would need plugin code in the renderer; a closed list of reads
-keeps Home on the sources Octant already reads, and one schema for Octant's
-widgets and a plugin's keeps any first-party privilege visible in the schema
-rather than in the page.
+**Retired data-only third-party contributions.** Third-party `theme`, `ground`,
+`home-widget`, and declarative `code-tool` (`extensions.octant.codeTools`)
+contributions are retired. Built-in themes, backgrounds, Home widgets, personal
+custom Home widgets, and core `octant_credential` remain intact; persisted
+journal records with retired component kinds decode losslessly and resolve as
+`host-prohibited`.
 
 The first-party manifests have one definition,
 `@octant/plugin-host/first-party-plugins`, which the server and the renderer
@@ -282,28 +166,9 @@ assume package files on disk:
 A direct-endpoint provider driver supplies a transport through the provider-sdk
 harness endpoint port; the harness loop, endpoint registry, lead fallback,
 retries, and context-window memory stay host-owned
-([Native harness](native-harness.md#native-harness)). Admitting outside (non-bundled) drivers in
-that harness-endpoint shape is a design accepted on 2026-10-26, in
-[Outside provider drivers](outside-provider-drivers.md). Their identity,
-their inspection and quarantined install from a local folder, and the host
-proxy that runs one over the harness endpoint wire protocol (closed failures,
-a capability ceiling, and a brokered request with this instance's key to its
-configured origin only), the confined process per instance that carries that
-protocol on macOS (on Linux without confinement, labelled), and admission (trust at a digest, a provider added off from
-a local window or a device the host's own person paired, host-run Verify tools, and the process stopped whenever the
-driver stops being effective) are built, as is moving an instance to a newly
-trusted digest of its driver with its records cleared, and a crash-limit hold
-journaled at the digest that crashed, which a restart does not lift. Publisher
-signatures are built too: a signature file is verified at inspection, the key is
-pinned per package name and source at first trust, and a version by another key
-is held until the person re-trusts the new publisher (at a local window
-today; a paired device too once built); an
-update the pinned key signed keeps the trust and the on switch the package had,
-unless it widens what the package may do. Only a
-macOS host admits one. The author kit (`@octant/provider-sdk/outside-driver`,
-`outside-driver-serve`, `outside-driver-conformance`, and `outside-driver-sign`)
-and an example loopback driver package live in the provider SDK; its
-conformance evidence is advisory and enables nothing.
+([Native harness](native-harness.md#native-harness)). Third-party outside
+provider-driver packages (`octant-provider-driver.json`) and their out-of-process
+wire proxy are retired.
 
 The schema API, renderer contribution registry, vendor driver admission,
 Integration port, and plugin-module Settings/sidebar seams exist. The API is a
@@ -313,41 +178,11 @@ port as a bundled plugin. Its issue page reaches one host seam beyond its reads:
 **Start a thread** hands the issue to a New thread draft through the same
 draft-start callback the GitHub Issues destination uses, and nothing more.
 
-**Declarative Code tools.** An Agent Plugins package may declare up to sixteen
-bounded tools in `plugin.json` under `extensions.octant.codeTools`. Each declares
-an id (a lowercase slug of at most sixteen characters), label, description, up
-to sixteen unique registered credential operation ids and up to sixteen unique
-saved command binding UUIDs, with at least one selector. These are data-only
-`code-tool` components declaring the `credentials` capability; they have no
-entry point and are unavailable in Chat and Work. No package supplies a URL,
-command, secret reference, environment, acceptance callback or process handle.
-Installation uses the existing package inspection, trust, enablement and
-explicit selection or Project-pin ladder; none approves a credential operation.
-The host derives a qualified provider tool name from its package identity and
-declaration id, so packages cannot shadow `octant_credential` or one another.
-
-`@octant/plugin-api/code-tools` publishes a turn-scoped `CodeToolHostPort` with
-declaration-scoped metadata and only `request(id)` and `runSaved(id)` actions.
-The installed tool lists permitted operation ids, labels and static reasons,
-and saved-command ids and labels; it receives no account, path, argument,
-environment or binding configuration. An ordinary private card or saved-command
-review remains required. The existing host services keep their caller check (a
-local window today; a paired device too once built), provider/profile
-allowlists, active Code task, Project/checkout and Plan checks,
-command confinement, cancellation and uncertainty. The turn's offered action
-families are fixed at composition; unavailable or undeclared ids refuse.
-
-The host checks the exact package, digest, catalog epoch, scope, window, task,
-model, profile and posture before calls and after waits. Disablement, revoked
-trust, replacement, changed authority or turn teardown invalidates pending use;
-a saved-command review retains that host fence before execution. An effect
-already started cannot be undone, and a changed caller receives no stale result.
-Credential-operation registration and its trusted response predicates remain in
-the host. The unified core `octant_credential` uses the same public capability
-port and family composer as installed declarations. Its existing name, help,
-schema, offered-side rules and task-owned command presentation are unchanged.
-The core's additional command presentation stays in a private server adapter;
-it is not added to the installed-plugin port's fixed metadata types.
+**Core `octant_credential` tool.** The unified core `octant_credential` uses the
+capability-scoped `CodeToolHostPort` seam while third-party declarative
+`code-tool` declarations (`extensions.octant.codeTools`) are retired. Its
+existing name, help, schema, offered-side rules and task-owned command
+presentation are unchanged.
 
 **Pull request reviewers and guide writers** (seams and bundled plugins built).
 A plugin may contribute a Code-only `pull-request-reviewer` component through

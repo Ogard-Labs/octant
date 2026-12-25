@@ -10,7 +10,6 @@ import {
   decodeUtcTimestamp,
   type EventActor,
   type ImageGenerationScopeId,
-  type OutsideVideoProviderInstance,
   type ProviderFailure,
   type ProviderInstance,
   type ProviderInstanceId,
@@ -39,7 +38,6 @@ import {
   type VideoModelCapabilities,
   type VideoProviderCopy,
 } from "@octant/contracts/video-generation";
-import { OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES } from "@octant/contracts/outside-driver-protocol";
 import { isVideoProfileDriverKind } from "@octant/domain";
 import { admittedBundledVideoDriverKinds } from "@octant/plugin-host/provider-drivers";
 import {
@@ -66,15 +64,7 @@ import { geminiVideoDriver } from "./geminiVideoAdapter";
 import { falVideoDriver } from "./falVideoAdapter";
 import { runwayVideoDriver } from "./runwayVideoAdapter";
 import type { VideoClipStore } from "./videoClipStore";
-import type {
-  OutsideVideoClipPorts,
-  OutsideVideoSends,
-} from "../providers/outsideVideoGenerationProxy";
-import {
-  makeOutsideVideoClipPorts,
-  makeVideoGenerationPorts,
-  type VideoSendRecord,
-} from "./videoHttp";
+import { makeVideoGenerationPorts, type VideoSendRecord } from "./videoHttp";
 import type { VideoJobProjection } from "./videoJobProjection";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -170,17 +160,6 @@ export type VideoQuote =
     }
   | { readonly status: "refused"; readonly reason: string };
 
-/** The outside video drivers this host admits, as the job service needs them. */
-export interface OutsideVideoDrivers {
-  readonly admits: (instance: OutsideVideoProviderInstance) => boolean;
-  readonly adapter: (
-    instance: OutsideVideoProviderInstance,
-    current: () => ProviderInstance | undefined,
-    ports: OutsideVideoClipPorts,
-    sends: OutsideVideoSends,
-  ) => VideoGenerationAdapter;
-}
-
 export interface VideoJobServiceOptions {
   readonly journal: JournalPort;
   readonly projection: VideoJobProjection;
@@ -195,8 +174,6 @@ export interface VideoJobServiceOptions {
   readonly drivers?: ReadonlyArray<VideoGenerationDriver>;
   /** Video driver kinds the plugin activation ladder admits; bundled policy by default. */
   readonly admittedDriverKinds?: ReadonlySet<string>;
-  /** Absent on a host that admits no outside driver. */
-  readonly outsideVideoDrivers?: OutsideVideoDrivers;
   readonly spendCeiling?: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly resolveThreadProjectId?: (input: {
     readonly threadType: VideoJobThreadKind;
@@ -474,14 +451,8 @@ export class VideoJobService {
     if (!isVideoProfileDriverKind(driverKind)) {
       return { status: "refused", reason: "That video profile is not available." };
     }
-    if (
-      driverKind === "outside-video" &&
-      (input.imageBytes ?? 0) > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES
-    ) {
-      return {
-        status: "refused",
-        reason: "Images for an outside video driver cannot exceed 2.5 MiB combined.",
-      };
+    if (driverKind === "outside-video") {
+      return { status: "refused", reason: "That video provider's driver is no longer supported." };
     }
     const adapter = this.#adapterFor(instance);
     if (adapter === undefined) {
@@ -527,12 +498,6 @@ export class VideoJobService {
       providerName: this.#providerName(instance),
       model,
       estimate,
-      ...(instance.driverKind === "outside-video"
-        ? {
-            outsideTerms: outsideVideoTerms(instance, model),
-            outsideBinding: outsideVideoBinding(instance),
-          }
-        : {}),
     };
   }
 
@@ -851,12 +816,6 @@ export class VideoJobService {
             : "That video profile is no longer available.",
         ),
       });
-      return;
-    }
-    const refusal = await this.#outsideDispatchRefusal(instance, adapter, job, running);
-    if (this.#closing.signal.aborted) return;
-    if (refusal !== undefined) {
-      this.#finish(job, "failed", { failure: videoFailure("unsupported", refusal) });
       return;
     }
     // Recorded before the provider is called: a restart from here on cannot
@@ -1560,66 +1519,16 @@ export class VideoJobService {
     );
   }
 
-  /**
-   * Why a queued outside clip no longer starts, or nothing. Its reservation
-   * was made at one driver digest and price; a newly trusted digest, or a
-   * model the package no longer declares at that price, refuses here, before
-   * any process starts, and the reservation is released unspent.
-   */
-  async #outsideDispatchRefusal(
-    instance: ProviderInstance,
-    adapter: VideoGenerationAdapter,
-    job: VideoJob,
-    running: Running,
-  ): Promise<string | undefined> {
-    if (instance.driverKind !== "outside-video") return undefined;
-    const model = (await this.#modelsOf(adapter))?.find(
-      (candidate) => String(candidate.modelId) === String(job.modelId),
-    );
-    if (model === undefined) return "This video provider's driver no longer offers that model.";
-    return outsideVideoTerms(instance, model) === running.outsideTerms
-      ? undefined
-      : "This video provider changed after this clip was queued. Create it again.";
-  }
-
-  #outsideAdapterFor(instance: OutsideVideoProviderInstance): VideoGenerationAdapter | undefined {
-    const drivers = this.#options.outsideVideoDrivers;
-    if (drivers === undefined || !drivers.admits(instance)) return undefined;
-    return drivers.adapter(
-      instance,
-      () => this.#options.readProviderInstance(instance.id),
-      makeOutsideVideoClipPorts({
-        baseUrl: instance.configuration.baseUrl,
-        ...(this.#options.fetch === undefined ? {} : { fetch: this.#options.fetch }),
-      }),
-      {
-        reached: (signal) => this.#sends.reached.add(signal),
-        sent: (signal) => this.#sends.sent.add(signal),
-      },
-    );
-  }
-
-  /**
-   * The adapter that may name this job's remote id, or nothing. An outside
-   * job's id is only ever given back to the driver build, address and key
-   * placement it was queued on; a profile that moved keeps the copy owed.
-   */
   #adapterForJob(instance: ProviderInstance, job: VideoJob): VideoGenerationAdapter | undefined {
-    if (
-      job.driverKind === "outside-video" &&
-      (instance.driverKind !== "outside-video" ||
-        job.outsideBinding !== outsideVideoBinding(instance))
-    ) {
+    if (job.driverKind === "outside-video" || instance.driverKind === "outside-video") {
       return undefined;
     }
     return this.#adapterFor(instance);
   }
 
   #adapterFor(instance: ProviderInstance): VideoGenerationAdapter | undefined {
-    const adapter =
-      instance.driverKind === "outside-video"
-        ? this.#outsideAdapterFor(instance)
-        : this.#bundledAdapterFor(instance);
+    if (instance.driverKind === "outside-video") return undefined;
+    const adapter = this.#bundledAdapterFor(instance);
     if (adapter === undefined) return undefined;
     return {
       ...adapter,
@@ -1661,34 +1570,6 @@ function imageBytesOf(inputs: VideoJobInputs): number {
     (sum, image) => sum + (image?.bytes.byteLength ?? 0),
     0,
   );
-}
-
-/** The driver build, address and key placement an outside clip belongs to. It holds no key. */
-function outsideVideoBinding(instance: OutsideVideoProviderInstance): string {
-  const { driver, baseUrl, key } = instance.configuration;
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        driver.extensionId,
-        driver.packageId,
-        driver.componentId,
-        driver.version,
-        driver.digest,
-        baseUrl,
-        key?.header ?? null,
-        key?.scheme ?? null,
-      ]),
-      "utf8",
-    )
-    .digest("hex");
-}
-
-/** What an outside clip was reserved against: its binding, and the model as declared. */
-function outsideVideoTerms(
-  instance: OutsideVideoProviderInstance,
-  model: VideoModelCapabilities,
-): string {
-  return JSON.stringify([outsideVideoBinding(instance), model]);
 }
 
 function estimateOrZero(job: VideoJob): number {

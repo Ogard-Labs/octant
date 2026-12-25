@@ -5995,38 +5995,10 @@ require a deck with resolvable slides. Selected frames allow
 only PNG and PDF. The window shows only the ready destination’s offered formats
 for that version, with no substitute list when none apply. The host checks the
 approved format again before delivery. The call returns a receipt (a link, a
-path, or a remote id) or a typed refusal.
-A local package declares exactly one `canvas-export-target` component in
-`octant-canvas-export.json`, with a bundled JavaScript entry, its contribution
-and a bounded set of exact HTTPS origins. The host assigns identity, source,
-digest and review; package code runs no installation scripts and receives no
-filesystem, shell or credential authority. Package/component activation is
-resolved in the Canvas's current host, mode, Project and thread scope. Install,
-trust and enablement remain distinct. Duplicate target IDs are omitted.
-
-Executable exports use the portable `canvas-export/1` stdio protocol through a
-host-owned supervised worker; package modules never enter the server process.
-Each invocation gets a fresh process and private temporary directory. The OS
-profile denies ambient host data, direct network, child execution and fork.
-macOS uses deny-default Seatbelt, Linux uses Bubblewrap with Landlock
-(`LANDLOCK_ACCESS_FS_EXECUTE`) and process-deny seccomp (`--unshare-all`,
-read-only package root, private temporary directory with `/tmp` remounted
-read-only, no network, no exec beyond the runtime, and no fork), and Windows
-uses AppContainer with a kill-on-close Job Object (`octant-windows-confine.exe`,
-`--active-process-limit 1`, zero network, read-only package root, private
-temporary directory for the staged bootstrap, stripped environment, and durable
-pre-ACL lease cleanup), staying `host-prohibited` fail-closed when the launcher
-is absent. A shared protocol is not evidence of platform confinement.
-
-The reference page-host example includes a local package document naming its
-built `dist/index.mjs`. Bundle the public SDK schemas with the entry before
-installation: an isolated package cannot resolve SDK imports from the host
-checkout. Its endpoint and allowed-origin declaration belong to the reviewed
-package; a worker inherits neither host endpoint environment variables nor
-keys. The installed-example native smoke exercises the real folder loader,
-journal, separate trust and enablement, approval and supervised process with a
-controlled HTTP response. That proves package integration, not a live external
-publication or the packaged window's approval interaction.
+path, or a remote id) or a typed refusal. Canvas export targets (local folder,
+GitHub Gist, public share links, Share HTML) are built in-tree; third-party
+`octant-canvas-export.json` packages and out-of-process export workers are
+retired.
 
 Destination descriptions may be synchronous or asynchronous, with a ten-second
 host deadline and an eight-second worker deadline. Inspection/module loading

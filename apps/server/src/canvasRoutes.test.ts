@@ -213,8 +213,6 @@ function createRevisionRoute(
     readonly canvasMapTileService?: CanvasRouteDependencies["canvasMapTileService"];
     /** Give the route the person's library, on the route's own journal. */
     readonly library?: true;
-    /** What trusted, enabled skills offer beside the person's library. */
-    readonly canvasSkillOffers?: CanvasRouteDependencies["canvasSkillOffers"];
   } = {},
 ) {
   const canvasProjectId = options.threadOwned === true ? null : projectId;
@@ -540,9 +538,6 @@ function createRevisionRoute(
           canvasCarriesOutsideContent: () => false,
         }
       : {}),
-    ...(options.canvasSkillOffers === undefined
-      ? {}
-      : { canvasSkillOffers: options.canvasSkillOffers }),
     canvasShareService,
     canvasPublicShareService: new CanvasPublicShareService({
       journal,
@@ -2914,96 +2909,6 @@ describe("canvas routes", () => {
       blockCount: 2,
       lookName: "Night",
     });
-  });
-
-  it("lists and dresses a Canvas in a look a skill offers, and never keeps it in the library", async () => {
-    const harbour = {
-      name: "Harbour",
-      brand: { ...canvasLookDesignSystem("studio", "dark")!.brand, "color-primary": "#7dd3fc" },
-    };
-    const lookId = "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a";
-    let offered = true;
-    const route = createRevisionRoute(new CanvasProjection(), {
-      library: true,
-      canvasSkillOffers: () =>
-        offered
-          ? {
-              looks: [{ lookId: lookId as never, skill: "Harbour kit", designSystem: harbour }],
-              templates: [
-                {
-                  summary: {
-                    templateId: "6b6b6b6b-6b6b-4b6b-8b6b-6b6b6b6b6b6b" as never,
-                    skill: "Harbour kit",
-                    title: "Launch brief",
-                    blockCount: 1,
-                    omitted: [],
-                  },
-                  template: {
-                    blocks: [
-                      {
-                        blockId: "title",
-                        schemaVersion: 1,
-                        kind: "heading",
-                        level: 1,
-                        text: "Launch",
-                      } as never,
-                    ],
-                  },
-                },
-              ],
-            }
-          : { looks: [], templates: [] },
-    });
-    const send = (path: string, body?: unknown, capability: string | null = windowCapability) =>
-      route(
-        new Request(`http://127.0.0.1/api/canvas/${path}`, {
-          method: body === undefined ? "GET" : "POST",
-          headers: {
-            ...(body === undefined ? {} : { "content-type": "application/json" }),
-            ...(capability === null ? {} : { "x-octant-window-capability": capability }),
-          },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        }),
-      );
-    const json = async (response: Response | undefined) => JSON.parse(await response!.text());
-    const apply = (designSystem: unknown, sequence: number, versionId: string) =>
-      send("design-system-apply", {
-        kind: "canvas-design-system-apply",
-        canvasId,
-        versionId,
-        actor: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
-        expectedSequence: sequence,
-        schemaVersion: CANVAS_SCHEMA_VERSION,
-        issuedAt: now,
-        designSystem,
-      });
-
-    expect((await send("library", undefined, null))?.status).toBe(401);
-    const listing = await json(await send("library"));
-    expect(listing.library.looks).toEqual([]);
-    expect(listing.library.contributed.looks[0]).toMatchObject({ lookId, skill: "Harbour kit" });
-    expect(listing.library.contributed.templates[0]).toMatchObject({ title: "Launch brief" });
-
-    expect(
-      await json(await apply({ savedLook: lookId }, 1, "44444444-4444-4444-8444-444444444444")),
-    ).toMatchObject({ kind: "accepted", sequence: 2 });
-    const worn = await json(await send(`get?canvasId=${String(canvasId)}`));
-    expect(worn.version.definition.designSystem).toMatchObject({
-      name: "Harbour",
-      source: `octant-skill:${lookId}`,
-    });
-
-    // Every answer lists what skills offer; keeping one is the person's act.
-    const saved = await json(await send("library", { kind: "save-look", canvasId }));
-    expect(saved.library.looks).toHaveLength(1);
-    expect(saved.library.contributed.looks).toHaveLength(1);
-
-    // A skill turned off takes its looks with it.
-    offered = false;
-    expect(await json(await send("library"))).not.toHaveProperty("library.contributed");
-    expect(
-      await json(await apply({ savedLook: lookId }, 2, "55555555-5555-4555-8555-555555555555")),
-    ).toMatchObject({ kind: "denied", message: "That look is no longer in your library." });
   });
 
   it("journals a proposed deck for the host window and refuses it without a window, on a stale head, or with too little to present", async () => {

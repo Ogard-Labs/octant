@@ -236,21 +236,14 @@ import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { createThreadFolderTools } from "../threadFolders/threadFolderTools";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
-import {
-  createThreadImageAgentTools,
-  createThreadImageGenerationHostPort,
-} from "../image/imageAgentTools";
-import {
-  createThreadVideoAgentTools,
-  createThreadVideoGenerationHostPort,
-} from "../video/videoAgentTools";
+import { createThreadImageAgentTools } from "../image/imageAgentTools";
+import { createThreadVideoAgentTools } from "../video/videoAgentTools";
 import type { NarrationForTurn, NarrationPortForTurn } from "../speech/narrationTool";
 import type { TranscriptionForTurn, TranscriptionPortForTurn } from "../speech/transcriptionTool";
-import type { ContributedMediaToolsResolver } from "../mediaTools/mediaToolPlugins";
 import { attachedImageSources, workspaceImageSources } from "../image/threadImageSourcePorts";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
-import { createThreadImageDescriptionHostPort, lookToolForThread } from "../image/lookTool";
+import { lookToolForThread } from "../image/lookTool";
 import { prepareProjectTerminalProtections } from "../code/projectTerminalProtections";
 import { terminalShellFor } from "../code/terminalShell";
 import type { ProviderRuntimeNetworkPort } from "../network/providerRuntimeNetwork";
@@ -311,7 +304,6 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly narrationPortForTurn: NarrationPortForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
   readonly transcriptionPortForTurn: TranscriptionPortForTurn;
-  readonly contributedMediaTools: ContributedMediaToolsResolver;
   readonly threadSecretFacts: ThreadSecretTurnFacts;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
@@ -2122,46 +2114,6 @@ export function wireWork(deps: WorkDependencies) {
                   externalContentIngestionStore.record(mark),
                 uuid: randomUUID,
               });
-        const contributedMedia = !browserSupported
-          ? undefined
-          : (() => {
-              const contributedImageGeneration =
-                createThreadImageGenerationHostPort(workImagePortInput);
-              const contributedVideoGeneration =
-                createThreadVideoGenerationHostPort(workVideoPortInput);
-              const contributedImageDescription =
-                workImageDescriptionInput === undefined
-                  ? undefined
-                  : createThreadImageDescriptionHostPort(workImageDescriptionInput);
-              return deps.contributedMediaTools({
-                projectId: input.thread.projectId,
-                threadId: String(input.thread.id),
-                port: {
-                  turn: {
-                    mode: "work",
-                    hasFolder: true,
-                    unattended: isRoutineHostScope(input.windowId),
-                    inPlan: workInPlan,
-                    allowed: speechTurnAllowed,
-                  },
-                  ...(!speechAttended
-                    ? {}
-                    : {
-                        transcription: deps.transcriptionPortForTurn(transcriptionInput),
-                        narration: deps.narrationPortForTurn(narrationInput),
-                      }),
-                  ...(contributedImageDescription === undefined
-                    ? {}
-                    : { imageDescription: contributedImageDescription }),
-                  ...(contributedImageGeneration === undefined
-                    ? {}
-                    : { imageGeneration: contributedImageGeneration }),
-                  ...(contributedVideoGeneration === undefined
-                    ? {}
-                    : { videoGeneration: contributedVideoGeneration }),
-                },
-              });
-            })();
         const computerOwner = decodeComputerUseOwner({
           windowId: input.windowId,
           threadId: input.thread.id,
@@ -2622,7 +2574,6 @@ export function wireWork(deps: WorkDependencies) {
           narration === undefined &&
           transcription === undefined &&
           lookTools === undefined &&
-          contributedMedia === undefined &&
           workflowTools === undefined
         )
           return undefined;
@@ -2643,7 +2594,6 @@ export function wireWork(deps: WorkDependencies) {
               narration,
               transcription,
               lookTools,
-              contributedMedia,
               pastThreads,
               projectMemoryTools,
               reportFinishedTools,

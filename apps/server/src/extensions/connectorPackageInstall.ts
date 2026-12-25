@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { MarketplaceFetch } from "./marketplaceHttps";
-import { extractAgentPluginEntriesFromTarball } from "./npmAgentPluginMarketplace";
 import {
   DEFAULT_NPM_REGISTRY_URL,
   downloadNpmTarball,
+  extractNpmTarballEntries,
   fetchNpmPackageMetadata,
   verifyNpmTarballIntegrity,
 } from "./npmRegistry";
@@ -56,7 +56,7 @@ export function createConnectorPackageInstaller(options: {
     });
     verifyNpmTarballIntegrity(tarball, pinned.integrity, undefined);
     const root = join(folder, "node_modules", ...pinned.name.split("/"));
-    for (const entry of extractAgentPluginEntriesFromTarball(tarball)) {
+    for (const entry of extractNpmTarballEntries(tarball)) {
       if (entry.kind !== "file" || entry.content === undefined) continue;
       const target = join(root, entry.path);
       await mkdir(dirname(target), { recursive: true, mode: 0o700 });

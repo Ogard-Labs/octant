@@ -2,10 +2,41 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildGzipTar } from "./agentPluginCatalogTestFixtures";
 import { createConnectorPackageInstaller } from "./connectorPackageInstall";
 import type { MarketplaceFetch } from "./marketplaceHttps";
+
+function buildGzipTar(
+  entries: ReadonlyArray<{ readonly path: string; readonly content?: string | Uint8Array }>,
+): Uint8Array {
+  const chunks: Buffer[] = [];
+  for (const entry of entries) {
+    const content = Buffer.from(entry.content ?? "");
+    const header = Buffer.alloc(512, 0);
+    header.write(entry.path.slice(0, 100), 0, "utf8");
+    header.write("0000644\0", 100, "utf8");
+    header.write("0000000\0", 108, "utf8");
+    header.write("0000000\0", 116, "utf8");
+    header.write(`${content.byteLength.toString(8).padStart(11, "0")}\0`, 124, "utf8");
+    header.write("00000000000\0", 136, "utf8");
+    header.write("        ", 148, "utf8");
+    header.write("0", 156, "utf8");
+    header.write("ustar\0", 257, "utf8");
+    header.write("00", 263, "utf8");
+    let checksum = 0;
+    for (const byte of header) checksum += byte;
+    header.write(`${checksum.toString(8).padStart(6, "0")}\0 `, 148, "utf8");
+    chunks.push(header);
+    if (content.byteLength > 0) {
+      chunks.push(content);
+      const padding = (512 - (content.byteLength % 512)) % 512;
+      if (padding > 0) chunks.push(Buffer.alloc(padding, 0));
+    }
+  }
+  chunks.push(Buffer.alloc(1024, 0));
+  return gzipSync(Buffer.concat(chunks));
+}
 
 const folders: string[] = [];
 afterEach(async () => {

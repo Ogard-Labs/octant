@@ -71,7 +71,6 @@ import {
 } from "./canvasExportTargets";
 import { FOLDER_EXPORT_TARGET_ID } from "./folderExportTarget";
 import { GIST_EXPORT_TARGET_ID, type GistExportAvailability } from "./gistExportTarget";
-import { createPageHostExportTarget } from "../../../../packages/plugin-api/examples/docs-md-export/index.mjs";
 import type { GistCreationRequest, GistCreationResult } from "../github/gistCreationPort";
 
 const directories: string[] = [];
@@ -378,8 +377,36 @@ function pictureRequest(format: "png" | "pdf" | "pptx") {
 }
 
 describe("canvas export service", () => {
-  it("offers the example destination through activation and publishes only its approved payload", async () => {
-    const target = createPageHostExportTarget({ apiBase: "https://pages.example/api" });
+  it("offers an export destination through activation and publishes only its approved payload", async () => {
+    const target: CanvasExportTarget = {
+      contribution: decodeCanvasExportContribution({
+        schemaVersion: 1,
+        kind: "canvas-export-contribution",
+        targetId: "example-page-host",
+        label: "Example page host",
+        formats: ["markdown", "html"],
+      }),
+      describeDestination: async () => ({
+        host: "pages.example",
+        account: "Example",
+        note: "This host can read it once published.",
+      }),
+      exportDocument: async (output) => {
+        const response = await fetch(
+          new Request("https://pages.example/api/pages", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              title: output.title,
+              format: output.format,
+              body: "body" in output ? output.body : "",
+            }),
+          }),
+        );
+        const body = (await response.json()) as { readonly url: string };
+        return { kind: "receipt", receipt: { kind: "link", href: body.url } };
+      },
+    };
     let facts: CanvasExportActivationFacts = {
       installed: false,
       trusted: false,

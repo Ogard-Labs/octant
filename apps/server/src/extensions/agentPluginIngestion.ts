@@ -12,7 +12,7 @@ import {
   type ExtensionArchiveEntry,
   type ResolvedExtensionPackage,
 } from "./packageInspector";
-import { readPackagePublisherSignature } from "./outsideDriverSignature";
+import { readPackagePublisherSignature } from "./packagePublisherSignature";
 
 const semverPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -124,18 +124,6 @@ export function normalizeAgentPluginPackage(
       contentReference: skill.skillMdPath,
     });
     packageCapabilities.add("instructions");
-  }
-
-  for (const tool of loaded.codeTools) {
-    components.push({
-      id: `code-${tool.id}`,
-      kind: "code-tool",
-      displayName: tool.label,
-      description: tool.description,
-      declaredCapabilities: ["credentials"],
-      codeTool: tool,
-    });
-    packageCapabilities.add("credentials");
   }
 
   if (servers.length > 0) {

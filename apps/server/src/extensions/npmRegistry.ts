@@ -1,29 +1,26 @@
 import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { readBoundedResponseBody } from "./boundedResponseBody";
 import { MARKETPLACE_FETCH_USER_AGENT, type MarketplaceFetch } from "./marketplaceRequestSignal";
-import { decodeCompactCatalogIdentity, encodeCompactCatalogIdentity } from "./skillPackageBuilder";
+import type { ExtensionArchiveEntry } from "./packageInspector";
 
 /**
- * Shared npm registry access for the skill and Agent Plugin marketplaces.
- * Every request runs through the marketplace fetch wrapper so the User-Agent
- * stays constrained, redirects stay disabled, and the host preference can
- * suppress the request entirely.
+ * Shared npm registry access for pinned connector package installation and
+ * provider CLI latest-version checks. Every request runs through the
+ * marketplace fetch wrapper so the User-Agent stays constrained, redirects
+ * stay disabled, and the host preference can suppress the request entirely.
  */
 
 export const DEFAULT_NPM_REGISTRY_URL = "https://registry.npmjs.org";
 export const MAX_NPM_REGISTRY_JSON_BYTES = 8 * 1024 * 1024;
 export const MAX_NPM_TARBALL_BYTES = 8 * 1024 * 1024;
+const MAX_EXTRACTED_BYTES = 16 * 1024 * 1024;
+const MAX_TAR_ENTRIES = 1024;
+const MAX_PACKAGE_FILE_BYTES = 4 * 1024 * 1024;
+const NPM_PACKAGE_ROOT = "package";
+
 export const NPM_VERSION_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-/**
- * A package name this module can request verbatim: npm's optional `@scope/`
- * and exactly one name segment, with no character `encodeURIComponent` would
- * rewrite. A name such as `@a/b/c` would otherwise be truncated to `@a/b` by
- * `encodeNpmName`, so a catalog identity would name one package and resolve
- * another. Uppercase and legacy punctuation stay because the registry still
- * serves legacy names and encoding leaves those characters alone.
- */
-const NPM_PACKAGE_NAME_PATTERN = /^(?:@[A-Za-z0-9._~!()*'-]+\/)?[A-Za-z0-9._~!()*'-]+$/;
 
 export interface NpmPackageMetadata {
   readonly version: string;
@@ -182,38 +179,6 @@ export function assertAllowedNpmTarballUrl(url: string, registryUrl: string): vo
   }
 }
 
-export function parseNpmSearchObject(value: unknown):
-  | {
-      readonly name: string;
-      readonly version: string;
-      readonly description?: string;
-      readonly publisher?: string;
-    }
-  | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const packageValue = (value as { package?: unknown }).package;
-  if (typeof packageValue !== "object" || packageValue === null) return undefined;
-  const pkg = packageValue as {
-    name?: unknown;
-    version?: unknown;
-    description?: unknown;
-    publisher?: { username?: unknown };
-  };
-  if (typeof pkg.name !== "string" || typeof pkg.version !== "string") return undefined;
-  const name = pkg.name.trim();
-  const version = pkg.version.trim();
-  if (name === "" || version === "") return undefined;
-  const description = typeof pkg.description === "string" ? pkg.description.trim() : undefined;
-  const publisher =
-    typeof pkg.publisher?.username === "string" ? pkg.publisher.username.trim() : undefined;
-  return {
-    name,
-    version,
-    ...(description === undefined || description === "" ? {} : { description }),
-    ...(publisher === undefined || publisher === "" ? {} : { publisher }),
-  };
-}
-
 export function encodeNpmName(packageName: string): string {
   if (packageName.startsWith("@")) {
     const [scope, name] = packageName.slice(1).split("/");
@@ -222,41 +187,95 @@ export function encodeNpmName(packageName: string): string {
   return encodeURIComponent(packageName);
 }
 
-/** Reversible catalog entry id: `n` + lowercase base32(utf8 package name). */
-export function encodeNpmEntryId(packageName: string, version?: string): string {
-  if (
-    typeof packageName !== "string" ||
-    !NPM_PACKAGE_NAME_PATTERN.test(packageName) ||
-    (version !== undefined && !NPM_VERSION_PATTERN.test(version))
-  ) {
-    throw new Error("npm package name is invalid.");
+/**
+ * Extract files and directories from a pinned npm package tarball into
+ * package-relative entries, rejecting unsafe paths, duplicates, and links.
+ */
+export function extractNpmTarballEntries(
+  tarballBytes: Uint8Array,
+): ReadonlyArray<ExtensionArchiveEntry> {
+  let unzipped: Buffer;
+  try {
+    unzipped = gunzipSync(tarballBytes, { maxOutputLength: MAX_EXTRACTED_BYTES });
+  } catch {
+    throw new Error("npm package archive is invalid.");
   }
-  const identity = version === undefined ? packageName : `${packageName}\n${version}`;
-  const id = `n${encodeCompactCatalogIdentity(identity)}`;
-  if (id.length > 96 || !/^[a-z][a-z0-9]*$/.test(id)) {
-    throw new Error("npm package name is too long for catalog identity.");
+  if (unzipped.byteLength > MAX_EXTRACTED_BYTES) {
+    throw new Error("npm package exceeds size limits.");
   }
-  return id;
+
+  const entries: ExtensionArchiveEntry[] = [];
+  const paths = new Set<string>();
+  let offset = 0;
+  let count = 0;
+  while (offset + 512 <= unzipped.byteLength) {
+    const header = unzipped.subarray(offset, offset + 512);
+    offset += 512;
+    if (header.every((byte) => byte === 0)) break;
+    count += 1;
+    if (count > MAX_TAR_ENTRIES) throw new Error("npm package exceeds entry limits.");
+
+    const name = readTarString(header, 0, 100);
+    const prefix = readTarString(header, 345, 155);
+    const sizeText = readTarString(header, 124, 12).replaceAll("\u0000", "").trim();
+    const size = sizeText === "" ? 0 : Number.parseInt(sizeText, 8);
+    const typeFlag = header[156] ?? 0;
+    if (!Number.isFinite(size) || size < 0 || offset + size > unzipped.byteLength) {
+      throw new Error("npm package archive is invalid.");
+    }
+    const content = unzipped.subarray(offset, offset + size);
+    offset += Math.ceil(size / 512) * 512;
+
+    const isDirectory = typeFlag === 53 /* '5' */;
+    const isFile = typeFlag === 0 || typeFlag === 48; /* '\0' | '0' */
+    if (!isDirectory && !isFile) {
+      throw new Error("npm package contains an unsupported entry.");
+    }
+    const fullPath = prefix === "" ? name : `${prefix}/${name}`;
+    const rootRelative = stripNpmPackageRoot(fullPath.replace(/^\.\//, ""));
+    if (rootRelative === undefined) {
+      throw new Error("npm package contains an unsafe path.");
+    }
+    if (rootRelative === "") continue;
+    const path = rootRelative.replace(/\/+$/, "");
+    if (isUnsafeArchiveRelativePath(path)) {
+      throw new Error("npm package contains an unsafe path.");
+    }
+    if (paths.has(path)) {
+      throw new Error("npm package contains a duplicate path.");
+    }
+    paths.add(path);
+    if (isDirectory || rootRelative.endsWith("/")) {
+      entries.push({ path, kind: "directory" });
+      continue;
+    }
+    if (content.byteLength > MAX_PACKAGE_FILE_BYTES) {
+      throw new Error("npm package contains a file that exceeds size limits.");
+    }
+    entries.push({
+      path,
+      kind: "file",
+      content: Buffer.from(content),
+    });
+  }
+  return entries;
 }
 
-export function decodeNpmEntryId(entryId: string): string | undefined {
-  return decodeNpmEntryIdentity(entryId)?.packageName;
+function stripNpmPackageRoot(path: string): string | undefined {
+  if (path === NPM_PACKAGE_ROOT) return "";
+  if (!path.startsWith(`${NPM_PACKAGE_ROOT}/`)) return undefined;
+  return path.slice(NPM_PACKAGE_ROOT.length + 1);
 }
 
-export function decodeNpmEntryIdentity(
-  entryId: string,
-): { readonly packageName: string; readonly version?: string } | undefined {
-  if (!/^n[a-z2-7]+$/.test(entryId)) return undefined;
-  const decoded = decodeCompactCatalogIdentity(entryId.slice(1));
-  if (decoded === undefined) return undefined;
-  const separator = decoded.lastIndexOf("\n");
-  if (separator < 0) {
-    return NPM_PACKAGE_NAME_PATTERN.test(decoded) ? { packageName: decoded } : undefined;
+function isUnsafeArchiveRelativePath(path: string): boolean {
+  if (path === "" || path.startsWith("/") || path.includes("\\") || path.includes("\u0000")) {
+    return true;
   }
-  const packageName = decoded.slice(0, separator);
-  const version = decoded.slice(separator + 1);
-  if (!NPM_PACKAGE_NAME_PATTERN.test(packageName) || !NPM_VERSION_PATTERN.test(version)) {
-    return undefined;
-  }
-  return { packageName, version };
+  return path.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
+}
+
+function readTarString(header: Uint8Array, start: number, length: number): string {
+  const slice = header.subarray(start, start + length);
+  const end = slice.indexOf(0);
+  return Buffer.from(slice.subarray(0, end === -1 ? slice.length : end)).toString("utf8");
 }

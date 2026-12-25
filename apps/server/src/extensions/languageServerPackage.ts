@@ -10,7 +10,7 @@ import {
   type ExtensionArchiveEntry,
   type ResolvedExtensionPackage,
 } from "./packageInspector";
-import { readPackagePublisherSignature } from "./outsideDriverSignature";
+import { readPackagePublisherSignature } from "./packagePublisherSignature";
 
 /**
  * A folder holding a language server a person adds, as the local folder

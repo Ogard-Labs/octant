@@ -44,7 +44,7 @@ import type { ExtensionSupervisorPort } from "../extensions/extensionLifecycleSe
 import type { ExtensionToolExecutionPort } from "../extensions/extensionChatResolver";
 import type { SkillDiscoveryRootProvider } from "../extensions/skillDiscoveryService";
 import type { SkillMarketplacePort } from "../extensions/standaloneSkillService";
-import type { CodexPluginPackageResolverOptions } from "../extensions/codexPluginResolver";
+import type { ExtensionPackageResolverOptions } from "../extensions/extensionPackageResolver";
 import { AgentPluginMcpSessionManager } from "../extensions/agentPluginMcpSessionManager";
 import { LocalPluginFolderRegistry } from "../extensions/localPluginFolderRegistry";
 import type { BrowserRuntimePort } from "../browser/browserRuntimePort";
@@ -237,7 +237,7 @@ export interface StartOctantServerOptions {
   readonly extensionPackageResolver?: ExtensionPackageResolverPort;
   readonly extensionActivationPolicy?: ExtensionActivationPolicyPort;
   readonly extensionCatalogStatus?: () => "available" | "offline";
-  readonly codexPluginPackageSources?: CodexPluginPackageResolverOptions;
+  readonly extensionPackageSources?: ExtensionPackageResolverOptions;
   readonly extensionSupervisor?: ExtensionSupervisorPort;
   readonly extensionToolExecution?: ExtensionToolExecutionPort;
   readonly extensionSkillRoots?: SkillDiscoveryRootProvider;

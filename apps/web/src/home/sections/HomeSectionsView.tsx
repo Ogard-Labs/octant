@@ -8,8 +8,7 @@ import {
 } from "@octant/contracts/home-widgets";
 import type { HomeSectionColumn, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
-import type { HomeWidget } from "@octant/plugin-host/home-widgets";
-import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
+import { octantHomeWidgets, type HomeWidget } from "@octant/plugin-host/octant-home-widgets";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import {
@@ -23,7 +22,6 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
@@ -104,9 +102,6 @@ type PlacedSection =
   | { readonly kind: "widget"; readonly widget: HomeWidget }
   | { readonly kind: "custom-read"; readonly widget: HomeCustomReadWidget }
   | { readonly kind: "canvas-block"; readonly widget: HomeCustomCanvasBlockWidget }
-  /** A plugin's widget while the host has not said which plugins are on. */
-  | { readonly kind: "waiting" }
-  | { readonly kind: "off"; readonly widget: HomeWidget }
   | { readonly kind: "gone"; readonly sentence: string };
 
 /** What stands for the name of a widget nothing on this host can name. */
@@ -117,7 +112,6 @@ const PLUGIN_PREFIX = "plugin:";
 function placedSection(
   id: string,
   octant: ReadonlyMap<string, HomeWidget>,
-  plugins: ReturnType<typeof usePluginHomeWidgets>,
   customById: ReadonlyMap<string, HomeCustomWidget>,
 ): PlacedSection {
   if (isPersonalHomeWidgetId(id)) {
@@ -129,20 +123,13 @@ function placedSection(
       ? { kind: "custom-read", widget }
       : { kind: "canvas-block", widget };
   }
-  if (!id.startsWith(PLUGIN_PREFIX)) {
-    const widget = octant.get(id);
-    return widget === undefined
-      ? { kind: "gone", sentence: "This widget is no longer part of Octant." }
-      : { kind: "widget", widget };
+  if (id.startsWith(PLUGIN_PREFIX)) {
+    return { kind: "gone", sentence: "Plugin widgets are no longer supported." };
   }
-  if (plugins.status === "unread") return { kind: "waiting" };
-  const named = (candidate: HomeWidget) => candidate.id === id;
-  const widget = plugins.widgets.find(named);
-  if (widget !== undefined) return { kind: "widget", widget };
-  const off = plugins.off?.find(named);
-  return off === undefined
-    ? { kind: "gone", sentence: "Install its plugin again to bring it back." }
-    : { kind: "off", widget: off };
+  const widget = octant.get(id);
+  return widget === undefined
+    ? { kind: "gone", sentence: "This widget is no longer part of Octant." }
+    : { kind: "widget", widget };
 }
 
 function ReadingChain(props: {
@@ -252,14 +239,13 @@ export function HomeSectionsView(props: HomeSectionsProps) {
     () => new Map((props.customWidgets ?? []).map((widget) => [widget.id, widget])),
     [props.customWidgets],
   );
-  const plugins = usePluginHomeWidgets();
   const placed = useMemo(
     () =>
       props.sections.map((section) => ({
         section,
-        placed: placedSection(section.id, octant, plugins, customById),
+        placed: placedSection(section.id, octant, customById),
       })),
-    [customById, octant, plugins, props.sections],
+    [customById, octant, props.sections],
   );
   const reads = useMemo(() => {
     const named = new Set<HomeWidgetRead>(
@@ -442,34 +428,24 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 read: widget.declaration.read,
                 name: widget.displayName,
                 view: widget.declaration.view,
-                octants: widget.section !== "plugins",
+                octants: true,
                 index,
-                ...(widget.section === "plugins" ? { pluginName: widget.pluginName } : {}),
               });
             }
-            case "waiting":
-            case "off":
             case "gone": {
               const arrange = arrangeOf(index);
               if (arrange === undefined) return null;
-              const stands = { arrange, emptySentence: "", id };
-              if (found.kind === "waiting") {
-                return <HomeSection {...stands} key={id} reading={LOADING} />;
-              }
-              const off = found.kind === "off" ? found.widget : undefined;
               return (
                 <HomeSection
-                  {...stands}
-                  {...(off?.section === "plugins" ? { pluginName: off.pluginName } : {})}
-                  gone={off === undefined}
+                  arrange={arrange}
+                  emptySentence=""
+                  gone
+                  id={id}
                   key={id}
-                  name={off?.displayName ?? GONE_NAME}
+                  name={GONE_NAME}
                   reading={{
                     status: "unavailable",
-                    sentence:
-                      found.kind === "gone"
-                        ? found.sentence
-                        : "This widget is off. Settings → Skills & Extensions says why.",
+                    sentence: found.sentence,
                   }}
                   view={{ piece: "list" }}
                 />

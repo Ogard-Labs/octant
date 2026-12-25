@@ -120,7 +120,6 @@ import {
 import {
   artifactKindForBlocks,
   authorizeCanvasInventoryAccess,
-  canvasContributedLookSource,
   canvasExportPlannedName,
   canvasLookChoiceOf,
   canvasLookDesignSystem,
@@ -146,7 +145,6 @@ import type { CanvasMapTileService } from "./canvas/canvasMapTileService";
 import { parseCanvasMapTileCoords } from "@octant/domain/canvas-map-tile-policy";
 import type { CanvasService } from "./canvas/canvasService";
 import type { CanvasLibraryService } from "./canvas/canvasLibraryService";
-import type { CanvasSkillOffers } from "./canvas/canvasSkillContributionLoader";
 import {
   decodeCanvasLibraryCommand,
   decodeCanvasLibraryResult,
@@ -259,11 +257,6 @@ export interface CanvasRouteDependencies {
   readonly canvasFontCatalog?: CanvasFontCatalogService;
   /** The person's own looks and templates on this host. */
   readonly canvasLibrary?: CanvasLibraryService;
-  /**
-   * The looks and templates trusted, enabled skills offer beside the
-   * person's own, read again from the skills each time.
-   */
-  readonly canvasSkillOffers?: () => CanvasSkillOffers;
   /** Whether a Canvas carries outside content, so a template saved from it says so. */
   readonly canvasCarriesOutsideContent?: (canvasId: string) => boolean;
   /** Host-controlled opt-in OpenStreetMap tile proxy for Canvas `map` blocks. */
@@ -735,13 +728,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const library = dependencies.canvasLibrary;
         if (request.method === "GET") {
           return jsonResponse(
-            withSkillOffers(
-              decodeCanvasLibraryResult({
-                kind: "canvas-library",
-                library: library?.listing() ?? { looks: [], templates: [] },
-              }),
-              dependencies.canvasSkillOffers,
-            ),
+            decodeCanvasLibraryResult({
+              kind: "canvas-library",
+              library: library?.listing() ?? { looks: [], templates: [] },
+            }),
             200,
             origin,
           );
@@ -768,15 +758,12 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const deviceActor =
           principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined;
         return jsonResponse(
-          withSkillOffers(
-            await changeCanvasLibrary(
-              dependencies,
-              library,
-              canvasReaderFor(principal, authenticatedWindowId),
-              command,
-              deviceActor,
-            ),
-            dependencies.canvasSkillOffers,
+          await changeCanvasLibrary(
+            dependencies,
+            library,
+            canvasReaderFor(principal, authenticatedWindowId),
+            command,
+            deviceActor,
           ),
           200,
           origin,
@@ -1308,24 +1295,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           if (look !== undefined) {
             designSystem = canvasLookDesignSystem(look.look, look.scheme);
           } else if (savedLookId !== undefined) {
-            // One of the person's saved looks, read from the host's library,
-            // or one a trusted, enabled skill offers, read from the skill.
             const saved = dependencies.canvasLibrary?.look(savedLookId);
-            const offered =
-              saved === undefined
-                ? dependencies
-                    .canvasSkillOffers?.()
-                    .looks.find((look) => String(look.lookId) === savedLookId)
-                : undefined;
             if (saved !== undefined) {
               designSystem = {
                 ...saved.designSystem,
                 source: canvasSavedLookSource(saved.lookId),
-              };
-            } else if (offered !== undefined) {
-              designSystem = {
-                ...offered.designSystem,
-                source: canvasContributedLookSource(offered.lookId),
               };
             } else {
               return jsonResponse(
@@ -3598,36 +3572,6 @@ export async function searchProjectFilesForWindow(
     : refused("unavailable", "This Project's folder cannot be read now.");
 }
 
-/**
- * A library answer with what trusted, enabled skills offer beside the
- * person's own, so every answer lists the same looks and templates.
- */
-function withSkillOffers(
-  result: CanvasLibraryResult,
-  offers: CanvasRouteDependencies["canvasSkillOffers"],
-): CanvasLibraryResult {
-  if (result.kind !== "canvas-library" || offers === undefined) return result;
-  const offered = offers();
-  if (offered.looks.length === 0 && offered.templates.length === 0) return result;
-  return decodeCanvasLibraryResult({
-    ...result,
-    library: {
-      ...result.library,
-      contributed: {
-        looks: offered.looks,
-        templates: offered.templates.map((template) => template.summary),
-      },
-    },
-  });
-}
-
-/**
- * Authorize a Canvas action for the host's own person: a local window uses its
- * workspace context; a device the host's own person paired has no workspace on
- * the host, so when `resolveAuthorizedContext` has no workspace it falls back
- * to the Canvas's thread read authority. Hub-introduced and restricted devices
- * do not fall back and stay refused.
- */
 function libraryRefused(
   reason: Extract<CanvasLibraryResult, { readonly kind: "canvas-library-refused" }>["reason"],
   message: string,

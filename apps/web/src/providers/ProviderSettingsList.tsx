@@ -89,11 +89,6 @@ import {
 } from "./ProviderSettingsConfiguration";
 import { acpAuthenticationFact } from "./configuration/AcpConfigurationForms";
 import { ConfigurationSaveButton } from "./configuration/ConfigurationSaveButton";
-import {
-  OutsideDriverConfigurationForm,
-  OutsideImageDriverConfigurationForm,
-  OutsideVideoDriverConfigurationForm,
-} from "./configuration/OutsideDriverConfigurationForm";
 import { credentialStatusLabel, useCredentialStatus } from "./ProviderSettingsCredentials";
 import { ProviderApiKeyEditor, acceptsApiKeyPool } from "./ProviderApiKeyEditor";
 import { ProviderLinkedKeyEditor } from "./ProviderLinkedKeyEditor";
@@ -1878,55 +1873,6 @@ function ProviderRow(props: ProviderRowProps) {
                   {...(props.onOpenExternalUrl === undefined
                     ? {}
                     : { onOpenExternalUrl: props.onOpenExternalUrl })}
-                />
-              ) : outsideInstance?.driverKind === "outside-harness-endpoint" &&
-                props.onChangeOutsideHarnessEndpointConfiguration !== undefined ? (
-                <OutsideDriverConfigurationForm
-                  credentialManagementAvailable={props.credentialManagementAvailable}
-                  disabled={disabled}
-                  instance={outsideInstance}
-                  key={`outside:${props.instance.version}`}
-                  onChange={props.onChangeOutsideHarnessEndpointConfiguration}
-                />
-              ) : outsideInstance?.driverKind === "outside-image" &&
-                props.onChangeOutsideImageConfiguration !== undefined ? (
-                <OutsideImageDriverConfigurationForm
-                  credentialManagementAvailable={props.credentialManagementAvailable}
-                  disabled={disabled}
-                  instance={outsideInstance}
-                  key={`outside-image:${props.instance.version}`}
-                  listing={props.outsideDrivers?.find(
-                    (candidate) =>
-                      String(candidate.driver.extensionId) ===
-                        String(outsideInstance.configuration.driver.extensionId) &&
-                      String(candidate.driver.packageId) ===
-                        String(outsideInstance.configuration.driver.packageId) &&
-                      candidate.driver.componentId ===
-                        outsideInstance.configuration.driver.componentId &&
-                      String(candidate.driver.digest) ===
-                        String(outsideInstance.configuration.driver.digest),
-                  )}
-                  onChange={props.onChangeOutsideImageConfiguration}
-                />
-              ) : outsideInstance?.driverKind === "outside-video" &&
-                props.onChangeOutsideVideoConfiguration !== undefined ? (
-                <OutsideVideoDriverConfigurationForm
-                  credentialManagementAvailable={props.credentialManagementAvailable}
-                  disabled={disabled}
-                  instance={outsideInstance}
-                  key={`outside-video:${props.instance.version}`}
-                  listing={props.outsideDrivers?.find(
-                    (candidate) =>
-                      String(candidate.driver.extensionId) ===
-                        String(outsideInstance.configuration.driver.extensionId) &&
-                      String(candidate.driver.packageId) ===
-                        String(outsideInstance.configuration.driver.packageId) &&
-                      candidate.driver.componentId ===
-                        outsideInstance.configuration.driver.componentId &&
-                      String(candidate.driver.digest) ===
-                        String(outsideInstance.configuration.driver.digest),
-                  )}
-                  onChange={props.onChangeOutsideVideoConfiguration}
                 />
               ) : null}
             </section>

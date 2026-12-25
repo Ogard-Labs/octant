@@ -38,7 +38,6 @@ import { PROVIDER_LOGOS } from "../providerLogoPaths";
 import type { ProviderCliInstallOutcome } from "../providerCliInstallRequests";
 import type { TransientProviderCredential } from "../useProviderController";
 import { installableDriverKind, providerCliInstallSentence } from "../providerCliInstallCopy";
-import { OutsideDriverAddForm } from "./OutsideDriverAddForm";
 import {
   agentLoopLabel,
   modeSupportLabel,
@@ -830,29 +829,8 @@ function CurrentStep(
         break;
       }
       if (entry.source.kind === "outside") {
-        const listing = entry.source.listing;
-        const onAdd = props.onAddOutsideProvider;
-        sentence =
-          listing.imageGeneration !== undefined
-            ? `Add an image provider from ${name}: give the address of the service it speaks to and choose its models. It is added off; once on, its process starts at the first image, which asks you first and is held to your spend limits like any other.`
-            : listing.videoGeneration !== undefined
-              ? `Add a video provider from ${name}: give the address of the service it speaks to and choose its models. It is added off; once on, its process starts at the first clip, which asks you first and is held to your spend limits like any other.`
-              : `Add a provider from ${name}: give the address of the service it speaks to and the models to offer. It is added off; its process starts only when you check the connection.`;
-        action =
-          onAdd === undefined ? null : (
-            <OutsideDriverAddForm
-              credentialManagementAvailable={props.credentialManagementAvailable === true}
-              disabled={disabled}
-              listing={listing}
-              onAdd={(displayName, configuration, credential) =>
-                void run(
-                  () => onAdd(displayName, configuration, credential),
-                  `Octant could not add a provider from ${name}.`,
-                )
-              }
-              pending={pending}
-            />
-          );
+        sentence = "Outside provider drivers are no longer supported.";
+        action = null;
         break;
       }
       sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;

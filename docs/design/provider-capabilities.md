@@ -160,15 +160,10 @@
     provider approvals or questions, claim streaming, reasoning, and usage only
     after a response shows them, and offer Octant's tools per verified model.
     Chat and Work compaction is the host's, not the endpoint's.
-  - **Outside harness endpoints** are driver packages that do not ship with
-    Octant ([Outside provider drivers](outside-provider-drivers.md)).
-    Each cell is a ceiling: the bundled Harness endpoints' declaration, held
-    by the host's clamp on every probe claim (`outsideDriverCeiling.ts`), which
-    an outside driver's own claims can lower but never exceed, and Octant's
-    tools reach only models the host itself verified, through a Verify tools
-    request the host makes itself. An instance whose driver is not effective at
-    the digest it binds (on every host but macOS, always) reports
-    `driver-not-admitted` with no models and runs no turn.
+  - **Retired outside harness endpoints:** third-party outside provider-driver
+    packages are retired. Historical persisted `outside-*` instances still
+    decode from the journal as `driver-not-admitted` with no models and never
+    run a turn.
 
   Work at the shared level is not a capability row: it changes the session a
   driver acquires, not what the driver declares. Each provider runs a Work

@@ -46,9 +46,6 @@ export default defineConfig([
       main: "src/bootstrap.ts",
       server: "src/main.ts",
       dbMaintenance: "src/maintenanceCli.ts",
-      canvasExportWorker: "src/canvas/canvasExportWorker.mjs",
-      cloudMachineWorker: "src/cloudMachines/cloudMachineWorker.mjs",
-      mediaToolWorker: "src/mediaTools/mediaToolWorker.mjs",
       // Started as a worker thread beside the host, from the same folder as
       // the chunk that holds `storeWorker.ts`.
       storeWorker: "src/persistence/storeWorkerThread.ts",

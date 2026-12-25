@@ -40,12 +40,8 @@ import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { AppleToolchainService } from "../apple/appleToolchainService";
-import { CodexPluginPackageResolver } from "./codexPluginResolver";
-import {
-  createMockCatalogSource,
-  createMockUpdateCatalogSource,
-  MOCK_BUILD_IOS_APPS_FILES,
-} from "./curatedCatalogTestFixtures";
+import { ExtensionPackageResolver } from "./extensionPackageResolver";
+import { LocalPluginFolderRegistry } from "./localPluginFolderRegistry";
 import { inspectExtensionPackage } from "./packageInspector";
 import {
   ExtensionActivationService,
@@ -176,8 +172,49 @@ async function execute(api: ExtensionApiService, command: ExtensionCommand) {
   return api.execute(command);
 }
 
+const FIXTURE_SKILL_CONTENT = `---
+name: swiftui-ui-patterns
+description: SwiftUI UI patterns guide.
+---
+# SwiftUI UI Patterns
+
+Choose a track based on your goal.
+`;
+
+async function writeFixturePluginFolder(
+  folderPath: string,
+  version: string,
+  skillContent: string = FIXTURE_SKILL_CONTENT,
+): Promise<void> {
+  await mkdir(join(folderPath, "skills", "swiftui-ui-patterns"), { recursive: true });
+  await mkdir(join(folderPath, "skills", "swift-concurrency"), { recursive: true });
+  await writeFile(
+    join(folderPath, "plugin.json"),
+    JSON.stringify({
+      $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+      name: "build-ios-apps",
+      version,
+      description: "iOS development skill fixture.",
+      license: "MIT",
+      repository: "https://example.com/build-ios-apps",
+    }),
+  );
+  await writeFile(join(folderPath, "skills", "swiftui-ui-patterns", "SKILL.md"), skillContent);
+  await writeFile(
+    join(folderPath, "skills", "swift-concurrency", "SKILL.md"),
+    `---
+name: swift-concurrency
+description: Swift concurrency guide.
+---
+# Swift Concurrency
+`,
+  );
+}
+
 interface IntegratedContext {
   readonly dataDirectory: string;
+  readonly pluginFolder: string;
+  readonly localFolderRegistry: LocalPluginFolderRegistry;
   readonly connection: ReturnType<typeof openSqlite>;
   readonly journal: Journal;
   readonly store: ExtensionPackageStore;
@@ -242,11 +279,12 @@ async function setupIntegrated(
     catalogStatus,
     compatibility: () => true,
   });
-  const { catalogSource: record, mockFetch } = await createMockCatalogSource();
-  const resolver = new CodexPluginPackageResolver({
-    catalog: [record],
-    fetch: mockFetch,
-    platform: "darwin",
+  const pluginFolder = join(dataDirectory, "fixture-plugin");
+  await writeFixturePluginFolder(pluginFolder, "0.1.2");
+  const localFolderRegistry = new LocalPluginFolderRegistry({ platform: "darwin" });
+  await localFolderRegistry.register(pluginFolder);
+  const resolver = new ExtensionPackageResolver({
+    localFolderRegistry,
   });
   const discovery =
     options.discoveryRoots ??
@@ -278,6 +316,8 @@ async function setupIntegrated(
   const scope = scopeFor("openai-compatible");
   return {
     dataDirectory,
+    pluginFolder,
+    localFolderRegistry,
     connection,
     journal,
     store,
@@ -293,7 +333,7 @@ async function setupIntegrated(
   };
 }
 
-async function installAndEnableCuratedPlugin(context: IntegratedContext): Promise<{
+async function installAndEnableFixturePlugin(context: IntegratedContext): Promise<{
   readonly entry: {
     readonly extensionId: string;
     readonly packageId: string;
@@ -303,14 +343,13 @@ async function installAndEnableCuratedPlugin(context: IntegratedContext): Promis
   readonly effective: ExtensionEffectiveSnapshot;
   readonly disabledEffective: ExtensionEffectiveSnapshot;
 }> {
-  const search = await execute(context.api, { kind: "search-catalog", query: "build-ios-apps" });
-  if (search.kind !== "catalog-search-results") throw new Error("Expected catalog results.");
-  const entry = search.entries[0]!;
-  await execute(context.api, {
+  const registered = await context.localFolderRegistry.register(context.pluginFolder);
+  const inspected = await execute(context.api, {
     kind: "inspect-package",
-    source: entry.source,
-    expectedDigest: entry.digest,
+    source: registered.source,
   });
+  if (inspected.kind !== "package-inspected") throw new Error("Expected package inspection.");
+  const entry = inspected.preview.entry;
   const installed = await execute(context.api, {
     kind: "install-package",
     extensionId: entry.extensionId,
@@ -542,8 +581,7 @@ async function sendSelectedSkillToGenericProvider(
     "phase10-draft",
   );
   if (draft.kind !== "selected") throw new Error("Expected a structured plugin selection.");
-  const skillContent =
-    MOCK_BUILD_IOS_APPS_FILES["plugins/build-ios-apps/skills/swiftui-ui-patterns/SKILL.md"]!;
+  const skillContent = FIXTURE_SKILL_CONTENT;
   const activeScope: CapabilityActiveScope = {
     mode: { referenceId: "mode:code", revision: 1 },
     project: { referenceId: "project:none", revision: 1 },
@@ -668,7 +706,7 @@ async function sendSelectedSkillToGenericProvider(
 describe("extensions marketplace integrated exit gate", () => {
   it("exercises the provider-neutral plugin lifecycle: install disabled → trust → enable → effective use → disable/drain → remove → restart recovery", async () => {
     const context = await setupIntegrated();
-    const { entry, effective, disabledEffective } = await installAndEnableCuratedPlugin(context);
+    const { entry, effective, disabledEffective } = await installAndEnableFixturePlugin(context);
 
     // Install is disabled and untrusted by default: zero context.
     const disabledComponent = disabledEffective.packages[0]?.components[0];
@@ -725,7 +763,7 @@ describe("extensions marketplace integrated exit gate", () => {
   it("keeps disabled/untrusted/unselected components at zero context and preserves installed content when the marketplace goes offline", async () => {
     let catalogStatus: "available" | "offline" = "available";
     const context = await setupIntegrated({ catalogStatus: () => catalogStatus });
-    const { entry, snapshot } = await installAndEnableCuratedPlugin(context);
+    const { entry, snapshot } = await installAndEnableFixturePlugin(context);
 
     const enabledComponentId = "skill-swiftui-ui-patterns";
     const online = effectiveSnapshot(snapshot, context.scope, () => catalogStatus);
@@ -765,7 +803,7 @@ describe("extensions marketplace integrated exit gate", () => {
 
   it("records supervisor crash-loop quarantine, reconciles it idempotently on restart, and never auto-clears it", async () => {
     const context = await setupIntegrated();
-    const { entry } = await installAndEnableCuratedPlugin(context);
+    const { entry } = await installAndEnableFixturePlugin(context);
     const cwd = "/tmp/octant-phase10-quarantine";
     await context.supervisor.start(
       startInput(
@@ -1014,45 +1052,26 @@ describe("extensions marketplace integrated exit gate", () => {
 
   it("exercises update → rollback → interrupted-update recovery through the integrated lifecycle", async () => {
     const context = await setupIntegrated();
-    const { entry } = await installAndEnableCuratedPlugin(context);
+    const { entry } = await installAndEnableFixturePlugin(context);
 
-    // The installed version is 0.1.2. Create an updated catalog source
-    // (0.1.3) with modified skill content and inspect it through the resolver.
-    // Override the plugin.json manifest version to 0.1.3 so the manifest
-    // version matches the catalog display metadata version.
-    const updatedPluginManifest = JSON.parse(
-      MOCK_BUILD_IOS_APPS_FILES["plugins/build-ios-apps/.codex-plugin/plugin.json"]!,
+    // Update the fixture folder to 0.1.3 and re-register + inspect.
+    await writeFixturePluginFolder(
+      context.pluginFolder,
+      "0.1.3",
+      `---\nname: swiftui-ui-patterns\ndescription: Updated for 0.1.3.\n---\n# SwiftUI UI Patterns\n\nUpdated for 0.1.3.\n`,
     );
-    updatedPluginManifest.version = "0.1.3";
-    const { catalogSource: updateSource, mockFetch: updateFetch } =
-      await createMockUpdateCatalogSource({
-        "plugins/build-ios-apps/.codex-plugin/plugin.json": JSON.stringify(updatedPluginManifest),
-        "plugins/build-ios-apps/skills/swiftui-ui-patterns/SKILL.md":
-          "# SwiftUI UI Patterns\n\nUpdated for 0.1.3.\n",
-      });
-    const updateResolver = new CodexPluginPackageResolver({
-      catalog: [updateSource],
-      fetch: updateFetch,
-      platform: "darwin",
+    const updatedFolder = await context.localFolderRegistry.register(context.pluginFolder);
+    const inspectedUpdate = await execute(context.api, {
+      kind: "inspect-package",
+      source: updatedFolder.source,
     });
-    const updateApi = new ExtensionApiService({
-      lifecycle: context.lifecycle,
-      resolver: updateResolver,
-      skills: context.skills,
-      activation: context.activation,
-    });
-
-    const search = await execute(updateApi, { kind: "search-catalog", query: "build-ios-apps" });
-    if (search.kind !== "catalog-search-results") throw new Error("Expected catalog results.");
-    const updateEntry = search.entries[0]!;
+    if (inspectedUpdate.kind !== "package-inspected") {
+      throw new Error("Expected inspected update.");
+    }
+    const updateEntry = inspectedUpdate.preview.entry;
     expect(updateEntry.version).toBe("0.1.3");
 
-    await execute(updateApi, {
-      kind: "inspect-package",
-      source: updateEntry.source,
-      expectedDigest: updateEntry.digest,
-    });
-    const updated = await execute(updateApi, {
+    const updated = await execute(context.api, {
       kind: "update-package",
       extensionId: updateEntry.extensionId,
       packageId: updateEntry.packageId,
@@ -1068,7 +1087,7 @@ describe("extensions marketplace integrated exit gate", () => {
 
     // Rollback to the retained 0.1.2 version. Trust and enablement are not
     // restored by rollback (they must be explicitly re-established).
-    const rolledBack = await execute(updateApi, {
+    const rolledBack = await execute(context.api, {
       kind: "rollback-package",
       extensionId: entry.extensionId as never,
       packageId: entry.packageId as never,
@@ -1085,34 +1104,18 @@ describe("extensions marketplace integrated exit gate", () => {
     // Interrupted update: a fault during promotion leaves the old version
     // visible and the candidate quarantined; restart reconciliation is
     // idempotent and preserves the last-known-good version.
-    // Use a third version (0.1.4) to avoid collision with the already-
-    // retained 0.1.3.
-    const interruptedPluginManifest = JSON.parse(
-      MOCK_BUILD_IOS_APPS_FILES["plugins/build-ios-apps/.codex-plugin/plugin.json"]!,
+    await writeFixturePluginFolder(
+      context.pluginFolder,
+      "0.1.4",
+      `---\nname: swiftui-ui-patterns\ndescription: Updated for 0.1.4.\n---\n# SwiftUI UI Patterns\n\nUpdated for 0.1.4.\n`,
     );
-    interruptedPluginManifest.version = "0.1.4";
-    const { catalogSource: interruptSource, mockFetch: interruptFetch } =
-      await createMockUpdateCatalogSource({
-        "plugins/build-ios-apps/.codex-plugin/plugin.json":
-          JSON.stringify(interruptedPluginManifest),
-        "plugins/build-ios-apps/skills/swiftui-ui-patterns/SKILL.md":
-          "# SwiftUI UI Patterns\n\nUpdated for 0.1.4.\n",
-      });
-    // Override displayMetadata version to 0.1.4.
-    (interruptSource as { displayMetadata: { version: string } }).displayMetadata.version = "0.1.4";
-    const interruptResolver = new CodexPluginPackageResolver({
-      catalog: [interruptSource],
-      fetch: interruptFetch,
-      platform: "darwin",
+    const interruptFolder = await context.localFolderRegistry.register(context.pluginFolder);
+    const interruptResolver = new ExtensionPackageResolver({
+      localFolderRegistry: context.localFolderRegistry,
     });
     const interruptResolved = await interruptResolver.resolve({
       kind: "inspect-package",
-      source: {
-        kind: "catalog",
-        catalogId: "octant-curated",
-        entryId: "build-ios-apps",
-      } as never,
-      expectedDigest: interruptSource.expectedDigest,
+      source: interruptFolder.source,
     });
     const interruptInspection = inspectExtensionPackage({
       ...interruptResolved,
@@ -1145,7 +1148,7 @@ describe("extensions marketplace integrated exit gate", () => {
 
   it("proves provenance fields are present and a sentinel secret canary is excluded/redacted from extension evidence, manifests, journal events, and snapshot", async () => {
     const context = await setupIntegrated();
-    const { entry, snapshot } = await installAndEnableCuratedPlugin(context);
+    const { entry, snapshot } = await installAndEnableFixturePlugin(context);
 
     // Every installed package state carries source and digest provenance
     // fields (the manifest provenance is verified at inspection time and
@@ -1553,7 +1556,7 @@ describe("extensions marketplace integrated exit gate", () => {
 
   it("cancels an active supervised process, drains it, and leaves no residual process after disable", async () => {
     const context = await setupIntegrated();
-    const { entry } = await installAndEnableCuratedPlugin(context);
+    const { entry } = await installAndEnableFixturePlugin(context);
     const cwd = "/tmp/octant-phase10-cancellation";
 
     // Start a supervised process.

@@ -2,17 +2,12 @@
 
 [Architecture](../architecture.md#extensions-and-skills) states the system boundary.
 
-## Marketplace and MCP session policy
+## MCP session policy
 
-- Marketplace network is on user action: curated catalog search is in-memory;
-  inspect/install fetches the pinned GitHub tree; standalone skill search
-  queries skills.sh and npm with the typed text; Agent Plugins search queries
-  npm with the publisher-adopted `agent-plugin` / `agent-plugins` keywords,
-  validates every candidate at listing time (bounded tarball bytes, canonical
-  root `plugin.json` `$schema`, unsafe-path and link rejection), lists the real
-  identity and digest, and resolves exactly the listed `name@version` from
-  cache. A candidate that fails validation is not listed. Opening Settings does
-  not fetch a catalog.
+- External plugin and skill marketplaces (`skills.sh`, npm Agent Plugins, and
+  curated static plugin catalogs) are retired. Curated Connectors install
+  pinned server packages only on explicit user action, verifying tarball
+  integrity before unpacking. Opening Settings does not fetch external catalogs.
 - A structured mention cannot install, trust, enable, or elevate anything.
 - A curated workspace preset may name skills, and naming is all it does: the
   host reports each named skill's state (in use, installed but not enabled,

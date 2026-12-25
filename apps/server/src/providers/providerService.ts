@@ -1399,40 +1399,9 @@ export class ProviderService implements ProviderServiceApi {
                 });
                 break;
               case "create-outside-harness-endpoint-provider":
-                // Always created off; the command carries no switch.
-                instance = createOutsideHarnessEndpointProvider({
-                  id: common.id,
-                  displayName: common.displayName,
-                  existingInstances: common.existingInstances,
-                  expectedVersion: common.expectedVersion,
-                  createdAt: common.createdAt,
-                  configuration: command.configuration,
-                });
-                break;
               case "create-outside-image-provider":
-                this.#assertOutsideImageModelsDeclared(command.configuration);
-                // Always created off; the command carries no switch.
-                instance = createOutsideImageProvider({
-                  id: common.id,
-                  displayName: common.displayName,
-                  existingInstances: common.existingInstances,
-                  expectedVersion: common.expectedVersion,
-                  createdAt: common.createdAt,
-                  configuration: command.configuration,
-                });
-                break;
               case "create-outside-video-provider":
-                this.#assertOutsideVideoModelsDeclared(command.configuration);
-                // Always created off; the command carries no switch.
-                instance = createOutsideVideoProvider({
-                  id: common.id,
-                  displayName: common.displayName,
-                  existingInstances: common.existingInstances,
-                  expectedVersion: common.expectedVersion,
-                  createdAt: common.createdAt,
-                  configuration: command.configuration,
-                });
-                break;
+                throw this.#unsupported("Outside provider drivers are no longer supported.");
               default:
                 // Every other create command left is an ACP agent's.
                 instance = createAcpAgentProvider({
@@ -1873,40 +1842,12 @@ export class ProviderService implements ProviderServiceApi {
             );
             await this.#runtime.invalidateRuntime(current.id);
             eventName = "provider.instance-configuration-changed@1";
-          } else if (command.kind === "change-outside-harness-endpoint-configuration") {
-            if (current.driverKind !== "outside-harness-endpoint") {
-              throw this.#unsupported("This provider is not from an outside driver.");
-            }
-            // The driver it binds is not part of this change, and nothing here
-            // asks whether that driver is admitted: reconfiguring starts, trusts,
-            // and enables nothing, and a driver that is not admitted still
-            // starts no process.
-            instance = changeOutsideHarnessEndpointConfiguration(
-              current,
-              command.configuration,
-              updatedAt,
-              this.#runtime.activeSessionCount(current.id),
-            );
-            await this.#runtime.invalidateRuntime(current.id);
-            eventName = "provider.instance-configuration-changed@1";
-          } else if (command.kind === "change-outside-image-configuration") {
-            if (current.driverKind !== "outside-image") {
-              throw this.#unsupported("This provider is not from an outside image driver.");
-            }
-            // As for a harness endpoint, reconfiguring starts, trusts, and
-            // enables nothing; the listed models must still be declared.
-            this.#assertOutsideImageModelsDeclared(command.configuration);
-            instance = changeOutsideImageConfiguration(current, command.configuration, updatedAt);
-            await this.#runtime.invalidateRuntime(current.id);
-            eventName = "provider.instance-configuration-changed@1";
-          } else if (command.kind === "change-outside-video-configuration") {
-            if (current.driverKind !== "outside-video") {
-              throw this.#unsupported("This provider is not from an outside video driver.");
-            }
-            this.#assertOutsideVideoModelsDeclared(command.configuration);
-            instance = changeOutsideVideoConfiguration(current, command.configuration, updatedAt);
-            await this.#runtime.invalidateRuntime(current.id);
-            eventName = "provider.instance-configuration-changed@1";
+          } else if (
+            command.kind === "change-outside-harness-endpoint-configuration" ||
+            command.kind === "change-outside-image-configuration" ||
+            command.kind === "change-outside-video-configuration"
+          ) {
+            throw this.#unsupported("Outside provider drivers are no longer supported.");
           } else if (command.kind === "install-acp-agent") {
             if (!isAddedAcpAgentInstance(current)) {
               throw this.#unsupported("Only an added ACP agent is installed this way.");

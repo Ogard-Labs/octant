@@ -1212,21 +1212,6 @@ export function createExtensionRouteHandler(options: {
           origin,
         );
       }
-      if (
-        (command.kind === "inspect-package" || command.kind === "preview-package") &&
-        command.source.kind === "local-folder" &&
-        options.localPluginFolderRegistry?.get(command.source.sourceRef)?.format ===
-          "outside-provider-driver"
-      ) {
-        return response(
-          failure(
-            "unauthorized",
-            "Reviewing a provider driver requires the Octant window on this host.",
-          ),
-          401,
-          origin,
-        );
-      }
     }
     try {
       return response(await options.service.execute(command, request.signal, actor), 200, origin);

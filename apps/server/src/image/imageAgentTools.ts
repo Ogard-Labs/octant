@@ -13,7 +13,6 @@ import {
   type ProviderToolImage,
   type WindowId,
 } from "@octant/contracts";
-import { OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES } from "@octant/contracts/outside-driver-protocol";
 import {
   hasEligibleImageProfile,
   imageGenerationWithoutAsking,
@@ -295,7 +294,7 @@ async function executeHostImageGeneration(
   }
   const suggested = suggestedChoice(
     profiles,
-    (needsReferences || describedReferenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES) &&
+    needsReferences &&
       request.profileInstanceId !== undefined &&
       !profiles.some((profile) => String(profile.instanceId) === String(request.profileInstanceId))
       ? {}
@@ -390,24 +389,13 @@ async function executeHostImageGeneration(
     const images = await readImageSources(references, signal);
     if ("error" in images) return { status: "refused", error: images.error };
     if (signal?.aborted) return { status: "cancelled", reason: "aborted" };
-    const actualReferenceBytes =
-      (parentArtifactRef?.size ?? 0) +
-      images.reduce((sum, image) => sum + image.bytes.byteLength, 0);
-    if (needsReferences || actualReferenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES) {
+    if (needsReferences) {
       const refusalAfterRead = options.port.refusal?.();
       if (refusalAfterRead !== undefined) return { status: "refused", error: refusalAfterRead };
-      if (
-        !isEligibleChoice(
-          eligibleProfiles(options.port, needsReferences, actualReferenceBytes),
-          choice,
-        )
-      ) {
+      if (!isEligibleChoice(eligibleProfiles(options.port, needsReferences), choice)) {
         return {
           status: "refused",
-          error:
-            actualReferenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES
-              ? "Reference images for an outside image driver cannot exceed 2.5 MiB combined."
-              : "The chosen image model can no longer use reference images.",
+          error: "The chosen image model can no longer use reference images.",
         };
       }
     }
@@ -864,17 +852,14 @@ export function savesUnaskedOutsideStrict<
 function eligibleProfiles(
   port: ImageAgentToolPort,
   references: boolean,
-  referenceBytes = 0,
+  _referenceBytes = 0,
 ): ReadonlyArray<ImageGenerationProfileView> {
   const profiles = listEligibleImageProfiles(
     port.listInstances(),
     port.readImageGenerationCustomSources(),
     port.admitsOutsideImageDriver,
   );
-  const filtered = references ? profiles.filter(imageProfileSupportsReferences) : profiles;
-  return referenceBytes > OUTSIDE_DRIVER_MAX_REFERENCE_IMAGES_BYTES
-    ? filtered.filter((profile) => profile.driverKind !== "outside-image")
-    : filtered;
+  return references ? profiles.filter(imageProfileSupportsReferences) : profiles;
 }
 
 function isEligibleChoice(

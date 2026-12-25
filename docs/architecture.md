@@ -489,7 +489,6 @@ Owning topic specifications:
 - [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
 - [Work fork](design/thread-lifecycle.md#work-fork)
 - [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules)
-- [Outside provider drivers](design/outside-provider-drivers.md)
 - [Providers and model endpoints](design/model-endpoints.md)
 
 ### Provider cloud jobs

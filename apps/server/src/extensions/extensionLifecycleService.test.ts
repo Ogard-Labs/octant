@@ -1,8 +1,4 @@
-import { PassThrough } from "node:stream";
-import { Schema } from "effect";
 import { ExtensionActivationScope } from "@octant/contracts/extensions";
-import { decodeCanvasExportRenderedOutput } from "@octant/contracts/canvas-export";
-import { canvasExportPluginTargets } from "../canvas/canvasExportPluginTargets";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -35,11 +31,7 @@ import {
   type ExtensionLifecycleFaultPoint,
   type ExtensionSupervisorPort,
 } from "./extensionLifecycleService";
-import {
-  ExtensionSupervisor,
-  type ExtensionRuntimeEvidence,
-  type ExtensionProcessExit,
-} from "./extensionSupervisor";
+import { ExtensionSupervisor, type ExtensionRuntimeEvidence } from "./extensionSupervisor";
 import {
   ExtensionActivationService,
   LOCAL_EXTENSION_ACTIVATION_POLICY,
@@ -70,7 +62,7 @@ async function makeWritable(directory: string): Promise<void> {
 function inspection(
   version = "1.0.0",
   body = version,
-  capabilities: ReadonlyArray<"mcp" | "shell"> = ["mcp"],
+  capabilities: ReadonlyArray<"mcp" | "shell" | "network" | "credentials"> = ["mcp"],
   component: Record<string, unknown> = {
     id: "server",
     kind: "mcp-server",
@@ -82,12 +74,18 @@ function inspection(
   /** The publisher key the host verified for this version, when it is signed. */
   signedBy?: string,
 ) {
+  const executable =
+    component.entryPoint !== undefined &&
+    component.kind !== "canvas-export-target" &&
+    component.kind !== "provider-driver" &&
+    component.kind !== "cloud-machine-target" &&
+    component.kind !== "media-tool";
   const entries: ReadonlyArray<ExtensionArchiveEntry> = [
     {
       path: "runtime/main.mjs",
       kind: "file",
       content: new TextEncoder().encode(body),
-      executable: component.kind !== "canvas-export-target",
+      executable,
     },
   ];
   const manifest = {
@@ -787,17 +785,6 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
     expect(lifecycleKinds(context)).toEqual(["install-prepared", "install-committed"]);
   });
 
-  it("refuses the one install-trust-enable flow for a package that holds no provider driver, before installing it", async () => {
-    const context = await setup();
-    const service = context.makeService();
-    const before = context.journal.headSequence();
-    await expect(service.admitOutsideDriver(inspection())).rejects.toThrow(
-      "Only an outside provider driver",
-    );
-    expect(context.journal.headSequence()).toBe(before);
-    expect(service.snapshot().packages).toEqual([]);
-  });
-
   it("installs untrusted when trust is not asked for", async () => {
     const context = await setup();
     const snapshot = await context.makeService().install(inspection());
@@ -1419,154 +1406,146 @@ describe("journaled extension lifecycle and startup reconciliation", () => {
     });
     expect(context.makeService().snapshot()).toEqual(quarantined);
   });
-});
 
-it("describes through a supervised worker without its lifecycle evidence revoking export admission", async () => {
-  const context = await setup();
-  const service = context.makeService();
-  await service.install(
-    inspection("1.0.0", "export const canvasExport = {};", [], {
-      id: "server",
-      kind: "canvas-export-target",
-      displayName: "Review copy",
-      declaredCapabilities: [],
-      entryPoint: "runtime/main.mjs",
-      canvasExport: {
-        contribution: {
-          schemaVersion: 1,
-          kind: "canvas-export-contribution",
-          targetId: "review-copy",
-          label: "Review copy",
-          formats: ["markdown"],
-        },
-        allowedOrigins: [],
+  it("replays persisted journal events for retired component kinds losslessly and blocks them as host-prohibited", async () => {
+    const retiredComponents: ReadonlyArray<Record<string, unknown>> = [
+      {
+        id: "driver",
+        kind: "provider-driver",
+        displayName: "Retired driver",
+        declaredCapabilities: [],
+        entryPoint: "runtime/main.mjs",
       },
-    }),
-  );
-  appendLifecycle(context, { kind: "source-trust-changed", trusted: true });
-  appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
-  appendLifecycle(context, {
-    kind: "component-desired-state-changed",
-    componentId: "server",
-    desired: true,
-  });
-  const resolver = new ExtensionActivationService({
-    catalogStatus: () => "available",
-    policy: {
-      resolve: () => ({
-        revision: 0,
-        projectRevision: 0,
-        threadRevision: 0,
-        hostAllowed: true,
-        modeAllowed: true,
-        projectAllowed: true,
-        threadAllowed: true,
-        policyAllowed: true,
-      }),
-    },
-  });
-  const snapshot = () =>
-    resolver.resolve(service.snapshot(), {
-      scope: Schema.decodeUnknownSync(ExtensionActivationScope)({
-        hostId: "local",
-        mode: "code",
-        projectId: null,
-        threadId: null,
-        providerFamily: "canvas-export",
-      }),
-    });
-  const supervisor = new ExtensionSupervisor({
-    clock: () => now,
-    authorizeLaunch: async () => true,
-    evidence: (event) => service.recordRuntimeEvidence(event),
-    process: {
-      receipts: async () => [],
-      start: async () => {
-        const stdin = new PassThrough();
-        const stdout = new PassThrough();
-        let exited: ((exit: ExtensionProcessExit) => void) | undefined;
-        const wait = new Promise<ExtensionProcessExit>((resolve) => {
-          exited = resolve;
-        });
-        stdin.on("data", () =>
-          stdout.write(
-            `${JSON.stringify({ kind: "description", destination: { account: "Review account" } })}\n`,
-          ),
-        );
-        return {
-          pid: 12345,
-          stdin,
-          stdout,
-          ready: Promise.resolve(),
-          wait,
-          stop: async () => {
-            stdin.destroy();
-            stdout.destroy();
-            exited?.({ code: 0, signal: null });
+      {
+        id: "export",
+        kind: "canvas-export-target",
+        displayName: "Retired export",
+        declaredCapabilities: [],
+        entryPoint: "runtime/main.mjs",
+        canvasExport: {
+          contribution: {
+            schemaVersion: 1,
+            kind: "canvas-export-contribution",
+            targetId: "retired-export",
+            label: "Retired export",
+            formats: ["markdown"],
           },
-          once: () => undefined,
-        };
+          allowedOrigins: [],
+        },
       },
-    },
-  });
-  const options = {
-    store: context.store,
-    supervisor,
-    runtime: { kind: "bun" as const, path: "/host/bun" },
-    workerEntryPoint: "/host/worker.mjs",
-    platform: "darwin" as const,
-  };
-  const before = service.snapshot().packages[0];
-  const target = canvasExportPluginTargets(options, snapshot)[0];
-  if (before === undefined || target === undefined)
-    throw new Error("Expected effective export target");
-  const output = decodeCanvasExportRenderedOutput({
-    schemaVersion: 1,
-    kind: "canvas-export-output",
-    format: "markdown",
-    title: "Review",
-    body: "hello",
-    metadata: {
-      canvasId: randomUUID(),
-      versionId: randomUUID(),
-      sequence: 1,
-      byteLength: 5,
-      contentDigest: `sha256:${"a".repeat(64)}`,
-    },
-  });
-  expect(await target.target.describeDestination?.(output)).toMatchObject({
-    account: "Review account",
-  });
-  const after = service.snapshot().packages[0];
-  expect(Number(after?.stateVersion)).toBeGreaterThan(Number(before.stateVersion));
-  expect(after?.activationVersion).toBe(before.activationVersion);
-  expect(after?.activation).toEqual(before.activation);
-  expect(canvasExportPluginTargets(options, snapshot)[0]?.identity).toBe(target.identity);
-  appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: false });
-  appendLifecycle(context, { kind: "plugin-desired-state-changed", desired: true });
-  expect(canvasExportPluginTargets(options, snapshot)[0]?.identity).not.toBe(target.identity);
-  const projection = context.runtime.projections.get("extensions");
-  if (projection === undefined) throw new Error("Expected extension projection");
-  const persisted = service.snapshot();
-  rebuildProjection({
-    connection: context.connection,
-    journal: context.journal,
-    projection,
-    clock: () => now,
-  });
-  expect(service.snapshot()).toEqual(persisted);
-  await context
-    .makeService({
-      supervisor: {
-        ...NOOP_EXTENSION_SUPERVISOR,
-        receipts: async () => [{ extensionId, packageId, componentId: "server", state: "running" }],
-        drain: async () => ({ state: "waiting" }),
+      {
+        id: "cloud",
+        kind: "cloud-machine-target",
+        displayName: "Retired cloud",
+        declaredCapabilities: ["network"],
+        entryPoint: "runtime/main.mjs",
+        cloudMachineTarget: {
+          targetId: "retired-cloud",
+          hosts: ["api.example.test"],
+        },
       },
-    })
-    .reconcileStartup();
-  expect(service.snapshot().packages[0]?.activation.waiting).toBe(true);
-  expect(Number(service.snapshot().packages[0]?.activationVersion)).toBeGreaterThan(
-    Number(persisted.packages[0]?.activationVersion),
-  );
-  expect(canvasExportPluginTargets(options, snapshot)).toEqual([]);
+      {
+        id: "media",
+        kind: "media-tool",
+        displayName: "Retired media tool",
+        declaredCapabilities: [],
+        entryPoint: "runtime/main.mjs",
+        mediaTool: {
+          portCapabilities: ["image-description"],
+          tools: [
+            {
+              name: "describe_photo",
+              description: "Describes a photo",
+              inputSchema: { type: "object", properties: {} },
+            },
+          ],
+        },
+      },
+      {
+        id: "theme",
+        kind: "theme",
+        displayName: "Retired theme",
+        declaredCapabilities: [],
+        theme: {
+          supportedModes: ["light"],
+          tokens: { light: { surface: "#ffffff" } },
+        },
+      },
+      {
+        id: "ground",
+        kind: "ground",
+        displayName: "Retired ground",
+        declaredCapabilities: [],
+        ground: { characterSet: ".:*#" },
+      },
+      {
+        id: "widget",
+        kind: "home-widget",
+        displayName: "Retired widget",
+        declaredCapabilities: [],
+        homeWidget: {
+          glyph: "request",
+          sizes: ["wide"],
+          defaultSize: "wide",
+          read: "waiting-requests",
+          view: { piece: "list" },
+        },
+      },
+      {
+        id: "code-tool",
+        kind: "code-tool",
+        displayName: "Retired code tool",
+        declaredCapabilities: ["credentials"],
+        codeTool: {
+          id: "retired-tool",
+          label: "Retired tool",
+          description: "Runs a retired tool.",
+          operationIds: ["format"],
+          savedCommandIds: [],
+        },
+      },
+    ];
+
+    for (const component of retiredComponents) {
+      const context = await setup();
+      const service = context.makeService();
+      const caps = Array.isArray(component.declaredCapabilities)
+        ? (component.declaredCapabilities as ReadonlyArray<
+            "mcp" | "shell" | "network" | "credentials"
+          >)
+        : [];
+      await service.install(inspection("1.0.0", "retired", caps, { ...component }), {
+        trust: true,
+        enable: true,
+      });
+
+      const projection = context.runtime.projections.get("extensions");
+      expect(projection).toBeDefined();
+      rebuildProjection({
+        connection: context.connection,
+        journal: context.journal,
+        projection: projection!,
+        clock: () => now,
+      });
+
+      const replayed = context.makeService().snapshot();
+      expect(replayed.packages).toHaveLength(1);
+      const resolved = new ExtensionActivationService({
+        policy: LOCAL_EXTENSION_ACTIVATION_POLICY,
+        catalogStatus: () => "available",
+      }).resolve(replayed, {
+        scope: {
+          hostId: LOCAL_HOST_ID,
+          mode: "code",
+          projectId: null,
+          threadId: null,
+          providerFamily: "openai-compatible" as never,
+        },
+      });
+      expect(resolved.packages[0]?.components[0]?.effectiveState).toEqual({
+        kind: "blocked",
+        reason: "host-prohibited",
+      });
+    }
+  });
 });

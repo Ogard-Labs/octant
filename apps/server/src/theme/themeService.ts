@@ -76,8 +76,8 @@ export class ThemeService implements ThemeServiceApi {
       readonly persistence: PersistenceService;
       readonly uuid: () => string;
       readonly clock: () => string;
-      /** The plugin themes the renderer may draw: effective components only. */
-      readonly contributedThemes: () => ReadonlyArray<ThemePreset>;
+      /** Optional extra theme presets beyond built-in themes. */
+      readonly contributedThemes?: () => ReadonlyArray<ThemePreset>;
     },
   ) {}
 
@@ -120,7 +120,7 @@ export class ThemeService implements ThemeServiceApi {
         command.settings.fontSmoothing === undefined
           ? { ...command.settings, fontSmoothing: "on" }
           : command.settings;
-      if (overridesDroppedInAnyShownMode(settings, this.options.contributedThemes())) {
+      if (overridesDroppedInAnyShownMode(settings, this.options.contributedThemes?.() ?? [])) {
         throw new ThemeServiceError({
           category: "invalid",
           message: "One or more semantic color overrides fail contrast or role validation.",

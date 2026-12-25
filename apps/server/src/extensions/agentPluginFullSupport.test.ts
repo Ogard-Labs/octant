@@ -39,7 +39,7 @@ import { decodeExtensionPackageManifest } from "@octant/contracts/extensions";
 import { normalizeAgentPluginPackage } from "./agentPluginIngestion";
 import { LocalPluginFolderRegistry } from "./localPluginFolderRegistry";
 import { UserAddedMcpServerStore } from "./userAddedMcpServers";
-import { CodexPluginPackageResolver } from "./codexPluginResolver";
+import { ExtensionPackageResolver } from "./extensionPackageResolver";
 import { inspectExtensionPackage } from "./packageInspector";
 import { ExtensionSupervisor } from "./extensionSupervisor";
 import { createNodeExtensionProcessPort } from "./nodeExtensionProcessPort";
@@ -179,9 +179,8 @@ describe("Local Agent Plugins folder registry + resolver", () => {
       await writeAgentPlugin(root);
       const registry = new LocalPluginFolderRegistry({ platform: "darwin" });
       const registered = await registry.register(root);
-      const resolver = new CodexPluginPackageResolver({
+      const resolver = new ExtensionPackageResolver({
         localFolderRegistry: registry,
-        platform: "darwin",
       });
       const resolved = await resolver.resolve({
         kind: "inspect-package",

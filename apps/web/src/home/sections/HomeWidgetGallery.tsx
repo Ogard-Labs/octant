@@ -10,8 +10,7 @@ import {
   type HomeWidgetRead,
 } from "@octant/contracts/home-widgets";
 import { MAX_HOME_CARDS } from "@octant/contracts/shell";
-import type { HomeWidget } from "@octant/plugin-host/home-widgets";
-import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
+import { octantHomeWidgets, type HomeWidget } from "@octant/plugin-host/octant-home-widgets";
 import {
   useEffect,
   useId,
@@ -24,7 +23,6 @@ import {
   type RefObject,
 } from "react";
 import { IconButton } from "../../shell/IconButton";
-import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { OctantFieldError } from "../../ui/base/OctantField";
@@ -151,17 +149,13 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
   const [making, setMaking] = useState(false);
   const [yoursNotice, setYoursNotice] = useState<string | undefined>(undefined);
   const octant = useMemo(() => octantHomeWidgets(), []);
-  const plugins = usePluginHomeWidgets();
   const customWidgets = props.customWidgets ?? [];
   useEffect(() => {
     searchRef.current?.focus({ preventScroll: true });
   }, []);
   const needle = query.trim().toLocaleLowerCase();
   const matches = (widget: HomeWidget) =>
-    needle === "" ||
-    [widget.displayName, widget.section === "plugins" ? widget.pluginName : ""].some((text) =>
-      text.toLocaleLowerCase().includes(needle),
-    );
+    needle === "" || widget.displayName.toLocaleLowerCase().includes(needle);
   const matchesCustom = (widget: HomeCustomWidget) =>
     needle === "" ||
     [
@@ -172,7 +166,6 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
     ].some((text) => text.toLocaleLowerCase().includes(needle));
   const yoursShown = customWidgets.filter(matchesCustom);
   const octantShown = octant.filter(matches);
-  const pluginsShown = plugins.status === "read" ? plugins.widgets.filter(matches) : [];
   const full = props.placed.size >= MAX_HOME_CARDS;
   const section = (title: string, widgets: ReadonlyArray<HomeWidget>, sentence?: string) => (
     <GallerySection
@@ -263,15 +256,8 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
           <>
             {yoursSection}
             {section("Octant", octantShown)}
-            {section(
-              "From plugins",
-              pluginsShown,
-              plugins.status === "unread"
-                ? "Looking for plugins' widgets…"
-                : "No plugin you have on offers a widget.",
-            )}
           </>
-        ) : yoursShown.length + octantShown.length + pluginsShown.length === 0 ? (
+        ) : yoursShown.length + octantShown.length === 0 ? (
           <p className="home-gallery__note">
             No widgets match.{" "}
             <OctantButton
@@ -289,7 +275,6 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
           <>
             {yoursShown.length === 0 ? null : yoursSection}
             {octantShown.length === 0 ? null : section("Octant", octantShown)}
-            {pluginsShown.length === 0 ? null : section("From plugins", pluginsShown)}
           </>
         )}
       </div>
@@ -605,12 +590,7 @@ function GallerySection(props: {
               <li className="home-gallery__row" key={widget.id}>
                 <WidgetMark glyph={widget.declaration.glyph} />
                 <span className="home-gallery__text">
-                  <span className="home-gallery__name">
-                    {name}
-                    {widget.section === "plugins" ? (
-                      <span className="home-gallery__plugin">{` · ${widget.pluginName}`}</span>
-                    ) : null}
-                  </span>
+                  <span className="home-gallery__name">{name}</span>
                   <span className="oct-meta home-gallery__summary">
                     {HOME_WIDGET_READ_DESCRIPTIONS[widget.declaration.read].summary}
                   </span>

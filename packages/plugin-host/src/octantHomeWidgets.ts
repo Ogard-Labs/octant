@@ -1,8 +1,17 @@
 import {
   decodeExtensionPackageManifest,
+  type ExtensionHomeWidgetDeclaration,
   type ExtensionPackageManifest,
 } from "@octant/contracts/extensions";
-import { bundledHomeWidgets, type HomeWidget } from "./homeWidgetContributions";
+
+/** A built-in widget Home can place. */
+export interface HomeWidget {
+  readonly id: string;
+  /** The widget's display name, which the section heading shows. */
+  readonly displayName: string;
+  readonly declaration: ExtensionHomeWidgetDeclaration;
+  readonly section: "octant";
+}
 
 /**
  * Octant's own Home widgets, as one bundled package of `home-widget`
@@ -118,6 +127,16 @@ export function octantHomeWidgetsManifest(): ExtensionPackageManifest {
 
 /** Octant's own widgets, in Home's own order and then the gallery's. */
 export function octantHomeWidgets(): ReadonlyArray<HomeWidget> {
-  widgets ??= bundledHomeWidgets(octantHomeWidgetsManifest());
+  widgets ??= octantHomeWidgetsManifest().components.flatMap((component) => {
+    if (component.kind !== "home-widget" || component.homeWidget === undefined) return [];
+    return [
+      {
+        id: String(component.id),
+        displayName: component.displayName,
+        declaration: component.homeWidget,
+        section: "octant" as const,
+      },
+    ];
+  });
   return widgets;
 }

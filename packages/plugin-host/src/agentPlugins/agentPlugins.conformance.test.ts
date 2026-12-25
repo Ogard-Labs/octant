@@ -84,7 +84,7 @@ Greet the user and offer help.
 
 describe("Agent Plugins 1.0.0 client conformance", () => {
   describe("plugin loader", () => {
-    it("loads declarative Code tools without a skill, server or executable module", () => {
+    it("ignores extensions.octant namespaces as unimplemented", () => {
       const loaded = loadAgentPluginFromEntries(
         minimalPlugin({
           skill: false,
@@ -106,10 +106,10 @@ describe("Agent Plugins 1.0.0 client conformance", () => {
           },
         }),
       );
-      expect(loaded).toMatchObject({
-        codeTools: [{ id: "account-check", operationIds: ["linear-account-check"] }],
-      });
-      expect(loaded.diagnostics.some((entry) => entry.code === "component-missing")).toBe(false);
+      expect(
+        loaded.diagnostics.some((entry) => entry.code === "extension-namespace-unimplemented"),
+      ).toBe(true);
+      expect(loaded.diagnostics.some((entry) => entry.code === "component-missing")).toBe(true);
     });
     it("loads a plugin from a directory entry set and validates plugin.json", () => {
       const loaded = loadAgentPluginFromEntries(minimalPlugin());

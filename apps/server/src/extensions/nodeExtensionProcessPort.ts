@@ -17,26 +17,21 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, win32 } from "node:path";
-import { isSameOrInside, windowsGuardPath } from "@octant/domain/secret-guard-policy";
 import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import { DEFAULT_BWRAP_PATH } from "../process/linuxConfinement";
 import { prepareLinuxExecOnlyHelper } from "../process/linuxPinnedLaunch";
 import { sandboxAuthorityDirectory } from "../process/sandboxRuntimePolicy";
 import {
   makeProcessConfinementLive,
-  ProcessConfinementError,
   SEATBELT_DENY_SERVER_CONTROL_SOCKETS,
   seatbeltAllowLiteralMetadataRule,
   seatbeltAllowLiteralReadRule,
-  type ConfinedProcessLaunch,
-  type ProcessConfinementPrepareInput,
 } from "../process/seatbeltProfile";
 import {
   resolvePackagedWindowsConfineLauncher,
   type WindowsConfinementOptions,
 } from "../process/windowsConfinement";
 import {
-  buildWindowsExtensionBaseEnvironment,
   buildWindowsMcpEnvironment,
   prepareWindowsMcpConfinedLaunch,
 } from "./agentPluginMcpRuntime";
@@ -55,10 +50,6 @@ import type {
   ExtensionProcessReceipt,
   ExtensionProcessStartInput,
   ExtensionWindowsAppContainerSandbox,
-  OutsideDriverProcessSandbox,
-  CanvasExportProcessSandbox,
-  CloudMachineProcessSandbox,
-  MediaToolProcessSandbox,
   ScriptedWorkflowWorkerProcessSandbox,
 } from "./extensionSupervisor";
 import { SCRIPTED_WORKFLOW_WORKER_ARGS } from "./extensionSupervisor";
@@ -420,19 +411,6 @@ async function prepareProcessLaunch(
         hostEnvironment,
       );
     }
-    if (
-      input.sandbox.kind === "outside-driver" ||
-      input.sandbox.kind === "canvas-export" ||
-      input.sandbox.kind === "cloud-machine"
-    ) {
-      return await prepareWindowsIsolatedWorkerLaunch(
-        input,
-        input.sandbox,
-        homeDirectory,
-        windowsConfinement,
-        hostEnvironment,
-      );
-    }
     throw new Error("Extension process sandbox is unavailable on this host.");
   }
   if (input.sandbox === undefined) {
@@ -442,14 +420,8 @@ async function prepareProcessLaunch(
       env: { PATH: SAFE_PATH, ...input.env },
     };
   }
-  if (
-    input.sandbox.kind === "outside-driver" ||
-    input.sandbox.kind === "canvas-export" ||
-    input.sandbox.kind === "cloud-machine" ||
-    input.sandbox.kind === "media-tool" ||
-    input.sandbox.kind === "scripted-workflow-worker"
-  ) {
-    const launch = await prepareOutsideDriverLaunch(
+  if (input.sandbox.kind === "scripted-workflow-worker") {
+    const launch = await prepareScriptedWorkflowWorkerLaunch(
       input,
       input.sandbox,
       platform,
@@ -457,7 +429,7 @@ async function prepareProcessLaunch(
       execOnlyHelperPath,
       homeDirectory,
     );
-    return { ...launch, env: outsideDriverEnvironment(input.sandbox) };
+    return { ...launch, env: scriptedWorkflowWorkerEnvironment(input.sandbox) };
   }
   if (input.sandbox.kind === "linux-bubblewrap") {
     if (platform !== "linux") {
@@ -538,173 +510,6 @@ async function prepareProcessLaunch(
     args: ["-p", `${profile}\n`, "--", input.command, ...input.args],
     env: { PATH: SAFE_PATH, ...input.env },
   };
-}
-
-export interface WindowsIsolatedWorkerConfinementInput {
-  readonly executable: string;
-  readonly args: ReadonlyArray<string>;
-  readonly packageRoot: string;
-  readonly temporaryDirectory: string;
-  readonly homeDirectory?: string;
-}
-
-function buildWindowsIsolatedWorkerConfinementInput(
-  input: WindowsIsolatedWorkerConfinementInput,
-  label: string,
-): ProcessConfinementPrepareInput {
-  const executable = windowsNativePath(input.executable);
-  if (executable === undefined || !/\.exe$/iu.test(executable)) {
-    throw new ProcessConfinementError(
-      "incompatible",
-      `Windows ${label} confinement starts only a .exe runtime.`,
-    );
-  }
-  const packageRoot = windowsNativePath(input.packageRoot);
-  const temporaryDirectory = windowsNativePath(input.temporaryDirectory);
-  if (packageRoot === undefined || temporaryDirectory === undefined) {
-    throw new ProcessConfinementError(
-      "invalid-configuration",
-      `Windows ${label} confinement requires drive-absolute paths.`,
-    );
-  }
-  assertWindowsTemporaryPathDisjoint(temporaryDirectory, packageRoot, input.homeDirectory);
-  return {
-    executable,
-    args: [...input.args],
-    boundRoot: packageRoot,
-    writeBoundRoot: false,
-    temporaryDirectory,
-    readRoots: [packageRoot, win32.dirname(executable)],
-    explicitReadOnlyRoots: [packageRoot],
-    networkEgress: "none",
-    allowProcessExec: false,
-    allowProcessFork: false,
-    ownAccountAccess: "none",
-  };
-}
-
-function prepareWindowsIsolatedWorkerConfinedLaunch(
-  input: WindowsIsolatedWorkerConfinementInput,
-  windowsConfinement: WindowsConfinementOptions | undefined,
-  label: string,
-): ConfinedProcessLaunch {
-  if (windowsConfinement === undefined) {
-    throw new ProcessConfinementError(
-      "incompatible",
-      `Windows ${label} confinement requires octant-windows-confine.exe.`,
-    );
-  }
-  const preparedInput = buildWindowsIsolatedWorkerConfinementInput(input, label);
-  return makeProcessConfinementLive({
-    platform: "win32",
-    windowsConfinement,
-  }).prepare(preparedInput);
-}
-
-/**
- * Pure confinement plan input for a Windows Canvas export worker: read-only
- * plugin bundle and runtime folder, one fresh private temp folder for writes
- * and the staged bootstrap, zero network capabilities, and active-process
- * limit 1 (no child processes).
- */
-export function buildWindowsCanvasExportConfinementInput(
-  input: WindowsIsolatedWorkerConfinementInput,
-): ProcessConfinementPrepareInput {
-  return buildWindowsIsolatedWorkerConfinementInput(input, "Canvas export");
-}
-
-/**
- * Prepares a Windows AppContainer + kill-on-close Job Object launch for a
- * Canvas export worker. Fails closed when `windowsConfinement` is absent.
- */
-export function prepareWindowsCanvasExportConfinedLaunch(
-  input: WindowsIsolatedWorkerConfinementInput,
-  windowsConfinement: WindowsConfinementOptions | undefined,
-): ConfinedProcessLaunch {
-  return prepareWindowsIsolatedWorkerConfinedLaunch(input, windowsConfinement, "Canvas export");
-}
-
-/**
- * Pure confinement plan input for a Windows outside provider driver: read-only
- * driver package and runtime folder, one fresh private temp folder for writes,
- * zero network capabilities, and active-process limit 1 (no child processes).
- */
-export function buildWindowsOutsideDriverConfinementInput(
-  input: WindowsIsolatedWorkerConfinementInput,
-): ProcessConfinementPrepareInput {
-  return buildWindowsIsolatedWorkerConfinementInput(input, "outside provider driver");
-}
-
-/**
- * Prepares a Windows AppContainer + kill-on-close Job Object launch for an
- * outside provider driver. Fails closed when `windowsConfinement` is absent.
- */
-export function prepareWindowsOutsideDriverConfinedLaunch(
-  input: WindowsIsolatedWorkerConfinementInput,
-  windowsConfinement: WindowsConfinementOptions | undefined,
-): ConfinedProcessLaunch {
-  return prepareWindowsIsolatedWorkerConfinedLaunch(
-    input,
-    windowsConfinement,
-    "outside provider driver",
-  );
-}
-
-/**
- * Pure confinement plan input for a Windows third-party `cloud-machine-target`
- * worker: read-only plugin package and runtime folder, one fresh private temp
- * folder for writes and the staged bootstrap, zero network capabilities, and
- * active-process limit 1 (no child processes).
- */
-export function buildWindowsCloudMachineConfinementInput(
-  input: WindowsIsolatedWorkerConfinementInput,
-): ProcessConfinementPrepareInput {
-  return buildWindowsIsolatedWorkerConfinementInput(input, "cloud-machine worker");
-}
-
-/**
- * Prepares a Windows AppContainer + kill-on-close Job Object launch for a
- * third-party `cloud-machine-target` worker. Fails closed when
- * `windowsConfinement` is absent.
- */
-export function prepareWindowsCloudMachineConfinedLaunch(
-  input: WindowsIsolatedWorkerConfinementInput,
-  windowsConfinement: WindowsConfinementOptions | undefined,
-): ConfinedProcessLaunch {
-  return prepareWindowsIsolatedWorkerConfinedLaunch(
-    input,
-    windowsConfinement,
-    "cloud-machine worker",
-  );
-}
-
-function assertWindowsTemporaryPathDisjoint(
-  temporaryDirectory: string,
-  packageRoot: string,
-  homeDirectory: string | undefined,
-): void {
-  const tempForm = windowsGuardPath(temporaryDirectory);
-  const packageForm = windowsGuardPath(packageRoot);
-  if (
-    tempForm === undefined ||
-    packageForm === undefined ||
-    isSameOrInside(tempForm, packageForm) ||
-    isSameOrInside(packageForm, tempForm)
-  ) {
-    throw new ProcessConfinementError(
-      "invalid-configuration",
-      "Windows extension temporary folder must not overlap the package root.",
-    );
-  }
-  if (homeDirectory !== undefined) {
-    const homeForm = windowsGuardPath(homeDirectory);
-    if (homeForm !== undefined && isSameOrInside(homeForm, tempForm)) {
-      throw new ProcessConfinementError(
-        "invalid-configuration",
-        "Windows extension temporary folder must not contain the home directory.",
-      );
-    }
-  }
 }
 
 function resolveWindowsNativePath(path: string): string {
@@ -799,97 +604,8 @@ async function prepareWindowsMcpLaunch(
   };
 }
 
-async function prepareWindowsIsolatedWorkerLaunch(
-  input: ExtensionProcessStartInput,
-  sandbox: OutsideDriverProcessSandbox | CanvasExportProcessSandbox | CloudMachineProcessSandbox,
-  homeDirectory: string | undefined,
-  windowsConfinement: WindowsConfinementOptions | undefined,
-  hostEnvironment: Readonly<Record<string, string | undefined>>,
-): Promise<PreparedExtensionLaunch> {
-  if (windowsConfinement === undefined) {
-    throw new Error("Windows confinement launcher octant-windows-confine.exe is unavailable.");
-  }
-  const temporary = windowsNativePath(sandbox.temporaryDirectory);
-  if (temporary === undefined) {
-    throw new Error("Extension sandbox paths must be drive-absolute on Windows.");
-  }
-  await assertWindowsTemporaryDirectoryOnDisk(temporary, { mustBeEmpty: true });
-  let launchArgs: ReadonlyArray<string>;
-  if (sandbox.kind === "canvas-export" || sandbox.kind === "cloud-machine") {
-    if (input.args[0] !== sandbox.workerEntryPoint) {
-      throw new Error("Worker bootstrap does not match its launch.");
-    }
-    const stagedWorker = win32.join(
-      temporary,
-      sandbox.kind === "canvas-export"
-        ? "canvas-export-bootstrap.mjs"
-        : "cloud-machine-bootstrap.mjs",
-    );
-    if (process.platform === "win32") {
-      // Stage only the trusted bootstrap in the private scratch folder so the
-      // worker never needs a read grant to the host checkout/resources directory.
-      // Do not set NTFS read-only (`chmod 0o400`) on Windows, which blocks temp
-      // folder cleanup with EPERM.
-      await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
-    }
-    launchArgs = [stagedWorker, ...input.args.slice(1)];
-  } else {
-    if (input.args.length === 0) {
-      throw new Error("Outside provider driver launch requires an entry module.");
-    }
-    launchArgs = input.args;
-  }
-  const runtime = resolveWindowsNativePath(input.command);
-  const effectiveConfinement: WindowsConfinementOptions =
-    homeDirectory !== undefined && windowsConfinement.homeDirectory === undefined
-      ? { ...windowsConfinement, homeDirectory }
-      : windowsConfinement;
-  const confinementInput: WindowsIsolatedWorkerConfinementInput = {
-    executable: runtime,
-    args: windowsNodeAppContainerArgs(runtime, launchArgs, sandbox.runtime === "electron-node"),
-    packageRoot: sandbox.packageRoot,
-    temporaryDirectory: temporary,
-    ...(effectiveConfinement.homeDirectory === undefined
-      ? {}
-      : { homeDirectory: effectiveConfinement.homeDirectory }),
-  };
-  const confined =
-    sandbox.kind === "canvas-export"
-      ? prepareWindowsCanvasExportConfinedLaunch(confinementInput, effectiveConfinement)
-      : sandbox.kind === "cloud-machine"
-        ? prepareWindowsCloudMachineConfinedLaunch(confinementInput, effectiveConfinement)
-        : prepareWindowsOutsideDriverConfinedLaunch(confinementInput, effectiveConfinement);
-  return {
-    command: confined.command,
-    args: [...confined.args],
-    env: buildWindowsExtensionBaseEnvironment({
-      temporaryDirectory: temporary,
-      hostEnvironment,
-      electronRunAsNode: sandbox.runtime === "electron-node",
-    }),
-    ...(confined.onSpawned === undefined ? {} : { onSpawned: confined.onSpawned }),
-    ...(confined.verifyCleanup === undefined ? {} : { verifyCleanup: confined.verifyCleanup }),
-  };
-}
-
 /**
- * The system roots the extension profile above measured an interpreted
- * runtime reading to start, less what a driver has no use for: `/bin` and
- * `/sbin` hold only programs it may not exec, and `/dev` is narrowed to the
- * data devices, because the person's own terminals are devices there that
- * their user may read. `/Library/Apple` holds Apple's add-ons outside the
- * sealed system, Rosetta's translator among them, which only an Intel
- * runtime on Apple Silicon loads. `/usr` is narrowed to the loader and
- * libraries in `lib` and the ICU and zone data in `share`: the rest holds
- * programs it may not exec and, in `local`, whatever the person installed.
- * `/private/var/db` is narrowed to the zone data the time-zone link leads
- * to. `/System` is not read at all: Bun and Electron's Node started, served
- * a driver's handshake, probe, and streamed send, and gave the same Intl,
- * crypto, zlib, worker, and `os` answers with no read under it, since the
- * system frameworks they link come from the shared cache the loader maps
- * without a file read. Each narrowing is listed in the outside driver
- * specification, so a runtime that fails to start without one can have that
- * one restored.
+ * The system roots an isolated worker reads to start on macOS.
  */
 const OUTSIDE_DRIVER_SYSTEM_READ_ROOTS = [
   "/usr/lib",
@@ -932,20 +648,15 @@ const OUTSIDE_DRIVER_SYSTEM_FILE_READS = ["/etc", "/private/etc/localtime"];
  * else: no `NODE_OPTIONS`, which would reach its Node through the default
  * fuses, and no flag, since the entry is the command line's one argument.
  */
-function outsideDriverEnvironment(
-  sandbox:
-    | OutsideDriverProcessSandbox
-    | CanvasExportProcessSandbox
-    | CloudMachineProcessSandbox
-    | MediaToolProcessSandbox
-    | ScriptedWorkflowWorkerProcessSandbox,
+function scriptedWorkflowWorkerEnvironment(
+  sandbox: ScriptedWorkflowWorkerProcessSandbox,
 ): Readonly<Record<string, string>> {
   return {
     PATH: SAFE_PATH,
     LANG: "en_US.UTF-8",
     HOME: sandbox.temporaryDirectory,
     TMPDIR: sandbox.temporaryDirectory,
-    ...(sandbox.runtime === "electron-node" ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+    ELECTRON_RUN_AS_NODE: "1",
   };
 }
 
@@ -1027,9 +738,8 @@ function isSafeLinuxRuntimeRoot(candidate: string, effectiveHome: string): boole
  * so that folder is the read root, taken from the runtime's own path. An
  * unrecognized or overly broad layout is refused rather than guessed at.
  */
-function outsideDriverRuntimeReadRoots(
+function scriptedWorkflowRuntimeReadRoots(
   runtime: string,
-  kind: OutsideDriverProcessSandbox["runtime"],
   platform: NodeJS.Platform,
   homeDirectory: string | undefined,
 ): ReadonlyArray<string> {
@@ -1040,9 +750,6 @@ function outsideDriverRuntimeReadRoots(
       throw new Error("Extension process sandbox is unavailable on this host.");
     }
     return [runtimeFolder];
-  }
-  if (kind === "bun") {
-    return [dirname(runtime)];
   }
   const executableFolder = dirname(runtime);
   const contents = dirname(executableFolder);
@@ -1057,21 +764,8 @@ function outsideDriverRuntimeReadRoots(
   return [bundle];
 }
 
-/**
- * The temporary folder is the one place a driver may write, and the profile
- * grants it whole, so it is checked here rather than trusted to the caller:
- * a real folder (not a link to somewhere else), owned by this user and
- * closed to everyone else, empty, and apart from the package it may only
- * read and from the home folder whose private paths the profile denies. The
- * driver process owner makes exactly such a folder for every start.
- */
 async function assertOwnTemporaryFolder(
-  sandbox:
-    | OutsideDriverProcessSandbox
-    | CanvasExportProcessSandbox
-    | CloudMachineProcessSandbox
-    | MediaToolProcessSandbox
-    | ScriptedWorkflowWorkerProcessSandbox,
+  sandbox: ScriptedWorkflowWorkerProcessSandbox,
   homeDirectory: string | undefined,
 ): Promise<void> {
   const folder = sandbox.temporaryDirectory;
@@ -1089,7 +783,7 @@ async function assertOwnTemporaryFolder(
     overlaps(folder, sandbox.packageRoot) ||
     (homeDirectory !== undefined && isInsideOrEqual(homeDirectory, folder))
   ) {
-    throw new Error("Outside driver temporary folder is not its own.");
+    throw new Error("Workflow worker temporary folder is not its own.");
   }
 }
 
@@ -1099,22 +793,15 @@ function isInsideOrEqual(path: string, root: string): boolean {
 }
 
 /**
- * Outside provider drivers, Canvas export workers, and cloud-machine workers
- * run under the shared confinement builder's deny-default profile: macOS
- * Seatbelt on `darwin` or Linux Bubblewrap + Landlock (`LANDLOCK_ACCESS_FS_EXECUTE`)
- * + process-deny seccomp on `linux`. Both enforce no network, no exec beyond
- * the runtime itself, no fork, the package read-only, writes only into the
- * process's own temporary folder, and a fixed minimal environment. Any other
- * platform refuses before a process exists.
+ * Host-owned workflow workers run under the shared confinement builder's
+ * deny-default profile: macOS Seatbelt on `darwin` or Linux Bubblewrap +
+ * Landlock (`LANDLOCK_ACCESS_FS_EXECUTE`) + process-deny seccomp on `linux`.
+ * Both enforce no network, no exec beyond the runtime itself, no fork, writes
+ * only into the process's own temporary folder, and a fixed minimal environment.
  */
-async function prepareOutsideDriverLaunch(
+async function prepareScriptedWorkflowWorkerLaunch(
   input: ExtensionProcessStartInput,
-  sandbox:
-    | OutsideDriverProcessSandbox
-    | CanvasExportProcessSandbox
-    | CloudMachineProcessSandbox
-    | MediaToolProcessSandbox
-    | ScriptedWorkflowWorkerProcessSandbox,
+  sandbox: ScriptedWorkflowWorkerProcessSandbox,
   platform: NodeJS.Platform,
   sandboxPath: string,
   execOnlyHelperPath: string | undefined,
@@ -1128,50 +815,21 @@ async function prepareOutsideDriverLaunch(
   }
   await assertOwnTemporaryFolder(sandbox, homeDirectory);
   let args = input.args;
-  if (sandbox.kind === "scripted-workflow-worker") {
-    // The workflow worker takes no argument of its own: its source and input
-    // arrive over IPC, so anything else on the command line is refused.
-    if (
-      args.length !== SCRIPTED_WORKFLOW_WORKER_ARGS.length + 1 ||
-      SCRIPTED_WORKFLOW_WORKER_ARGS.some((arg, index) => args[index] !== arg) ||
-      args[SCRIPTED_WORKFLOW_WORKER_ARGS.length] !== sandbox.workerEntryPoint
-    ) {
-      throw new Error("Worker bootstrap does not match its launch.");
-    }
-    const stagedWorker = join(sandbox.temporaryDirectory, "scripted-workflow-bootstrap.mjs");
-    await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
-    await chmod(stagedWorker, 0o400);
-    args = [...SCRIPTED_WORKFLOW_WORKER_ARGS, stagedWorker];
-  } else if (
-    sandbox.kind === "canvas-export" ||
-    sandbox.kind === "cloud-machine" ||
-    sandbox.kind === "media-tool"
+  // The workflow worker takes no argument of its own: its source and input
+  // arrive over IPC, so anything else on the command line is refused.
+  if (
+    args.length !== SCRIPTED_WORKFLOW_WORKER_ARGS.length + 1 ||
+    SCRIPTED_WORKFLOW_WORKER_ARGS.some((arg, index) => args[index] !== arg) ||
+    args[SCRIPTED_WORKFLOW_WORKER_ARGS.length] !== sandbox.workerEntryPoint
   ) {
-    if (args[0] !== sandbox.workerEntryPoint) {
-      throw new Error("Worker bootstrap does not match its launch.");
-    }
-    // Bun enumerates the entry's directory before loading it. Stage only the
-    // trusted bootstrap in the already-private scratch folder; never grant a
-    // read of the host checkout to satisfy module discovery.
-    const stagedWorker = join(
-      sandbox.temporaryDirectory,
-      sandbox.kind === "canvas-export"
-        ? "canvas-export-bootstrap.mjs"
-        : sandbox.kind === "cloud-machine"
-          ? "cloud-machine-bootstrap.mjs"
-          : "media-tool-bootstrap.mjs",
-    );
-    await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
-    await chmod(stagedWorker, 0o400);
-    args = [stagedWorker, ...args.slice(1)];
+    throw new Error("Worker bootstrap does not match its launch.");
   }
+  const stagedWorker = join(sandbox.temporaryDirectory, "scripted-workflow-bootstrap.mjs");
+  await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
+  await chmod(stagedWorker, 0o400);
+  args = [...SCRIPTED_WORKFLOW_WORKER_ARGS, stagedWorker];
   const runtime = await realpath(input.command).catch(() => input.command);
-  const runtimeReadRoots = outsideDriverRuntimeReadRoots(
-    runtime,
-    sandbox.runtime,
-    platform,
-    homeDirectory,
-  );
+  const runtimeReadRoots = scriptedWorkflowRuntimeReadRoots(runtime, platform, homeDirectory);
   if (platform === "linux") {
     const helperPath =
       execOnlyHelperPath ?? prepareLinuxExecOnlyHelper(sandboxAuthorityDirectory());

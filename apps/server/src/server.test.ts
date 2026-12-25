@@ -796,20 +796,6 @@ describe("startOctantServer", () => {
         permissionPersistence: () => "current-session",
       }),
     ).toThrow(/not effective/i);
-    const endpoint = vi.fn(() => {
-      throw new Error("An outside driver must not be built before it is admitted.");
-    });
-    expect(() =>
-      makeConfiguredProviderDriver(instance, {
-        openCodeProcess: { start: () => Effect.die("must not start OpenCode") },
-        codexProcess: { start: () => Effect.die("must not start Codex") },
-        runtimeRegistry: new ProviderRuntimeRegistry(),
-        permissionPersistence: () => "current-session",
-        admittedDriverKinds: new Set<ProviderDriverKind>(["outside-harness-endpoint"]),
-        outsideDrivers: { isAdmitted: () => false, endpoint },
-      }),
-    ).toThrow(/not effective/i);
-    expect(endpoint).not.toHaveBeenCalled();
   });
 
   it.each(["openai-image", "gemini-native-image"] as const)(

@@ -4,7 +4,6 @@ import {
   readDebugAdapterPackageDocument,
 } from "./debugAdapterPackage";
 import { LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH } from "./languageServerPackage";
-import { OUTSIDE_PROVIDER_DRIVER_DOCUMENT_PATH } from "./outsideProviderDriver";
 
 function manifest(
   overrides: Record<string, unknown> = {},
@@ -64,12 +63,8 @@ describe("debug adapter package schema", () => {
   it("is its own document, beside the other packages Octant reads as nothing else", () => {
     expect(DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH).toBe("octant-debug-adapter.json");
     expect(
-      new Set([
-        DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH,
-        LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH,
-        OUTSIDE_PROVIDER_DRIVER_DOCUMENT_PATH,
-      ]).size,
-    ).toBe(3);
+      new Set([DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH, LANGUAGE_SERVER_PACKAGE_DOCUMENT_PATH]).size,
+    ).toBe(2);
   });
 
   it("refuses a document that states the identity, source, digest, or review Octant sets", () => {

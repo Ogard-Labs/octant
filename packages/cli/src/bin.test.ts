@@ -78,6 +78,12 @@ describe("server lifecycle CLI output", () => {
       expect(writes.join("")).toContain("octant public visitor share");
       expect(writes.join("")).toContain("octant hub --help");
       expect(writes.join("")).not.toContain("octant hub enable");
+      expect(writes.join("")).not.toContain("octant plugin ");
+      expect(writes.join("")).toContain("  octant mcp\n");
+      writes.length = 0;
+      expect(await runCli(["plugin", "create", "demo"], desktopIdentity("stable"))).toBe(1);
+      expect(await runCli(["plugin", "install", "npm:demo"], desktopIdentity("stable"))).toBe(1);
+      expect(await runCli(["plugin", "check", "."], desktopIdentity("stable"))).toBe(1);
       writes.length = 0;
       expect(await runCli(["hub", "--help"], desktopIdentity("stable"))).toBe(0);
       expect(writes.join("")).toContain("octant hub leave");
